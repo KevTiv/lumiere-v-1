@@ -5,6 +5,7 @@ use spacetimedb::{Identity, ReducerContext, Table};
 use crate::core::messaging::{mail_message, MailMessage};
 use crate::core::users::user_organization;
 use crate::types::MailMessageType;
+use crate::workflow::authorization::{require_actor_permission, require_workflow_company_access};
 use crate::workflow::definitions::{
     workflow, workflow_version, ConditionValue, WorkflowVersionStatus,
 };
@@ -28,8 +29,25 @@ pub fn on_draft_created(ctx: &ReducerContext, draft: &AiActionDraft) {
         "AI action draft #{} is pending approval: {} ({})",
         draft.id, draft.summary, draft.reducer_name
     );
-    notify_draft_event(ctx, draft, "pending", &body);
-    queue_email_notifications(ctx, draft, &body);
+    notify_reviewers(ctx, draft, "pending", &body);
+}
+
+pub(super) fn remind_reviewers(ctx: &ReducerContext, draft: &AiActionDraft) {
+    let body = format!(
+        "AI action draft #{} still needs review before it expires.",
+        draft.id
+    );
+    notify_reviewers(ctx, draft, "reminder", &body);
+}
+
+fn notify_reviewers(ctx: &ReducerContext, draft: &AiActionDraft, event: &str, body: &str) {
+    let recipients = approver_identities(ctx, draft);
+    for recipient in &recipients {
+        notify_recipient(ctx, draft, event, body, *recipient);
+    }
+    if event == "pending" {
+        queue_email_notifications(ctx, draft, body, &recipients);
+    }
 }
 
 pub fn on_draft_approved(ctx: &ReducerContext, draft: &AiActionDraft, record_id: Option<u64>) {
@@ -213,6 +231,22 @@ fn merge_metadata(existing: Option<&str>, patch: serde_json::Value) -> String {
 }
 
 fn notify_draft_event(ctx: &ReducerContext, draft: &AiActionDraft, event: &str, body: &str) {
+    let actor = draft.proposed_by;
+    if require_workflow_company_access(ctx, draft.organization_id, draft.company_id, actor).is_ok()
+        && require_actor_permission(ctx, draft.organization_id, actor, "ai_action_draft", "read")
+            .is_ok()
+    {
+        notify_recipient(ctx, draft, event, body, actor);
+    }
+}
+
+fn notify_recipient(
+    ctx: &ReducerContext,
+    draft: &AiActionDraft,
+    event: &str,
+    body: &str,
+    recipient: Identity,
+) {
     ctx.db.mail_message().insert(MailMessage {
         id: 0,
         organization_id: draft.organization_id,
@@ -225,12 +259,18 @@ fn notify_draft_event(ctx: &ReducerContext, draft: &AiActionDraft, event: &str, 
         date: ctx.timestamp,
         parent_id: None,
         attachment_ids: vec![],
-        metadata: None,
+        metadata: Some(serde_json::json!({
+            "recipient": recipient.to_hex().to_string(), "event": event, "company_id": draft.company_id
+        }).to_string()),
     });
 }
 
-fn queue_email_notifications(ctx: &ReducerContext, draft: &AiActionDraft, body: &str) {
-    let recipients = approver_identities(ctx, draft.organization_id, draft.proposed_by);
+fn queue_email_notifications(
+    ctx: &ReducerContext,
+    draft: &AiActionDraft,
+    body: &str,
+    recipients: &[Identity],
+) {
     if recipients.is_empty() {
         return;
     }
@@ -264,17 +304,36 @@ fn queue_email_notifications(ctx: &ReducerContext, draft: &AiActionDraft, body: 
     });
 }
 
-fn approver_identities(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    proposer: Identity,
-) -> Vec<Identity> {
+fn approver_identities(ctx: &ReducerContext, draft: &AiActionDraft) -> Vec<Identity> {
+    let organization_id = draft.organization_id;
     ctx.db
         .user_organization()
         .user_org_by_org()
         .filter(&organization_id)
         .filter(|membership| membership.is_active)
         .map(|membership| membership.user_identity)
-        .filter(|identity| *identity != proposer)
+        .filter(|identity| *identity != draft.proposed_by)
+        .filter(|actor| {
+            require_workflow_company_access(ctx, organization_id, draft.company_id, *actor).is_ok()
+                && require_actor_permission(ctx, organization_id, *actor, "ai_action_draft", "read")
+                    .is_ok()
+                && require_actor_permission(
+                    ctx,
+                    organization_id,
+                    *actor,
+                    "ai_action_draft",
+                    "write",
+                )
+                .is_ok()
+                && (draft.reducer_name != "create_sale_order"
+                    || require_actor_permission(
+                        ctx,
+                        organization_id,
+                        *actor,
+                        "sale_order",
+                        "create",
+                    )
+                    .is_ok())
+        })
         .collect()
 }

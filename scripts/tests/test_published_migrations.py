@@ -114,6 +114,132 @@ class MigrationLineageTests(unittest.TestCase):
             GUARD.verify(self.candidate, self.repo, "v0.3.196")
 
 
+    def recovery_fixture(self):
+        review = self.baseline | {68: b"-- reviewed job\n"}
+        self.publish("v0.3.198", review)
+        self.publish("v0.3.199", {1: self.baseline[1], 41: b"-- workflow control\n"})
+        self.publish("v0.3.200", self.baseline | {68: b"-- workflow control\n"})
+        formalities = self.baseline | {68: b"-- formal register\n"}
+        self.publish("v0.3.201", formalities)
+        self.publish("v0.3.202", formalities | {69: b"-- formality schedule\n"})
+        tags = self.git("tag", "--list").decode().splitlines()
+        known = {}
+        for tag in tags:
+            h = GUARD.read_history(lambda path: self.git("show", f"{tag}:{path}"), tag)
+            known[tag] = {
+                "commit": self.git("rev-parse", f"{tag}^{{commit}}").decode().strip(),
+                "manifest_blob": self.git("rev-parse", f"{tag}:{GUARD.MANIFEST}").decode().strip(),
+                "history_sha256": GUARD.history_fingerprint(h),
+            }
+        canonical = review | {69: b"-- formality schedule\n"}
+        self.write(self.candidate, canonical)
+        h = GUARD.read_history(lambda path: (self.candidate / path).read_bytes(), "fixture")
+        disposition = {
+            "schema_version": 1,
+            "published_releases": known,
+            "canonical_prefix": {
+                "base_tag": "v0.3.198",
+                "additions": [{"tag": "v0.3.202", "version": 69}],
+                "history_sha256": GUARD.history_fingerprint(h),
+            },
+            "recovery_approval": None,
+        }
+        successor = canonical | {70: b"-- combined workflow and formal register\n"}
+        self.write(self.candidate, successor)
+        h = GUARD.read_history(lambda path: (self.candidate / path).read_bytes(), "successor")
+        schema = "sha256:" + "a" * 64
+        (self.candidate / GUARD.IR).parent.mkdir(parents=True, exist_ok=True)
+        (self.candidate / GUARD.IR).write_text(json.dumps({"schema_hash": schema}))
+        approval = {
+            "authorization_reference": "reviewed maintainer decision",
+            "legacy_alpha_disposition": "retired",
+            "validation_reference": "isolated PostgreSQL + source generation CI evidence",
+            "successor_tag": "v0.3.203",
+            "successor_history_sha256": GUARD.history_fingerprint(h),
+            "successor_schema_hash": schema,
+        }
+        return disposition, successor, approval
+
+    def recovery(self, disposition, *, prepare=False, pin="v0.3.198", candidate_tag="v0.3.203"):
+        GUARD.verify(self.candidate, self.repo, pin, disposition=disposition, prepare_only=prepare, candidate_tag=candidate_tag)
+
+    def test_exact_incident_can_prepare_but_not_publish_without_approval(self):
+        disposition, _, _ = self.recovery_fixture()
+        self.recovery(disposition, prepare=True)
+        with self.assertRaisesRegex(ValueError, "explicit recovery approval is missing"):
+            self.recovery(disposition)
+
+    def test_approval_is_bound_to_initial_recovery_schema_and_migrations(self):
+        disposition, successor, approval = self.recovery_fixture()
+        disposition["recovery_approval"] = approval
+        self.recovery(disposition, pin="v0.3.202")
+        with self.assertRaisesRegex(ValueError, "candidate release tag differs from approved recovery tag"):
+            self.recovery(disposition, candidate_tag="v0.3.204")
+        self.write(self.candidate, successor | {70: b"-- altered recovery\n"})
+        with self.assertRaisesRegex(ValueError, "approved recovery migration history"):
+            self.recovery(disposition)
+        self.write(self.candidate, successor)
+        (self.candidate / GUARD.IR).write_text(json.dumps({"schema_hash": "sha256:" + "b" * 64}))
+        with self.assertRaisesRegex(ValueError, "approved recovery schema"):
+            self.recovery(disposition)
+
+    def test_approval_cannot_waive_unverified_legacy_environment(self):
+        disposition, _, approval = self.recovery_fixture()
+        approval["legacy_alpha_disposition"] = "unverified_inactive"
+        disposition["recovery_approval"] = approval
+        with self.assertRaisesRegex(ValueError, "environment validation"):
+            self.recovery(disposition)
+
+    def test_known_incident_tag_must_match_exact_commit(self):
+        disposition, _, _ = self.recovery_fixture()
+        self.git("tag", "-f", "v0.3.199", "HEAD")
+        with self.assertRaisesRegex(ValueError, "incident tag commit changed"):
+            self.recovery(disposition, prepare=True)
+
+    def test_missing_incident_tag_is_not_accepted(self):
+        disposition, _, _ = self.recovery_fixture()
+        self.git("tag", "-d", "v0.3.199")
+        with self.assertRaisesRegex(ValueError, "known incident tags are missing"):
+            self.recovery(disposition, prepare=True)
+
+    def test_recovery_cannot_reuse_forked_sql_or_omit_forward_migration(self):
+        disposition, successor, _ = self.recovery_fixture()
+        self.write(self.candidate, successor | {68: b"-- workflow control\n"})
+        with self.assertRaisesRegex(ValueError, "migration 68 differs from canonical prefix"):
+            self.recovery(disposition, prepare=True)
+        self.write(self.candidate, {v:s for v,s in successor.items() if v != 70})
+        with self.assertRaisesRegex(ValueError, "no forward migration"):
+            self.recovery(disposition, prepare=True)
+
+    def test_main_must_match_latest_tag_commit_even_if_same_sql(self):
+        disposition, _, _ = self.recovery_fixture()
+        self.git("commit", "--allow-empty", "-m", "untagged commit")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        with self.assertRaisesRegex(ValueError, "main differs from latest immutable release commit"):
+            self.recovery(disposition, prepare=True)
+
+    def test_future_release_must_follow_approved_successor_and_stay_append_only(self):
+        disposition, successor, approval = self.recovery_fixture()
+        disposition["recovery_approval"] = approval
+        ir = self.repo / GUARD.IR
+        ir.parent.mkdir(parents=True, exist_ok=True)
+        ir.write_text(json.dumps({"schema_hash": approval["successor_schema_hash"]}))
+        self.publish("v0.3.203", successor)
+        next_release = successor | {71: b"-- next release\n"}
+        self.publish("v0.3.204", next_release)
+        self.write(self.candidate, next_release | {72: b"-- future release\n"})
+        self.recovery(disposition, pin="v0.3.204", candidate_tag="v0.3.205")
+        self.publish("v0.3.205", next_release | {70: b"-- new divergent SQL\n"})
+        with self.assertRaisesRegex(ValueError, "migration 70 differs from v0.3.204"):
+            self.recovery(disposition)
+
+    def test_unapproved_published_successor_fails_even_in_prepare_only_mode(self):
+        disposition, successor, _ = self.recovery_fixture()
+        self.publish("v0.3.203", successor)
+        with self.assertRaisesRegex(ValueError, "successor release exists without"):
+            self.recovery(disposition, prepare=True)
+
+
 class ArchivedIncidentTests(unittest.TestCase):
     def test_historical_sql_bytes_are_preserved(self):
         archive = ROOT / "docs/evidence/contract-migration-forks"
@@ -129,6 +255,22 @@ class ArchivedIncidentTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256((archive / path).read_bytes()).hexdigest(), digest)
         ledger = json.loads((ROOT / "lumiere-codegen/pg-migration-ledger/ledger.json").read_text())
         self.assertTrue(all("/" not in entry["file"] for entry in ledger["released"]))
+
+    def test_checked_in_disposition_matches_v0_3_200_recovery(self):
+        disposition = json.loads(GUARD.DISPOSITION_PATH.read_text())
+        self.assertEqual(disposition["schema_version"], 1)
+        self.assertEqual(disposition["canonical_prefix"]["base_tag"], "v0.3.200")
+        self.assertEqual(disposition["canonical_prefix"]["additions"], [])
+        self.assertEqual(
+            disposition["canonical_prefix"]["history_sha256"],
+            disposition["published_releases"]["v0.3.200"]["history_sha256"],
+        )
+        approval = disposition["recovery_approval"]
+        self.assertIsNotNone(approval)
+        self.assertEqual(approval["successor_tag"], "v0.3.203")
+        self.assertIn(approval["legacy_alpha_disposition"], {"retired", "verified_canonical"})
+        GUARD.require_sha256(approval["successor_history_sha256"], "successor_history_sha256")
+        GUARD.require_sha256(approval["successor_schema_hash"], "successor_schema_hash")
 
 
 if __name__ == "__main__":

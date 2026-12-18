@@ -3,6 +3,7 @@
 pub const BUILTIN_SKILL_KEYS: &[&str] = &[
     "action_draft_generation",
     "bank_reconciliation_review",
+    "create_purchase_order_draft",
     "create_sale_order_draft",
     "credit_hold_summary",
     "daily_briefing",

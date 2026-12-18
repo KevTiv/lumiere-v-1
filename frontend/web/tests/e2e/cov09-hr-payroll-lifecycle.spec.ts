@@ -58,11 +58,15 @@ async function replay(page: Page, request: Request) {
   })
 }
 
-async function selectPayslipAction(page: Page, payslipId: number, actionId: string) {
+async function selectPayslip(page: Page, payslipId: number) {
   // Reopen the exact payslip after the lost confirmation response, including across personas.
   await gotoModule(page, `/hr?tab=payslips&filter=id%3A${payslipId}`, "hr")
   await expectModuleTabSurface(page, "hr", "payslips")
   await selectEntityRowById(page, payslipId)
+}
+
+async function selectPayslipAction(page: Page, payslipId: number, actionId: string) {
+  await selectPayslip(page, payslipId)
   const action = page.getByTestId(`entity-action-${actionId}`)
   await expect(action).toBeEnabled()
   await action.click()
@@ -93,7 +97,7 @@ async function payrollEffect(page: Page, payslipId: number) {
 }
 
 test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, () => {
-  test("operator creates employee and contract; a second persona approves and posts with exact recovery", async ({
+  test("operator posts a payslip after recovering a separate approver's lost confirmation", async ({
     browser,
     page,
   }) => {
@@ -158,6 +162,14 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
     const readerContext = await browser.newContext({ storageState: { cookies: [], origins: [] } })
     const readerPage = await readerContext.newPage()
     try {
+      const integrationRequests: string[] = []
+      for (const actor of [page, approverPage, readerPage]) {
+        actor.on("request", (request) => {
+          if (matchesOperationResponse(request, "create_hr_integration_intent")) {
+            integrationRequests.push(request.url())
+          }
+        })
+      }
       await signIn(approverPage, PAYROLL_APPROVER, PERSONA_PASSWORD)
       const approverIdentity = await sessionActor(approverPage)
       expect(approverIdentity).not.toBe(creatorIdentity)
@@ -173,16 +185,10 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
         accountMoveId: null,
       })
 
-      let stpDispatches = 0
-      approverPage.on("request", (request) => {
-        if (request.url().includes("create_hr_integration_intent")) stpDispatches += 1
-      })
-      await selectPayslipAction(approverPage, payslipId, "create-stp-intent")
-      const stpUnavailable = "STP submission is unavailable because no provider adapter is configured"
-      await expect(
-        approverPage.getByRole("alert").filter({ hasText: stpUnavailable }),
-      ).toContainText(stpUnavailable)
-      expect(stpDispatches).toBe(0)
+      await selectPayslip(approverPage, payslipId)
+      await expect(approverPage.getByTestId("entity-action-export-payslip")).toBeEnabled()
+      await expect(approverPage.getByTestId("entity-action-create-stp-intent")).toHaveCount(0)
+      await expect(approverPage.getByRole("button", { name: /\bSTP\b|single touch payroll/i })).toHaveCount(0)
 
       const journal = (await rows(page, "account-journals")).find(
         (row) => String(row.code ?? "").toUpperCase() === "INV",
@@ -247,6 +253,7 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
       const deniedPost = await replay(readerPage, posted.request())
       expect(deniedPost.status()).toBe(403)
       expect(await payrollEffect(page, payslipId)).toEqual(exactEffect)
+      expect(integrationRequests).toEqual([])
     } finally {
       await readerContext.close()
       await approverContext.close()

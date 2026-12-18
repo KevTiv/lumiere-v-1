@@ -1,4 +1,5 @@
 //! Advisory AI action draft generation. This route never executes reducers.
+mod sales_selection;
 use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -11,10 +12,17 @@ use crate::{
     },
     ai_spend::{self, input_request_key, RequestKind, SpendReader},
     error::{AppError, AppResult},
-    harness::red_action_drafts::{validate_draft_selection, CREATE_SALE_ORDER},
     harness::snapshot::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types, ActorCredentials,
         EntityRef, LiveSnapshot,
+    },
+    harness::{
+        manifest::Capability,
+        policy_engine::{
+            ExecutionMetadata, ExecutionPlan, PlannedToolCall, PolicyControlledRequest,
+            PolicyEngine, PolicyExecutionRequest,
+        },
+        red_action_drafts::{self, validate_draft_selection, CREATE_SALE_ORDER},
     },
     orchestrator::skill_access::ActorSkillAccess,
     orchestrator::{
@@ -26,7 +34,8 @@ use crate::{
             PublicationIdentity,
         },
         skill_loader::{
-            complete_run, create_generation_surface_run, set_run_wait_state, GovernedRunRef,
+            claim_generation_surface_run, complete_run, create_generation_surface_run,
+            set_run_wait_state, GovernedRunRef,
         },
         spend_admission::StdbSpendLedger,
         text_answer_gate::{TextAnswerProvenance, TextAnswerVerification, TextEvidence},
@@ -40,6 +49,7 @@ const ACTION_DRAFT_MAX_TOKENS: u32 = 2048;
 enum DraftActionsError {
     Limit(AgentLimitViolation),
     AgentResolution(AppError),
+    InvalidProposal(String),
     Other(String),
 }
 
@@ -73,6 +83,9 @@ pub struct ActionUiContext {
 
 #[derive(Debug, Deserialize)]
 pub struct ActionDraftRequest {
+    pub turn_id: Option<String>,
+    #[serde(default)]
+    pub recover_only: bool,
     pub org_id: Option<u64>,
     pub company_id: u64,
     pub query: String,
@@ -107,9 +120,17 @@ pub struct ActionDraft {
 
 #[derive(Debug, Serialize)]
 pub struct ActionDraftResponse {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovered_draft_id: Option<u64>,
+    pub run_id: u64,
     pub drafts: Vec<ActionDraft>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grounding_snapshots: Option<Vec<LiveSnapshot>>,
+}
+
+enum DraftOutcome {
+    Generated(GeneratedDraftBatch),
+    Recovered(u64, u64),
 }
 
 struct GeneratedDraftBatch {
@@ -160,7 +181,6 @@ const ACTION_CATALOG: &[ActionCatalogEntry] = &[
             "origin",
             "client_order_ref",
             "note",
-            "metadata",
         ],
         keywords: &["quote", "quotation", "sale order", "sales order"],
     },
@@ -171,11 +191,10 @@ const ACTION_CATALOG: &[ActionCatalogEntry] = &[
             "company_id",
             "partner_id",
             "currency_id",
-            "picking_type_id",
+            "partner_ref",
             "order_lines",
             "origin",
             "notes",
-            "metadata",
         ],
         keywords: &["purchase", "rfq", "vendor", "buy"],
     },
@@ -201,6 +220,9 @@ fn build_action_draft_prompt(
     grounding_snapshots: Option<&[LiveSnapshot]>,
 ) -> String {
     let schema = catalog_schema_json(entries);
+    let example_reducer = entries
+        .first()
+        .map_or("create_task", |entry| entry.reducer_name);
     let ui_context = req
         .ui_context
         .as_ref()
@@ -213,7 +235,7 @@ fn build_action_draft_prompt(
         .unwrap_or_else(|| "[]".to_string());
 
     format!(
-        "Organization id: {org_id}\nCompany id: {company_id}\n\nAllowed reducer catalog (only use reducers listed here):\n{schema}\n\nUI context:\n{ui_context}\n\nLive ERP snapshots (authoritative when present):\n{grounding}\n\nUser request:\n{query}\n\nReturn ONLY valid JSON matching this shape:\n{{\"drafts\":[{{\"reducer_name\":\"create_task\",\"params_json\":{{\"company_id\":{company_id}}},\"confidence\":0.0,\"warnings\":[\"note\"],\"summary\":\"short human summary\"}}]}}\nRules:\n- Include company_id in every params_json.\n- Use numeric ids from live snapshots when available.\n- Never invent partner/product ids when snapshots lack them; add warnings instead.\n- order_lines must be JSON arrays when included.\n- Drafts are advisory; do not claim execution.\n- Prefer one best draft unless the user clearly asks for multiple actions.",
+        "Organization id: {org_id}\nCompany id: {company_id}\n\nAllowed reducer catalog (only use reducers listed here):\n{schema}\n\nUI context:\n{ui_context}\n\nLive ERP snapshots (authoritative when present):\n{grounding}\n\nUser request:\n{query}\n\nReturn ONLY valid JSON matching this shape:\n{{\"drafts\":[{{\"reducer_name\":\"{example_reducer}\",\"params_json\":{{\"company_id\":{company_id}}},\"confidence\":0.0,\"warnings\":[\"note\"],\"summary\":\"short human summary\"}}]}}\nRules:\n- Include company_id in every params_json.\n- Use only record IDs supplied by the user or present in authorized live snapshots. Never guess a record ID or infer one from a name.\n- Sales orders require partner_id, pricelist_id, currency_id and warehouse_id. Purchase orders require partner_id and currency_id. Include at least one order_lines entry with product_id, uom_id and quantity. Use only product_id, uom_id and quantity on Sales lines. Never set prices, discounts, taxes or other terms. Return exactly one order with all selected lines. If a required ID is missing, return no drafts. Never supply metadata or internal request keys.\n- Drafts are advisory; do not claim execution.\n- Prefer one best draft unless the user clearly asks for multiple actions.",
         org_id = req.org_id.unwrap_or(0),
         company_id = req.company_id,
         schema = schema,
@@ -280,6 +302,15 @@ pub(crate) fn parse_llm_drafts(
 
         let raw_params = raw_draft.get("params_json").unwrap_or(&Value::Null);
         validate_draft_selection(entry.reducer_name, raw_params)?;
+        if entry.elevated {
+            if raw_params
+                .get("company_id")
+                .is_some_and(|id| id.as_u64() != Some(req.company_id))
+            {
+                return Err("order belongs to another company".into());
+            }
+            red_action_drafts::validate_order_fields(entry.reducer_name, raw_params)?;
+        }
         let params = sanitize_draft_params(entry, req.company_id, raw_params);
         let mut warnings = raw_draft
             .get("warnings")
@@ -336,26 +367,54 @@ pub(crate) fn parse_llm_drafts(
     Ok(drafts)
 }
 
+fn turn_key(req: &ActionDraftRequest) -> Result<String, String> {
+    use sha2::{Digest, Sha256};
+    let id = req
+        .turn_id
+        .as_deref()
+        .and_then(|v| uuid::Uuid::parse_str(v).ok())
+        .filter(|id| !id.is_nil())
+        .ok_or("order requests require a stable turn UUID")?;
+    let actor = req.identity_hex.trim().to_ascii_lowercase();
+    let scope = json!([
+        req.org_id,
+        req.company_id,
+        actor.trim_start_matches("0x"),
+        id.to_string()
+    ]);
+    Ok(format!(
+        "chat-order:{:x}",
+        Sha256::digest(scope.to_string().as_bytes())
+    ))
+}
+
+fn order_effect_key(run_id: u64) -> anyhow::Result<String> {
+    // One immutable order per turn. The module separately binds the entire
+    // generated payload to this key and rejects a conflicting retry.
+    input_request_key(
+        RequestKind::Draft,
+        run_id,
+        &json!({"surface":"chat_order","index":0}),
+    )
+}
+
 async fn draft_actions_llm(
     state: &AppState,
     req: &ActionDraftRequest,
     grounding_snapshots: Option<&[LiveSnapshot]>,
     skill_access: &ActorSkillAccess<'_>,
-) -> Result<GeneratedDraftBatch, DraftActionsError> {
+) -> Result<DraftOutcome, DraftActionsError> {
     let org_id = req
         .org_id
         .filter(|id| *id > 0)
         .ok_or_else(|| DraftActionsError::other("org_id is required for LLM draft generation"))?;
     let actor = ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
         .map_err(DraftActionsError::from_generation)?;
-    let transport =
-        crate::providers::privacy::PrivacyCheckedLlm::new(state, org_id, req.company_id, &actor);
-    transport
-        .require_generation()
-        .await
-        .map_err(DraftActionsError::from_generation)?;
-    let entries =
+    let mut entries =
         allowed_catalog_entries(&req.allowed_reducers).map_err(DraftActionsError::other)?;
+    if req.allowed_reducers.is_empty() {
+        entries.retain(|entry| !entry.elevated);
+    }
     if entries.is_empty() {
         return Err(DraftActionsError::other(
             "no action-draft reducers are available",
@@ -377,9 +436,12 @@ async fn draft_actions_llm(
     ensure_allowed_action(&agent, "action_draft")
         .map_err(|e| DraftActionsError::other(e.to_string()))?;
     ensure_model_allowed(&agent).map_err(|e| DraftActionsError::other(e.to_string()))?;
-    enforce_chargeable_limits(state.agent_rate_limiter.as_ref(), org_id, &agent)?;
-
-    let prompt = build_action_draft_prompt(req, &entries, grounding_snapshots);
+    let order = entries.iter().any(|e| e.elevated);
+    if order && req.allowed_reducers.len() != 1 || !order && req.recover_only {
+        return Err(DraftActionsError::InvalidProposal(
+            "Select one order command per turn.".into(),
+        ));
+    }
     let system = format!(
         "{}\n\nYou propose ERP action drafts from natural language. Return schema-constrained JSON only. Never execute reducers or claim mutations occurred.",
         agent.system_prompt
@@ -389,23 +451,105 @@ async fn draft_actions_llm(
         DraftActionsError::other("spend_read_stdb is required for routed generation")
     })?;
     let run_inputs = json!({
+        "approval_workflow": "draft_review_v1",
         "surface": "action_draft_generation",
         "query": req.query.clone(),
         "allowed_reducers": req.allowed_reducers.clone(),
         "allowed_entity_types": req.allowed_entity_types.clone(),
+        "ui_context": req.ui_context,
+        "requested_agent": req.agent_id,
     });
-    let run = create_generation_surface_run(
-        state.stdb.as_ref(),
-        org_id,
-        req.company_id,
-        "action_draft_generation",
-        agent.agent_id,
-        req.team_member_id,
-        &serde_json::to_string(&run_inputs).map_err(|e| DraftActionsError::other(e.to_string()))?,
-        &req.identity_hex,
-    )
-    .await
-    .map_err(DraftActionsError::from_generation)?;
+    let run = if order {
+        let key = turn_key(req).map_err(DraftActionsError::InvalidProposal)?;
+        let (run, fresh) = claim_generation_surface_run(
+            state.stdb.as_ref(),
+            org_id,
+            req.company_id,
+            "action_draft_generation",
+            agent.agent_id,
+            req.team_member_id,
+            &key,
+            &run_inputs.to_string(),
+            &req.identity_hex,
+            req.recover_only,
+        )
+        .await
+        .map_err(DraftActionsError::from_generation)?;
+        if !fresh {
+            let effect =
+                order_effect_key(run.run_id).map_err(DraftActionsError::from_generation)?;
+            let request = SpendReader::new(spend_reader).draft_request(org_id, req.company_id, run.run_id, &effect)
+                .await.map_err(DraftActionsError::from_generation)?
+                .ok_or_else(|| DraftActionsError::InvalidProposal("No saved proposal is available for this turn yet. Check the original request before starting another.".into()))?;
+            return Ok(DraftOutcome::Recovered(run.run_id, request.draft_id));
+        }
+        run
+    } else {
+        create_generation_surface_run(
+            state.stdb.as_ref(),
+            org_id,
+            req.company_id,
+            "action_draft_generation",
+            agent.agent_id,
+            req.team_member_id,
+            &serde_json::to_string(&run_inputs)
+                .map_err(|e| DraftActionsError::other(e.to_string()))?,
+            &req.identity_hex,
+        )
+        .await
+        .map_err(DraftActionsError::from_generation)?
+    };
+    let transport =
+        crate::providers::privacy::PrivacyCheckedLlm::new(state, org_id, req.company_id, &actor);
+    let preflight = async {
+        transport
+            .require_generation()
+            .await
+            .map_err(DraftActionsError::from_generation)?;
+        let selection = if entries[0].reducer_name == CREATE_SALE_ORDER {
+            if !crate::ai_agent::agent_allows_live_read(&agent) {
+                return Err(DraftActionsError::InvalidProposal(
+                    "This agent cannot read Sales records.".into(),
+                ));
+            }
+            Some(
+                sales_selection::resolve(state, req, &actor)
+                    .await
+                    .map_err(DraftActionsError::InvalidProposal)?,
+            )
+        } else {
+            None
+        };
+        enforce_chargeable_limits(state.agent_rate_limiter.as_ref(), org_id, &agent)?;
+        Ok(selection)
+    }
+    .await;
+    let selection = match preflight {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = complete_run(
+                state.stdb.as_ref(),
+                org_id,
+                req.company_id,
+                run.run_id,
+                "failed",
+                None,
+                None,
+                None,
+                0,
+                0,
+                Some("Draft preflight failed".into()),
+            )
+            .await;
+            return Err(error);
+        }
+    };
+    let mut prompt = build_action_draft_prompt(req, &entries, grounding_snapshots);
+    if let Some(selected) = &selection {
+        prompt.push_str(&format!(
+            "\nAuthoritative user selections. Use these exact fields and lines.\n{selected}"
+        ));
+    }
     let model_store = StdbModelConfigurationStore {
         reader: state.stdb.as_ref(),
     };
@@ -493,7 +637,15 @@ async fn draft_actions_llm(
             )));
         }
     };
-    let drafts = match parse_llm_drafts(req, &entries, &model_json) {
+    let drafts = match parse_llm_drafts(req, &entries, &model_json).and_then(|drafts| {
+        if order && drafts.len() != 1 {
+            return Err("Request exactly one order per turn.".into());
+        }
+        if let Some(selected) = &selection {
+            sales_selection::verify(selected, &drafts[0].params_json)?;
+        }
+        Ok(drafts)
+    }) {
         Ok(drafts) => drafts,
         Err(error) => {
             let _ = complete_run(
@@ -510,15 +662,15 @@ async fn draft_actions_llm(
                 Some(error.clone()),
             )
             .await;
-            return Err(DraftActionsError::other(error));
+            return Err(DraftActionsError::InvalidProposal(error));
         }
     };
-    Ok(GeneratedDraftBatch {
+    Ok(DraftOutcome::Generated(GeneratedDraftBatch {
         drafts,
         run,
         step_count: program.trace.len() as u32,
         total_tokens,
-    })
+    }))
 }
 
 fn non_empty(value: &str) -> bool {
@@ -825,12 +977,64 @@ fn draft_request_input(draft: &ActionDraft, index: usize) -> Value {
     })
 }
 
+fn review_generated_order(
+    req: &ActionDraftRequest,
+    draft: &ActionDraft,
+    request_key: &str,
+) -> Result<Value, String> {
+    let manifest = match draft.reducer_name.as_str() {
+        CREATE_SALE_ORDER => red_action_drafts::create_sale_order_draft_manifest(),
+        "create_purchase_order" => red_action_drafts::create_purchase_order_draft_manifest(),
+        _ => return Err("unsupported elevated draft".into()),
+    };
+    let result = PolicyEngine::default().execute_controlled(PolicyControlledRequest {
+        execution: PolicyExecutionRequest {
+            organization_id: req.org_id.ok_or("missing organization")?,
+            company_id: req.company_id,
+            skill: manifest.skill,
+            correlation_id: request_key.into(),
+            metadata: ExecutionMetadata {
+                actor_id: Some(req.identity_hex.clone()),
+                ..Default::default()
+            },
+            input: draft.params_json.clone(),
+            plan: ExecutionPlan {
+                named_resources: vec![],
+                tool_calls: vec![PlannedToolCall {
+                    tool_name: draft.reducer_name.clone(),
+                    capability: Capability::ActionDraft,
+                    named_resource: None,
+                }],
+                steps: 1,
+                expected_rows: 0,
+                output_type: manifest.output_type,
+            },
+        },
+        candidate_output: Value::Null,
+    });
+    let proposal = result.action_draft.ok_or("order draft denied by policy")?;
+    if !proposal.elevated
+        || proposal.reducer_name != draft.reducer_name
+        || serde_json::from_str::<Value>(&proposal.params_json).map_err(|e| e.to_string())?
+            != draft.params_json
+    {
+        return Err("policy proposal differs from requested order".into());
+    }
+    super::action_draft_bridge::order_governance(
+        &result.decision,
+        &proposal.reducer_name,
+        &draft.params_json,
+    )
+}
+
 async fn persist_generated_drafts(
     state: &AppState,
     req: &ActionDraftRequest,
-    run_id: u64,
-    drafts: &mut [ActionDraft],
+    batch: &mut GeneratedDraftBatch,
+    access: &ActorSkillAccess<'_>,
 ) -> Result<(), String> {
+    let run_id = batch.run.run_id;
+    let drafts = &mut batch.drafts;
     let organization_id = req
         .org_id
         .filter(|id| *id > 0)
@@ -841,18 +1045,51 @@ async fn persist_generated_drafts(
         .ok_or_else(|| "spend_read_stdb is required for exact draft readback".to_string())?;
     let reader = SpendReader::new(reader);
 
-    for (index, draft) in drafts.iter_mut().enumerate() {
-        let request_input = draft_request_input(draft, index);
-        let request_key = input_request_key(RequestKind::Draft, run_id, &request_input)
-            .map_err(|error| format!("build stable draft request key: {error}"))?;
-        let metadata = serde_json::to_string(&json!({
+    // Admit the entire batch before making the first durable proposal.
+    let mut admitted = Vec::with_capacity(drafts.len());
+    for (index, draft) in drafts.iter().enumerate() {
+        let request_key = if draft.elevated {
+            order_effect_key(run_id)
+        } else {
+            input_request_key(
+                RequestKind::Draft,
+                run_id,
+                &draft_request_input(draft, index),
+            )
+        }
+        .map_err(|error| format!("build stable draft request key: {error}"))?;
+        let mut metadata = json!({
             "run_id": run_id,
             "request_key": request_key,
             "surface": "action_draft_generation",
+            "review_batch_size": drafts.len(),
+            "step_count": batch.step_count,
+            "tokens_used": batch.total_tokens,
             "explanation_verification": draft.explanation_verification,
             "explanation_provenance": draft.explanation_provenance,
-        }))
-        .map_err(|error| format!("serialize action draft metadata: {error}"))?;
+        });
+        if draft.elevated {
+            let governance = review_generated_order(req, draft, &request_key)?;
+            access
+                .require(
+                    governance["skill_key"]
+                        .as_str()
+                        .ok_or("missing order skill")?,
+                )
+                .await
+                .map_err(|e| e.to_string())?;
+            metadata.as_object_mut().ok_or("invalid metadata")?.extend(
+                governance
+                    .as_object()
+                    .ok_or("missing order governance")?
+                    .clone(),
+            );
+        }
+        admitted.push((request_key, metadata.to_string()));
+    }
+    // The generation service owns spend, never the actor’s ERP grants.
+    let writer = state.stdb.with_token(req.stdb_token.clone());
+    for (draft, (request_key, metadata)) in drafts.iter_mut().zip(admitted) {
         let params = json!({
             "reducer_name": draft.reducer_name,
             "params_json": serde_json::to_string(&draft.params_json)
@@ -874,7 +1111,7 @@ async fn persist_generated_drafts(
             "metadata": Some(metadata),
         });
         ai_spend::create_run_action_draft(
-            state.stdb.as_ref(),
+            &writer,
             organization_id,
             req.company_id,
             run_id,
@@ -940,8 +1177,28 @@ pub async fn post_draft(
         &req.identity_hex,
     )?;
     skill_access.require("action_draft_generation").await?;
+    if let [reducer] = req.allowed_reducers.as_slice() {
+        let skill = match reducer.as_str() {
+            CREATE_SALE_ORDER => Some(red_action_drafts::CREATE_SALE_ORDER_DRAFT_SKILL_KEY),
+            "create_purchase_order" => {
+                Some(red_action_drafts::CREATE_PURCHASE_ORDER_DRAFT_SKILL_KEY)
+            }
+            _ => None,
+        };
+        if let Some(skill) = skill {
+            skill_access.require(skill).await?;
+        }
+    }
 
-    let grounding_snapshots = fetch_grounding_snapshots(&state, &req).await?;
+    let grounding_snapshots = if req
+        .allowed_reducers
+        .iter()
+        .any(|name| catalog_entry(name.trim()).is_some_and(|entry| entry.elevated))
+    {
+        None
+    } else {
+        fetch_grounding_snapshots(&state, &req).await?
+    };
 
     let mut batch = match draft_actions_llm(
         &state,
@@ -951,9 +1208,20 @@ pub async fn post_draft(
     )
     .await
     {
-        Ok(batch) => batch,
+        Ok(DraftOutcome::Generated(batch)) => batch,
+        Ok(DraftOutcome::Recovered(run_id, draft_id)) => {
+            return Ok(Json(ActionDraftResponse {
+                recovered_draft_id: Some(draft_id),
+                run_id,
+                drafts: vec![],
+                grounding_snapshots: None,
+            }))
+        }
         Err(DraftActionsError::Limit(violation)) => return Err(violation.into_app_error()),
         Err(DraftActionsError::AgentResolution(error)) => return Err(error),
+        Err(DraftActionsError::InvalidProposal(message)) => {
+            return Err(AppError::BadRequest(message))
+        }
         Err(DraftActionsError::Other(err)) => {
             return Err(AppError::Internal(format!(
                 "action draft generation failed before stable persistence: {err}"
@@ -962,7 +1230,7 @@ pub async fn post_draft(
     };
     if let Err(reason) = require_generated_drafts(&batch.drafts) {
         fail_generated_run(&state, &req, &batch, reason.clone()).await;
-        return Err(AppError::Unavailable(reason));
+        return Err(AppError::BadRequest(reason));
     }
     let drafts = &mut batch.drafts;
 
@@ -1036,34 +1304,13 @@ pub async fn post_draft(
         fail_generated_run(&state, &req, &batch, error.to_string()).await;
         return Err(error.into());
     }
-    if let Err(error) =
-        persist_generated_drafts(&state, &req, batch.run.run_id, &mut batch.drafts).await
-    {
+    if let Err(error) = persist_generated_drafts(&state, &req, &mut batch, &skill_access).await {
         fail_generated_run(&state, &req, &batch, error.clone()).await;
         return Err(AppError::Internal(error));
     }
 
-    let organization_id = req.org_id.unwrap_or_default();
-    if let Err(error) = complete_run(
-        state.stdb.as_ref(),
-        organization_id,
-        req.company_id,
-        batch.run.run_id,
-        "completed",
-        Some(format!("generated {} action drafts", batch.drafts.len())),
-        None,
-        None,
-        batch.step_count,
-        batch.total_tokens,
-        None,
-    )
-    .await
-    {
-        return Err(AppError::Internal(format!(
-            "complete action-draft generation run: {error}"
-        )));
-    }
-
+    // The final draft and checked approval wait commit together. The run
+    // becomes terminal only when every draft has a durable disposition.
     tracing::info!(
         company_id = req.company_id,
         draft_count = batch.drafts.len(),
@@ -1072,6 +1319,8 @@ pub async fn post_draft(
     );
 
     Ok(Json(ActionDraftResponse {
+        recovered_draft_id: None,
+        run_id: batch.run.run_id,
         drafts: batch.drafts,
         grounding_snapshots,
     }))
@@ -1090,6 +1339,8 @@ mod tests {
     #[test]
     fn invalid_model_batch_never_selects_the_first_allowed_action() {
         let req = ActionDraftRequest {
+            turn_id: None,
+            recover_only: false,
             org_id: Some(1),
             company_id: 42,
             query: "Hello".into(),
@@ -1116,6 +1367,8 @@ mod tests {
     #[test]
     fn task_draft_keeps_company_id_in_scope() {
         let req = ActionDraftRequest {
+            turn_id: None,
+            recover_only: false,
             org_id: Some(1),
             company_id: 42,
             query: "create task follow up with customer".to_string(),
@@ -1157,8 +1410,102 @@ mod tests {
     }
 
     #[test]
+    fn stable_order_turn_is_scoped_and_rejects_missing_keys() {
+        let mut req: ActionDraftRequest = serde_json::from_value(json!({
+            "org_id":1,"company_id":2,"identity_hex":"abc","stdb_token":"first","query":"q"
+        }))
+        .unwrap();
+        assert!(turn_key(&req).is_err());
+        req.turn_id = Some(uuid::Uuid::new_v4().to_string());
+        let key = turn_key(&req).unwrap();
+        req.stdb_token = "refreshed".into();
+        req.recover_only = true;
+        assert_eq!(key, turn_key(&req).unwrap());
+        req.company_id += 1;
+        assert_ne!(key, turn_key(&req).unwrap());
+        req.company_id -= 1;
+        req.identity_hex = "def".into();
+        assert_ne!(key, turn_key(&req).unwrap());
+        assert_ne!(order_effect_key(1).unwrap(), order_effect_key(2).unwrap());
+    }
+
+    #[test]
+    fn generated_orders_require_scoped_policy_and_exact_governance() {
+        for reducer in [CREATE_SALE_ORDER, "create_purchase_order"] {
+            let req = ActionDraftRequest {
+                turn_id: None,
+                recover_only: false,
+                org_id: Some(1),
+                company_id: 42,
+                query: "order".into(),
+                ui_context: None,
+                allowed_reducers: vec![reducer.into()],
+                allowed_entity_types: Vec::new(),
+                agent_id: None,
+                team_member_id: None,
+                stdb_token: "token".into(),
+                identity_hex: "actor".into(),
+            };
+            let entries = allowed_catalog_entries(&req.allowed_reducers).unwrap();
+            let parse = |params: Value| {
+                parse_llm_drafts(
+                    &req,
+                    &entries,
+                    &json!({"drafts":[
+                        {"reducer_name": reducer, "params_json": params, "elevated":false}
+                    ]}),
+                )
+            };
+            let input = json!({"partner_id":7,"currency_id":2,"pricelist_id":4,"warehouse_id":3,
+                "order_lines":[{"product_id":6,"quantity":2,"uom_id":1}]});
+            let mut draft = parse(input.clone()).unwrap().remove(0);
+            assert!(draft.elevated);
+            assert_eq!(draft.params_json["company_id"], 42);
+            let meta = review_generated_order(&req, &draft, "request-1").unwrap();
+            assert_eq!(meta["risk"], "red");
+            assert_eq!(meta["skill_key"], format!("{reducer}_draft"));
+            assert_eq!(meta["skill_version"], 1);
+            assert_eq!(
+                meta["required_approver_permission"],
+                "ai_action_draft:write"
+            );
+            assert!(meta["correction_plan"]
+                .as_str()
+                .is_some_and(|s| !s.is_empty()));
+            for key in ["diff_hash", "source_snapshot_hash", "policy_decision_hash"] {
+                assert!(meta[key].as_str().is_some_and(|s| !s.is_empty()));
+            }
+            draft.params_json["partner_id"] = json!(8);
+            let changed = review_generated_order(&req, &draft, "request-1").unwrap();
+            assert_ne!(meta["diff_hash"], changed["diff_hash"]);
+            assert_ne!(
+                meta["policy_decision_hash"],
+                changed["policy_decision_hash"]
+            );
+            draft.params_json["company_id"] = json!(99);
+            assert!(review_generated_order(&req, &draft, "request-1").is_err());
+            for (field, invalid) in [
+                ("metadata", json!("forged")),
+                ("partner_id", json!(0)),
+                ("company_id", json!(10)),
+                ("currency_id", Value::Null),
+                (
+                    "order_lines",
+                    json!([{"product_id":1,"quantity":0,"uom_id":1}]),
+                ),
+            ] {
+                let mut params = input.clone();
+                params[field] = invalid;
+                assert!(parse(params).is_err(), "{field}");
+            }
+        }
+    }
+
+    #[test]
     fn generated_sale_order_cannot_silently_discard_a_requested_state() {
         let req = ActionDraftRequest {
+            turn_id: None,
+            recover_only: false,
             org_id: Some(1),
             company_id: 42,
             query: "create an order".into(),
@@ -1181,6 +1528,8 @@ mod tests {
     #[test]
     fn parse_llm_drafts_accepts_schema_constrained_output() {
         let req = ActionDraftRequest {
+            turn_id: None,
+            recover_only: false,
             org_id: Some(1),
             company_id: 42,
             query: "create task".to_string(),
@@ -1214,6 +1563,8 @@ mod tests {
     #[test]
     fn generated_draft_request_identity_is_stable_and_effect_specific() {
         let req = ActionDraftRequest {
+            turn_id: None,
+            recover_only: false,
             org_id: Some(1),
             company_id: 42,
             query: "create task".to_string(),

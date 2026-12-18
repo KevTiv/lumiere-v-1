@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { toSnakeCase } from "@lumiere/erp-shared/row-values"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "@/lib/utils"
@@ -107,6 +107,7 @@ export function AiActionDraftDiffPanel({
   nested = false,
 }: AiActionDraftDiffPanelProps) {
   const { t } = useTranslation()
+  const reviewLabelId = useId()
   const [showRawJson, setShowRawJson] = useState(false)
   const fields = useMemo(
     () => buildDraftDiffFields(draft.reducerName, draft.paramsJson),
@@ -133,6 +134,24 @@ export function AiActionDraftDiffPanel({
         </p>
       </div>
 
+      {draft.salesReview && draft.reducerName === "create_sale_order" ? (
+        <div className="space-y-1 py-2 text-sm">
+          <p className="font-medium">{draft.salesReview.customer}</p>
+          {draft.salesReview.invoicePolicy && <p>{draft.salesReview.invoicePolicy === "delivery"
+            ? "Invoice each delivery for the quantities shipped."
+            : "Invoice the quantities ordered."}</p>}
+          {draft.salesReview.lines.map((line, index) => (
+            <p key={index}>{line.name} · {line.quantity} × {line.price}</p>
+          ))}
+          <p className="font-medium">
+            {t("aiChat.draft.quotationTotal", {
+              defaultValue: "Quotation total {{total}} (currency #{{currency}})",
+              total: draft.salesReview.total,
+              currency: draft.salesReview.currencyId,
+            })}
+          </p>
+        </div>
+      ) : null}
       {fields.length > 0 ? (
         <div className={cn("py-2", !nested && "px-2.5")}>
           <HistoryFieldDiff
@@ -186,12 +205,13 @@ export function AiActionDraftDiffPanel({
         >
           <label className="flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
             <Checkbox
+              aria-labelledby={reviewLabelId}
               checked={reviewed}
               onCheckedChange={(checked) => onReviewedChange(checked === true)}
               className="mt-0.5"
               data-testid="ai-action-draft-reviewed"
             />
-            <span>
+            <span id={reviewLabelId}>
               {t("aiChat.draft.reviewed", {
                 defaultValue: "I reviewed the proposed changes.",
               })}

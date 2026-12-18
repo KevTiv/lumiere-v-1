@@ -445,3 +445,20 @@ test("low-stock chat renders scoped protected rows and rejects mismatched or den
   ]) assert.throws(() => lowStockReply({ ...scan, decision: { ...scan.decision, decision: invalid }, items: [] }, turn, scope))
   assert.equal(lowStockReply({ ...scan, items: [] }, turn, scope).sources.length, 0)
 })
+
+test("a conflicting saved turn asks the operator to check the original proposal without retrying", async () => {
+  let calls = 0
+  const result = await coordinateAssistantTurn({
+    answer: async () => "ready",
+    drafts: async () => {
+      calls++
+      throw await httpResponseError(Response.json({ code: "ai_turn_conflict", error: "internal" }, { status: 409 }))
+    },
+    isCurrent: () => true,
+  })
+  assert.equal(calls, 1)
+  assert.deepEqual(result, {
+    answer: { kind: "ready", value: "ready" },
+    drafts: { kind: "failed", retryMessage: "The saved request differs from this one. Check the original proposal before starting a new request." },
+  })
+})

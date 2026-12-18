@@ -225,7 +225,7 @@ pub(crate) async fn inspect_report_readiness(
     }
 }
 
-fn agent_company_matches(row: &serde_json::Value, company_id: u64) -> bool {
+pub(super) fn agent_company_matches(row: &serde_json::Value, company_id: u64) -> bool {
     match row.get("companyId").or_else(|| row.get("company_id")) {
         Some(serde_json::Value::Null) => true,
         Some(value) => {

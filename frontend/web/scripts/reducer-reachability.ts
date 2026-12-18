@@ -79,6 +79,18 @@ export function reducerReachability(root: string, files: string[]) {
     return aliases(symbol)?.valueDeclaration
   }
 
+  function isTransport(id: ts.Identifier) {
+    if (transports.has(id.text)) return true
+    // The reviewed action catalog imports the command builder under a short
+    // local name. Resolve that binding, including shadowing, rather than
+    // treating every unrelated function named "command" as a dispatch.
+    const binding = checker.getSymbolAtLocation(id)?.declarations?.[0]
+    if (!binding || !ts.isImportSpecifier(binding) || binding.isTypeOnly ||
+        binding.parent.parent.isTypeOnly || binding.propertyName?.text !== 'stdbBffCommandPost') return false
+    const source = binding.parent.parent.parent.moduleSpecifier
+    return ts.isStringLiteral(source) && source.text === '@lumiere/stdb/commands'
+  }
+
   for (const file of program.getSourceFiles()) {
     const source = path.relative(root, file.fileName).split(path.sep).join('/')
     const register = (node: ts.Declaration, name: string) =>
@@ -215,11 +227,21 @@ export function reducerReachability(root: string, files: string[]) {
       if (ts.isCallExpression(part) && ts.isPropertyAccessExpression(part.expression)) {
         const reducer = sdkOperation(part.expression)
         if (reducer) binding.reducers.add(reducer)
+        // A permission-filtered array of command builders is a dependency
+        // of the mounted picker, unlike an incidental property such as length.
+        const receiver = part.expression.expression
+        if (part.expression.name.text === 'filter' && ts.isIdentifier(receiver)) {
+          const decl = declaration(receiver)
+          if (decl && ts.isVariableDeclaration(decl) && decl.initializer && ts.isArrayLiteralExpression(decl.initializer)) {
+            const catalog = definitions.get(decl)
+            if (catalog) binding.dependencies.add(catalog)
+          }
+        }
       }
       if (ts.isCallExpression(part) && ts.isIdentifier(part.expression)) {
         const name = part.expression.text
         const first = part.arguments[0]
-        if (transports.has(name)) {
+        if (isTransport(part.expression)) {
           for (const value of values(first)) binding.reducers.add(value)
           if (first && ts.isIdentifier(first)) {
             const param = declaration(first)
@@ -228,6 +250,18 @@ export function reducerReachability(root: string, files: string[]) {
             }
           }
         } else if (name === 'apiFetch' || name === 'fetch') {
+          // The scoped Sales POST dispatches one reducer. The longer receipt URLs only read.
+          const options = part.arguments[1]
+          if (
+            first && ts.isTemplateExpression(first) &&
+            first.head.text === '/api/accounting/reviewed-sales/' &&
+            first.templateSpans.length === 2 &&
+            first.templateSpans[0].literal.text === '/' && first.templateSpans[1].literal.text === '' &&
+            options && ts.isObjectLiteralExpression(options) &&
+            options.properties.some(prop => ts.isPropertyAssignment(prop) &&
+              ts.isIdentifier(prop.name) && prop.name.text === 'method' &&
+              ts.isStringLiteralLike(prop.initializer) && prop.initializer.text === 'POST')
+          ) binding.reducers.add('execute_reviewed_sale_step')
           for (const url of values(first)) {
             const hit = /^\/api\/(?:operations\/erp\.|compat\/reducer\/|call\/)([a-z_][a-z0-9_]*)$/.exec(url)
             if (hit) binding.reducers.add(hit[1])

@@ -30,6 +30,7 @@ CONTRACTS = {
 DETERMINISTIC = {'daily_briefing', 'insights_scan', 'import_mapping'}
 INTERNAL = {'rag_generation', 'form_suggestion', 'action_draft_generation'}
 NATIVE_SKILLS = (
+    ('create_purchase_order_draft', 'Purchase Order Draft', 'Prepare a governed purchase order draft for review.', 'purchasing'),
     ('create_sale_order_draft', 'Sales Order Draft', 'Prepare a governed sales order draft for review.', 'sales'),
     ('credit_hold_summary', 'Credit Hold Summary', 'Summarize current customer credit holds from authorized records.', 'sales'),
     ('delivery_run_summary', 'Delivery Run Summary', 'Summarize delivery run status from authorized records.', 'inventory'),

@@ -206,7 +206,7 @@ fn seed_misc_journal_and_expense(
                 name: "Commission Misc".into(),
                 code: journal_code.clone(),
                 type_: JournalType::General,
-                currency_id: Some(1),
+                currency_id: Some(fixture.currency_id),
                 default_account_id: Some(expense_id),
                 suspense_account_id: None,
                 loss_account_id: None,

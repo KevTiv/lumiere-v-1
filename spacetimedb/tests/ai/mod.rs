@@ -109,6 +109,8 @@ pub fn run_ai_spend_recovery_tests(ctx: &ReducerContext) -> Result<(), String> {
     spend_recovery_test::test_recovery_requires_reconcile_permission(ctx)
         .map_err(|e| format!("spend_recovery_permission: {e}"))?;
     runtime_reads_test::test_runtime_reads_scope_and_retirement(ctx)?;
+    adversarial_drafts_test::test_sales_draft_review(ctx)
+        .map_err(|e| format!("sales draft review: {e}"))?;
     Ok(())
 }
 

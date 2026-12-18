@@ -93,6 +93,9 @@ pub(super) fn validate_resources(requested: &[String]) -> Result<(), ApiError> {
             .iter()
             .map(|(resource, _)| (*resource).to_string()),
     );
+    // Even an organization-scoped invalidation could reveal a private duty.
+    // The register has a participant-scoped watch endpoint.
+    allowed.remove("formalities");
     for r in requested {
         let t = r.trim();
         if t.is_empty() || !allowed.contains(t) {

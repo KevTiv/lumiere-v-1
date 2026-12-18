@@ -985,6 +985,10 @@ pub fn complete_ai_agent_run(
         return Err("status must be completed, failed, or cancelled".to_string());
     }
 
+    // A gateway timeout after committing a draft cannot close its wait.
+    if run.status == "awaiting_approval" && super::run_lifecycle::draft_review::managed(&run) {
+        return Err("the reviewed draft outcome owns completion".into());
+    }
     let action_draft_ids = resolve_completion_action_draft_ids(
         ctx,
         organization_id,

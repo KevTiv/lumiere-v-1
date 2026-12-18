@@ -3,6 +3,7 @@ mod agent_loop_adapters;
 mod answer_gate;
 pub(crate) mod budget_park;
 pub(crate) mod candidate_certification;
+pub(crate) mod chat_estimate;
 mod decision_graph;
 mod decision_type;
 pub mod evidence_inspector;

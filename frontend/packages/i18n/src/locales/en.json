@@ -1,4 +1,7 @@
 {
+  "formalities": {
+    "title": "Formalities register"
+  },
   "productVocabulary": {
     "history": "Vocabulary history",
     "published": "Revision {{revision}} · Published",
@@ -15663,6 +15666,7 @@
     },
     "historySaveFailed": "Conversation history may not be available after leaving this page. Your answer is still here. Copy anything you need to keep. This warning does not describe whether a business action completed.",
     "turn": {
+      "salesOrderFields": "Use a customer ID or a unique name in double quotes. Include pricelist, currency and warehouse IDs. For each line, use “Add 2 of product ID 47 in sales unit ID 6” with your own values. Sales determines prices and taxes.",
       "loadingCompany": "Loading companies. Select a company before asking the assistant.",
       "companyRequired": "Select or create a company, then open the assistant again.",
       "notConfigured": "AI assistance is unavailable. You can continue using the ERP forms and reports.",
@@ -15878,6 +15882,7 @@
       }
     },
     "draft": {
+      "quotationTotal": "Quotation total {{total}} (currency #{{currency}})",
       "applied": "Applied",
       "proposedValue": "Proposed value",
       "beforeProposal": "Before proposal",
@@ -16166,6 +16171,9 @@
     },
     "redAction": {
       "title": "Red Action Drafts",
+      "productIdLabel": "Product ID",
+      "unitIdLabel": "Sales unit ID",
+      "quantityLabel": "Quantity",
       "redSkillBadge": "Red skill",
       "description": "Create a proposed sales order for independent human approval. This workflow never executes the sales-order reducer directly.",
       "approvalTitle": "Independent approval required",
@@ -17128,6 +17136,8 @@
     "import": {
       "vocabularyUnavailable": "The company vocabulary is unavailable. Check again before importing.",
       "duplicatesUnavailable": "Waiting for records to check for duplicates.",
+      "allProductsSkipped": "All rows were skipped. There are no products to import.",
+      "productReviewHash": "Reviewed file and mapping · SHA-256 {{hash}}",
       "duplicatesPending": "Choose an action for each possible duplicate. Remaining rows {{total}}.",
       "duplicatesChanged": "The matches changed. Review them before importing.",
       "duplicatesRetry": "Check again",
@@ -18209,6 +18219,7 @@
       "rollbackScope": "Roll back import #{{id}}: {{file}} ({{table}}).",
       "rollbackEffect": "This removes records created by this import when the server confirms they are still eligible. Changed or dependent records can prevent rollback. Review the import and its row errors before continuing.",
       "rollbackReadFailed": "The import could not be refreshed. No rollback was submitted. Retry the job source.",
+      "rollbackProducts": "This deactivates the products created by this job. Other products stay unchanged.",
       "rollbackChanged": "The import changed or is no longer eligible. Review its current status before requesting rollback again.",
       "errorsLoading": "Loading import row errors…",
       "unknownStatus": "Status unavailable",
@@ -18400,6 +18411,9 @@
       "unavailableDestination": "This destination is unavailable in your workspace."
     },
     "importWorkflow": {
+      "retryProductHint": "Review and correct only the failed products. Imported records stay unchanged.",
+      "openProductRetry": "Open the new product review",
+      "retryProducts": "Prepare failed products for review",
       "pendingSourceTitle": "Source rows still need review",
       "openPendingSource": "{{title}} · review {{rows}} unresolved rows",
       "nativeReceiptBoundary": "Receipts cover submitted rows. Rows held for review are excluded. A record link appears only when the native import evidence and current record access can be verified.",

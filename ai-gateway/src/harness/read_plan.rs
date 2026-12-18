@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 use super::{
     lexicon::{self, Folded, Merged, PeriodUnit},
-    record_lookup,
+    localized_record,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,7 +170,7 @@ impl ReadPlan {
                 }
                 let (date, posted) = match locator {
                     Locator::Id { id, date, posted } => {
-                        value["id"] = json!(id);
+                        value["id"] = json!(id.to_string());
                         (date, posted)
                     }
                     Locator::Label {
@@ -316,6 +316,11 @@ pub(crate) fn plan_at(
     if prompt.is_empty() || prompt.len() > 512 {
         return ReadPlan::Semantic;
     }
+    let folded = Folded::new(prompt);
+    // Never reinterpret a requested write, quoted instruction or compound turn as a skill run.
+    if folded.strip_start_any(&lex.mutation_verbs).is_some() {
+        return ReadPlan::Semantic;
+    }
     if let Some(plan) = support_record(lex, prompt) {
         return plan;
     }
@@ -325,17 +330,33 @@ pub(crate) fn plan_at(
     if let Some(plan) = sales(lex, prompt, today) {
         return plan;
     }
-    if let Some((kind, locator)) = record_lookup::parse_lookup_in(lex, query, ui.module, true) {
+    if let Some((kind, locator)) = localized_record::parse_lookup_in(lex, query, ui.module) {
         return ReadPlan::Record { kind, locator };
     }
-    let folded = Folded::new(prompt);
-    if let Some((_, skill)) = lex.skills.iter().find(|(phrase, _)| folded.has(phrase)) {
-        return ReadPlan::Handoff {
-            skill: *skill,
-            period: parse_period(lex, prompt, today),
-            module: ui.module.map(str::to_owned),
-            focus: None,
-        };
+    // A cash review is a point-in-time read. Only an exact trigger and optional
+    // calendar date may seed it. Never throw away a range or extra instructions.
+    for (phrase, skill) in &lex.skills {
+        if let Some(end) = folded.strip_start(phrase) {
+            let suffix = Folded::new(folded.text[end..].trim());
+            let tail = suffix.folded.as_str();
+            let date_text = strip_word(tail, &lex.as_of).unwrap_or(tail);
+            let date = if tail.is_empty() {
+                None
+            } else if let Some(date) = is_history_date(date_text) {
+                Some(DateRange {
+                    from: date,
+                    through: date,
+                })
+            } else {
+                return ReadPlan::Semantic;
+            };
+            return ReadPlan::Handoff {
+                skill,
+                period: date,
+                module: None,
+                focus: None,
+            };
+        }
     }
     if folded.folded.split(' ').count() <= 12 && folded.has_any(&lex.reference_words) {
         return ReadPlan::FollowUp;
@@ -743,7 +764,6 @@ pub(crate) fn parse_period(lex: &Merged, text: &str, today: NaiveDate) -> Option
                 }
             };
             hits.push(range);
-            break;
         }
     }
     (hits.len() == 1).then(|| hits[0])
@@ -814,7 +834,7 @@ fn unquoted_label(lex: &Merged, prompt: &str) -> Option<String> {
 fn period_target(lex: &Merged, label: &str) -> bool {
     let f = Folded::new(label);
     let first = f.folded.split(' ').next().unwrap_or_default();
-    is_year(first).is_some()
+    is_year(first.split('-').next().unwrap_or_default()).is_some()
         || lex.months.iter().any(|(name, _)| name == first)
         || lex.all_scope.iter().any(|term| *term == f.folded)
         || lex
@@ -874,14 +894,11 @@ fn sales(lex: &Merged, prompt: &str, today: NaiveDate) -> Option<ReadPlan> {
             }
             match unquoted_label(lex, prompt) {
                 Some(label) if period_target(lex, &label) => None,
-                Some(label) => {
-                    if !clean_label(&label) || label.split_whitespace().count() > 6 {
-                        return Some(ReadPlan::Clarify {
-                            missing: Missing::LabelQuotes,
-                            choices: Vec::new(),
-                        });
-                    }
-                    Some(label)
+                Some(_) => {
+                    return Some(ReadPlan::Clarify {
+                        missing: Missing::LabelQuotes,
+                        choices: Vec::new(),
+                    })
                 }
                 None => None,
             }
@@ -900,4 +917,148 @@ fn sales(lex: &Merged, prompt: &str, today: NaiveDate) -> Option<ReadPlan> {
 
 fn clean_label(label: &str) -> bool {
     !label.chars().any(char::is_control) && label.len() <= 256
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn answer(locale: &str, question: &str) -> Value {
+        plan_at(
+            question,
+            Some(locale),
+            &PlanUi::default(),
+            NaiveDate::from_ymd_opt(2024, 3, 1).unwrap(),
+            &SemanticFallback,
+        )
+        .to_json()
+    }
+
+    #[test]
+    fn matches_web_read_fixtures() {
+        let cases: Vec<(String, Value)> =
+            serde_json::from_str(include_str!("chat_read_parity.json")).unwrap();
+        for (query, expected) in cases {
+            assert_eq!(answer("en", &query), expected, "{query}");
+        }
+    }
+
+    #[test]
+    fn every_locale_routes_exact_references_and_rejects_mixed_intent() {
+        let mut errors = Vec::new();
+        for (locale, file) in lexicon::parse_sources().unwrap() {
+            let mut count = 0;
+            let mut check = |query: String, expected: Value| {
+                count += 1;
+                let actual = answer(locale, &query);
+                if actual != expected {
+                    errors.push(format!("{locale}: {query} -> {actual}, wanted {expected}"))
+                }
+            };
+            for alias in &file.record_aliases {
+                let mut expected = json!({"plan":"record","entity_type":alias.entity_type,"id":"9007199254740993"});
+                if let Some(kind) = &alias.move_kind {
+                    expected["move_kind"] = json!(kind);
+                }
+                check(
+                    format!(
+                        "{} {} #9007199254740993?",
+                        file.support.read_prefixes[0], alias.term
+                    ),
+                    expected,
+                );
+            }
+            for (terms, target) in [
+                (&file.support.approval, "workflow_human_task"),
+                (&file.support.calendar, "calendar_event"),
+                (&file.support.document, "document"),
+            ] {
+                for verb in file.support.read_prefixes.iter().take(2) {
+                    check(
+                        format!("{verb} {} #18", terms[0]),
+                        json!({"plan":"support_record","target":target,"id":"18"}),
+                    );
+                }
+            }
+            for (terms, module) in [
+                (&file.sales.shop, "shop_sales"),
+                (&file.sales.customer, "sales"),
+            ] {
+                let question = format!("{} {}", file.sales.totals[0], terms[0]);
+                check(
+                    format!("{question} 2024-02"),
+                    json!({"plan":"period_summary","module":module,"from":"2024-02-01","through":"2024-02-29"}),
+                );
+                check(
+                    format!("{question} 2024-02-31"),
+                    json!({"plan":"clarify","missing":"period"}),
+                );
+                check(
+                    format!("{} {question} 2024-02", file.sales.mutation_verbs[0]),
+                    json!({"plan":"semantic"}),
+                );
+            }
+            check(
+                format!(
+                    "{} {} #12 {} \"Été\"",
+                    file.farm.compare[0], file.farm.batch[1], file.farm.conjunctions[0]
+                ),
+                json!({"plan":"farm_comparison","selectors":[{"id":"12"},{"reference":"Été"}]}),
+            );
+            let phrase = &file.skills[0].phrase;
+            check(
+                format!("{phrase} 2024-02-29"),
+                json!({"plan":"handoff","skill":"finance_report_review","from":"2024-02-29","through":"2024-02-29"}),
+            );
+            for invalid in [
+                format!("\"{phrase}\""),
+                format!("{phrase} 2025-02-29"),
+                format!("{phrase}; delete"),
+                format!("{phrase} 2024-02-01 2024-02-29"),
+            ] {
+                check(invalid, json!({"plan":"semantic"}));
+            }
+            assert!(count >= 40, "{locale}: {count}");
+        }
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
+
+    #[test]
+    fn localized_calendar_months_and_unambiguous_names() {
+        assert_eq!(
+            answer("en", "Review cash report as of 2024-02-29")["through"],
+            "2024-02-29"
+        );
+        assert_eq!(
+            answer("en", "Review cash report as of yesterday")["plan"],
+            "semantic"
+        );
+        for (locale, query) in [
+            ("fr-CA", "Total des ventes en magasin en février 2024"),
+            ("pt-BR", "Total de vendas da loja em fevereiro 2024"),
+            ("sw", "Jumla ya mauzo ya dukani Februari 2024"),
+            (
+                "rw",
+                "Igiteranyo cy'ibyagurishijwe mu iduka Gashyantare 2024",
+            ),
+        ] {
+            assert_eq!(
+                answer(locale, query),
+                json!({"plan":"period_summary","module":"shop_sales","from":"2024-02-01","through":"2024-02-29"}),
+                "{query}"
+            );
+        }
+        assert_eq!(
+            answer("fr", "Affiche la facture fournisseur #42")["move_kind"],
+            "vendor_bill"
+        );
+        assert_ne!(
+            answer("fr", "Comparez les factures #42 et #43")["plan"],
+            "record"
+        );
+        assert_eq!(
+            answer("fr", "Montre le contact \"Élodie Dupré\"")["label"],
+            "Élodie Dupré"
+        );
+    }
 }

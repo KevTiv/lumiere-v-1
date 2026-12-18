@@ -49,6 +49,8 @@ test("native receipt success is separate from full verified current-source cover
     }],
   }
   assert.deepEqual(savedImportOperatorState({ task, workflow: oldReceipt, nextView: "results" }), { queue: "needs-me", action: "results" })
+  oldReceipt.nativeResults[0]!.receipt!.status = "rolled_back"
+  assert.deepEqual(savedImportOperatorState({ task, workflow: oldReceipt, progress: run("verified", 4) }), { queue: "needs-me", action: "results" })
 })
 
 test("the reviewer and sender get different actions, and uncertain answers can be checked", () => {

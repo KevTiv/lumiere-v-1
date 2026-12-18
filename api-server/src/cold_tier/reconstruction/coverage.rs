@@ -512,7 +512,8 @@ mod tests {
     #[test]
     fn enabled_module_census_is_complete() {
         let modules = enabled_modules().unwrap();
-        assert_eq!(modules.len(), 23);
+        assert_eq!(modules.len(), 24);
+        assert!(modules.contains("formalities"));
         assert!(modules.contains("core"));
         assert!(modules.contains("presentation"));
         assert!(modules.contains("workflow"));

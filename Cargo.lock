@@ -82,6 +82,7 @@ dependencies = [
  "lumiere-finance-review-core",
  "lumiere-policy-core",
  "qdrant-client",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",
@@ -2166,7 +2167,7 @@ dependencies = [
 
 [[package]]
 name = "lumiere-contracts"
-version = "0.3.200"
+version = "0.3.204"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -2199,6 +2200,9 @@ name = "lumiere-policy-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "chrono-tz",
+ "hex",
+ "schemars 1.2.1",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3539,6 +3543,7 @@ version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2b42f36aa1cd011945615b92222f6bf73c599a102a300334cd7f8dbeec726cc"
 dependencies = [
+ "chrono",
  "dyn-clone",
  "ref-cast",
  "schemars_derive",

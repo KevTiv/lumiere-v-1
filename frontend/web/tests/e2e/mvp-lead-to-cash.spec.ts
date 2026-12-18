@@ -36,6 +36,7 @@ import {
   openSettingsSection,
   postDraftInvoiceViaUi,
   selectEntityRowById,
+  selectEntityRowForAction,
   selectEntityRowByText,
   smokeName,
   submitForm,
@@ -272,11 +273,10 @@ test.describe("MVP lead-to-cash workflow", { tag: "@p0" }, () => {
     await selectModuleTab(page, "sales", "order-lines")
     await expect(page.getByText("Lumiere Dev Laptop", { exact: true }).first()).toBeVisible()
 
-    // Step 7 — confirm sale order (UI; rows show SO reference, not partner name)
-    await gotoModule(page, "/sales?tab=orders", "sales")
+    // Step 7 — confirm the exact persisted sale order, retaining the UI action gate.
+    await gotoModule(page, `/sales?tab=orders&filter=${encodeURIComponent(`id:${orderId}`)}`, "sales")
     await selectModuleTab(page, "sales", "orders")
-    await selectEntityRowById(page, orderId)
-    await waitForEntityActionEnabled(page, "entity-action-confirm-orders")
+    await selectEntityRowForAction(page, orderId, "entity-action-confirm-orders")
     const confirmResPromise = page.waitForResponse(
       (res) => matchesOperationResponse(res, "confirm_sales_order"),
       { timeout: 30_000 },

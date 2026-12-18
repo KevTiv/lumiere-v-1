@@ -19,9 +19,16 @@ pub struct DefaultAgentNotProvisioned;
 pub struct SkillUnavailable;
 
 #[derive(Error, Debug)]
+#[error("The saved request does not match this turn. Open the original conversation or start a new request.")]
+pub struct GenerationTurnConflict;
+
+#[derive(Error, Debug)]
 pub enum AppError {
     #[error("Not found: {0}")]
     NotFound(String),
+
+    #[error(transparent)]
+    TurnConflict(#[from] GenerationTurnConflict),
 
     #[error("Bad request: {0}")]
     BadRequest(String),
@@ -73,6 +80,9 @@ pub enum AppError {
 impl AppError {
     /// Preserve skill availability failures during execution.
     pub fn from_generation(error: anyhow::Error) -> Self {
+        if error.is::<GenerationTurnConflict>() {
+            return GenerationTurnConflict.into();
+        }
         if let Some(access_error) =
             error.downcast_ref::<crate::orchestrator::skill_access::SkillAccessError>()
         {
@@ -108,6 +118,7 @@ impl IntoResponse for AppError {
     fn into_response(self) -> axum::response::Response {
         let (status, message) = match &self {
             AppError::NotFound(m) => (StatusCode::NOT_FOUND, m.clone()),
+            AppError::TurnConflict(_) => (StatusCode::CONFLICT, self.to_string()),
             AppError::BadRequest(m) => (StatusCode::BAD_REQUEST, m.clone()),
             AppError::ChatInputTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, self.to_string()),
             AppError::Forbidden(m) => (StatusCode::FORBIDDEN, m.clone()),
@@ -134,6 +145,9 @@ impl IntoResponse for AppError {
         let mut body = json!({ "error": message });
         if matches!(&self, Self::ExternalDisclosureDenied(_)) {
             body["code"] = json!("ai_external_disclosure_denied");
+        }
+        if matches!(&self, Self::TurnConflict(_)) {
+            body["code"] = json!("ai_turn_conflict");
         }
         if matches!(&self, Self::ChatInputTooLarge) {
             body["code"] = json!("ai_chat_input_too_large");
@@ -179,6 +193,19 @@ impl From<lumiere_auth_context::ActorContextError> for AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn turn_conflict_is_a_sanitized_client_error() {
+        let cause = anyhow::Error::new(GenerationTurnConflict).context("private run key");
+        let response = AppError::from_generation(cause).into_response();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["code"], "ai_turn_conflict");
+        assert_eq!(body["error"], GenerationTurnConflict.to_string());
+    }
 
     #[tokio::test]
     async fn skill_unavailable_is_typed_and_sanitized() {

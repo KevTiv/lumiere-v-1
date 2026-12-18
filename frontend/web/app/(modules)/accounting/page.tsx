@@ -1,3 +1,4 @@
+import { FormalWork } from "../formalities/work-list"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { AccountingClient } from "./accounting-client"
@@ -11,17 +12,24 @@ const SSR_RESOURCES = [
 export default async function AccountingPage() {
   const session = await getStdbSession()
   if (!session?.organizationId) {
-    return <AccountingClient />
+    return (
+      <>
+        <FormalWork view="accounting" />
+        <AccountingClient />
+      </>
+    )
   }
 
-  const [fiscalYears, accountPeriods] =
-    await serverPrefetchQueryLists(session, SSR_RESOURCES)
+  const [fiscalYears, accountPeriods] = await serverPrefetchQueryLists(session, SSR_RESOURCES)
 
   return (
-    <AccountingClient
-      initialFiscalYears={fiscalYears}
-      initialAccountPeriods={accountPeriods}
-      organizationId={session.organizationId}
-    />
+    <>
+      <FormalWork view="accounting" />
+      <AccountingClient
+        initialFiscalYears={fiscalYears}
+        initialAccountPeriods={accountPeriods}
+        organizationId={session.organizationId}
+      />
+    </>
   )
 }

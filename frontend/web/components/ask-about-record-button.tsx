@@ -1,13 +1,14 @@
 "use client"
 
 import { Sparkles } from "lucide-react"
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
 import { assistantRecordQuestion } from "@lumiere/query-hooks/assistant-actions"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { Button } from "@lumiere/ui/components/button"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { assistantAllows, canAskAboutRecord } from "@/lib/assistant-permissions"
 import { useOpenErpAiChat } from "@/lib/erp-ai-context"
 
 /** A record question uses the same native read policy as its corresponding card. */
@@ -28,20 +29,20 @@ export function AskAboutWorkspaceRecord({
   closeRecord?: () => void
   distributorEnabled?: boolean
 }) {
-  const { activeCompanyReady, organizationId } = useErpSession()
+  const { activeCompanyReady, organizationId, identity } = useErpSession()
   const company = useOperatingCompanyId(organizationId)
-  const { checkPermission, permissionsReady } = useRBAC()
-  if (!activeCompanyReady || !permissionsReady) return null
+  const allows = assistantAllows(useRBAC(), identity)
+  if (!activeCompanyReady) return null
   const selection = assistantRecordQuestion(
     actionKey,
     { id: recordId, companyId },
     company,
-    (resource, action) => checkPermission(resource, action).allowed,
+    allows,
     distributorEnabled,
   )
   if (!selection) return null
   return (
-    <AskAboutRecordButton
+    <RecordQuestionButton
       entityType={selection.entityType}
       recordId={selection.entityId}
       label={label}
@@ -51,23 +52,28 @@ export function AskAboutWorkspaceRecord({
   )
 }
 
-export function AskAboutRecordButton({
-  entityType,
-  recordId,
-  label,
-  activeTab,
-  closeRecord,
-}: {
+type RecordQuestionProps = {
   entityType: string
   recordId: unknown
   label: string
   activeTab: string
   closeRecord?: () => void
-}) {
+}
+
+export function AskAboutRecordButton(props: RecordQuestionProps) {
+  const { activeCompanyReady, identity } = useErpSession()
+  const allows = assistantAllows(useRBAC(), identity)
+  if (!activeCompanyReady || !canAskAboutRecord(props.entityType, allows)) return null
+  return <RecordQuestionButton {...props} />
+}
+
+function RecordQuestionButton({
+  entityType, recordId, label, activeTab, closeRecord,
+}: RecordQuestionProps) {
   const { t } = useTranslation()
   const openChat = useOpenErpAiChat()
-  const id = parseStrictU64(recordId)
-  if (id == null || id === 0n || id.toString() !== String(recordId)) return null
+  const id = parseRecordId(recordId)
+  if (!id) return null
 
   return (
     <Button
