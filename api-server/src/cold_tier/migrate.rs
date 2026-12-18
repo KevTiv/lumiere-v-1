@@ -613,6 +613,15 @@ pub const MIGRATIONS: &[Migration] = &[
             "../../../lumiere-codegen/pg-migration-ledger/0070_durable_projection_delta.sql"
         ),
     },
+    Migration {
+        version: 71,
+        name: "ai_symbolic_expense_continuation",
+        change_set: 60,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0071_durable_projection_delta.sql"
+        ),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.
@@ -1968,6 +1977,27 @@ mod tests {
         assert!(migration
             .sql
             .contains("CREATE TABLE IF NOT EXISTS \"formal_job\""));
+    }
+
+    #[test]
+    fn ai_symbolic_expense_continuation_preserves_existing_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..70]),
+            "sha256:159b4240e97e7732ee6f73be51fe0d7fea2d930548b6f24bb9392fc929066f45"
+        );
+        let migration = MIGRATIONS[70];
+        assert_eq!(migration.version, 71);
+        assert_eq!(migration.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(migration.sql),
+            "sha256:ae2e4448c4b772985f057fbe1b1fe9f5c19b4f287204c51b245fb3c7cdde6e67"
+        );
+        assert!(migration
+            .sql
+            .contains("CREATE TABLE IF NOT EXISTS \"ai_symbolic_endpoint\""));
+        assert!(migration
+            .sql
+            .contains("CREATE TABLE IF NOT EXISTS \"ai_symbolic_run\""));
     }
 
     #[test]
