@@ -5,6 +5,7 @@ pub mod bank_settlement_lifecycle_test;
 pub mod budgeting_test;
 pub mod business_changes_test;
 pub mod fixed_assets_test;
+pub mod formality_recovery_test;
 pub mod fx_revaluation_test;
 pub mod helpers;
 pub mod ic_consolidation_test;
@@ -59,6 +60,9 @@ pub fn run_all_accounting_tests(ctx: &ReducerContext) -> Result<(), String> {
         .map_err(|error| format!("ACC-RI-022 bank statement: {error}"))?;
     tax_deadline_scheduler_test::test_tax_deadline_status_jobs_are_org_scoped_and_idempotent(ctx)
         .map_err(|error| format!("tax deadline scheduler ownership: {error}"))?;
+    tax_deadline_scheduler_test::test_deadline_refresh(ctx)?;
+    tax_deadline_scheduler_test::test_linked_deadline_cannot_bypass_review(ctx)?;
+    formality_recovery_test::recover(ctx)?;
     log::info!("✅ run_all_accounting_tests complete");
     Ok(())
 }

@@ -1,4 +1,7 @@
 {
+  "formalities": {
+    "title": "Registre des formalités"
+  },
   "productVocabulary": {
     "history": "Historique du vocabulaire",
     "published": "Version {{revision}} · Terme publié",

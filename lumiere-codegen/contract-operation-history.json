@@ -698,6 +698,14 @@
       "name": "cancel_workflow_timer",
       "shape_fingerprint": "sha256:ae8158f455ad0cbee1052d91fda9d11994426c7327a0074276c3cd1a9ebf4e81"
     },
+    "erp.change_formality": {
+      "name": "change_formality",
+      "shape_fingerprint": "sha256:f3d5b819e5edcbfcaf6eb9b6a48e8bc1c54cec6eb16d7ba01a80b6b366cb756e"
+    },
+    "erp.change_formality_rule": {
+      "name": "change_formality_rule",
+      "shape_fingerprint": "sha256:5e60dd265edb5964b2b337023d45603a255c48c4d038a9a65f98c00cf1ecccd9"
+    },
     "erp.check_ai_agent_activation": {
       "name": "check_ai_agent_activation",
       "shape_fingerprint": "sha256:325ae57fbf992252df2f760f124b96e8cf51fb746998b0d8b638edeed59cc8b7"
@@ -4294,6 +4302,10 @@
       "name": "run_fleet_wave_a_test",
       "shape_fingerprint": "sha256:a82760f7f78241f5e744dd1adb006efcc240db44fbe9eb1cf08987ef6aaac35a"
     },
+    "erp.run_formality_job": {
+      "name": "run_formality_job",
+      "shape_fingerprint": "sha256:f46f248e46e6fea33b279bf087a37b7cb4165fa5982ebec831cc2b2f74a65815"
+    },
     "erp.run_forms_custom_field_invalid_model_test": {
       "name": "run_forms_custom_field_invalid_model_test",
       "shape_fingerprint": "sha256:105fb6bc5290a2fc6a9c95abb09d84bac94b73c0df285a846f3bf8d2c9c16258"
@@ -6708,6 +6720,14 @@
       "current_operations_fingerprint": "sha256:e1099b8cbd4eeac9167063e9575bfadda5d9383d4df5ce86507ea30c5f4b8132",
       "operation_count": 1553,
       "reason": "PR #588: add execute_reviewed_sale_step and fire_ai_draft_review with approved v0.3.200->v0.3.203 migration 0069 recovery"
+    },
+    {
+      "previous_release": "v0.3.203",
+      "previous_ir_sha256": "sha256:44ce709274e37919b6be84d439c82335ce10d47e1d38ec9c41f453d085c83783",
+      "previous_operations_fingerprint": "sha256:e1099b8cbd4eeac9167063e9575bfadda5d9383d4df5ce86507ea30c5f4b8132",
+      "current_operations_fingerprint": "sha256:9eab7a1c2b0c3736afe5b2c7209ead29fa522db1c821fbca75787f230abae2a7",
+      "operation_count": 1556,
+      "reason": "PR #590: add formalities register, scheduling and workflow reminders on top of v0.3.203 (migration 0070)"
     }
   ]
 }

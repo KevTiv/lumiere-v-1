@@ -5,21 +5,21 @@
     "ir_version": 2,
     "ir_path": "ir/lumiere-contract-ir-v2.json",
     "pin_path": "ir/PIN.json",
-    "artifact_sha256": "44ce709274e37919b6be84d439c82335ce10d47e1d38ec9c41f453d085c83783",
-    "schema_hash": "sha256:256e7e326d8575864d29561ccb2f3536a2937533b94ad5d42abb768e31d19fda",
-    "source_commit": "27824bbd9feec9eaf4258b41a37802b3b2d325ef",
+    "artifact_sha256": "b8d88edcdb3a6d0e43763e2b2bc9fb00cae735c3e6776b481664bab5b0937d7b",
+    "schema_hash": "sha256:235cc6937396b5d82341c509df80e4a62ef01259ae2b695db87bc621216bee77",
+    "source_commit": "3128154493c7732f4c451de8f289c1576406426f",
     "source_repository": "https://github.com/KevTiv/lumiere-v-1"
   },
   "lumiere_contracts": {
     "package": "lumiere-contracts",
-    "version": "0.3.203",
-    "tag": "v0.3.203",
-    "revision": "d97aeb265724bbc4a3d6fbb3ca9756124a7e6c5e",
+    "version": "0.3.204",
+    "tag": "v0.3.204",
+    "revision": "876cda95601cfcc4cde8d20ff077a26b30cd03d7",
     "repository": "ssh://git@github.com/KevTiv/lumiere-contracts.git"
   },
   "operation_history": {
     "path": "lumiere-codegen/contract-operation-history.json",
-    "checksum": "sha256:3d7fd6c7302730597b87d7067d2c055999207defb32f6534584da09f7f2bf4d3"
+    "checksum": "sha256:ffaec2a495e302ca178c103800b56969bc16eac7d2342f784fdb5e07f0846b4a"
   },
   "stdb_module": {
     "name": "lumiere_v1",
@@ -35,8 +35,8 @@
     "manifest_path": "manifests/durable-pg-schema-manifest.json",
     "checksum": "sha256:5598834cc650011744abb9b9ad090e6ba09bfc824bc6d853f89f34930ef8d9ab",
     "application_catalog_path": "api-server/src/cold_tier/migrate.rs",
-    "application_catalog_version": 69,
-    "application_catalog_checksum": "sha256:855437d4a4715643f3674d8b9512cfc379b56749226e7e9534cd4f08b5035e35"
+    "application_catalog_version": 70,
+    "application_catalog_checksum": "sha256:159b4240e97e7732ee6f73be51fe0d7fea2d930548b6f24bb9392fc929066f45"
   },
   "services": {
     "api_server": {
@@ -51,7 +51,7 @@
   "minimum_client_contract": {
     "version": "ir-v2",
     "ir_version": 2,
-    "generated_contract_release": "0.3.203"
+    "generated_contract_release": "0.3.204"
   },
   "deployment": {
     "config_generation": 8,

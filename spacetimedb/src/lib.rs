@@ -64,6 +64,7 @@ pub mod data_ops; // Phase 15 — CSV Import/Export
 pub mod documents; // Phase 12 — Docs & Knowledge Base
 pub mod expenses; // Phase 19 — Employee Expenses
 pub mod fleet; // Phase 22 — Fleet Vehicles, POS Terminals & Warehouse Geo
+pub mod formalities;
 pub mod forms; // Unified form configuration system
 pub mod helpdesk; // Phase 18 — Helpdesk & Support Tickets
 pub mod hr; // Phase 17 — HR, Leaves, Contracts, Payroll
