@@ -24,6 +24,7 @@ import { requestMomoPaymentForm } from "@lumiere/ui/lib/accounting-form-configs"
 import { mergeFieldDefaultValues, mergeSelectOptionsForFields } from "@lumiere/ui/lib/form-config-merge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { toCreatePaymentCollectionIntentParamsFromForm } from "@/lib/mobile-money-intent-params"
 
 export function readIntentState(row: MobileMoneyIntentRow | null | undefined): string {
   if (!row) return ""
@@ -55,10 +56,6 @@ function randomUuid(): string {
     return crypto.randomUUID()
   }
   return `momo-${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`
-}
-
-function asTrimmed(value: unknown): string {
-  return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : ""
 }
 
 export interface MomoRequestDialogProps {
@@ -192,29 +189,20 @@ export function MomoRequestDialog({
 
   const handleSubmit = async (data: Record<string, unknown>) => {
     setError(null)
-    const connectionId = Number(asTrimmed(data.connectionId))
-    const partnerId = Number(asTrimmed(data.partnerId))
-    const payerMsisdn = asTrimmed(data.payerMsisdn)
-    const amount = asTrimmed(data.amount)
-    if (!connectionId || !partnerId || !payerMsisdn || !amount) {
+    const params = toCreatePaymentCollectionIntentParamsFromForm(data, { companyId, sourceMoveId })
+    if (!params) {
       const msg = "Fill in wallet, customer, payer phone number, and amount."
       setError(msg)
       throw new Error(msg)
     }
-    const conn = directConnections.find((c) => c.id === connectionId)
+    const conn = directConnections.find((c) => c.id === params.connectionId)
     try {
       const created = await createIntent.mutateAsync({
-        companyId,
-        connectionId,
-        partnerId,
-        sourceMoveId,
-        amount,
-        payerMsisdn,
-        payerMessage: asTrimmed(data.payerMessage) || undefined,
+        ...params,
         idempotencyKey: randomUuid(),
       })
       setSubmittedSummary({
-        amount,
+        amount: params.amount,
         currency: conn?.currencyCode ?? "",
         autoPost: data.autoPost !== false,
       })

@@ -26,8 +26,9 @@ mod wire_contract_tests;
 mod wire_decode;
 mod worker;
 
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc};
 
+use anyhow::Context;
 use axum::{
     body::Body,
     extract::{DefaultBodyLimit, MatchedPath, State},
@@ -170,6 +171,7 @@ async fn main() -> anyhow::Result<()> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
+    harness::lexicon::init().map_err(anyhow::Error::msg)?;
     let config = Config::from_env()?;
     tracing::info!("Starting Lumiere AI Gateway on port {}", config.port);
 
@@ -289,6 +291,7 @@ async fn main() -> anyhow::Result<()> {
             "/v1/alpha/analytics",
             post(routes::alpha_analytics::post_analytics),
         )
+        .route("/v1/harness/read-plan", post(routes::read_plan::post))
         .route("/v1/search", post(routes::search::post_search))
         .route("/v1/rag", post(observed_chat::post_json))
         .route("/v1/rag/stream", post(observed_chat::post_stream))
@@ -456,8 +459,13 @@ async fn main() -> anyhow::Result<()> {
         .layer(cors)
         .with_state(state);
 
-    let addr = format!("0.0.0.0:{}", config.port);
-    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    // Keep disposable authenticated rehearsals on loopback, like LUMIERE_API_BIND_IP.
+    let bind_ip = std::env::var("LUMIERE_AI_GATEWAY_BIND_IP")
+        .unwrap_or_else(|_| "0.0.0.0".into())
+        .parse()
+        .context("LUMIERE_AI_GATEWAY_BIND_IP must be an IP address")?;
+    let addr = SocketAddr::new(bind_ip, config.port);
+    let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("Listening on {}", addr);
 
     axum::serve(listener, app).await?;

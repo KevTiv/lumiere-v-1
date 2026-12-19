@@ -2655,9 +2655,9 @@ pub fn test_forms_custom_field_eav(ctx: &ReducerContext) -> Result<(), String> {
                     .starts_with("form:crm/new-lead:config:")
         })
         .collect();
-    if commits.len() != 1 || commits[0].row_change_count != 2 {
+    if commits.len() != 1 || commits[0].row_change_count != 4 {
         return Err(format!(
-            "form publish should emit one two-row organization commit, got {} / {:?}",
+            "form publish should emit one four-row organization commit, got {} / {:?}",
             commits.len(),
             commits.first().map(|commit| commit.row_change_count)
         ));
@@ -2676,7 +2676,14 @@ pub fn test_forms_custom_field_eav(ctx: &ReducerContext) -> Result<(), String> {
         .iter()
         .map(|change| change.table_name.as_str())
         .collect();
-    if tables != ["form_config", "form_config_field"] {
+    if tables
+        != [
+            "form_config",
+            "form_config_field",
+            "audit_log",
+            "organization_business_change",
+        ]
+    {
         return Err(format!(
             "form publish commit row order mismatch: {tables:?}"
         ));

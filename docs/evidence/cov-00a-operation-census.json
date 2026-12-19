@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "summary": {
-    "total_operations": 1551,
-    "client_facing_operations": 977,
-    "non_client_operations": 574,
+    "total_operations": 1556,
+    "client_facing_operations": 980,
+    "non_client_operations": 576,
     "unowned_client_facing": 0,
     "review_required": 0,
-    "reconciled_reducer_rows": 1287,
+    "reconciled_reducer_rows": 1292,
     "contract_only_operations": 264,
     "by_owner": {
       "COV-03": 78,
@@ -14,7 +14,7 @@
       "COV-05": 76,
       "COV-06": 145,
       "COV-07": 38,
-      "COV-08": 173,
+      "COV-08": 177,
       "COV-09": 69,
       "COV-10": 50,
       "COV-11": 37,
@@ -30,14 +30,14 @@
       "COV-21": 47,
       "COV-22": 85,
       "COV-23": 86,
-      "GOV/CAP": 197,
+      "GOV/CAP": 198,
       "INTERNAL": 143
     },
     "by_disposition": {
-      "future-disabled": 76,
+      "future-disabled": 72,
       "horizontal": 163,
-      "internal-support": 579,
-      "primary-workflow": 733
+      "internal-support": 581,
+      "primary-workflow": 740
     }
   },
   "operations": [
@@ -131,11 +131,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "hook-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "activate_consignment_agreement",
       "source": "inventory/consignment.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "activate_pos_config",
@@ -2116,6 +2116,30 @@
       "reducer": "cancel_workflow_timer",
       "source": "workflow/delivery.rs",
       "basis": "canonical source domain workflow; detected UI caller on horizontal surface"
+    },
+    {
+      "operation": "change_formality",
+      "contract_file": "finance-commercial.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-08",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
+      "reducer": "change_formality",
+      "source": "formalities/mod.rs",
+      "basis": "canonical source domain formalities; detected UI caller"
+    },
+    {
+      "operation": "change_formality_rule",
+      "contract_file": "finance-commercial.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-08",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
+      "reducer": "change_formality_rule",
+      "source": "formalities/schedule.rs",
+      "basis": "canonical source domain formalities; detected UI caller"
     },
     {
       "operation": "check_ai_agent_activation",
@@ -7530,6 +7554,18 @@
       "basis": "canonical source core/privacy.rs; detected UI caller"
     },
     {
+      "operation": "execute_reviewed_sale_step",
+      "contract_file": "operations.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-08",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
+      "reducer": "execute_reviewed_sale_step",
+      "source": "accounting/reviewed_sales.rs",
+      "basis": "canonical source domain accounting; detected UI caller"
+    },
+    {
       "operation": "expire_ai_action_drafts",
       "contract_file": "people-platform.json",
       "semantic_kind": "command",
@@ -7792,6 +7828,18 @@
       "reducer": "finish_workorder",
       "source": "manufacturing/manufacturing_orders.rs",
       "basis": "canonical source domain manufacturing; detected UI caller"
+    },
+    {
+      "operation": "fire_ai_draft_review",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "internal-intentional",
+      "reducer": "fire_ai_draft_review",
+      "source": "ai/action_drafts.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
       "operation": "fire_ai_run_budget_resume",
@@ -9887,11 +9935,11 @@
       "semantic_kind": "operator",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "hook-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "receive_consignment_stock",
       "source": "inventory/consignment.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "receive_crm_provider_message",
@@ -11207,11 +11255,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-10",
-      "disposition": "future-disabled",
-      "coverage_status": "hook-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "reopen_timesheets",
       "source": "projects/timesheets.rs",
-      "basis": "canonical source domain projects; no detected UI caller (hook-only)"
+      "basis": "canonical source domain projects; detected UI caller"
     },
     {
       "operation": "reorder_ai_run_follow_up",
@@ -11447,11 +11495,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-06",
-      "disposition": "future-disabled",
-      "coverage_status": "hook-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "resolve_inventory_exception",
       "source": "inventory/exceptions.rs",
-      "basis": "canonical source domain inventory; no detected UI caller (hook-only)"
+      "basis": "canonical source domain inventory; detected UI caller"
     },
     {
       "operation": "resolve_iot_alert",
@@ -12880,6 +12928,18 @@
       "reducer": null,
       "source": null,
       "basis": "contract denies client exposure; contract client_facing=false"
+    },
+    {
+      "operation": "run_formality_job",
+      "contract_file": "finance-commercial.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "COV-08",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "run_formality_job",
+      "source": "formalities/schedule.rs",
+      "basis": "canonical source domain formalities; contract client_facing=false"
     },
     {
       "operation": "run_forms_custom_field_invalid_model_test",

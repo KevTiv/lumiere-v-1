@@ -1,5 +1,6 @@
 "use client"
 
+import { assistantAllows } from "../../../../lib/assistant-permissions"
 import { useContext, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -112,7 +113,7 @@ function NativeWorkspace({
   companyId: number
 }) {
   const router = useRouter()
-  const { checkPermission, permissionsReady } = useRBAC()
+  const allows = assistantAllows(useRBAC(), actor)
   const scope = useMemo(
     () => ({
       actorId: actor,
@@ -130,15 +131,13 @@ function NativeWorkspace({
   const context = useRef({
     actionScope: scope,
     scopeKey,
-    checkPermission,
-    permissionsReady,
+    allows,
     allowedModules: ["sales"],
   })
   context.current = {
     actionScope: scope,
     scopeKey,
-    checkPermission,
-    permissionsReady,
+    allows,
     allowedModules: ["sales"],
   }
   const onNativeAction = (action: AssistantAction) =>

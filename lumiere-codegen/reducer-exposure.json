@@ -2,19 +2,19 @@
   "version": 1,
   "reducers": [
     {
-      "name": "control_workflow_schedule",
+      "name": "change_formality_rule",
       "exposure": "session",
-      "reason": "Company and workflow schedule permissions required. Changes and manual starts require the current control revision."
+      "reason": "Company-bound formality rules with live role, assignment and source checks."
     },
     {
-      "name": "save_workflow_design",
-      "exposure": "session",
-      "reason": "Company membership and workflow write permission required. New keys are unique and draft replacement requires the expected revision."
-    },
-    {
-      "name": "run_workflow_schedule",
+      "name": "run_formality_job",
       "exposure": "denied",
-      "reason": "Registered workflow worker only. Revalidates the published schedule and deduplicates UTC slots by start receipt."
+      "reason": "Dedicated workflow worker only. Job determines company."
+    },
+    {
+      "name": "change_formality",
+      "exposure": "session",
+      "reason": "Company-bound manual formalities with live role, assignment and source checks."
     },
     {
       "name": "register_ai_chat_acceptance_fixture",
@@ -2532,6 +2532,11 @@
       "name": "execute_retention_purge",
       "exposure": "session",
       "reason": "invoked by an enumerated frontend BFF call site"
+    },
+    {
+      "name": "execute_reviewed_sale_step",
+      "exposure": "session",
+      "reason": "Dispatched by the authenticated accounting reviewed-sales route"
     },
     {
       "name": "expire_ai_action_drafts",
@@ -5323,6 +5328,21 @@
       "name": "set_cycle_count_rotation_paused",
       "exposure": "session",
       "reason": "spacetimedb/src/inventory/cycle_count/rotation.rs: the authorized count planner sets explicit pause state on a single company-scoped batch"
+    },
+    {
+      "name": "control_workflow_schedule",
+      "exposure": "session",
+      "reason": "Company and workflow schedule permissions required. Changes and manual starts require the current control revision."
+    },
+    {
+      "name": "save_workflow_design",
+      "exposure": "session",
+      "reason": "Company membership and workflow write permission required. New keys are unique and draft replacement requires the expected revision."
+    },
+    {
+      "name": "run_workflow_schedule",
+      "exposure": "denied",
+      "reason": "Registered workflow worker only. Revalidates the published schedule and deduplicates UTC slots by start receipt."
     }
   ]
 }

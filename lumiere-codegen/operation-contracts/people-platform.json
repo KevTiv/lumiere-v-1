@@ -2001,6 +2001,16 @@
       },
       "evidence": "spacetimedb/src/data_ops/import_mapping_templates.rs: body inserts or appends a new effect without a replay guard"
     },
+    "fire_ai_draft_review": {
+      "client_facing": false,
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/ai/action_drafts.rs checks scheduled invocation and draft state",
+      "idempotency": "state_guarded",
+      "semantic_kind": "internal"
+    },
     "fire_ai_run_budget_resume": {
       "semantic_kind": "internal",
       "client_facing": false,

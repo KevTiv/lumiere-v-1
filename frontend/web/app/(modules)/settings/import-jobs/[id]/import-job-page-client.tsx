@@ -12,6 +12,7 @@ import { Button } from "@lumiere/ui/components/button"
 import { useErpSession } from "@lumiere/erp-session"
 import { importTaskHref } from "../../../../../lib/import-task-navigation"
 import { SubmittedImportLinks } from "../../../../../lib/submitted-import-links"
+import { rollbackReviewedImport } from "../../../../../lib/reviewed-import-rollback"
 import {
   useExactImportJobErrors,
   useExactImportJob,
@@ -111,22 +112,14 @@ function ImportJobPageLoaded({
             defaultValue: "Roll back import #{{id}}: {{file}} ({{table}}).",
             id: String(job.id), file: job.fileName ?? job.file_name ?? "—", table: job.tableName ?? job.table_name ?? "—",
           })}</span>
-          <span className="block">{t("settings.importJob.rollbackEffect", { defaultValue: "This removes records created by this import when the server confirms they are still eligible. Changed or dependent records can prevent rollback. Review the import and its row errors before continuing." })}</span>
+          <span className="block">{(job.tableName ?? job.table_name) === "product"
+            ? t("settings.importJob.rollbackProducts", { defaultValue: "This deactivates the products created by this job. Other products stay unchanged." })
+            : t("settings.importJob.rollbackEffect", { defaultValue: "This removes records created by this import when the server confirms they are still eligible. Changed or dependent records can prevent rollback. Review the import and its row errors before continuing." })}</span>
         </span>,
         confirmLabel: t("settings.import.confirmRollback", { defaultValue: "Confirm rollback" }),
       })
       if (!accepted || activeScope.current !== scope) return
-      // The confirmation is a review checkpoint, not authority to reuse stale job state.
-      const refreshed = await jobs.refetch()
-      if (refreshed.isError || activeScope.current !== scope) throw new Error(t("settings.importJob.rollbackReadFailed", { defaultValue: "The import could not be refreshed. No rollback was submitted. Retry the job source." }))
-      const currentJob = refreshed.data?.find((row) => String(row.id ?? "") === String(exactJobId))
-      if (!canRollbackImportJob(currentJob) || currentJob?.status !== job.status || currentJob?.metadata !== job.metadata
-        || (currentJob?.importedRows ?? currentJob?.imported_rows) !== (job.importedRows ?? job.imported_rows)
-        || (currentJob?.tableName ?? currentJob?.table_name) !== (job.tableName ?? job.table_name)
-        || (currentJob?.fileName ?? currentJob?.file_name) !== (job.fileName ?? job.file_name)) {
-        throw new Error(t("settings.importJob.rollbackChanged", { defaultValue: "The import changed or is no longer eligible. Review its current status before requesting rollback again." }))
-      }
-      await rollbackJob.mutateAsync(exactJobId)
+      await rollbackReviewedImport(job, jobs.refetch, rollbackJob.mutateAsync, () => activeScope.current === scope)
     } catch (e) {
       if (activeScope.current === scope) setRollbackError(e instanceof Error ? e.message : t("common.importAssistant.rollbackFailed"))
     } finally {

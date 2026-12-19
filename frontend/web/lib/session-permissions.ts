@@ -1,10 +1,9 @@
 import type { FieldAccessContext } from "@lumiere/stdb/server"
 import {
-  actionsMatch,
-  parsePermissionString,
-  resourcesMatch,
+  matchingPermissionRule,
+  permissionStringsToPolicyRules,
 } from "@lumiere/ui/lib/rbac-defaults"
-import type { Action, Resource } from "@lumiere/ui/lib/rbac-types"
+import type { Action, PolicyRule, Resource } from "@lumiere/ui/lib/rbac-types"
 
 export interface SessionPermissionAuthority {
   identityHex: string
@@ -15,31 +14,44 @@ export interface SessionPermissionAuthority {
 const identity = (value: string) =>
   value.trim().replace(/^0x/i, "").toLowerCase()
 
-/** Preflight with the existing presentation policy; native owners recheck writes. */
+/** Session API and browser RBAC receive the same effective grants. */
+export function sessionOverrides(access: FieldAccessContext, actor: string): PolicyRule[] {
+  return (access.orgPermissions ?? []).map((rule, index) => ({
+    id: `effective-grant-${index}`,
+    subject: actor,
+    resource: rule.resource,
+    action: (rule.action === "all" ? "*" : rule.action) as PolicyRule["action"],
+    effect: rule.allow ? "allow" : "deny",
+  }))
+}
+
+/** Bind policy data to the same verified actor and organization on either side of the session API. */
+export function sessionFieldAccess(authority: SessionPermissionAuthority) {
+  const { fieldAccess, identityHex, organizationId } = authority
+  if (!fieldAccess || !organizationId || organizationId <= 0 || !Number.isSafeInteger(organizationId) ||
+      fieldAccess.organizationId !== organizationId || !identityHex || !fieldAccess.identityHex) return undefined
+  const actor = identity(identityHex)
+  return actor && actor !== "unknown" && actor === identity(fieldAccess.identityHex) ? fieldAccess : undefined
+}
+
+/** Build once per verified session snapshot. Never cache across requests. */
+export function sessionPermissionCheck(authority: SessionPermissionAuthority) {
+  const access = sessionFieldAccess(authority)
+  if (!access) return () => false
+  if (access.isSuperuser) return () => true
+
+  const rules = [
+    ...permissionStringsToPolicyRules(authority.identityHex, access.rolePermissions),
+    ...sessionOverrides(access, authority.identityHex),
+  ]
+  return (resource: Resource, action: Action) =>
+    matchingPermissionRule(rules, resource, action)?.effect === "allow"
+}
+
 export function sessionAllowsPermission(
   authority: SessionPermissionAuthority,
   resource: Resource,
   action: Action,
 ): boolean {
-  const access = authority.fieldAccess
-  if (
-    !access ||
-    access.organizationId !== authority.organizationId ||
-    identity(access.identityHex) !== identity(authority.identityHex)
-  )
-    return false
-  if (access.isSuperuser) return true
-
-  const matches = (rule: { resource: string; action: string }) =>
-    resourcesMatch(rule.resource as Resource, resource) &&
-    actionsMatch(rule.action as Action | "*", action)
-  const overrides = access.orgPermissions?.filter(matches) ?? []
-  if (overrides.some((rule) => !rule.allow)) return false
-  return (
-    overrides.some((rule) => rule.allow) ||
-    access.rolePermissions.some((permission) => {
-      const rule = parsePermissionString(permission)
-      return rule != null && matches(rule)
-    })
-  )
+  return sessionPermissionCheck(authority)(resource, action)
 }

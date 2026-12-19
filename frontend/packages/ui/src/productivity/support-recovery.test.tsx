@@ -245,9 +245,12 @@ describe("Supporting workspace source and recovery states", () => {
     expect(screen.getByText("Back to Data import").closest("a")?.getAttribute("href")).toBe("/settings?section=imports")
   })
 
-  it("confirms the import scope and refreshes before dispatching exact rollback", async () => {
+  it("confirms the import scope and verifies the exact job before and after one rollback", async () => {
     const job = { id: "9007199254740993", tableName: "contact", fileName: "customers.csv", status: "success", importedRows: 3 }
-    hooks.jobs.data = [job]; hooks.jobs.refetch.mockResolvedValue({ data: [job], isError: false })
+    hooks.jobs.data = [job]
+    hooks.jobs.refetch
+      .mockResolvedValueOnce({ data: [job], isError: false })
+      .mockResolvedValueOnce({ data: [{ ...job, status: "rolled_back" }], isError: false })
     render(<ImportJobPageClient organizationId={1} jobId={job.id} />)
     expect(hooks.exactJob).toHaveBeenCalledWith(1n, 2, job.id)
     expect(hooks.exactJobErrors).toHaveBeenCalledWith(1n, 2, job.id, true)
@@ -256,8 +259,13 @@ describe("Supporting workspace source and recovery states", () => {
     expect(dialog.textContent).toContain("customers.csv (contact)")
     expect(hooks.rollback.mutateAsync).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm rollback" }))
-    await waitFor(() => expect(hooks.rollback.mutateAsync).toHaveBeenCalledWith(9007199254740993n))
-    expect(hooks.jobs.refetch).toHaveBeenCalledOnce()
+    await waitFor(() => expect(hooks.jobs.refetch).toHaveBeenCalledTimes(2))
+    expect(hooks.rollback.mutateAsync).toHaveBeenCalledExactlyOnceWith(9007199254740993n)
+    const [before, after] = hooks.jobs.refetch.mock.invocationCallOrder
+    const [mutation] = hooks.rollback.mutateAsync.mock.invocationCallOrder
+    expect(before).toBeLessThan(mutation)
+    expect(after).toBeGreaterThan(mutation)
+    expect(screen.queryByText(/Rollback could not be verified/)).toBeNull()
   })
   it("does not roll back an import that becomes ineligible during review", async () => {
     const job = { id: "42", tableName: "contact", fileName: "customers.csv", status: "success" }

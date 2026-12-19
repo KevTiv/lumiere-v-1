@@ -242,3 +242,17 @@ test("decisions and assignments use their own wire vocabulary", async () => {
   const malformed = { tag: "Approve" as const, metadata: true }
   await assert.rejects(humanTaskDecisionExpectation(scope, { ...input, decision: malformed }), /Invalid workflow decision/)
 })
+
+test("a chat receipt must still describe the reviewed workflow instance and material source revision", async () => {
+  const reviewedSource = { model: "purchase_order", id: "91", instanceId: "70", revisionHash: `sha256:${"b".repeat(64)}` }
+  const expected = await humanTaskDecisionExpectation(scope, { ...input, reviewedSource })
+  const page = evidencePage(expected)
+  assert.equal(resolveHumanTaskCommandEffect(page, scope, expected), null)
+  const row = page.data[0]!
+  Object.assign(row, { subjectModel: reviewedSource.model, subjectId: reviewedSource.id, subjectRevisionHash: reviewedSource.revisionHash })
+  assert.deepEqual(resolveHumanTaskCommandEffect(page, scope, expected), expectedRef)
+  for (const mismatch of [{ subjectId: 92 }, { subjectModel: "sale_order" },
+    { subjectRevisionHash: `sha256:${"c".repeat(64)}` }, { subject_id: "9 1" }, { workflow_instance_id: 72 }]) {
+    assert.equal(resolveHumanTaskCommandEffect({ ...page, data: [{ ...row, ...mismatch }] }, scope, expected), null)
+  }
+})

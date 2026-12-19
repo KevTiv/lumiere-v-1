@@ -259,7 +259,7 @@ test.describe("HR wave lifecycle e2e @hr", () => {
       intentId,
       {
         status: "applied",
-        external_ref: some(`STP-${payslipId}`),
+        external_ref: some(`synthetic-export-${payslipId}`),
         payload_hash: some("sha256:e2e-test"),
         last_error: none,
         metadata: none,

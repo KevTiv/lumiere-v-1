@@ -1,8 +1,8 @@
 "use client"
 
 import { supportsSubmittedRows } from "@lumiere/query-hooks/hooks/csv-import-request"
-import { useState } from "react"
-import { useInfiniteQuery } from "@tanstack/react-query"
+import { useEffect, useRef, useState } from "react"
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query"
 import { moduleTabHref } from "@lumiere/erp-shared/record-links"
 import { useTranslation } from "@lumiere/i18n"
 import { sourceReviewHistoryHref } from "@lumiere/query-hooks/hooks/source-review-navigation"
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button"
 import { apiFetch } from "./api-fetch"
 import { readNativeReceiptRows, type ImportNativeResult, type WorkflowScope } from "./import-workflow"
 import { submittedImportDestinations } from "./submitted-import-records"
+import { reviewFailedProducts } from "./failed-product-import"
+import { importTaskHref } from "./import-task-navigation"
 
 const destinations = {
   product: ["products", "products"],
@@ -68,6 +70,38 @@ export function NativeImportReceiptRows({ actor, scope, result }: {
       {!rows.isError && rows.hasNextPage && <Button type="button" size="sm" variant="outline" disabled={rows.isFetching} onClick={() => void rows.fetchNextPage()}>
         {rows.isFetchingNextPage ? t("common.loading") : t("settings.importWorkflow.receiptMoreRows")}
       </Button>}
+      {result.entity === "product" && result.receipt?.errorRows &&
+        ["partial", "failed"].includes(result.receipt.status) && !rows.isError && !rows.hasNextPage && rows.data ? (
+        <RetryProducts key={result.requestId} actor={actor} scope={scope} result={result} />
+      ) : null}
     </div>}
   </details>
+}
+
+function RetryProducts({ actor, scope, result }: { actor: string; scope: WorkflowScope; result: ImportNativeResult }) {
+  const { t } = useTranslation()
+  const active = useRef(false)
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
+  const retry = useMutation({
+    mutationFn: () => reviewFailedProducts({
+      actor, scope, result, fetcher: apiFetch, storage: window.localStorage, isCurrent: () => active.current,
+    }),
+    retry: false,
+  })
+  return <div className="space-y-2">
+    <p>{t("settings.importWorkflow.retryProductHint", {
+      defaultValue: "Review and correct only the failed products. Imported records stay unchanged.",
+    })}</p>
+    {retry.data
+      ? <a className="underline" href={importTaskHref({ companyId: scope.companyId, taskId: retry.data.requestId, view: "decisions" })}>
+          {t("settings.importWorkflow.openProductRetry", { defaultValue: "Open the new product review" })}
+        </a>
+      : <Button type="button" size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>
+          {t("settings.importWorkflow.retryProducts", { defaultValue: "Prepare failed products for review" })}
+        </Button>}
+    {retry.isError && <p role="alert">{retry.error.message}</p>}
+  </div>
 }

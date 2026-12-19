@@ -14,9 +14,10 @@ async function openHandoffs(page: Page, orderId: number) {
   await gotoModule(page, `/purchasing?tab=orders&filter=${encodeURIComponent(`id:${orderId}`)}`, "purchasing")
   const row = activeTabEntityTable(page).getByTestId(`entity-row-${orderId}`)
   await expect(row).toBeVisible({ timeout: 30_000 })
-  await row.click()
+  // Activate the row itself, not a nested cell control that may consume a center click.
+  await row.press("Enter")
   const sheet = page.locator('[data-slot="sheet-content"]:visible')
-  await expect(sheet).toBeVisible()
+  await expect(sheet).toBeVisible({ timeout: 30_000 })
   await sheet.getByTestId("entity-record-sheet-tab-handoffs").click()
   await expect(sheet.getByTestId("purchase-order-handoffs")).toBeVisible()
   return sheet

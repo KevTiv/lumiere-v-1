@@ -5,6 +5,7 @@ import copy
 import importlib.util
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,11 +94,17 @@ class Cov27LaunchManifestTest(unittest.TestCase):
         self.assertTrue(any("unclassified client-facing" in item for item in failures), failures)
 
     def test_visible_stub_must_remain_explicitly_blocked(self) -> None:
-        manifest = copy.deepcopy(self.manifest)
-        hr = next(item for item in manifest["modules"] if item["id"] == "COV-09")
-        hr["visible_stub_markers"] = []
-        failures = self.validate(manifest=manifest)
-        self.assertTrue(any("unclassified visible stub" in item for item in failures), failures)
+        with TemporaryDirectory() as root:
+            routes = Path(root) / "frontend/web/app/(modules)"
+            for module in self.manifest["modules"]:
+                for surface in module["surface_ids"]:
+                    (routes / surface).mkdir(parents=True, exist_ok=True)
+                    (routes / surface / "page.tsx").touch()
+            (routes / "hr/hr-client.tsx").write_text('label: "STP unavailable"')
+            failures = validator.validate(
+                self.manifest, self.lifecycle, self.operations, self.catalog, repo_root=Path(root)
+            )
+        self.assertTrue(any("COV-09: unclassified visible stub" in item for item in failures), failures)
 
 
 if __name__ == "__main__":

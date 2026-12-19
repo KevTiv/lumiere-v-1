@@ -24,7 +24,7 @@ const schemaPath = path.join(
 const policyPath = path.join(repoRoot, "lumiere-codegen", "storage-policy-manifest.json");
 const resourceRegistryPath = path.join(repoRoot, "crates", "stdb-auth", "assets", "resource_registry.json");
 const checkOnly = process.argv.includes("--check");
-const EXPECTED_SCHEMA_TABLES = 537;
+const EXPECTED_SCHEMA_TABLES = 543;
 
 // C0 no longer permits application-level platform-global tables. Former
 // exceptions must be organization-owned in schema source before policy
@@ -55,6 +55,7 @@ const MODULE_PREFIXES = [
   ["helpdesk_", "helpdesk"],
   ["document_", "documents"],
   ["doc_", "documents"],
+  ["formal_", "formalities"],
   ["form_", "forms"],
   ["import_", "data_ops"],
   ["record_custom_", "data_ops"],
@@ -169,6 +170,8 @@ const EXPLICIT_MODULES = {
 // semantics use append-history. Receipts, snapshots, jobs, and messages stay
 // upsert-current until their domain policy is reviewed.
 const APPEND_HISTORY_TABLES = new Set([
+  "formal_receipt",
+  "formal_rule_revision",
   "ai_work_program_version",
   "ai_work_program_output_nomination",
   "ai_work_program_recipe",
@@ -189,6 +192,8 @@ const APPEND_HISTORY_TABLES = new Set([
 // parent primary-key column are present in the current schema manifest. All
 // other tables remain explicit roots until a domain-owned FK graph exists.
 const PARENT_OVERRIDES = {
+  formal_occurrence: ["formal_obligation", "obligation_id", "id"],
+  formal_receipt: ["formal_occurrence", "occurrence_id", "id"],
   ai_work_program_version: ["ai_work_program", "program_id", "id"],
   ai_work_program_output_nomination: ["ai_work_program_version", "program_version_id", "id"],
   ai_work_program_recipe: ["ai_knowledge_entry_version", "knowledge_version_id", "id"],
@@ -201,6 +206,7 @@ const PARENT_OVERRIDES = {
   account_payment_term_line: ["account_payment_term", "payment_term_id", "id"],
   amortization_line: ["amortization_schedule", "schedule_id", "id"],
   ai_action_draft_request: ["ai_agent_run", "run_id", "id"],
+  ai_draft_review_job: ["ai_action_draft", "draft_id", "id"],
   ai_agent_run_step: ["ai_agent_run", "run_id", "id"],
   ai_provider_attempt: ["ai_agent_run", "run_id", "id"],
   ai_agent_run_policy_snapshot: ["ai_agent_run", "run_id", "id"],

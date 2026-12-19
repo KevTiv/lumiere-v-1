@@ -20,6 +20,7 @@ pub mod policy;
 pub mod rag;
 pub(crate) mod rag_outcome;
 pub(crate) mod rag_ui_actions;
+pub(crate) mod read_plan;
 pub mod report;
 pub mod run_lifecycle;
 pub(crate) mod runner_inventory;

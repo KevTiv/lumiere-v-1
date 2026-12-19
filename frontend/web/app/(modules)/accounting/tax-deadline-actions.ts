@@ -19,27 +19,28 @@ export function taxDeadlineIsOpen(deadline: Row): boolean {
   return !isDeleted(deadline) && OPEN_STATUSES.has(variantTag(deadline.status));
 }
 
-/**
- * `complete_tax_deadline` (tax_deadline:write) rejects deleted and already completed deadlines;
- * the action is only offered while the deadline is open.
- */
+// Linked deadlines still count as open in Accounting. Their lifecycle belongs
+// to the obligation, even when the displayed status would allow an action.
+function isStandalone(deadline: Row): boolean {
+  return [deadline.taxObligationId, deadline.tax_obligation_id].every(
+    (value) => value == null || (typeof value === 'object' && variantTag(value) === 'none'),
+  );
+}
+
 export function canCompleteTaxDeadline(deadline: Row): boolean {
-  return taxDeadlineIsOpen(deadline);
+  return isStandalone(deadline) && taxDeadlineIsOpen(deadline);
 }
 
-/** `waive_tax_deadline` (tax_deadline:admin) marks an open deadline as not applicable. */
 export function canWaiveTaxDeadline(deadline: Row): boolean {
-  return taxDeadlineIsOpen(deadline);
+  return isStandalone(deadline) && taxDeadlineIsOpen(deadline);
 }
 
-/** `update_tax_deadline` (tax_deadline:write) rejects deleted deadlines. */
 export function canEditTaxDeadline(deadline: Row): boolean {
-  return !isDeleted(deadline);
+  return isStandalone(deadline) && !isDeleted(deadline);
 }
 
-/** `delete_tax_deadline` (tax_deadline:delete) soft-deletes; a deleted deadline has nothing left to delete. */
 export function canDeleteTaxDeadline(deadline: Row): boolean {
-  return !isDeleted(deadline);
+  return isStandalone(deadline) && !isDeleted(deadline);
 }
 
 /** A reducer timestamp (or legacy number) as the `YYYY-MM-DD` a date input holds; '' when unreadable. */

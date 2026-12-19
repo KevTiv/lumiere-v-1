@@ -230,6 +230,35 @@ pub(crate) async fn get_query(
     }
     context.require_current_placement(&state.organization_placements)?;
 
+    if resource == "formalities" {
+        let company = q
+            .company_id
+            .ok_or_else(|| ApiError::BadRequest("Select a company".into()))?;
+        if q.work_view.as_deref() == Some("rules") {
+            return crate::document_blobs::publications::formalities::rules(
+                &state, &session, company,
+            )
+            .await
+            .map(Json);
+        }
+        if q.work_view.as_deref() == Some("tax-preview") {
+            return crate::document_blobs::publications::formalities::candidates(
+                &state, &session, company,
+            )
+            .await
+            .map(Json);
+        }
+        return crate::document_blobs::publications::formalities::watch(
+            &state,
+            &session,
+            company,
+            q.chat_search.as_deref(),
+            q.cursor.as_deref(),
+        )
+        .await
+        .map(Json);
+    }
+
     if matches!(resource.as_str(), "ai-chat-sessions" | "ai-chat-messages") {
         let page = chat_history::read(&state.stdb, &context, &resource, &q).await?;
         context.require_current_placement(&state.organization_placements)?;
@@ -540,6 +569,18 @@ pub(crate) async fn get_authoritative_resource(
     )?;
     let organization_id = context.organization_id();
     context.require_current_placement(&state.organization_placements)?;
+
+    if resource == "formalities" {
+        return crate::document_blobs::publications::formalities::read(
+            &state,
+            &session,
+            query.company_id,
+            Some(record_id),
+            None,
+        )
+        .await
+        .map(Json);
+    }
 
     if resource == "ai-action-drafts" {
         let row = action_drafts::read(&state.stdb, &context, query.company_id, record_id).await?;

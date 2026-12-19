@@ -42,7 +42,7 @@ import {
   type HumanTaskEffectProjection,
 } from "./human-task-effect"
 
-import { approvalTaskStatus, approvalSelection, requireUnchangedApproval, type ApprovalSelection } from "./approval-controls"
+import { approvalTaskStatus, approvalSelection, requireUnchangedApproval, type ApprovalSelection, type ApprovalSource } from "./approval-controls"
 import { workflowDelegationMetadata } from "@lumiere/erp-shared/workflow-delegation"
 
 import { responseErrorMessage as parseCallError } from "@lumiere/api-client/response-error"
@@ -202,6 +202,7 @@ async function fetchHumanTaskRows(): Promise<HumanTaskEffectProjection[]> {
 }
 
 export type ClaimHumanTaskInput = {
+  reviewedSource?: ApprovalSource
   companyId: number
   taskId: number
   expectedRevision: number
@@ -260,6 +261,9 @@ export function useClaimHumanTask(organizationId: number, scope?: WorkBoardScope
   const qc = useQueryClient()
   const requireContext = useHumanTaskContextGuard(organizationId, scope)
   return useMutation<CanonicalRecordRef, Error, ClaimHumanTaskInput>({
+    // A disconnected reviewer must check the receipt or review again. Never queue a write for reconnect.
+    networkMode: "always",
+    retry: false,
     mutationFn: async (supplied) => {
       const input = { ...supplied, attempt: commandAttempt(supplied, "claim") }
       const expected = scope ? await humanTaskClaimExpectation(scope, input) : null
@@ -301,6 +305,7 @@ export function useClaimHumanTask(organizationId: number, scope?: WorkBoardScope
 }
 
 export type DecideHumanTaskInput = {
+  reviewedSource?: ApprovalSource
   companyId: number
   taskId: number
   expectedTaskRevision: number
@@ -316,6 +321,9 @@ export function useDecideHumanTask(organizationId: number, scope?: WorkBoardScop
   const qc = useQueryClient()
   const requireContext = useHumanTaskContextGuard(organizationId, scope)
   return useMutation<CanonicalRecordRef, Error, DecideHumanTaskInput>({
+    // A disconnected reviewer must check the receipt or review again. Never queue a write for reconnect.
+    networkMode: "always",
+    retry: false,
     mutationFn: async (supplied) => {
       const input = { ...supplied, decision: { ...supplied.decision }, attempt: commandAttempt(supplied, "decision") }
       const expected = scope ? await humanTaskDecisionExpectation(scope, input) : null
@@ -532,7 +540,7 @@ export function approvalRecordHref(model?: string, resId?: number): string | und
     case "account_payment":
       return accountPaymentHref(resId)
     case "ai_action_draft":
-      return `/ai-action-drafts?draft=${resId}`
+      return `/approvals?view=ai-drafts&draft=${resId}`
     case "hr_expense_sheet":
       return expenseSheetHref(resId)
     default:

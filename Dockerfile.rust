@@ -26,6 +26,7 @@ COPY sandbox-controller/programs/manifest.json ./sandbox-controller/programs/man
 COPY iot-gateway ./iot-gateway
 COPY lumiere-codegen ./lumiere-codegen
 COPY crates ./crates
+COPY erp-skills/rag_generation/lexicon ./erp-skills/rag_generation/lexicon
 COPY erp-skills/report_analysis/SKILL.md ./erp-skills/report_analysis/SKILL.md
 COPY erp-skills/finance_report_review/SKILL.md ./erp-skills/finance_report_review/SKILL.md
 COPY erp-skills/bank_reconciliation_review/SKILL.md ./erp-skills/bank_reconciliation_review/SKILL.md
