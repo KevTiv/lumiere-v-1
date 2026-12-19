@@ -4,7 +4,7 @@ import type { FormConfig, FormValues } from "@lumiere/ui/lib/form-types"
 import type { ExpenseCaptureOutboxItem } from "../../../lib/expense-capture-outbox"
 import { toCreateExpenseParams } from "../../../lib/expenses-create-params"
 import { expenseInputsForLineKind } from "./expense-capture-input"
-import { genericExpensePayload, pendingGenericExpense, retainedExpenseForm } from "./generic-expense-attempt"
+import { expenseHistoryOrigin, genericExpensePayload, pendingGenericExpense, retainedExpenseForm } from "./generic-expense-attempt"
 import { capturePayloadToParams } from "./expense-capture-sync"
 
 const values: FormValues = { employeeId: "7", pricelistId: "4", name: "Client visit", date: "2026-10-27", totalAmount: "32.25", quantity: "2", description: "Project work", hasReceipt: true, lineKind: "Standard", paymentMode: "CorporateCard", merchantKey: "Vendor", productId: "10", taxIds: ["11", "12"], accountId: "13", analyticAccountId: "14", projectId: "15", mileageDistance: "99", mileageRateId: "16", perDiemDays: "5", perDiemRateId: "17" }
@@ -40,4 +40,17 @@ test("resume selects exact actor without newest-row inference and refuses ambigu
   assert.equal(pendingGenericExpense([retained], "another"), null)
   assert.equal(pendingGenericExpense([{ ...retained, syncState: "synced" }], "actor"), null)
   assert.throws(() => pendingGenericExpense([retained, { ...retained, clientRequestId: "other" }], "actor"), /Multiple/)
+})
+
+test("WhatsApp recovery binds to the original company, actor and approved revision", () => {
+  const saved = item()
+  assert.equal(expenseHistoryOrigin(saved), null)
+  saved.clientRequestId = "whatsapp-history:57"
+  assert.throws(() => expenseHistoryOrigin(saved), /revision/)
+  const origin = { ...saved.formOrigin!, historyRevision: 4 }
+  const retained = { ...saved, formOrigin: origin }
+  assert.deepEqual(expenseHistoryOrigin(retained), {
+    scope: { companyId: "2", organizationId: "9", actorId: "actor" }, id: "57", revision: 4,
+  })
+  assert.throws(() => expenseHistoryOrigin({ ...retained, clientRequestId: "whatsapp-history:57x" }))
 })

@@ -77,7 +77,7 @@ export function useUpdateCalendarEvent(organizationId: bigint) {
     { eventId: string | number | bigint; params: Record<string, unknown> }
   >({
     mutationFn: async ({ eventId, params }) => {
-      const { urlPath, init } = stdbBffCommandPost("update_calendar_event", { eventId: eventId, params: stdbParamsToJson(params as object) })
+      const { urlPath, init } = stdbBffCommandPost("update_calendar_event", { eventId: eventId, params: stdbParamsToJson(params, "UpdateCalendarEventParams") })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to update calendar event')
     },

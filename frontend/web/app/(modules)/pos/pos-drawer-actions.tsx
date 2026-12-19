@@ -22,6 +22,7 @@ import { useRBAC } from '@lumiere/ui/lib/rbac-context';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { drawerSummary } from './pos-effects';
 import { posSessionOwner } from './pos-checkout';
+import { closingCashAmount } from './pos-cash-review';
 import { canManageDrawer } from './pos-session';
 
 type Register = { organizationId: bigint; companyId: bigint; config: PosConfig };
@@ -121,9 +122,9 @@ function DrawerFigures({
   );
 }
 
-export function CloseSessionForm(props: Session & { dismiss: () => void }) {
+export function CloseSessionForm(props: Session & { dismiss: () => void; reviewedCount?: number }) {
   const { t } = useTranslation();
-  const { organizationId, companyId, session, config, dismiss } = props;
+  const { organizationId, companyId, session, config, dismiss, reviewedCount } = props;
   const form = useDrawerForm(props);
   const legacy = useClosePosSession(organizationId, companyId);
   const [baseline] = useState({ session, config });
@@ -150,6 +151,7 @@ export function CloseSessionForm(props: Session & { dismiss: () => void }) {
       type: 'money',
       currency: form.currency,
       name: 'closingBalance',
+      defaultValue: reviewedCount,
       label: t('pos.admin.forms.fields.closingBalance'),
       required: true,
       validation: { min: 0 },
@@ -189,15 +191,21 @@ export function CloseSessionForm(props: Session & { dismiss: () => void }) {
           <DrawerFigures
             preview
             expected={expected}
-            counted={storedNumericValue(values.closingBalance)}
+            counted={closingCashAmount(values.closingBalance)}
             limit={limit ?? undefined}
             currencyId={config.currencyId}
           />
         ) : null
       }
       onSubmit={async (values) => {
-        const counted = storedNumericValue(values.closingBalance);
-        if (!current || counted == null || counted < 0 || form.unresolved) throw new Error(form.stale);
+        const counted = closingCashAmount(values.closingBalance);
+        if (!current || form.unresolved) throw new Error(form.stale);
+        if (counted == null) {
+          throw new Error(t('pos.cash.invalidClose', { defaultValue: 'Enter a valid non-negative counted balance.' }));
+        }
+        if (reviewedCount != null && counted !== reviewedCount) {
+          throw new Error(t('pos.cash.changed', { defaultValue: 'The count changed. Return to Cash review to check the revised amount.' }));
+        }
         if (limit === undefined) {
           await form.submit(() => legacy.mutateAsync({ sessionId: session.id, closingBalance: counted }));
           return;

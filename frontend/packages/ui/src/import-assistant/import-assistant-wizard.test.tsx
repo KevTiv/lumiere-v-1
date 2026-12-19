@@ -193,7 +193,9 @@ describe("ImportAssistantWizard source readiness", () => {
     expect(await screen.findByText("Submitted job 22")).toBeTruthy()
     expect(screen.getByTestId("submitted-import-lines").getAttribute("href")).toBe("/settings/import-jobs/23")
     expect(onImportLines).toHaveBeenCalledWith("name,order_id\nWidget,7")
-    expect(hooks.finalize.mutateAsync).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ jobId: 22n }))
+    await waitFor(() =>
+      expect(hooks.finalize.mutateAsync).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ jobId: 22n })),
+    )
   })
 
   it("does not dispatch a bundle continuation after the parent settles with unavailable source data", async () => {

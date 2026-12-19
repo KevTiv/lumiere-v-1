@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui/components/button"
 import { toast } from "sonner"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { WorkspaceCalendarChecks } from "./calendar/workspace-calendar-checks"
 import { SpecialistTools } from "../../components/specialist-tools"
 import { RealtimeStatus } from "../../components/realtime-status"
 import { NavigationEditorContext } from "@lumiere/ui/forms/navigation-guard-context"
@@ -1729,7 +1730,8 @@ export default function ModulesShell({
           <ChatterUploaderProvider value={useWebChatterUploader}>
             <EntityCurrencyBoundary>
               <ModulePageCompositionProvider>
-              <ModulesContent planner={planner} firstOrgProfile={firstOrgProfile}>{children}</ModulesContent>
+                <WorkspaceCalendarChecks />
+                <ModulesContent planner={planner} firstOrgProfile={firstOrgProfile}>{children}</ModulesContent>
               </ModulePageCompositionProvider>
             </EntityCurrencyBoundary>
           </ChatterUploaderProvider>

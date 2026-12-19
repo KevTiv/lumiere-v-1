@@ -7,16 +7,20 @@ import { calendarModuleConfig } from "@/lib/module-dashboard-configs"
 import { useCalendarModuleSubscription } from "@/lib/module-subscription-hooks"
 import { toCreateCalendarEventParams } from "@/lib/calendar-create-params"
 import { toCreateActivityParams } from "@/lib/crm-create-params"
+import { WhatsAppHandoff, recordHistoryUse, verifyHistoryUse } from "../../../components/whatsapp-handoff"
+import type { HistoryItem } from "@/app/(modules)/messages/whatsapp-history-types"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
-import { Plus } from "lucide-react"
+import { CalendarClock, Plus } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
+import { fetchQueryList } from "@lumiere/query-hooks/http"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { useCalendarEvents, useCalendarActivities, useCalendarContacts, useCreateCalendarEvent, useUpdateCalendarEvent, useDeleteCalendarEvent } from "@lumiere/query-hooks/hooks/calendar"
 import type { CalendarEvent as StdbCalendarEvent } from "@lumiere/query-hooks/hooks/calendar"
 import { useCreateActivity } from "@lumiere/query-hooks/hooks/crm"
 import type { FormConfig, CalendarEvent as UICalendarEvent } from "@lumiere/ui"
 import { FormModal, ModuleView, newCalendarEventForm, newActivityForm, MissingOrganization } from "@lumiere/ui"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
@@ -30,6 +34,13 @@ import { withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 import { variantTag } from "@lumiere/erp-workflows"
 import { useCalendarTimezone } from "@/lib/use-calendar-timezone"
 import { requiredInlineText } from "@/lib/inline-edit-params"
+import { CalendarImport } from "./calendar-import"
+import { CalendarSyncPanel } from "./calendar-sync-panel"
+import { calendarSyncScope } from "./calendar-sync"
+import { ActivityPlanner } from "./activity-planner"
+import { blockActivityId, plannableActivities } from "./activity-block"
+import { historyEventDefaults, historyMetadata, prefillActivity, saveHistoryDraft, type HistoryTarget } from "./whatsapp-draft"
+import { identityKey } from "../crm/my-activities"
 
 interface CalendarClientProps {
   initialEvents?: StdbCalendarEvent[]
@@ -86,7 +97,18 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const moduleConfig = useMemo(() => calendarModuleConfig(t), [t])
   const { orgId } = orgBigInts(organizationId)
-  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string; eventId?: string } | null>(null)
+  const syncScope = useMemo(() => scopeReady ? calendarSyncScope(orgId, session.activeCompanyId, session.identity) : null,
+    [scopeReady, orgId, session.activeCompanyId, session.identity])
+  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string; eventId?: string; history?: HistoryItem } | null>(null)
+  const [savingDraft, setSavingDraft] = useState(false)
+  const activeScope = useRef<string | null>(null)
+  const historyId = params.get("whatsappHistory")
+  const activeHistoryId = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    activeScope.current = scopeReady ? scopeKey : null
+    activeHistoryId.current = historyId
+    return () => { activeScope.current = null; activeHistoryId.current = null }
+  }, [scopeReady, scopeKey, historyId])
   const [formModalKey, setFormModalKey] = useState(0)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -121,6 +143,21 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
   }), [newEventDay, t, timeZone])
   const activitiesRead = moduleCollection({ ...activitiesQuery, isLoading: !scopeReady || activitiesQuery.isLoading })
   const activities = scopeReady && activitiesRead.state.status === "ready" ? activitiesRead.rows : []
+  const canPlan = canCreateEvent && eventsRead.state.status === "ready" && activitiesRead.state.status === "ready"
+  const planActivity = params.get("planActivity")
+  const planBlock = params.get("planBlock")
+  const planIds = useMemo(() => new Set(plannableActivities(activities, session.identity ?? "").map(row => String(row.id))), [activities, session.identity])
+  const activityTypes = useQuery({
+    queryKey: ["activity-types", organizationId, "calendar-workspace", scopeKey],
+    queryFn: () => fetchQueryList("/api/query/activity-types", "Could not load activity types"),
+    enabled: scopeReady && checkPermission("activity", "create").allowed,
+    staleTime: 60_000,
+  })
+  const activityTypeOptions = useMemo(() => scopeReady && activityTypes.isSuccess
+    ? activityTypes.data.filter(row => row.isActive === true).map(row => ({ value: String(row.id), label: String(row.name) }))
+    : [], [activityTypes.data, activityTypes.isSuccess, scopeReady])
+  const activityForm = useMemo(() => newActivityForm(t, activityTypeOptions), [t, activityTypeOptions])
+  const canCreateActivity = scopeReady && activitiesRead.state.status === "ready" && checkPermission("activity", "create").allowed && activityTypeOptions.length > 0
   const createCalendarEvent = useCreateCalendarEvent(orgId)
   const updateCalendarEvent = useUpdateCalendarEvent(orgId)
   const deleteCalendarEvent = useDeleteCalendarEvent(orgId)
@@ -172,10 +209,29 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
       ...moduleConfig,
       tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
         if (tab.id === "activities") {
+          const activityView = tab.entityConfig?.view
           return {
             ...tab,
             label: t("calendar.activitiesTab"),
-            createForm: newActivityForm(t),
+            entityConfig: canPlan && tab.entityConfig && activityView?.mode === "table" ? {
+              ...tab.entityConfig,
+              view: {
+                ...activityView,
+                columns: [...activityView.columns, {
+                  key: "reserveTime",
+                  label: t("calendar.plan.column", { defaultValue: "Calendar" }),
+                  render: (_: unknown, row: EntityRow) => planIds.has(String(row.id)) ? (
+                    <Button size="sm" variant="outline" onClick={event => {
+                      event.stopPropagation()
+                      updateParams({ planActivity: String(row.id), planBlock: null })
+                    }}>
+                      {t("calendar.plan.reserve", { defaultValue: "Reserve time" })}
+                    </Button>
+                  ) : null,
+                }],
+              },
+            } : tab.entityConfig,
+            createForm: canCreateActivity ? activityForm : undefined,
             createPermission: { resource: "activity", action: "create" as const },
           }
         }
@@ -215,7 +271,7 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
                       { key: "location", label: t("calendar.events.columns.location"), render: (value: unknown) => eventText(value) ?? "—" },
                       { key: "partnerIds", label: t("calendar.eventDetail.attendees", { defaultValue: "Attendees" }), render: (_: unknown, row: EntityRow) =>
                         <span className="[overflow-wrap:anywhere]">{eventAttendees({ partner_ids: row.partner_ids, partnerIds: row.partnerIds }, contacts).map(({ label }) => label).join(", ") || t("calendar.eventDetail.noAttendees", { defaultValue: "No attendees" })}</span> },
-                      { key: "description", type: "markdown" as const, label: t("calendar.forms.newEvent.fields.description", { defaultValue: "Description" }) },
+                      { key: "description", type: "markdown" as const, label: t("calendar.forms.newEvent.fields.description", { defaultValue: "Description" }), render: (value: unknown, row: EntityRow) => blockActivityId(row) ? t("calendar.plan.block", { defaultValue: "Activity time block" }) : eventText(value) },
                     ],
                   },
                 ],
@@ -227,7 +283,7 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
           const uiEvents = events.map((event) => calendarEventForView({
             id: event.id,
             name: event.name,
-            description: event.description,
+            description: blockActivityId(event) ? t("calendar.plan.block", { defaultValue: "Activity time block" }) : event.description,
             location: event.location,
             start: event.start,
             stop: event.stop,
@@ -243,12 +299,25 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
             ...tab,
             type: "custom" as const,
             primaryAction: canCreateEvent && eventsRead.state.status === "ready" ? (
-              <Button size="sm" onClick={openNewEvent} disabled={createCalendarEvent.isPending}>
-                <Plus aria-hidden="true" />
-                {t("calendar.view.newEvent")}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <CalendarImport key={scopeKey + timeZone} orgId={orgId} scopeKey={scopeKey} timeZone={timeZone} />
+                {canPlan && (
+                  <Button variant="outline" size="sm" onClick={() => updateParams({ planActivity: "choose", planBlock: null })}>
+                    <CalendarClock aria-hidden="true" />
+                    {t("calendar.plan.reserve", { defaultValue: "Reserve time" })}
+                  </Button>
+                )}
+                <Button size="sm" onClick={openNewEvent} disabled={createCalendarEvent.isPending}>
+                  <Plus aria-hidden="true" />
+                  {t("calendar.view.newEvent")}
+                </Button>
+              </div>
             ) : undefined,
             customContent: (
+              <>
+              {syncScope && eventsRead.state.status === "ready" && (
+                <CalendarSyncPanel key={scopeKey} orgId={orgId} scope={syncScope} scopeKey={scopeKey} timeZone={timeZone} canWrite={canEditEvent} />
+              )}
               <CalendarView
                 timeZone={timeZone}
                 timezoneSource={calendarTimezone.source}
@@ -273,13 +342,18 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
                 onEditEvent={canEditEvent ? (eventId) => {
                   const event = events.find((e) => String(e.id) === eventId)
                   if (event) {
+                    const activityId = blockActivityId(event)
+                    if (activityId) {
+                      updateParams({ planActivity: activityId, planBlock: eventId, calendarEvent: null })
+                      return
+                    }
                     setQuickActionForm({
                       form: newCalendarEventForm(t, {
                         name: eventText(event.name) ?? "",
                         start: eventInputValue(event.start, timeZone),
                         stop: eventInputValue(event.stop, timeZone),
                         allday: Boolean(event.allday),
-                        privacy: variantTag(event.privacy).toLowerCase() || "public",
+                        privacy: variantTag(event.privacy).toLowerCase(),
                         location: eventText(event.location) ?? "",
                         description: eventText(event.description) ?? "",
                       }, "edit", timeZone),
@@ -290,10 +364,14 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
                 } : undefined}
                 eventHref={(eventId) => calendarEventHref({ id: eventId }, returnContext)}
                 onDeleteEvent={canDeleteEvent ? async (eventId) => {
-                  if (await confirmDialog({ description: t("calendar.confirmDelete") })) {
+                  const row = events.find(event => String(event.id) === eventId)
+                  const cancelBlock = row && blockActivityId(row) && canEditEvent
+                  const description = cancelBlock ? t("calendar.sync.cancel", { defaultValue: "Cancel this activity block? The cancelled record stays in Lumière so sync can release its linked reservation." }) : t("calendar.confirmDelete")
+                  if (await confirmDialog({ description })) {
                     setActionError(null)
                     try {
-                      await deleteCalendarEvent.mutateAsync(eventId)
+                      if (cancelBlock) await updateCalendarEvent.mutateAsync({ eventId, params: { state: "cancelled" } })
+                      else await deleteCalendarEvent.mutateAsync(eventId)
                       setSelectedEventId(null)
                     } catch (cause) {
                       setActionError(cause instanceof Error ? cause.message : t("calendar.errors.deleteFailed", { defaultValue: "The event could not be deleted. It is still selected." }))
@@ -301,13 +379,14 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
                   }
                 } : undefined}
               />
+              </>
             ),
           }
         }
         return tab
       }),
     }),
-    [formal, router, viewMode, selectedEventId, selectedDate, searchTerm, events, currentDate, newEventDay, liveSections, moduleConfig, t, updateCalendarEvent, deleteCalendarEvent, confirmDialog, canCreateEvent, canEditEvent, canDeleteEvent, contacts, returnContext, openNewEvent, createCalendarEvent.isPending, eventsRead.state.status, updateParams, setSelectedEventId, timeZone, renderEventBoundary, calendarTimezone.source, calendarTimezone.ready, calendarTimezone.fallbackReason],
+    [formal, router, viewMode, selectedEventId, selectedDate, searchTerm, events, currentDate, newEventDay, liveSections, moduleConfig, t, updateCalendarEvent, deleteCalendarEvent, confirmDialog, canCreateEvent, canEditEvent, canDeleteEvent, contacts, returnContext, openNewEvent, createCalendarEvent.isPending, eventsRead.state.status, updateParams, setSelectedEventId, timeZone, renderEventBoundary, calendarTimezone.source, calendarTimezone.ready, calendarTimezone.fallbackReason, orgId, scopeKey, canPlan, planIds, canCreateActivity, activityForm, syncScope],
   )
 
   const data = useMemo(
@@ -326,25 +405,48 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
   }
   const eventsUsable = scopeReady && eventsRead.state.status === "ready"
   const actionUsable = (action: string) => scopeReady && (
-    action === "createActivity" ? activitiesRead.state.status === "ready" && checkPermission("activity", "create").allowed
+    action === "createActivity" ? canCreateActivity
       : eventsUsable && (action === "createEvent" ? canCreateEvent : canEditEvent)
   )
-  const quickActionUsable = quickActionForm == null || actionUsable(quickActionForm.action)
+  const historyInScope = (item: HistoryItem) => item.organizationId === String(orgId)
+    && Boolean(session.activeCompanyId) && item.companyId === String(session.activeCompanyId)
+    && identityKey(item.actorId) === identityKey(session.identity)
+    && item.id === historyId && item.status === "approved" && !item.appliedId
+  const quickActionUsable = quickActionForm == null || (actionUsable(quickActionForm.action)
+    && (!quickActionForm.history || historyInScope(quickActionForm.history)))
   useEffect(() => {
     // Event dialogs and selection must not outlive a denied or failed events read.
     if (!quickActionUsable) setQuickActionForm(null)
     if (["error", "denied", "partial"].includes(eventsRead.state.status) && selectedEventId) updateParams({ calendarEvent: null }, true)
   }, [quickActionUsable, eventsRead.state.status, selectedEventId, updateParams])
-  const previousScope = useRef(scopeKey)
+  const previousScope = useRef<string | null>(null)
   useEffect(() => {
+    if (!scopeReady) return
+    // Let deep links survive initial session resolution.
+    if (previousScope.current == null) {
+      previousScope.current = scopeKey
+      return
+    }
     if (previousScope.current === scopeKey) return
     previousScope.current = scopeKey
     setQuickActionForm(null)
-    if (selectedEventId) updateParams({ calendarEvent: null }, true)
-  }, [scopeKey, selectedEventId, updateParams])
+    if (selectedEventId || planActivity) updateParams({ calendarEvent: null, planActivity: null, planBlock: null }, true)
+  }, [scopeKey, scopeReady, selectedEventId, planActivity, updateParams])
   const createIntentOpened = useRef(false)
   useEffect(() => {
-    if (params.get("create") !== "event") {
+    const intent = params.get("create")
+    if (intent === "activity") {
+      if (!canCreateActivity || createIntentOpened.current) return
+      createIntentOpened.current = true
+      // Only a fixed handoff token is accepted. No register or staff data travels in the URL.
+      const form = params.get("source") === "register-review"
+        ? prefillActivity(activityForm, { title: t("calendar.plan.reviewRegister", { defaultValue: "Review register count" }) })
+        : activityForm
+      setQuickActionForm({ form, action: "createActivity" })
+      updateParams({ create: null, source: null, tab: "activities" }, true)
+      return
+    }
+    if (intent !== "event") {
       createIntentOpened.current = false
       return
     }
@@ -352,34 +454,77 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
     createIntentOpened.current = true
     setQuickActionForm({ form: newCalendarEventForm(t, calendarEventCreationDefaults(newEventDay), "create", timeZone), action: "createEvent" })
     updateParams({ create: null, tab: "calendar" }, true)
-  }, [params, eventsUsable, canCreateEvent, t, updateParams, newEventDay, timeZone])
+  }, [params, eventsUsable, canCreateEvent, t, updateParams, newEventDay, timeZone, canCreateActivity, activityForm])
 
-  const handleFormSubmit = async (
-    _tabId: string,
-    action: string,
-    formData: Record<string, unknown>,
-  ) => {
+  const unavailableDraft = t("calendar.history.unavailable", { defaultValue: "This draft is unavailable. Check your company, permissions and activity types." })
+  const openHistoryDraft = (history: HistoryItem) => {
+    if (activeScope.current !== scopeKey || activeHistoryId.current !== history.id) return
+    const proposal = history.proposal
+    const task = proposal.module === "task"
+    const action = task ? "createActivity" : "createEvent"
+    if ((!task && proposal.module !== "calendar") || !historyInScope(history) || !actionUsable(action) || quickActionForm || planActivity) {
+      setActionError(unavailableDraft)
+      return
+    }
+    setActionError(null)
+    setQuickActionForm({
+      action, history,
+      form: task ? prefillActivity(activityForm, proposal)
+        : newCalendarEventForm(t, historyEventDefaults(proposal, timeZone), "create", timeZone),
+    })
+  }
+
+  const createWithReceipt = async (history: HistoryItem, target: HistoryTarget, create: () => Promise<void>) => {
+    if (!historyInScope(history) || target.module !== history.proposal.module) throw new Error(unavailableDraft)
+    const current = () => activeScope.current === scopeKey && activeHistoryId.current === history.id
+    setSavingDraft(true)
+    try {
+      const linked = await saveHistoryDraft({
+        actor: session.identity ?? "", organizationId: orgId, target, create, current,
+        read: async () => {
+          const query = target.module === "task" ? activitiesQuery : eventsQuery
+          const result = await query.refetch({ throwOnError: true })
+          if (!result.isSuccess) throw new Error(unavailableDraft)
+          return result.data
+        },
+        verify: () => verifyHistoryUse(history),
+        receipt: id => recordHistoryUse(history, id),
+      })
+      if (!current()) return
+      if (!linked) setActionError(t("calendar.history.unlinked", { defaultValue: "Saved in Lumière. The link to the WhatsApp history could not be verified. Check the saved record before creating another." }))
+      updateParams({ whatsappHistory: null, tab: target.module === "task" ? "activities" : "calendar" }, true)
+    } finally {
+      setSavingDraft(false)
+    }
+  }
+
+  const handleFormSubmit = async (action: string, formData: Record<string, unknown>, history?: HistoryItem) => {
     if (!actionUsable(action)) throw new Error("Required data is unavailable. Refresh and try again.")
     if (action === "createActivity") {
       const p = toCreateActivityParams(formData)
       if (!p) throw new Error(t("calendar.errors.activityIncomplete", { defaultValue: "Complete the activity details before saving. Your entries are retained." }))
+      if (history) return createWithReceipt(history, { module: "task", ...p },
+        () => createActivity.mutateAsync({ ...p, metadata: historyMetadata(history.id) }))
       await createActivity.mutateAsync(p)
       void activitiesQuery.refetch()
       return
     }
     if (action === "createEvent") {
-      const params = toCreateCalendarEventParams(formData, timeZone)
+      const params = toCreateCalendarEventParams(history ? { ...formData, privacy: formData.privacy || "private" } : formData, timeZone)
       if (!params) throw new Error(t("calendar.errors.eventIncomplete", { defaultValue: "Enter an event title and valid times. The end must not be before the start. Your entries are retained." }))
+      if (history) return createWithReceipt(history, { module: "calendar", ...params },
+        () => createCalendarEvent.mutateAsync({ ...params, metadata: historyMetadata(history.id) }))
       await createCalendarEvent.mutateAsync(params)
     } else if (action === "editEvent" && quickActionForm?.eventId) {
       const event = events.find((event) => String(event.id) === quickActionForm.eventId)
-      const params = updateCalendarEventParams(formData, eventStateTag(event ?? {}), timeZone, event ? { start: event.start, stop: event.stop } : undefined)
+      const params = updateCalendarEventParams(formData, eventStateTag(event ?? {}), timeZone, event ? { start: event.start, stop: event.stop, privacy: event.privacy } : undefined)
       if (!params) throw new Error(t("calendar.errors.eventIncomplete", { defaultValue: "Enter an event title and valid times. The end must not be before the start. Your entries are retained." }))
       await updateCalendarEvent.mutateAsync({ eventId: quickActionForm.eventId, params })
     }
   }
 
   const isPending =
+    savingDraft ||
     createCalendarEvent.isPending ||
     updateCalendarEvent.isPending ||
     deleteCalendarEvent.isPending ||
@@ -387,16 +532,47 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
 
   return (
     <>
+      {scopeReady && <WhatsAppHandoff key={scopeKey} modules={["calendar", "task"]} onUse={openHistoryDraft} />}
       {actionError ? <p role="alert" className="mb-3 break-words text-sm text-destructive">{actionError}</p> : null}
       <ModuleView
-        assistantFormBlocked={quickActionForm !== null}
+        assistantFormBlocked={quickActionForm !== null || Boolean(planActivity && canPlan)}
         config={config}
         data={data}
         dataState={dataState}
-        onFormSubmit={handleFormSubmit}
+        onFormSubmit={(_tab, action, formData) => handleFormSubmit(action, formData)}
         isPending={isPending}
       />
 
+      {(params.get("tab") === "activities" || params.get("create") === "activity") && scopeReady && checkPermission("activity", "create").allowed && !activityTypes.isPending && !activityTypeOptions.length && (
+        <p role="status" className="text-sm text-muted-foreground">{t("crm.workflow.reasons.activityTypeRequired", { defaultValue: "An active activity type is required to create an activity." })}</p>
+      )}
+      {planActivity && !canPlan && scopeReady && eventsRead.state.status !== "loading" && activitiesRead.state.status !== "loading" && (
+        <p role="status" className="text-sm text-muted-foreground">{t("calendar.plan.cannotOpen", { defaultValue: "Activity scheduling is unavailable. Check your calendar and activity access." })}</p>
+      )}
+      {planActivity && canPlan && (
+        <ActivityPlanner
+          key={JSON.stringify([scopeKey, timeZone, planActivity, planBlock])}
+          orgId={orgId}
+          identity={session.identity ?? ""}
+          timeZone={timeZone}
+          initialDay={newEventDay}
+          syncScope={syncScope}
+          initialActivity={planActivity === "choose" ? "" : planActivity}
+          initialBlock={planBlock ?? undefined}
+          events={events}
+          activities={activities}
+          canWrite={canEditEvent}
+          refresh={async () => {
+            const [nextEvents, nextActivities] = await Promise.all([eventsQuery.refetch(), activitiesQuery.refetch()])
+            return nextEvents.isSuccess && nextActivities.isSuccess
+              ? { events: nextEvents.data, activities: nextActivities.data } : null
+          }}
+          close={day => updateParams({
+            planActivity: null, planBlock: null,
+            ...(day ? { tab: "calendar", calendarDate: day, calendarDay: day, calendarEvent: null, calendarSearch: null } : {}),
+          }, true)}
+        />
+      )}
       <FormModal
         key={formModalKey}
         open={quickActionForm !== null && quickActionUsable}
@@ -405,8 +581,8 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
         isPending={isPending}
         onSubmit={async (formData) => {
           if (quickActionForm) {
-            await handleFormSubmit("dashboard", quickActionForm.action, formData)
-            setQuickActionForm(null)
+            await handleFormSubmit(quickActionForm.action, formData, quickActionForm.history)
+            if (activeScope.current === scopeKey) setQuickActionForm(null)
           }
         }}
       />

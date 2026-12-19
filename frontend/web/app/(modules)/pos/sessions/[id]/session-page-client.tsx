@@ -52,6 +52,8 @@ import { drawerSummary } from '../../pos-effects';
 import { CloseSessionForm, DrawerReview } from '../../pos-drawer-actions';
 import { DrawerMethods } from './drawer-methods';
 import { posSessionOwner } from '../../pos-checkout';
+import { RegisterReports } from '../../register-reports';
+import { matchesDrawerScope } from '../../pos-cash-review';
 
 interface PosSessionPageClientProps {
   sessionId: string;
@@ -62,14 +64,16 @@ interface PosSessionPageClientProps {
 
 type Row = Record<string, unknown>;
 
-const TAB_IDS = ['overview', 'orders', 'discussion', 'audit'] as const;
+const TAB_IDS = ['overview', 'cash-review', 'orders', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
 
 export function PosSessionPageClient(props: PosSessionPageClientProps) {
+  const actor = useErpSession();
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />;
   }
-  return <PosSessionPageLoaded {...props} organizationId={props.organizationId} />;
+  const pageKey = [props.organizationId, props.sessionId, actor.identity, actor.activeCompanyId].join('/');
+  return <PosSessionPageLoaded key={pageKey} {...props} organizationId={props.organizationId} />;
 }
 
 function PosSessionPageLoaded({
@@ -80,8 +84,8 @@ function PosSessionPageLoaded({
 }: PosSessionPageClientProps & { organizationId: number }) {
   usePosModuleSubscription();
   const { t } = useTranslation();
-  const { identity, activeCompanyReady } = useErpSession();
-  const { permissionsReady, checkPermission } = useRBAC();
+  const { identity, activeCompanyReady, activeCompanyId, organizationId: actorOrgId } = useErpSession();
+  const { currentUser, permissionsReady, checkPermission } = useRBAC();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -103,7 +107,7 @@ function PosSessionPageLoaded({
   const computeTotals = useComputePosSessionTotals(orgId);
   const openSession = useOpenPosSession(orgId);
 
-  const [closingId, setClosingId] = useState<string>();
+  const [closing, setClosing] = useState<{ sessionId: string; report?: { scope: string; count: number } }>();
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
 
@@ -124,6 +128,7 @@ function PosSessionPageLoaded({
     labelOf: (row) => String(row.name || row.id),
   });
 
+  const messageId = searchParams.get('cashReportMessageId');
   const requestedTab = searchParams.get('tab');
   const activeTab: TabId = (TAB_IDS as readonly string[]).includes(requestedTab ?? '')
     ? (requestedTab as TabId)
@@ -206,6 +211,14 @@ function PosSessionPageLoaded({
   const currencyId = config?.currencyId;
 
   const configId = String(session.configId ?? '');
+  const reportReady = actorOrgId === organizationId && activeCompanyReady &&
+    parseStrictU64(activeCompanyId) === operatingCompanyId && identity && identity !== 'unknown' &&
+    permissionsReady === true && currentUser?.id === identity &&
+    checkPermission('pos_session', 'read').allowed && checkPermission('pos_config', 'read').allowed &&
+    matchesDrawerScope(session, config, orgId, operatingCompanyId);
+  const reportScope = [orgId, operatingCompanyId, identity, sessionId, configId, currencyId,
+    status.current, session.cashRegisterBalanceStart, session.orderCount,
+    session.cashRegisterTotalEntryEncoding, messageId].join('/');
   const openForm: FormConfig = mergeFieldDefaultValues(
     mergeSelectOptionsForFields(posFormConfigs(t).openSession, {
       configId: [{ value: configId, label: configName || configId }],
@@ -275,7 +288,7 @@ function PosSessionPageLoaded({
                 >
                   {t('pos.admin.forms.computeTotals.title')}
                 </Button> : null}
-                {canCloseThisSession ? <Button size="sm" data-testid="pos-session-close" onClick={() => setClosingId(sessionId)}>
+                {canCloseThisSession ? <Button size="sm" data-testid="pos-session-close" onClick={() => setClosing({ sessionId })}>
                   {t('pos.admin.forms.closeSession.title')}
                 </Button> : null}
               </>
@@ -431,6 +444,30 @@ function PosSessionPageLoaded({
             ),
           },
           {
+            id: 'cash-review',
+            label: t('pos.cash.title', { defaultValue: 'Cash review' }),
+            content: !reportReady || !operatingCompanyId || !identity || !config ? (
+              <p>{t('pos.cash.scope', { defaultValue: 'Select the company that owns this register and refresh to review cash.' })}</p>
+            ) : activeTab === 'cash-review' ? (
+              <RegisterReports
+                key={reportScope}
+                organizationId={orgId}
+                companyId={operatingCompanyId}
+                actorId={identity}
+                configId={configId}
+                sessionId={sessionId}
+                messageId={messageId}
+                open={canCount}
+                registerCurrencyId={currencyId}
+                methodIds={checkPermission('pos_payment_method', 'read').allowed ? config.paymentMethodIds : undefined}
+                opening={session.cashRegisterBalanceStart}
+                orderCount={session.orderCount}
+                canCreateActivity={checkPermission('activity', 'create').allowed}
+                onPrefill={canCloseThisSession ? (count) => setClosing({ sessionId, report: { scope: reportScope, count } }) : undefined}
+              />
+            ) : null,
+          },
+          {
             id: 'orders',
             label: t('pos.session.orders', { defaultValue: 'Orders' }),
             content: activeTab === 'orders' && operatingCompanyId ? (
@@ -503,9 +540,11 @@ function PosSessionPageLoaded({
         />
       ) : null}
 
-      {closingId === sessionId && canCloseThisSession && config && operatingCompanyId && (
+      {closing?.sessionId === sessionId && canCloseThisSession && config && operatingCompanyId &&
+        (!closing.report || (reportReady && closing.report.scope === reportScope)) && (
         <CloseSessionForm key={`${sessionId}:${identity}`} session={session} config={config}
-          organizationId={orgId} companyId={operatingCompanyId} dismiss={() => setClosingId(undefined)} />
+          organizationId={orgId} companyId={operatingCompanyId} reviewedCount={closing.report?.count}
+          dismiss={() => setClosing(undefined)} />
       )}
     </>
   );

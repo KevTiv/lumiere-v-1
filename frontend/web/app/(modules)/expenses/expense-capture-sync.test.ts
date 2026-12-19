@@ -3,6 +3,8 @@ import { OperationRequestError } from "@lumiere/api-client"
 import test from "node:test"
 import type { CreateExpenseParams } from "@lumiere/stdb/types"
 import type { ExpenseCaptureOutboxItem } from "../../../lib/expense-capture-outbox"
+import { expenseHistoryOrigin } from "./generic-expense-attempt"
+import { syncRetainedExpense } from "./retained-expense-receipt"
 import {
   CaptureReadbackError,
   capturePayloadToParams,
@@ -609,4 +611,49 @@ test("local admission denial stays known unsent and resumes the original request
   assert.equal(creates, 1)
   assert.equal(result.syncState, "synced")
   assert.equal(result.clientRequestId, item.clientRequestId)
+})
+
+test("expense report re-verification runs before dispatch and retry preserves the exact request identity", async () => {
+  const h = harness()
+  const initial = { ...queued(), clientRequestId: "whatsapp-history:57" }
+  await assert.rejects(syncExpenseCapture(initial, scope, file, {
+    ...h.services, verifyCreate: async () => { throw new Error("expired review") },
+  }), /expired review/)
+  assert.equal(h.calls.create, 0)
+  assert.equal(h.current().syncState, "error")
+  const confirmed = await syncExpenseCapture(h.current(), scope, file, { ...h.services, verifyCreate: async () => {} })
+  assert.equal(confirmed.expenseId, "9007199254740995")
+  assert.equal(h.expenses[0]?.clientRequestId, "whatsapp-history:57")
+  assert.deepEqual(h.calls, { upload: 1, register: 1, create: 1 })
+})
+
+test("retained receipt retries keep the WhatsApp review revision and require verification before dispatch", async (t) => {
+  const h = harness()
+  const actor = { ...scope, actorIdentity: "alice" }
+  const initial = {
+    ...queued(),
+    clientRequestId: "whatsapp-history:57",
+    formOrigin: { actorIdentity: "alice", organizationId: "9", pricelistId: "4", historyRevision: 3 },
+  }
+  // Simulate closing the form after the receipt uploaded but before the expense was created.
+  await assert.rejects(syncExpenseCapture(initial, actor, file, {
+    ...h.services, verifyCreate: async () => { throw new Error("offline") },
+  }), /offline/)
+  const localStorage = { getItem: () => JSON.stringify([h.current()]) }
+  Object.assign(globalThis, { window: { localStorage } })
+  t.after(() => { Reflect.deleteProperty(globalThis, "window") })
+  await assert.rejects(syncRetainedExpense(h.current(), actor, {
+    ...h.services, verifyCreate: async () => { throw new Error("review expired") },
+  }), /review expired/)
+  assert.equal(h.calls.create, 0)
+  const confirmed = await syncRetainedExpense(h.current(), actor, {
+    ...h.services, verifyCreate: async () => {
+      assert.deepEqual(expenseHistoryOrigin(h.current()), {
+        scope: { companyId: "2", organizationId: "9", actorId: "alice" }, id: "57", revision: 3,
+      })
+    },
+  })
+  assert.equal(confirmed.syncState, "synced")
+  assert.equal(h.expenses[0]?.clientRequestId, initial.clientRequestId)
+  assert.deepEqual(h.calls, { upload: 1, register: 1, create: 1 })
 })

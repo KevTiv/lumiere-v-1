@@ -9,6 +9,24 @@ import type { CalendarEvent } from '@lumiere/ui/lib/calendar-types';
 type Row = Record<string, unknown>;
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
+/** Projected fields can be hidden or use wrapped SDK cells in older responses. */
+export type CalendarEventCells = {
+  id?: unknown;
+  start?: unknown;
+  stop?: unknown;
+  state?: unknown;
+  userId?: unknown;
+  user_id?: unknown;
+  showAs?: unknown;
+  show_as?: unknown;
+  description?: unknown;
+  name?: unknown;
+  location?: unknown;
+  privacy?: unknown;
+  recurrency?: boolean;
+  allday?: boolean;
+};
+
 /** Keep the calendar's selected local date when starting a new event. */
 export function calendarEventCreationDefaults(day: string): { start: string; stop: string } | undefined {
   return localCalendarDate(day) ? { start: `${day}T09:00`, stop: `${day}T10:00` } : undefined;
@@ -39,7 +57,7 @@ export function eventMicros(value: unknown): number {
   return Number(exactEventMicros(value) ?? 0n);
 }
 
-function eventDate(value: unknown): Date | null {
+export function eventDate(value: unknown): Date | null {
   const micros = exactEventMicros(value);
   if (micros == null) return null;
   const date = new Date(Number(micros) / 1000);
@@ -121,7 +139,7 @@ export function updateCalendarEventParams(formData: Row, state = 'confirmed', ti
     start: BigInt(range.start.getTime() * 1000),
     stop: BigInt(range.stop.getTime() * 1000),
     allday: Boolean(formData.allday),
-    privacy: (formData.privacy as string) ?? 'public',
+    privacy: eventText(formData.privacy) ?? (variantTag(originalEvent?.privacy).toLowerCase() || undefined),
     show_as: 'busy',
     state,
     location: formData.location ? String(formData.location) : undefined,
