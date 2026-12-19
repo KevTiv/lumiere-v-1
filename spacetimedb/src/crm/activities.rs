@@ -462,6 +462,224 @@ pub struct CalendarEvent {
     pub metadata: Option<String>,
 }
 
+const ACTIVITY_BLOCK: &str = "lumiere:activity-block:v1:";
+const ICS_SOURCE: &str = "ics:v1:";
+
+impl CalendarEvent {
+    fn owner(&self) -> Identity {
+        self.user_id.unwrap_or(self.created_by)
+    }
+
+    fn authorize_change(&self, actor: Identity) -> Result<(), String> {
+        if self.privacy != "public" && self.owner() != actor {
+            return Err("Calendar event not found".into());
+        }
+        Ok(())
+    }
+
+    fn validate_import(&self, actor: Identity) -> Result<bool, String> {
+        let Some(digest) = self
+            .metadata
+            .as_deref()
+            .and_then(|v| v.strip_prefix(ICS_SOURCE))
+        else {
+            return Ok(false);
+        };
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            || self.created_by != actor
+            || self.privacy != "private"
+        {
+            return Err("Invalid private calendar import".into());
+        }
+        Ok(true)
+    }
+
+    fn overlaps_block(&self, block: &Self) -> bool {
+        self.id != block.id
+            && self.organization_id == block.organization_id
+            && self.owner() == block.owner()
+            && !matches!(self.state.as_str(), "cancel" | "cancelled")
+            && self.show_as != "free"
+            && self.start < block.stop
+            && block.start < self.stop
+    }
+}
+
+fn reserved_reference_changed(old: Option<&str>, update: Option<&str>, prefix: &str) -> bool {
+    update.is_some_and(|new| {
+        Some(new) != old && (new.starts_with(prefix) || old.is_some_and(|v| v.starts_with(prefix)))
+    })
+}
+
+fn block_activity_id(description: Option<&str>) -> Result<Option<u64>, String> {
+    let Some(value) = description.and_then(|text| text.strip_prefix(ACTIVITY_BLOCK)) else {
+        return Ok(None);
+    };
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|id| *id != 0 && value == id.to_string())
+        .map(Some)
+        .ok_or_else(|| "Invalid activity block reference".into())
+}
+
+/// A sync writer can condition an update on the current reference and times.
+/// The suffix only belongs on an update, never on a stored event. Older
+/// deployments reject it as a relink, so no unguarded update can slip through.
+fn check_block_reference(event: &CalendarEvent, update: &mut Option<String>) -> Result<(), String> {
+    if !reserved_reference_changed(
+        event.description.as_deref(),
+        update.as_deref(),
+        ACTIVITY_BLOCK,
+    ) {
+        return Ok(());
+    }
+    let Some(activity) = block_activity_id(event.description.as_deref())? else {
+        return Err("An activity block cannot be relinked".into());
+    };
+    let expected = format!(
+        "{ACTIVITY_BLOCK}{activity}:if-confirmed:{}:{}",
+        event.start.to_micros_since_unix_epoch(),
+        event.stop.to_micros_since_unix_epoch()
+    );
+    if event.state != "confirmed" || update.as_deref() != Some(expected.as_str()) {
+        return Err("Activity block changed or cannot be relinked".into());
+    }
+    *update = None;
+    Ok(())
+}
+
+fn validate_calendar_event(ctx: &ReducerContext, event: &CalendarEvent) -> Result<(), String> {
+    event.authorize_change(ctx.sender())?;
+    if !matches!(
+        event.privacy.as_str(),
+        "public" | "private" | "confidential"
+    ) {
+        return Err("Unknown calendar event privacy".into());
+    }
+    if event.validate_import(ctx.sender())?
+        && event.id == 0
+        && ctx
+            .db
+            .calendar_event()
+            .event_by_org()
+            .filter(&event.organization_id)
+            .any(|existing| {
+                existing.created_by == ctx.sender() && existing.metadata == event.metadata
+            })
+    {
+        return Err("Calendar event already imported".into());
+    }
+
+    let Some(activity_id) = block_activity_id(event.description.as_deref())? else {
+        return Ok(());
+    };
+    if event.created_by != ctx.sender()
+        || event.user_id != Some(ctx.sender())
+        || event.privacy != "private"
+        || event.allday
+        || event.show_as != "busy"
+        || event.start >= event.stop
+        || event.recurrency
+        || event.recurrence_id.is_some()
+        || event.rrule.is_some()
+        || !event.partner_ids.is_empty()
+        || !matches!(event.state.as_str(), "confirmed" | "cancelled")
+    {
+        return Err(
+            "Activity blocks must be private, non-recurring busy time for their owner".into(),
+        );
+    }
+    // Allow an owner to release an existing block after losing access to its source.
+    if event.id != 0 && event.state == "cancelled" {
+        return Ok(());
+    }
+    check_permission(ctx, event.organization_id, "activity", "read")?;
+    let source = ctx
+        .db
+        .activity()
+        .id()
+        .find(&activity_id)
+        .filter(|row| {
+            row.organization_id == event.organization_id
+                && row.assigned_to.unwrap_or(row.created_by) == ctx.sender()
+                && row.deleted_at.is_none()
+                && !row.is_done
+                && !matches!(row.state.as_str(), "done" | "cancel" | "cancelled")
+        })
+        .ok_or("Activity is not available for scheduling")?;
+    finance_activity_scope(
+        ctx,
+        event.organization_id,
+        source.res_model.as_deref(),
+        source.res_id,
+    )?;
+    // The overlap check and the write are in the same reducer transaction.
+    if ctx
+        .db
+        .calendar_event()
+        .event_by_org()
+        .filter(&event.organization_id)
+        .any(|other| other.overlaps_block(event))
+    {
+        return Err("Activity block overlaps existing busy time".into());
+    }
+    Ok(())
+}
+
+fn release_activity_blocks(ctx: &ReducerContext, activity: &Activity) -> Result<(), String> {
+    // Completing a colleague's work must not give access to their calendar.
+    if activity.assigned_to.unwrap_or(activity.created_by) != ctx.sender() {
+        return Ok(());
+    }
+    let reference = format!("{ACTIVITY_BLOCK}{}", activity.id);
+    let blocks: Vec<_> = ctx
+        .db
+        .calendar_event()
+        .event_by_org()
+        .filter(&activity.organization_id)
+        .filter(|event| {
+            event.user_id == Some(ctx.sender())
+                && event.created_by == ctx.sender()
+                && event.privacy == "private"
+                && event.description.as_deref() == Some(reference.as_str())
+                && event.state == "confirmed"
+                && event.start > ctx.timestamp
+        })
+        .collect();
+    if blocks.is_empty()
+        || check_permission(ctx, activity.organization_id, "calendar_event", "write").is_err()
+    {
+        return Ok(());
+    }
+    for event in blocks {
+        let id = event.id;
+        ctx.db.calendar_event().id().update(CalendarEvent {
+            state: "cancelled".into(),
+            ..event
+        });
+        write_business_audit(
+            ctx,
+            activity.organization_id,
+            "complete_activity",
+            AuditLogParams {
+                company_id: None,
+                table_name: "calendar_event",
+                record_id: id,
+                action: "UPDATE",
+                old_values: None,
+                new_values: None,
+                changed_fields: vec!["state".into()],
+                metadata: None,
+            },
+        )?;
+    }
+    Ok(())
+}
+
 // ══════════════════════════════════════════════════════════════════════════════
 // REDUCERS: ACTIVITY MANAGEMENT
 // ══════════════════════════════════════════════════════════════════════════════
@@ -607,6 +825,7 @@ pub fn complete_activity(
     let old_state = activity.state.clone();
     let old_date_done = activity.date_done.map(|ts| ts.to_micros_since_unix_epoch());
 
+    release_activity_blocks(ctx, &activity)?;
     ctx.db.activity().id().update(Activity {
         is_done: true,
         state: "done".to_string(),
@@ -679,7 +898,7 @@ pub fn create_calendar_event(
         )
     };
 
-    let event = ctx.db.calendar_event().insert(CalendarEvent {
+    let event = CalendarEvent {
         id: 0,
         organization_id,
         name: params.name,
@@ -705,7 +924,9 @@ pub fn create_calendar_event(
         created_by: ctx.sender(),
         created_at: ctx.timestamp,
         metadata: params.metadata,
-    });
+    };
+    validate_calendar_event(ctx, &event)?;
+    let event = ctx.db.calendar_event().insert(event);
 
     write_business_audit(
         ctx,
@@ -717,15 +938,16 @@ pub fn create_calendar_event(
             record_id: event.id,
             action: "CREATE",
             old_values: None,
-            new_values: Some(
+            // Public audit rows must never include private event details.
+            new_values: (event.privacy == "public").then(|| {
                 serde_json::json!({
                     "name": event.name,
                     "start": event.start.to_micros_since_unix_epoch(),
                     "stop": event.stop.to_micros_since_unix_epoch(),
                     "state": event.state,
                 })
-                .to_string(),
-            ),
+                .to_string()
+            }),
             changed_fields: vec!["name".to_string(), "start".to_string(), "stop".to_string()],
             metadata: None,
         },
@@ -752,6 +974,16 @@ pub fn update_calendar_event(
 
     if event.organization_id != organization_id {
         return Err("Calendar event does not belong to this organization".to_string());
+    }
+    event.authorize_change(ctx.sender())?;
+    let mut params = params;
+    check_block_reference(&event, &mut params.description)?;
+    if reserved_reference_changed(
+        event.metadata.as_deref(),
+        params.metadata.as_deref(),
+        ICS_SOURCE,
+    ) {
+        return Err("A calendar import reference cannot be changed".into());
     }
 
     // Validate name if provided
@@ -845,14 +1077,14 @@ pub fn update_calendar_event(
         changed_fields.push("metadata".to_string());
     }
 
-    let old_name = event.name.clone();
-    let old_state = event.state.clone();
+    let old_values = (event.privacy == "public")
+        .then(|| serde_json::json!({"name": event.name, "state": event.state}).to_string());
 
     let history = |source: &CalendarEvent| {
         history_fields!(source, start, stop, allday, state, recurrency, show_as, privacy)
     };
     let history_before = history(&event);
-    let saved = ctx.db.calendar_event().id().update(CalendarEvent {
+    let updated = CalendarEvent {
         name: params.name.unwrap_or(event.name),
         description: params.description.or(event.description),
         start: new_start,
@@ -875,7 +1107,9 @@ pub fn update_calendar_event(
         state: params.state.unwrap_or(event.state),
         metadata: params.metadata.or(event.metadata),
         ..event
-    });
+    };
+    validate_calendar_event(ctx, &updated)?;
+    let saved = ctx.db.calendar_event().id().update(updated);
 
     write_business_audit(
         ctx,
@@ -886,13 +1120,7 @@ pub fn update_calendar_event(
             table_name: "calendar_event",
             record_id: event_id,
             action: "UPDATE",
-            old_values: Some(
-                serde_json::json!({
-                    "name": old_name,
-                    "state": old_state,
-                })
-                .to_string(),
-            ),
+            old_values,
             new_values: None,
             changed_fields,
             metadata: None,
@@ -921,6 +1149,7 @@ pub fn delete_calendar_event(
     if event.organization_id != organization_id {
         return Err("Calendar event does not belong to this organization".to_string());
     }
+    event.authorize_change(ctx.sender())?;
 
     ctx.db.calendar_event().id().delete(&event_id);
 
@@ -933,13 +1162,13 @@ pub fn delete_calendar_event(
             table_name: "calendar_event",
             record_id: event_id,
             action: "DELETE",
-            old_values: Some(
+            old_values: (event.privacy == "public").then(|| {
                 serde_json::json!({
                     "name": event.name,
                     "state": event.state,
                 })
-                .to_string(),
-            ),
+                .to_string()
+            }),
             new_values: None,
             changed_fields: vec![],
             metadata: None,
@@ -947,4 +1176,149 @@ pub fn delete_calendar_event(
     )?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod calendar_privacy {
+    use super::*;
+
+    fn event(id: u64) -> CalendarEvent {
+        CalendarEvent {
+            id,
+            organization_id: 1,
+            name: "Review".into(),
+            start: Timestamp::from_micros_since_unix_epoch(100),
+            stop: Timestamp::from_micros_since_unix_epoch(200),
+            created_at: Timestamp::from_micros_since_unix_epoch(0),
+            created_by: Identity::from_byte_array([1; 32]),
+            user_id: None,
+            privacy: "private".into(),
+            show_as: "busy".into(),
+            state: "confirmed".into(),
+            description: None,
+            duration: None,
+            allday: false,
+            location: None,
+            videocall_location: None,
+            color: None,
+            partner_ids: vec![],
+            alarm_ids: vec![],
+            recurrency: false,
+            recurrence_id: None,
+            final_date: None,
+            rrule: None,
+            rrule_type: None,
+            metadata: None,
+        }
+    }
+
+    #[test]
+    fn only_public_events_allow_other_writers() {
+        let mut row = event(1);
+        let creator = row.created_by;
+        let other = Identity::from_byte_array([2; 32]);
+        assert!(row.authorize_change(creator).is_ok());
+        assert!(row.authorize_change(other).is_err());
+        row.user_id = Some(other);
+        row.privacy = "confidential".into();
+        assert!(row.authorize_change(creator).is_err());
+        assert!(row.authorize_change(other).is_ok());
+        row.privacy = "public".into();
+        assert!(row.authorize_change(creator).is_ok());
+    }
+
+    #[test]
+    fn overlapping_busy_time_excludes_the_current_block_and_other_owners() {
+        let mut block = event(2);
+        block.user_id = Some(block.created_by);
+        let mut other = event(1);
+        assert!(other.overlaps_block(&block));
+        assert!(!block.overlaps_block(&block));
+        other.stop = block.start;
+        assert!(!other.overlaps_block(&block));
+        other.stop = block.stop;
+        other.show_as = "free".into();
+        assert!(!other.overlaps_block(&block));
+        other.show_as = "busy".into();
+        other.state = "cancelled".into();
+        assert!(!other.overlaps_block(&block));
+        other.state = "confirmed".into();
+        other.user_id = Some(Identity::from_byte_array([2; 32]));
+        assert!(!other.overlaps_block(&block));
+        other.user_id = None;
+        other.organization_id = 2;
+        assert!(!other.overlaps_block(&block));
+    }
+
+    #[test]
+    fn imported_references_require_private_creator_owned_events_and_exact_sha256() {
+        let mut row = event(0);
+        let creator = row.created_by;
+        assert_eq!(row.validate_import(creator), Ok(false));
+        for digest in [
+            "a".repeat(63),
+            "A".repeat(64),
+            "z".repeat(64),
+            "0".repeat(65),
+        ] {
+            row.metadata = Some(format!("{ICS_SOURCE}{digest}"));
+            assert!(row.validate_import(creator).is_err());
+        }
+        row.metadata = Some(format!("{ICS_SOURCE}{}", "1b".repeat(32)));
+        assert_eq!(row.validate_import(creator), Ok(true));
+        assert!(row
+            .validate_import(Identity::from_byte_array([2; 32]))
+            .is_err());
+        row.privacy = "public".into();
+        assert!(row.validate_import(creator).is_err());
+    }
+
+    #[test]
+    fn conditional_moves_require_the_same_confirmed_block_and_consume_the_guard() {
+        let mut row = event(2);
+        let reference = format!("{ACTIVITY_BLOCK}7");
+        row.description = Some(reference.clone());
+        let guard =
+            |id, start, stop| Some(format!("{ACTIVITY_BLOCK}{id}:if-confirmed:{start}:{stop}"));
+        let mut update = guard(7, 100, 200);
+        check_block_reference(&row, &mut update).unwrap();
+        assert_eq!(update, None);
+        assert_eq!(row.description.as_ref(), Some(&reference));
+        assert!(check_block_reference(&row, &mut guard(8, 100, 200)).is_err());
+        assert!(check_block_reference(&row, &mut guard(7, 99, 200)).is_err());
+        assert!(check_block_reference(&row, &mut guard(7, 100, 201)).is_err());
+        row.state = "cancelled".into();
+        assert!(check_block_reference(&row, &mut guard(7, 100, 200)).is_err());
+        row.description = None;
+        assert!(check_block_reference(&row, &mut guard(7, 100, 200)).is_err());
+        assert!(block_activity_id(guard(7, 100, 200).as_deref()).is_err());
+    }
+
+    #[test]
+    fn updates_cannot_relink_or_remove_reserved_references() {
+        for prefix in [ICS_SOURCE, ACTIVITY_BLOCK] {
+            let original = format!("{prefix}1");
+            let link = Some(original.as_str());
+            assert!(!reserved_reference_changed(link, None, prefix));
+            assert!(!reserved_reference_changed(link, link, prefix));
+            assert!(!reserved_reference_changed(None, Some("notes"), prefix));
+            assert!(reserved_reference_changed(None, link, prefix));
+            assert!(reserved_reference_changed(link, Some(""), prefix));
+            assert!(reserved_reference_changed(
+                link,
+                Some(&format!("{prefix}2")),
+                prefix
+            ));
+        }
+    }
+
+    #[test]
+    fn activity_references_are_exact_positive_u64_ids() {
+        assert_eq!(block_activity_id(Some("notes")).unwrap(), None);
+        let reference = |id| block_activity_id(Some(&format!("{ACTIVITY_BLOCK}{id}")));
+        assert_eq!(reference("18446744073709551615").unwrap(), Some(u64::MAX));
+        for id in ["", "0", "01", "-1", "3 ", "18446744073709551616"] {
+            assert!(reference(id).is_err());
+        }
+    }
 }

@@ -79,6 +79,8 @@ import {
   recurrenceParams,
   updateCalendarEventParams,
 } from '../../calendar-event';
+import { blockActivityId } from '../../activity-block';
+import { calendarEventIcs } from '../../ical-export';
 
 interface CalendarEventPageClientProps {
   eventId: string;
@@ -208,6 +210,17 @@ function CalendarEventPageLoaded({
 
   const id = BigInt(eventId);
   const label = eventText(event.name)?.trim() || `#${eventId}`;
+  const activityId = blockActivityId(event);
+  const downloadSnapshot = () => {
+    const text = calendarEventIcs(event, organizationId, timeZone, new Date());
+    if (!text) return;
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `event-${id}.ics`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const status = eventStatusBar(event, t);
   const statusLabel = status.terminal?.label ?? status.steps.find((step) => step.id === status.current)?.label ?? '—';
   const privacyLabel = variantTag(event.privacy) || String(event.privacy ?? '').trim() || '—';
@@ -246,7 +259,7 @@ function CalendarEventPageLoaded({
           { key: 'recurrency', label: t('calendar.events.columns.recurrency'), type: 'boolean' as const },
           { key: 'rrule', label: t('calendar.eventDetail.rrule', { defaultValue: 'Recurrence rule' }) },
           { key: 'rruleType', label: t('calendar.eventDetail.rruleType', { defaultValue: 'Recurrence type' }) },
-          { key: 'description', type: 'markdown' as const, label: t('calendar.forms.newEvent.fields.description', { defaultValue: 'Description' }) },
+          ...(activityId ? [] : [{ key: 'description', type: 'markdown' as const, label: t('calendar.forms.newEvent.fields.description', { defaultValue: 'Description' }) }]),
         ],
       },
     ],
@@ -312,9 +325,17 @@ function CalendarEventPageLoaded({
         actions={
           <>
             <AskAboutRecordButton entityType="calendar_event" recordId={eventId} label={label} activeTab={activeTab} />
-            <Button variant="outline" size="sm" disabled={!canWrite} data-testid="calendar-event-recurrence" onClick={() => { setRecurrenceError(null); setEditingRecurrence(true); }}>
-              {t('calendar.eventDetail.editRecurrence', { defaultValue: 'Edit recurrence' })}
-            </Button>
+            {activityId ? (
+              canCreate && canWrite && stateActions.cancel && (
+                <Button size="sm" render={<Link href={`/calendar?tab=calendar&planActivity=${activityId}&planBlock=${id}`} />} nativeButton={false}>
+                  {t('calendar.plan.move', { defaultValue: 'Move this block' })}
+                </Button>
+              )
+            ) : (
+              <Button variant="outline" size="sm" disabled={!canWrite} data-testid="calendar-event-recurrence" onClick={() => { setRecurrenceError(null); setEditingRecurrence(true); }}>
+                {t('calendar.eventDetail.editRecurrence', { defaultValue: 'Edit recurrence' })}
+              </Button>
+            )}
             {stateActions.cancel ? (
               <Button
                 variant="outline"
@@ -326,7 +347,7 @@ function CalendarEventPageLoaded({
                 {t('calendar.eventDetail.cancel', { defaultValue: 'Cancel event' })}
               </Button>
             ) : null}
-            <Button
+            {!activityId && <Button
               variant="outline"
               size="sm"
               disabled={!canDelete || deleteEvent.isPending}
@@ -334,11 +355,11 @@ function CalendarEventPageLoaded({
               onClick={() => setConfirmDelete(true)}
             >
               {t('calendar.eventDetail.delete')}
-            </Button>
-            <Button variant={stateActions.confirm ? 'outline' : 'default'} size="sm" disabled={!canWrite || !calendarTimezone.ready} data-testid="calendar-event-edit" onClick={() => { setFormTimezone(timeZone); setEditing(true); }}>
+            </Button>}
+            {!activityId && <Button variant={stateActions.confirm ? 'outline' : 'default'} size="sm" disabled={!canWrite || !calendarTimezone.ready} data-testid="calendar-event-edit" onClick={() => { setFormTimezone(timeZone); setEditing(true); }}>
               {t('calendar.eventDetail.edit')}
-            </Button>
-            {stateActions.confirm ? (
+            </Button>}
+            {stateActions.confirm && !activityId ? (
               <Button
                 size="sm"
                 disabled={!canWrite || updateEvent.isPending}
@@ -348,7 +369,7 @@ function CalendarEventPageLoaded({
                 {t('calendar.eventDetail.confirm', { defaultValue: 'Confirm event' })}
               </Button>
             ) : null}
-            <DropdownMenu>
+            {!activityId && <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" disabled={!canCreate} data-testid="calendar-event-more-actions">
                   <MoreHorizontal className="mr-1 h-4 w-4" />
@@ -360,7 +381,7 @@ function CalendarEventPageLoaded({
                   {t('calendar.eventDetail.duplicate', { defaultValue: 'Duplicate' })}
                 </DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
           </>
         }
         rail={
@@ -456,6 +477,18 @@ function CalendarEventPageLoaded({
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
               <div className="space-y-(--group-gap)">
+                <div className="flex flex-wrap gap-2">
+                  {activityId && (
+                    <Button size="sm" variant="outline" render={<Link href={`/calendar?tab=activities&filter=id:${activityId}`} />} nativeButton={false}>
+                      {t('calendar.plan.openActivity', { defaultValue: 'Open activity #{{id}}', id: activityId })}
+                    </Button>
+                  )}
+                  {event.recurrency === false && stateActions.cancel && eventInputValue(event.start, timeZone) && eventInputValue(event.stop, timeZone) && (
+                    <Button size="sm" variant="outline" onClick={downloadSnapshot}>
+                      {t('calendar.eventDetail.download', { defaultValue: 'Download event (.ics)' })}
+                    </Button>
+                  )}
+                </div>
                 <EntityDetail config={detailConfig} data={event} />
                 <section data-testid="calendar-event-attendees" className="space-y-2">
                   <h3 className="text-sm font-medium">{t('calendar.eventDetail.attendees', { defaultValue: 'Attendees' })}</h3>
@@ -507,7 +540,7 @@ function CalendarEventPageLoaded({
             start: eventInputValue(event.start, formTimezone ?? timeZone),
             stop: eventInputValue(event.stop, formTimezone ?? timeZone),
             allday: Boolean(event.allday),
-            privacy: variantTag(event.privacy).toLowerCase() || 'public',
+            privacy: variantTag(event.privacy).toLowerCase(),
             location: eventText(event.location) ?? '',
             description: eventText(event.description) ?? '',
           }, 'edit', formTimezone ?? timeZone)}
@@ -545,7 +578,7 @@ function CalendarEventPageLoaded({
             start: eventInputValue(event.start, formTimezone ?? timeZone),
             stop: eventInputValue(event.stop, formTimezone ?? timeZone),
             allday: Boolean(event.allday),
-            privacy: variantTag(event.privacy).toLowerCase() || 'public',
+            privacy: variantTag(event.privacy).toLowerCase() || 'private',
             location: eventText(event.location) ?? '',
             description: eventText(event.description) ?? '',
           }, 'create', formTimezone ?? timeZone)}

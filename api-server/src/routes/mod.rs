@@ -30,10 +30,13 @@ pub(crate) use import_reviews::full_administrator;
 pub(crate) mod spreadsheet_writeback;
 pub(crate) use import_reviews::rollout_guard::verify_at_startup as verify_import_writer_schema;
 pub(crate) use import_reviews::{start_import_assessments, start_import_runs};
+mod calendar_bridge;
 mod inventory;
 mod knowledge_guides;
 mod mail;
 mod messaging;
+mod meta_groups;
+mod meta_outbound;
 mod mobile_money;
 mod offline;
 pub(crate) mod operations;
@@ -42,6 +45,7 @@ mod presentation;
 mod product_discount_comparison;
 mod proposals;
 pub(crate) mod queries;
+mod register_reports;
 pub(crate) mod reports;
 mod rwanda_statutory_readiness;
 mod sales;
@@ -49,7 +53,9 @@ mod session;
 mod settings;
 mod statement_imports;
 mod statutory_adapters;
+mod team_chat;
 mod vertical_packs;
+mod whatsapp_history;
 pub(crate) mod whatsapp_meta;
 mod whatsapp_webhooks;
 
@@ -103,6 +109,12 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(statutory_adapters::router())
         .merge(rwanda_statutory_readiness::router())
         .merge(vertical_packs::router())
+        .merge(calendar_bridge::router())
+        .merge(team_chat::router())
+        .merge(register_reports::router())
+        .merge(meta_groups::router())
+        .merge(whatsapp_history::router())
+        .merge(meta_outbound::router())
         .merge(whatsapp_webhooks::router())
         .merge(whatsapp_meta::router())
         .merge(mobile_money::router())

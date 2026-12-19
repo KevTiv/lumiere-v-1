@@ -351,6 +351,7 @@ export function capturePayloadToParams(
 export interface CaptureSyncServices {
   /** Local admission runs before write-start checkpoints; denial is known unsent. */
   assertWriteAllowed?: () => void
+  verifyCreate?: () => Promise<void>
   readExpenses: () => Promise<readonly CaptureEffectRow[]>
   readReceipts: () => Promise<readonly CaptureEffectRow[]>
   upload: (file: File, companyId: bigint) => Promise<DocumentBlobUploadResult>
@@ -493,6 +494,7 @@ export async function syncExpenseCapture(
       save({ ...current, receipt })
       attachmentIds = [BigInt(receiptId)]
     }
+    if (services.verifyCreate) await services.verifyCreate()
     services.assertWriteAllowed?.()
     save({ ...current, syncState: "submitting", lastError: undefined })
     submissionCheckpointSaved = true

@@ -41,6 +41,7 @@ import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use
 import { usePosLoyaltyPrograms } from "@lumiere/query-hooks/hooks/sales"
 import { cashVarianceLimit, configInUse, drawerDecision } from "@lumiere/query-hooks/hooks/pos-drawer"
 import { CloseSessionForm, VarianceLimitForm } from "./pos-drawer-actions"
+import { cashReportMessageId } from "./pos-cash-review"
 import { NewTabLink } from "../../../components/new-tab-link"
 import { usePOS } from "./use-pos"
 import { canManageDrawer, isPosSessionOpen, posHourlySalesHref, posSessionCanClose, posSessionHref, registerSetup } from "./pos-session"
@@ -89,7 +90,9 @@ function PosClientLoaded({
   const { identity } = useErpSession()
   const rbac = useRBAC()
   const { permissionsReady, checkPermission } = rbac
-  const terminalParam = useSearchParams().get("terminal")
+  const searchParams = useSearchParams()
+  const terminalParam = searchParams.get("terminal")
+  const messageId = cashReportMessageId(searchParams.get("cashReportMessageId"))
   const moduleConfig = useMemo(() => posModuleConfig(t), [t])
   const { activeTab, setActiveTab } = useModuleTab("register", moduleConfig.tabs.map((tab) => tab.id))
   const [posAction, setPosAction] = useState<PosFormAction | null>(null)
@@ -381,7 +384,17 @@ function PosClientLoaded({
                 <EntityView config={configTable} data={pos.configs} />
               )}
               {pos.sessionReadError || pos.configReadError ? <p role="alert">{pos.sessionReadError ?? pos.configReadError}</p> : (
-                <EntityView config={posSessionsAdminTableConfig(t, { recordHref: posSessionHref })} data={pos.sessions} />
+                <>
+                  {messageId && (
+                    <p className="text-sm">{messageId.startsWith("history-")
+                      ? t("pos.cash.selectHistoricalSession", { defaultValue: "Choose the matching register session for this user-supplied report. Check the store, date and till. Closed sessions accept historical evidence only." })
+                      : t("pos.cash.selectSession", { defaultValue: "Select the open session for this WhatsApp report. Check the store and register before saving." })}</p>
+                  )}
+                  <EntityView config={posSessionsAdminTableConfig(t, { recordHref: (session) => {
+                    const href = posSessionHref(session)
+                    return messageId && href ? href + "?tab=cash-review&cashReportMessageId=" + messageId : href
+                  } })} data={pos.sessions} />
+                </>
               )}
             </div>
           </ModulePageComposition>

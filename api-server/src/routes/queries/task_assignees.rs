@@ -151,12 +151,24 @@ pub(super) async fn read_task_assignees(
             return Err(ApiError::NotFound("Task not found in this company".into()));
         }
     }
+    company_staff_directory(owner, context, company).await
+}
+
+/// Return only active staff identities and permitted display names. The caller
+/// must authorize the requested company and the purpose of the directory read.
+pub(crate) async fn company_staff_directory(
+    owner: &StdbClient,
+    context: &TrustedOperationContext,
+    company: u64,
+) -> Result<Vec<Value>, ApiError> {
+    let org_id = context.organization_id();
+    let access = context.field_access();
     let memberships = owner.query_sql(&format!(
         "SELECT user_identity, organization_id, company_id, is_active FROM user_organization WHERE organization_id = {org_id} AND is_active = true LIMIT {}", DIRECTORY_LIMIT + 1,
     )).await.map_err(ApiError::internal)?;
     if memberships.len() > DIRECTORY_LIMIT {
         return Err(ApiError::Unavailable(
-            "The task assignment directory exceeds the supported size".into(),
+            "The staff directory exceeds the supported size".into(),
         ));
     }
     let eligible = eligible_identities(&memberships, org_id, company);
@@ -184,7 +196,7 @@ pub(super) async fn read_task_assignees(
     )).await.map_err(ApiError::internal)?;
     if profiles.len() > DIRECTORY_LIMIT {
         return Err(ApiError::Unavailable(
-            "The task assignment directory exceeds the supported size".into(),
+            "The staff directory exceeds the supported size".into(),
         ));
     }
     Ok(directory_rows(&profiles, &eligible, org_id, include_name))

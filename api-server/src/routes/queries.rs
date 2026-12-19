@@ -32,6 +32,7 @@ mod read_reauthorization_test;
 mod record_creations;
 mod replenishment;
 mod task_assignees;
+pub(crate) use task_assignees::company_staff_directory;
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct OrgQuery {

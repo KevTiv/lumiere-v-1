@@ -148,6 +148,23 @@ pub async fn run_workflow_worker() -> anyhow::Result<()> {
     workflow_worker::serve().await
 }
 
+mod receipt_inspection;
+mod work_store;
+
+/// Inspect quarantined WhatsApp attachments outside the HTTP server.
+pub async fn run_receipt_worker(once: bool) -> anyhow::Result<()> {
+    install_rustls_crypto_provider();
+    http_app::init_tracing();
+    receipt_inspection::run(once).await
+}
+
+/// Install the optional collaboration schema with a migration role.
+pub async fn run_work_migration() -> anyhow::Result<()> {
+    install_rustls_crypto_provider();
+    work_store::install().await?;
+    Ok(())
+}
+
 /// Run the durable Meta inbox worker or its explicitly selected maintenance command.
 pub async fn run_whatsapp_inbox_worker() -> anyhow::Result<()> {
     install_rustls_crypto_provider();

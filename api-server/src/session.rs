@@ -1,6 +1,7 @@
 //! Session authority: verified WorkOS identity in hosted mode, native STDB
 //! credentials otherwise, with application membership and policy in both modes.
 
+pub(crate) mod calendar;
 pub mod workos;
 
 use serde_json::Value;

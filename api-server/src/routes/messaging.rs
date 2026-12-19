@@ -23,6 +23,8 @@ use crate::web_session::{require_org, resolve_session};
 
 #[path = "messaging_exclusions.rs"]
 mod exclusions;
+#[path = "messaging_meta.rs"]
+mod meta;
 
 #[derive(Debug, Deserialize)]
 struct ListQuery {
@@ -378,6 +380,7 @@ async fn contact_preferences_put(
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .route("/messaging/whatsapp/accounts", get(meta::accounts))
         .route("/messaging/batches/exclusions", get(exclusions::get))
         .route(
             "/messaging/templates",
