@@ -13,6 +13,7 @@ mod ai;
 mod authoritative;
 mod authoritative_search;
 mod authoritative_workspace;
+mod calendar;
 pub(crate) use authoritative_search::{
     execute_authorized_resource_search, AuthoritativeSearchQuery,
 };
@@ -539,6 +540,10 @@ async fn read_resource_query_for_company(
             DocumentReadProjection::List,
         )
         .await;
+    }
+
+    if resource == "calendar-events" {
+        return calendar::read_events(client, organization_id, identity_hex, fa).await;
     }
 
     let Some(reg) = registry_get(resource) else {

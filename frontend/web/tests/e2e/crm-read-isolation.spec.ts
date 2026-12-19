@@ -45,6 +45,7 @@ type TenantFixture = {
   mainCompanionName: string
   branchCompanionName: string
   sharedNames: Record<string, string>
+  restrictedCalendarNames: readonly string[]
 }
 
 type RealtimeMessage = {
@@ -606,31 +607,41 @@ async function bootstrapTenant(browser: Browser, label: string): Promise<TenantF
         metadata: some(JSON.stringify({ fixture: "CRM-RI-007-live-isolation" })),
       },
     ])
-    await callReducerBff(page, "create_calendar_event", [
-      organizationId,
-      {
-        name: sharedNames["calendar-events"],
-        start: { __timestamp_micros_since_unix_epoch__: nowMicros },
-        stop: { __timestamp_micros_since_unix_epoch__: nowMicros + 3_600_000_000 },
-        allday: false,
-        privacy: "private",
-        show_as: "busy",
-        state: "open",
-        recurrency: false,
-        partner_ids: [],
-        alarm_ids: [],
-        user_id: none,
-        description: none,
-        location: none,
-        videocall_location: none,
-        color: none,
-        recurrence_id: none,
-        rrule: none,
-        rrule_type: none,
-        final_date: none,
-        metadata: some(JSON.stringify({ fixture: "CRM-RI-007-live-isolation" })),
-      },
-    ])
+    const calendarFixtures = [
+      { name: sharedNames["calendar-events"], privacy: "public" },
+      { name: `${suffix}-private-calendar-event`, privacy: "private" },
+      { name: `${suffix}-confidential-calendar-event`, privacy: "confidential" },
+    ] as const
+    for (const { name, privacy } of calendarFixtures) {
+      await callReducerBff(page, "create_calendar_event", [
+        organizationId,
+        {
+          name,
+          start: { __timestamp_micros_since_unix_epoch__: nowMicros },
+          stop: { __timestamp_micros_since_unix_epoch__: nowMicros + 3_600_000_000 },
+          allday: false,
+          privacy,
+          show_as: "busy",
+          state: "open",
+          recurrency: false,
+          partner_ids: [],
+          alarm_ids: [],
+          user_id: none,
+          description: none,
+          location: none,
+          videocall_location: none,
+          color: none,
+          recurrence_id: none,
+          rrule: none,
+          rrule_type: none,
+          final_date: none,
+          metadata: some(JSON.stringify({ fixture: "CRM-RI-007-live-isolation" })),
+        },
+      ])
+    }
+    const restrictedCalendarNames = calendarFixtures
+      .filter(({ privacy }) => privacy !== "public")
+      .map(({ name }) => name)
 
     const [mainContact, branchContact, mainCompanion, branchCompanion] = await ownerSql(
       `SELECT id, name FROM contact WHERE organization_id = ${organizationId}`,
@@ -922,6 +933,7 @@ async function bootstrapTenant(browser: Browser, label: string): Promise<TenantF
       mainCompanionName,
       branchCompanionName,
       sharedNames,
+      restrictedCalendarNames,
     }
   } catch (error) {
     await branchContext?.close()
@@ -1431,10 +1443,35 @@ test.describe("CRM authenticated read isolation", { tag: ["@p0", "@crm"] }, () =
         )
       }
       for (const resource of ORGANIZATION_SHARED_CRM_RESOURCES) {
-        expect(sortedIds(alphaMainMatrix.get(resource)), `${resource} A org-shared fixture`).not.toHaveLength(0)
-        expect(sortedIds(alphaMainMatrix.get(resource))).toEqual(
-          sortedIds(alphaBranchMatrix.get(resource)),
-        )
+        // Calendar events are organization-scoped, but only public events are shared
+        // across actors. Private and confidential events are checked separately below.
+        const sharedRows = (rows: QueryRow[] | undefined) =>
+          resource === "calendar-events"
+            ? rows?.filter((row) => valueAsString(row, "privacy") === "public")
+            : rows
+        const mainIds = sortedIds(sharedRows(alphaMainMatrix.get(resource)))
+        const branchIds = sortedIds(sharedRows(alphaBranchMatrix.get(resource)))
+        expect(mainIds, `${resource} A org-shared fixture`).not.toHaveLength(0)
+        expect(mainIds, `${resource} A org-shared scope`).toEqual(branchIds)
+      }
+      const alphaOwnerBranchCalendar = await queryRows(
+        alpha.page,
+        `/api/query/calendar-events?companyId=${alpha.branchCompanyId}`,
+      )
+      for (const name of alpha.restrictedCalendarNames) {
+        const matches = (rows: QueryRow[] | undefined) =>
+          (rows ?? []).filter((row) => valueAsString(row, "name") === name)
+        const ownerRows = matches(alphaMainMatrix.get("calendar-events"))
+        expect(ownerRows, `${name} must be readable by the creator`).toHaveLength(1)
+        expect(sortedIds(matches(alphaOwnerBranchCalendar))).toEqual(sortedIds(ownerRows))
+        expect(
+          matches(alphaBranchMatrix.get("calendar-events")),
+          `${name} must be hidden from the sibling actor`,
+        ).toHaveLength(0)
+        expect(
+          matches(betaMainMatrix.get("calendar-events")),
+          `${name} must be hidden from another organization`,
+        ).toHaveLength(0)
       }
       for (const resource of COMPANY_SCOPED_CRM_RESOURCES) {
         if (BOUNDARY_ONLY_CRM_RESOURCES.has(resource)) continue

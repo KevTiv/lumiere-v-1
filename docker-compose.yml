@@ -58,6 +58,8 @@ services:
       NODE_ENV: production
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:8000}
       LUMIERE_API_SERVER_URL: http://api-server:8082
+      LUMIERE_WORK_BRIDGE_SECRET: ${LUMIERE_WORK_BRIDGE_SECRET:-}
+      LUMIERE_CALENDAR_CONNECTIONS: ${LUMIERE_CALENDAR_CONNECTIONS:-}
       LUMIERE_AI_GATEWAY_URL: http://ai-gateway:8080
       LUMIERE_AI_GATEWAY_INTERNAL_SECRET: ${LUMIERE_AI_GATEWAY_INTERNAL_SECRET:?set LUMIERE_AI_GATEWAY_INTERNAL_SECRET}
       STDB_HOST: ${STDB_HOST:-https://maincloud.spacetimedb.com}
@@ -85,6 +87,10 @@ services:
       - chromium-worker
     environment:
       PORT: 8082
+      LUMIERE_WORK_DATABASE_URL: ${LUMIERE_WORK_DATABASE_URL:-}
+      LUMIERE_WORK_BRIDGE_SECRET: ${LUMIERE_WORK_BRIDGE_SECRET:-}
+      LUMIERE_CALENDAR_WORKER_SECRET: ${LUMIERE_CALENDAR_WORKER_SECRET:-}
+      LUMIERE_CALENDAR_DELEGATION_KEY: ${LUMIERE_CALENDAR_DELEGATION_KEY:-}
       NODE_ENV: production
       STDB_HOST: ${STDB_HOST:-https://maincloud.spacetimedb.com}
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE}
@@ -174,6 +180,46 @@ services:
       LUMIERE_OWNER_REPORT_WORKER_PORT: 8091
     expose:
       - "8091"
+    restart: unless-stopped
+
+  # Optional processes. Run work-migrate before activating these profiles.
+  calendar-worker:
+    profiles: [calendar]
+    build:
+      context: ./frontend
+      dockerfile: web/Dockerfile
+      target: calendar-worker
+    depends_on:
+      - api-server
+    environment:
+      LUMIERE_API_SERVER_URL: http://api-server:8082
+      LUMIERE_WORK_BRIDGE_SECRET: ${LUMIERE_WORK_BRIDGE_SECRET:-}
+      LUMIERE_CALENDAR_WORKER_SECRET: ${LUMIERE_CALENDAR_WORKER_SECRET:-}
+      LUMIERE_CALENDAR_CONNECTIONS: ${LUMIERE_CALENDAR_CONNECTIONS:-}
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  receipt-worker:
+    profiles: [receipts]
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+      args:
+        BIN: receipt-worker
+    environment:
+      LUMIERE_WORK_DATABASE_URL: ${LUMIERE_RECEIPT_DATABASE_URL:-}
+      LUMIERE_RECEIPT_CLAMD_ADDR: ${LUMIERE_RECEIPT_CLAMD_ADDR:-}
+      LUMIERE_RECEIPT_LANGUAGES: ${LUMIERE_RECEIPT_LANGUAGES:-eng}
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 1g
     restart: unless-stopped
 
   workflow-worker:

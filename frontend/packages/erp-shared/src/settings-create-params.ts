@@ -279,6 +279,10 @@ export function toCreateCompanyParams(
 export function toCreateWhatsAppBusinessAccountParams(
   formData: Record<string, unknown>,
 ): CreateWhatsAppBusinessAccountParams | null {
+  const rawCompany = field(formData, "companyId", "company_id")
+  const companyId = optionalBigIntU64(rawCompany)
+  // Never downgrade an invalid company selection to an organization-wide account.
+  if (rawCompany != null && rawCompany !== "" && !companyId) return null
   const name = requiredTrimmedString(field(formData, "name", "name"))
   const phoneNumber = requiredTrimmedString(field(formData, "phoneNumber", "phone_number"))
   const phoneNumberId = requiredTrimmedString(field(formData, "phoneNumberId", "phone_number_id"))
@@ -305,7 +309,7 @@ export function toCreateWhatsAppBusinessAccountParams(
   }
 
   return {
-    companyId: undefined,
+    companyId,
     name,
     phoneNumber,
     phoneNumberId,

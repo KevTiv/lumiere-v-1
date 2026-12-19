@@ -196,6 +196,7 @@ pub(super) async fn read_audit_log(
     let mut rows = client.query_sql(&sql).await.map_err(ApiError::internal)?;
     sort_rows_by_id_desc(&mut rows);
     rows.truncate(500);
+    super::calendar::redact_audit_details(&mut rows);
     Ok(rows)
 }
 
