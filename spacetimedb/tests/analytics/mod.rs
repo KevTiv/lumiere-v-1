@@ -40,6 +40,8 @@ pub fn run_all_analytics_tests(ctx: &ReducerContext) -> Result<(), String> {
     relational_integrity_test::test_generated_owner_report_records_ordered_commit(ctx)
         .map_err(|e| format!("generated_owner_report_ordered_commit: {e}"))?;
     run_analytics_record_report_run_test(ctx)?;
+    relational_integrity_test::test_owner_schedule_company_scope(ctx)
+        .map_err(|e| format!("owner_schedule_company_scope: {e}"))?;
     log::info!("✅ run_all_analytics_tests complete");
     Ok(())
 }
