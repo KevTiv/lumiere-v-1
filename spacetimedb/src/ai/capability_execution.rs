@@ -121,6 +121,7 @@ pub fn claim_ai_capability_execution(
         .find(&params.run_id)
         .ok_or_else(|| "run not found".to_string())?;
     validate_run(organization_id, params.company_id, &run)?;
+    super::symbolic_runs::runtime::allow_claim(ctx, organization_id, &params)?;
 
     let row = ctx
         .db
@@ -171,6 +172,7 @@ pub fn record_ai_capability_execution_result(
         .next()
         .ok_or_else(|| "no claimed execution for this recovery key".to_string())?;
 
+    super::symbolic_runs::runtime::allow_outcome(ctx, &execution, &params)?;
     let replayed = execution.output_json == params.output_json
         && execution.output_hash == params.output_hash
         && execution.failure_reason == params.failure_reason;

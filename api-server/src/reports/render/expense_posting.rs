@@ -1,10 +1,40 @@
-use crate::reports::{common::ReportEnvelope, expense_posting::ExpensePostingReviewReportV1};
+use crate::reports::{
+    common::ReportEnvelope, expense_posting::ExpensePostingReviewReportV1, symbolic::PrivateBinding,
+};
 
 use super::html::{escape, format_money, render_private_shell, row, section, summary_line, table};
 
 pub(super) fn render_expense_posting_review(
     envelope: &ReportEnvelope<ExpensePostingReviewReportV1>,
 ) -> String {
+    render_review(envelope, "")
+}
+
+pub(super) fn render_symbolic_review(binding: &PrivateBinding<'_>) -> String {
+    let mut summary = section(
+        "Monthly expense review",
+        format!("<p>{}</p>", escape(binding.summary())),
+    );
+    let coverage = binding
+        .source()
+        .source_watermark
+        .source_rows
+        .iter()
+        .map(|source| {
+            let label = match source.source {
+                "hr_expense" => "Expenses",
+                "expense_sheet" => "Expense sheets",
+                "account_move" => "Journal entries",
+                _ => "Other records",
+            };
+            (label, source.rows.to_string())
+        })
+        .collect::<Vec<_>>();
+    summary.push_str(&section("Source coverage", summary_line(&coverage)));
+    render_review(binding.source(), &summary)
+}
+
+fn render_review(envelope: &ReportEnvelope<ExpensePostingReviewReportV1>, summary: &str) -> String {
     let report = &envelope.report;
     let totals = section(
         "Recorded expenses",
@@ -88,6 +118,6 @@ pub(super) fn render_expense_posting_review(
         "Expense Posting Review",
         &envelope.scope,
         &envelope.watermark,
-        &format!("{totals}{status}{exceptions}{evidence}{basis}"),
+        &format!("{summary}{totals}{status}{exceptions}{evidence}{basis}"),
     )
 }

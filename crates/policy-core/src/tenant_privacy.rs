@@ -2,6 +2,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod recipient;
+
 /// Reserved entry in the existing organization settings row. Reserve the
 /// whole namespace so an unsupported version fails closed.
 pub const POLICY_FLAG_PREFIX: &str = "ai_harness_privacy_";
@@ -197,6 +199,14 @@ pub struct EffectivePrivacy {
     pub sensitive_fields: BTreeSet<String>,
 }
 
+fn canonical_actor_identity(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        && !value.bytes().all(|byte| byte == b'0')
+}
+
 impl TenantPrivacyPolicy {
     pub fn fields(&self) -> impl Iterator<Item = &str> {
         self.fields
@@ -229,13 +239,7 @@ impl TenantPrivacyPolicy {
                     .map_or(true, |id| id == 0 || id.to_string() != *key)
             })
             || self.users.len() > 128
-            || self.users.keys().any(|key| {
-                key.len() != 64
-                    || !key
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                    || key.bytes().all(|byte| byte == b'0')
-            })
+            || self.users.keys().any(|key| !canonical_actor_identity(key))
         {
             return Err("Invalid harness privacy field, role, or user");
         }

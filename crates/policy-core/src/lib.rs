@@ -9,6 +9,7 @@ pub mod expense_allocations;
 pub mod formalities;
 pub mod formality_rules;
 pub mod skill_projection;
+pub mod symbolic;
 pub mod tenant_privacy;
 pub mod withheld_answer;
 pub mod workflow_schedule;

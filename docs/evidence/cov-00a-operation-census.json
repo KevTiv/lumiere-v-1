@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "summary": {
-    "total_operations": 1556,
+    "total_operations": 1573,
     "client_facing_operations": 980,
-    "non_client_operations": 576,
+    "non_client_operations": 593,
     "unowned_client_facing": 0,
     "review_required": 0,
-    "reconciled_reducer_rows": 1292,
-    "contract_only_operations": 264,
+    "reconciled_reducer_rows": 1304,
+    "contract_only_operations": 269,
     "by_owner": {
       "COV-03": 78,
       "COV-04": 95,
@@ -30,13 +30,13 @@
       "COV-21": 47,
       "COV-22": 85,
       "COV-23": 86,
-      "GOV/CAP": 198,
+      "GOV/CAP": 215,
       "INTERNAL": 143
     },
     "by_disposition": {
       "future-disabled": 72,
       "horizontal": 163,
-      "internal-support": 581,
+      "internal-support": 598,
       "primary-workflow": 740
     }
   },
@@ -1806,6 +1806,18 @@
       "basis": "contract denies client exposure; contract client_facing=false"
     },
     {
+      "operation": "cancel_ai_symbolic_run",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "cancel_ai_symbolic_run",
+      "source": "ai/symbolic_runs.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
       "operation": "cancel_approved_leave",
       "contract_file": "people-platform.json",
       "semantic_kind": "command",
@@ -2199,6 +2211,18 @@
       "coverage_status": "backend-only",
       "reducer": "claim_ai_skill_certification",
       "source": "ai/skill_registry.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
+      "operation": "claim_ai_symbolic_run",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "claim_ai_symbolic_run",
+      "source": "ai/symbolic_runs.rs",
       "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
@@ -2862,6 +2886,18 @@
       "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
+      "operation": "configure_ai_symbolic_endpoint",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "configure_ai_symbolic_endpoint",
+      "source": "ai/symbolic_proposals.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
       "operation": "configure_contact_identity_verification_authority",
       "contract_file": "finance-commercial.json",
       "semantic_kind": "internal",
@@ -2908,6 +2944,18 @@
       "reducer": "confirm_account_asset",
       "source": "accounting/fixed_assets.rs",
       "basis": "canonical source domain accounting; detected UI caller"
+    },
+    {
+      "operation": "confirm_ai_symbolic_run",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "confirm_ai_symbolic_run",
+      "source": "ai/symbolic_runs.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
       "operation": "confirm_budget",
@@ -6414,6 +6462,18 @@
       "basis": "canonical source domain subscriptions; detected UI caller"
     },
     {
+      "operation": "decide_ai_symbolic_proposal",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "decide_ai_symbolic_proposal",
+      "source": "ai/symbolic_proposals.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
       "operation": "decide_workflow_human_task",
       "contract_file": "people-platform.json",
       "semantic_kind": "command",
@@ -7626,6 +7686,18 @@
       "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
+      "operation": "fail_ai_symbolic_run",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "fail_ai_symbolic_run",
+      "source": "ai/symbolic_runs.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
       "operation": "fail_expense_integration_intent",
       "contract_file": "finance-commercial.json",
       "semantic_kind": "internal",
@@ -7924,6 +7996,30 @@
       "reducer": "generate_subscription_invoice",
       "source": "subscriptions/reducers.rs",
       "basis": "canonical source domain subscriptions; detected UI caller"
+    },
+    {
+      "operation": "get_ai_symbolic_report_run",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "contract-only",
+      "reducer": null,
+      "source": "ai/symbolic_runs.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
+      "operation": "get_ai_symbolic_run",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "contract-only",
+      "reducer": null,
+      "source": "ai/symbolic_runs.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
       "operation": "get_form_configuration",
@@ -8982,6 +9078,30 @@
       "basis": "canonical source domain projects; detected UI caller"
     },
     {
+      "operation": "list_ai_symbolic_consent",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "contract-only",
+      "reducer": null,
+      "source": "ai/symbolic_proposals.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
+      "operation": "list_ai_symbolic_proposals",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "contract-only",
+      "reducer": null,
+      "source": "ai/symbolic_proposals.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
       "operation": "lock_document",
       "contract_file": "operations.json",
       "semantic_kind": "command",
@@ -9472,6 +9592,18 @@
       "reducer": "pay_subscription_invoice",
       "source": "subscriptions/reducers.rs",
       "basis": "canonical source domain subscriptions; detected UI caller"
+    },
+    {
+      "operation": "pin_ai_symbolic_observation",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "pin_ai_symbolic_observation",
+      "source": "ai/symbolic_runs.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
       "operation": "post_account_bank_statement",
@@ -10938,6 +11070,18 @@
       "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
+      "operation": "register_ai_symbolic_report",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "register_ai_symbolic_report",
+      "source": "ai/symbolic_runs.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
       "operation": "register_ai_work_program_recipe",
       "contract_file": "people-platform.json",
       "semantic_kind": "command",
@@ -11406,6 +11550,18 @@
       "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
+      "operation": "reserve_ai_symbolic_run",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "reserve_ai_symbolic_run",
+      "source": "ai/symbolic_runs.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
       "operation": "reserve_serial",
       "contract_file": "operations.json",
       "semantic_kind": "command",
@@ -11475,6 +11631,18 @@
       "coverage_status": "backend-only",
       "reducer": "resolve_ai_run_budget_park",
       "source": "ai/budget_park.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
+      "operation": "resolve_ai_symbolic_intake_grant",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "contract-only",
+      "reducer": null,
+      "source": "ai/symbolic_proposals.rs",
       "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
@@ -15306,6 +15474,30 @@
       "basis": "canonical source domain ai; detected UI caller"
     },
     {
+      "operation": "set_ai_symbolic_endpoint_enabled",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "set_ai_symbolic_endpoint_enabled",
+      "source": "ai/symbolic_proposals.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
+      "operation": "set_ai_symbolic_grant",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "set_ai_symbolic_grant",
+      "source": "ai/symbolic_proposals.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
+    },
+    {
       "operation": "set_analytic_account_active",
       "contract_file": "finance-commercial.json",
       "semantic_kind": "command",
@@ -15940,6 +16132,18 @@
       "reducer": "stop_timesheet_timer",
       "source": "projects/timesheets.rs",
       "basis": "canonical source domain projects; detected UI caller"
+    },
+    {
+      "operation": "submit_ai_symbolic_proposal",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "GOV/CAP",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "submit_ai_symbolic_proposal",
+      "source": "ai/symbolic_proposals.rs",
+      "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
       "operation": "submit_expense",

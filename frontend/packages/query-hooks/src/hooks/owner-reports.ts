@@ -9,6 +9,8 @@
  */
 
 import { useMutation, useQuery } from "@tanstack/react-query"
+import { useErpSession } from "@lumiere/erp-session"
+import { useEffect, useRef } from "react"
 
 import type {
   DailyBusinessSummaryReportV1,
@@ -114,17 +116,40 @@ export function useRerunOwnerReport(onGenerated?: (id: string) => void) {
 }
 
 export function useGeneratedOwnerReportHistory(organizationId: bigint, companyId?: number, preferredReportId?: string) {
-  return useQuery<GeneratedOwnerReportHistoryRow[]>({
-    queryKey: [OWNER_REPORTS_QUERY_KEY, "history", rqBigIntKey(organizationId), companyId ?? 0, preferredReportId ?? ""],
-    enabled: Boolean(companyId && companyId > 0),
-    queryFn: async () => {
+  const session = useErpSession()
+  const actor = session.connected && session.identity && session.identity !== "unknown" &&
+    String(session.organizationId) === String(organizationId) && companyId && session.companyIds?.includes(companyId)
+    ? session.identity : null
+  // Private saves can fall outside the default history window. Request the
+  // exact receipt only in this active scope, without pinning it to navigation.
+  const scope = JSON.stringify([actor, companyId, rqBigIntKey(organizationId), preferredReportId])
+  const selection = useRef<{ scope: string; id: string } | null>(null)
+  useEffect(() => {
+    if (selection.current?.scope !== scope) selection.current = null
+  }, [scope])
+  const history = useQuery<GeneratedOwnerReportHistoryRow[]>({
+    queryKey: [OWNER_REPORTS_QUERY_KEY, "history", rqBigIntKey(organizationId), companyId ?? 0, preferredReportId ?? "", actor],
+    enabled: actor !== null,
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      if (!actor) throw new Error("Report history requires an active company membership")
       const params = new URLSearchParams({ companyId: String(companyId) })
-      if (preferredReportId) params.set("preferredReportId", preferredReportId)
-      const response = await apiFetch(`/api/reports/history?${params}`)
+      const selected = selection.current?.scope === scope ? selection.current.id : preferredReportId
+      if (selected) params.set("preferredReportId", selected)
+      const response = await apiFetch(`/api/reports/history?${params}`, { signal, cache: "no-store" })
       if (!response.ok) throw new Error("Failed to fetch generated report history")
       return response.json() as Promise<GeneratedOwnerReportHistoryRow[]>
     },
   })
+  return {
+    ...history,
+    refreshPrivate(id?: string) {
+      const receipt = exactReportId(id)
+      if (receipt) selection.current = { scope, id: receipt }
+      void history.refetch()
+    },
+  }
 }
 
 type OwnerReportScheduleTiming = {

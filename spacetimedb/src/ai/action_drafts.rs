@@ -326,6 +326,7 @@ pub fn create_ai_run_action_draft(
     draft_review::require_proposer(ctx, &run)?;
     let payload_hash =
         creation_payload_hash(organization_id, company_id, run_id, request_key, &params);
+    super::skills::require_generic_run(ctx, &run)?;
     let existing = ctx
         .db
         .ai_action_draft_request()

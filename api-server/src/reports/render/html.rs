@@ -95,7 +95,7 @@ pub(super) fn row(label: &str, value: &str) -> String {
     )
 }
 
-pub(super) fn format_money(amount: &MoneyAmount) -> String {
+pub(in crate::reports) fn format_money(amount: &MoneyAmount) -> String {
     let scale = amount.scale as u32;
     let divisor = 10_i64.pow(scale);
     let negative = amount.minor_units < 0;

@@ -744,6 +744,16 @@
     "settled_by": "identity",
     "settled_at": "timestamp"
   },
+  "AiSymbolicProposal": {
+    "program_version_id": "u64"
+  },
+  "AiSymbolicRun": {
+    "proposal_id": "u64",
+    "parent_run_id": "u64",
+    "observation_sha_256": "string",
+    "report_id": "u64",
+    "artifact_sha_256": "string"
+  },
   "AiTeamMember": {
     "avatar_url": "string",
     "greeting_message": "string",
@@ -5100,6 +5110,10 @@
     "company_id": "u64",
     "journal_id": "u64",
     "metadata": "string"
+  },
+  "ReserveAiSymbolicRunParams": {
+    "proposal_id": "u64",
+    "parent_run_id": "u64"
   },
   "ResourceAllocation": {
     "employee_id": "u64",

@@ -20,7 +20,8 @@ use crate::{
     query_exec::{resolve_membership_company_id, row_u64},
     reports::{
         artifacts::{
-            read_artifact, record_generated_report, verify_artifact_bytes, verify_artifact_key,
+            is_symbolic_report, program_layout, read_artifact, record_generated_report,
+            symbolic_rerun_request, verify_artifact_bytes, verify_artifact_key,
         },
         auth::{
             ensure_report_access, ensure_report_history_access, mask_report_preview, ReportAccess,
@@ -36,7 +37,7 @@ use crate::{
     session::ApiSession,
     state::AppState,
     trusted_context::TrustedOperationContext,
-    web_session::{require_org, resolve_session},
+    web_session::{presented_api_token, require_org, resolve_session},
 };
 
 use super::ai_privacy::{authorize_operation, reauthorize_operation};
@@ -173,7 +174,7 @@ async fn history_get(
     cookies: Cookies,
     Query(query): Query<ReportHistoryQuery>,
 ) -> Result<Response, ApiError> {
-    let session = resolve_session(&state, &headers, &cookies)
+    let mut session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
     let organization_id = require_org(&session)?;
@@ -193,9 +194,8 @@ async fn history_get(
     )
     .await?;
     let context = context.with_company_scope(vec![company_id])?;
-    let client = state.stdb.clone();
     let mut rows = report_history(
-        &client,
+        context.client(),
         organization_id,
         company_id,
         context.actor_identity(),
@@ -205,11 +205,25 @@ async fn history_get(
     if rows
         .iter()
         .any(|row| row.report_key == EXPENSE_REPORT.as_str())
-        && authorize_operation(&state, &session, company_id, EXPENSE_OPERATION)
-            .await
-            .is_err()
     {
-        rows.retain(|row| row.report_key != EXPENSE_REPORT.as_str());
+        // History includes protected metadata. Refresh the same field and
+        // report permissions as a preview before releasing these rows.
+        let visible = async {
+            presented_api_token(&headers, &cookies)?;
+            let admission = ProtectedReportAdmission::for_expense(
+                &state,
+                &session,
+                company_id,
+                ReportAccess::Preview,
+            )
+            .await?;
+            symbolic::work_program::filter_history(&state, &session, &admission, &mut rows).await;
+            admission.recheck(&state, &mut session).await
+        }
+        .await;
+        if visible.is_err() {
+            rows.retain(|row| row.report_key != EXPENSE_REPORT.as_str());
+        }
     }
     Ok(([(CACHE_CONTROL, "private, no-store")], Json(rows)).into_response())
 }
@@ -479,6 +493,7 @@ async fn artifact_get(
     )
     .await?;
     let admission = if artifact.report_key == EXPENSE_REPORT.as_str() {
+        presented_api_token(&headers, &cookies)?;
         Some(
             ProtectedReportAdmission::for_expense(
                 &state,
@@ -500,6 +515,15 @@ async fn artifact_get(
         None
     };
     verify_artifact_key(&artifact, organization_id, trusted.actor_identity())?;
+    if is_symbolic_report(&artifact)? && program_layout(&artifact.parameters_json)? {
+        return symbolic::work_program::reopen(
+            &state,
+            &mut session,
+            artifact.company_id,
+            report_id,
+        )
+        .await;
+    }
     let bytes = read_artifact(&state.config.report_artifact_store, &artifact.artifact_key)
         .await?
         .ok_or_else(|| ApiError::NotFound("report artifact is unavailable".into()))?;
@@ -574,6 +598,25 @@ impl ProtectedReportAdmission {
         })
     }
 
+    async fn preview(
+        &self,
+        state: &AppState,
+        session: &mut ApiSession,
+        request: ReportPreviewRequest,
+    ) -> Result<ReportPreview, ApiError> {
+        self.context.require_company_scope(&[request.company_id])?;
+        let preview = preview_report(
+            self.context.client(),
+            EXPENSE_REPORT,
+            self.context.organization_id(),
+            self.context.actor_identity(),
+            request,
+        )
+        .await?;
+        self.recheck(state, session).await?;
+        Ok(preview)
+    }
+
     async fn recheck(
         &self,
         state: &AppState,
@@ -601,16 +644,7 @@ async fn protected_expense_preview(
 ) -> Result<(ReportPreview, ProtectedReportAdmission), ApiError> {
     let admission =
         ProtectedReportAdmission::for_expense(state, session, request.company_id, access).await?;
-    let context = &admission.context;
-    let preview = preview_report(
-        context.client(),
-        EXPENSE_REPORT,
-        context.organization_id(),
-        context.actor_identity(),
-        request,
-    )
-    .await?;
-    admission.recheck(state, session).await?;
+    let preview = admission.preview(state, session, request).await?;
     Ok((preview, admission))
 }
 
@@ -633,6 +667,10 @@ async fn protected_expense_export(
     )
     .await?;
     admission.recheck(state, session).await?;
+    Ok(expense_download(bytes, recorded.id))
+}
+
+fn expense_download(bytes: Vec<u8>, report_id: u64) -> Response {
     let mut response = (
         [
             (axum::http::header::CONTENT_TYPE, "application/pdf"),
@@ -643,9 +681,9 @@ async fn protected_expense_export(
         .into_response();
     response.headers_mut().insert(
         "x-lumiere-owner-report-id",
-        axum::http::HeaderValue::from(recorded.id),
+        axum::http::HeaderValue::from(report_id),
     );
-    Ok(response)
+    response
 }
 
 #[derive(Deserialize)]
@@ -695,6 +733,7 @@ async fn artifact_rerun_post(
     cookies: Cookies,
     Path(report_id): Path<u64>,
 ) -> Result<Response, ApiError> {
+    presented_api_token(&headers, &cookies)?;
     let mut session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
@@ -707,19 +746,48 @@ async fn artifact_rerun_post(
         trusted.actor_identity(),
     )
     .await?;
-    let request = expense_rerun_request(&artifact, trusted.organization_id())?;
     verify_artifact_key(
         &artifact,
         trusted.organization_id(),
         trusted.actor_identity(),
     )?;
+    if is_symbolic_report(&artifact)? {
+        let admission = ProtectedReportAdmission::for_expense(
+            &state,
+            &session,
+            artifact.company_id,
+            ReportAccess::Export,
+        )
+        .await?;
+        let request = symbolic_rerun_request(
+            &state.config.report_artifact_store,
+            &artifact,
+            trusted.organization_id(),
+            trusted.actor_identity(),
+        )
+        .await?;
+        admission.recheck(&state, &mut session).await?;
+        return symbolic::run(
+            &state,
+            &mut session,
+            request,
+            ReportAccess::Export,
+            Some(report_id),
+        )
+        .await;
+    }
+    let request = expense_rerun_request(&artifact, trusted.organization_id())?;
     protected_expense_export(&state, &mut session, request).await
 }
 
 mod dashboard_publication;
+mod proposals;
+mod symbolic;
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(symbolic::router())
+        .merge(proposals::router())
         .route(
             "/reports/dashboards/:company_id/:dashboard_id/publish",
             post(dashboard_publication::publish),
@@ -762,6 +830,7 @@ mod owner_schedule_tests {
             company_id: 7,
             report_key: EXPENSE_REPORT.to_string(),
             schema_version: 1,
+            renderer_version: "chromium-worker-v1".into(),
             artifact_key: String::new(),
             output_hash: String::new(),
             parameters_json: json!({"scope": {

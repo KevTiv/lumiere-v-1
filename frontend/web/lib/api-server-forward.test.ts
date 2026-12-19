@@ -119,7 +119,7 @@ describe("authoritative draft readback gateway URL", () => {
   })
 })
 
-it("only forwards queue preconditions to commands and scoped receipt reads", async t => {
+it("only forwards narrowing scope preconditions to approved routes", async t => {
   const previous = process.env.LUMIERE_API_SERVER_URL
   const client = process.env.WORKOS_CLIENT_ID
   t.after(() => {
@@ -139,16 +139,24 @@ it("only forwards queue preconditions to commands and scoped receipt reads", asy
     sent.push(new Headers(init?.headers))
     return new Response("[]")
   })
-  for (const path of ["operations/erp.create_warehouse_sync_intent", "operations/erp.apply_warehouse_sync_intent",
-    "offline/warehouse/receipts?deviceId=dev", "offline/warehouse/reviews?companyId=5", "guides"]) {
+  const review = "reports/expense_posting_review_v1/symbolic"
+  const approved = ["operations/erp.create_warehouse_sync_intent", "operations/erp.apply_warehouse_sync_intent",
+    "offline/warehouse/receipts?deviceId=dev", "offline/warehouse/reviews?companyId=5",
+    review + "/preview", review + "/pdf",
+    ...["list", "decline", "prepare", "confirm"].map(action => review + "/proposals/" + action),
+    ...["list", "endpoint", "activation", "grant"].map(action => review + "/consent/" + action)]
+  for (const path of [...approved, review + "/other", review + "/proposals/other", review + "/consent/other", "reports/other/symbolic/preview", "guides"]) {
     const response = await forwardToApiServerRequired(new NextRequest("http://web.invalid/api/" + path, {
-      method: path.startsWith("operations/") ? "POST" : "GET",
+      method: path.startsWith("operations/") || path.startsWith("reports/") ? "POST" : "GET",
       headers,
     }))
     assert.equal(response.status, 200)
     const actual = sent.at(-1)!
     assert.equal(actual.get("x-lumiere-actor-identity"), null)
-    assert.equal(actual.get("x-lumiere-expected-actor"), path === "guides" ? null : "abc")
-    assert.equal(actual.get("x-lumiere-organization-id"), path === "guides" ? null : "123")
+    assert.equal(actual.get("x-lumiere-expected-actor"), approved.includes(path) ? "abc" : null)
+    assert.equal(actual.get("x-lumiere-organization-id"), approved.includes(path) ? "123" : null)
+    if (approved.includes(path) && path.startsWith("reports/")) {
+      assert.equal(response.headers.get("cache-control"), "private, no-store")
+    }
   }
 })
