@@ -4,13 +4,21 @@ function asTrimmed(value: unknown): string {
   return typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : ""
 }
 
+type CollectionFormFields = {
+  connectionId?: unknown
+  partnerId?: unknown
+  payerMsisdn?: unknown
+  amount?: unknown
+  payerMessage?: unknown
+}
+
 /**
  * Map the collection form into the authenticated HTTP DTO. The server resolves
  * currency and generates masked/hashed evidence for the native reducer; those
  * fields are intentionally not accepted from the browser.
  */
 export function toCreatePaymentCollectionIntentParamsFromForm(
-  data: Record<string, unknown>,
+  data: CollectionFormFields,
   context: Pick<CreateMobileMoneyIntentInput, "companyId" | "sourceMoveId">,
 ): CreateMobileMoneyIntentInput | null {
   const connectionId = Number(asTrimmed(data.connectionId))

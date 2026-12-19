@@ -64,6 +64,7 @@ import type {
   UpdateAccountTaxParams,
   UpdateCrossoveredBudgetLineParams,
   UpdateCrossoveredBudgetParams,
+  UpdatePaymentAccountParams,
 } from "@lumiere/stdb/types"
 import {
   invalidateStdbQueryResources,
@@ -224,7 +225,7 @@ export function useCreatePaymentAccount(organizationId: bigint) {
 
 export function useUpdatePaymentAccount(organizationId: bigint) {
   const qc = useQueryClient()
-  return useMutation<void, Error, { accountId: bigint; params: Record<string, unknown> }>({
+  return useMutation<void, Error, { accountId: bigint; params: UpdatePaymentAccountParams }>({
     mutationFn: async ({ accountId, params }) => {
       const { urlPath, init } = stdbBffCommandPost("update_payment_account", { accountId, params: stdbParamsToJson(params, "UpdatePaymentAccountParams") })
       const response = await apiFetch(urlPath, init)

@@ -31,9 +31,8 @@ export function readIntentState(row: MobileMoneyIntentRow | null | undefined): s
   const raw = row.state
   if (typeof raw === "string") return raw
   if (raw && typeof raw === "object") {
-    const obj = raw as Record<string, unknown>
-    if (typeof obj.tag === "string") return obj.tag
-    const keys = Object.keys(obj)
+    if ("tag" in raw && typeof raw.tag === "string") return raw.tag
+    const keys = Object.keys(raw)
     if (keys.length === 1) return keys[0]
   }
   return ""
@@ -44,9 +43,8 @@ export function readIntentOpt(value: unknown): string | null {
   if (typeof value === "string") return value
   if (typeof value === "number" || typeof value === "bigint") return String(value)
   if (typeof value === "object") {
-    const obj = value as Record<string, unknown>
-    if ("some" in obj && obj.some != null) return String(obj.some)
-    if ("Some" in obj && obj.Some != null) return String(obj.Some)
+    if ("some" in value && value.some != null) return String(value.some)
+    if ("Some" in value && value.Some != null) return String(value.Some)
   }
   return null
 }
@@ -187,7 +185,7 @@ export function MomoRequestDialog({
     }
   }, [activeIntentId, activeState, companyId, materializeIntent, onMaterialized, submittedSummary])
 
-  const handleSubmit = async (data: Record<string, unknown>) => {
+  const handleSubmit = async (data: Parameters<typeof toCreatePaymentCollectionIntentParamsFromForm>[0]) => {
     setError(null)
     const params = toCreatePaymentCollectionIntentParamsFromForm(data, { companyId, sourceMoveId })
     if (!params) {

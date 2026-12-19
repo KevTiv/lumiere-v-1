@@ -58,7 +58,7 @@
     "config_sources": [
       {
         "path": ".env.docker.example",
-        "sha256": "610b3f090a5eea9c10ca5ce53ef6e56a1d4ad009b8dda929b08597b44ecdac25"
+        "sha256": "eb0434ea1849ccfe92a2bf5b53cc1a476d81ec8a559264c04ec892787e136a76"
       },
       {
         "path": "frontend/web/.env.example",

@@ -51,6 +51,21 @@ function asTrimmed(value: unknown): string {
   return typeof value === "string" ? value.trim() : ""
 }
 
+type WalletSetupFields = {
+  mode?: unknown
+  environment?: unknown
+  identifierKind?: unknown
+  identifier?: unknown
+  displayName?: unknown
+  accountHolderName?: unknown
+  showOnInvoices?: unknown
+  enableInPos?: unknown
+  autoProvisionAccounting?: unknown
+  subscriptionKey?: unknown
+  apiUser?: unknown
+  apiKey?: unknown
+}
+
 function MobileMoneySection() {
   const { t } = useTranslation()
   const switchingCompany = useCompanyHandoff()
@@ -71,8 +86,8 @@ function MobileMoneySection() {
 
   const [setupOpen, setSetupOpen] = useState(false)
   const [formRevision, setFormRevision] = useState(0)
-  const [formDefaults, setFormDefaults] = useState<Record<string, unknown>>({})
-  const liveValuesRef = useRef<Record<string, unknown>>({})
+  const [formDefaults, setFormDefaults] = useState<WalletSetupFields>({})
+  const liveValuesRef = useRef<WalletSetupFields>({})
   const [liveMode, setLiveMode] = useState<string>("manual")
   const [liveEnv, setLiveEnv] = useState<string>("sandbox")
 
@@ -136,7 +151,7 @@ function MobileMoneySection() {
     }
   }
 
-  const handleSetupSubmit = async (data: Record<string, unknown>) => {
+  const handleSetupSubmit = async (data: WalletSetupFields) => {
     setFormError(null)
     setNotice(null)
     const mode = asTrimmed(data.mode) === "direct_api" ? "direct_api" : "manual"
