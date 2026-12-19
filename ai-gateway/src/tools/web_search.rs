@@ -215,7 +215,9 @@ pub async fn execute_fetch(ctx: &ToolContext, input: &Value) -> ToolResult {
     })
 }
 
-async fn resolve_public_target(url: &reqwest::Url) -> anyhow::Result<(String, Option<Vec<SocketAddr>>)> {
+async fn resolve_public_target(
+    url: &reqwest::Url,
+) -> anyhow::Result<(String, Option<Vec<SocketAddr>>)> {
     if !matches!(url.scheme(), "http" | "https") {
         anyhow::bail!("only http(s) URLs are allowed");
     }
@@ -236,12 +238,14 @@ async fn resolve_public_target(url: &reqwest::Url) -> anyhow::Result<(String, Op
     let port = url
         .port_or_known_default()
         .ok_or_else(|| anyhow::anyhow!("URL port could not be determined"))?;
-    let addrs: Vec<SocketAddr> =
-        tokio::time::timeout(WEB_FETCH_TIMEOUT, tokio::net::lookup_host((host.as_str(), port)))
-            .await
-            .map_err(|_| anyhow::anyhow!("URL host resolution timed out"))?
-            .map_err(|_| anyhow::anyhow!("URL host could not be resolved"))?
-            .collect();
+    let addrs: Vec<SocketAddr> = tokio::time::timeout(
+        WEB_FETCH_TIMEOUT,
+        tokio::net::lookup_host((host.as_str(), port)),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("URL host resolution timed out"))?
+    .map_err(|_| anyhow::anyhow!("URL host could not be resolved"))?
+    .collect();
     if addrs.is_empty() {
         anyhow::bail!("URL host could not be resolved");
     }

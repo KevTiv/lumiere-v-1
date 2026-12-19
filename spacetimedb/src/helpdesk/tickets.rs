@@ -627,9 +627,7 @@ pub fn run_helpdesk_sla_check(
     job: HelpdeskSlaCheckJob,
 ) -> Result<(), String> {
     if ctx.sender() != ctx.database_identity() {
-        return Err(
-            "Helpdesk SLA check can only be invoked by the database scheduler".to_string(),
-        );
+        return Err("Helpdesk SLA check can only be invoked by the database scheduler".to_string());
     }
     run_helpdesk_sla_check_inner(ctx, job)
 }

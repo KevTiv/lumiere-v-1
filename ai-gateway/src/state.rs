@@ -3,10 +3,7 @@ use std::sync::Arc;
 use dashmap::DashMap;
 
 use crate::{
-    config::Config,
-    providers::Providers,
-    qdrant_client::VectorStore,
-    rate_limit::AgentRateLimiter,
+    config::Config, providers::Providers, qdrant_client::VectorStore, rate_limit::AgentRateLimiter,
     rig_agent::RigContext,
 };
 use stdb_client::StdbClient;

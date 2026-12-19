@@ -115,8 +115,8 @@ async fn analyze_post(
     }
     let secret = gateway_secret().map_err(IntoResponse::into_response)?;
 
-    let trusted =
-        TrustedOperationContext::for_resource_read(&state, &session).map_err(IntoResponse::into_response)?;
+    let trusted = TrustedOperationContext::for_resource_read(&state, &session)
+        .map_err(IntoResponse::into_response)?;
     let company_id = resolve_membership_company_id(
         trusted.client(),
         organization_id,
@@ -158,7 +158,9 @@ async fn analyze_post(
             company_id,
             "proposal analysis gateway returned error status"
         );
-        return Err(bad_gateway("AI gateway rejected the proposal analysis request"));
+        return Err(bad_gateway(
+            "AI gateway rejected the proposal analysis request",
+        ));
     }
 
     let response_text = resp.text().await.map_err(|error| {

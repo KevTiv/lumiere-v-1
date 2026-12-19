@@ -332,7 +332,10 @@ mod tests {
             "https://user:pass@8.8.8.8/",
             "file:///etc/passwd",
         ] {
-            assert!(!domain_allowed(url, &preferred, &[]), "expected {url} rejected");
+            assert!(
+                !domain_allowed(url, &preferred, &[]),
+                "expected {url} rejected"
+            );
         }
         assert!(domain_allowed("https://8.8.8.8/", &[], &[]));
         assert!(domain_allowed("https://example.com/path", &[], &[]));
@@ -350,7 +353,8 @@ mod tests {
             .await
             .expect_err("disabled web search must return Err");
         assert!(
-            err.to_string().contains("web search provider is not configured"),
+            err.to_string()
+                .contains("web search provider is not configured"),
             "unexpected error: {err}"
         );
     }

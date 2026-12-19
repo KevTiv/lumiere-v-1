@@ -38,7 +38,12 @@ pub(super) async fn due_versions(
         }
         rows
     };
-    Ok(select_in_window(rows, configured_orgs, last_checked_at, now))
+    Ok(select_in_window(
+        rows,
+        configured_orgs,
+        last_checked_at,
+        now,
+    ))
 }
 
 #[cfg(test)]

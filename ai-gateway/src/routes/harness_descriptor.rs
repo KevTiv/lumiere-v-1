@@ -700,7 +700,9 @@ mod tests {
             find(ProviderKind::DocumentParser)[0].status,
             ProviderStatus::Disabled
         );
-        assert!(find(ProviderKind::DocumentParser)[0].capabilities.is_empty());
+        assert!(find(ProviderKind::DocumentParser)[0]
+            .capabilities
+            .is_empty());
         assert!(find(ProviderKind::DocumentParser)[0].reason.is_some());
         assert_eq!(
             find(ProviderKind::WebSearch)[0].status,

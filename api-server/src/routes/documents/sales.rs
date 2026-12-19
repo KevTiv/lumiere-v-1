@@ -97,8 +97,8 @@ fn build_sale_order_lines(
     mut order_lines: Vec<Value>,
 ) -> Vec<String> {
     let state_label = format_sale_state(cell(order, &["state"]));
-    let order_date = format_date_opt(order, &["dateOrder", "date_order"])
-        .unwrap_or_else(|| "N/A".to_string());
+    let order_date =
+        format_date_opt(order, &["dateOrder", "date_order"]).unwrap_or_else(|| "N/A".to_string());
     let validity_date = format_date_opt(order, &["validityDate", "validity_date"]);
     let untaxed = number_or_zero(order, &["amountUntaxed", "amount_untaxed"]);
     let tax = number_or_zero(order, &["amountTax", "amount_tax"]);
@@ -116,7 +116,9 @@ fn build_sale_order_lines(
 
     lines.push(String::new());
     lines.push("Order Lines".to_string());
-    lines.push("------------------------------------------------------------------------".to_string());
+    lines.push(
+        "------------------------------------------------------------------------".to_string(),
+    );
 
     order_lines.sort_by_key(|line| {
         (
@@ -147,7 +149,9 @@ fn build_sale_order_lines(
         }
     }
 
-    lines.push("------------------------------------------------------------------------".to_string());
+    lines.push(
+        "------------------------------------------------------------------------".to_string(),
+    );
     lines.push(format!("Untaxed Amount: {untaxed:.2}"));
     lines.push(format!("Tax: {tax:.2}"));
     lines.push(format!("Total: {total:.2}"));
@@ -290,8 +294,14 @@ mod tests {
         assert!(rendered.iter().any(|l| l == "State: Sales Order"));
         assert!(rendered.iter().any(|l| l == "Order Date: 2026-01-01"));
         assert!(rendered.iter().any(|l| l == "Valid Until: 2026-01-31"));
-        let widget_pos = rendered.iter().position(|l| l.starts_with("Widget")).unwrap();
-        let support_pos = rendered.iter().position(|l| l.starts_with("Support")).unwrap();
+        let widget_pos = rendered
+            .iter()
+            .position(|l| l.starts_with("Widget"))
+            .unwrap();
+        let support_pos = rendered
+            .iter()
+            .position(|l| l.starts_with("Support"))
+            .unwrap();
         assert!(widget_pos < support_pos);
         assert!(rendered.iter().any(|l| l == "Untaxed Amount: 100.00"));
         assert!(rendered.iter().any(|l| l == "Tax: 18.00"));

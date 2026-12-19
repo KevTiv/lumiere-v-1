@@ -121,7 +121,11 @@ pub fn apply_subscription_payment_intent(
     company_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    require_active_service_identity(ctx, organization_id, SUBSCRIPTION_INTEGRATION_WORKER_SERVICE)?;
+    require_active_service_identity(
+        ctx,
+        organization_id,
+        SUBSCRIPTION_INTEGRATION_WORKER_SERVICE,
+    )?;
     let intent = ctx
         .db
         .subscription_payment_intent()
@@ -334,7 +338,11 @@ pub fn apply_subscription_tax_settle_intent(
     company_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    require_active_service_identity(ctx, organization_id, SUBSCRIPTION_INTEGRATION_WORKER_SERVICE)?;
+    require_active_service_identity(
+        ctx,
+        organization_id,
+        SUBSCRIPTION_INTEGRATION_WORKER_SERVICE,
+    )?;
     let intent = ctx
         .db
         .subscription_tax_settle_intent()

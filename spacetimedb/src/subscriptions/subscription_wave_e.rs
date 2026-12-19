@@ -21,8 +21,8 @@ mod subscription_entitlements;
 pub use subscription_entitlements::*;
 #[path = "subscription_payment.rs"]
 mod subscription_payment;
-pub use subscription_payment::*;
 pub(crate) use subscription_payment::SUBSCRIPTION_INTEGRATION_WORKER_SERVICE;
+pub use subscription_payment::*;
 #[path = "subscription_deferred.rs"]
 mod subscription_deferred;
 pub use subscription_deferred::*;

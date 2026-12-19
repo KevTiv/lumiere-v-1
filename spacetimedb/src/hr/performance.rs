@@ -483,7 +483,9 @@ pub fn complete_performance_review(
         .find(&review.cycle_id)
         .ok_or("Performance cycle not found")?;
     if cycle.organization_id != organization_id || cycle.company_id != company_id {
-        return Err("Performance cycle does not belong to this organization and company".to_string());
+        return Err(
+            "Performance cycle does not belong to this organization and company".to_string(),
+        );
     }
     if cycle.state == "closed" {
         return Err("Cannot complete review for a closed cycle".to_string());

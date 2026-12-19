@@ -21,9 +21,8 @@ function extractErrorMessage(raw: string, fallback: string): string {
   try {
     const parsed = JSON.parse(trimmed) as unknown
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      const record = parsed as Record<string, unknown>
-      if (typeof record.error === "string" && record.error.trim()) return record.error
-      if (typeof record.message === "string" && record.message.trim()) return record.message
+      if ("error" in parsed && typeof parsed.error === "string" && parsed.error.trim()) return parsed.error
+      if ("message" in parsed && typeof parsed.message === "string" && parsed.message.trim()) return parsed.message
     }
   } catch {
     // Non-JSON error body; fall back to raw text below.

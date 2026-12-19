@@ -13,8 +13,8 @@ use crate::helpdesk::tickets::{
     add_helpdesk_team_member, assign_ticket, close_ticket, create_helpdesk_sla,
     create_helpdesk_stage, create_helpdesk_team, create_ticket, helpdesk_sla, helpdesk_stage,
     helpdesk_team, helpdesk_ticket, reopen_ticket, run_helpdesk_sla_check_inner,
-    CreateHelpdeskSLAParams,
-    CreateHelpdeskStageParams, CreateHelpdeskTeamParams, CreateTicketParams, HelpdeskSlaCheckJob,
+    CreateHelpdeskSLAParams, CreateHelpdeskStageParams, CreateHelpdeskTeamParams,
+    CreateTicketParams, HelpdeskSlaCheckJob,
 };
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::{HelpdeskTicketState, TicketPriority};

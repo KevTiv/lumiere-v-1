@@ -403,8 +403,8 @@ fn validate_suggest_source(
     raw_text: Option<&str>,
     document_job_id: Option<&Value>,
 ) -> AppResult<()> {
-    let has_document_job_id =
-        document_job_id.is_some_and(|value| !value.is_null() && value.as_str().map_or(true, non_empty));
+    let has_document_job_id = document_job_id
+        .is_some_and(|value| !value.is_null() && value.as_str().map_or(true, non_empty));
     if !raw_text.is_some_and(non_empty) {
         if has_document_job_id {
             return Err(AppError::BadRequest(
