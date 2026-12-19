@@ -2308,6 +2308,7 @@
       },
       "billPostedToast": "Vendor bill posted",
       "invoicePostedToast": "Invoice posted",
+      "requestMomo": "Request MTN MoMo payment",
       "nextStep": {
         "postBillDesc": "Finalize this draft vendor bill to post journal items and unlock payment.",
         "postInvoiceDesc": "Finalize this draft document to post journal items and track payment.",
@@ -3483,8 +3484,39 @@
         "journal": "Accounting journal",
         "currency": "Currency",
         "openingBalance": "Opening balance",
+        "format": "CSV format",
         "csvData": "CSV data",
         "csvPlaceholder": "date,amount,reference,description\\n2026-07-13,1250.00,MTN-001,Customer payment"
+      },
+      "momoSetup": {
+        "title": "Add MTN MoMo Rwanda wallet",
+        "description": "Use your MTN MoMo number or MoMoPay code in Manual mode, or connect your own MTN MoMo Collections API credentials.",
+        "submit": "Save MTN MoMo wallet",
+        "walletSection": "Wallet & accounting",
+        "displayName": "Wallet name",
+        "accountHolderName": "Account holder name (shown on invoices)",
+        "identifierKind": "Identifier type",
+        "identifier": "MTN MoMo number or MoMoPay code",
+        "showOnInvoices": "Show on customer invoices",
+        "enableInPos": "Enable in POS",
+        "autoProvision": "Auto-create journal & GL accounts",
+        "connectionSection": "MTN MoMo API connection",
+        "mode": "Connection mode",
+        "environment": "Environment",
+        "subscriptionKey": "Collections Primary Key (Ocp-Apim-Subscription-Key)",
+        "apiUser": "API User (UUID)",
+        "apiKey": "API Key"
+      },
+      "momoRequest": {
+        "title": "Request MTN MoMo payment",
+        "description": "Sends a payment prompt to the customer’s phone. Payment is recorded only after MTN confirms it.",
+        "submit": "Send prompt",
+        "wallet": "MTN MoMo wallet",
+        "customer": "Customer",
+        "phone": "Customer phone",
+        "amount": "Amount",
+        "message": "Payer message (optional)",
+        "autoPost": "Automatically post transaction once verified"
       },
       "newInvoice": {
         "title": "New Invoice",

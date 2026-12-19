@@ -5403,6 +5403,51 @@
       "name": "run_workflow_schedule",
       "exposure": "denied",
       "reason": "Registered workflow worker only. Revalidates the published schedule and deduplicates UTC slots by start receipt."
+    },
+    {
+      "name": "create_payment_collection_intent",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Exact intent key and matching collection facts gate reuse; the dedicated payment route derives provider evidence."
+    },
+    {
+      "name": "delete_payment_provider_connection",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Changes the connection state and audit trail; never replay blindly."
+    },
+    {
+      "name": "materialize_payment_collection_intent",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Requires a confirmed company-scoped intent and create/post permission; an already materialized intent returns the existing outcome."
+    },
+    {
+      "name": "record_payment_collection_intent_submission",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Connection principal only; a nonterminal write updates status and timestamp."
+    },
+    {
+      "name": "record_payment_provider_health",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Connection principal only; failures can increment the error counter."
+    },
+    {
+      "name": "record_payment_provider_verification",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Connection principal and exact intent scope; an immutable event receipt guards replay."
+    },
+    {
+      "name": "register_payment_provider_principal",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Same active identity is a no-op; changing the identity rotates privileged provider authority. Do not expose this operation to generic sessions."
+    },
+    {
+      "name": "retire_payment_provider_principal",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Retires active principals for the exact connection; no active row means no repeated mutation."
+    },
+    {
+      "name": "upsert_payment_provider_connection",
+      "exposure": "denied",
+      "reason": "spacetimedb/src/integrations/payment_provider.rs: Matches the company payment account, but updates opaque credential references, status and audit state."
     }
   ]
 }
