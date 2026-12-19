@@ -22,11 +22,11 @@
   "inputs": [
     {
       "path": "lumiere-codegen/contract-operation-ids.json",
-      "sha256": "20756fa6157567d620595348c5c55d0028474b0a74e32a8906f0231eb2ec2de9"
+      "sha256": "6af4cb0ed77a02dc4768287f7e71199570b1892fb83f1649ec68d52e2d0d0e29"
     },
     {
       "path": "lumiere-codegen/reducer-exposure.json",
-      "sha256": "4bd46b5e95272eb1601b19cf18ab304f26e4a07374c8b8c8236f53ef4d482f71"
+      "sha256": "d989815251ee1649f434551e823dcaaa90527efdc8b1f8ec70bc52103d9f24c7"
     },
     {
       "path": "lumiere-codegen/business-history-owner-policy.json",
@@ -34,11 +34,11 @@
     },
     {
       "path": "lumiere-codegen/c2-commit-coverage.json",
-      "sha256": "716cde18c321b5969dcb79c2eaa749dbf3e294f441a2b6c9212783ed8760b5ca"
+      "sha256": "f2cd89de398f1746270f9ad3f66f88879f4563a6298ddb1c141b5288a2154945"
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
-      "sha256": "4be9993b00e04882ce3bb165c6e041b74648a385b1f1d73a1a16a7cc51874a41"
+      "sha256": "b480985131c6c31079ff42bcf2cf446cf20f192f26286c7396a58a4de6a101b9"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
@@ -50,7 +50,7 @@
     },
     {
       "path": "lumiere-codegen/operation-contracts/people-platform.json",
-      "sha256": "91fba452772e99e2ec6d3657d9de0effecab780fff2c4242b3fb58cbf480d7f7"
+      "sha256": "3693ad30f7e0e63be4f84c52c2db3acc71f2ed22040531be191bb5362fdb2975"
     },
     {
       "path": "lumiere-codegen/operation-contracts/presentation.json",

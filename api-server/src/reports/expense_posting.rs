@@ -6,9 +6,17 @@ use crate::error::ApiError;
 
 use super::daily_business_summary::MoneyAmount;
 
-const MAX_MINOR_UNITS: u64 = 9_007_199_254_740_991;
-const MAX_EVIDENCE: usize = 50;
+pub(super) const MAX_MINOR_UNITS: u64 = 9_007_199_254_740_991;
+pub(super) const MAX_EVIDENCE: usize = 50;
 pub(super) const MAX_CURRENCY_SCALE: u8 = 6;
+
+pub(super) const WATERMARK: &str = "EXPENSE POSTING REVIEW";
+pub(super) const CAVEATS: [&str; 4] = [
+    "The month selects expense line dates. Workflow and journal statuses reflect the current source records.",
+    "Amounts round each line to the company currency precision and summarize workflow states separately. Other currencies are counted and excluded from totals.",
+    "Posting evidence requires a current posted journal entry linked through the expense sheet. The report does not measure reimbursement or closing ledger balances.",
+    "Receipt checks apply to standard expense lines. The evidence table prioritizes exceptions and is capped at 50 rows.",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all(serialize = "snake_case", deserialize = "PascalCase"))]
@@ -22,7 +30,7 @@ pub(super) enum ExpenseState {
 }
 
 impl ExpenseState {
-    const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::Draft,
         Self::Submitted,
         Self::Approved,
@@ -42,7 +50,7 @@ impl ExpenseState {
         }
     }
 
-    const fn expects_posting(self) -> bool {
+    pub(super) const fn expects_posting(self) -> bool {
         matches!(self, Self::Posted | Self::Done)
     }
 }
@@ -190,6 +198,70 @@ fn missing_posting(line: &ExpenseReviewLine) -> bool {
     line.state.expects_posting() && line.posted_move_id.is_none()
 }
 
+/// Shared native and symbolic test inputs for the pinned QuickJS computation.
+#[cfg(test)]
+pub(super) fn sandbox_fixture() -> (Vec<ExpenseReviewLine>, serde_json::Value) {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../sandbox-controller/test/fixtures/expense-posting-review-v1.json"
+    )))
+    .unwrap();
+    let lines = fixture["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let expense_id = (index as u64) + 1;
+            ExpenseReviewLine {
+                expense_id,
+                sheet_id: Some(100 + expense_id),
+                posted_move_id: row["postedEntry"]
+                    .as_bool()
+                    .unwrap()
+                    .then_some(200 + expense_id),
+                state: ExpenseState::ALL
+                    .into_iter()
+                    .find(|state| {
+                        row["state"]
+                            .as_str()
+                            .is_some_and(|kind| state.label().eq_ignore_ascii_case(kind))
+                    })
+                    .unwrap(),
+                amount_minor_units: row["amountMinorUnits"].as_i64().unwrap(),
+                missing_receipt: row["missingReceipt"].as_bool().unwrap(),
+                on_hold: row["onHold"].as_bool().unwrap(),
+            }
+        })
+        .collect();
+    (lines, fixture["report"].clone())
+}
+
+/// Project just the aggregate schema emitted by the reviewed QuickJS program.
+#[cfg(test)]
+pub(super) fn sandbox_report(report: &ExpensePostingReviewReportV1) -> serde_json::Value {
+    let states = report
+        .states
+        .iter()
+        .map(|state| {
+            serde_json::json!({
+                "state": state.state,
+                "count": state.count,
+                "amountMinorUnits": state.total.minor_units
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::json!({
+        "expenseCount": report.expense_count,
+        "totalMinorUnits": report.total.minor_units,
+        "states": states,
+        "missingReceiptCount": report.missing_receipt_count,
+        "holdCount": report.hold_count,
+        "postedEvidenceCount": report.posted_evidence_count,
+        "missingPostingCount": report.missing_posting_count
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,60 +321,9 @@ mod tests {
 
     #[test]
     fn calculation_matches_the_reviewed_sandbox_fixture() {
-        let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../sandbox-controller/test/fixtures/expense-posting-review-v1.json"
-        )))
-        .unwrap();
-        let lines = fixture["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .enumerate()
-            .map(|(index, row)| {
-                let expense_id = (index as u64) + 1;
-                ExpenseReviewLine {
-                    expense_id,
-                    sheet_id: None,
-                    posted_move_id: (row["postedEntry"] == true).then_some(expense_id),
-                    state: ExpenseState::ALL
-                        .into_iter()
-                        .find(|state| {
-                            row["state"]
-                                .as_str()
-                                .is_some_and(|kind| state.label().eq_ignore_ascii_case(kind))
-                        })
-                        .unwrap(),
-                    amount_minor_units: row["amountMinorUnits"].as_i64().unwrap(),
-                    missing_receipt: row["missingReceipt"].as_bool().unwrap(),
-                    on_hold: row["onHold"].as_bool().unwrap(),
-                }
-            })
-            .collect();
+        let (lines, expected) = sandbox_fixture();
         let report = build_report(lines, 0, 3).unwrap();
-        let states = report
-            .states
-            .iter()
-            .map(|state| {
-                serde_json::json!({
-                    "state": state.state,
-                    "count": state.count,
-                    "amountMinorUnits": state.total.minor_units
-                })
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            serde_json::json!({
-                "expenseCount": report.expense_count,
-                "totalMinorUnits": report.total.minor_units,
-                "states": states,
-                "missingReceiptCount": report.missing_receipt_count,
-                "holdCount": report.hold_count,
-                "postedEvidenceCount": report.posted_evidence_count,
-                "missingPostingCount": report.missing_posting_count
-            }),
-            fixture["report"]
-        );
+        assert_eq!(sandbox_report(&report), expected);
         assert_eq!(report.total.scale, 3);
     }
 }

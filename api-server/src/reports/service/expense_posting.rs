@@ -10,7 +10,8 @@ use crate::{
     reports::{
         common::{ReportCurrency, ReportEnvelope, ReportKey, SourceRowCount},
         expense_posting::{
-            build_report, to_minor_units, ExpenseReviewLine, ExpenseState, MAX_CURRENCY_SCALE,
+            build_report, to_minor_units, ExpenseReviewLine, ExpenseState, CAVEATS,
+            MAX_CURRENCY_SCALE, WATERMARK,
         },
         timezone::month_window,
     },
@@ -221,18 +222,22 @@ pub(super) async fn preview_expense_posting_review(
             &window,
             generated_at,
             vec![
-                SourceRowCount { source: "hr_expense", rows: expense_count },
-                SourceRowCount { source: "expense_sheet", rows: sheet_moves.len() },
-                SourceRowCount { source: "account_move", rows: move_count },
+                SourceRowCount {
+                    source: "hr_expense",
+                    rows: expense_count,
+                },
+                SourceRowCount {
+                    source: "expense_sheet",
+                    rows: sheet_moves.len(),
+                },
+                SourceRowCount {
+                    source: "account_move",
+                    rows: move_count,
+                },
             ],
         ),
-        caveats: vec![
-            "The month selects expense line dates. Workflow and journal statuses reflect the current source records.".into(),
-            "Amounts round each line to the company currency precision and summarize workflow states separately. Other currencies are counted and excluded from totals.".into(),
-            "Posting evidence requires a current posted journal entry linked through the expense sheet. The report does not measure reimbursement or closing ledger balances.".into(),
-            "Receipt checks apply to standard expense lines. The evidence table prioritizes exceptions and is capped at 50 rows.".into(),
-        ],
-        watermark: "EXPENSE POSTING REVIEW".into(),
+        caveats: CAVEATS.map(String::from).into(),
+        watermark: WATERMARK.into(),
         report,
     }))
 }

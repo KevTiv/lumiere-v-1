@@ -12,6 +12,8 @@ use stdb_client::{
     Exposure, ReducerCall, ReducerContract, ScalarKind, StdbClient, StdbClientError,
 };
 
+pub(crate) mod symbolic_reports;
+
 /// Narrow server-owned authorities for routes that cannot run as an ordinary
 /// organization session. Each variant has an explicit reducer allowlist.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

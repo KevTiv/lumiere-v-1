@@ -10,6 +10,7 @@ mod business_history;
 mod import_reviews;
 mod knowledge_guides;
 mod record_creations;
+mod symbolic;
 mod work_programs;
 
 static DATABASE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -226,6 +227,10 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
         "ai_run_budget_park",
         "ai_run_budget_resume_job",
         "ai_run_queued_input",
+        "ai_symbolic_endpoint",
+        "ai_symbolic_grant",
+        "ai_symbolic_proposal",
+        "ai_symbolic_run",
         "ai_work_program",
         "ai_work_program_output_nomination",
         "ai_work_program_output_nomination_p00",

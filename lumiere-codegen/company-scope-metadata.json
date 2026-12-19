@@ -392,6 +392,174 @@
           "meaning": "active membership company owning the caller personal module page preferences"
         }
       ]
+    },
+    {
+      "name": "configure_ai_symbolic_endpoint",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic endpoint, grant or proposal"
+        }
+      ]
+    },
+    {
+      "name": "set_ai_symbolic_endpoint_enabled",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic endpoint, grant or proposal"
+        }
+      ]
+    },
+    {
+      "name": "set_ai_symbolic_grant",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic endpoint, grant or proposal"
+        }
+      ]
+    },
+    {
+      "name": "submit_ai_symbolic_proposal",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic endpoint, grant or proposal"
+        }
+      ]
+    },
+    {
+      "name": "decide_ai_symbolic_proposal",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic endpoint, grant or proposal"
+        }
+      ]
+    },
+    {
+      "name": "reserve_ai_symbolic_run",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic run and report binding"
+        }
+      ]
+    },
+    {
+      "name": "confirm_ai_symbolic_run",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic run and report binding"
+        }
+      ]
+    },
+    {
+      "name": "cancel_ai_symbolic_run",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic run and report binding"
+        }
+      ]
+    },
+    {
+      "name": "claim_ai_symbolic_run",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic run and report binding"
+        }
+      ]
+    },
+    {
+      "name": "pin_ai_symbolic_observation",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic run and report binding"
+        }
+      ]
+    },
+    {
+      "name": "register_ai_symbolic_report",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic run and report binding"
+        }
+      ]
+    },
+    {
+      "name": "fail_ai_symbolic_run",
+      "company_paths": [
+        {
+          "path": [
+            "params",
+            "company_id"
+          ],
+          "required": true,
+          "nullable": false,
+          "meaning": "current legal entity owning the private symbolic run and report binding"
+        }
+      ]
     }
   ]
 }

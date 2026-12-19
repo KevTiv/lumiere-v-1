@@ -578,12 +578,23 @@ export interface AssistantCapability {
   queue?: WorkspaceQueue
 }
 
+// The user can open the private form from chat. Reports owns the period,
+// confirmation, fresh authorization and any resulting document.
+const PRIVATE_EXPENSE_SUMMARY: AssistantCapability = {
+  key: "reports.private_expense_summary.navigate",
+  kind: "navigate",
+  module: "reports",
+  label: "Open private monthly expense summary",
+  permission: { resource: "report", action: "read" },
+}
+
 /** Only the Distributor workspace can inspect an order for a current delivery issue.
  * A live sale_order alone says nothing about whether an issue exists. */
 export function isAssistantModelActionRelevant(
   capability: AssistantCapability,
   moduleId?: string,
 ): boolean {
+  if (capability.key === PRIVATE_EXPENSE_SUMMARY.key) return false
   if (capability.key === "distributor.exception.open")
     return moduleId === "distributor"
   // Farm records have direct API reads, without a gateway snapshot adapter.
@@ -616,6 +627,10 @@ export function canPresentAssistantCapability(
     return false
   const surface = surfaceReadResource(module)
   if (!allows(surface, "read")) return false
+  if (
+    capability.key === PRIVATE_EXPENSE_SUMMARY.key &&
+    !["hr_expense", "expense_sheet", "account_move"].every((source) => allows(source, "read"))
+  ) return false
   if (action === "read" && resource === surface) return true
   return allows(resource, action)
 }
@@ -846,6 +861,8 @@ export const ASSISTANT_PAGE_CAPABILITIES: readonly AssistantCapability[] =
 export const ASSISTANT_CAPABILITIES: readonly AssistantCapability[] = [
   ...ALPHA_ASSISTANT_CAPABILITIES,
   ...ASSISTANT_PAGE_CAPABILITIES,
+  // Keep this local command outside the catalogs offered to the model.
+  PRIVATE_EXPENSE_SUMMARY,
 ]
 const byKey = new Map(
   ASSISTANT_CAPABILITIES.map((capability) => [capability.key, capability]),
@@ -1053,6 +1070,8 @@ export function assistantActionHref(
 ): string | undefined {
   if (!decodeAssistantAction(action, action.scope)) return undefined
   const capability = getAssistantCapability(action.capabilityKey)!
+  if (capability.key === PRIVATE_EXPENSE_SUMMARY.key)
+    return "/reports?tab=owner-reports&ownerReportKey=expense_posting_review_v1"
   if (capability.key === "settings.imports.navigate") return "/settings?section=imports"
   if (capability.key === "products.catalog.quality")
     return "/products?reviewDataQuality=1"
@@ -1329,6 +1348,11 @@ export function resolveAssistantActionRequest(
       ? { kind: "action", action }
       : { kind: "clarify", reason: "unavailable", candidates: [] }
   }
+  // A date, record or second instruction must not silently change the request.
+  if (/^private monthly expense summary\b/.test(target))
+    return mode === "open" && target === "private monthly expense summary"
+      ? finish(PRIVATE_EXPENSE_SUMMARY.key)
+      : { kind: "clarify", reason: "unsupported_action", candidates: [] }
   if (
     (mode === "open" || verb === "review" || verb === "inspect") &&
     (/^(?:product (?:catalog )?data quality|(?:product|catalog) duplicates|duplicate products)$/.test(target) ||

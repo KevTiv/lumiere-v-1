@@ -15,7 +15,7 @@ pub(crate) async fn report_artifact(
 ) -> Result<GeneratedOwnerReportArtifactRow, ApiError> {
     let owner = report_owner_predicate(actor)?;
     let sql = format!(
-        "SELECT company_id, report_key, schema_version, artifact_key, output_hash, parameters_json \
+        "SELECT company_id, report_key, schema_version, renderer_version, artifact_key, output_hash, parameters_json \
          FROM generated_owner_report WHERE organization_id = {organization_id} AND id = {report_id} \
          AND ({owner}) LIMIT 1"
     );
@@ -37,7 +37,7 @@ pub async fn report_history(
     let owner = report_owner_predicate(actor)?;
     let select = format!(
         "SELECT id, company_id, report_key, schema_version, output_hash, renderer_version, document_id, \
-         correlation_id, generated_at FROM generated_owner_report WHERE organization_id = {organization_id} \
+         correlation_id, generated_at, parameters_json FROM generated_owner_report WHERE organization_id = {organization_id} \
          AND company_id = {company_id} AND ({owner})"
     );
     let mut rows: Vec<GeneratedOwnerReportHistoryRow> = query_typed(

@@ -134,8 +134,8 @@ impl Default for MarginSupplyScenario {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ReportScope {
     pub organization_id: u64,
     pub company_id: u64,
@@ -202,10 +202,28 @@ pub struct GeneratedOwnerReportHistoryRow {
     pub schema_version: u32,
     pub output_hash: String,
     pub renderer_version: String,
+    /// Decode only the layout marker. Parameters must never enter history.
+    #[serde(
+        default,
+        rename = "parametersJson",
+        skip_serializing,
+        deserialize_with = "report_history_layout"
+    )]
+    pub(crate) program_layout: Option<bool>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub(crate) requires_confirmation: Option<bool>,
     pub document_id: u64,
     pub correlation_id: String,
     #[serde(deserialize_with = "report_history_timestamp")]
     pub generated_at: String,
+}
+
+fn report_history_layout<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = String::deserialize(deserializer)?;
+    Ok(super::artifacts::program_layout(&raw).ok())
 }
 
 fn report_history_timestamp<'de, D>(deserializer: D) -> Result<String, D::Error>
@@ -231,6 +249,7 @@ pub(crate) struct GeneratedOwnerReportArtifactRow {
     pub company_id: u64,
     pub report_key: String,
     pub schema_version: u32,
+    pub renderer_version: String,
     pub artifact_key: String,
     pub output_hash: String,
     pub parameters_json: String,

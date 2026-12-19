@@ -661,6 +661,9 @@ pub fn fork_ai_run_checked(
     authorize(ctx, organization_id)?;
     validate_key("fork_key", &params.fork_key)?;
     validate_key("child_run_key", &params.child_run_key)?;
+    if super::skills::symbolic_run_key(&params.child_run_key) {
+        return Err("use the private report run owner".into());
+    }
     let request_hash = command_hash("forked", &params);
     let event_key = event_key(organization_id, run_id, &params.idempotency_key);
     if replayed(ctx, &event_key, "forked", &request_hash)? {
@@ -973,7 +976,8 @@ pub(super) fn load_active_run(
         &run.status,
         organization_id,
         company_id,
-    )
+    )?;
+    super::skills::require_generic_run(ctx, &run)
 }
 
 fn validate_active_run(
@@ -1010,6 +1014,7 @@ pub(crate) fn load_run(
     if run.organization_id != organization_id || run.company_id != company_id {
         return Err("run does not belong to this organization and company".into());
     }
+    super::skills::require_generic_run(ctx, &run)?;
     Ok(run)
 }
 

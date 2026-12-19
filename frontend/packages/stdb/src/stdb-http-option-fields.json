@@ -744,6 +744,16 @@
     "settled_by",
     "settled_at"
   ],
+  "AiSymbolicProposal": [
+    "program_version_id"
+  ],
+  "AiSymbolicRun": [
+    "proposal_id",
+    "parent_run_id",
+    "observation_sha_256",
+    "report_id",
+    "artifact_sha_256"
+  ],
   "AiTeamMember": [
     "avatar_url",
     "greeting_message",
@@ -5100,6 +5110,10 @@
     "company_id",
     "journal_id",
     "metadata"
+  ],
+  "ReserveAiSymbolicRunParams": [
+    "proposal_id",
+    "parent_run_id"
   ],
   "ResourceAllocation": [
     "employee_id",

@@ -36,6 +36,7 @@ NATIVE_SKILLS = (
     ('delivery_run_summary', 'Delivery Run Summary', 'Summarize delivery run status from authorized records.', 'inventory'),
     ('low_stock', 'Low Stock Scan', 'Find products at or below their reorder threshold.', 'inventory'),
     ('report_composer', 'Report Composer', 'Compose a summary from authorized report previews.', 'reporting'),
+    ('symbolic_expense_review', 'Private Monthly Expense Review', 'Run one confirmed expense layout through private Reports.', 'reporting'),
 )
 
 

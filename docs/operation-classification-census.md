@@ -8,13 +8,13 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Dimension | Count |
 | --- | ---: |
-| Total contract operations | 1565 |
+| Total contract operations | 1582 |
 | Client-facing operations | 980 |
-| Non-client operations | 585 |
+| Non-client operations | 602 |
 | Unowned client-facing operations | 0 |
 | Review-required rows | 0 |
-| Reconciled Rust reducer rows | 1301 |
-| Contract-only operations | 264 |
+| Reconciled Rust reducer rows | 1313 |
+| Contract-only operations | 269 |
 
 ### Dispositions
 
@@ -22,7 +22,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | --- | ---: |
 | `future-disabled` | 71 |
 | `horizontal` | 163 |
-| `internal-support` | 590 |
+| `internal-support` | 607 |
 | `primary-workflow` | 741 |
 
 ### Owners
@@ -50,7 +50,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `COV-21` | 47 |
 | `COV-22` | 85 |
 | `COV-23` | 95 |
-| `GOV/CAP` | 198 |
+| `GOV/CAP` | 215 |
 | `INTERNAL` | 143 |
 
 ## Classification rules
@@ -212,6 +212,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `cancel_account_move` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `cancel_ai_agent_run` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skills.rs` |
 | `cancel_ai_embedding_job` | no | `INTERNAL` | `internal-support` | `future-disabled` | `core/queue.rs` |
+| `cancel_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `cancel_approved_leave` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |
 | `cancel_budget` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/budgeting.rs` |
 | `cancel_consolidation` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
@@ -245,6 +246,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `claim_ai_capability_execution` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/capability_execution.rs` |
 | `claim_ai_metered_dispatch` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/metered_spend.rs` |
 | `claim_ai_skill_certification` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skill_registry.rs` |
+| `claim_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `claim_hub_with_token` | no | `COV-16` | `internal-support` | `backend-only` | `iot/registry.rs` |
 | `claim_project_delivery` | no | `COV-10` | `internal-support` | `internal-intentional` | `projects/psa_advanced.rs` |
 | `claim_queue_job` | no | `INTERNAL` | `internal-support` | `backend-only` | `core/queue.rs` |
@@ -300,10 +302,12 @@ This artifact classifies operation ownership and current disposition only. It do
 | `compute_so_totals` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
 | `configure_ai_metered_price` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/metered_spend.rs` |
 | `configure_ai_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
+| `configure_ai_symbolic_endpoint` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
 | `configure_contact_identity_verification_authority` | no | `COV-03` | `internal-support` | `backend-only` | `crm/contact_identities.rs` |
 | `configure_manufacturing_valuation` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/costing.rs` |
 | `configure_workcenter_cost_rate` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/costing.rs` |
 | `confirm_account_asset` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
+| `confirm_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `confirm_budget` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/budgeting.rs` |
 | `confirm_manufacturing_order` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `confirm_payslip` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/payroll.rs` |
@@ -597,6 +601,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `deactivate_pos_config` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_config.rs` |
 | `deactivate_revenue_recognition_rule` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
 | `deactivate_subscription_plan` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
+| `decide_ai_symbolic_proposal` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
 | `decide_workflow_human_task` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/approvals.rs` |
 | `delete_account_asset` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
 | `delete_account_bank_statement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
@@ -699,6 +704,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `explode_bom` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/bill_of_materials.rs` |
 | `export_financial_report` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
 | `fail_ai_skill_certification` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skill_registry.rs` |
+| `fail_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `fail_expense_integration_intent` | no | `COV-11` | `internal-support` | `command-only` | `expenses/expense_wave_d.rs` |
 | `fail_iot_action` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/actions.rs` |
 | `fail_organization_reconstruction` | no | `COV-23` | `internal-support` | `future-disabled` | `core/reconstruction.rs` |
@@ -724,6 +730,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `generate_financial_report` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
 | `generate_hub_pairing_token` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/registry.rs` |
 | `generate_subscription_invoice` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
+| `get_ai_symbolic_report_run` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_runs.rs` |
+| `get_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_runs.rs` |
 | `get_form_configuration` | no | `COV-22` | `internal-support` | `backend-only` | `forms/mod.rs` |
 | `get_organization_form_configs` | no | `COV-22` | `internal-support` | `backend-only` | `forms/mod.rs` |
 | `grant_delegated_admin_scope` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
@@ -812,6 +820,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `link_device_to_workcenter` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/integrations.rs` |
 | `link_proposal_version_esign` | no | `COV-17` | `internal-support` | `command-only` | `proposals/proposals.rs` |
 | `link_subcontractor_cost_to_project` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/psa_advanced.rs` |
+| `list_ai_symbolic_consent` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_proposals.rs` |
+| `list_ai_symbolic_proposals` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_proposals.rs` |
 | `lock_document` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/documents.rs` |
 | `lock_knowledge_article` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/knowledge.rs` |
 | `lock_purchase_order` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
@@ -854,6 +864,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `pass_quality_check` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `pause_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
 | `pay_subscription_invoice` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
+| `pin_ai_symbolic_observation` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `post_account_bank_statement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
 | `post_account_move` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `post_cycle_count_adjustments` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/cycle_count.rs` |
@@ -979,6 +990,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `register_ai_model_profile` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/model_configuration.rs` |
 | `register_ai_platform_template` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/platform_defaults.rs` |
 | `register_ai_skill_certification_runtime_profile` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skill_registry.rs` |
+| `register_ai_symbolic_report` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `register_ai_work_program_recipe` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/work_program_learning.rs` |
 | `register_cold_tier_service_identity` | no | `COV-23` | `internal-support` | `future-disabled` | `core/cold_tier_identity.rs` |
 | `register_crm_provider_principal` | no | `COV-03` | `internal-support` | `backend-only` | `crm/inbox.rs` |
@@ -1019,12 +1031,14 @@ This artifact classifies operation ownership and current disposition only. It do
 | `request_workflow_subject_snapshot` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/subject_snapshot.rs` |
 | `reserve_ai_metered_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/metered_spend.rs` |
 | `reserve_ai_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
+| `reserve_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `reserve_serial` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/tracking.rs` |
 | `reserve_stock_quant` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `reset_account_move_to_draft` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `reset_leave_to_draft` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |
 | `resolve_ai_evidence_dependency` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/evidence_dependency.rs` |
 | `resolve_ai_run_budget_park` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/budget_park.rs` |
+| `resolve_ai_symbolic_intake_grant` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_proposals.rs` |
 | `resolve_inventory_audit_violation` | no | `COV-06` | `internal-support` | `future-disabled` | `inventory/audit.rs` |
 | `resolve_inventory_exception` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/exceptions.rs` |
 | `resolve_iot_alert` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/alerts.rs` |
@@ -1345,6 +1359,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `set_ai_platform_default` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/platform_defaults.rs` |
 | `set_ai_reducer_allowlist_enabled` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/reducer_allowlist.rs` |
 | `set_ai_skill_active` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skills.rs` |
+| `set_ai_symbolic_endpoint_enabled` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
+| `set_ai_symbolic_grant` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
 | `set_analytic_account_active` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/analytic_accounting.rs` |
 | `set_article_published` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/knowledge.rs` |
 | `set_asset_active` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
@@ -1398,6 +1414,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `start_workorder` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `steer_ai_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `stop_timesheet_timer` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/timesheets.rs` |
+| `submit_ai_symbolic_proposal` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
 | `submit_expense` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
 | `submit_expense_sheet` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
 | `submit_leave` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |

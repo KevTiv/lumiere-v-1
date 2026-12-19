@@ -7,7 +7,7 @@
 use super::*;
 use sha2::{Digest, Sha256};
 
-const WORK_TABLES: [&str; 5] = [
+pub(super) const WORK_TABLES: [&str; 5] = [
     "ai_work_program",
     "ai_work_program_version",
     "ai_work_program_output_nomination",
@@ -112,7 +112,7 @@ async fn exercise_work_program_upgrade(config: &pg_pool::PgConfig) -> Result<()>
     Ok(())
 }
 
-async fn snapshots(pool: &Pool, tables: &[&str]) -> Result<Vec<(String, String)>> {
+pub(super) async fn snapshots(pool: &Pool, tables: &[&str]) -> Result<Vec<(String, String)>> {
     let client = pool.get().await?;
     let mut result = Vec::new();
     for table in tables {
@@ -157,7 +157,7 @@ async fn seed_source_rows(pool: &Pool) -> Result<()> {
     Ok(())
 }
 
-async fn seed_work_rows(pool: &Pool) -> Result<()> {
+pub(super) async fn seed_work_rows(pool: &Pool) -> Result<()> {
     pool.get().await?.batch_execute(
         "INSERT INTO ai_work_program
          (id,scope_key,organization_id,company_id,owner_identity,program_key,current_revision,created_at,updated_at)

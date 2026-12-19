@@ -22,6 +22,7 @@ pub const BUILTIN_SKILL_KEYS: &[&str] = &[
     "report_analysis",
     "report_composer",
     "supplier_discovery",
+    "symbolic_expense_review",
 ];
 
 pub const USER_SKILL_PERMISSION_PREFIX: &str = "ai_skill.";
