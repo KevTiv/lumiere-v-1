@@ -306,6 +306,15 @@ export function OwnerReportsPanel({
     }
   }
 
+  const handleRunSchedule = async (scheduleId: number) => {
+    try {
+      await runSchedule.mutateAsync(scheduleId)
+    } catch {
+      // The write may have reached the server. Refresh read-only evidence below.
+    }
+    await Promise.all([schedules.refetch(), history.refetch()])
+  }
+
   if (catalog.isLoading) {
     return <OwnerReportsPanelSkeleton />
   }
@@ -459,7 +468,13 @@ export function OwnerReportsPanel({
             </p>
           ) : canPreviewSchedule && schedulePreview.isPending ? <p role="status" className="text-sm">Checking the first delivery…</p> : null}
           <div><Button onClick={() => void handleCreateSchedule()} disabled={createSchedule.isPending || !validScheduleTime || !schedulePreview.isSuccess || scheduledRecipients.length === 0}>Create schedule</Button></div>
-          {(schedules.data?.schedules.length ?? 0) > 0 && <div className="flex flex-col gap-2 text-sm">{schedules.data?.schedules.map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 rounded border p-3"><span>{schedule.ownerReportKey} · {schedule.frequency} · {String(schedule.hour).padStart(2, "0")}:{String(schedule.minute).padStart(2, "0")} · {schedule.isActive ? "active" : "paused"}</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void updateSchedule.mutateAsync({ scheduleId: schedule.id, input: { isActive: !schedule.isActive } }).then(() => schedules.refetch())}>{schedule.isActive ? "Pause" : "Resume"}</Button><Button size="sm" onClick={() => void runSchedule.mutateAsync(schedule.id).then(() => schedules.refetch())}>Run now</Button></div></div>)}</div>}
+          {(schedules.data?.schedules.length ?? 0) > 0 && <div className="flex flex-col gap-2 text-sm">{schedules.data?.schedules.map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 rounded border p-3"><span>{schedule.ownerReportKey} · {schedule.frequency} · {String(schedule.hour).padStart(2, "0")}:{String(schedule.minute).padStart(2, "0")} · {schedule.isActive ? "active" : "paused"}</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void updateSchedule.mutateAsync({ scheduleId: schedule.id, input: { isActive: !schedule.isActive } }).then(() => schedules.refetch())}>{schedule.isActive ? "Pause" : "Resume"}</Button><Button size="sm" disabled={runSchedule.isPending} onClick={() => void handleRunSchedule(schedule.id)}>Run now</Button></div></div>)}</div>}
+          {runSchedule.isError && schedules.data?.schedules.some(schedule => schedule.id === runSchedule.variables) && (
+            <div role="alert" className="flex items-center gap-3 text-sm">
+              <span>Couldn’t confirm the request. Check Generated report history before running it again.</span>
+              <Button size="sm" variant="outline" onClick={() => void history.refetch()}>Refresh history</Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 

@@ -130,6 +130,48 @@ test("owner report scheduling previews the server-calculated delivery and submit
   expect(request.postDataJSON()).not.toHaveProperty("nextRun")
 })
 
+test("a lost Run now response reads report history without replaying the POST", async ({ page }) => {
+  test.setTimeout(120_000)
+  const reportKey = "daily_business_summary_v1"
+  const reportId = "9007199254740995"
+  let posts = 0
+  let published = false
+  let readbacks = 0
+  await page.route("**/api/reports/catalog", route => route.fulfill({ json: { catalogSchemaVersion: 1, reports: [{
+    key: reportKey, schemaVersion: 1, title: "Daily summary", description: "Synthetic",
+    mandatorySections: [], authoritativeSources: [], availability: "preview", maxWindowDays: 1,
+  }] } }))
+  await page.route("**/api/reports/schedules/recipients", route => route.fulfill({ json: [] }))
+  await page.route("**/api/reports/schedules/preview?**", route => route.fulfill({ json: { nextRun: "2026-11-16T08:00:00Z" } }))
+  await page.route("**/api/reports/schedules?**", route => route.fulfill({ json: {
+    schedules: [{ id: 8, ownerReportKey: reportKey, frequency: "daily", hour: 8, minute: 0, isActive: true }],
+    runs: [],
+  } }))
+  await page.route("**/api/reports/history?**", route => {
+    if (posts > 0) readbacks += 1
+    return route.fulfill({ json: published ? [{
+      id: Number(reportId), idText: reportId, reportKey, schemaVersion: 1, generatedAt: "2026-10-05",
+    }] : [] })
+  })
+  await page.route("**/api/reports/schedules/8/run", async route => {
+    expect(route.request().method()).toBe("POST")
+    posts += 1
+    // The test transport loses the response after accepting the request.
+    await route.abort()
+  })
+  await page.goto("/reports-workspace?tab=owner-reports")
+  const run = page.getByRole("button", { name: "Run now", exact: true })
+  await run.click()
+  await expect(page.getByRole("alert").filter({ hasText: "Check Generated report history before running it again" })).toBeVisible()
+  await expect.poll(() => readbacks).toBeGreaterThan(0)
+  published = true
+  await page.getByRole("button", { name: "Refresh history", exact: true }).click()
+  const exactPdf = page.locator(`a[href="/api/reports/history/${reportId}/pdf"]`)
+  await expect(exactPdf).toHaveCount(1)
+  await expect(exactPdf).toBeVisible()
+  expect(posts).toBe(1)
+})
+
 test("expense posting review opens exact evidence and reruns the saved period only on request", async ({ page }) => {
   test.setTimeout(120_000)
   const key = "expense_posting_review_v1"

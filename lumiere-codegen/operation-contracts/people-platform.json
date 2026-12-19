@@ -4884,12 +4884,12 @@
     "run_owner_report_schedule": {
       "semantic_kind": "command",
       "client_facing": true,
-      "idempotency": "idempotent",
+      "idempotency": "non_idempotent",
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/analytics/reports.rs: session-exposed manual run via owner_schedule_run_now; checks scheduled_report write permission and deduplicates runs per (scheduled_report_id, scheduled_period)"
+      "evidence": "spacetimedb/src/analytics/reports.rs: session-exposed manual run via owner_schedule_run_now; the manual period uses the current execution timestamp, so a replay can enqueue another run; do not retry an ambiguous response"
     },
     "run_projects_wave_a_test": {
       "semantic_kind": "test",
