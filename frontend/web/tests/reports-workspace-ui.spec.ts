@@ -166,7 +166,14 @@ test("a lost Run now response reads report history without replaying the POST", 
     // The test transport loses the response after accepting the request.
     await route.abort()
   })
-  await page.goto("/reports-workspace?tab=owner-reports")
+  const initialHistory = page.waitForResponse(response => {
+    const url = new URL(response.url())
+    return response.ok() && response.request().method() === "GET"
+      && url.pathname === "/api/reports/history" && url.searchParams.get("companyId") === "1"
+  })
+  // Private history is only available to an active company member.
+  await page.goto("/reports-workspace?tab=owner-reports&syntheticSession=1")
+  await initialHistory
   const run = page.getByRole("button", { name: "Run now", exact: true })
   await run.click()
   await expect(page.getByRole("alert").filter({ hasText: "Check Generated report history before running it again" })).toBeVisible()
