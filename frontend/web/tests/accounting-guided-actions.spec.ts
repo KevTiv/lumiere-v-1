@@ -178,16 +178,30 @@ for (const width of [390, 768, 1440]) {
   })
 }
 
-test("Batch workflow setup, product selection and measured completion on mobile", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 660 })
-  const writes: { path: string; body: unknown }[] = []
+// Starting the fixture route can consume the whole test budget on a cold CI
+// worker. Budget for setup separately, while retaining the action timeout.
+function productionJobsFixture<Write>(setup: (page: Page, writes: Write[]) => Promise<void>) {
+  return test.extend<{ writes: Write[] }>({
+    writes: [async ({ page }, use) => {
+      const writes: Write[] = []
+      await page.setViewportSize({ width: 390, height: 660 })
+      await setup(page, writes)
+      await page.goto("/usability-forms", { timeout: 60_000 })
+      await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+      await use(writes)
+    }, { timeout: 90_000 }],
+  })
+}
+
+const poultryJobsTest = productionJobsFixture<{ path: string; body: unknown }>(async (page, writes) => {
   await page.route(/\/api\/farm-batches(?:\/|\?)/, async (route) => {
     const request = route.request()
     writes.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() })
     await route.fulfill({ json: { data: { id: "3" } } })
   })
-  await page.goto("/usability-forms")
-  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+})
+
+poultryJobsTest("Batch workflow setup, product selection and measured completion on mobile", async ({ page, writes }) => {
   const dialog = page.getByRole("dialog")
   await page.getByRole("button", { name: "Use chicken preset" }).click()
   await expect(dialog.getByLabel("Workflow name")).toHaveValue("Raising chickens")
@@ -224,21 +238,6 @@ test("Batch workflow setup, product selection and measured completion on mobile"
     body: { expectedRevision: 2, stepNumber: 2, quantity: "12.345", businessDate: "2026-01-03" },
   })
 })
-
-// Starting the fixture route can consume the whole test budget on a cold CI
-// worker. Budget for setup separately, while retaining the action timeout.
-function productionJobsFixture(setup: (page: Page, writes: unknown[]) => Promise<void>) {
-  return test.extend<{ writes: unknown[] }>({
-    writes: [async ({ page }, use) => {
-      const writes: unknown[] = []
-      await page.setViewportSize({ width: 390, height: 660 })
-      await setup(page, writes)
-      await page.goto("/usability-forms", { timeout: 60_000 })
-      await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
-      await use(writes)
-    }, { timeout: 90_000 }],
-  })
-}
 
 const serviceJobsTest = productionJobsFixture(async (page, writes) => {
   await page.route(/\/api\/farm-batches\//, async (route) => {
