@@ -349,6 +349,9 @@ pub fn build_pool(config: &PgConfig) -> Result<Pool> {
                 .context("create deadpool-postgres pool (NoTls)")
         }
         PgTlsMode::Require => {
+            // A TLS connector alone leaves tokio-postgres in Prefer mode.
+            // Never allow plaintext fallback for explicitly required TLS.
+            deadpool_cfg.ssl_mode = Some(deadpool_postgres::SslMode::Require);
             // Production: rustls with native root certificates.
             let rustls_config = rustls_config().context("initialise rustls TLS config for PG")?;
             let tls = tokio_postgres_rustls::MakeRustlsConnect::new(rustls_config);

@@ -296,6 +296,7 @@ const settingsActionForms: Record<SettingsAction | "createCompany", FormConfig> 
         fields: [
           { id: "name", type: "text", name: "name", label: "Name", required: true, width: "1/2" },
           { id: "phone", type: "text", name: "phoneNumber", label: "Phone number", required: true, width: "1/2" },
+          { id: "company-id", type: "number", name: "companyId", label: "Company (required for Meta webhooks)", width: "1/2" },
           { id: "phone-id", type: "text", name: "phoneNumberId", label: "Phone number ID", required: true, width: "1/2" },
           { id: "business-id", type: "text", name: "businessAccountId", label: "Business account ID", required: true, width: "1/2" },
           { id: "display-name", type: "text", name: "displayName", label: "Display name", required: true, width: "1/2" },

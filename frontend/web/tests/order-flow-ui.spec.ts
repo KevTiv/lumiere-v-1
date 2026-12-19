@@ -147,8 +147,12 @@ test.describe("Touch order flow", () => {
     await graph.getByRole("button", { name: "Diagram", exact: true }).tap()
     await graph.locator(".react-flow__node button").filter({ hasText: "WH/IN/0042" }).tap()
     const inspector = page.getByTestId("purchase-order-related-record-inspector")
+    // The tap starts a Next.js navigation before the URL-driven inspector mounts.
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get("relatedRecord") === "receipt:10",
+      { timeout: 30_000 },
+    )
     await expect(inspector).toContainText("WH/IN/0042")
-    await expect(page).toHaveURL((url) => url.searchParams.get("relatedRecord") === "receipt:10")
     await page.reload()
     await waitForOrderGraph(page)
     await expect(inspector).toContainText("WH/IN/0042")

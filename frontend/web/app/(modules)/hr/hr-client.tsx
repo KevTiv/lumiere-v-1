@@ -1,4 +1,8 @@
 "use client"
+import type { HistoryItem } from "../messages/whatsapp-history-types"
+import { WhatsAppHandoff, recordHistoryUse, verifyHistoryUse } from "../../../components/whatsapp-handoff"
+import { fetchQueryList } from "@lumiere/query-hooks/http"
+import { attendanceDefaults, historyMarker, saveHistoryEntry, useHistoryGuard } from "@/lib/whatsapp-submit"
 import { useSavedImportActions } from "@/lib/use-saved-import-actions"
 import { AbsenceCalendarPanel } from "./absence-calendar-panel"
 import { HrCapacityPanel } from "../projects/team-capacity-panel"
@@ -397,7 +401,9 @@ function HrClientLoaded({
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
   const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
   const workspaceScopeKey = `${organizationId}:${operatingCompanyId}:${identity}`
-  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
+  const canRecordPunch = permissionsReady !== false && checkPermission("hr_attendance", "create").allowed
+  const historyGuard = useHistoryGuard({ module: "attendance", organizationId: orgId, companyId: operatingCompanyId, identity, allowed: canRecordPunch })
+  const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string; history?: HistoryItem } | null>(null)
   const [csvKind, setCsvKind] = useState<HrCsvImportKind | null>(null)
   const [toolbarError, setToolbarError] = useState<string | null>(null)
   const [rowAction, setRowAction] = useState<HrRowAction>(null)
@@ -1723,7 +1729,8 @@ function HrClientLoaded({
     contract: "contracts", leave_type: "leave-types", leave: "leaves",
     payroll_structure: "payroll-structures", salary_rule: "salary-rules", payslip: "payslips",
   }
-  const quickActionUsable = quickActionForm == null || tabUsable(actionTabs[quickActionForm.action])
+  const quickActionUsable = quickActionForm == null || (tabUsable(actionTabs[quickActionForm.action])
+    && (!quickActionForm.history || historyGuard.current(quickActionForm.history)))
   const rowActionUsable = rowAction == null || tabUsable(rowActionTabs[rowAction.action])
   const csvUsable = csvKind == null || tabUsable(csvTabs[csvKind])
   useEffect(() => {
@@ -1736,7 +1743,8 @@ function HrClientLoaded({
   const handleFormSubmit = async (
     _tabId: string,
     action: string,
-    formData: Record<string, unknown>
+    formData: Record<string, unknown>,
+    history?: HistoryItem,
   ) => {
     if (!tabUsable(actionTabs[action])) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
     if (action === "createEmployee") {
@@ -1779,8 +1787,21 @@ function HrClientLoaded({
       await createSalaryRule.mutateAsync(params)
     } else if (action === "createAttendancePunch") {
       const params = toCreateAttendancePunchParams(formData)
-      if (params === null) return
-      await createAttendancePunch.mutateAsync(params)
+      if (!params || !params.employeeId || (formData.checkOut && !params.checkOut)) {
+        throw new Error(t("hr.history.invalid", { defaultValue: "Select an employee and check the punch times before saving." }))
+      }
+      if (!history) return createAttendancePunch.mutateAsync(params)
+      const punch = { ...params, source: historyMarker(history) }
+      await historyGuard.run(history, async () => {
+        const linked = await saveHistoryEntry({
+          item: history, target: { module: "attendance", params: punch }, current: historyGuard.current,
+          read: () => fetchQueryList("/api/query/attendance", "Attendance could not be verified."),
+          verify: verifyHistoryUse, create: () => createAttendancePunch.mutateAsync(punch), receipt: recordHistoryUse,
+        })
+        if (!historyGuard.current(history)) return
+        if (!linked) setToolbarError(t("hr.history.unlinked", { defaultValue: "Attendance saved. The link to the report could not be verified. Check the existing punch before adding another." }))
+        historyGuard.finish(history)
+      })
     } else if (action === "createOnboardingTemplate") {
       const name = String(formData.name ?? "").trim()
       if (!name) return
@@ -1841,6 +1862,23 @@ function HrClientLoaded({
           {toolbarError}
         </p>
       ) : null}
+      {canRecordPunch && attendanceRead.state.status === "ready" && employeesRead.state.status === "ready" && (
+        <WhatsAppHandoff modules={["attendance"]} onUseLabel={t("hr.history.use", { defaultValue: "Review attendance punch" })} onUse={history => {
+          if (!historyGuard.current(history) || quickActionForm) return
+          if (/\b(?:absent[e]?|absence|sick leave|hajafika)\b/i.test(history.proposal.title)) {
+            setToolbarError(t("hr.history.absence", { defaultValue: "This report describes an absence. Review leave records instead of creating a punch." }))
+            return
+          }
+          setToolbarError(null)
+          const form = mergeFieldDefaultValues(attendanceFormConfig, attendanceDefaults(history.proposal))
+          setQuickActionForm({ action: "createAttendancePunch", history, form: {
+            ...form,
+            description: t("hr.history.confirm", { defaultValue: "Select the employee and verify local times. Saving records an attendance punch linked to the approved report." }),
+            sections: form.sections.map(section => ({ ...section, fields: section.fields.map(field =>
+              field.name === "source" ? { ...field, disabled: true } : field) })),
+          } })
+        }} />
+      )}
       <ModuleView
         key={workspaceScopeKey}
         quickCreate={{ companyId: operatingCompanyId }}
@@ -1849,7 +1887,7 @@ function HrClientLoaded({
         dataState={dataState}
         kpiStrips={kpiStrips}
         dataLoading={dataLoading}
-        onFormSubmit={handleFormSubmit}
+        onFormSubmit={(tab, action, values) => handleFormSubmit(tab, action, values)}
         isPending={isFormMutationPending}
         dashboardContent={invalidHistoryPeriod ? <InvalidHistoryPeriod onClear={() => setDashboardTimeRange("all")} /> : undefined}
         dashboardTimeRange={dashboardTimeRange}
@@ -1857,13 +1895,15 @@ function HrClientLoaded({
         historyTimeZone="UTC"
       />
       <FormModal
+        key={quickActionForm?.history?.id ?? "native"}
         open={quickActionForm !== null && quickActionUsable}
-        onOpenChange={(open) => !open && setQuickActionForm(null)}
+        onOpenChange={(open) => !open && !historyGuard.busy && setQuickActionForm(null)}
         config={quickActionForm?.form ?? employeeFormConfig}
-        isPending={isFormMutationPending}
+        draft={quickActionForm?.history ? false : undefined}
+        isPending={isFormMutationPending || historyGuard.busy}
         onSubmit={async (formData) => {
           if (quickActionForm) {
-            await handleFormSubmit("dashboard", quickActionForm.action, formData)
+            await handleFormSubmit("dashboard", quickActionForm.action, formData, quickActionForm.history)
             setQuickActionForm(null)
           }
         }}

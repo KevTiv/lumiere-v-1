@@ -1,5 +1,8 @@
 "use client"
 
+import type { HistoryItem } from "../messages/whatsapp-history-types"
+import { WhatsAppHandoff, verifyHistoryUse } from "../../../components/whatsapp-handoff"
+import { expenseDefaults, historyCurrencyMatches, useHistoryGuard } from "@/lib/whatsapp-submit"
 import { rowNumber } from "@/lib/row-number"
 import { useCompanyHandoff } from "@/lib/use-company-handoff"
 import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
@@ -208,7 +211,9 @@ function ExpensesClientLoaded({
   const moduleConfig = useMemo(() => expensesModuleConfig(t), [t])
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
-  const [quickActionForm, setQuickActionForm] = useState<{ action: "createExpense" | "createSheet" } | null>(null)
+  const canPrepareExpense = permissionsReady !== false && checkPermission("hr_expense", "create").allowed
+  const historyGuard = useHistoryGuard({ module: "expense", organizationId: orgId, companyId: operatingCompanyId, identity, allowed: canPrepareExpense })
+  const [quickActionForm, setQuickActionForm] = useState<{ action: "createExpense" | "createSheet"; history?: HistoryItem } | null>(null)
   const [assistantPrompt, setAssistantPrompt] = useState<string | undefined>()
   const [rowAction, setRowAction] = useState<
     { tabId: "expenses"; row: Record<string, unknown> } | null
@@ -274,8 +279,12 @@ function ExpensesClientLoaded({
   const expenseCreate = useGenericExpenseCreate({
     organizationId: orgId, companyId: operatingCompanyId, actorIdentity: identity,
     create: (params) => createExpense.mutateAsync(params),
-    onConfirmed: (recordId) => {
+    onConfirmed: (recordId, linked, history) => {
       setQuickActionForm(null)
+      if (linked === false) setToolbarError(t("expenses.history.unlinked", {
+        defaultValue: "Expense saved. The link to the report could not be verified. Check the existing expense before creating another.",
+      }))
+      if (history) historyGuard.finish(history)
       if (activationRequestId.current) {
         nativeForms?.finishActivation(activationRequestId.current, { status: "saved", recordId })
         activationRequestId.current = undefined
@@ -852,7 +861,8 @@ function ExpensesClientLoaded({
   const actionUsable = (action: string) =>
     action === "createExpense" ? expensesUsable
       : action === "createExpenseSheet" || action === "createSheet" ? sheetsUsable : true
-  const quickActionUsable = quickActionForm == null || (quickActionForm.action === "createExpense" && expenseCreate.attempt !== null) || actionUsable(quickActionForm.action)
+  const quickActionUsable = quickActionForm == null || (quickActionForm.action === "createExpense" && expenseCreate.attempt !== null)
+    || (actionUsable(quickActionForm.action) && (!quickActionForm.history || historyGuard.current(quickActionForm.history)))
   const csvUsable = csvKind == null || (csvKind === "expense" ? expensesUsable : sheetsUsable)
   const rowActionUsable = rowAction == null || expensesUsable
   useEffect(() => {
@@ -867,6 +877,7 @@ function ExpensesClientLoaded({
     _tabId: string,
     action: string,
     formData: Record<string, unknown>,
+    history?: HistoryItem,
   ) => {
     if (!actionUsable(action)) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
     if (action === "createExpense") {
@@ -874,7 +885,17 @@ function ExpensesClientLoaded({
       const context = expenseCreateContext(formData, employees, expensePricelistLookupRows(pricelists, orgId, operatingCompanyId), orgId, operatingCompanyId, t)
       const params = toCreateExpenseParams(expenseInputsForLineKind(formData), context.currencyId)
       if (params === null) throw new Error(t("expenses.forms.capture.dateRequired", { defaultValue: "Enter a valid expense date before saving. Your entries have been retained." }))
-      await expenseCreate.submit(params, formData)
+      if (!history) return expenseCreate.submit(params, formData)
+      if (!historyCurrencyMatches(history.proposal, context.currencyId, currencyCodeMap(currencies))) {
+        throw new Error(t("expenses.history.currency", {
+          defaultValue: "Choose a price list in the approved expense currency ({{currency}}).", currency: history.proposal.currency,
+        }))
+      }
+      await historyGuard.run(history, async () => {
+        await verifyHistoryUse(history)
+        if (!historyGuard.current(history)) throw new Error(t("common.recordsUnavailable"))
+        await expenseCreate.submit(params, formData, history)
+      })
     } else if (action === "createExpenseSheet" || action === "createSheet") {
       const context = expenseCreateContext(formData, employees, expensePricelistLookupRows(pricelists, orgId, operatingCompanyId), orgId, operatingCompanyId, t)
       const params = toCreateExpenseSheetParams(formData, context.currencyId)
@@ -1120,6 +1141,18 @@ function ExpensesClientLoaded({
           </div>
   )
 
+  const historyExpense = quickActionForm?.history
+  const newExpenseConfig = historyExpense
+    ? mergeFieldDefaultValues({
+      ...expenseFormConfig,
+      sections: expenseFormConfig.sections.map(section => ({ ...section, fields: section.fields.map(field =>
+        field.name === "employeeId" ? { ...field, description: t("expenses.history.employee", {
+          defaultValue: "Select the employee who incurred the expense. Verify the amount and choose a price list in {{currency}}.",
+          currency: historyExpense.proposal.currency,
+        }) } : field) })),
+    }, expenseDefaults(historyExpense.proposal))
+    : expenseFormConfig
+
   const visibleToolbarError = toolbarError || decision.error || (quickActionForm === null ? expenseCreate.error : null)
 
   const retainedExpenseMessage = quickActionForm?.action === "createExpense" ? [
@@ -1138,6 +1171,14 @@ function ExpensesClientLoaded({
 
   return (
     <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
+      {canPrepareExpense && expensesRead.state.status === "ready" && !expenseCreate.attempt && (
+        <WhatsAppHandoff modules={["expense"]} onUse={history => {
+          if (!historyGuard.current(history) || quickActionForm || expenseCreate.busy) return
+          if (!openExpenseCreate()) return
+          setAssistantPrompt(undefined)
+          setQuickActionForm({ action: "createExpense", history })
+        }} />
+      )}
       {visibleToolbarError ? (
         <p className="text-sm text-destructive mb-2" role="alert">
           {visibleToolbarError}
@@ -1175,15 +1216,16 @@ function ExpensesClientLoaded({
           }
           else if (tabId === "expense-sheets") setQuickActionForm({ action: "createSheet" })
         }}
-        onFormSubmit={handleFormSubmit}
+        onFormSubmit={(tab, action, values) => handleFormSubmit(tab, action, values)}
         onRowClick={handleRowClick}
         isPending={isFormMutationPending}
       />
       <FormModal
+        key={historyExpense?.id ?? "native"}
         onExplainError={explainError}
         open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !historyGuard.busy) {
             setQuickActionForm(null)
             if (activationRequestId.current) {
               nativeForms?.finishActivation(activationRequestId.current, { status: "cancelled" })
@@ -1192,9 +1234,9 @@ function ExpensesClientLoaded({
             if (reportContinuation) { setWorkflowForm(reportContinuation); setReportContinuation(null) }
           }
         }}
-        config={quickActionForm?.action === "createSheet" ? mergeFieldDefaultValues(expenseSheetFormConfig, reportContinuation ? { employeeId: String(reportContinuation.row.employeeId) } : {}) : { ...retainedExpenseForm(expenseFormConfig, expenseCreate.attempt, expenseCreate.attempt?.companyId === String(operatingCompanyId) && expenseCreate.receiptStored === false), ...(expenseCreate.attempt ? { cancelLabel: t("common.close") } : {}) }}
+        config={quickActionForm?.action === "createSheet" ? mergeFieldDefaultValues(expenseSheetFormConfig, reportContinuation ? { employeeId: String(reportContinuation.row.employeeId) } : {}) : { ...retainedExpenseForm(newExpenseConfig, expenseCreate.attempt, expenseCreate.attempt?.companyId === String(operatingCompanyId) && expenseCreate.receiptStored === false), ...(expenseCreate.attempt ? { cancelLabel: t("common.close") } : {}) }}
         hasDurableRecovery={quickActionForm?.action === "createExpense" && expenseCreate.attempt !== null}
-        isPending={isFormMutationPending || expenseCreate.busy}
+        isPending={isFormMutationPending || expenseCreate.busy || historyGuard.busy}
         closeOnSubmit={quickActionForm?.action === "createSheet"}
         showSubmitSuccessToast={quickActionForm?.action === "createSheet"}
         draft={quickActionForm?.action === "createSheet"}
@@ -1215,7 +1257,7 @@ function ExpensesClientLoaded({
         ) : undefined}
         onSubmit={async (formData) => {
           if (quickActionForm) {
-            await handleFormSubmit("dashboard", quickActionForm.action, formData)
+            await handleFormSubmit("dashboard", quickActionForm.action, formData, quickActionForm.history)
             if (quickActionForm.action === "createSheet") {
               setQuickActionForm(null)
               if (reportContinuation) { setWorkflowForm(reportContinuation); setReportContinuation(null) }

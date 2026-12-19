@@ -30,6 +30,18 @@ COPY scripts/verify-vendored-contracts.mjs ./scripts/verify-vendored-contracts.m
 RUN node ./scripts/verify-vendored-contracts.mjs
 RUN pnpm install --frozen-lockfile
 
+# Optional background calendar process, built independently of Next.js.
+# Keep the TypeScript loader from the pinned workspace installation.
+FROM deps AS calendar-worker
+COPY packages/erp-shared/src/ ./packages/erp-shared/src/
+COPY web/lib/calendar-providers/ ./web/lib/calendar-providers/
+COPY web/lib/calendar-plan.ts web/lib/calendar-bridge.ts web/lib/calendar-worker.ts ./web/lib/
+COPY web/scripts/calendar-worker.ts ./web/scripts/
+WORKDIR /app/web
+ENV NODE_ENV=production
+USER node
+ENTRYPOINT ["node", "--import", "tsx", "scripts/calendar-worker.ts"]
+
 # --- builder ---
 FROM deps AS builder
 COPY . .

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 
 import { isSubscriptionReady, useSubscriptionCache } from "@lumiere/stdb/live"
 
-import { coalesceQueryInitialData, fetchQueryList, rqBigIntKey, type QueryRows } from "./http"
+import { coalesceQueryInitialData, fetchQueryList, rqBigIntKey } from "./http"
 import {
   invalidateStdbQueryResources,
   isInvalidationOnlyResource,
@@ -34,15 +34,19 @@ export function useSubscriptionAwareQuery<K extends QueryRowResourceKey>(
     initialData?: QueryRowFor<K>[]
     enabled?: boolean
     staleTime?: number
+    /** Require a fresh, session-authorized HTTP projection for sensitive views. */
+    scopeKey?: string
   },
 ) {
   const qc = useQueryClient()
   const { subscriptionReady } = useSubscriptionCache()
+  const scope = options?.scopeKey
+  const useLiveCache = subscriptionReady && !scope
 
   return useQuery<QueryRowFor<K>[]>({
-    queryKey: [resource, rqBigIntKey(organizationId)],
+    queryKey: scope ? [resource, rqBigIntKey(organizationId), scope] : [resource, rqBigIntKey(organizationId)],
     queryFn: async (): Promise<QueryRowFor<K>[]> => {
-      if (subscriptionReady) {
+      if (useLiveCache) {
         for (const key of realtimeQueryKeysForResource(resource, organizationId)) {
           const cached = qc.getQueryData(key)
           if (Array.isArray(cached)) return cached as QueryRowFor<K>[]
@@ -50,11 +54,12 @@ export function useSubscriptionAwareQuery<K extends QueryRowResourceKey>(
       }
       return fetchQueryList(`/api/query/${resource}`, `Failed to fetch ${resource}`) as Promise<QueryRowFor<K>[]>
     },
-    staleTime: subscriptionReady ? Number.POSITIVE_INFINITY : (options?.staleTime ?? 30_000),
-    refetchOnMount: !subscriptionReady,
-    refetchOnWindowFocus: !subscriptionReady,
+    staleTime: useLiveCache ? Number.POSITIVE_INFINITY : (options?.staleTime ?? 30_000),
+    refetchOnMount: !useLiveCache,
+    refetchOnWindowFocus: !useLiveCache,
     enabled: options?.enabled,
-    initialData: coalesceQueryInitialData(options?.initialData),
+    initialData: scope ? undefined : coalesceQueryInitialData(options?.initialData),
+    ...(scope && { staleTime: 0, gcTime: 0, retry: false }),
   })
 }
 

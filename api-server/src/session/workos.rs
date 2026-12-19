@@ -216,6 +216,58 @@ async fn provider_get<T: serde::de::DeserializeOwned>(
     }
     response.json().await.map_err(|_| ApiError::Unauthorized)
 }
+/// A delegated job has no browser session. Its enrollment is tied to the
+/// current admitted account, which must still be verified and, when pinned,
+/// an active member of the same provider organization.
+pub(super) async fn check_delegated_account(
+    state: &AppState,
+    config: &WorkosAuthConfig,
+    entry: &Admission,
+) -> Result<(), ApiError> {
+    #[derive(Deserialize)]
+    struct Membership {
+        user_id: String,
+        organization_id: String,
+        status: String,
+    }
+    #[derive(Deserialize)]
+    struct Memberships {
+        data: Vec<Membership>,
+    }
+    let _permit = state
+        .workos_auth_gate
+        .try_acquire()
+        .map_err(|_| ApiError::Unavailable("Authentication capacity reached".into()))?;
+    let user: ProviderUser = provider_get(
+        state,
+        config,
+        format!(
+            "https://api.workos.com/user_management/users/{}",
+            entry.user_id
+        ),
+    )
+    .await?;
+    if user.id != entry.user_id
+        || !user.email_verified
+        || user.email.trim().to_lowercase() != entry.email
+    {
+        return Err(ApiError::Unauthorized);
+    }
+    if let Some(org) = &entry.workos_organization_id {
+        let memberships: Memberships = provider_get(
+            state, config, format!("https://api.workos.com/user_management/organization_memberships?user_id={}&organization_id={org}", entry.user_id),
+        ).await?;
+        if !memberships
+            .data
+            .iter()
+            .any(|m| m.user_id == user.id && m.organization_id == *org && m.status == "active")
+        {
+            return Err(ApiError::Unauthorized);
+        }
+    }
+    Ok(())
+}
+
 pub struct VerifiedBinding {
     pub platform_user_id: PlatformId,
     /// Canonical, provider-verified and explicitly admitted email (not user input).

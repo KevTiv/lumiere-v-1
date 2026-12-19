@@ -47,6 +47,12 @@ import {
   type MessageReplyInput,
 } from "./message-conversation-workspace"
 import { MessageBatchesPanel } from "./message-batches-panel"
+import { MetaWhatsAppPanel } from "./meta-whatsapp-panel"
+import { WhatsAppImportDialog } from "./whatsapp-import-dialog"
+import { WhatsAppHistoryDialog } from "./whatsapp-history-dialog"
+import { namedCompanyContacts } from "./whatsapp-history-controls"
+import { TeamChatDialog } from "./team-chat-dialog"
+import { WhatsAppInboxDialog, WhatsAppTools } from "./whatsapp-inbox-dialog"
 import { useMessagesModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
   useMailFollowers,
@@ -172,7 +178,7 @@ function MessagesClientLoaded({
     useMailFollowers(orgId, undefined, scopeKey),
   )
   const followers = followersRead.rows
-  const contactsQuery = useContacts(orgId)
+  const contactsQuery = useContacts(orgId, undefined, scopeKey)
   const { data: contacts = [] } = contactsQuery
   const { data: users = [] } = useUsers(orgId)
   const accountMovesQuery = useAccountMoves(orgId)
@@ -228,6 +234,11 @@ function MessagesClientLoaded({
       t,
     ],
   )
+  const historyContacts = useMemo(() => {
+    if (!activeCompanyId || !checkPermission("contact", "read").allowed ||
+        contactChoicesRead.state.status !== "ready") return []
+    return namedCompanyContacts(contactChoicesRead.rows, recordChoices, organizationId, activeCompanyId)
+  }, [activeCompanyId, checkPermission, contactChoicesRead.rows, contactChoicesRead.state.status, recordChoices, organizationId])
   const recordChoicesLoading =
     contactChoicesRead.state.status === "loading" ||
     moveChoicesRead.state.status === "loading"
@@ -395,6 +406,11 @@ function MessagesClientLoaded({
               permissionsReady !== false &&
               checkPermission("mail_message", "create").allowed &&
               messagesRead.state.status === "ready"
+            const companyId = activeCompanyId && Number.isSafeInteger(activeCompanyId) && activeCompanyId > 0
+              ? BigInt(activeCompanyId) : null
+            const canReadWhatsApp = companyId && checkPermission("operational_message", "read").allowed
+            const canReadInbox = canReadWhatsApp && checkPermission("contact", "read").allowed
+            const canReadGroups = canReadWhatsApp && checkPermission("integrations", "read").allowed
             return {
               ...tab,
               type: "custom" as const,
@@ -415,6 +431,38 @@ function MessagesClientLoaded({
                 messagesRead.state.status === "ready" ? (
                   <MessageConversationWorkspace
                     key={scopeKey}
+                    tools={
+                      <>
+                        {identity && companyId && checkPermission("mail_message", "read").allowed && (
+                          <TeamChatDialog organizationId={String(orgId)} companyId={String(companyId)}
+                            actorId={identity.toLowerCase().replace(/^0x/, "")} scopeKey={scopeKey} canCreate={canCreate} />
+                        )}
+                        {identity && (canReadInbox || canCreate || canReadGroups) && (
+                          <WhatsAppTools>
+                            {canReadInbox && companyId && (
+                              <WhatsAppInboxDialog organizationId={orgId} companyId={companyId} scopeKey={scopeKey}
+                                canSend={checkPermission("operational_message", "create").allowed} />
+                            )}
+                            {canReadGroups && companyId && (
+                              <WhatsAppHistoryDialog organizationId={String(orgId)} companyId={String(companyId)}
+                                actorId={identity.toLowerCase().replace(/^0x/, "")} contacts={historyContacts} />
+                            )}
+                            {canCreate && (
+                              <WhatsAppImportDialog
+                                organizationId={orgId}
+                                identity={identity}
+                                messages={messages}
+                                choices={recordChoices.filter((choice) =>
+                                  (choice.model === "contact" ? contactChoicesRead : moveChoicesRead).state.status === "ready"
+                                )}
+                                onOpenMessage={(id) => updateConversationUrl(id, "")}
+                              />
+                            )}
+                            {canReadGroups && <MetaWhatsAppPanel organizationId={orgId} />}
+                          </WhatsAppTools>
+                        )}
+                      </>
+                    }
                     pendingAttempts={pendingReplies}
                     onPendingAttempt={(threadId, attempt) =>
                       setPendingReplies((previous) => {
@@ -616,7 +664,10 @@ function MessagesClientLoaded({
       messagesRead.state.status,
       followersRead.state.status,
       users,
+      historyContacts,
       recordChoices,
+      contactChoicesRead.state.status,
+      moveChoicesRead.state.status,
       permissionsReady,
       checkPermission,
       searchParams,
