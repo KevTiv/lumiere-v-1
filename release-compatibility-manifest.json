@@ -19,7 +19,7 @@
   },
   "operation_history": {
     "path": "lumiere-codegen/contract-operation-history.json",
-    "checksum": "sha256:ffaec2a495e302ca178c103800b56969bc16eac7d2342f784fdb5e07f0846b4a"
+    "checksum": "sha256:8df53c2121e1bdbe7d0c6beb26295a97afd5dcb48def017ccf6ff35a854856fc"
   },
   "stdb_module": {
     "name": "lumiere_v1",
