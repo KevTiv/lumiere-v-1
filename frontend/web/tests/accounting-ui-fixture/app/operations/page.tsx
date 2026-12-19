@@ -61,12 +61,6 @@ const paymentRows: Record<string, Record<string, unknown>[]> = {
 const openInvoiceLines = [{ ...scope, id: "501", moveId: "91", accountId: "401", journalId: "5", partnerId: "601", currencyId: "1", accountInternalType: "receivable", parentState: "Posted", name: "Customer invoice INV/BANK/91", amountResidual: 100 }]
 function queryClient() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
-  // These seeded rows represent a previously successful read. Test failures
-  // are introduced by the explicit refresh, not by a race on panel mount.
-  for (const resource of ["payment-accounts", "payment-transactions"]) {
-    client.setQueryDefaults(["typed-stdb", resource, "7"], { refetchOnMount: false })
-  }
-  client.setQueryDefaults(["bank-statement-imports", "7"], { refetchOnMount: false })
   for (const company of [11, 22]) {
     for (const [resource, rows] of Object.entries(paymentRows)) client.setQueryData(["typed-stdb", resource, "7", "company", company], company === 11 ? rows : [])
     client.setQueryData(["bank-statement-imports", "7", String(company)], { imports: [], lines: [] })

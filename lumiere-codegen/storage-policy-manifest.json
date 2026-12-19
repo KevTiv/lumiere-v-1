@@ -10817,7 +10817,7 @@
       "dependency_behavior": "follow_parent",
       "hydration_policy": "not_applicable",
       "delete_behavior": "append_only",
-      "postgres_access_path": "append_sequence"
+      "postgres_access_path": "organization_index"
     },
     {
       "table": "payment_provider_principal",
