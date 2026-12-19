@@ -10,6 +10,7 @@ const form = {
   payerMessage: "  Invoice 123  ",
   currencyCode: "EUR",
   counterpartyMsisdnHash: "untrusted",
+  autoPost: false,
 }
 const context = { companyId: 2, sourceMoveId: 24 }
 

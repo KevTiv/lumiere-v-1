@@ -654,11 +654,11 @@
     },
     {
       "path": "lumiere-codegen/contract-operation-ids.json",
-      "sha256": "56be26246f519b88742200f43982ffb6e99f2392ea6ea22ccd5717e64455cb08"
+      "sha256": "20756fa6157567d620595348c5c55d0028474b0a74e32a8906f0231eb2ec2de9"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
-      "sha256": "a216831f91ebf996ebce6b3b90573b63e57849bb7fc7728f02e4c9842e9b9313"
+      "sha256": "f4db319027e068539a4b3c34dacee2d3cc92d5114b0808f07a6216ac3b6c1181"
     },
     {
       "path": "lumiere-codegen/operation-contracts/operations.json",
@@ -674,7 +674,7 @@
     },
     {
       "path": "lumiere-codegen/reducer-exposure.json",
-      "sha256": "3cbec72a746a79388dd5c203f0a1b6a37db8b469185e4dba978da5bfc361cc35"
+      "sha256": "4bd46b5e95272eb1601b19cf18ab304f26e4a07374c8b8c8236f53ef4d482f71"
     },
     {
       "path": "scripts/generate-alpha-history-inventory.py",

@@ -227,9 +227,11 @@ export function useUpdatePaymentAccount(organizationId: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, { accountId: bigint; params: UpdatePaymentAccountParams }>({
     mutationFn: async ({ accountId, params }) => {
-      const { urlPath, init } = stdbBffCommandPost("update_payment_account", { accountId, params: stdbParamsToJson(params, "UpdatePaymentAccountParams") })
-      const response = await apiFetch(urlPath, init)
-      if (!response.ok) throw new Error(await parseCallError(response))
+      await dispatchNamedOperation(
+        "update_payment_account",
+        { accountId, params: stdbParamsToJson(params, "UpdatePaymentAccountParams") },
+        "Unable to update the payment account",
+      )
     },
     onSuccess: () => invalidateOperationalPaymentQueries(qc, organizationId),
   })
@@ -239,9 +241,11 @@ export function useArchivePaymentAccount(organizationId: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, bigint>({
     mutationFn: async (accountId) => {
-      const { urlPath, init } = stdbBffCommandPost("archive_payment_account", { accountId })
-      const response = await apiFetch(urlPath, init)
-      if (!response.ok) throw new Error(await parseCallError(response))
+      await dispatchNamedOperation(
+        "archive_payment_account",
+        { accountId },
+        "Unable to archive the payment account",
+      )
     },
     onSuccess: () => invalidateOperationalPaymentQueries(qc, organizationId),
   })

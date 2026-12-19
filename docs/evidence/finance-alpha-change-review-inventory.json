@@ -22,11 +22,11 @@
   "inputs": [
     {
       "path": "lumiere-codegen/contract-operation-ids.json",
-      "sha256": "56be26246f519b88742200f43982ffb6e99f2392ea6ea22ccd5717e64455cb08"
+      "sha256": "20756fa6157567d620595348c5c55d0028474b0a74e32a8906f0231eb2ec2de9"
     },
     {
       "path": "lumiere-codegen/reducer-exposure.json",
-      "sha256": "3cbec72a746a79388dd5c203f0a1b6a37db8b469185e4dba978da5bfc361cc35"
+      "sha256": "4bd46b5e95272eb1601b19cf18ab304f26e4a07374c8b8c8236f53ef4d482f71"
     },
     {
       "path": "lumiere-codegen/business-history-owner-policy.json",
@@ -38,11 +38,11 @@
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
-      "sha256": "b74aab44497349dc09b08fec841e166170b8a83179aa65eb0992535b70e5661d"
+      "sha256": "4be9993b00e04882ce3bb165c6e041b74648a385b1f1d73a1a16a7cc51874a41"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
-      "sha256": "a216831f91ebf996ebce6b3b90573b63e57849bb7fc7728f02e4c9842e9b9313"
+      "sha256": "f4db319027e068539a4b3c34dacee2d3cc92d5114b0808f07a6216ac3b6c1181"
     },
     {
       "path": "lumiere-codegen/operation-contracts/operations.json",
@@ -4569,7 +4569,7 @@
     {"operation":"archive_contact_category","operation_id":"erp.archive_contact_category","modules":["CRM"],"source":"spacetimedb/src/crm/contacts.rs","line":1455,"exposure":"session","audit_signal":"before-and-after","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"archive_contact_identity","operation_id":"erp.archive_contact_identity","modules":["CRM"],"source":"spacetimedb/src/crm/contact_identities.rs","line":873,"exposure":"session","audit_signal":"before-and-after","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"archive_financial_report","operation_id":"erp.archive_financial_report","modules":["Accounting"],"source":"spacetimedb/src/accounting/financial_statements.rs","line":1484,"exposure":"session","audit_signal":"before-and-after","capture_signal":"partial-control-flow-owner-review-required"},
-    {"operation":"archive_payment_account","operation_id":"erp.archive_payment_account","modules":["Accounting"],"source":"spacetimedb/src/accounting/payment_management.rs","line":761,"exposure":"session","audit_signal":"call-only","legacy_reachability":"command-only","capture_signal":"partial-control-flow-owner-review-required"},
+    {"operation":"archive_payment_account","operation_id":"erp.archive_payment_account","modules":["Accounting"],"source":"spacetimedb/src/accounting/payment_management.rs","line":761,"exposure":"session","audit_signal":"call-only","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"assign_contact_role","operation_id":"erp.assign_contact_role","modules":["CRM"],"source":"spacetimedb/src/crm/contact_roles.rs","line":140,"exposure":"session","audit_signal":"before-and-after","params":["AssignContactRoleParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"assign_tag_to_contact","operation_id":"erp.assign_tag_to_contact","modules":["CRM"],"source":"spacetimedb/src/crm/contacts.rs","line":879,"exposure":"session","audit_signal":"not-observed"},
     {"operation":"award_purchase_rfq_bid","operation_id":"erp.award_purchase_rfq_bid","modules":["Purchasing"],"source":"spacetimedb/src/purchasing/sourcing.rs","line":552,"exposure":"session","audit_signal":"before-and-after","capture_signal":"partial-control-flow-owner-review-required"},
@@ -4975,7 +4975,7 @@
     {"operation":"update_opportunity_stage","operation_id":"erp.update_opportunity_stage","modules":["CRM"],"source":"spacetimedb/src/crm/opportunities.rs","line":806,"exposure":"session","audit_signal":"call-only","params":["UpdateOpportunityStageParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_owner_report_schedule","operation_id":"erp.update_owner_report_schedule","modules":["Reports"],"source":"spacetimedb/src/analytics/reports.rs","line":1060,"exposure":"unregistered","audit_signal":"before-and-after","kind":"internal","params":["UpdateOwnerReportScheduleParams"],"legacy_reachability":"backend-only","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_partner_bank","operation_id":"erp.update_partner_bank","modules":["Purchasing"],"source":"spacetimedb/src/purchasing/vendor_management.rs","line":351,"exposure":"session","audit_signal":"after-only","params":["UpdatePartnerBankParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
-    {"operation":"update_payment_account","operation_id":"erp.update_payment_account","modules":["Accounting"],"source":"spacetimedb/src/accounting/payment_management.rs","line":665,"exposure":"session","audit_signal":"call-only","params":["UpdatePaymentAccountParams"],"legacy_reachability":"command-only","proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
+    {"operation":"update_payment_account","operation_id":"erp.update_payment_account","modules":["Accounting"],"source":"spacetimedb/src/accounting/payment_management.rs","line":665,"exposure":"session","audit_signal":"call-only","params":["UpdatePaymentAccountParams"],"legacy_reachability":"hook-only","proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_payment_term","operation_id":"erp.update_payment_term","modules":["Accounting"],"source":"spacetimedb/src/accounting/payment_terms.rs","line":112,"exposure":"session","audit_signal":"before-and-after","proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_payment_term_line","operation_id":"erp.update_payment_term_line","modules":["Accounting"],"source":"spacetimedb/src/accounting/payment_terms.rs","line":313,"exposure":"session","audit_signal":"before-and-after","proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"update_payment_transaction","operation_id":"erp.update_payment_transaction","modules":["Accounting"],"source":"spacetimedb/src/accounting/payment_management.rs","line":956,"exposure":"session","audit_signal":"call-only","params":["UpdatePaymentTransactionParams"],"legacy_reachability":"command-only","proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},

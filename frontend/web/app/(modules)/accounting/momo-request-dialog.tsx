@@ -185,7 +185,9 @@ export function MomoRequestDialog({
     }
   }, [activeIntentId, activeState, companyId, materializeIntent, onMaterialized, submittedSummary])
 
-  const handleSubmit = async (data: Parameters<typeof toCreatePaymentCollectionIntentParamsFromForm>[0]) => {
+  const handleSubmit = async (
+    data: Parameters<typeof toCreatePaymentCollectionIntentParamsFromForm>[0] & { autoPost?: unknown },
+  ) => {
     setError(null)
     const params = toCreatePaymentCollectionIntentParamsFromForm(data, { companyId, sourceMoveId })
     if (!params) {
