@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "summary": {
-    "total_operations": 1553,
-    "client_facing_operations": 980,
-    "non_client_operations": 573,
+    "total_operations": 1556,
+    "client_facing_operations": 982,
+    "non_client_operations": 574,
     "unowned_client_facing": 0,
     "review_required": 0,
-    "reconciled_reducer_rows": 1289,
+    "reconciled_reducer_rows": 1292,
     "contract_only_operations": 264,
     "by_owner": {
       "COV-03": 78,
@@ -14,7 +14,7 @@
       "COV-05": 76,
       "COV-06": 145,
       "COV-07": 38,
-      "COV-08": 174,
+      "COV-08": 177,
       "COV-09": 69,
       "COV-10": 50,
       "COV-11": 37,
@@ -36,8 +36,8 @@
     "by_disposition": {
       "future-disabled": 74,
       "horizontal": 163,
-      "internal-support": 578,
-      "primary-workflow": 738
+      "internal-support": 579,
+      "primary-workflow": 740
     }
   },
   "operations": [
@@ -2116,6 +2116,30 @@
       "reducer": "cancel_workflow_timer",
       "source": "workflow/delivery.rs",
       "basis": "canonical source domain workflow; detected UI caller on horizontal surface"
+    },
+    {
+      "operation": "change_formality",
+      "contract_file": "finance-commercial.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-08",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
+      "reducer": "change_formality",
+      "source": "formalities/mod.rs",
+      "basis": "canonical source domain formalities; detected UI caller"
+    },
+    {
+      "operation": "change_formality_rule",
+      "contract_file": "finance-commercial.json",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "owner": "COV-08",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
+      "reducer": "change_formality_rule",
+      "source": "formalities/schedule.rs",
+      "basis": "canonical source domain formalities; detected UI caller"
     },
     {
       "operation": "check_ai_agent_activation",
@@ -12904,6 +12928,18 @@
       "reducer": null,
       "source": null,
       "basis": "contract denies client exposure; contract client_facing=false"
+    },
+    {
+      "operation": "run_formality_job",
+      "contract_file": "finance-commercial.json",
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "owner": "COV-08",
+      "disposition": "internal-support",
+      "coverage_status": "backend-only",
+      "reducer": "run_formality_job",
+      "source": "formalities/schedule.rs",
+      "basis": "canonical source domain formalities; contract client_facing=false"
     },
     {
       "operation": "run_forms_custom_field_invalid_model_test",

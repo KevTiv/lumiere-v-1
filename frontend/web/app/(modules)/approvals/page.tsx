@@ -4,6 +4,7 @@ import { getStdbSession } from "@/lib/api-session"
 import { sessionPermissionCheck } from "@/lib/session-permissions"
 import { draftPermissions } from "@/lib/assistant-permissions"
 import { AiActionDraftsClient } from "../ai-action-drafts/ai-action-drafts-client"
+import { FormalWork } from "../formalities/work-list"
 import { ApprovalsClient } from "./approvals-client"
 
 export default async function ApprovalsPage({ searchParams }: {
@@ -19,5 +20,10 @@ export default async function ApprovalsPage({ searchParams }: {
       <AiActionDraftsClient organizationId={session.organizationId} draftId={draftId} />
     </>
   }
-  return <ApprovalsClient organizationId={session?.organizationId} />
+  return (
+    <>
+      <FormalWork view="approvals" />
+      <ApprovalsClient organizationId={session?.organizationId} />
+    </>
+  )
 }

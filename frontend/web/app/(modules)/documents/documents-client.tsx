@@ -1622,6 +1622,7 @@ function DocumentsClientLoaded({
   return (
     <>
       {operatingCompanyId ? <div className="mb-3 flex justify-end gap-4">
+        {templatePermissionsReady && checkPermission("formal_occurrence", "read").allowed && <Link href="/formalities" className="text-sm text-primary underline underline-offset-4">{t("formalities.title", { defaultValue: "Formalities register" })}</Link>}
         {templatePermissionsReady && checkPermission("sale_order", "read").allowed && <Link href={`/documents/workbooks?companyId=${operatingCompanyId}`} className="text-sm text-primary underline underline-offset-4">{t("workbookActivity.title", { defaultValue: "Connected Sales workbooks" })}</Link>}
         <Link href={guideLibraryHref(String(operatingCompanyId))} className="text-sm text-primary underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link></div> : null}
       <DocumentUploadReceipts rows={uploadReceipts.rows} error={uploadReceipts.error} onResume={uploadReceipts.resume} />

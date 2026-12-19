@@ -1,9 +1,7 @@
 name: Release contracts
-# Keeps every branch pinned to a lumiere-contracts release that matches its
-# sources. It runs on each push that changes a contract source (serialized
-# globally and guarded against published migration lineage), and does nothing
-# when the generated contracts still match the pin. Otherwise it publishes the
-# next free version and pins it on the branch.
+# Contract release is manual while the migration lineage is reconciled.
+# PR CI still validates generated contracts. A reviewed dispatch checks all
+# published migration history before committing or publishing a candidate.
 #
 # Version: one patch step above the highest of the branch pin and every
 # published tag, so concurrent branches never reuse a number. Each component
@@ -73,9 +71,11 @@ env:
 
 jobs:
   contracts-module:
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/build-contracts-module.yml
 
   release:
+    if: github.event_name == 'workflow_dispatch'
     needs: contracts-module
     runs-on: ubuntu-latest
     steps:

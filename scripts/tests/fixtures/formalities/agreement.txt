@@ -1,0 +1,5 @@
+Synthetic agreement #7 between Fixture Customer and Fixture Supplier
+8.1 The initial term ends on December 31, 2028.
+8.2 The term renews automatically unless notice of termination is received
+by the other party at least 60 calendar days before the term ends.
+Signed electronically by both parties on January 1, 2028 (fixture only).

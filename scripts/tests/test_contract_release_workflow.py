@@ -64,12 +64,12 @@ class ContractReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("cargo check --quiet --all-features", publisher)
         self.assertIn('--cache "$CONTRACTS_NPM_CACHE_DIR"', publisher)
 
-    def test_release_publication_is_serialized_and_lineage_guarded(self):
+    def test_release_publication_is_manual_serialized_and_lineage_guarded(self):
         release = (ROOT / ".github/workflows/release-contracts.yml").read_text()
         publisher = (ROOT / "scripts/publish-contracts.sh").read_text()
 
         self.assertIn("group: release-contracts-global", release)
-        self.assertNotIn("if: github.event_name == 'workflow_dispatch'", release)
+        self.assertEqual(release.count("if: github.event_name == 'workflow_dispatch'"), 2)
         guard = release.index("name: Verify published migration lineage")
         commit = release.index("name: Commit regenerated sources")
         self.assertLess(guard, commit)

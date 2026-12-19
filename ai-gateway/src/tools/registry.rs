@@ -201,6 +201,7 @@ impl ToolRegistry {
                 Box::new(ErpSearchTool),
                 Box::new(AnalyticsSummaryTool),
                 Box::new(FinanceReviewTool),
+                Box::new(super::formality_preview::FormalityPreview),
                 Box::new(WebSearchTool),
                 Box::new(FetchUrlTool),
                 Box::new(ActionDraftTool),
@@ -403,7 +404,7 @@ mod generated_registry_tests {
     #[test]
     fn generated_specs_come_from_the_reviewed_catalog_only() {
         let registry = ToolRegistry::new();
-        assert_eq!(registry.tool_names().len(), 8);
+        assert_eq!(registry.tool_names().len(), 9);
         let specs = registry
             .generated_specs()
             .expect("valid pinned catalog")
@@ -455,6 +456,31 @@ mod generated_registry_tests {
         );
         let names: Vec<_> = view.tool_names().collect();
         assert_eq!(names, vec!["erp_snapshot"]);
+    }
+
+    #[test]
+    fn formality_preview_requires_the_manifest_and_agent_permission() {
+        let registry = ToolRegistry::new();
+        let mut agent = sample_agent();
+        let tools = ["formality_preview".to_owned()];
+        assert!(registry
+            .authorized_view(&agent, &[])
+            .tool_names()
+            .next()
+            .is_none());
+        assert_eq!(
+            registry
+                .authorized_view(&agent, &tools)
+                .tool_names()
+                .collect::<Vec<_>>(),
+            ["formality_preview"]
+        );
+        agent.allowed_actions.clear();
+        assert!(registry
+            .authorized_view(&agent, &tools)
+            .tool_names()
+            .next()
+            .is_none());
     }
 
     struct CounterTool {

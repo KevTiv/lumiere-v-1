@@ -74,6 +74,13 @@ describe("first-org product surface census", () => {
     }
   })
 
+  it("allows the register from Accounting and Documents without promoting it to navigation", () => {
+    expect(getProductSurfaceForPathname("/formalities")?.requiredCapability).toBe("formal_occurrence")
+    expect(isFirstOrgPathAdmitted("/formalities", false, false)).toBe(true)
+    expect(isFirstOrgNavigationAdmitted("formalities", true)).toBe(false)
+    expect(isFirstOrgSurfaceAdmitted("formalities", true)).toBe(false)
+  })
+
   it("requires an admin for general settings and organization write for tenant privacy", () => {
     for (const path of ["/settings", "/settings/import-jobs/4"]) {
       expect(isFirstOrgPathAdmitted(path, true, false)).toBe(true)
