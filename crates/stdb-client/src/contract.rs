@@ -265,6 +265,32 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn symbolic_reducers_require_dedicated_dispatch_and_explicit_company_scope() {
+        let mut count = 0;
+        for contract in REDUCER_CONTRACTS
+            .iter()
+            .filter(|contract| contract.name.contains("_ai_symbolic_"))
+        {
+            count += 1;
+            assert_eq!(contract.exposure, Exposure::Denied, "{}", contract.name);
+            assert_eq!(contract.organization_position, Some(0));
+            let [path] = company_scope_paths(contract.name) else {
+                panic!("{} requires exactly one company", contract.name);
+            };
+            assert_eq!(path.parameter_position, 1);
+            assert_eq!(contract.params[1].name, "params");
+            assert_eq!(path.path, ["company_id"]);
+            assert!(path.required && !path.nullable);
+            let operation = format!("erp.{}", contract.name);
+            assert_eq!(
+                reducer_contract_by_operation_id(&operation).map(|entry| entry.name),
+                Some(contract.name)
+            );
+        }
+        assert_eq!(count, 12);
+    }
+
+    #[test]
     fn validates_identity_first_reducer_by_manifest_arity_and_scalar_types() {
         let contract = reducer_contract("assign_role").expect("assign_role contract");
         assert_eq!(contract.organization_position, Some(2));

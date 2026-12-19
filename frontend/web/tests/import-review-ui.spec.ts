@@ -365,23 +365,33 @@ function editor(page: Page) {
   })
 }
 
-test("unresolved issue navigation shows the exact source and proposed values", async ({
-  page,
-}) => {
-  const missing = source("11")
-  missing.source.fields = missing.source.fields.filter(
-    ({ key }) => key === "quantity",
-  )
-  missing.source.label = "Unknown quantity"
-  const proposed = source("12")
-  proposed.source.fields = proposed.source.fields.filter(
-    ({ key }) => key === "unit_price",
-  )
-  proposed.source.label = "Proposed unit price"
-  proposed.source.source.sheet = "Shop Sales"
-  const server = await mockReview(page, [missing, proposed])
+const unresolvedIssueTest = test.extend<{
+  unresolvedReviewServer: Awaited<ReturnType<typeof mockReview>>
+}>({
+  // Cold compilation of the import page has its own setup budget; keep the
+  // work-board interaction timeout and assertions unchanged.
+  unresolvedReviewServer: [async ({ page }, use) => {
+    const missing = source("11")
+    missing.source.fields = missing.source.fields.filter(
+      ({ key }) => key === "quantity",
+    )
+    missing.source.label = "Unknown quantity"
+    const proposed = source("12")
+    proposed.source.fields = proposed.source.fields.filter(
+      ({ key }) => key === "unit_price",
+    )
+    proposed.source.label = "Proposed unit price"
+    proposed.source.source.sheet = "Shop Sales"
+    const server = await mockReview(page, [missing, proposed])
+    await page.goto("/import-review", { timeout: 90_000 })
+    await use(server)
+  }, { timeout: 120_000 }],
+})
 
-  await page.goto("/import-review")
+unresolvedIssueTest("unresolved issue navigation shows the exact source and proposed values", async ({
+  page,
+  unresolvedReviewServer: server,
+}) => {
   await page
     .getByRole("button", { name: "Review next unresolved issue", exact: true })
     .click()

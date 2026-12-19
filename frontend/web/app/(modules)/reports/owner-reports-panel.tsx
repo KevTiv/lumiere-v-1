@@ -82,6 +82,8 @@ import {
 } from "@/lib/margin-supply-outlook-config"
 import { MarginSupplyScenarioImport } from "@/lib/margin-supply-scenario-import"
 import type { ImportedMarginSupplyScenario } from "@/lib/margin-supply-scenario-csv"
+import { SymbolicExpenseReview } from "./symbolic-expense-review"
+import { PrivateExpenseHistoryRow } from "./symbolic-expense-download"
 
 interface OwnerReportsPanelProps {
   organizationId: bigint
@@ -489,6 +491,17 @@ export function OwnerReportsPanel({
         </div>
       )}
 
+      {entries.some(entry => entry.key === "expense_posting_review_v1" && isReportPreviewAvailable(entry)) && (
+        <SymbolicExpenseReview
+          organizationId={organizationId}
+          companyId={selectedCompanyNumber}
+          companyName={companyOptions.find(option => option.value === selectedCompanyId)?.label}
+          month={date.slice(0, 7)}
+          timezone={timezone}
+          refreshHistory={history.refreshPrivate}
+        />
+      )}
+
       {preview.isPending && !activePreview && (
         <div className="flex flex-col gap-4">
           <Skeleton className="h-40 w-full" />
@@ -504,7 +517,7 @@ export function OwnerReportsPanel({
         <div className="flex flex-col gap-4"><div className="flex justify-end gap-2">{activePreview.reportKey !== "expense_posting_review_v1" && <Button size="sm" variant="outline" onClick={() => void handleXlsx()}>XLSX</Button>}<Button size="sm" onClick={() => void handlePdf()} disabled={pdf.isPending}><Download data-icon="inline-start" />PDF</Button></div><ReportPreviewPanel preview={activePreview} /></div>
       )}
 
-      {!history.isLoading && (history.data?.length ?? 0) > 0 && (
+      {history.isSuccess && !history.isFetching && history.data.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Generated report history</CardTitle>
@@ -513,6 +526,11 @@ export function OwnerReportsPanel({
           <CardContent className="flex flex-col gap-2 text-sm">
             {history.data?.slice(0, 10).map(item => {
               const id = exactReportId(item.idText ?? item.id)
+              if (item.rendererVersion === "private_expense_review_v1") {
+                if (!id || item.companyId !== selectedCompanyNumber || item.reportKey !== "expense_posting_review_v1") return null
+                return <PrivateExpenseHistoryRow key={id} id={id} generatedAt={item.generatedAt} onSaved={history.refreshPrivate}
+                  requiresConfirmation={"requiresConfirmation" in item && item.requiresConfirmation !== false} />
+              }
               return <div key={id ?? item.correlationId} className="flex items-center justify-between gap-3 rounded border p-3">
                 <span>{item.reportKey} · v{item.schemaVersion}</span>
                 <div className="flex flex-wrap items-center gap-3">

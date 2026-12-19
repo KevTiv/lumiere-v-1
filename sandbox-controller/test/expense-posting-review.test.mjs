@@ -15,6 +15,7 @@ import { runJavaScript } from '../src/runtime/index.mjs';
 
 const expenseReviewId = 'expense_posting_review_v1';
 const fixture = JSON.parse(await readFile(new URL('./fixtures/expense-posting-review-v1.json', import.meta.url), 'utf8'));
+const parity = JSON.parse(await readFile(new URL('./fixtures/expense-symbolic-parity-v1.json', import.meta.url), 'utf8'));
 const reviewed = getReviewedComputation(expenseReviewId);
 const profile = await loadRuntimeProfile({ region: 'eu-west4-drams3a' });
 const scope = { actorIdentity: 'synthetic-finance-reviewer', organizationId: '1', companyId: '2',
@@ -73,6 +74,63 @@ async function setup(t, actorAuthorizer) {
   return f;
 }
 
+// The native report owns scope, currency, excluded rows and private wording.
+// Expand only the fixture shorthand before submitting the five reviewed fields.
+function normalizedRows(vector) {
+  return vector.rows.flatMap(({ repeat = 1, ...row }) =>
+    Array.from({ length: repeat }, () => ({ ...row })));
+}
+
+for (const vector of parity.accepted) {
+  test('symbolic expense parity with Rust: ' + vector.name, async t => {
+    const f = await setup(t);
+    const rows = normalizedRows(vector);
+    const dataset = await f.issue({ rows });
+    const request = f.request(dataset);
+    const execute = f.provider.execute;
+    let guestInput;
+    f.provider.execute = (handle, options) => {
+      guestInput = structuredClone(options.input);
+      return execute(handle, options);
+    };
+
+    const result = await f.execute(request);
+    assert.equal(result.status, 'completed');
+    assert.equal(result.profileRef, 'sha256:' + profile.digest);
+    assert.equal(result.programHash, reviewed.programHash);
+    assert.equal(guestInput.program, reviewed.program);
+    assert.deepEqual(Object.keys(guestInput).sort(), ['datasets', 'limits', 'program']);
+    assert.deepEqual(guestInput.datasets, [{ id: dataset.id, rows }]);
+    assert.deepEqual(result.evidence, []);
+    assert.equal(result.artifacts.length, 1);
+    const [artifact] = result.artifacts;
+    assert.equal(artifact.name, reviewed.artifactName);
+    assert.equal(artifact.mimeType, 'application/json');
+    assert.equal(artifact.sha256, createHash('sha256').update(artifact.content).digest('hex'));
+    assert.deepEqual(JSON.parse(artifact.content), vector.report);
+    assert.deepEqual(artifact.sourceDatasets, [dataset.id]);
+
+    f.open();
+    assert.deepEqual(f.journal.getDataset(dataset.id).rows, []);
+    assert.deepEqual(f.journal.listUnsettled(), []);
+    const reopen = { scope, requestKey: request.requestKey, artifactHash: artifact.sha256 };
+    assert.deepEqual((await f.controller.readArtifact(reopen)).artifact, artifact);
+    await assert.rejects(f.controller.readArtifact({ ...reopen, scope: { ...scope, actorIdentity: 'other' } }),
+      { code: 'execution_not_found' });
+    assert.deepEqual(f.calls, { create: 1, execute: 1, destroy: 1 });
+  });
+}
+
+test('symbolic expense parity rejects unsafe running totals and state subtotals before dispatch', async t => {
+  const f = await setup(t);
+  assert.ok(parity.accepted.length && parity.rejected.length);
+  for (const vector of parity.rejected) {
+    await assert.rejects(f.issue({ rows: normalizedRows(vector) }), { code: 'reviewed_dataset_mismatch' }, vector.name);
+  }
+  assert.deepEqual(f.calls, { create: 0, execute: 0, destroy: 0 });
+  assert.deepEqual(f.journal.listUnsettled(), []);
+});
+
 test('the pinned report executes, survives destruction and reopens without rerunning after restart', async t => {
   const f = await setup(t);
   const dataset = await f.issue();
@@ -114,12 +172,15 @@ test('output withheld during uncertain destruction recovers after journal restar
   const pending = await f.execute(request);
   assert.equal(pending.status, 'cleanup_pending');
   assert.equal(pending.artifacts, undefined);
+  assert.deepEqual(f.journal.listUnsettled().map(record => record.requestKey), [request.requestKey]);
   const stored = f.journal.getExecution(request.requestKey).artifacts[0];
   const artifactRequest = { scope, requestKey: request.requestKey, artifactHash: stored.sha256 };
   await assert.rejects(f.controller.readArtifact(artifactRequest), { code: 'artifact_not_available' });
   f.open();
   f.provider.destroy = destroy;
   assert.equal((await f.controller.reconcile(request)).status, 'completed');
+  assert.deepEqual(f.journal.getDataset(dataset.id).rows, []);
+  assert.deepEqual(f.journal.listUnsettled(), []);
   assert.deepEqual(JSON.parse((await f.controller.readArtifact(artifactRequest)).artifact.content), fixture.report);
   assert.deepEqual(f.calls, { create: 1, execute: 1, destroy: 1 });
 });
@@ -174,21 +235,31 @@ test('broker requires the reviewed schema, safe cent amounts and all actor grant
   await assert.rejects(f.issue(), { code: 'authorization_denied' });
 });
 
-test('a provider returning a plausible but unverified amount fails before artifact release', async t => {
+test('the provider cannot alter the amount, format, lineage or release additional private data', async t => {
   const f = await setup(t);
-  const dataset = await f.issue();
-  const request = f.request(dataset);
   const execute = f.provider.execute;
-  f.provider.execute = async (...args) => {
-    const proposed = await execute(...args);
-    proposed.artifacts[0].content = JSON.stringify({ ...fixture.report, totalMinorUnits: fixture.report.totalMinorUnits + 1 });
-    return proposed;
-  };
-  const result = await f.execute(request);
-  assert.equal(result.status, 'failed');
-  assert.equal(result.artifacts, undefined);
-  assert.equal(f.journal.getExecution(request.requestKey).artifacts, undefined);
-  assert.deepEqual(f.journal.getDataset(dataset.id).rows, []);
+  for (const patch of [
+    { content: JSON.stringify({ ...fixture.report, totalMinorUnits: fixture.report.totalMinorUnits + 1 }) },
+    { content: JSON.stringify({ ...fixture.report, summary: 'private-test-canary' }) },
+    { name: 'other.json' },
+    { mimeType: 'text/plain' },
+    { sourceDatasets: [] },
+  ]) {
+    const dataset = await f.issue();
+    const request = f.request(dataset);
+    f.provider.execute = async (...args) => {
+      const proposed = await execute(...args);
+      Object.assign(proposed.artifacts[0], patch);
+      return proposed;
+    };
+    const result = await f.execute(request);
+    assert.equal(result.status, 'failed');
+    assert.equal(result.artifacts, undefined);
+    assert.equal(result.evidence, undefined);
+    assert.equal(f.journal.getExecution(request.requestKey).artifacts, undefined);
+    assert.deepEqual(f.journal.getDataset(dataset.id).rows, []);
+    assert.deepEqual(f.journal.listUnsettled(), []);
+  }
 });
 
 test('the ordinary broker and production controller keep reviewed execution closed', async t => {

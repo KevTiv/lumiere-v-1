@@ -1,5 +1,5 @@
 import { selectAccountingQueue } from "./accounting-queue-picker"
-import { test, expect } from "@playwright/test"
+import { test, expect, type Page } from "@playwright/test"
 
 for (const viewport of [{ width: 390, height: 600 }, { width: 640, height: 320 }, { width: 1440, height: 900 }]) {
   test.describe(`guided accounting actions ${viewport.width}px`, () => {
@@ -178,16 +178,30 @@ for (const width of [390, 768, 1440]) {
   })
 }
 
-test("Batch workflow setup, product selection and measured completion on mobile", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 660 })
-  const writes: { path: string; body: unknown }[] = []
+// Starting the fixture route can consume the whole test budget on a cold CI
+// worker. Budget for setup separately, while retaining the action timeout.
+function productionJobsFixture<Write>(setup: (page: Page, writes: Write[]) => Promise<void>) {
+  return test.extend<{ writes: Write[] }>({
+    writes: [async ({ page }, use) => {
+      const writes: Write[] = []
+      await page.setViewportSize({ width: 390, height: 660 })
+      await setup(page, writes)
+      await page.goto("/usability-forms", { timeout: 60_000 })
+      await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+      await use(writes)
+    }, { timeout: 90_000 }],
+  })
+}
+
+const poultryJobsTest = productionJobsFixture<{ path: string; body: unknown }>(async (page, writes) => {
   await page.route(/\/api\/farm-batches(?:\/|\?)/, async (route) => {
     const request = route.request()
     writes.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() })
     await route.fulfill({ json: { data: { id: "3" } } })
   })
-  await page.goto("/usability-forms")
-  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+})
+
+poultryJobsTest("Batch workflow setup, product selection and measured completion on mobile", async ({ page, writes }) => {
   const dialog = page.getByRole("dialog")
   await page.getByRole("button", { name: "Use chicken preset" }).click()
   await expect(dialog.getByLabel("Workflow name")).toHaveValue("Raising chickens")
@@ -225,9 +239,7 @@ test("Batch workflow setup, product selection and measured completion on mobile"
   })
 })
 
-test("Production & Jobs templates and service handover retain scoped ERP evidence", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 660 })
-  const writes: unknown[] = []
+const serviceJobsTest = productionJobsFixture(async (page, writes) => {
   await page.route(/\/api\/farm-batches\//, async (route) => {
     writes.push(route.request().postDataJSON())
     await route.fulfill({ json: { data: { id: "4" } } })
@@ -237,8 +249,9 @@ test("Production & Jobs templates and service handover retain scoped ERP evidenc
       { id: "31", companyId: "1", name: "Close repair", state: "Done" },
       { id: "32", companyId: "2", name: "Other company", state: "Done" },
     ] } }))
-  await page.goto("/usability-forms")
-  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+})
+
+serviceJobsTest("Production & Jobs templates and service handover retain scoped ERP evidence", async ({ page, writes }) => {
   const dialog = page.getByRole("dialog")
   for (const [label, kind] of [["Crop farming", "farming"], ["Manufacturing", "manufacturing"], ["Service work", "service"]]) {
     await page.getByRole("button", { name: label, exact: true }).click()
@@ -274,9 +287,7 @@ test("Production & Jobs templates and service handover retain scoped ERP evidenc
   })
 })
 
-test("Production & Jobs saves automated steps and recovers an uncertain posting on mobile", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 660 })
-  const writes: unknown[] = []
+const automationJobsTest = productionJobsFixture(async (page, writes) => {
   await page.route(/\/api\/farm-batches\//, async (route) => {
     writes.push(route.request().postDataJSON())
     await route.fulfill({ json: { data: { id: "5" } } })
@@ -295,8 +306,9 @@ test("Production & Jobs saves automated steps and recovers an uncertain posting 
     await page.route("**/api/query/" + key + "?companyId=1", async (route) =>
       route.fulfill({ json: { data: rows.map((row) => ({ companyId: "1", ...row })) } }))
   }
-  await page.goto("/usability-forms")
-  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+})
+
+automationJobsTest("Production & Jobs saves automated steps and recovers an uncertain posting on mobile", async ({ page, writes }) => {
   await page.getByRole("button", { name: "Manufacturing", exact: true }).click()
   const dialog = page.getByRole("dialog")
   for (const [i, name] of ["Consume materials", "Create draft invoice", "Post approved payslip"].entries()) {
