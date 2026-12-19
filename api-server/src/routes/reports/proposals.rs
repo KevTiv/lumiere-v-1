@@ -43,7 +43,7 @@ use crate::{
 mod consent;
 mod gateway;
 mod native;
-pub(super) use native::ReportWriter;
+pub(super) use crate::commands::symbolic_reports::ReportWriter;
 use native::{decide, lookup, Decision, Lookup, Run};
 
 const GATEWAY_SECRET: &str = "x-lumiere-gateway-secret";
@@ -59,19 +59,12 @@ impl Pilot {
         state: &AppState,
         actor_token: &str,
     ) -> Result<(), ApiError> {
-        let tokens = [
-            self.gateway_secret.as_str(),
-            self.writer_token.as_str(),
-            state.stdb.token(),
+        crate::commands::symbolic_reports::check_distinct_principals(
+            state,
+            &self.gateway_secret,
+            &self.writer_token,
             actor_token,
-        ];
-        let valid = tokens.iter().enumerate().all(|(index, token)| {
-            !token.is_empty() && token.trim() == *token && !tokens[..index].contains(token)
-        });
-        if !valid {
-            return Err(unavailable());
-        }
-        Ok(())
+        )
     }
 }
 
@@ -332,6 +325,7 @@ async fn decline(
         &state,
         &current,
         Decision::Decide,
+        req.company_id,
         json!({
             "company_id": req.company_id,
             "proposal_id": id(&req.proposal_id)?,
@@ -369,6 +363,7 @@ async fn prepare(
             &state,
             &current,
             Decision::Decide,
+            req.company_id,
             json!({
                 "company_id": req.company_id,
                 "proposal_id": proposal_id,
@@ -390,6 +385,7 @@ async fn prepare(
         &state,
         &current,
         Decision::Reserve,
+        req.company_id,
         json!({
             "company_id": req.company_id,
             "program_version_id": version,

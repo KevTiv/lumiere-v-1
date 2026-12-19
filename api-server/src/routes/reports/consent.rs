@@ -22,7 +22,6 @@ use axum::{
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use stdb_client::{ReducerCall, StdbClientError};
 use tower_cookies::Cookies;
 
 use super::{
@@ -31,6 +30,7 @@ use super::{
     stale, unavailable, Body,
 };
 use crate::{
+    commands::symbolic_reports::{dispatch_actor, ActorAction},
     error::ApiError,
     query_exec::resolve_membership_company_id,
     routes::operations::require_expected_account,
@@ -154,33 +154,6 @@ async fn consent_context(
     Ok(context)
 }
 
-async fn call_consent_reducer(
-    state: &AppState,
-    context: &TrustedOperationContext,
-    reducer_name: &'static str,
-    params: Value,
-) -> Result<(), ApiError> {
-    context.require_current_placement(&state.organization_placements)?;
-    let call = ReducerCall::from_name(reducer_name, json!([context.organization_id(), params]))
-        .map_err(|_| unavailable())?;
-    context
-        .client()
-        .clone()
-        .with_http_client(transport()?)
-        .call_reducer(call)
-        .await
-        .map_err(map_reducer_error)
-}
-
-fn map_reducer_error(error: anyhow::Error) -> ApiError {
-    if let Some(StdbClientError::Http(status, _)) = error.downcast_ref::<StdbClientError>() {
-        if status.starts_with("400") || status.starts_with("401") || status.starts_with("403") {
-            return denied();
-        }
-    }
-    unavailable()
-}
-
 async fn list(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -232,10 +205,11 @@ async fn endpoint(
         return Err(invalid());
     }
     let context = consent_context(&state, &headers, &cookies, req.company_id).await?;
-    call_consent_reducer(
+    dispatch_actor(
         &state,
         &context,
-        "configure_ai_symbolic_endpoint",
+        ActorAction::ConfigureEndpoint,
+        req.company_id,
         json!({
             "company_id": req.company_id,
             "endpoint_id": req.endpoint_id,
@@ -263,10 +237,11 @@ async fn activation(
         return Err(invalid());
     }
     let context = consent_context(&state, &headers, &cookies, req.company_id).await?;
-    call_consent_reducer(
+    dispatch_actor(
         &state,
         &context,
-        "set_ai_symbolic_endpoint_enabled",
+        ActorAction::SetEndpointEnabled,
+        req.company_id,
         json!({
             "company_id": req.company_id,
             "endpoint_id": req.endpoint_id,
@@ -307,10 +282,11 @@ async fn grant(
     )
     .await?;
     let context = context.with_company_scope(vec![company_id])?;
-    call_consent_reducer(
+    dispatch_actor(
         &state,
         &context,
-        "set_ai_symbolic_grant",
+        ActorAction::SetGrant,
+        company_id,
         json!({
             "company_id": company_id,
             "endpoint_id": req.endpoint_id,

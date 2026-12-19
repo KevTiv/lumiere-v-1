@@ -138,6 +138,7 @@ pub(super) async fn callback(
             &state,
             &current,
             Decision::Confirm,
+            req.company_id,
             json!({
                 "company_id": req.company_id,
                 "run_id": run.binding.run_id,
@@ -196,7 +197,8 @@ pub(super) async fn callback(
                 timezone: run.timezone,
                 scenario: None,
             };
-            let writer = ReportWriter::new(&state, &session, &pilot)?;
+            let writer =
+                ReportWriter::new(&state, &session, &pilot.gateway_secret, &pilot.writer_token)?;
             // This atomic claim must succeed before the first source read.
             // Lost responses and duplicate calls cannot compute again.
             writer.claim(&run.binding, &req.nonce).await?;
