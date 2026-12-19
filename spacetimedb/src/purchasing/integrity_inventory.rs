@@ -7,6 +7,8 @@
 //! Run with `spacetime call <database> purchasing_integrity_inventory`, then
 //! capture the `[purchasing-integrity]` lines from `spacetime logs <database>`.
 
+#![cfg_attr(not(feature = "dev-module"), allow(dead_code, unused_imports))]
+
 use std::collections::{HashMap, HashSet};
 
 use spacetimedb::{ReducerContext, Table};
@@ -952,22 +954,32 @@ fn check_duplicate_integration_intents(ctx: &ReducerContext) -> Finding {
 /// database mutations and is safe to run repeatedly against populated data.
 #[spacetimedb::reducer]
 pub fn purchasing_integrity_inventory(ctx: &ReducerContext) -> Result<(), String> {
-    log::info!("[purchasing-integrity] === Purchasing relational-integrity inventory: start ===");
-    let findings = [
-        check_zero_ids(ctx),
-        check_dangling_relations(ctx),
-        check_cross_scope(ctx),
-        check_duplicate_and_mismatched_collections(ctx),
-        check_business_relation_mismatches(ctx),
-        check_duplicate_integration_intents(ctx),
-    ];
-    let total_violations: usize = findings
-        .iter()
-        .map(|finding| {
-            finding.log();
-            finding.count
-        })
-        .sum();
-    log::info!("[purchasing-integrity] === Purchasing relational-integrity inventory: done -- categories={} total_violations={} ===", findings.len(), total_violations);
-    Ok(())
+    #[cfg(not(feature = "dev-module"))]
+    {
+        let _ = ctx;
+        Err("Diagnostic reducer is disabled outside dev-module builds".to_string())
+    }
+    #[cfg(feature = "dev-module")]
+    {
+        log::info!(
+            "[purchasing-integrity] === Purchasing relational-integrity inventory: start ==="
+        );
+        let findings = [
+            check_zero_ids(ctx),
+            check_dangling_relations(ctx),
+            check_cross_scope(ctx),
+            check_duplicate_and_mismatched_collections(ctx),
+            check_business_relation_mismatches(ctx),
+            check_duplicate_integration_intents(ctx),
+        ];
+        let total_violations: usize = findings
+            .iter()
+            .map(|finding| {
+                finding.log();
+                finding.count
+            })
+            .sum();
+        log::info!("[purchasing-integrity] === Purchasing relational-integrity inventory: done -- categories={} total_violations={} ===", findings.len(), total_violations);
+        Ok(())
+    }
 }

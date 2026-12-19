@@ -106,11 +106,12 @@ pub fn build(config: &Config) -> Result<Providers> {
     };
 
     let parser: Arc<dyn DocumentParser> = match config.document_parser.as_str() {
+        "plaintext" => Arc::new(PlainTextParser),
         "unstructured" => Arc::new(UnstructuredParser::new(
             &config.unstructured_url,
             config.unstructured_api_key.as_deref(),
         )),
-        _ => Arc::new(PlainTextParser),
+        _ => anyhow::bail!("unsupported document parser"),
     };
 
     let llm: Arc<dyn LlmCompletion> = Arc::new(LlmClient::from_config(config)?);

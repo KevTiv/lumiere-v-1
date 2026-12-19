@@ -264,7 +264,7 @@ impl Config {
             std::env::var("AI_GATEWAY_URL")
                 .context("AI_GATEWAY_URL must be set in production (internal AI gateway base URL, no trailing slash)")?
         } else {
-            std::env::var("AI_GATEWAY_URL").unwrap_or_else(|_| "http://localhost:3001".to_string())
+            std::env::var("AI_GATEWAY_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
         }
         .trim_end_matches('/')
         .to_string();

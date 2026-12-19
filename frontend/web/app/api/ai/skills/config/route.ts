@@ -1,5 +1,5 @@
 /**
- * GET/PATCH /api/ai/skills/config — read or update tenant skill configuration.
+ * PATCH /api/ai/skills/config — update tenant skill configuration.
  */
 import { type NextRequest, NextResponse } from 'next/server'
 
@@ -21,9 +21,15 @@ export async function PATCH(request: NextRequest) {
   const { session, orgId } = contextResult.context
   const body = bodyResult.body
 
-  const companyId = optionalPositiveInteger(body.companyId ?? body.company_id)
-  const companyError = await validateCompanyScope(session, companyId ?? NaN)
-  if (companyError) return companyError
+  const rawCompanyId = body.companyId ?? body.company_id
+  const companyId = optionalPositiveInteger(rawCompanyId)
+  if (rawCompanyId != null && companyId == null) {
+    return NextResponse.json({ error: 'companyId must be a positive integer' }, { status: 400 })
+  }
+  if (companyId != null) {
+    const companyError = await validateCompanyScope(session, companyId)
+    if (companyError) return companyError
+  }
 
   const skillId = optionalPositiveInteger(body.skillId ?? body.skill_id)
   if (skillId == null || !Number.isFinite(skillId) || skillId <= 0) {
@@ -67,11 +73,4 @@ export async function PATCH(request: NextRequest) {
     const detail = e instanceof Error ? e.message : String(e)
     return NextResponse.json({ error: 'Failed to update skill config', detail }, { status: 502 })
   }
-}
-
-export async function GET() {
-  return NextResponse.json(
-    { error: 'Use SpacetimeDB subscriptions for ai_skill_config in Phase A' },
-    { status: 501 },
-  )
 }

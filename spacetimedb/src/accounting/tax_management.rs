@@ -1153,6 +1153,8 @@ fn refresh_open_deadlines(
 pub fn update_tax_deadlines(ctx: &ReducerContext, job: TaxDeadlineStatusJob) {
     if ctx.sender() == ctx.database_identity() {
         run_tax_deadline_job(ctx, job);
+    } else {
+        log::warn!("Rejected update_tax_deadlines invocation from non-scheduler sender");
     }
 }
 
@@ -1235,6 +1237,9 @@ pub fn schedule_tax_deadline_updates(
     ctx: &ReducerContext,
     organization_id: u64,
 ) -> Result<(), String> {
+    // Permission check - only admins can schedule system jobs.
+    check_permission(ctx, organization_id, "tax_deadline", "admin")?;
+
     let organization = ctx
         .db
         .organization()
@@ -1244,9 +1249,6 @@ pub fn schedule_tax_deadline_updates(
     if organization.organization_id != organization.id {
         return Err("Organization root ownership is invalid".to_string());
     }
-
-    // Permission check - only admins can schedule system jobs.
-    check_permission(ctx, organization_id, "tax_deadline", "admin")?;
 
     // Schedule the first run for 1 minute from now
     let first_run = ctx.timestamp + std::time::Duration::from_secs(60);

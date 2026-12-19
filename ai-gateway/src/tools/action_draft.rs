@@ -56,10 +56,9 @@ pub async fn execute(ctx: &ToolContext, input: &Value) -> ToolResult {
         .and_then(|v| v.as_f64())
         .unwrap_or(0.75) as f64;
 
-    let elevated = input
-        .get("elevated")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+    // Never trust model-supplied `input["elevated"]`; derive elevation from the
+    // server-side reducer classification (fail closed for unrecognized reducers).
+    let elevated = is_elevated_reducer(&reducer_name);
 
     let mut warnings: Vec<String> = input
         .get("warnings")
@@ -169,6 +168,20 @@ pub async fn execute(ctx: &ToolContext, input: &Value) -> ToolResult {
     })
 }
 
+const NON_ELEVATED_REDUCERS: &[&str] = &["create_task"];
+
+/// Derive draft elevation strictly on the server from the reducer name;
+/// never trust model-supplied `input["elevated"]`.
+///
+/// Mirrors `routes::actions::ACTION_CATALOG` and
+/// `spacetimedb/src/ai/action_drafts.rs`: only `create_task` is non-elevated.
+/// Orders (`create_sale_order`, `create_purchase_order`), payment reversals
+/// (`reverse_payment_transaction`), and any unrecognized reducer fail closed as
+/// elevated so they cannot bypass dual-control or governance metadata checks.
+fn is_elevated_reducer(reducer_name: &str) -> bool {
+    !NON_ELEVATED_REDUCERS.contains(&reducer_name)
+}
+
 fn require_durable_run_id(run_id: u64) -> anyhow::Result<()> {
     if run_id == 0 {
         anyhow::bail!("action drafts require a durable run for exact effect identity");
@@ -208,7 +221,7 @@ async fn create_run_correlated_draft(
 
 #[cfg(test)]
 mod tests {
-    use super::require_durable_run_id;
+    use super::{is_elevated_reducer, require_durable_run_id};
 
     #[test]
     fn action_draft_requires_durable_run_identity() {
@@ -217,5 +230,14 @@ mod tests {
             .to_string()
             .contains("require a durable run for exact effect identity"));
         require_durable_run_id(42).expect("durable run id");
+    }
+
+    #[test]
+    fn elevation_is_derived_server_side_and_fails_closed() {
+        assert!(!is_elevated_reducer("create_task"));
+        assert!(is_elevated_reducer("create_sale_order"));
+        assert!(is_elevated_reducer("create_purchase_order"));
+        assert!(is_elevated_reducer("reverse_payment_transaction"));
+        assert!(is_elevated_reducer("unknown_future_reducer"));
     }
 }

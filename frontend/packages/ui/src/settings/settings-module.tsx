@@ -206,7 +206,16 @@ export function SettingsModule({
       case "custom-fields":
         return <UserCustomFields />
       case "organization":
-        return <OrganizationSettings uploadInvoiceLogo={uploadInvoiceLogo} />
+        return (
+          <OrganizationSettings
+            uploadInvoiceLogo={uploadInvoiceLogo}
+            onOpenIntegrations={
+              extraSections.some((section) => section.id === "integrations")
+                ? () => selectSection("integrations")
+                : undefined
+            }
+          />
+        )
       case "ai":
         return <AiSettings />
       default:

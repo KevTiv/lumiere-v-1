@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils"
 import { useTranslation } from "@lumiere/i18n"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { rolePillClassForColor, roleSwatchClass } from "@/lib/theme-colors"
+import { toast } from "sonner"
 import { FieldPermissionsEditor } from "./field-permissions-editor"
 
 const roleColors = [
@@ -219,7 +220,7 @@ export function RoleManagement() {
   const handleDeleteRole = async (roleId: string) => {
     const role = roles.find(r => r.id === roleId)
     if (role?.isSystem) {
-      alert(t("settings.roles.systemCannotDelete"))
+      toast.error(t("settings.roles.systemCannotDelete"))
       return
     }
     if (await confirmDialog({ description: t("settings.roles.deleteConfirm") })) {

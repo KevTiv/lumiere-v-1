@@ -200,7 +200,6 @@ export type {
 export {
   defaultJournalFormConfig,
   defaultForensicFormConfig,
-  sampleUserCustomFields,
   getMergedFormFields,
 } from "./lib/form-config-types";
 // notebook-types: exclude ReportTemplate/reportTemplates (already in forensic-report-types)
@@ -231,7 +230,6 @@ export * from "./ai-chat/ai-action-draft-diff-panel";
 export * from "./entry-table/entry-table-viewer";
 export * from "./entry-table/entry-detail-modal";
 export * from "./entry-table/entry-table-cell";
-export * from "./forensics/forensics-view";
 export * from "./forensics/report-card";
 export * from "./forensics/report-detail-modal";
 export * from "./forensics/create-report-modal";
@@ -245,12 +243,10 @@ export * from "./settings/settings-module";
 export * from "./settings/user-management";
 export * from "./settings/role-management";
 export * from "./settings/profile-settings";
-export * from "./settings/user-switcher";
 export * from "./settings/company-switcher";
 export * from "./settings/audit-log";
 export * from "./settings/field-permissions-editor";
 export * from "./settings/sso-settings";
-export * from "./settings/form-config-settings";
 export * from "./settings/user-custom-fields";
 export * from "./settings/country-pack-readiness";
 export * from "./settings/country-pack-readiness-panel";

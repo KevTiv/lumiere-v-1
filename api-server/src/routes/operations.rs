@@ -326,20 +326,18 @@ pub(crate) async fn post_compat_reducer(
         contract.contract_operation_id,
         &state.organization_placements,
     )?;
-    if warehouse_observation(contract.name) {
-        require_command_account(
-            &headers,
-            contract.name,
-            context.organization_id(),
-            context.actor_identity(),
-        )?;
-    }
+    let organization_id = context.organization_id();
+    require_command_account(
+        &headers,
+        contract.name,
+        organization_id,
+        context.actor_identity(),
+    )?;
     let args = body.as_array().cloned().ok_or_else(|| {
         ApiError::Unprocessable(
             "Compatibility reducer body must be a positional argument array".into(),
         )
     })?;
-    let organization_id = context.organization_id();
     let company_scope = validate_reducer_scope(contract, &args, organization_id)?;
     let company_scope = authorize_reducer_company_scope(&context, company_scope).await?;
     let context = context.with_company_scope(company_scope)?;

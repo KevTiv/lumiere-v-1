@@ -5,6 +5,7 @@ use chrono::{DateTime, Datelike, Utc};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::business_changes::write_business_audit;
+use crate::core::organization::require_company_in_organization;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::employees::hr_employee;
 use crate::projects::capacity::refresh_employee_schedule;
@@ -288,6 +289,7 @@ pub fn create_leave_type(
     params: CreateLeaveTypeParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_leave_type", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     if params.name.is_empty() {
         return Err("Leave type name cannot be empty".to_string());
     }
