@@ -5640,6 +5640,96 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/sales/pos_transactions.rs: a different manager resolves the current close request after rechecking the drawer."
+    },
+    "create_payment_collection_intent": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Exact intent key and matching collection facts gate reuse; the dedicated payment route derives provider evidence."
+    },
+    "delete_payment_provider_connection": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "non_idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Changes the connection state and audit trail; never replay blindly."
+    },
+    "materialize_payment_collection_intent": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Requires a confirmed company-scoped intent and create/post permission; an already materialized intent returns the existing outcome."
+    },
+    "record_payment_collection_intent_submission": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "non_idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Connection principal only; a nonterminal write updates status and timestamp."
+    },
+    "record_payment_provider_health": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "non_idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Connection principal only; failures can increment the error counter."
+    },
+    "record_payment_provider_verification": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Connection principal and exact intent scope; an immutable event receipt guards replay."
+    },
+    "register_payment_provider_principal": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Same active identity is a no-op; changing the identity rotates privileged provider authority. Do not expose this operation to generic sessions."
+    },
+    "retire_payment_provider_principal": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Retires active principals for the exact connection; no active row means no repeated mutation."
+    },
+    "upsert_payment_provider_connection": {
+      "semantic_kind": "internal",
+      "client_facing": false,
+      "idempotency": "non_idempotent",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/integrations/payment_provider.rs: Matches the company payment account, but updates opaque credential references, status and audit state."
     }
   }
 }

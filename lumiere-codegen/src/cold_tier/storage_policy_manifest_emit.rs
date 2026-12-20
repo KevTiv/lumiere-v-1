@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-const EXPECTED_SCHEMA_TABLES: usize = 547;
+const EXPECTED_SCHEMA_TABLES: usize = 551;
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -1091,6 +1091,73 @@ mod tests {
                 unique: false,
             }],
         }
+    }
+
+    #[test]
+    fn mobile_money_census_preserves_company_scope_and_append_only_receipts() {
+        let mut config: StoragePolicyConfig =
+            serde_json::from_str(include_str!("../../storage-policy-manifest.json")).unwrap();
+        let mut tables = Vec::new();
+        let names = [
+            "payment_provider_connection",
+            "payment_provider_principal",
+            "payment_collection_intent",
+            "payment_provider_event_receipt",
+        ];
+        config
+            .policies
+            .retain(|policy| names.contains(&policy.table.as_str()));
+        config.reviewed_fixtures = vec![ReviewedPolicyFixture {
+            table: names[0].into(),
+            module: "accounting".into(),
+            storage_class: StorageClass::AlwaysHot,
+            reviewed: true,
+        }];
+        for (name, direct_company, parent_column, updated) in [
+            (names[0], true, None, true),
+            (names[1], false, Some("connection_id"), false),
+            (names[2], true, Some("connection_id"), true),
+            (names[3], false, Some("intent_id"), false),
+        ] {
+            let mut relation = table(name, false);
+            relation.columns.retain(|column| {
+                column.sql_name != "parent_id"
+                    && (direct_company || column.sql_name != "company_id")
+            });
+            for (column_name, ty) in parent_column
+                .map(|column| (column, GeneratedType::U64))
+                .into_iter()
+                .chain(updated.then_some(("updated_at", GeneratedType::Timestamp)))
+            {
+                relation.columns.push(GeneratedColumn {
+                    name: column_name.into(),
+                    sql_name: column_name.into(),
+                    ty,
+                    nullable: false,
+                });
+            }
+            tables.push(relation);
+        }
+        let schema = LumiereSchemaManifest {
+            version: 1,
+            tables,
+            enum_types: vec![],
+        };
+        let coverage = validate_storage_policies(&config, &schema).unwrap();
+        assert_eq!(coverage.classified, names.len());
+        for policy in &config.policies {
+            assert_eq!(policy.hot_retention, HotRetention::Always);
+            assert_eq!(policy.cooling_eligibility, CoolingEligibility::Never);
+            assert!(policy.authoritative_resources.is_empty());
+        }
+        let receipts = config
+            .policies
+            .iter()
+            .find(|p| p.table == names[3])
+            .unwrap();
+        assert_eq!(receipts.delete_behavior, DeleteBehavior::AppendOnly);
+        assert_eq!(receipts.projection_mode, ProjectionMode::AppendHistory);
+        assert_eq!(receipts.company_ownership, CompanyOwnership::Parent);
     }
 
     fn direct_policy(table: &str) -> StoragePolicy {

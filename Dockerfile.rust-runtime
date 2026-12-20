@@ -49,6 +49,7 @@ RUN cargo chef cook --locked --release --recipe-path recipe.json \
       --bin document-blob-migrate \
       --bin workflow-worker \
       --bin whatsapp-inbox-worker \
+      --bin payment-integration-worker \
     && cargo chef cook --locked --release --recipe-path recipe.json \
       -p ai-gateway --bin gateway
 
@@ -83,6 +84,7 @@ RUN cargo build --locked --release --jobs "${CARGO_BUILD_JOBS}" \
       --bin document-blob-migrate \
       --bin workflow-worker \
       --bin whatsapp-inbox-worker \
+      --bin payment-integration-worker \
     && cargo build --locked --release --jobs "${CARGO_BUILD_JOBS}" \
       -p ai-gateway --bin gateway \
     && install -d /out \
@@ -98,6 +100,7 @@ RUN cargo build --locked --release --jobs "${CARGO_BUILD_JOBS}" \
       target/release/document-blob-migrate \
       target/release/workflow-worker \
       target/release/whatsapp-inbox-worker \
+      target/release/payment-integration-worker \
       /out/
 
 FROM debian:bookworm-slim AS runtime

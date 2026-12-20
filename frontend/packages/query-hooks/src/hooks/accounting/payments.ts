@@ -64,6 +64,7 @@ import type {
   UpdateAccountTaxParams,
   UpdateCrossoveredBudgetLineParams,
   UpdateCrossoveredBudgetParams,
+  UpdatePaymentAccountParams,
 } from "@lumiere/stdb/types"
 import {
   invalidateStdbQueryResources,
@@ -217,6 +218,34 @@ export function useCreatePaymentAccount(organizationId: bigint) {
       const { urlPath, init } = stdbBffCommandPost("create_payment_account", { params: stdbParamsToJson(params, "CreatePaymentAccountParams") })
       const response = await apiFetch(urlPath, init)
       if (!response.ok) throw new Error(await parseCallError(response))
+    },
+    onSuccess: () => invalidateOperationalPaymentQueries(qc, organizationId),
+  })
+}
+
+export function useUpdatePaymentAccount(organizationId: bigint) {
+  const qc = useQueryClient()
+  return useMutation<void, Error, { accountId: bigint; params: UpdatePaymentAccountParams }>({
+    mutationFn: async ({ accountId, params }) => {
+      await dispatchNamedOperation(
+        "update_payment_account",
+        { accountId, params: stdbParamsToJson(params, "UpdatePaymentAccountParams") },
+        "Unable to update the payment account",
+      )
+    },
+    onSuccess: () => invalidateOperationalPaymentQueries(qc, organizationId),
+  })
+}
+
+export function useArchivePaymentAccount(organizationId: bigint) {
+  const qc = useQueryClient()
+  return useMutation<void, Error, bigint>({
+    mutationFn: async (accountId) => {
+      await dispatchNamedOperation(
+        "archive_payment_account",
+        { accountId },
+        "Unable to archive the payment account",
+      )
     },
     onSuccess: () => invalidateOperationalPaymentQueries(qc, organizationId),
   })

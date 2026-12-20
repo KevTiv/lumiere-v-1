@@ -517,6 +517,27 @@ fn ai_symbolic_expense_continuation_preserves_existing_catalog() {
 }
 
 #[test]
+fn mobile_money_payment_providers_preserves_existing_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..71]),
+        "sha256:833b3e7c745be27d4b6c905c61f214b079e330113bfccf95dbce74068c9ac46a"
+    );
+    let migration = MIGRATIONS[71];
+    assert_eq!(migration.version, 72);
+    assert_eq!(migration.phase, MigrationPhase::Expand);
+    assert_eq!(
+        migration_checksum(migration.sql),
+        "sha256:e3b4c4612b0d9887d8d1741347af002fe43e6519b19db7810a33e386cfece19c"
+    );
+    assert!(migration
+        .sql
+        .contains("CREATE TABLE IF NOT EXISTS \"payment_provider_connection\""));
+    assert!(migration
+        .sql
+        .contains("CREATE TABLE IF NOT EXISTS \"payment_provider_event_receipt\""));
+}
+
+#[test]
 fn application_rollback_accepts_future_additive_migrations() {
     let mut history = MIGRATIONS
         .iter()

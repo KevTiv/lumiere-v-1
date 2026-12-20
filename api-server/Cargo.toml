@@ -27,6 +27,10 @@ name = "hr-integration-worker"
 path = "src/bin/hr-integration-worker.rs"
 
 [[bin]]
+name = "payment-integration-worker"
+path = "src/bin/payment-integration-worker.rs"
+
+[[bin]]
 name = "workflow-worker"
 path = "src/bin/workflow-worker.rs"
 

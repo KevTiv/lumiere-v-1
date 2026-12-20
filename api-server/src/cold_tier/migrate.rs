@@ -622,6 +622,15 @@ pub const MIGRATIONS: &[Migration] = &[
             "../../../lumiere-codegen/pg-migration-ledger/0071_durable_projection_delta.sql"
         ),
     },
+    Migration {
+        version: 72,
+        name: "mobile_money_payment_providers",
+        change_set: 61,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0072_durable_projection_delta.sql"
+        ),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.

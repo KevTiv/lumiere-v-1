@@ -812,6 +812,14 @@ pub fn create_payment_transaction(
     organization_id: u64,
     params: CreatePaymentTransactionParams,
 ) -> Result<(), String> {
+    create_payment_transaction_impl(ctx, organization_id, params).map(|_| ())
+}
+
+pub(crate) fn create_payment_transaction_impl(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: CreatePaymentTransactionParams,
+) -> Result<u64, String> {
     check_permission(ctx, organization_id, "payment_transaction", "create")?;
     require_company_in_organization(ctx, organization_id, params.company_id)?;
 
@@ -940,7 +948,7 @@ pub fn create_payment_transaction(
             metadata: None,
         },
     )?;
-    Ok(())
+    Ok(transaction.id)
 }
 
 /// Update a draft payment transaction.
