@@ -91,12 +91,16 @@ else:
 class MainReleaseWorkflowTests(unittest.TestCase):
     def test_ci_and_all_builds_gate_the_release(self):
         workflow = (ROOT / ".github/workflows/release-main.yml").read_text()
-        for guard in ("workflows: [CI]", "branches: [main]",
+        for guard in ("workflows: [CI, E2E smoke]", "branches: [main]",
                       "github.event.workflow_run.conclusion == 'success'",
                       "github.event.workflow_run.event == 'push'",
                       "github.event.workflow_run.head_repository.full_name == github.repository",
+                      "scripts/verify-release-gates.py",
+                      "--mode wait-ready",
                       "needs: [revision, runtime, publisher, edge]",
-                      "require_current_main: true", "enable_ai: true"):
+                      "require_current_main: true",
+                      "require_release_gates: true",
+                      "enable_ai: true"):
             self.assertIn(guard, workflow)
         for builder in ("build-rust-runtime-image.yml", "build-production-stdb-image.yml", "build-production-edge-images.yml"):
             source = (ROOT / ".github/workflows" / builder).read_text()

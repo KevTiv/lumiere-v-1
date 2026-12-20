@@ -2,12 +2,17 @@ name: Release main to Railway
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, E2E smoke]
     types: [completed]
     branches: [main]
 
-# Builds may overlap. The reusable release holds the production concurrency
-# lock, with cancellation disabled, throughout migrations and service cutover.
+# Serialize duplicate triggers for the same revision (e.g. CI and E2E finishing
+# simultaneously). The reusable release holds the production concurrency lock,
+# with cancellation disabled, throughout migrations and service cutover.
+concurrency:
+  group: release-main-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   actions: read
@@ -29,21 +34,40 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Verify exact-commit CI and E2E gates
+        id: gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/verify-release-gates.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --sha "$TESTED_SHA" \
+            --branch main \
+            --mode wait-ready \
+            --github-output "$GITHUB_OUTPUT" \
+            --github-step-summary "$GITHUB_STEP_SUMMARY"
       - name: Select the tested main revision
         id: revision
         env:
           TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+          GATES_READY: ${{ steps.gates.outputs.ready }}
+          GATES_STATE: ${{ steps.gates.outputs.state }}
         run: |
           set -euo pipefail
           [[ "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$TESTED_SHA"
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           echo "sha=$TESTED_SHA" >> "$GITHUB_OUTPUT"
-          if [[ "$TESTED_SHA" == "$(git rev-parse origin/main)" ]]; then
-            echo 'current=true' >> "$GITHUB_OUTPUT"
-          else
+          if [[ "$TESTED_SHA" != "$(git rev-parse origin/main)" ]]; then
             echo 'current=false' >> "$GITHUB_OUTPUT"
             echo 'A newer main commit superseded this release.' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$GATES_READY" != 'true' ]]; then
+            echo 'current=false' >> "$GITHUB_OUTPUT"
+            echo "Release deferred (${GATES_STATE}): exact-commit CI and E2E smoke must both succeed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'current=true' >> "$GITHUB_OUTPUT"
           fi
 
   runtime:
@@ -74,6 +98,7 @@ jobs:
       release_sha: ${{ needs.revision.outputs.sha }}
       environment: production
       require_current_main: true
+      require_release_gates: true
       # AI is already active in production and must receive shared auth updates.
       enable_ai: true
       enable_integrations: ${{ vars.RAILWAY_ENABLE_INTEGRATIONS == 'true' }}
