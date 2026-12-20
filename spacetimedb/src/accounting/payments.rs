@@ -213,7 +213,7 @@ pub(crate) fn resolve_payment_clearing_account(
 }
 
 /// Prefer AR/AP account from an open invoice/bill for the payment partner (A4).
-fn preferred_clearing_account_for_partner(
+pub(crate) fn preferred_clearing_account_for_partner(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -501,6 +501,35 @@ pub(super) fn create_order_payment(
     let date = params
         .date
         .ok_or_else(|| "payment date is required".to_string())?;
+    if let Some(ref raw_ref) = params.ref_ {
+        let canonical = super::payment_dedup::canonical_provider_reference(raw_ref);
+        if !canonical.is_empty() {
+            let decimals =
+                require_active_currency_id(ctx, params.currency_id, "payment")?.decimal_places;
+            let amount_minor = pilot_money_minor_units(params.amount, decimals)?;
+            let direction = match params.payment_type {
+                PaymentType::InBound => "inbound",
+                PaymentType::OutBound => "outbound",
+            };
+            super::payment_dedup::ensure_no_cross_channel_duplicate(
+                ctx,
+                organization_id,
+                &super::payment_dedup::DuplicateCandidate {
+                    channel: super::payment_dedup::PaymentIntakeChannel::ManualPayment,
+                    company_id: params.company_id,
+                    currency_id: params.currency_id,
+                    direction: direction.to_string(),
+                    amount_minor,
+                    occurred_at_micros: date.to_micros_since_unix_epoch(),
+                    counterparty_key: Some(format!("partner:{}", params.partner_id)),
+                    idempotency_key: Some(params.idempotency_key.clone()),
+                    provider_references: vec![raw_ref.clone()],
+                    originating_record: None,
+                },
+                None,
+            )?;
+        }
+    }
     let journal = require_active_journal(
         ctx,
         organization_id,
@@ -903,6 +932,7 @@ pub(super) fn reverse_posted_payment_move_at(
         });
     }
     let reversal_id = reversal.id;
+    let original_metadata = original.metadata.clone();
     ctx.db.account_move().id().update(AccountMove {
         state: AccountMoveState::Posted,
         posted_before: true,
@@ -910,6 +940,110 @@ pub(super) fn reverse_posted_payment_move_at(
         write_date: Some(ctx.timestamp),
         ..reversal
     });
+
+    // If this payment posted linked separately-charged fee moves (PAY-01), reverse each once.
+    if let Some(link) =
+        super::payment_fees::parse_posting_link_from_metadata(original_metadata.as_deref())?
+    {
+        for sep_move_id in link.separate_fee_move_ids {
+            let sep_key = format!("reverse-separate-fee-move:{sep_move_id}");
+            if replayed_result(
+                ctx,
+                payment.organization_id,
+                payment.company_id,
+                super::payment_fees::FEE_REVERSAL_RECEIPT_KIND,
+                &sep_key,
+                &sep_key,
+            )?
+            .is_some()
+            {
+                continue;
+            }
+            let sep_orig = ctx
+                .db
+                .account_move()
+                .id()
+                .find(&sep_move_id)
+                .ok_or("Linked separate fee move not found")?;
+            if sep_orig.organization_id != payment.organization_id
+                || sep_orig.company_id != payment.company_id
+                || sep_orig.state != AccountMoveState::Posted
+            {
+                return Err("Linked separate fee move is not posted in payment scope".to_string());
+            }
+            let sep_lines: Vec<_> = ctx
+                .db
+                .account_move_line()
+                .move_line_by_move()
+                .filter(&sep_move_id)
+                .collect();
+            if sep_lines.len() < 2 {
+                return Err("Linked separate fee move must have balanced lines".to_string());
+            }
+            let sep_rev = ctx.db.account_move().insert(AccountMove {
+                id: 0,
+                name: next_doc_number(ctx, payment.organization_id, "PAYFEER"),
+                ref_: Some(format!("Reversal of separate fee move {sep_move_id}")),
+                state: AccountMoveState::Draft,
+                date,
+                invoice_origin: Some(format!("account-payment:{}:fee-reversal", payment.id)),
+                posted_before: false,
+                create_uid: Some(ctx.sender()),
+                create_date: Some(ctx.timestamp),
+                write_uid: Some(ctx.sender()),
+                write_date: Some(ctx.timestamp),
+                metadata: Some(
+                    serde_json::json!({
+                        "reversesSeparateFeeMoveId": sep_move_id,
+                        "accountPaymentId": payment.id,
+                        "reversalCollectionMoveId": reversal_id,
+                    })
+                    .to_string(),
+                ),
+                ..sep_orig
+            });
+            for (index, line) in sep_lines.into_iter().enumerate() {
+                let inserted = insert_draft_account_move_line(
+                    ctx,
+                    &sep_rev,
+                    payment_line_params(
+                        line.account_id,
+                        format!("Reversal: {}", line.name),
+                        line.credit,
+                        line.debit,
+                        (index + 1) as u32,
+                        payment.partner_id,
+                        payment.id,
+                    ),
+                )?;
+                ctx.db.account_move_line().id().update(AccountMoveLine {
+                    parent_state: AccountMoveState::Posted,
+                    amount_residual: 0.0,
+                    amount_residual_currency: 0.0,
+                    is_matching: true,
+                    ..inserted
+                });
+            }
+            let sep_rev_id = sep_rev.id;
+            ctx.db.account_move().id().update(AccountMove {
+                state: AccountMoveState::Posted,
+                posted_before: true,
+                write_uid: Some(ctx.sender()),
+                write_date: Some(ctx.timestamp),
+                ..sep_rev
+            });
+            record_result(
+                ctx,
+                payment.organization_id,
+                payment.company_id,
+                super::payment_fees::FEE_REVERSAL_RECEIPT_KIND,
+                sep_key.clone(),
+                sep_key,
+                "account_move",
+                sep_rev_id,
+            );
+        }
+    }
     Ok(reversal_id)
 }
 
@@ -1722,7 +1856,7 @@ pub fn cancel_payment(
         organization_id,
         payment_id,
     )?;
-    if payment.state == PaymentState::Reversed {
+    if payment.state == PaymentState::Reversed || payment.reversal_move_id.is_some() {
         return Err("Payment is already cancelled".to_string());
     }
     if !payment.reconciled_invoice_ids.is_empty() || !payment.reconciled_bill_ids.is_empty() {

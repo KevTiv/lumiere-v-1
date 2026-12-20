@@ -8,6 +8,7 @@
 pub mod crypto;
 pub mod msisdn;
 pub mod mtn_momo;
+pub mod reconciliation;
 pub mod store;
 pub mod token_cache;
 
@@ -243,6 +244,8 @@ pub(crate) async fn verify_and_apply_poll(
     }
 
     // Strict amount/currency verification before confirming in SpacetimeDB.
+    // On mismatch, record an `Unknown` reconciliation-queue state and fail closed
+    // so mismatched provider settlements never auto-confirm or auto-post.
     if verified.state == VerifiedState::Confirmed {
         let got_amt = normalize_amount_text(&verified.amount_text)?;
         let exp_amt = normalize_amount_text(&lease.expected_amount_text)?;
@@ -251,9 +254,32 @@ pub(crate) async fn verify_and_apply_poll(
                 .currency_code
                 .eq_ignore_ascii_case(&lease.expected_currency_code)
         {
-            return Err(ApiError::Unprocessable(
-                "verified provider amount or currency does not match intent".into(),
-            ));
+            let mismatch_reason = format!(
+                "settlement difference routed to reconciliation queue: provider returned {} {} vs expected {} {}",
+                got_amt, verified.currency_code, exp_amt, lease.expected_currency_code
+            );
+            let mut quarantined = verified.clone();
+            quarantined.state = VerifiedState::Unknown;
+            quarantined.raw_status = "AMOUNT_OR_CURRENCY_MISMATCH".to_string();
+            quarantined.failure_reason = Some(mismatch_reason.clone());
+            let mismatch_key = sha256_hex(
+                format!(
+                    "mismatch:{}:{}:{}:{}",
+                    lease.intent_id, got_amt, verified.currency_code, lease.expected_amount_text
+                )
+                .as_bytes(),
+            );
+            let _ = record_verification_in_stdb(
+                state,
+                lease.organization_id,
+                lease.connection_id,
+                lease.intent_id,
+                &lease.intent_key,
+                &quarantined,
+                &mismatch_key,
+            )
+            .await;
+            return Err(ApiError::Unprocessable(mismatch_reason));
         }
     }
 

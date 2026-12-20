@@ -25,12 +25,18 @@ use crate::commands::{
 use crate::error::ApiError;
 use crate::mobile_money::crypto::{
     build_momo_webhook_url, credentials_reference_for, decrypt_secrets, decrypt_webhook_token,
-    encrypt_secrets, encrypt_webhook_token, mask_secret, new_uuid_v4, new_webhook_token,
-    require_encryption_key, require_momo_enabled, sha256_hex, verify_webhook_token,
-    webhook_secret_reference_for, MtnMomoSecrets,
+    encrypt_secrets, encrypt_webhook_token, is_momo_live_collection_enabled, mask_secret,
+    new_uuid_v4, new_webhook_token, require_encryption_key, require_momo_enabled, sha256_hex,
+    verify_webhook_token, webhook_secret_reference_for, MtnMomoSecrets,
 };
 use crate::mobile_money::msisdn::{normalize_merchant_code, normalize_rwanda_msisdn};
 use crate::mobile_money::mtn_momo::{MtnMomoClient, MtnMomoContext, RWANDA_LIVE_TARGET_ENV};
+use crate::mobile_money::reconciliation::{
+    build_reconciliation_queue, check_unified_duplicate, evaluate_controlled_live_activation_gate,
+    parse_decimal_to_minor_units, parse_live_activation_evidence, reconcile_provider_evidence,
+    ChannelPaymentRecord, DuplicateCandidate, FeeBearerPolicy, LiveActivationEvidence,
+    PaymentChannel, ProviderOutcomeStatus, ProviderSettlementEvidence, DEFAULT_PENDING_STALE_MS,
+};
 use crate::mobile_money::{
     normalize_amount_text, store, verify_and_apply_poll, CollectionRequest, CollectionSubmission,
 };
@@ -116,6 +122,8 @@ struct SetupMobileMoneyRequest {
     is_primary: bool,
     #[serde(default)]
     credentials: Option<DirectApiCredentialsInput>,
+    #[serde(default)]
+    live_activation_evidence: Option<LiveActivationEvidence>,
 }
 
 #[derive(Deserialize)]
@@ -144,6 +152,8 @@ struct UpdateConnectionRequest {
     is_active: Option<bool>,
     #[serde(default)]
     credentials: Option<DirectApiCredentialsInput>,
+    #[serde(default)]
+    live_activation_evidence: Option<LiveActivationEvidence>,
 }
 
 #[derive(Deserialize)]
@@ -631,6 +641,16 @@ async fn setup_mobile_money(
     if mode_str == "direct_api" {
         require_momo_enabled()?;
         require_credential_admin(&ctx)?;
+        if !is_sandbox {
+            evaluate_controlled_live_activation_gate(
+                is_momo_live_collection_enabled(),
+                true,
+                req.live_activation_evidence.as_ref(),
+                false,
+                false,
+            )
+            .map_err(ApiError::Forbidden)?;
+        }
     }
 
     let id_kind = req.identifier_kind.trim().to_ascii_lowercase();
@@ -928,6 +948,10 @@ async fn setup_mobile_money(
         .to_string();
 
     // Upsert canonical PaymentProviderConnection in SpacetimeDB.
+    let conn_metadata = req
+        .live_activation_evidence
+        .as_ref()
+        .map(|ev| json!({ "liveActivationEvidence": ev }).to_string());
     let conn_params = json!({
         "company_id": company_id,
         "payment_account_id": payment_account_id,
@@ -945,7 +969,7 @@ async fn setup_mobile_money(
         "webhook_secret_reference": if mode_str == "direct_api" { &wh_ref } else { "" },
         "webhook_url": sats_option(None::<String>),
         "is_active": true,
-        "metadata": sats_option(None::<String>),
+        "metadata": sats_option(conn_metadata.as_deref()),
     });
     dispatch_session_reducer(
         &state,
@@ -1084,10 +1108,27 @@ async fn update_connection(
     let creds_ref = credentials_reference_for(organization_id, company_id, payment_account_id);
     let wh_ref = webhook_secret_reference_for(organization_id, company_id, payment_account_id);
 
+    let existing_meta = val_str(existing, "metadata", "metadata");
+    let effective_live_evidence = match req.live_activation_evidence {
+        Some(ev) => Some(ev),
+        None => parse_live_activation_evidence(existing_meta.as_deref())
+            .map_err(ApiError::BadRequest)?,
+    };
+
     if req.credentials.is_some() || mode_str == "direct_api" {
         require_momo_enabled()?;
         if req.credentials.is_some() {
             require_credential_admin(&ctx)?;
+        }
+        if mode_str == "direct_api" && !is_sandbox {
+            evaluate_controlled_live_activation_gate(
+                is_momo_live_collection_enabled(),
+                require_credential_admin(&ctx).is_ok(),
+                effective_live_evidence.as_ref(),
+                false,
+                false,
+            )
+            .map_err(ApiError::Forbidden)?;
         }
         let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
         store::verify(pool).await.map_err(ApiError::unavailable)?;
@@ -1178,6 +1219,10 @@ async fn update_connection(
         }
     });
 
+    let updated_metadata = effective_live_evidence
+        .as_ref()
+        .map(|ev| json!({ "liveActivationEvidence": ev }).to_string())
+        .or(existing_meta);
     let params = json!({
         "company_id": company_id,
         "payment_account_id": payment_account_id,
@@ -1195,7 +1240,7 @@ async fn update_connection(
         "webhook_secret_reference": if mode_str == "direct_api" { &wh_ref } else { "" },
         "webhook_url": sats_option(None::<String>),
         "is_active": req.is_active.unwrap_or_else(|| val_bool(existing, "is_active", "isActive")),
-        "metadata": sats_option(None::<String>),
+        "metadata": sats_option(updated_metadata.as_deref()),
     });
     dispatch_session_reducer(
         &state,
@@ -1396,6 +1441,22 @@ async fn create_intent(
     let env = val_enum(conn_row, "environment", "environment");
     let sandbox = env.eq_ignore_ascii_case("sandbox");
     let env_str = if sandbox { "sandbox" } else { "live" };
+    if !sandbox {
+        let conn_meta = val_str(conn_row, "metadata", "metadata");
+        let stored_evidence =
+            parse_live_activation_evidence(conn_meta.as_deref()).map_err(ApiError::Forbidden)?;
+        let sync_status = val_enum(conn_row, "sync_status", "syncStatus");
+        let connection_healthy = sync_status.eq_ignore_ascii_case("connected")
+            && val_str(conn_row, "last_error", "lastError").is_none();
+        evaluate_controlled_live_activation_gate(
+            is_momo_live_collection_enabled(),
+            true,
+            stored_evidence.as_ref(),
+            true,
+            connection_healthy,
+        )
+        .map_err(ApiError::Forbidden)?;
+    }
     let target_env = val_str(conn_row, "target_environment", "targetEnvironment")
         .unwrap_or_else(|| "sandbox".into());
     let currency_code =
@@ -1441,6 +1502,53 @@ async fn create_intent(
         .filter(|s| !s.is_empty())
         .unwrap_or("Lumiere ERP")
         .to_string();
+
+    // 0. Unified cross-channel duplicate & uncertain-outcome preflight before creating intent.
+    let existing_records = load_company_reconciliation_records(&ctx, organization_id, company_id)
+        .await
+        .unwrap_or_default();
+    if let Some(move_id) = req.source_move_id {
+        if let Some(active) = existing_records.iter().find(|row| {
+            row.channel == PaymentChannel::MobileMoneyIntent
+                && row.source_move_id == Some(move_id)
+                && row.claims_cash
+                && row.idempotency_key.as_deref() != Some(intent_key.as_str())
+        }) {
+            return Err(ApiError::Conflict(format!(
+                "an active or uncertain collection intent (#{}, state={}) already exists for invoice #{}; review the reconciliation queue before creating another request",
+                active.record_id, active.state, move_id
+            )));
+        }
+    }
+    if let Ok(amount_minor) = parse_decimal_to_minor_units(&amount_text, 2) {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        if let Some(conflict) = check_unified_duplicate(
+            &DuplicateCandidate {
+                channel: PaymentChannel::MobileMoneyIntent,
+                company_id,
+                currency_code: currency_code.clone(),
+                direction: "inbound".to_string(),
+                amount_minor,
+                occurred_at_ms: now_ms,
+                counterparty_key: Some(format!("partner:{}", req.partner_id)),
+                idempotency_key: None,
+                provider_references: vec![intent_key.clone()],
+                originating_record: None,
+            },
+            &existing_records,
+        ) {
+            // Allow idempotent replay of the exact same MoMo intent_key; block cross-channel duplicates.
+            if conflict.existing_channel != PaymentChannel::MobileMoneyIntent {
+                return Err(ApiError::Conflict(format!(
+                    "Duplicate payment blocked ({:?}): {}",
+                    conflict.match_kind, conflict.reason
+                )));
+            }
+        }
+    }
 
     // 1. Create canonical Prepared intent in SpacetimeDB.
     let create_params = json!({
@@ -1920,6 +2028,433 @@ async fn sandbox_provision(
     ))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CheckEvidenceRequest {
+    company_id: u64,
+    provider_reference: String,
+    #[serde(default)]
+    financial_transaction_id: Option<String>,
+    currency_code: String,
+    #[serde(default = "default_decimals")]
+    decimal_places: u8,
+    gross_amount: String,
+    #[serde(default = "default_zero_str")]
+    fee_amount: String,
+    net_amount: String,
+    #[serde(default)]
+    bearer_policy: FeeBearerPolicy,
+    provider_status: String,
+}
+
+const fn default_decimals() -> u8 {
+    2
+}
+
+fn default_zero_str() -> String {
+    "0".to_string()
+}
+
+fn val_f64(row: &Value, snake: &str, camel: &str) -> Option<f64> {
+    let inner = field(row, snake, camel).and_then(unwrap_opt)?;
+    inner
+        .as_f64()
+        .or_else(|| inner.as_i64().map(|n| n as f64))
+        .or_else(|| inner.as_str().and_then(|s| s.parse::<f64>().ok()))
+}
+
+fn val_timestamp_ms(row: &Value, snake: &str, camel: &str) -> i64 {
+    let Some(inner) = field(row, snake, camel).and_then(unwrap_opt) else {
+        return 0;
+    };
+    if let Some(n) = inner.as_i64() {
+        return if n > 10_000_000_000_000 { n / 1000 } else { n };
+    }
+    if let Some(obj) = inner.as_object() {
+        if let Some(micros) = obj
+            .get("__timestamp_micros_since_unix_epoch__")
+            .and_then(|v| {
+                v.as_i64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+            })
+        {
+            return micros / 1000;
+        }
+    }
+    0
+}
+
+fn f64_to_minor(amount: f64, decimals: u8) -> i64 {
+    if !amount.is_finite() {
+        return 0;
+    }
+    let scale = 10_f64.powi(i32::from(decimals.min(6)));
+    (amount * scale).round() as i64
+}
+
+async fn load_company_reconciliation_records(
+    ctx: &TrustedOperationContext,
+    organization_id: u64,
+    company_id: u64,
+) -> Result<Vec<ChannelPaymentRecord>, ApiError> {
+    let mut records = Vec::new();
+
+    // Load currency codes + decimal places map for company/org.
+    let curr_sql = format!(
+        "SELECT id, code, decimal_places FROM currency WHERE organization_id = {organization_id}"
+    );
+    let curr_rows = ctx
+        .client()
+        .query_sql(&curr_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let mut currency_info: std::collections::BTreeMap<u64, (String, u8)> =
+        std::collections::BTreeMap::new();
+    for row in &curr_rows {
+        if let Some(id) = val_u64(row, "id", "id") {
+            let code = val_str(row, "code", "code").unwrap_or_else(|| "RWF".to_string());
+            let dec = val_u64(row, "decimal_places", "decimalPlaces")
+                .and_then(|d| u8::try_from(d).ok())
+                .unwrap_or(2);
+            currency_info.insert(id, (code, dec));
+        }
+    }
+
+    // 1. Mobile Money collection intents.
+    let intent_sql = format!(
+        "SELECT * FROM payment_collection_intent WHERE organization_id = {organization_id} AND company_id = {company_id}"
+    );
+    let intent_rows = ctx
+        .client()
+        .query_sql(&intent_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    for row in &intent_rows {
+        let Some(id) = val_u64(row, "id", "id") else {
+            continue;
+        };
+        let state = val_enum(row, "state", "state");
+        let currency_id = val_u64(row, "currency_id", "currencyId").unwrap_or(0);
+        let (fallback_code, dec) = currency_info
+            .get(&currency_id)
+            .cloned()
+            .unwrap_or_else(|| ("RWF".to_string(), 2));
+        let currency_code = val_str(row, "currency_code", "currencyCode").unwrap_or(fallback_code);
+        let amount_text = val_str(row, "amount_text", "amountText").unwrap_or_default();
+        let gross_minor = parse_decimal_to_minor_units(&amount_text, dec).unwrap_or(0);
+        let intent_key = val_str(row, "intent_key", "intentKey").unwrap_or_default();
+        let mut refs = Vec::new();
+        if !intent_key.is_empty() {
+            refs.push(intent_key.clone());
+        }
+        if let Some(fin) = val_str(row, "financial_transaction_id", "financialTransactionId") {
+            if !fin.trim().is_empty() {
+                refs.push(fin);
+            }
+        }
+        let lower_state = state.to_ascii_lowercase();
+        let claims_cash = matches!(
+            lower_state.as_str(),
+            "submitted" | "pending" | "confirmed" | "unknown" | "materialized"
+        );
+        records.push(ChannelPaymentRecord {
+            channel: PaymentChannel::MobileMoneyIntent,
+            record_id: id,
+            company_id,
+            currency_code,
+            direction: "inbound".to_string(),
+            gross_minor,
+            fee_minor: 0,
+            net_minor: gross_minor,
+            occurred_at_ms: val_timestamp_ms(row, "created_at", "createdAt"),
+            counterparty_key: val_u64(row, "partner_id", "partnerId")
+                .map(|pid| format!("partner:{pid}")),
+            idempotency_key: if intent_key.is_empty() {
+                None
+            } else {
+                Some(intent_key)
+            },
+            provider_references: refs,
+            state,
+            claims_cash,
+            source_move_id: val_u64(row, "source_move_id", "sourceMoveId"),
+            linked_transaction_id: val_u64(row, "payment_transaction_id", "paymentTransactionId"),
+            failure_reason: val_str(row, "failure_reason", "failureReason"),
+        });
+    }
+
+    // 2. Payment fees indexed by payment_transaction_id.
+    let fee_sql = format!(
+        "SELECT * FROM payment_fee WHERE organization_id = {organization_id} AND company_id = {company_id}"
+    );
+    let fee_rows = ctx
+        .client()
+        .query_sql(&fee_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let mut fee_minor_by_tx: std::collections::BTreeMap<u64, i64> =
+        std::collections::BTreeMap::new();
+    for row in &fee_rows {
+        let Some(tx_id) = val_u64(row, "payment_transaction_id", "paymentTransactionId") else {
+            continue;
+        };
+        let curr_id = val_u64(row, "currency_id", "currencyId").unwrap_or(0);
+        let dec = currency_info.get(&curr_id).map(|(_, d)| *d).unwrap_or(2);
+        let amt = val_f64(row, "amount", "amount").unwrap_or(0.0);
+        let tax = val_f64(row, "tax_amount", "taxAmount").unwrap_or(0.0);
+        let entry = fee_minor_by_tx.entry(tx_id).or_insert(0);
+        *entry = entry.saturating_add(f64_to_minor(amt + tax, dec));
+    }
+
+    // 3. Operational PaymentTransactions.
+    let tx_sql = format!(
+        "SELECT * FROM payment_transaction WHERE organization_id = {organization_id} AND company_id = {company_id}"
+    );
+    let tx_rows = ctx
+        .client()
+        .query_sql(&tx_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    for row in &tx_rows {
+        let Some(id) = val_u64(row, "id", "id") else {
+            continue;
+        };
+        if val_str(row, "source_entity", "sourceEntity").as_deref() == Some("reversal") {
+            continue;
+        }
+        let status = val_enum(row, "status", "status");
+        let lower_status = status.to_ascii_lowercase();
+        let claims_cash = matches!(lower_status.as_str(), "draft" | "posted");
+        let curr_id = val_u64(row, "currency_id", "currencyId").unwrap_or(0);
+        let (currency_code, dec) = currency_info
+            .get(&curr_id)
+            .cloned()
+            .unwrap_or_else(|| ("RWF".to_string(), 2));
+        let gross_minor = f64_to_minor(
+            val_f64(row, "gross_external_amount", "grossExternalAmount").unwrap_or(0.0),
+            dec,
+        );
+        let net_minor = f64_to_minor(
+            val_f64(row, "net_account_amount", "netAccountAmount").unwrap_or(0.0),
+            dec,
+        );
+        let fee_minor = fee_minor_by_tx.get(&id).copied().unwrap_or(0);
+        let mut refs = Vec::new();
+        if let Some(ext) = val_str(row, "external_reference", "externalReference") {
+            if !ext.trim().is_empty() {
+                refs.push(ext);
+            }
+        }
+        if let Some(fp) = val_str(row, "reference_fingerprint", "referenceFingerprint") {
+            if !fp.trim().is_empty() && !refs.contains(&fp) {
+                refs.push(fp);
+            }
+        }
+        let direction = val_enum(row, "direction", "direction").to_ascii_lowercase();
+        records.push(ChannelPaymentRecord {
+            channel: PaymentChannel::ManualPayment,
+            record_id: id,
+            company_id,
+            currency_code,
+            direction: if direction.is_empty() {
+                "inbound".to_string()
+            } else {
+                direction
+            },
+            gross_minor,
+            fee_minor,
+            net_minor,
+            occurred_at_ms: val_timestamp_ms(row, "occurred_at", "occurredAt"),
+            counterparty_key: val_u64(row, "partner_id", "partnerId")
+                .map(|pid| format!("partner:{pid}")),
+            idempotency_key: None,
+            provider_references: refs,
+            state: status,
+            claims_cash,
+            source_move_id: val_u64(row, "source_entity_id", "sourceEntityId"),
+            linked_transaction_id: None,
+            failure_reason: None,
+        });
+    }
+
+    // 4. Staged Bank Statement Import Lines.
+    let imp_sql = format!(
+        "SELECT id, currency_id, state FROM bank_statement_import WHERE organization_id = {organization_id} AND company_id = {company_id}"
+    );
+    let imp_rows = ctx
+        .client()
+        .query_sql(&imp_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let mut import_meta: std::collections::BTreeMap<u64, (String, u8, String)> =
+        std::collections::BTreeMap::new();
+    for row in &imp_rows {
+        if let Some(imp_id) = val_u64(row, "id", "id") {
+            let curr_id = val_u64(row, "currency_id", "currencyId").unwrap_or(0);
+            let (code, dec) = currency_info
+                .get(&curr_id)
+                .cloned()
+                .unwrap_or_else(|| ("RWF".to_string(), 2));
+            let state = val_str(row, "state", "state").unwrap_or_else(|| "staged".to_string());
+            import_meta.insert(imp_id, (code, dec, state));
+        }
+    }
+    if !import_meta.is_empty() {
+        let line_sql = format!(
+            "SELECT * FROM bank_statement_import_line WHERE organization_id = {organization_id}"
+        );
+        let line_rows = ctx
+            .client()
+            .query_sql(&line_sql)
+            .await
+            .map_err(ApiError::internal)?;
+        for row in &line_rows {
+            let Some(line_id) = val_u64(row, "id", "id") else {
+                continue;
+            };
+            let Some(imp_id) = val_u64(row, "import_id", "importId") else {
+                continue;
+            };
+            let Some((currency_code, dec, state)) = import_meta.get(&imp_id).cloned() else {
+                continue;
+            };
+            let amount = val_f64(row, "amount", "amount").unwrap_or(0.0);
+            let amount_minor = f64_to_minor(amount.abs(), dec);
+            let direction = if amount >= 0.0 { "inbound" } else { "outbound" };
+            let mut refs = Vec::new();
+            if let Some(r) = val_str(row, "reference", "reference") {
+                if !r.trim().is_empty() {
+                    refs.push(r);
+                }
+            }
+            let validation_error = val_str(row, "validation_error", "validationError");
+            records.push(ChannelPaymentRecord {
+                channel: PaymentChannel::BankStatementImport,
+                record_id: line_id,
+                company_id,
+                currency_code,
+                direction: direction.to_string(),
+                gross_minor: amount_minor,
+                fee_minor: 0,
+                net_minor: amount_minor,
+                occurred_at_ms: val_timestamp_ms(row, "date", "date"),
+                counterparty_key: None,
+                idempotency_key: None,
+                provider_references: refs,
+                state,
+                claims_cash: validation_error.is_none(),
+                source_move_id: None,
+                linked_transaction_id: None,
+                failure_reason: validation_error,
+            });
+        }
+    }
+
+    Ok(records)
+}
+
+async fn get_reconciliation_queue(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<CompanyQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) = scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "read")?;
+    let records = load_company_reconciliation_records(&ctx, organization_id, company_id).await?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let snapshot = build_reconciliation_queue(&records, &[], now_ms, DEFAULT_PENDING_STALE_MS);
+    Ok(Json(json!({
+        "data": {
+            "items": snapshot.items,
+            "summary": snapshot.summary,
+            "liveCollectionEnabled": is_momo_live_collection_enabled(),
+        }
+    })))
+}
+
+async fn check_reconciliation_evidence(
+    State(state): State<Arc<AppState>>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<CheckEvidenceRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "read")?;
+
+    let gross_minor = parse_decimal_to_minor_units(&req.gross_amount, req.decimal_places)
+        .map_err(ApiError::BadRequest)?;
+    let fee_minor = parse_decimal_to_minor_units(&req.fee_amount, req.decimal_places)
+        .map_err(ApiError::BadRequest)?;
+    let net_minor = parse_decimal_to_minor_units(&req.net_amount, req.decimal_places)
+        .map_err(ApiError::BadRequest)?;
+
+    let evidence = ProviderSettlementEvidence {
+        provider_reference: req.provider_reference.trim().to_string(),
+        financial_transaction_id: req.financial_transaction_id.clone(),
+        currency_code: req.currency_code.trim().to_ascii_uppercase(),
+        gross_minor,
+        fee_minor,
+        net_minor,
+        bearer_policy: req.bearer_policy,
+        status: ProviderOutcomeStatus::from_raw(&req.provider_status),
+    };
+
+    let records = load_company_reconciliation_records(&ctx, organization_id, company_id).await?;
+    let mut refs = vec![evidence.provider_reference.clone()];
+    if let Some(ref fin) = evidence.financial_transaction_id {
+        if !fin.trim().is_empty() {
+            refs.push(fin.clone());
+        }
+    }
+    let duplicate = check_unified_duplicate(
+        &DuplicateCandidate {
+            channel: PaymentChannel::ManualPayment,
+            company_id,
+            currency_code: evidence.currency_code.clone(),
+            direction: "inbound".to_string(),
+            amount_minor: evidence.gross_minor,
+            occurred_at_ms: 0,
+            counterparty_key: None,
+            idempotency_key: None,
+            provider_references: refs,
+            originating_record: None,
+        },
+        &records,
+    );
+
+    let matched_record = duplicate.as_ref().and_then(|dup| {
+        records
+            .iter()
+            .find(|r| r.channel == dup.existing_channel && r.record_id == dup.existing_record_id)
+    });
+    let reconciliation = matched_record.map(|row| {
+        reconcile_provider_evidence(
+            &row.currency_code,
+            row.gross_minor,
+            row.fee_minor,
+            row.net_minor,
+            &evidence,
+        )
+    });
+
+    Ok(Json(json!({
+        "data": {
+            "evidence": evidence,
+            "duplicateConflict": duplicate,
+            "reconciliation": reconciliation,
+        }
+    })))
+}
+
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/payments/mobile-money/setup", post(setup_mobile_money))
@@ -1952,6 +2487,14 @@ pub fn router() -> Router<Arc<AppState>> {
         .route(
             "/payments/mobile-money/intents/:id/materialize",
             post(materialize_intent),
+        )
+        .route(
+            "/payments/mobile-money/reconciliation-queue",
+            get(get_reconciliation_queue),
+        )
+        .route(
+            "/payments/mobile-money/reconciliation-queue/check-evidence",
+            post(check_reconciliation_evidence),
         )
         .route(
             "/webhooks/payments/mtn-momo/:connection_id/:webhook_token",

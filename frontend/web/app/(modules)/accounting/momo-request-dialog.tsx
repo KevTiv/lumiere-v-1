@@ -275,10 +275,13 @@ export function MomoRequestDialog({
                     ? "Verified and recorded in Accounting."
                     : activeState === "confirmed"
                       ? "Payment confirmed by MTN. Recording transaction…"
-                      : activeState === "failed" || activeState === "expired"
+                      : activeState === "unknown"
                         ? readIntentOpt(activeIntent?.failure_reason ?? activeIntent?.failureReason) ??
-                          "Prompt was declined or expired."
-                        : "Waiting for customer to approve with MoMo PIN…"}
+                          "Provider status is uncertain or mismatched. Routed to the Payment Reconciliation Queue — do not auto-post or submit a second request."
+                        : activeState === "failed" || activeState === "expired"
+                          ? readIntentOpt(activeIntent?.failure_reason ?? activeIntent?.failureReason) ??
+                            "Prompt was declined or expired."
+                          : "Waiting for customer to approve with MoMo PIN… (Uncertain until provider confirms; auto-posting is blocked.)"}
                 </p>
               </div>
               {activeState === "materialized" || activeState === "confirmed" ? (
@@ -291,6 +294,9 @@ export function MomoRequestDialog({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline">{readIntentState(activeIntent) || "Pending"}</Badge>
+              {activeState === "unknown" || activeState === "pending" ? (
+                <Badge variant="secondary">Reconciliation queue · Auto-post blocked</Badge>
+              ) : null}
               {finRef ? (
                 <span className="font-mono text-xs text-muted-foreground">MTN Ref: {finRef}</span>
               ) : null}

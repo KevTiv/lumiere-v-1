@@ -14,6 +14,9 @@ use crate::error::ApiError;
 
 pub const CREDENTIAL_KEY_ENV: &str = "LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY";
 pub const MOMO_ENABLED_ENV: &str = "LUMIERE_MOMO_ENABLED";
+/// Controlled live collection activation flag (PAY-03). Kept OFF by default so
+/// sandbox transport can be enabled without exposing live collections prematurely.
+pub const MOMO_LIVE_COLLECTION_ENABLED_ENV: &str = "LUMIERE_MOMO_LIVE_COLLECTION_ENABLED";
 pub const PUBLIC_API_BASE_URL_ENV: &str = "LUMIERE_PUBLIC_API_BASE_URL";
 
 /// Secret payload for MTN MoMo Collections API (never stored in SpacetimeDB).
@@ -37,6 +40,11 @@ impl std::fmt::Debug for MtnMomoSecrets {
 #[must_use]
 pub fn is_momo_enabled() -> bool {
     std::env::var(MOMO_ENABLED_ENV).as_deref() == Ok("1")
+}
+
+#[must_use]
+pub fn is_momo_live_collection_enabled() -> bool {
+    std::env::var(MOMO_LIVE_COLLECTION_ENABLED_ENV).as_deref() == Ok("1")
 }
 
 pub fn require_momo_enabled() -> Result<(), ApiError> {

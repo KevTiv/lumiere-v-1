@@ -54,6 +54,16 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { HISTORICAL_ACCOUNTING_IMPORT_SOURCE } from "./historical-payment-import"
 import { allocationFailureIsDefinitive, preparePaymentAllocationAttempt, type PaymentAllocationAttempt } from "./payment-allocation-attempt"
 import { allocationReadback, allocationSource, paymentId, paymentInputAmount, prepareStatementImport, statementBalanceReview, statementImportReadback, statementReviewMatches, type PaymentLookupRow, type PreparedStatementImport, type WorkflowReadback } from "./payment-workflow-model"
+import {
+  buildPaymentFeeMetadata,
+  buildUnifiedReconciliationQueue,
+  detectCrossChannelDuplicate,
+  feePolicyToBearerTag,
+  parseFeeBearerPolicy,
+  toMinorUnits,
+  type ChannelPaymentSnapshot,
+  type FeeBearerPolicy,
+} from "./payment-fee-reconciliation-model"
 import { PaymentAllocationReview, StatementImportReview, type SubmittedAllocation } from "./payment-workflow-previews"
 import {
   useMaterializeMobileMoneyIntent,
@@ -267,6 +277,97 @@ export function PaymentOperationsPanel({
   const statementImports = statementImportWorkspace.imports as Row[]
   const statementImportLines = statementImportWorkspace.lines as Row[]
 
+  const unifiedChannelSnapshots = useMemo<readonly ChannelPaymentSnapshot[]>(() => {
+    const snapshots: ChannelPaymentSnapshot[] = []
+    for (const intent of momoIntentsQuery.data ?? []) {
+      const state = readIntentState(intent) || "Pending"
+      const lower = state.toLowerCase()
+      const amountRaw = String(intent.amount_text ?? intent.amountText ?? "0")
+      const grossMinor = toMinorUnits(amountRaw, 2) ?? 0n
+      const refs: string[] = []
+      const intentKey = readIntentOpt(intent.intent_key ?? intent.intentKey)
+      const finRef = readIntentOpt(intent.financial_transaction_id ?? intent.financialTransactionId)
+      if (intentKey) refs.push(intentKey)
+      if (finRef) refs.push(finRef)
+      const linkedTx = readIntentOpt(intent.payment_transaction_id ?? intent.paymentTransactionId)
+      snapshots.push({
+        channel: "mobile_money_intent",
+        recordId: String(intent.id),
+        companyId,
+        currencyCode: String(intent.currency_code ?? intent.currencyCode ?? "RWF"),
+        direction: "inbound",
+        grossMinor,
+        feeMinor: 0n,
+        netMinor: grossMinor,
+        occurredAtMs: Date.now(),
+        counterpartyKey: readIntentOpt(intent.partner_id ?? intent.partnerId)
+          ? `partner:${readIntentOpt(intent.partner_id ?? intent.partnerId)}`
+          : null,
+        idempotencyKey: intentKey,
+        providerReferences: refs,
+        state,
+        claimsCash: ["submitted", "pending", "confirmed", "unknown", "materialized"].includes(lower),
+        linkedTransactionId: linkedTx,
+        failureReason: readIntentOpt(intent.failure_reason ?? intent.failureReason),
+      })
+    }
+    for (const tx of companyTransactions) {
+      if (stringValue(optionValue(tx.sourceEntity)) === "reversal") continue
+      const status = paymentTransactionStatus.id(tx.status) ?? "Draft"
+      const lower = status.toLowerCase()
+      const txFees = feesByTransaction.get(String(tx.id)) ?? []
+      const feeSum = txFees.reduce((sum, f) => sum + numberValue(f.amount) + numberValue(f.taxAmount), 0)
+      const grossMinor = toMinorUnits(numberValue(tx.grossExternalAmount ?? tx.settlementAmount), 2) ?? 0n
+      const netMinor = toMinorUnits(numberValue(tx.netAccountAmount ?? tx.settlementAmount), 2) ?? 0n
+      const feeMinor = toMinorUnits(feeSum, 2) ?? 0n
+      const extRef = stringValue(optionValue(tx.externalReference))
+      snapshots.push({
+        channel: "manual_payment",
+        recordId: String(tx.id),
+        companyId,
+        currencyCode: String(tx.currencyId ?? "RWF"),
+        direction: (paymentDirection.id(tx.direction) ?? "Inbound").toLowerCase(),
+        grossMinor,
+        feeMinor,
+        netMinor,
+        occurredAtMs: Date.now(),
+        counterpartyKey: tx.partnerId != null ? `partner:${String(tx.partnerId)}` : null,
+        idempotencyKey: null,
+        providerReferences: extRef ? [extRef] : [],
+        state: status,
+        claimsCash: lower === "draft" || lower === "posted",
+      })
+    }
+    for (const line of statementImportLines) {
+      const ref = stringValue(optionValue(line.reference))
+      const err = stringValue(optionValue(line.validationError)) || null
+      const amtMinor = toMinorUnits(Math.abs(numberValue(line.amount)), 2) ?? 0n
+      snapshots.push({
+        channel: "bank_statement_import",
+        recordId: String(line.id),
+        companyId,
+        currencyCode: "RWF",
+        direction: numberValue(line.amount) >= 0 ? "inbound" : "outbound",
+        grossMinor: amtMinor,
+        feeMinor: 0n,
+        netMinor: amtMinor,
+        occurredAtMs: Date.now(),
+        counterpartyKey: null,
+        idempotencyKey: null,
+        providerReferences: ref ? [ref] : [],
+        state: err ? "needs_review" : "staged",
+        claimsCash: err == null,
+        failureReason: err,
+      })
+    }
+    return snapshots
+  }, [companyId, companyTransactions, feesByTransaction, momoIntentsQuery.data, statementImportLines])
+
+  const reconciliationQueue = useMemo(
+    () => buildUnifiedReconciliationQueue({ records: unifiedChannelSnapshots, nowMs: Date.now() }),
+    [unifiedChannelSnapshots],
+  )
+
   const paymentAccountForm = useMemo(
     () => mergeFieldDefaultValues(mergeSelectOptionsForFields(newOperationalPaymentAccountForm(t), {
       currencyId: currencyOptions,
@@ -304,10 +405,31 @@ export function PaymentOperationsPanel({
     [allocationData, moveLineOptions, t],
   )
   const paymentFeeForm = useMemo(
-    () => mergeSelectOptionsForFields(newOperationalPaymentFeeForm(t), {
-      feeAccountId: glAccountOptions,
-      taxAccountId: glAccountOptions,
-    }),
+    (): FormConfig => {
+      const base = mergeSelectOptionsForFields(newOperationalPaymentFeeForm(t), {
+        feeAccountId: glAccountOptions,
+        taxAccountId: glAccountOptions,
+      })
+      const policyField: FormField = {
+        id: "feeBearerPolicy",
+        name: "feeBearerPolicy",
+        type: "select",
+        label: "Fee bearer policy",
+        defaultValue: "merchant_borne",
+        options: [
+          { value: "merchant_borne", label: "Merchant-borne (deducted from cash net)" },
+          { value: "customer_borne", label: "Customer-borne (collected on top, credited to fee recovery)" },
+          { value: "separately_charged", label: "Separately charged (keep gross collection, post linked fee move)" },
+        ],
+        width: "full",
+      }
+      return {
+        ...base,
+        sections: base.sections.map((section, idx) =>
+          idx === 0 ? { ...section, fields: [policyField, ...section.fields] } : section,
+        ),
+      }
+    },
     [glAccountOptions, t],
   )
   const statementImportForm = useMemo(
@@ -369,13 +491,33 @@ export function PaymentOperationsPanel({
       if (evidenceDocumentIds.length > 10 || evidenceDocumentIds.some((id) => !fileOptions.some((file) => file.value === String(id)))) {
         throw new Error(t("accounting.forms.operationalPaymentTransaction.evidenceUnavailable"))
       }
+      const extRef = stringValue(data.externalReference)
+      if (extRef) {
+        const dup = detectCrossChannelDuplicate(
+          {
+            channel: "manual_payment",
+            companyId,
+            currencyCode: String(currencyId),
+            direction: (stringValue(data.direction) || "Inbound").toLowerCase(),
+            amountMinor: toMinorUnits(numberValue(data.settlementAmount), 2) ?? 0n,
+            occurredAtMs: occurredAt.getTime(),
+            counterpartyKey: `partner:${String(partnerId)}`,
+            idempotencyKey: null,
+            providerReferences: [extRef],
+          },
+          unifiedChannelSnapshots,
+        )
+        if (dup) {
+          throw new Error(`Duplicate payment blocked (${dup.matchKind}): ${dup.reason}`)
+        }
+      }
       await createTransaction.mutateAsync({
         companyId,
         paymentAccountId,
         direction: enumValue<PaymentDirection>(stringValue(data.direction) || "Inbound"),
         partnerType: enumValue<PartnerType>(stringValue(data.partnerType) || "Customer"),
         partnerId,
-        externalReference: stringValue(data.externalReference) || undefined,
+        externalReference: extRef || undefined,
         grossExternalAmount: numberValue(data.grossExternalAmount),
         settlementAmount: numberValue(data.settlementAmount),
         netAccountAmount: numberValue(data.netAccountAmount),
@@ -505,21 +647,39 @@ export function PaymentOperationsPanel({
       if (transaction == null || transactionId == null) throw new Error("The selected transaction has no ID")
       const amount = numberValue(data.amount)
       const taxAmount = numberValue(data.taxAmount)
+      if (amount < 0 || taxAmount < 0) throw new Error("Fee and tax amounts cannot be negative")
+      const rawPolicy = stringValue(data.feeBearerPolicy)
+      const policy: FeeBearerPolicy =
+        rawPolicy === "customer_borne" || rawPolicy === "separately_charged"
+          ? rawPolicy
+          : rawPolicy === "merchant_borne"
+            ? "merchant_borne"
+            : parseFeeBearerPolicy(data.bearer, undefined)
       const paymentAccount = accountById.get(String(transaction.paymentAccountId))
-      const feeAccountId = asId(data.feeAccountId) ?? asId(paymentAccount?.feeAccountId)
+      const feeAccountId =
+        policy === "customer_borne"
+          ? (asId(data.feeAccountId) ?? asId(paymentAccount?.clearingAccountId) ?? asId(paymentAccount?.feeAccountId))
+          : (asId(data.feeAccountId) ?? asId(paymentAccount?.feeAccountId))
       const taxAccountId = asId(data.taxAccountId)
-      if (amount > 0 && feeAccountId == null) throw new Error("Choose a fee expense account")
+      if (amount > 0 && feeAccountId == null) {
+        throw new Error(
+          policy === "customer_borne"
+            ? "Choose a fee recovery or clearing account"
+            : "Choose a fee expense account",
+        )
+      }
       if (taxAmount > 0 && taxAccountId == null) throw new Error("Choose a fee tax account")
+      const bearerTag = rawPolicy ? feePolicyToBearerTag(policy) : (stringValue(data.bearer) || "Company")
       await createFee.mutateAsync({
         companyId,
         paymentTransactionId: transactionId,
-        bearer: enumValue<PaymentFeeBearer>(stringValue(data.bearer) || "Company"),
+        bearer: enumValue<PaymentFeeBearer>(bearerTag),
         amount,
         feeAccountId: feeAccountId ?? undefined,
         taxAccountId: taxAccountId ?? undefined,
         taxAmount,
         providerReference: stringValue(data.providerReference) || undefined,
-        metadata: undefined,
+        metadata: buildPaymentFeeMetadata(policy, asId(paymentAccount?.clearingAccountId)),
       })
       setFeeTransaction(null)
     } catch (cause) {
@@ -754,6 +914,65 @@ export function PaymentOperationsPanel({
         )
       })()}
 
+      {reconciliationQueue.summary.totalItems > 0 ? (
+        <Card data-testid="payment-reconciliation-queue">
+          <CardHeader>
+            <div>
+              <CardTitle>Payment reconciliation queue</CardTitle>
+              <CardDescription>
+                Uncertain provider outcomes, gross/fee/net settlement differences, and cross-channel duplicate conflicts blocked from auto-posting.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {reconciliationQueue.summary.uncertainOutcomes > 0 ? (
+                <Badge variant="secondary">{reconciliationQueue.summary.uncertainOutcomes} uncertain</Badge>
+              ) : null}
+              {reconciliationQueue.summary.settlementDifferences > 0 ? (
+                <Badge variant="outline">{reconciliationQueue.summary.settlementDifferences} difference{reconciliationQueue.summary.settlementDifferences === 1 ? "" : "s"}</Badge>
+              ) : null}
+              {reconciliationQueue.summary.duplicateConflicts > 0 ? (
+                <Badge variant="destructive">{reconciliationQueue.summary.duplicateConflicts} duplicate{reconciliationQueue.summary.duplicateConflicts === 1 ? "" : "s"}</Badge>
+              ) : null}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {reconciliationQueue.items.map((item) => (
+              <div key={item.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border p-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant={item.category === "duplicate_conflict" ? "destructive" : "secondary"}>
+                      {item.category.replace(/_/g, " ")}
+                    </Badge>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {item.channel} #{item.recordId}
+                      {item.providerReference ? ` · Ref ${item.providerReference}` : ""}
+                    </span>
+                    {item.autoPostBlocked ? <Badge variant="outline">Auto-post blocked</Badge> : null}
+                  </div>
+                  <p className="text-sm">{item.reason}</p>
+                  <p className="text-xs text-muted-foreground">{item.recommendedAction}</p>
+                </div>
+                {item.channel === "mobile_money_intent" && item.category === "uncertain_outcome" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={refreshMomoIntent.isPending}
+                    onClick={() =>
+                      void refreshMomoIntent
+                        .mutateAsync({ intentId: Number(item.recordId), companyId: companyNum })
+                        .catch((e: unknown) => setActionError(e instanceof Error ? e.message : "Unable to refresh provider status"))
+                    }
+                  >
+                    <RefreshCwIcon data-icon="inline-start" />
+                    Verify status
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+
       <Card>
         <CardHeader>
           <div>
@@ -825,7 +1044,15 @@ export function PaymentOperationsPanel({
                   </p>}
                   {supporting.length > 0 && submittedPayment === `${organizationId}/${companyId}/${session.identity}/${id}` &&
                     <p role="status" className="mt-1 text-sm">{t("accounting.forms.operationalPaymentTransaction.requested")}</p>}
-                  {transactionFees.length > 0 ? <p className="mt-1 text-xs text-muted-foreground">{transactionFees.length} fee{transactionFees.length === 1 ? "" : "s"} · {transactionFees.reduce((sum, fee) => sum + numberValue(fee.amount) + numberValue(fee.taxAmount), 0).toLocaleString()}</p> : null}
+                  {transactionFees.length > 0 ? (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {transactionFees.length} fee{transactionFees.length === 1 ? "" : "s"} ·{" "}
+                      {transactionFees.reduce((sum, fee) => sum + numberValue(fee.amount) + numberValue(fee.taxAmount), 0).toLocaleString()} ·{" "}
+                      {transactionFees.map((fee) => parseFeeBearerPolicy(fee.bearer, fee.metadata).replace(/_/g, " ")).join(", ")} · Gross{" "}
+                      {numberValue(transaction.grossExternalAmount ?? transaction.settlementAmount).toLocaleString()} / Net{" "}
+                      {numberValue(transaction.netAccountAmount ?? transaction.settlementAmount).toLocaleString()}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {status === "Draft" ? <><Button size="sm" variant="outline" disabled={mutationBusy} onClick={() => { setFormError(null); setFeeTransaction(transaction) }}><ReceiptTextIcon data-icon="inline-start" />Add fee</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null || missingFiles} onClick={() => void post(transaction)}><SendIcon data-icon="inline-start" />{supporting.length > 0 ? t("accounting.forms.operationalPaymentTransaction.send") : "Post"}</Button><Button size="sm" variant="outline" disabled={mutationBusy || id == null} onClick={() => setVoidingTransaction(transaction)}><Trash2Icon data-icon="inline-start" />Void</Button></> : null}
