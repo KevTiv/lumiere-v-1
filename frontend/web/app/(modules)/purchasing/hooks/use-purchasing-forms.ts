@@ -43,6 +43,15 @@ import {
   supplierIntakeRowsToSelectOptions,
   type PurchasingCsvImportKind,
 } from '../lib/purchasing-row-helpers';
+import type {
+  AccountMoveLineSummaryRow,
+  AccountMoveSummaryRow,
+  CurrencyPrecisionRow,
+  PurchaseOrderLineSummaryRow,
+  PurchaseOrderSummaryRow,
+  PurchaseReturnLineRow,
+  PurchaseReturnSummaryRow,
+} from '../lib/vendor-return-credit-preview';
 import type { PurchasingDataState } from './use-purchasing-data';
 
 export interface UsePurchasingFormsParams {
@@ -70,12 +79,15 @@ export function usePurchasingForms({
     uomsRead,
     uoms,
     stockPickings,
+    accountMoves,
+    accountMoveLines,
     landedCosts,
     landedCostLines,
     supplierIntakes,
     rfqs,
     rfqBids,
     purchaseReturns,
+    purchaseReturnLines,
     partnerBanks,
     departments,
     accountJournals,
@@ -295,6 +307,47 @@ export function usePurchasingForms({
     const submittedBids = (rfqBids as EntityRow[]).filter(
       (row) => String(row.state ?? '').toLowerCase() === 'submitted',
     );
+    const accountLabelById = new Map<string, string>();
+    for (const account of accountAccounts as EntityRow[]) {
+      const id = String(account.id ?? '');
+      if (!id) continue;
+      const code = account.code ? `${String(account.code)} ` : '';
+      accountLabelById.set(id, `${code}${String(account.name ?? `Account ${id}`)}`.trim());
+    }
+    const journalLabelById = new Map<string, string>();
+    for (const journal of accountJournals as EntityRow[]) {
+      const id = String(journal.id ?? '');
+      if (!id) continue;
+      const code = journal.code ? `${String(journal.code)} · ` : '';
+      journalLabelById.set(id, `${code}${String(journal.name ?? `Journal ${id}`)}`.trim());
+    }
+    const productLabelById = new Map<string, string>();
+    for (const product of products as EntityRow[]) {
+      const id = String(product.id ?? '');
+      if (!id) continue;
+      productLabelById.set(id, productLabel(id));
+    }
+    const purchaseOrderLines = (lines as EntityRow[])
+      .filter((row) => Number(row.qtyReceived ?? row.qty_received ?? 0) > 0)
+      .map((row) => {
+        const lineId = String(row.id ?? '');
+        const orderId = String(row.orderId ?? row.order_id ?? '');
+        const productId = String(row.productId ?? row.product_id ?? '');
+        const qtyReceived = Number(row.qtyReceived ?? row.qty_received ?? 0);
+        const qtyInvoiced = Number(row.qtyInvoiced ?? row.qty_invoiced ?? 0);
+        const priceUnit = Number(row.priceUnit ?? row.price_unit ?? 0);
+        return {
+          value: lineId,
+          orderId,
+          partnerId: String(row.partnerId ?? row.partner_id ?? ''),
+          productId,
+          productUom: String(row.productUom ?? row.product_uom ?? ''),
+          priceUnit,
+          qtyReceived,
+          qtyInvoiced,
+          label: `#${lineId} · ${productLabel(productId)} · recv ${qtyReceived} · billed ${qtyInvoiced} @ ${priceUnit}`,
+        };
+      });
     return {
       requisitions: (requisitions as EntityRow[]).filter(requisitionCanCreateRfq).map((row) => ({
         value: String(row.id ?? ''),
@@ -319,6 +372,7 @@ export function usePurchasingForms({
         value: String(row.id ?? ''),
         label: String(row.name ?? `Purchase order ${String(row.id ?? '')}`),
       })),
+      purchaseOrderLines,
       purchaseReturns: purchaseReturns.map((row) => ({
         value: String(row.id ?? ''),
         label: String(row.name ?? `Purchase return ${String(row.id ?? '')}`),
@@ -326,6 +380,18 @@ export function usePurchasingForms({
       journals: purchaseJournalFieldOptions.filter((option) => option.value !== ''),
       expenseAccounts: expenseAccountFieldOptions.filter((option) => option.value !== ''),
       payableAccounts: payableAccountFieldOptions.filter((option) => option.value !== ''),
+      vendorCreditContext: {
+        purchaseReturns: purchaseReturns as readonly PurchaseReturnSummaryRow[],
+        purchaseReturnLines: purchaseReturnLines as readonly PurchaseReturnLineRow[],
+        purchaseOrders: orders as readonly PurchaseOrderSummaryRow[],
+        purchaseOrderLines: lines as readonly PurchaseOrderLineSummaryRow[],
+        accountMoves: accountMoves as readonly AccountMoveSummaryRow[],
+        accountMoveLines: accountMoveLines as readonly AccountMoveLineSummaryRow[],
+        currencies: currencies as readonly CurrencyPrecisionRow[],
+        accountLabelById,
+        journalLabelById,
+        productLabelById,
+      },
     };
   }, [
     requisitions,
@@ -335,7 +401,16 @@ export function usePurchasingForms({
     productFieldOptions,
     uomFieldOptions,
     orders,
+    lines,
+    products,
+    productLabel,
     purchaseReturns,
+    purchaseReturnLines,
+    accountMoves,
+    accountMoveLines,
+    accountAccounts,
+    accountJournals,
+    currencies,
     purchaseJournalFieldOptions,
     expenseAccountFieldOptions,
     payableAccountFieldOptions,

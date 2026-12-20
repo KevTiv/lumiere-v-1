@@ -31,6 +31,7 @@ pub mod purchase_returns;
 pub mod receipt_operations;
 pub mod sourcing;
 pub mod vendor_management;
+pub mod vendor_return_credit;
 
 use spacetimedb::ReducerContext;
 

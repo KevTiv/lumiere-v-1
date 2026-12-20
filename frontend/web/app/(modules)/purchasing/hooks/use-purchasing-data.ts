@@ -23,6 +23,7 @@ import {
   usePurchaseRfqs,
   usePurchaseRfqBids,
   usePurchaseReturns,
+  usePurchaseReturnLines,
   useCreatePurchaseOrder,
   useCreatePurchaseRequisition,
   useAddPurchaseRequisitionLine,
@@ -76,6 +77,7 @@ import {
   useAccountJournals,
   useAccountPaymentTerms,
   useAccountMoves,
+  useAccountMoveLines,
 } from '@lumiere/query-hooks/hooks/accounting';
 import {
   useProducts,
@@ -141,6 +143,7 @@ export function usePurchasingData({ props, orgId }: UsePurchasingDataParams) {
   const { data: stockPickings = [] } = receiptQuery;
   const billQuery = useAccountMoves(orgId);
   const { data: accountMoves = [] } = billQuery;
+  const { data: accountMoveLines = [] } = useAccountMoveLines(orgId);
   const landedCostsRead = moduleCollection(useLandedCosts(orgId));
   const landedCosts = landedCostsRead.rows;
   const landedCostLinesRead = moduleCollection(useLandedCostLines(orgId));
@@ -153,6 +156,8 @@ export function usePurchasingData({ props, orgId }: UsePurchasingDataParams) {
   const rfqBids = rfqBidsRead.rows;
   const purchaseReturnsRead = moduleCollection(usePurchaseReturns(orgId));
   const purchaseReturns = purchaseReturnsRead.rows;
+  const purchaseReturnLinesRead = moduleCollection(usePurchaseReturnLines(orgId));
+  const purchaseReturnLines = purchaseReturnLinesRead.rows;
   const partnerBanksRead = moduleCollection(usePartnerBanks(orgId, props.initialPartnerBanks));
   const partnerBanks = partnerBanksRead.rows;
   const { data: departments = [] } = useDepartments(orgId, props.initialDepartments);
@@ -411,6 +416,7 @@ export function usePurchasingData({ props, orgId }: UsePurchasingDataParams) {
     stockPickings,
     billQuery,
     accountMoves,
+    accountMoveLines,
     landedCostsRead,
     landedCosts,
     landedCostLinesRead,
@@ -423,6 +429,8 @@ export function usePurchasingData({ props, orgId }: UsePurchasingDataParams) {
     rfqBids,
     purchaseReturnsRead,
     purchaseReturns,
+    purchaseReturnLinesRead,
+    purchaseReturnLines,
     partnerBanksRead,
     partnerBanks,
     departments,
