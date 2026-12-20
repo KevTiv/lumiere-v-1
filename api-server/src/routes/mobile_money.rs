@@ -5,12 +5,12 @@
 //! source of truth; private PostgreSQL (`lumiere_payments`) stores only encrypted
 //! credentials and ephemeral webhook/polling queues.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::{
     body::Bytes,
     extract::{DefaultBodyLimit, Path, Query, State},
-    http::{Method, StatusCode},
+    http::{HeaderMap, Method, StatusCode},
     routing::{get, post, put},
     Json, Router,
 };
@@ -27,16 +27,26 @@ use crate::mobile_money::crypto::{
     build_momo_webhook_url, credentials_reference_for, decrypt_secrets, decrypt_webhook_token,
     encrypt_secrets, encrypt_webhook_token, is_momo_live_collection_enabled, mask_secret,
     new_uuid_v4, new_webhook_token, require_encryption_key, require_momo_enabled, sha256_hex,
-    verify_webhook_token, webhook_secret_reference_for, MtnMomoSecrets,
+    verify_hmac_sha256_signature, verify_webhook_token, webhook_secret_reference_for,
+    MtnMomoSecrets,
 };
 use crate::mobile_money::msisdn::{normalize_merchant_code, normalize_rwanda_msisdn};
 use crate::mobile_money::mtn_momo::{MtnMomoClient, MtnMomoContext, RWANDA_LIVE_TARGET_ENV};
+use crate::mobile_money::payouts::{
+    verify_accounting_linkage, BeneficiaryReviewStatus, CreatePayoutRequest, OutboundMovementKind,
+    PayoutError, PayoutLimitPolicy, PayoutService, SandboxPayoutDispatcher, UpsertBeneficiaryInput,
+};
+use crate::mobile_money::providers::{
+    all_provider_capabilities, capabilities_for, MobileMoneyProvider,
+    DEFAULT_CALLBACK_MAX_SKEW_SECS,
+};
 use crate::mobile_money::reconciliation::{
     build_reconciliation_queue, check_unified_duplicate, evaluate_controlled_live_activation_gate,
     parse_decimal_to_minor_units, parse_live_activation_evidence, reconcile_provider_evidence,
     ChannelPaymentRecord, DuplicateCandidate, FeeBearerPolicy, LiveActivationEvidence,
     PaymentChannel, ProviderOutcomeStatus, ProviderSettlementEvidence, DEFAULT_PENDING_STALE_MS,
 };
+use crate::mobile_money::worker::current_env_worker_readiness;
 use crate::mobile_money::{
     normalize_amount_text, store, verify_and_apply_poll, CollectionRequest, CollectionSubmission,
 };
@@ -627,11 +637,13 @@ async fn setup_mobile_money(
     }: OrgSession,
     Json(req): Json<SetupMobileMoneyRequest>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    if !req.provider_code.eq_ignore_ascii_case("Mtn") {
-        return Err(ApiError::BadRequest(
-            "only MTN Mobile Money ('Mtn') is supported in this phase".into(),
-        ));
-    }
+    let provider = MobileMoneyProvider::parse(&req.provider_code).ok_or_else(|| {
+        ApiError::BadRequest(format!(
+            "unsupported mobile-money provider '{}'; supported providers: Mtn, Airtel, Mpesa",
+            req.provider_code
+        ))
+    })?;
+    let provider_caps = capabilities_for(provider);
     let (ctx, company_id) =
         scoped_company(&state, &session, organization_id, req.company_id).await?;
     require_perm(&ctx, "payment_account", "create")?;
@@ -643,7 +655,7 @@ async fn setup_mobile_money(
         require_credential_admin(&ctx)?;
         if !is_sandbox {
             evaluate_controlled_live_activation_gate(
-                is_momo_live_collection_enabled(),
+                provider_caps.live_execution_enabled,
                 true,
                 req.live_activation_evidence.as_ref(),
                 false,
@@ -653,11 +665,50 @@ async fn setup_mobile_money(
         }
     }
 
+    let country_upper = req.country_code.trim().to_ascii_uppercase();
+    // Resolve currency (default RWF for live RW, EUR for MTN sandbox if not specified).
+    let currency_code = req
+        .currency_code
+        .as_deref()
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            if provider == MobileMoneyProvider::MtnMomo && is_sandbox {
+                "EUR".to_string()
+            } else {
+                provider_caps
+                    .supported_pairs
+                    .iter()
+                    .find(|p| p.market == country_upper && (is_sandbox || !p.sandbox_only))
+                    .map(|p| p.currency.clone())
+                    .unwrap_or_else(|| "RWF".to_string())
+            }
+        });
+    if !provider_caps.supports_market_currency(&country_upper, &currency_code, is_sandbox) {
+        return Err(ApiError::BadRequest(format!(
+            "{} does not support market '{}' with currency '{}' in {} mode",
+            provider_caps.display_name,
+            country_upper,
+            currency_code,
+            if is_sandbox { "sandbox" } else { "live" }
+        )));
+    }
+    if provider == MobileMoneyProvider::MtnMomo
+        && mode_str == "direct_api"
+        && is_sandbox
+        && currency_code != "EUR"
+    {
+        return Err(ApiError::BadRequest(
+            "MTN MoMo sandbox only supports EUR currency; select EUR for sandbox or switch to live for RWF".into(),
+        ));
+    }
+
     let id_kind = req.identifier_kind.trim().to_ascii_lowercase();
     let (reference_raw, display_number) = match id_kind.as_str() {
         "msisdn" => {
-            let norm = normalize_rwanda_msisdn(&req.identifier, is_sandbox)
-                .map_err(ApiError::BadRequest)?;
+            let norm =
+                normalize_rwanda_msisdn(&req.identifier, is_sandbox || country_upper != "RW")
+                    .map_err(ApiError::BadRequest)?;
             let display = if is_sandbox {
                 norm.digits.clone()
             } else {
@@ -675,25 +726,6 @@ async fn setup_mobile_money(
             ));
         }
     };
-
-    // Resolve currency (default RWF for live RW, EUR for MTN sandbox if not specified).
-    let currency_code = req
-        .currency_code
-        .as_deref()
-        .map(|s| s.trim().to_ascii_uppercase())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| {
-            if is_sandbox {
-                "EUR".to_string()
-            } else {
-                "RWF".to_string()
-            }
-        });
-    if mode_str == "direct_api" && is_sandbox && currency_code != "EUR" {
-        return Err(ApiError::BadRequest(
-            "MTN MoMo sandbox only supports EUR currency; select EUR for sandbox or switch to live for RWF".into(),
-        ));
-    }
 
     let currency_id = if let Some(cid) = req.currency_id {
         cid
@@ -819,7 +851,7 @@ async fn setup_mobile_money(
     // Create PaymentAccount in SpacetimeDB.
     let create_acct_params = json!({
         "company_id": company_id,
-        "provider_code": to_unit_enum(&json!("Mtn"))?,
+        "provider_code": to_unit_enum(&json!(provider.stdb_variant()))?,
         "name": req.display_name.trim(),
         "provider_label": sats_option(None::<String>),
         "reference_raw": sats_option(Some(&reference_raw)),
@@ -1882,15 +1914,16 @@ async fn materialize_intent(
     Ok(Json(json!({ "data": rows.first() })))
 }
 
-/// Public MTN MoMo callback intake (`PUT` and `POST`).
+/// Public mobile-money callback intake (`PUT` and `POST`).
 ///
-/// MTN MoMo callbacks are unsigned. We authenticate via the per-connection
-/// random URL token (constant-time SHA-256 compare), store the raw payload in
-/// `lumiere_payments.webhook_inbox`, and return 200 OK immediately. The worker
-/// actively verifies status via `GET /collection/v1_0/requesttopay/{id}` before
-/// writing any truth into SpacetimeDB.
+/// Authenticates via the per-connection random URL token (constant-time SHA-256
+/// compare) AND, when `X-Lumiere-Signature` / `X-Provider-Signature` is supplied,
+/// verifies the HMAC-SHA256 signature and timestamp replay window fail-closed
+/// before enqueueing into `lumiere_payments.webhook_inbox`. The worker actively
+/// verifies status via the provider adapter before writing any truth into SpacetimeDB.
 async fn receive_momo_webhook(
     method: Method,
+    headers: HeaderMap,
     Path((connection_id, webhook_token)): Path<(u64, String)>,
     body: Bytes,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
@@ -1910,6 +1943,38 @@ async fn receive_momo_webhook(
         return Err(ApiError::Unauthorized);
     }
 
+    // Optional strict HMAC-SHA256 + timestamp replay verification when signature header is sent.
+    if let Some(sig) = headers
+        .get("x-lumiere-signature")
+        .or_else(|| headers.get("x-provider-signature"))
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(ts_raw) = headers
+            .get("x-lumiere-timestamp")
+            .or_else(|| headers.get("x-provider-timestamp"))
+            .and_then(|v| v.to_str().ok())
+        {
+            let ts = ts_raw
+                .trim()
+                .parse::<i64>()
+                .map_err(|_| ApiError::Unauthorized)?;
+            let now_secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            if (now_secs - ts).abs() > DEFAULT_CALLBACK_MAX_SKEW_SECS {
+                return Err(ApiError::Unauthorized);
+            }
+            let mut signed = format!("{ts}.").into_bytes();
+            signed.extend_from_slice(&body);
+            if !verify_hmac_sha256_signature(&webhook_token, &signed, sig) {
+                return Err(ApiError::Unauthorized);
+            }
+        } else if !verify_hmac_sha256_signature(&webhook_token, &body, sig) {
+            return Err(ApiError::Unauthorized);
+        }
+    }
+
     let payload_text = std::str::from_utf8(&body)
         .map_err(|_| ApiError::BadRequest("webhook body must be valid UTF-8".into()))?;
     let event_key = sha256_hex(format!("{connection_id}:{payload_text}").as_bytes());
@@ -1920,7 +1985,7 @@ async fn receive_momo_webhook(
         secret.organization_id,
         secret.company_id,
         connection_id,
-        "mtn_momo",
+        &secret.provider,
         http_method,
         &event_key,
         payload_text,
@@ -2455,8 +2520,405 @@ async fn check_reconciliation_evidence(
     })))
 }
 
+// ── PAY-05 Capabilities & PAY-04 Outbound Payouts ─────────────────────────────
+
+fn shared_payout_service() -> &'static PayoutService {
+    static PAYOUTS: OnceLock<PayoutService> = OnceLock::new();
+    PAYOUTS.get_or_init(PayoutService::new)
+}
+
+fn now_epoch_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn map_payout_error(err: PayoutError) -> ApiError {
+    match err {
+        PayoutError::SelfApprovalForbidden | PayoutError::ApproverUnauthorized => {
+            ApiError::Forbidden(err.to_string())
+        }
+        PayoutError::BeneficiaryNotFound(_) | PayoutError::PayoutNotFound(_) => {
+            ApiError::NotFound(err.to_string())
+        }
+        PayoutError::BlindRetryForbidden | PayoutError::InvalidStateTransition(_) => {
+            ApiError::Conflict(err.to_string())
+        }
+        PayoutError::BeneficiaryNotVerified(_, _)
+        | PayoutError::BeneficiaryMismatch(_)
+        | PayoutError::LimitPolicyMissing(_, _)
+        | PayoutError::PerTransactionLimitExceeded { .. }
+        | PayoutError::DailyLimitExceeded { .. }
+        | PayoutError::RefundRecordingCannotDispatch
+        | PayoutError::ProviderUnsupported(_)
+        | PayoutError::ValidationFailed(_) => ApiError::BadRequest(err.to_string()),
+        PayoutError::ProviderFailed(_) => ApiError::Unavailable(err.to_string()),
+    }
+}
+
+async fn get_provider_capabilities(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<CompanyQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, _company_id) =
+        scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_perm(&ctx, "payment_account", "read")?;
+    Ok(Json(json!({
+        "data": {
+            "providers": all_provider_capabilities(),
+            "workerReadiness": current_env_worker_readiness(),
+        }
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpsertBeneficiaryHttpRequest {
+    company_id: u64,
+    beneficiary_id: String,
+    display_name: String,
+    provider: String,
+    market: String,
+    currency_code: String,
+    destination: String,
+    #[serde(default = "default_beneficiary_status")]
+    review_status: BeneficiaryReviewStatus,
+    #[serde(default)]
+    review_note: Option<String>,
+}
+
+const fn default_beneficiary_status() -> BeneficiaryReviewStatus {
+    BeneficiaryReviewStatus::PendingReview
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetPayoutLimitHttpRequest {
+    company_id: u64,
+    currency_code: String,
+    per_transaction_limit_minor: i64,
+    daily_limit_minor: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreatePayoutHttpRequest {
+    company_id: u64,
+    #[serde(default = "default_movement_external")]
+    movement_kind: OutboundMovementKind,
+    provider: String,
+    market: String,
+    currency_code: String,
+    #[serde(default = "default_true")]
+    sandbox: bool,
+    amount_minor: i64,
+    beneficiary_id: String,
+    #[serde(default)]
+    idempotency_key: Option<String>,
+    #[serde(default)]
+    memo: String,
+}
+
+const fn default_movement_external() -> OutboundMovementKind {
+    OutboundMovementKind::ExternalPayout
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PayoutDecisionHttpRequest {
+    company_id: u64,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn list_payouts(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<CompanyQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) = scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "read")?;
+    let (payouts, beneficiaries, limits) = shared_payout_service()
+        .list_company_state(organization_id, company_id)
+        .await;
+    let enriched: Vec<Value> = payouts
+        .iter()
+        .map(|p| {
+            json!({
+                "payout": p,
+                "accountingLinkage": verify_accounting_linkage(p),
+            })
+        })
+        .collect();
+    Ok(Json(json!({
+        "data": {
+            "payouts": enriched,
+            "beneficiaries": beneficiaries,
+            "limits": limits,
+        }
+    })))
+}
+
+async fn upsert_payout_beneficiary(
+    State(state): State<Arc<AppState>>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<UpsertBeneficiaryHttpRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_account", "write")?;
+    if req.review_status == BeneficiaryReviewStatus::Verified {
+        require_credential_admin(&ctx)?;
+    }
+    let provider = MobileMoneyProvider::parse(&req.provider)
+        .ok_or_else(|| ApiError::BadRequest(format!("unsupported provider '{}'", req.provider)))?;
+    let actor = ctx.actor_identity().to_string();
+    let record = shared_payout_service()
+        .upsert_beneficiary(UpsertBeneficiaryInput {
+            organization_id,
+            company_id,
+            beneficiary_id: req.beneficiary_id,
+            display_name: req.display_name,
+            provider,
+            market: req.market,
+            currency_code: req.currency_code,
+            destination: req.destination,
+            review_status: req.review_status,
+            reviewed_by: Some(actor),
+            review_note: req.review_note,
+            now_ms: now_epoch_ms(),
+        })
+        .await
+        .map_err(map_payout_error)?;
+    Ok((StatusCode::CREATED, Json(json!({ "data": record }))))
+}
+
+async fn set_payout_limits(
+    State(state): State<Arc<AppState>>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<SetPayoutLimitHttpRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_credential_admin(&ctx)?;
+    let policy = shared_payout_service()
+        .set_limit_policy(PayoutLimitPolicy {
+            organization_id,
+            company_id,
+            currency_code: req.currency_code,
+            per_transaction_limit_minor: req.per_transaction_limit_minor,
+            daily_limit_minor: req.daily_limit_minor,
+        })
+        .await
+        .map_err(map_payout_error)?;
+    Ok(Json(json!({ "data": policy })))
+}
+
+async fn create_payout(
+    State(state): State<Arc<AppState>>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<CreatePayoutHttpRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "create")?;
+    let provider = MobileMoneyProvider::parse(&req.provider)
+        .ok_or_else(|| ApiError::BadRequest(format!("unsupported provider '{}'", req.provider)))?;
+    let requester_id = ctx.actor_identity().to_string();
+    let payout = shared_payout_service()
+        .request_payout(CreatePayoutRequest {
+            organization_id,
+            company_id,
+            movement_kind: req.movement_kind,
+            provider,
+            market: req.market,
+            currency_code: req.currency_code,
+            sandbox: req.sandbox,
+            amount_minor: req.amount_minor,
+            beneficiary_id: req.beneficiary_id,
+            requester_id,
+            idempotency_key: req.idempotency_key,
+            memo: req.memo,
+            now_ms: now_epoch_ms(),
+        })
+        .await
+        .map_err(map_payout_error)?;
+    let linkage = verify_accounting_linkage(&payout);
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "data": { "payout": payout, "accountingLinkage": linkage } })),
+    ))
+}
+
+async fn approve_payout(
+    State(state): State<Arc<AppState>>,
+    Path(payout_id): Path<u64>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<PayoutDecisionHttpRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    let access = ctx.field_access();
+    let has_approval = full_administrator(access)
+        || permission_allowed(access, "payment_transaction", "post")
+        || permission_allowed(access, "payment_transaction", "approve");
+    let approver_id = ctx.actor_identity().to_string();
+    let payout = shared_payout_service()
+        .approve_payout(
+            organization_id,
+            company_id,
+            payout_id,
+            &approver_id,
+            has_approval,
+            now_epoch_ms(),
+        )
+        .await
+        .map_err(map_payout_error)?;
+    Ok(Json(json!({
+        "data": { "payout": payout, "accountingLinkage": verify_accounting_linkage(&payout) }
+    })))
+}
+
+async fn deny_payout(
+    State(state): State<Arc<AppState>>,
+    Path(payout_id): Path<u64>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<PayoutDecisionHttpRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "post")?;
+    let actor = ctx.actor_identity().to_string();
+    let payout = shared_payout_service()
+        .deny_payout(
+            organization_id,
+            company_id,
+            payout_id,
+            &actor,
+            &req.reason,
+            now_epoch_ms(),
+        )
+        .await
+        .map_err(map_payout_error)?;
+    Ok(Json(json!({
+        "data": { "payout": payout, "accountingLinkage": verify_accounting_linkage(&payout) }
+    })))
+}
+
+async fn revoke_payout(
+    State(state): State<Arc<AppState>>,
+    Path(payout_id): Path<u64>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<PayoutDecisionHttpRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "create")?;
+    let actor = ctx.actor_identity().to_string();
+    let payout = shared_payout_service()
+        .revoke_payout(
+            organization_id,
+            company_id,
+            payout_id,
+            &actor,
+            &req.reason,
+            now_epoch_ms(),
+        )
+        .await
+        .map_err(map_payout_error)?;
+    Ok(Json(json!({
+        "data": { "payout": payout, "accountingLinkage": verify_accounting_linkage(&payout) }
+    })))
+}
+
+async fn execute_payout(
+    State(state): State<Arc<AppState>>,
+    Path(payout_id): Path<u64>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<PayoutDecisionHttpRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "post")?;
+    let dispatcher = SandboxPayoutDispatcher;
+    let payout = shared_payout_service()
+        .execute_payout(
+            organization_id,
+            company_id,
+            payout_id,
+            &dispatcher,
+            now_epoch_ms(),
+        )
+        .await
+        .map_err(map_payout_error)?;
+    Ok(Json(json!({
+        "data": { "payout": payout, "accountingLinkage": verify_accounting_linkage(&payout) }
+    })))
+}
+
+async fn inquire_payout_status(
+    State(state): State<Arc<AppState>>,
+    Path(payout_id): Path<u64>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<PayoutDecisionHttpRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "read")?;
+    let dispatcher = SandboxPayoutDispatcher;
+    let payout = shared_payout_service()
+        .inquire_payout_status(
+            organization_id,
+            company_id,
+            payout_id,
+            &dispatcher,
+            now_epoch_ms(),
+        )
+        .await
+        .map_err(map_payout_error)?;
+    Ok(Json(json!({
+        "data": { "payout": payout, "accountingLinkage": verify_accounting_linkage(&payout) }
+    })))
+}
+
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .route(
+            "/payments/mobile-money/capabilities",
+            get(get_provider_capabilities),
+        )
         .route("/payments/mobile-money/setup", post(setup_mobile_money))
         .route(
             "/payments/mobile-money/sandbox-provision",
@@ -2495,6 +2957,35 @@ pub fn router() -> Router<Arc<AppState>> {
         .route(
             "/payments/mobile-money/reconciliation-queue/check-evidence",
             post(check_reconciliation_evidence),
+        )
+        .route(
+            "/payments/mobile-money/payouts",
+            get(list_payouts).post(create_payout),
+        )
+        .route(
+            "/payments/mobile-money/payouts/beneficiaries",
+            post(upsert_payout_beneficiary),
+        )
+        .route(
+            "/payments/mobile-money/payouts/limits",
+            post(set_payout_limits),
+        )
+        .route(
+            "/payments/mobile-money/payouts/:id/approve",
+            post(approve_payout),
+        )
+        .route("/payments/mobile-money/payouts/:id/deny", post(deny_payout))
+        .route(
+            "/payments/mobile-money/payouts/:id/revoke",
+            post(revoke_payout),
+        )
+        .route(
+            "/payments/mobile-money/payouts/:id/execute",
+            post(execute_payout),
+        )
+        .route(
+            "/payments/mobile-money/payouts/:id/status-inquiry",
+            post(inquire_payout_status),
         )
         .route(
             "/webhooks/payments/mtn-momo/:connection_id/:webhook_token",
