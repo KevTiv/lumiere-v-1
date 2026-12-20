@@ -199,25 +199,63 @@ for (const width of [390, 1440]) {
       await expect(page.getByRole("region", { name: "Retained bank recovery" })).toHaveCount(0)
     })
 
-    test("payment operations distinguish denied and failed reads from successful empty lists", async ({ page }) => {
-      let fail = true
-      await page.route("**/api/query/payment-accounts?**", (route) => route.fulfill({
-        status: fail ? 503 : 200,
-        json: { data: [] },
-      }))
-      await page.route("**/api/query/payment-transactions?**", (route) => route.fulfill({
-        status: fail ? 503 : 200,
-        json: { data: [] },
-      }))
-      await page.route("**/api/accounting/bank-statement-imports/11", (route) => route.fulfill({
-        status: fail ? 403 : 200,
-        json: { imports: [], lines: [] },
-      }))
+    test("payment operations distinguish denied and failed reads from successful empty lists", async ({ page }, testInfo) => {
+      const scope = { organizationId: "7", companyId: "11" }
+      let phase: "seeded" | "unavailable" | "empty" = "seeded"
+      const sources = [
+        {
+          path: "/api/query/payment-accounts?companyId=11",
+          unavailableStatus: 503,
+          body: { data: [{ ...scope, id: "1", name: "Synthetic EUR bank", active: true, archivedAt: null, currencyId: "1", providerCode: "Bank", accountJournalId: "5" }] },
+          empty: { data: [] },
+        },
+        {
+          path: "/api/query/payment-transactions?companyId=11",
+          unavailableStatus: 503,
+          body: { data: [{ ...scope, id: "301", paymentAccountId: "1", accountPaymentId: "1", partnerId: "601", partnerType: "Customer", status: "Posted", direction: "Inbound", currencyId: "1", settlementAmount: 100, externalReference: "SYNTHETIC-PAYMENT-301" }] },
+          empty: { data: [] },
+        },
+        {
+          path: "/api/accounting/bank-statement-imports/11",
+          unavailableStatus: 403,
+          body: { imports: [], lines: [] },
+          empty: { imports: [], lines: [] },
+        },
+      ]
+      for (const source of sources) {
+        await page.route((url) => url.pathname + url.search === source.path, (route) => {
+          if (route.request().method() !== "GET") return route.fallback()
+          return route.fulfill({
+            status: phase === "unavailable" ? source.unavailableStatus : 200,
+            json: phase === "seeded" ? source.body : phase === "empty" ? source.empty : { error: "Synthetic read unavailable" },
+          })
+        })
+      }
+      const waitForRead = (source: typeof sources[number], status: number) => page.waitForResponse((response) => {
+        const url = new URL(response.url())
+        return response.request().method() === "GET" && url.pathname + url.search === source.path && response.status() === status
+      })
+      const refresh = (status: (source: typeof sources[number]) => number) => Promise.all([
+        ...sources.map((source) => waitForRead(source, status(source))),
+        control(page, "payment-sources-refresh"),
+      ])
+
+      const interactionBudget = testInfo.timeout
+      const chunkStartedAt = Date.now()
+      // Payment Operations is lazy-loaded after the main fixture hydrates.
+      // Keep that cold chunk startup outside the read-state assertion budget.
+      testInfo.setTimeout(interactionBudget + 90_000)
       await page.getByRole("button", { name: "Payment allocation", exact: true }).click()
       const panel = page.getByRole("region", { name: "Retained payment allocation" })
+      await expect(panel.getByText("Payment accounts", { exact: true })).toBeVisible({ timeout: 90_000 })
+      testInfo.setTimeout(interactionBudget + Date.now() - chunkStartedAt)
+      // Exercise the HTTP decoders even when the fixture already populated the cache.
+      await refresh(() => 200)
       await expect(panel.getByText("Synthetic EUR bank", { exact: true })).toBeVisible()
       await expect(panel.getByTestId("payment-operation-301")).toBeVisible()
-      await control(page, "payment-sources-refresh")
+
+      phase = "unavailable"
+      await refresh((source) => source.unavailableStatus)
 
       const accounts = panel.locator('[data-slot="card"]').filter({ hasText: "Payment accounts" })
       const imports = panel.locator('[data-slot="card"]').filter({ hasText: "Bank statement imports" })
@@ -230,12 +268,21 @@ for (const width of [390, 1440]) {
       await expect(panel.getByRole("button", { name: "Import CSV", exact: true })).toHaveCount(0)
       await expect(panel.getByRole("button", { name: "Record payment", exact: true })).toBeDisabled()
 
-      fail = false
-      await accounts.getByRole("button", { name: "Retry", exact: true }).click()
-      await transactions.getByRole("button", { name: "Retry", exact: true }).click()
+      await expect(panel.getByText("Synthetic EUR bank", { exact: true })).toHaveCount(0)
+      await expect(panel.getByTestId("payment-operation-301")).toHaveCount(0)
+
+      phase = "empty"
+      await Promise.all([
+        waitForRead(sources[0], 200),
+        accounts.getByRole("button", { name: "Retry", exact: true }).click(),
+      ])
+      await Promise.all([
+        waitForRead(sources[1], 200),
+        transactions.getByRole("button", { name: "Retry", exact: true }).click(),
+      ])
       await expect(accounts.getByText("No payment accounts", { exact: true })).toBeVisible()
       await expect(transactions.getByText("No payment transactions", { exact: true })).toBeVisible()
-      await control(page, "payment-sources-refresh")
+      await refresh(() => 200)
       await expect(imports.getByText("No statement imports", { exact: true })).toBeVisible()
     })
 

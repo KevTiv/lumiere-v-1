@@ -1,0 +1,1962 @@
+//! Mobile-money setup, connection management, collection intents, and webhook intake.
+//!
+//! Mounted under `/v1`. SpacetimeDB (`payment_provider_connection`,
+//! `payment_collection_intent`, `payment_provider_event_receipt`) is the single
+//! source of truth; private PostgreSQL (`lumiere_payments`) stores only encrypted
+//! credentials and ephemeral webhook/polling queues.
+
+use std::sync::Arc;
+
+use axum::{
+    body::Bytes,
+    extract::{DefaultBodyLimit, Path, Query, State},
+    http::{Method, StatusCode},
+    routing::{get, post, put},
+    Json, Router,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use stdb_auth::permission_allowed;
+
+use crate::cold_tier::pg_pool;
+use crate::commands::{
+    dispatch_internal_reducer, dispatch_session_reducer, InternalRouteAuthority,
+};
+use crate::error::ApiError;
+use crate::mobile_money::crypto::{
+    build_momo_webhook_url, credentials_reference_for, decrypt_secrets, decrypt_webhook_token,
+    encrypt_secrets, encrypt_webhook_token, mask_secret, new_uuid_v4, new_webhook_token,
+    require_encryption_key, require_momo_enabled, sha256_hex, verify_webhook_token,
+    webhook_secret_reference_for, MtnMomoSecrets,
+};
+use crate::mobile_money::msisdn::{normalize_merchant_code, normalize_rwanda_msisdn};
+use crate::mobile_money::mtn_momo::{MtnMomoClient, MtnMomoContext, RWANDA_LIVE_TARGET_ENV};
+use crate::mobile_money::{
+    normalize_amount_text, store, verify_and_apply_poll, CollectionRequest, CollectionSubmission,
+};
+use crate::query_exec::resolve_membership_company_id;
+use crate::routes::full_administrator;
+use crate::sats::{sats_option, to_unit_enum};
+use crate::state::AppState;
+use crate::trusted_context::TrustedOperationContext;
+use crate::web_session::OrgSession;
+
+const MAX_WEBHOOK_BYTES: usize = 256 * 1024;
+const DEFAULT_INTENT_TTL_HOURS: f64 = 24.0;
+
+// ── Request / Response DTOs ───────────────────────────────────────────────────
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompanyQuery {
+    company_id: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IntentListQuery {
+    company_id: u64,
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    source_move_id: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DirectApiCredentialsInput {
+    #[serde(default)]
+    api_user: Option<String>,
+    #[serde(default)]
+    api_key: Option<String>,
+    #[serde(default)]
+    subscription_key: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupMobileMoneyRequest {
+    company_id: u64,
+    #[serde(default = "default_provider_mtn")]
+    provider_code: String,
+    display_name: String,
+    /// `"msisdn"` or `"merchant_code"`.
+    #[serde(default = "default_identifier_msisdn")]
+    identifier_kind: String,
+    identifier: String,
+    #[serde(default)]
+    account_holder_name: Option<String>,
+    #[serde(default = "default_country_rw")]
+    country_code: String,
+    #[serde(default)]
+    currency_id: Option<u64>,
+    #[serde(default)]
+    currency_code: Option<String>,
+    /// `"manual"` or `"direct_api"`.
+    #[serde(default = "default_mode_manual")]
+    mode: String,
+    /// `"sandbox"` or `"live"`.
+    #[serde(default = "default_env_sandbox")]
+    environment: String,
+    #[serde(default)]
+    target_environment: Option<String>,
+    #[serde(default = "default_true")]
+    show_on_invoices: bool,
+    #[serde(default)]
+    enable_in_pos: bool,
+    #[serde(default = "default_true")]
+    auto_provision_accounting: bool,
+    #[serde(default)]
+    account_journal_id: Option<u64>,
+    #[serde(default)]
+    fee_account_id: Option<u64>,
+    #[serde(default)]
+    clearing_account_id: Option<u64>,
+    #[serde(default)]
+    is_primary: bool,
+    #[serde(default)]
+    credentials: Option<DirectApiCredentialsInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateConnectionRequest {
+    company_id: u64,
+    #[serde(default)]
+    display_name: Option<String>,
+    #[serde(default)]
+    display_number: Option<String>,
+    #[serde(default)]
+    identifier_kind: Option<String>,
+    #[serde(default)]
+    account_holder_name: Option<String>,
+    #[serde(default)]
+    show_on_invoices: Option<bool>,
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    environment: Option<String>,
+    #[serde(default)]
+    target_environment: Option<String>,
+    #[serde(default)]
+    currency_code: Option<String>,
+    #[serde(default)]
+    is_active: Option<bool>,
+    #[serde(default)]
+    credentials: Option<DirectApiCredentialsInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateIntentRequest {
+    company_id: u64,
+    connection_id: u64,
+    partner_id: u64,
+    #[serde(default)]
+    source_move_id: Option<u64>,
+    amount: String,
+    payer_msisdn: String,
+    #[serde(default)]
+    payer_message: Option<String>,
+    #[serde(default)]
+    payee_note: Option<String>,
+    #[serde(default)]
+    idempotency_key: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MaterializeIntentRequest {
+    company_id: u64,
+    #[serde(default = "default_true")]
+    auto_post: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SafeConnectionView {
+    id: u64,
+    organization_id: u64,
+    company_id: u64,
+    payment_account_id: u64,
+    provider_code: String,
+    mode: String,
+    environment: String,
+    country_code: String,
+    currency_code: String,
+    target_environment: String,
+    display_name: String,
+    display_number: String,
+    identifier_kind: String,
+    account_holder_name: Option<String>,
+    show_on_invoices: bool,
+    status: String,
+    sync_status: String,
+    is_active: bool,
+    last_error: Option<String>,
+    credentials_configured: bool,
+    api_user_masked: Option<String>,
+    subscription_key_hint: Option<String>,
+    webhook_url: Option<String>,
+}
+
+fn default_provider_mtn() -> String {
+    "Mtn".to_string()
+}
+fn default_identifier_msisdn() -> String {
+    "msisdn".to_string()
+}
+fn default_country_rw() -> String {
+    "RW".to_string()
+}
+fn default_mode_manual() -> String {
+    "manual".to_string()
+}
+fn default_env_sandbox() -> String {
+    "sandbox".to_string()
+}
+const fn default_true() -> bool {
+    true
+}
+
+// ── Small JSON/SQL helpers ────────────────────────────────────────────────────
+
+fn sql_str(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+fn field<'a>(row: &'a Value, snake: &str, camel: &str) -> Option<&'a Value> {
+    row.get(snake).or_else(|| row.get(camel))
+}
+
+fn unwrap_opt(value: &Value) -> Option<&Value> {
+    if value.is_null() {
+        return None;
+    }
+    if let Some(obj) = value.as_object() {
+        if obj.len() == 1 {
+            if let Some(inner) = obj.get("some").or_else(|| obj.get("Some")) {
+                return Some(inner);
+            }
+            if obj.contains_key("none") || obj.contains_key("None") {
+                return None;
+            }
+        }
+    }
+    Some(value)
+}
+
+fn val_u64(row: &Value, snake: &str, camel: &str) -> Option<u64> {
+    let inner = field(row, snake, camel).and_then(unwrap_opt)?;
+    inner
+        .as_u64()
+        .or_else(|| inner.as_i64().and_then(|n| u64::try_from(n).ok()))
+        .or_else(|| inner.as_str().and_then(|s| s.parse().ok()))
+}
+
+fn val_str(row: &Value, snake: &str, camel: &str) -> Option<String> {
+    let inner = field(row, snake, camel).and_then(unwrap_opt)?;
+    inner.as_str().map(str::to_string)
+}
+
+fn val_bool(row: &Value, snake: &str, camel: &str) -> bool {
+    field(row, snake, camel)
+        .and_then(unwrap_opt)
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+fn val_enum(row: &Value, snake: &str, camel: &str) -> String {
+    let Some(inner) = field(row, snake, camel).and_then(unwrap_opt) else {
+        return String::new();
+    };
+    if let Some(s) = inner.as_str() {
+        return s.to_string();
+    }
+    if let Some(obj) = inner.as_object() {
+        if let Some(tag) = obj.get("tag").and_then(Value::as_str) {
+            return tag.to_string();
+        }
+        if obj.len() == 1 {
+            if let Some(k) = obj.keys().next() {
+                return k.clone();
+            }
+        }
+    }
+    String::new()
+}
+
+fn require_perm(
+    ctx: &TrustedOperationContext,
+    resource: &str,
+    action: &str,
+) -> Result<(), ApiError> {
+    if permission_allowed(ctx.field_access(), resource, action) {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden(format!(
+            "missing permission {resource}:{action}"
+        )))
+    }
+}
+
+fn require_credential_admin(ctx: &TrustedOperationContext) -> Result<(), ApiError> {
+    let access = ctx.field_access();
+    if full_administrator(access)
+        || permission_allowed(access, "organization", "write")
+        || permission_allowed(access, "payment_account", "configure_credentials")
+    {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden(
+            "only an organization administrator can configure direct API credentials".into(),
+        ))
+    }
+}
+
+fn parse_mode(raw: &str) -> Result<(&'static str, &'static str), ApiError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "manual" => Ok(("manual", "Manual")),
+        "direct_api" | "directapi" => Ok(("direct_api", "DirectApi")),
+        _ => Err(ApiError::BadRequest(
+            "mode must be 'manual' or 'direct_api'".into(),
+        )),
+    }
+}
+
+fn parse_env(raw: &str) -> Result<(bool, &'static str, &'static str), ApiError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "sandbox" => Ok((true, "sandbox", "Sandbox")),
+        "live" | "production" => Ok((false, "live", "Live")),
+        _ => Err(ApiError::BadRequest(
+            "environment must be 'sandbox' or 'live'".into(),
+        )),
+    }
+}
+
+async fn scoped_company(
+    state: &AppState,
+    session: &crate::session::ApiSession,
+    organization_id: u64,
+    company_id: u64,
+) -> Result<(TrustedOperationContext, u64), ApiError> {
+    let ctx = TrustedOperationContext::for_resource_read(state, session)?;
+    let resolved = resolve_membership_company_id(
+        ctx.client(),
+        organization_id,
+        ctx.actor_identity(),
+        Some(company_id),
+        "mobile-money company scope mismatch",
+    )
+    .await?;
+    Ok((ctx, resolved))
+}
+
+async fn ensure_account_type(
+    state: &AppState,
+    session: &crate::session::ApiSession,
+    ctx: &TrustedOperationContext,
+    org_id: u64,
+    company_id: u64,
+    name: &str,
+    kind: &str,
+    group: &str,
+) -> Result<u64, ApiError> {
+    let sql = format!(
+        "SELECT id FROM account_account_type WHERE organization_id = {org_id} AND company_id = {company_id} AND type = {} LIMIT 1",
+        sql_str(kind)
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    if let Some(id) = rows.first().and_then(|r| val_u64(r, "id", "id")) {
+        return Ok(id);
+    }
+    let params = json!({
+        "name": name,
+        "type": kind,
+        "internal_group": to_unit_enum(&json!(group))?,
+        "include_initial_balance": !group.eq_ignore_ascii_case("expense") && !group.eq_ignore_ascii_case("income"),
+        "company_id": sats_option(Some(company_id)),
+        "metadata": sats_option(Some("{\"source\":\"mobile_money_setup\"}")),
+    });
+    dispatch_session_reducer(
+        state,
+        session,
+        "create_account_account_type",
+        json!([org_id, params]),
+    )
+    .await?;
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    rows.first()
+        .and_then(|r| val_u64(r, "id", "id"))
+        .ok_or_else(|| ApiError::Internal("failed to read created account type".into()))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn ensure_gl_account(
+    state: &AppState,
+    session: &crate::session::ApiSession,
+    ctx: &TrustedOperationContext,
+    org_id: u64,
+    company_id: u64,
+    code: &str,
+    name: &str,
+    user_type_id: u64,
+    internal_type: &str,
+    internal_group: &str,
+    reconcile: bool,
+) -> Result<u64, ApiError> {
+    let sql = format!(
+        "SELECT id FROM account_account WHERE organization_id = {org_id} AND company_id = {company_id} AND code = {} LIMIT 1",
+        sql_str(code)
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    if let Some(id) = rows.first().and_then(|r| val_u64(r, "id", "id")) {
+        return Ok(id);
+    }
+    let params = json!({
+        "company_id": sats_option(Some(company_id)),
+        "code": code,
+        "name": name,
+        "user_type_id": user_type_id,
+        "currency_id": sats_option(None::<u64>),
+        "internal_type": sats_option(Some(to_unit_enum(&json!(internal_type))?)),
+        "internal_group": sats_option(Some(to_unit_enum(&json!(internal_group))?)),
+        "group_id": sats_option(None::<u64>),
+        "reconcile": reconcile,
+        "tax_ids": [],
+        "note": sats_option(Some("Auto-provisioned for MTN MoMo")),
+        "opening_debit": 0.0,
+        "opening_credit": 0.0,
+        "allowed_journal_ids": [],
+        "non_trade": false,
+        "is_off_balance": false,
+        "metadata": sats_option(Some("{\"source\":\"mobile_money_setup\"}")),
+    });
+    dispatch_session_reducer(
+        state,
+        session,
+        "create_account_account",
+        json!([org_id, params]),
+    )
+    .await?;
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    rows.first()
+        .and_then(|r| val_u64(r, "id", "id"))
+        .ok_or_else(|| ApiError::Internal("failed to read created GL account".into()))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn ensure_momo_journal(
+    state: &AppState,
+    session: &crate::session::ApiSession,
+    ctx: &TrustedOperationContext,
+    org_id: u64,
+    company_id: u64,
+    currency_id: u64,
+    liquidity_account_id: u64,
+    code: &str,
+    name: &str,
+) -> Result<u64, ApiError> {
+    let sql = format!(
+        "SELECT id FROM account_journal WHERE organization_id = {org_id} AND company_id = {company_id} AND code = {} LIMIT 1",
+        sql_str(code)
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    if let Some(id) = rows.first().and_then(|r| val_u64(r, "id", "id")) {
+        return Ok(id);
+    }
+    let params = json!({
+        "company_id": sats_option(Some(company_id)),
+        "name": name,
+        "code": code,
+        "type": to_unit_enum(&json!("Bank"))?,
+        "currency_id": sats_option(Some(currency_id)),
+        "default_account_id": sats_option(Some(liquidity_account_id)),
+        "suspense_account_id": sats_option(None::<u64>),
+        "loss_account_id": sats_option(None::<u64>),
+        "profit_account_id": sats_option(None::<u64>),
+        "bank_account_id": sats_option(Some(liquidity_account_id)),
+        "payment_credit_account_id": sats_option(None::<u64>),
+        "payment_debit_account_id": sats_option(None::<u64>),
+        "invoice_reference_type": sats_option(None::<String>),
+        "invoice_reference_model": sats_option(None::<String>),
+        "sequence_id": sats_option(None::<u64>),
+        "refund_sequence_id": sats_option(None::<u64>),
+        "sequence_override_regex": sats_option(None::<String>),
+        "secure_sequence_id": sats_option(None::<u64>),
+        "alias_name": sats_option(None::<String>),
+        "alias_domain": sats_option(None::<String>),
+        "sale_activity_type_id": sats_option(None::<u64>),
+        "sale_activity_user_id": sats_option(None::<String>),
+        "sale_activity_note": sats_option(None::<String>),
+        "sale_activity_date_deadline": sats_option(None::<Value>),
+        "restrict_mode_hash_table": false,
+        "active": true,
+        "at_least_one_inbound": true,
+        "at_least_one_outbound": false,
+        "dedicated_payment_method_ids": [],
+        "sale_activity_done": false,
+        "metadata": sats_option(Some("{\"source\":\"mobile_money_setup\"}")),
+    });
+    dispatch_session_reducer(
+        state,
+        session,
+        "create_account_journal",
+        json!([org_id, params]),
+    )
+    .await?;
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    rows.first()
+        .and_then(|r| val_u64(r, "id", "id"))
+        .ok_or_else(|| ApiError::Internal("failed to read created journal".into()))
+}
+
+fn enrich_connection_view(
+    row: &Value,
+    secret: Option<&store::StoredSecret>,
+    enc_key: Option<&[u8; 32]>,
+    include_webhook_url: bool,
+) -> Result<SafeConnectionView, ApiError> {
+    let id = val_u64(row, "id", "id")
+        .ok_or_else(|| ApiError::Internal("connection row missing id".into()))?;
+    let organization_id = val_u64(row, "organization_id", "organizationId").unwrap_or(0);
+    let company_id = val_u64(row, "company_id", "companyId").unwrap_or(0);
+    let payment_account_id = val_u64(row, "payment_account_id", "paymentAccountId").unwrap_or(0);
+
+    let (credentials_configured, api_user_masked, subscription_key_hint, webhook_url) =
+        if let (Some(sec), Some(key)) = (secret, enc_key) {
+            let (cfg, user_m, sub_m) = match sec.encrypted_credentials.as_deref() {
+                Some(ct) => match decrypt_secrets(key, ct) {
+                    Ok(s) => (
+                        true,
+                        Some(mask_secret(&s.api_user)),
+                        Some(mask_secret(&s.subscription_key)),
+                    ),
+                    Err(_) => (true, None, None),
+                },
+                None => (false, None, None),
+            };
+            let wh = if include_webhook_url {
+                decrypt_webhook_token(key, &sec.encrypted_webhook_token)
+                    .ok()
+                    .and_then(|tok| build_momo_webhook_url(id, &tok))
+            } else {
+                None
+            };
+            (cfg, user_m, sub_m, wh)
+        } else {
+            (
+                secret
+                    .and_then(|s| s.encrypted_credentials.as_ref())
+                    .is_some(),
+                None,
+                None,
+                None,
+            )
+        };
+
+    Ok(SafeConnectionView {
+        id,
+        organization_id,
+        company_id,
+        payment_account_id,
+        provider_code: val_enum(row, "provider_code", "providerCode"),
+        mode: val_enum(row, "mode", "mode"),
+        environment: val_enum(row, "environment", "environment"),
+        country_code: val_str(row, "country_code", "countryCode").unwrap_or_default(),
+        currency_code: val_str(row, "currency_code", "currencyCode").unwrap_or_default(),
+        target_environment: val_str(row, "target_environment", "targetEnvironment")
+            .unwrap_or_default(),
+        display_name: val_str(row, "display_name", "displayName").unwrap_or_default(),
+        display_number: val_str(row, "display_number", "displayNumber").unwrap_or_default(),
+        identifier_kind: val_str(row, "identifier_kind", "identifierKind").unwrap_or_default(),
+        account_holder_name: val_str(row, "account_holder_name", "accountHolderName"),
+        show_on_invoices: val_bool(row, "show_on_invoices", "showOnInvoices"),
+        status: val_enum(row, "status", "status"),
+        sync_status: val_enum(row, "sync_status", "syncStatus"),
+        is_active: val_bool(row, "is_active", "isActive"),
+        last_error: val_str(row, "last_error", "lastError"),
+        credentials_configured,
+        api_user_masked,
+        subscription_key_hint,
+        webhook_url,
+    })
+}
+
+// ── Route handlers ────────────────────────────────────────────────────────────
+
+async fn setup_mobile_money(
+    State(state): State<Arc<AppState>>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<SetupMobileMoneyRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    if !req.provider_code.eq_ignore_ascii_case("Mtn") {
+        return Err(ApiError::BadRequest(
+            "only MTN Mobile Money ('Mtn') is supported in this phase".into(),
+        ));
+    }
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_account", "create")?;
+
+    let (mode_str, mode_variant) = parse_mode(&req.mode)?;
+    let (is_sandbox, _env_str, env_variant) = parse_env(&req.environment)?;
+    if mode_str == "direct_api" {
+        require_momo_enabled()?;
+        require_credential_admin(&ctx)?;
+    }
+
+    let id_kind = req.identifier_kind.trim().to_ascii_lowercase();
+    let (reference_raw, display_number) = match id_kind.as_str() {
+        "msisdn" => {
+            let norm = normalize_rwanda_msisdn(&req.identifier, is_sandbox)
+                .map_err(ApiError::BadRequest)?;
+            let display = if is_sandbox {
+                norm.digits.clone()
+            } else {
+                format!("+{}", norm.digits)
+            };
+            (norm.digits, display)
+        }
+        "merchant_code" => {
+            let code = normalize_merchant_code(&req.identifier).map_err(ApiError::BadRequest)?;
+            (code.clone(), code)
+        }
+        _ => {
+            return Err(ApiError::BadRequest(
+                "identifierKind must be 'msisdn' or 'merchant_code'".into(),
+            ));
+        }
+    };
+
+    // Resolve currency (default RWF for live RW, EUR for MTN sandbox if not specified).
+    let currency_code = req
+        .currency_code
+        .as_deref()
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            if is_sandbox {
+                "EUR".to_string()
+            } else {
+                "RWF".to_string()
+            }
+        });
+    if mode_str == "direct_api" && is_sandbox && currency_code != "EUR" {
+        return Err(ApiError::BadRequest(
+            "MTN MoMo sandbox only supports EUR currency; select EUR for sandbox or switch to live for RWF".into(),
+        ));
+    }
+
+    let currency_id = if let Some(cid) = req.currency_id {
+        cid
+    } else {
+        let sql = format!(
+            "SELECT id FROM currency WHERE organization_id = {organization_id} AND code = {} AND active = true LIMIT 1",
+            sql_str(&currency_code)
+        );
+        let rows = ctx
+            .client()
+            .query_sql(&sql)
+            .await
+            .map_err(ApiError::internal)?;
+        rows.first()
+            .and_then(|r| val_u64(r, "id", "id"))
+            .ok_or_else(|| {
+                ApiError::BadRequest(format!(
+                    "active currency '{currency_code}' not found in this organization"
+                ))
+            })?
+    };
+
+    // Provision or validate journal & GL accounts.
+    let (journal_id, fee_account_id) = if req.auto_provision_accounting {
+        let liq_type = ensure_account_type(
+            &state,
+            &session,
+            &ctx,
+            organization_id,
+            company_id,
+            "Liquidity",
+            "liquidity",
+            "Asset",
+        )
+        .await?;
+        let exp_type = ensure_account_type(
+            &state,
+            &session,
+            &ctx,
+            organization_id,
+            company_id,
+            "Expenses",
+            "expense",
+            "Expense",
+        )
+        .await?;
+        let liq_code = format!("MOMO12{}", &currency_code[..2.min(currency_code.len())]);
+        let liq_acct = ensure_gl_account(
+            &state,
+            &session,
+            &ctx,
+            organization_id,
+            company_id,
+            &liq_code,
+            &format!("MTN MoMo {currency_code}"),
+            liq_type,
+            "Liquidity",
+            "Asset",
+            true,
+        )
+        .await?;
+        let fee_acct = if let Some(f) = req.fee_account_id {
+            f
+        } else {
+            ensure_gl_account(
+                &state,
+                &session,
+                &ctx,
+                organization_id,
+                company_id,
+                "MOMOFEE",
+                "Mobile Money Transaction Fees",
+                exp_type,
+                "Expense",
+                "Expense",
+                false,
+            )
+            .await?
+        };
+        let j_code = if currency_code == "RWF" {
+            "MOMO".to_string()
+        } else {
+            format!("MM{}", &currency_code[..2.min(currency_code.len())])
+        };
+        let j_id = ensure_momo_journal(
+            &state,
+            &session,
+            &ctx,
+            organization_id,
+            company_id,
+            currency_id,
+            liq_acct,
+            &j_code,
+            &format!("MTN MoMo ({currency_code})"),
+        )
+        .await?;
+        (j_id, Some(fee_acct))
+    } else {
+        let j_id = req.account_journal_id.ok_or_else(|| {
+            ApiError::BadRequest(
+                "accountJournalId is required when autoProvisionAccounting is false".into(),
+            )
+        })?;
+        (j_id, req.fee_account_id)
+    };
+
+    // Guard duplicate wallet reference within company.
+    let dup_sql = format!(
+        "SELECT id FROM payment_account WHERE organization_id = {organization_id} AND company_id = {company_id} AND reference_normalized = {} LIMIT 2",
+        sql_str(&reference_raw.to_ascii_lowercase())
+    );
+    let existing_accts = ctx
+        .client()
+        .query_sql(&dup_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    if !existing_accts.is_empty() {
+        return Err(ApiError::Conflict(
+            "a payment account with this phone number or merchant code already exists".into(),
+        ));
+    }
+
+    // Create PaymentAccount in SpacetimeDB.
+    let create_acct_params = json!({
+        "company_id": company_id,
+        "provider_code": to_unit_enum(&json!("Mtn"))?,
+        "name": req.display_name.trim(),
+        "provider_label": sats_option(None::<String>),
+        "reference_raw": sats_option(Some(&reference_raw)),
+        "currency_id": currency_id,
+        "account_journal_id": journal_id,
+        "fee_account_id": sats_option(fee_account_id),
+        "clearing_account_id": sats_option(req.clearing_account_id),
+        "is_primary": req.is_primary,
+        "metadata": sats_option(Some(json!({
+            "source": "mobile_money_setup",
+            "identifier_kind": id_kind,
+            "show_on_invoices": req.show_on_invoices,
+        }).to_string())),
+    });
+    dispatch_session_reducer(
+        &state,
+        &session,
+        "create_payment_account",
+        json!([organization_id, create_acct_params]),
+    )
+    .await?;
+
+    let acct_rows = ctx
+        .client()
+        .query_sql(&dup_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let payment_account_id = acct_rows
+        .first()
+        .and_then(|r| val_u64(r, "id", "id"))
+        .ok_or_else(|| ApiError::Internal("failed to read created payment account".into()))?;
+
+    // Optional POS payment method.
+    if req.enable_in_pos {
+        let pos_params = json!({
+            "name": req.display_name.trim(),
+            "payment_method_type": to_unit_enum(&json!("DigitalWallet"))?,
+            "is_cash_count": false,
+            "is_card_payment": false,
+            "receivable_account_id": sats_option(None::<u64>),
+            "outstanding_account_id": sats_option(None::<u64>),
+            "journal_id": sats_option(Some(journal_id)),
+            "cash_journal_id": sats_option(None::<u64>),
+            "use_payment_terminal": sats_option(Some("mtn_momo")),
+            "split_transactions": false,
+            "open_cashbox": false,
+            "image": sats_option(None::<String>),
+            "sequence": 20,
+        });
+        dispatch_session_reducer(
+            &state,
+            &session,
+            "create_payment_method",
+            json!([organization_id, company_id, pos_params]),
+        )
+        .await?;
+    }
+
+    // Store encrypted credentials in private Postgres (never in SpacetimeDB).
+    let creds_ref = credentials_reference_for(organization_id, company_id, payment_account_id);
+    let wh_ref = webhook_secret_reference_for(organization_id, company_id, payment_account_id);
+    let mut stored_secret_opt = None;
+    let mut enc_key_opt = None;
+    if mode_str == "direct_api" {
+        let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+        store::verify(pool).await.map_err(ApiError::unavailable)?;
+        let enc_key = require_encryption_key()?;
+        let creds_in = req.credentials.as_ref().ok_or_else(|| {
+            ApiError::BadRequest("credentials are required for direct_api mode".into())
+        })?;
+        let secrets = MtnMomoSecrets {
+            api_user: creds_in
+                .api_user
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| ApiError::BadRequest("credentials.apiUser is required".into()))?
+                .to_string(),
+            api_key: creds_in
+                .api_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| ApiError::BadRequest("credentials.apiKey is required".into()))?
+                .to_string(),
+            subscription_key: creds_in
+                .subscription_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    ApiError::BadRequest("credentials.subscriptionKey is required".into())
+                })?
+                .to_string(),
+        };
+        let enc_creds = encrypt_secrets(&enc_key, &secrets)?;
+        let (wh_token, wh_hash) = new_webhook_token();
+        let enc_wh = encrypt_webhook_token(&enc_key, &wh_token)?;
+        let stored = store::StoredSecret {
+            credentials_reference: creds_ref.clone(),
+            organization_id,
+            company_id,
+            payment_account_id,
+            provider: "mtn_momo".to_string(),
+            encrypted_credentials: Some(enc_creds),
+            encrypted_webhook_token: enc_wh,
+            webhook_token_hash: wh_hash,
+        };
+        store::upsert_secret(pool, &stored)
+            .await
+            .map_err(ApiError::unavailable)?;
+        stored_secret_opt = Some(stored);
+        enc_key_opt = Some(enc_key);
+    }
+
+    let target_env = req
+        .target_environment
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(if is_sandbox {
+            "sandbox"
+        } else {
+            RWANDA_LIVE_TARGET_ENV
+        })
+        .to_string();
+
+    // Upsert canonical PaymentProviderConnection in SpacetimeDB.
+    let conn_params = json!({
+        "company_id": company_id,
+        "payment_account_id": payment_account_id,
+        "mode": to_unit_enum(&json!(mode_variant))?,
+        "environment": to_unit_enum(&json!(env_variant))?,
+        "country_code": req.country_code.trim().to_ascii_uppercase(),
+        "currency_code": currency_code,
+        "target_environment": target_env,
+        "display_name": req.display_name.trim(),
+        "display_number": display_number,
+        "identifier_kind": id_kind,
+        "account_holder_name": sats_option(req.account_holder_name.as_deref()),
+        "show_on_invoices": req.show_on_invoices,
+        "credentials_reference": if mode_str == "direct_api" { &creds_ref } else { "" },
+        "webhook_secret_reference": if mode_str == "direct_api" { &wh_ref } else { "" },
+        "webhook_url": sats_option(None::<String>),
+        "is_active": true,
+        "metadata": sats_option(None::<String>),
+    });
+    dispatch_session_reducer(
+        &state,
+        &session,
+        "upsert_payment_provider_connection",
+        json!([organization_id, conn_params]),
+    )
+    .await?;
+
+    let conn_sql = format!(
+        "SELECT * FROM payment_provider_connection WHERE organization_id = {organization_id} AND company_id = {company_id} AND payment_account_id = {payment_account_id} LIMIT 1"
+    );
+    let conn_rows = ctx
+        .client()
+        .query_sql(&conn_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let conn_row = conn_rows
+        .first()
+        .ok_or_else(|| ApiError::Internal("failed to read created provider connection".into()))?;
+    let connection_id = val_u64(conn_row, "id", "id")
+        .ok_or_else(|| ApiError::Internal("missing connection id".into()))?;
+
+    // Register server executor principal for DirectApi connections.
+    if mode_str == "direct_api" {
+        if let Ok(server_id) = state.stdb.authenticated_identity().await {
+            let principal_hex = format!("0x{}", server_id.trim().trim_start_matches("0x"));
+            let _ = dispatch_session_reducer(
+                &state,
+                &session,
+                "register_payment_provider_principal",
+                json!([
+                    organization_id,
+                    {
+                        "connection_id": connection_id,
+                        "executor_identity": { "__identity__": principal_hex },
+                    }
+                ]),
+            )
+            .await;
+        }
+    }
+
+    let is_admin = require_credential_admin(&ctx).is_ok();
+    let view = enrich_connection_view(
+        conn_row,
+        stored_secret_opt.as_ref(),
+        enc_key_opt.as_ref(),
+        is_admin,
+    )?;
+
+    Ok((StatusCode::CREATED, Json(json!({ "data": view }))))
+}
+
+async fn list_connections(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<CompanyQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) = scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_perm(&ctx, "payment_account", "read")?;
+    let sql = format!(
+        "SELECT * FROM payment_provider_connection WHERE organization_id = {organization_id} AND company_id = {company_id}"
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let pool = pg_pool::required_pool().ok();
+    let enc_key = require_encryption_key().ok();
+    let is_admin = require_credential_admin(&ctx).is_ok();
+
+    let mut items = Vec::with_capacity(rows.len());
+    for row in &rows {
+        if field(row, "deleted_at", "deletedAt")
+            .and_then(unwrap_opt)
+            .is_some()
+        {
+            continue;
+        }
+        let creds_ref =
+            val_str(row, "credentials_reference", "credentialsReference").unwrap_or_default();
+        let secret = if let (Some(p), false) = (pool, creds_ref.is_empty()) {
+            store::get_secret(p, &creds_ref).await.ok().flatten()
+        } else {
+            None
+        };
+        items.push(enrich_connection_view(
+            row,
+            secret.as_ref(),
+            enc_key.as_ref(),
+            is_admin,
+        )?);
+    }
+    Ok(Json(json!({ "data": items })))
+}
+
+async fn update_connection(
+    State(state): State<Arc<AppState>>,
+    Path(payment_account_id): Path<u64>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<UpdateConnectionRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_account", "write")?;
+
+    let sql = format!(
+        "SELECT * FROM payment_provider_connection WHERE organization_id = {organization_id} AND company_id = {company_id} AND payment_account_id = {payment_account_id} LIMIT 1"
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let existing = rows
+        .first()
+        .ok_or_else(|| ApiError::NotFound("payment provider connection not found".into()))?;
+
+    let mode_raw = req
+        .mode
+        .unwrap_or_else(|| val_enum(existing, "mode", "mode"));
+    let (mode_str, mode_variant) = parse_mode(&mode_raw)?;
+    let env_raw = req
+        .environment
+        .unwrap_or_else(|| val_enum(existing, "environment", "environment"));
+    let (is_sandbox, _env_str, env_variant) = parse_env(&env_raw)?;
+
+    let creds_ref = credentials_reference_for(organization_id, company_id, payment_account_id);
+    let wh_ref = webhook_secret_reference_for(organization_id, company_id, payment_account_id);
+
+    if req.credentials.is_some() || mode_str == "direct_api" {
+        require_momo_enabled()?;
+        if req.credentials.is_some() {
+            require_credential_admin(&ctx)?;
+        }
+        let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+        store::verify(pool).await.map_err(ApiError::unavailable)?;
+        let enc_key = require_encryption_key()?;
+        let prev = store::get_secret(pool, &creds_ref)
+            .await
+            .map_err(ApiError::unavailable)?;
+        let prev_creds = prev
+            .as_ref()
+            .and_then(|s| s.encrypted_credentials.as_deref())
+            .and_then(|ct| decrypt_secrets(&enc_key, ct).ok());
+
+        if let Some(c_in) = req.credentials.as_ref() {
+            let api_user = c_in
+                .api_user
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| prev_creds.as_ref().map(|p| p.api_user.clone()))
+                .ok_or_else(|| ApiError::BadRequest("credentials.apiUser is required".into()))?;
+            let api_key = c_in
+                .api_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| prev_creds.as_ref().map(|p| p.api_key.clone()))
+                .ok_or_else(|| ApiError::BadRequest("credentials.apiKey is required".into()))?;
+            let subscription_key = c_in
+                .subscription_key
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| prev_creds.as_ref().map(|p| p.subscription_key.clone()))
+                .ok_or_else(|| {
+                    ApiError::BadRequest("credentials.subscriptionKey is required".into())
+                })?;
+            let enc_creds = encrypt_secrets(
+                &enc_key,
+                &MtnMomoSecrets {
+                    api_user,
+                    api_key,
+                    subscription_key,
+                },
+            )?;
+            let (enc_wh, wh_hash) = match prev {
+                Some(p) => (p.encrypted_webhook_token, p.webhook_token_hash),
+                None => {
+                    let (tok, hash) = new_webhook_token();
+                    (encrypt_webhook_token(&enc_key, &tok)?, hash)
+                }
+            };
+            store::upsert_secret(
+                pool,
+                &store::StoredSecret {
+                    credentials_reference: creds_ref.clone(),
+                    organization_id,
+                    company_id,
+                    payment_account_id,
+                    provider: "mtn_momo".to_string(),
+                    encrypted_credentials: Some(enc_creds),
+                    encrypted_webhook_token: enc_wh,
+                    webhook_token_hash: wh_hash,
+                },
+            )
+            .await
+            .map_err(ApiError::unavailable)?;
+        } else if mode_str == "direct_api" && prev_creds.is_none() {
+            return Err(ApiError::BadRequest(
+                "credentials are required to switch to direct_api mode".into(),
+            ));
+        }
+    }
+
+    let currency_code = req
+        .currency_code
+        .map(|s| s.trim().to_ascii_uppercase())
+        .unwrap_or_else(|| val_str(existing, "currency_code", "currencyCode").unwrap_or_default());
+    let target_env = req.target_environment.unwrap_or_else(|| {
+        if is_sandbox {
+            "sandbox".to_string()
+        } else {
+            val_str(existing, "target_environment", "targetEnvironment")
+                .filter(|s| s != "sandbox")
+                .unwrap_or_else(|| RWANDA_LIVE_TARGET_ENV.to_string())
+        }
+    });
+
+    let params = json!({
+        "company_id": company_id,
+        "payment_account_id": payment_account_id,
+        "mode": to_unit_enum(&json!(mode_variant))?,
+        "environment": to_unit_enum(&json!(env_variant))?,
+        "country_code": val_str(existing, "country_code", "countryCode").unwrap_or_else(|| "RW".into()),
+        "currency_code": currency_code,
+        "target_environment": target_env,
+        "display_name": req.display_name.unwrap_or_else(|| val_str(existing, "display_name", "displayName").unwrap_or_default()),
+        "display_number": req.display_number.unwrap_or_else(|| val_str(existing, "display_number", "displayNumber").unwrap_or_default()),
+        "identifier_kind": req.identifier_kind.unwrap_or_else(|| val_str(existing, "identifier_kind", "identifierKind").unwrap_or_else(|| "msisdn".into())),
+        "account_holder_name": sats_option(req.account_holder_name.or_else(|| val_str(existing, "account_holder_name", "accountHolderName"))),
+        "show_on_invoices": req.show_on_invoices.unwrap_or_else(|| val_bool(existing, "show_on_invoices", "showOnInvoices")),
+        "credentials_reference": if mode_str == "direct_api" { &creds_ref } else { "" },
+        "webhook_secret_reference": if mode_str == "direct_api" { &wh_ref } else { "" },
+        "webhook_url": sats_option(None::<String>),
+        "is_active": req.is_active.unwrap_or_else(|| val_bool(existing, "is_active", "isActive")),
+        "metadata": sats_option(None::<String>),
+    });
+    dispatch_session_reducer(
+        &state,
+        &session,
+        "upsert_payment_provider_connection",
+        json!([organization_id, params]),
+    )
+    .await?;
+
+    let updated_rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let updated = updated_rows
+        .first()
+        .ok_or_else(|| ApiError::Internal("failed to reload provider connection".into()))?;
+    let pool = pg_pool::required_pool().ok();
+    let enc_key = require_encryption_key().ok();
+    let secret = if let Some(p) = pool {
+        store::get_secret(p, &creds_ref).await.ok().flatten()
+    } else {
+        None
+    };
+    let view = enrich_connection_view(
+        updated,
+        secret.as_ref(),
+        enc_key.as_ref(),
+        require_credential_admin(&ctx).is_ok(),
+    )?;
+    Ok(Json(json!({ "data": view })))
+}
+
+async fn test_connection(
+    State(state): State<Arc<AppState>>,
+    Path(payment_account_id): Path<u64>,
+    Query(q): Query<CompanyQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    require_momo_enabled()?;
+    let (ctx, company_id) = scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_credential_admin(&ctx)?;
+    let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+    store::verify(pool).await.map_err(ApiError::unavailable)?;
+    let enc_key = require_encryption_key()?;
+
+    let sql = format!(
+        "SELECT * FROM payment_provider_connection WHERE organization_id = {organization_id} AND company_id = {company_id} AND payment_account_id = {payment_account_id} LIMIT 1"
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let row = rows
+        .first()
+        .ok_or_else(|| ApiError::NotFound("payment provider connection not found".into()))?;
+    let connection_id = val_u64(row, "id", "id")
+        .ok_or_else(|| ApiError::Internal("missing connection id".into()))?;
+    let creds_ref =
+        val_str(row, "credentials_reference", "credentialsReference").unwrap_or_default();
+    let secret_row = store::get_secret(pool, &creds_ref)
+        .await
+        .map_err(ApiError::unavailable)?
+        .ok_or_else(|| ApiError::BadRequest("no credentials stored for this connection".into()))?;
+    let enc_creds = secret_row
+        .encrypted_credentials
+        .as_deref()
+        .ok_or_else(|| ApiError::BadRequest("connection is in manual mode".into()))?;
+    let secrets = decrypt_secrets(&enc_key, enc_creds)?;
+
+    let env = val_enum(row, "environment", "environment");
+    let sandbox = env.eq_ignore_ascii_case("sandbox");
+    let target_env =
+        val_str(row, "target_environment", "targetEnvironment").unwrap_or_else(|| "sandbox".into());
+    let client = MtnMomoClient::for_environment(sandbox).map_err(ApiError::internal)?;
+    let cache_key = format!("conn-{connection_id}");
+    let mtn_ctx = MtnMomoContext {
+        cache_key: &cache_key,
+        target_environment: &target_env,
+        secrets: &secrets,
+    };
+
+    match client.verify_credentials(&mtn_ctx).await {
+        Ok(health) => {
+            let _ = dispatch_internal_reducer(
+                &state,
+                InternalRouteAuthority::PaymentProviderWebhook,
+                Some(organization_id),
+                "record_payment_provider_health",
+                json!([organization_id, {
+                    "connection_id": connection_id,
+                    "healthy": true,
+                    "error_message": sats_option(None::<String>),
+                }]),
+            )
+            .await;
+            Ok(Json(json!({ "ok": true, "data": health })))
+        }
+        Err(err) => {
+            let msg = err.to_string();
+            let _ = dispatch_internal_reducer(
+                &state,
+                InternalRouteAuthority::PaymentProviderWebhook,
+                Some(organization_id),
+                "record_payment_provider_health",
+                json!([organization_id, {
+                    "connection_id": connection_id,
+                    "healthy": false,
+                    "error_message": sats_option(Some(&msg)),
+                }]),
+            )
+            .await;
+            Ok(Json(json!({ "ok": false, "error": msg })))
+        }
+    }
+}
+
+async fn rotate_webhook(
+    State(state): State<Arc<AppState>>,
+    Path(payment_account_id): Path<u64>,
+    Query(q): Query<CompanyQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    require_momo_enabled()?;
+    let (ctx, company_id) = scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_credential_admin(&ctx)?;
+    let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+    store::verify(pool).await.map_err(ApiError::unavailable)?;
+    let enc_key = require_encryption_key()?;
+
+    let sql = format!(
+        "SELECT id, credentials_reference FROM payment_provider_connection WHERE organization_id = {organization_id} AND company_id = {company_id} AND payment_account_id = {payment_account_id} LIMIT 1"
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let row = rows
+        .first()
+        .ok_or_else(|| ApiError::NotFound("payment provider connection not found".into()))?;
+    let connection_id = val_u64(row, "id", "id")
+        .ok_or_else(|| ApiError::Internal("missing connection id".into()))?;
+    let creds_ref =
+        val_str(row, "credentials_reference", "credentialsReference").unwrap_or_default();
+
+    let (token, hash) = new_webhook_token();
+    let enc_tok = encrypt_webhook_token(&enc_key, &token)?;
+    let updated = store::rotate_webhook_token(pool, &creds_ref, &enc_tok, &hash)
+        .await
+        .map_err(ApiError::unavailable)?;
+    if !updated {
+        return Err(ApiError::NotFound(
+            "secret row not found for connection".into(),
+        ));
+    }
+    let url = build_momo_webhook_url(connection_id, &token);
+    Ok(Json(json!({ "data": { "webhookUrl": url } })))
+}
+
+async fn create_intent(
+    State(state): State<Arc<AppState>>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<CreateIntentRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    require_momo_enabled()?;
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "create")?;
+    let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+    store::verify(pool).await.map_err(ApiError::unavailable)?;
+    let enc_key = require_encryption_key()?;
+
+    let conn_sql = format!(
+        "SELECT * FROM payment_provider_connection WHERE organization_id = {organization_id} AND company_id = {company_id} AND id = {} LIMIT 1",
+        req.connection_id
+    );
+    let conn_rows = ctx
+        .client()
+        .query_sql(&conn_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let conn_row = conn_rows
+        .first()
+        .ok_or_else(|| ApiError::NotFound("payment provider connection not found".into()))?;
+    let payment_account_id = val_u64(conn_row, "payment_account_id", "paymentAccountId")
+        .ok_or_else(|| ApiError::Internal("missing payment_account_id".into()))?;
+    let env = val_enum(conn_row, "environment", "environment");
+    let sandbox = env.eq_ignore_ascii_case("sandbox");
+    let env_str = if sandbox { "sandbox" } else { "live" };
+    let target_env = val_str(conn_row, "target_environment", "targetEnvironment")
+        .unwrap_or_else(|| "sandbox".into());
+    let currency_code =
+        val_str(conn_row, "currency_code", "currencyCode").unwrap_or_else(|| "RWF".into());
+    let creds_ref =
+        val_str(conn_row, "credentials_reference", "credentialsReference").unwrap_or_default();
+
+    let amount_text = normalize_amount_text(&req.amount)?;
+    let msisdn =
+        normalize_rwanda_msisdn(&req.payer_msisdn, sandbox).map_err(ApiError::BadRequest)?;
+    let intent_key = req
+        .idempotency_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(new_uuid_v4);
+
+    let acct_sql = format!(
+        "SELECT currency_id FROM payment_account WHERE organization_id = {organization_id} AND id = {payment_account_id} LIMIT 1"
+    );
+    let acct_rows = ctx
+        .client()
+        .query_sql(&acct_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let currency_id = acct_rows
+        .first()
+        .and_then(|r| val_u64(r, "currency_id", "currencyId"))
+        .ok_or_else(|| ApiError::NotFound("payment account not found".into()))?;
+
+    let payer_msg = req
+        .payer_message
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Payment request")
+        .to_string();
+    let payee_note = req
+        .payee_note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Lumiere ERP")
+        .to_string();
+
+    // 1. Create canonical Prepared intent in SpacetimeDB.
+    let create_params = json!({
+        "company_id": company_id,
+        "connection_id": req.connection_id,
+        "intent_key": intent_key,
+        "partner_id": req.partner_id,
+        "source_move_id": sats_option(req.source_move_id),
+        "currency_id": currency_id,
+        "amount_text": amount_text,
+        "currency_code": currency_code,
+        "counterparty_msisdn_masked": msisdn.masked,
+        "counterparty_msisdn_hash": msisdn.sha256,
+        "payer_message": sats_option(Some(&payer_msg)),
+        "payee_note": sats_option(Some(&payee_note)),
+        "metadata": sats_option(None::<String>),
+    });
+    dispatch_session_reducer(
+        &state,
+        &session,
+        "create_payment_collection_intent",
+        json!([organization_id, create_params]),
+    )
+    .await?;
+
+    let intent_sql = format!(
+        "SELECT * FROM payment_collection_intent WHERE organization_id = {organization_id} AND intent_key = {} LIMIT 1",
+        sql_str(&intent_key)
+    );
+    let intent_rows = ctx
+        .client()
+        .query_sql(&intent_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let intent_row = intent_rows
+        .first()
+        .ok_or_else(|| ApiError::Internal("failed to load created collection intent".into()))?;
+    let intent_id = val_u64(intent_row, "id", "id")
+        .ok_or_else(|| ApiError::Internal("missing intent id".into()))?;
+
+    // If this was an idempotent replay of an already-submitted intent, return it.
+    let current_state = val_enum(intent_row, "state", "state");
+    if !current_state.eq_ignore_ascii_case("prepared") {
+        return Ok((StatusCode::OK, Json(json!({ "data": intent_row }))));
+    }
+
+    // 2. Decrypt secrets and call MTN MoMo `requesttopay`.
+    let secret_row = store::get_secret(pool, &creds_ref)
+        .await
+        .map_err(ApiError::unavailable)?
+        .ok_or_else(|| ApiError::BadRequest("provider credentials not found".into()))?;
+    let enc_creds = secret_row
+        .encrypted_credentials
+        .as_deref()
+        .ok_or_else(|| ApiError::BadRequest("connection is in manual mode".into()))?;
+    let secrets = decrypt_secrets(&enc_key, enc_creds)?;
+    let callback_url = decrypt_webhook_token(&enc_key, &secret_row.encrypted_webhook_token)
+        .ok()
+        .and_then(|tok| build_momo_webhook_url(req.connection_id, &tok));
+
+    let client = MtnMomoClient::for_environment(sandbox).map_err(ApiError::internal)?;
+    let cache_key = format!("conn-{}", req.connection_id);
+    let mtn_ctx = MtnMomoContext {
+        cache_key: &cache_key,
+        target_environment: &target_env,
+        secrets: &secrets,
+    };
+    let submission = client
+        .request_collection(
+            &mtn_ctx,
+            &CollectionRequest {
+                reference_id: &intent_key,
+                external_id: &intent_key,
+                amount_text: &amount_text,
+                currency_code: &currency_code,
+                payer_msisdn: &msisdn.digits,
+                payer_message: &payer_msg,
+                payee_note: &payee_note,
+                callback_url: callback_url.as_deref(),
+            },
+        )
+        .await
+        .map_err(|e| ApiError::Unavailable(e.to_string()))?;
+
+    let (next_state, provider_status, failure_reason, should_poll) = match submission {
+        CollectionSubmission::Accepted => ("Pending", "ACCEPTED", None, true),
+        CollectionSubmission::AlreadyExists => ("Pending", "ALREADY_EXISTS", None, true),
+        CollectionSubmission::Rejected { reason } => ("Failed", "REJECTED", Some(reason), false),
+        CollectionSubmission::Unknown { reason } => ("Unknown", "UNKNOWN", Some(reason), true),
+    };
+
+    // 3. Record submission outcome in SpacetimeDB under PaymentProviderPrincipal.
+    if let Err(err) = dispatch_internal_reducer(
+        &state,
+        InternalRouteAuthority::PaymentProviderWebhook,
+        Some(organization_id),
+        "record_payment_collection_intent_submission",
+        json!([organization_id, {
+            "connection_id": req.connection_id,
+            "intent_id": intent_id,
+            "state": to_unit_enum(&json!(next_state))?,
+            "provider_status": sats_option(Some(provider_status)),
+            "failure_reason": sats_option(failure_reason.as_deref()),
+        }]),
+    )
+    .await
+    {
+        tracing::warn!(
+            organization_id,
+            intent_id,
+            error = %err,
+            "failed to record mobile-money submission state in spacetimedb"
+        );
+    }
+
+    // 4. Schedule ephemeral polling in Postgres if pending/unknown.
+    if should_poll {
+        if let Err(err) = store::enqueue_poll(
+            pool,
+            intent_id,
+            &intent_key,
+            organization_id,
+            company_id,
+            req.connection_id,
+            &creds_ref,
+            "mtn_momo",
+            env_str,
+            &target_env,
+            &amount_text,
+            &currency_code,
+            10.0,
+            DEFAULT_INTENT_TTL_HOURS,
+        )
+        .await
+        {
+            tracing::warn!(
+                organization_id,
+                intent_id,
+                error = %err,
+                "failed to enqueue mobile-money poll schedule"
+            );
+        }
+    }
+
+    let final_rows = ctx
+        .client()
+        .query_sql(&intent_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let final_row = final_rows
+        .first()
+        .cloned()
+        .unwrap_or_else(|| intent_row.clone());
+    Ok((StatusCode::CREATED, Json(json!({ "data": final_row }))))
+}
+
+async fn list_intents(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<IntentListQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) = scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "read")?;
+    let sql = format!(
+        "SELECT * FROM payment_collection_intent WHERE organization_id = {organization_id} AND company_id = {company_id}"
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let filtered: Vec<Value> = rows
+        .into_iter()
+        .filter(|r| {
+            if let Some(ref st) = q.state {
+                if !val_enum(r, "state", "state").eq_ignore_ascii_case(st.trim()) {
+                    return false;
+                }
+            }
+            if let Some(mid) = q.source_move_id {
+                if val_u64(r, "source_move_id", "sourceMoveId") != Some(mid) {
+                    return false;
+                }
+            }
+            true
+        })
+        .collect();
+    Ok(Json(json!({ "data": filtered })))
+}
+
+async fn get_intent(
+    State(state): State<Arc<AppState>>,
+    Path(intent_id): Path<u64>,
+    Query(q): Query<CompanyQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) = scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "read")?;
+    let sql = format!(
+        "SELECT * FROM payment_collection_intent WHERE organization_id = {organization_id} AND company_id = {company_id} AND id = {intent_id} LIMIT 1"
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let row = rows
+        .first()
+        .ok_or_else(|| ApiError::NotFound("payment collection intent not found".into()))?;
+    Ok(Json(json!({ "data": row })))
+}
+
+async fn refresh_intent(
+    State(state): State<Arc<AppState>>,
+    Path(intent_id): Path<u64>,
+    Query(q): Query<CompanyQuery>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+) -> Result<Json<Value>, ApiError> {
+    require_momo_enabled()?;
+    let (ctx, company_id) = scoped_company(&state, &session, organization_id, q.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "read")?;
+    let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+    store::verify(pool).await.map_err(ApiError::unavailable)?;
+    let enc_key = require_encryption_key()?;
+
+    let intent_sql = format!(
+        "SELECT * FROM payment_collection_intent WHERE organization_id = {organization_id} AND company_id = {company_id} AND id = {intent_id} LIMIT 1"
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&intent_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let intent_row = rows
+        .first()
+        .ok_or_else(|| ApiError::NotFound("payment collection intent not found".into()))?;
+    let connection_id = val_u64(intent_row, "connection_id", "connectionId")
+        .ok_or_else(|| ApiError::Internal("missing connection_id".into()))?;
+    let intent_key = val_str(intent_row, "intent_key", "intentKey").unwrap_or_default();
+
+    let conn_sql = format!(
+        "SELECT environment, target_environment, credentials_reference FROM payment_provider_connection WHERE organization_id = {organization_id} AND id = {connection_id} LIMIT 1"
+    );
+    let conn_rows = ctx
+        .client()
+        .query_sql(&conn_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    let conn_row = conn_rows
+        .first()
+        .ok_or_else(|| ApiError::NotFound("provider connection not found".into()))?;
+    let env = val_enum(conn_row, "environment", "environment");
+    let lease = store::PollLease {
+        intent_id,
+        intent_key,
+        organization_id,
+        company_id,
+        connection_id,
+        credentials_reference: val_str(conn_row, "credentials_reference", "credentialsReference")
+            .unwrap_or_default(),
+        provider: "mtn_momo".to_string(),
+        environment: if env.eq_ignore_ascii_case("sandbox") {
+            "sandbox".into()
+        } else {
+            "live".into()
+        },
+        target_environment: val_str(conn_row, "target_environment", "targetEnvironment")
+            .unwrap_or_else(|| "sandbox".into()),
+        expected_amount_text: val_str(intent_row, "amount_text", "amountText").unwrap_or_default(),
+        expected_currency_code: val_str(intent_row, "currency_code", "currencyCode")
+            .unwrap_or_default(),
+        attempts: 1,
+        expired: false,
+        lease_token: String::new(),
+    };
+
+    verify_and_apply_poll(&state, pool, &enc_key, &lease, None).await?;
+
+    let updated = ctx
+        .client()
+        .query_sql(&intent_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(json!({ "data": updated.first() })))
+}
+
+async fn materialize_intent(
+    State(state): State<Arc<AppState>>,
+    Path(intent_id): Path<u64>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<MaterializeIntentRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_perm(&ctx, "payment_transaction", "create")?;
+    if req.auto_post {
+        require_perm(&ctx, "payment_transaction", "post")?;
+    }
+    dispatch_session_reducer(
+        &state,
+        &session,
+        "materialize_payment_collection_intent",
+        json!([organization_id, {
+            "company_id": company_id,
+            "intent_id": intent_id,
+            "auto_post": req.auto_post,
+        }]),
+    )
+    .await?;
+
+    let intent_sql = format!(
+        "SELECT * FROM payment_collection_intent WHERE organization_id = {organization_id} AND company_id = {company_id} AND id = {intent_id} LIMIT 1"
+    );
+    let rows = ctx
+        .client()
+        .query_sql(&intent_sql)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(json!({ "data": rows.first() })))
+}
+
+/// Public MTN MoMo callback intake (`PUT` and `POST`).
+///
+/// MTN MoMo callbacks are unsigned. We authenticate via the per-connection
+/// random URL token (constant-time SHA-256 compare), store the raw payload in
+/// `lumiere_payments.webhook_inbox`, and return 200 OK immediately. The worker
+/// actively verifies status via `GET /collection/v1_0/requesttopay/{id}` before
+/// writing any truth into SpacetimeDB.
+async fn receive_momo_webhook(
+    method: Method,
+    Path((connection_id, webhook_token)): Path<(u64, String)>,
+    body: Bytes,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    require_momo_enabled()?;
+    if connection_id == 0 || webhook_token.trim().is_empty() {
+        return Err(ApiError::Unauthorized);
+    }
+    let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+    store::verify(pool).await.map_err(ApiError::unavailable)?;
+
+    let candidate_hash = sha256_hex(webhook_token.as_bytes());
+    let secret = store::get_secret_by_webhook_hash(pool, &candidate_hash)
+        .await
+        .map_err(ApiError::unavailable)?
+        .ok_or(ApiError::Unauthorized)?;
+    if !verify_webhook_token(&secret.webhook_token_hash, &webhook_token) {
+        return Err(ApiError::Unauthorized);
+    }
+
+    let payload_text = std::str::from_utf8(&body)
+        .map_err(|_| ApiError::BadRequest("webhook body must be valid UTF-8".into()))?;
+    let event_key = sha256_hex(format!("{connection_id}:{payload_text}").as_bytes());
+    let http_method = if method == Method::PUT { "PUT" } else { "POST" };
+
+    store::enqueue_webhook(
+        pool,
+        secret.organization_id,
+        secret.company_id,
+        connection_id,
+        "mtn_momo",
+        http_method,
+        &event_key,
+        payload_text,
+    )
+    .await
+    .map_err(ApiError::unavailable)?;
+
+    Ok((StatusCode::OK, Json(json!({ "accepted": true }))))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SandboxProvisionRequest {
+    company_id: u64,
+    subscription_key: String,
+    #[serde(default)]
+    payment_account_id: Option<u64>,
+}
+
+/// 1-click MTN MoMo Sandbox helper: creates a UUID v4 API User and API Key from
+/// a single sandbox `Ocp-Apim-Subscription-Key` via MTN's sandbox provisioning API.
+/// If `paymentAccountId` is provided, immediately stores the encrypted secrets
+/// in `lumiere_payments.provider_secret` without returning `apiKey` to the browser.
+async fn sandbox_provision(
+    State(state): State<Arc<AppState>>,
+    OrgSession {
+        session,
+        organization_id,
+    }: OrgSession,
+    Json(req): Json<SandboxProvisionRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    require_momo_enabled()?;
+    let (ctx, company_id) =
+        scoped_company(&state, &session, organization_id, req.company_id).await?;
+    require_credential_admin(&ctx)?;
+
+    let callback_host = std::env::var(crate::mobile_money::crypto::PUBLIC_API_BASE_URL_ENV)
+        .ok()
+        .and_then(|u| url::Url::parse(u.trim()).ok())
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| "localhost".to_string());
+
+    let client = MtnMomoClient::for_environment(true).map_err(ApiError::internal)?;
+    let secrets = client
+        .provision_sandbox_credentials(&req.subscription_key, &callback_host)
+        .await
+        .map_err(|e| match e {
+            crate::mobile_money::MobileMoneyError::AuthFailed(m) => ApiError::BadRequest(m),
+            other => ApiError::Unavailable(other.to_string()),
+        })?;
+
+    if let Some(payment_account_id) = req.payment_account_id {
+        let pool = pg_pool::required_pool().map_err(ApiError::unavailable)?;
+        store::verify(pool).await.map_err(ApiError::unavailable)?;
+        let enc_key = require_encryption_key()?;
+        let creds_ref = credentials_reference_for(organization_id, company_id, payment_account_id);
+        let prev = store::get_secret(pool, &creds_ref)
+            .await
+            .map_err(ApiError::unavailable)?;
+        let (enc_wh, wh_hash) = match prev {
+            Some(p) => (p.encrypted_webhook_token, p.webhook_token_hash),
+            None => {
+                let (tok, hash) = new_webhook_token();
+                (encrypt_webhook_token(&enc_key, &tok)?, hash)
+            }
+        };
+        let enc_creds = encrypt_secrets(&enc_key, &secrets)?;
+        store::upsert_secret(
+            pool,
+            &store::StoredSecret {
+                credentials_reference: creds_ref,
+                organization_id,
+                company_id,
+                payment_account_id,
+                provider: "mtn_momo".to_string(),
+                encrypted_credentials: Some(enc_creds),
+                encrypted_webhook_token: enc_wh,
+                webhook_token_hash: wh_hash,
+            },
+        )
+        .await
+        .map_err(ApiError::unavailable)?;
+        return Ok((
+            StatusCode::CREATED,
+            Json(json!({
+                "data": {
+                    "stored": true,
+                    "apiUserMasked": mask_secret(&secrets.api_user),
+                    "subscriptionKeyHint": mask_secret(&secrets.subscription_key),
+                }
+            })),
+        ));
+    }
+
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "data": {
+                "stored": false,
+                "apiUser": secrets.api_user,
+                "apiKey": secrets.api_key,
+                "subscriptionKeyHint": mask_secret(&secrets.subscription_key),
+            }
+        })),
+    ))
+}
+
+pub fn router() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/payments/mobile-money/setup", post(setup_mobile_money))
+        .route(
+            "/payments/mobile-money/sandbox-provision",
+            post(sandbox_provision),
+        )
+        .route("/payments/mobile-money/connections", get(list_connections))
+        .route(
+            "/payments/mobile-money/connections/:payment_account_id",
+            put(update_connection),
+        )
+        .route(
+            "/payments/mobile-money/connections/:payment_account_id/test",
+            post(test_connection),
+        )
+        .route(
+            "/payments/mobile-money/connections/:payment_account_id/rotate-webhook-token",
+            post(rotate_webhook),
+        )
+        .route(
+            "/payments/mobile-money/intents",
+            get(list_intents).post(create_intent),
+        )
+        .route("/payments/mobile-money/intents/:id", get(get_intent))
+        .route(
+            "/payments/mobile-money/intents/:id/refresh",
+            post(refresh_intent),
+        )
+        .route(
+            "/payments/mobile-money/intents/:id/materialize",
+            post(materialize_intent),
+        )
+        .route(
+            "/webhooks/payments/mtn-momo/:connection_id/:webhook_token",
+            put(receive_momo_webhook)
+                .post(receive_momo_webhook)
+                .layer(DefaultBodyLimit::max(MAX_WEBHOOK_BYTES)),
+        )
+}

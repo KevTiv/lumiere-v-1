@@ -15,6 +15,7 @@ import {
   recordPaymentForm,
   reverseOperationalPaymentForm,
 } from "./payments"
+import { momoRwandaSetupForm, requestMomoPaymentForm } from "./mobile-money"
 import {
   accountAccountTypeForm,
   accountGroupForm,
@@ -47,6 +48,7 @@ import {
 
 export * from "./invoices"
 export * from "./payments"
+export * from "./mobile-money"
 export * from "./accounts"
 export * from "./taxes-and-periods"
 export * from "./budgets-and-analytics"
@@ -68,6 +70,8 @@ export const accountingFormConfigs = (t: TFunction): Record<string, FormConfig> 
   "reverse-operational-payment": reverseOperationalPaymentForm(t),
   "new-operational-payment-fee": newOperationalPaymentFeeForm(t),
   "stage-bank-statement-import": stageBankStatementImportForm(t),
+  "momo-rwanda-setup": momoRwandaSetupForm(t),
+  "request-momo-payment": requestMomoPaymentForm(t),
   "new-budget": newBudgetForm(t),
   "budget-post": budgetPostForm(t),
   "update-budget-line-actuals": updateBudgetLineActualsForm(t),

@@ -127,6 +127,8 @@ import {
 import { invoiceKind, invoiceStatus } from '../../invoice-status';
 import { InvoiceWorkflowGuide } from '@lumiere/ui/accounting-components/invoice-workflow-guide';
 import { RegisterPaymentOnInvoiceDialog } from '../../register-payment-on-invoice-dialog';
+import { MomoInvoiceInstructions, MomoRequestDialog, readIntentOpt } from '../../momo-request-dialog';
+import { Smartphone } from 'lucide-react';
 import { invoiceDocumentLines, invoiceRecordAmount, invoiceRecordCurrency, invoiceRecordLines, resolveInvoiceRecord, sameCompany } from './invoice-record';
 import { InvoiceEmailReviewDialog } from '../../../../../../packages/ui/src/accounting-components/invoice-email-review-dialog';
 import { invoiceEmailDocumentKey, invoiceEmailRecordRevision, invoiceEmailScope, type InvoiceEmailDocument } from '../../../../../../packages/ui/src/accounting-components/invoice-email-review';
@@ -197,7 +199,8 @@ function InvoicePageLoaded({
   const resetPendingGuard = useUnsavedChangesGuard(false, resetMove.isPending);
   const { confirm: confirmReset, dialog: resetDialog } = useConfirmDialog();
 
-  const movesRead = moduleCollection(useAccountMoves(orgId, { enabled: true }));
+  const movesQuery = useAccountMoves(orgId, { enabled: true });
+  const movesRead = moduleCollection(movesQuery);
   const paymentsRead = moduleCollection(useAccountPayments(orgId, { enabled: true }));
   const linesRead = moduleCollection(useAccountMoveLines(orgId, { enabled: true }));
   const accountsRead = moduleCollection(useAccountAccounts(orgId, { enabled: true }));
@@ -297,6 +300,7 @@ function InvoicePageLoaded({
   const [nextStepError, setNextStepError] = useState<string | null>(null);
   const [creditNoteOpen, setCreditNoteOpen] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [momoRequestOpen, setMomoRequestOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [docBusy, setDocBusy] = useState<'download' | 'archive' | null>(null);
 
@@ -1133,6 +1137,19 @@ function InvoicePageLoaded({
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
               <div className="space-y-(--group-gap)" data-testid="invoice-financial-overview">
+                {kind === 'invoice' ? (
+                  <div className="space-y-2">
+                    <MomoInvoiceInstructions companyId={operatingCompanyId ? Number(operatingCompanyId) : null} />
+                    {documentReady && state === 'Posted' && Number(residual) > 0 && paymentAllowed ? (
+                      <div>
+                        <Button size="sm" variant="outline" onClick={() => setMomoRequestOpen(true)}>
+                          <Smartphone className="mr-1.5 h-4 w-4" />
+                          {t('accounting.invoices.requestMomo', { defaultValue: 'Request MTN MoMo payment' })}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div className="grid gap-3 sm:grid-cols-3">
                   {[
                     { label: t('accounting.invoices.total', { defaultValue: 'Document total' }), value: money(total) },
@@ -1282,6 +1299,27 @@ function InvoicePageLoaded({
           onClose={() => setRegisterOpen(false)}
         />
       ) : null}
+      {kind === 'invoice' && operatingCompanyId ? (() => {
+        const rawPartnerId = readIntentOpt((move as Row).partnerId ?? (move as Row).partner_id);
+        const parsedPartnerId = rawPartnerId ? Number(rawPartnerId) : undefined;
+        return (
+          <MomoRequestDialog
+            open={momoRequestOpen}
+            onOpenChange={setMomoRequestOpen}
+            companyId={Number(operatingCompanyId)}
+            partnerOptions={
+              parsedPartnerId && Number.isFinite(parsedPartnerId)
+                ? [{ value: String(parsedPartnerId), label: partner || `Customer #${parsedPartnerId}` }]
+                : []
+            }
+            defaultPartnerId={parsedPartnerId && Number.isFinite(parsedPartnerId) ? parsedPartnerId : undefined}
+            defaultAmount={Number(residual) > 0 ? String(residual) : undefined}
+            sourceMoveId={Number((move as Row).id ?? moveId)}
+            defaultMessage={label ? `Payment for ${label}` : undefined}
+            onMaterialized={() => { void movesQuery.refetch(); }}
+          />
+        );
+      })() : null}
       <AlertDialog open={cancelOpen} onOpenChange={setCancelOpen}>
         <AlertDialogContent data-testid="invoice-cancel-confirm">
           <AlertDialogHeader>

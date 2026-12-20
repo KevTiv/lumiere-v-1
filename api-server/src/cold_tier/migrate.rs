@@ -622,6 +622,15 @@ pub const MIGRATIONS: &[Migration] = &[
             "../../../lumiere-codegen/pg-migration-ledger/0071_durable_projection_delta.sql"
         ),
     },
+    Migration {
+        version: 72,
+        name: "mobile_money_payment_providers",
+        change_set: 61,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0072_durable_projection_delta.sql"
+        ),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.
@@ -1998,6 +2007,27 @@ mod tests {
         assert!(migration
             .sql
             .contains("CREATE TABLE IF NOT EXISTS \"ai_symbolic_run\""));
+    }
+
+    #[test]
+    fn mobile_money_payment_providers_preserves_existing_catalog() {
+        assert_eq!(
+            migration_catalog_checksum(&MIGRATIONS[..71]),
+            "sha256:833b3e7c745be27d4b6c905c61f214b079e330113bfccf95dbce74068c9ac46a"
+        );
+        let migration = MIGRATIONS[71];
+        assert_eq!(migration.version, 72);
+        assert_eq!(migration.phase, MigrationPhase::Expand);
+        assert_eq!(
+            migration_checksum(migration.sql),
+            "sha256:e3b4c4612b0d9887d8d1741347af002fe43e6519b19db7810a33e386cfece19c"
+        );
+        assert!(migration
+            .sql
+            .contains("CREATE TABLE IF NOT EXISTS \"payment_provider_connection\""));
+        assert!(migration
+            .sql
+            .contains("CREATE TABLE IF NOT EXISTS \"payment_provider_event_receipt\""));
     }
 
     #[test]

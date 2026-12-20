@@ -353,6 +353,18 @@ export const stageBankStatementImportForm = (t: TFunction): FormConfig => ({
       { id: "journalId", name: "journalId", type: "select", label: t("accounting.forms.bankStatementImport.journal"), required: true, width: "1/2", options: [] },
       { id: "currencyId", name: "currencyId", type: "select", label: t("accounting.forms.bankStatementImport.currency"), required: true, width: "1/2", options: [] },
       { id: "openingBalance", name: "openingBalance", type: "money", label: t("accounting.forms.bankStatementImport.openingBalance"), required: true, defaultValue: 0, width: "1/2" },
+      {
+        id: "csvPreset",
+        name: "csvPreset",
+        type: "select",
+        label: t("accounting.forms.bankStatementImport.format", { defaultValue: "CSV format" }),
+        defaultValue: "generic",
+        width: "1/2",
+        options: [
+          { value: "generic", label: "Standard CSV (ISO date, single amount)" },
+          { value: "mtn_momo_rw", label: "MTN MoMo Rwanda (DD/MM/YYYY, Paid In/Withdrawn)" },
+        ],
+      },
       { id: "csvFile", name: "csvFile", type: "file", label: t("accounting.forms.bankStatementImport.csvData"), accept: ".csv,text/csv,text/plain", required: true, width: "full" },
     ],
   }],
