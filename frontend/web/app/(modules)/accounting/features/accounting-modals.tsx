@@ -23,6 +23,7 @@ import {
   InvoiceDetailModal,
   CreateInvoiceModal,
   AccountGlDrilldownPanel,
+  EntityRow,
 } from "@lumiere/ui"
 import { toCreateCreditNoteParams } from "@/lib/accounting-create-params"
 import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
@@ -378,7 +379,7 @@ export function AccountingModals({
         } : undefined}
         onCreateCreditNote={
           selectedInvoice &&
-            moveTypeTag(selectedInvoice as Record<string, unknown>) === "OutInvoice" &&
+            moveTypeTag(selectedInvoice as EntityRow) === "OutInvoice" &&
             accountMoveState.id(selectedInvoice.state) === "Posted"
             ? () => {
               setCreditNoteSource(selectedInvoice)

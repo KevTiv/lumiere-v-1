@@ -28,6 +28,7 @@ import {
   type EntityTableConfig,
   type EntityViewConfig,
   useFormDialog,
+  EntityRow,
 } from "@lumiere/ui"
 import { bankReconcileParamsToJson } from "@/lib/accounting-create-params"
 import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
@@ -170,7 +171,7 @@ export function useBankReconciliation({
   }, [t, askForm, journals, currencySelectOptions, defaultCurrencyId, runTaxCommand, createBankStatement.mutateAsync])
 
   const promptEditBankStatement = useCallback(
-    async (statement: Record<string, unknown>): Promise<void> => {
+    async (statement: EntityRow): Promise<void> => {
       const label = t("accounting.bankStatements.actions.edit", { defaultValue: "Edit statement" })
       const values = await askForm({
         title: label,
@@ -243,7 +244,7 @@ export function useBankReconciliation({
               {
                 id: "edit",
                 label: t("accounting.bankStatements.actions.editTab", { defaultValue: "Edit" }),
-                content: (record: Record<string, unknown>) =>
+                content: (record: EntityRow) =>
                   canEditBankStatement(record) ? (
                     <Button
                       type="button"

@@ -244,7 +244,7 @@ export function useReconciliationAndEditForms({
   }, [bankLineEdit, t])
 
   const onSubmitAnalyticAccountEdit = useCallback(
-    async (formData: Record<string, unknown>) => {
+    async (formData: FormValues) => {
       const idRaw = formData.accountId
       if (idRaw === "" || idRaw == null) return
       const id = BigInt(String(idRaw))
@@ -271,7 +271,7 @@ export function useReconciliationAndEditForms({
   )
 
   const onSubmitAnalyticLineEdit = useCallback(
-    async (formData: Record<string, unknown>) => {
+    async (formData: FormValues) => {
       const lineIdRaw = formData.lineId
       if (lineIdRaw === "" || lineIdRaw == null) return
       const id = BigInt(String(lineIdRaw))
@@ -291,7 +291,7 @@ export function useReconciliationAndEditForms({
   )
 
   const onSubmitAnalyticDistEdit = useCallback(
-    async (formData: Record<string, unknown>) => {
+    async (formData: FormValues) => {
       const modelIdRaw = formData.modelId
       if (modelIdRaw === "" || modelIdRaw == null) return
       const id = BigInt(String(modelIdRaw))
@@ -313,7 +313,7 @@ export function useReconciliationAndEditForms({
   )
 
   const onSubmitNewBankStatementLine = useCallback(
-    async (formData: Record<string, unknown>) => {
+    async (formData: FormValues) => {
       const sidRaw = formData.statementId
       if (sidRaw === "" || sidRaw == null) return
       const params = toCreateAccountBankStatementLineParams(formData)
@@ -328,7 +328,7 @@ export function useReconciliationAndEditForms({
   )
 
   const onSubmitEditBankStatementLine = useCallback(
-    async (formData: Record<string, unknown>) => {
+    async (formData: FormValues) => {
       const lineIdRaw = formData.lineId
       if (lineIdRaw === "" || lineIdRaw == null) return
       const params = toUpdateAccountBankStatementLineParams(formData)
@@ -364,7 +364,7 @@ export function useReconciliationAndEditForms({
   )
 
   const onSubmitFiscalYearEdit = useCallback(
-    async (formData: Record<string, unknown>) => {
+    async (formData: FormValues) => {
       const id = formData.fiscalYearId
       if (id == null || String(id).trim() === "") return
       const params = toUpdateFiscalYearParams(formData)
@@ -378,7 +378,7 @@ export function useReconciliationAndEditForms({
   )
 
   const onSubmitAccountPeriodEdit = useCallback(
-    async (formData: Record<string, unknown>) => {
+    async (formData: FormValues) => {
       const id = formData.accountPeriodId
       if (id == null || String(id).trim() === "") return
       const params = toUpdateAccountPeriodParams(formData)

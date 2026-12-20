@@ -16,6 +16,7 @@ import {
   type AccountingReadinessAction,
   type AccountingReadinessItem,
   type AccountingSetupReadinessInput,
+  type EntityRow,
 } from "@lumiere/ui"
 import { fiscalYearStateTag, accountPeriodStateTag } from "@/lib/accounting-create-params"
 import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
@@ -79,7 +80,7 @@ export function useAccountingOptions({
 
   const fiscalYearNameById = useMemo(() => {
     const m = new Map<string, string>()
-    for (const fy of fiscalYearsRaw as Record<string, unknown>[]) {
+    for (const fy of fiscalYearsRaw as EntityRow[]) {
       m.set(String(fy.id ?? ""), String(fy.name ?? fy.id ?? ""))
     }
     return m
@@ -87,7 +88,7 @@ export function useAccountingOptions({
 
   const fiscalYearsDisplay = useMemo(
     () =>
-      (fiscalYearsRaw as Record<string, unknown>[]).map((row) => ({
+      (fiscalYearsRaw as EntityRow[]).map((row) => ({
         ...row,
         stateLabel: fiscalYearStateTag(row),
       })),
@@ -96,7 +97,7 @@ export function useAccountingOptions({
 
   const accountPeriodsDisplay = useMemo(
     () =>
-      (accountPeriodsRaw as Record<string, unknown>[]).map((row) => ({
+      (accountPeriodsRaw as EntityRow[]).map((row) => ({
         ...row,
         stateLabel: accountPeriodStateTag(row),
         fiscalYearLabel:
@@ -108,13 +109,13 @@ export function useAccountingOptions({
 
   const paymentTermLinesDisplay = useMemo(() => {
     const terms = new Map<string, { name: string; isActive: boolean }>()
-    for (const term of paymentTerms as Record<string, unknown>[]) {
+    for (const term of paymentTerms as EntityRow[]) {
       terms.set(String(term.id ?? ""), {
         name: String(term.name ?? `Payment term #${String(term.id ?? "")}`),
         isActive: paymentTermIsActive(term),
       })
     }
-    return (paymentTermLines as Record<string, unknown>[]).map((line) => {
+    return (paymentTermLines as EntityRow[]).map((line) => {
       const paymentTermId = String(line.paymentTermId ?? line.payment_term_id ?? "")
       const term = terms.get(paymentTermId)
       return {
@@ -128,7 +129,7 @@ export function useAccountingOptions({
 
   const fiscalYearSelectOptionsForPeriods = useMemo(() => {
     const companyKey = operatingCompanyId > 0n ? String(operatingCompanyId) : null
-    const rows = (fiscalYearsRaw as Record<string, unknown>[]).filter((fy) => {
+    const rows = (fiscalYearsRaw as EntityRow[]).filter((fy) => {
       if (companyKey == null) return true
       const fyCompany = String(fy.companyId ?? fy.company_id ?? "")
       return fyCompany === "" || fyCompany === companyKey
@@ -152,7 +153,7 @@ export function useAccountingOptions({
     (periodName: string): bigint | undefined => {
       const name = periodName.trim()
       if (!name) return undefined
-      for (const row of accountPeriodsRaw as Record<string, unknown>[]) {
+      for (const row of accountPeriodsRaw as EntityRow[]) {
         if (String(row.name ?? "").trim() === name && row.id != null) {
           return BigInt(String(row.id))
         }
@@ -193,7 +194,7 @@ export function useAccountingOptions({
   }, [glAccountSelectOptions, t])
 
   const paymentTermSelectOptions = useMemo(() => {
-    const rows = paymentTerms as Record<string, unknown>[]
+    const rows = paymentTerms as EntityRow[]
     if (rows.length === 0) {
       return [{ value: "", label: t("common.noData"), disabled: true }]
     }
@@ -214,7 +215,7 @@ export function useAccountingOptions({
   }), [currencies])
 
   const defaultCurrencyId = useMemo(() => {
-    const company = (companies as Record<string, unknown>[]).find(
+    const company = (companies as EntityRow[]).find(
       (row) => String(row.id ?? "") === String(operatingCompanyId),
     )
     return (
@@ -239,7 +240,7 @@ export function useAccountingOptions({
 
 
   const companySelectOptions = useMemo(
-    () => companyRowsToSelectOptions(companies as Record<string, unknown>[]),
+    () => companyRowsToSelectOptions(companies as EntityRow[]),
     [companies],
   )
 
@@ -416,7 +417,7 @@ export function useAccountingOptions({
   }, [invoicePartnerSelectOptions, t])
 
   const invoiceMoveSelectOptions = useMemo(() => {
-    const invoiceMoves = (allMoves as Record<string, unknown>[]).filter((row) =>
+    const invoiceMoves = (allMoves as EntityRow[]).filter((row) =>
       isInvoiceLikeMoveType(enumTag(row.moveType ?? row.move_type)),
     )
     const opts = accountMoveRowsToSelectOptions(invoiceMoves)
@@ -424,7 +425,7 @@ export function useAccountingOptions({
   }, [allMoves])
 
   const paymentSelectOptions = useMemo(() => {
-    const rows = accountPayments as Record<string, unknown>[]
+    const rows = accountPayments as EntityRow[]
     if (rows.length === 0) return [{ value: "", label: "—", disabled: true }]
     return rows.map((row) => {
       const id = String(row.id ?? "")
@@ -441,7 +442,7 @@ export function useAccountingOptions({
   // Invoice partner display keeps `invoicePartnerDisplayName` snapshots on moves;
   // picker FKs (partner/journal/account/currency/company/origin) use these live maps.
   const partnerLabelMap = useMemo(
-    () => buildPartnerLabelMap(contacts as Record<string, unknown>[]),
+    () => buildPartnerLabelMap(contacts as EntityRow[]),
     [contacts],
   )
   const journalLabelMap = useMemo(
@@ -449,15 +450,15 @@ export function useAccountingOptions({
     [journals],
   )
   const accountLabelMap = useMemo(
-    () => buildAccountLabelMap(accounts as Record<string, unknown>[]),
+    () => buildAccountLabelMap(accounts as EntityRow[]),
     [accounts],
   )
   const analyticAccountLabelMap = useMemo(
-    () => buildAnalyticAccountLabelMap(analytic as Record<string, unknown>[]),
+    () => buildAnalyticAccountLabelMap(analytic as EntityRow[]),
     [analytic],
   )
   const companyLabelMap = useMemo(
-    () => buildCompanyLabelMap(companies as Record<string, unknown>[]),
+    () => buildCompanyLabelMap(companies as EntityRow[]),
     [companies],
   )
   const currencyLabelMap = useMemo(() => {
@@ -469,8 +470,8 @@ export function useAccountingOptions({
   const sourceDocumentLabelMap = useMemo(
     () =>
       buildSourceDocumentLabelMap([
-        ...(allMoves as Record<string, unknown>[]),
-        ...(saleOrders as Record<string, unknown>[]),
+        ...(allMoves as EntityRow[]),
+        ...(saleOrders as EntityRow[]),
       ]),
     [allMoves, saleOrders],
   )
@@ -481,7 +482,7 @@ export function useAccountingOptions({
       company: toMap(companySelectOptions),
       currency: toMap(currencySelectOptions),
       period: new Map(
-        (accountPeriodsRaw as Record<string, unknown>[]).map(
+        (accountPeriodsRaw as EntityRow[]).map(
           (p) => [String(p.id ?? ""), String(p.name ?? "")] as const,
         ),
       ),
@@ -489,7 +490,7 @@ export function useAccountingOptions({
   }, [companySelectOptions, currencySelectOptions, accountPeriodsRaw])
 
   const draftMoveSelectOptions = useMemo(() => {
-    const drafts = (allMoves as Record<string, unknown>[]).filter(
+    const drafts = (allMoves as EntityRow[]).filter(
       (m) => accountMoveState.id(m.state) === "Draft",
     )
     if (drafts.length === 0) {
@@ -502,7 +503,7 @@ export function useAccountingOptions({
   }, [allMoves, t])
 
   const accountMoveSelectOptions = useMemo(() => {
-    const fromApi = accountMoveRowsToSelectOptions(allMoves as Record<string, unknown>[])
+    const fromApi = accountMoveRowsToSelectOptions(allMoves as EntityRow[])
     if (fromApi.length > 0) return fromApi
     return [
       {
@@ -519,7 +520,7 @@ export function useAccountingOptions({
   )
 
   const accountSelectOptionsForMoveLine = useMemo(() => {
-    const rows = accounts as Record<string, unknown>[]
+    const rows = accounts as EntityRow[]
     if (rows.length === 0) {
       return [{ value: "", label: t("common.noData"), disabled: true }]
     }
@@ -536,7 +537,7 @@ export function useAccountingOptions({
 
   const consolidationJournalSelectOptions = useMemo(() => {
     const fromApi = consolidationJournalRowsToSelectOptions(
-      consolidationJournals as Record<string, unknown>[],
+      consolidationJournals as EntityRow[],
     )
     if (fromApi.length > 0) return fromApi
     return [
@@ -550,7 +551,7 @@ export function useAccountingOptions({
 
   const consolidationAccountSelectOptions = useMemo(() => {
     const fromApi = consolidationAccountRowsToSelectOptions(
-      consolidationAccounts as Record<string, unknown>[],
+      consolidationAccounts as EntityRow[],
     )
     if (fromApi.length > 0) return fromApi
     return [
@@ -563,7 +564,7 @@ export function useAccountingOptions({
   }, [consolidationAccounts, t])
 
   const postedPaymentMoveSelectOptions = useMemo(() => {
-    const posted = (allMoves as Record<string, unknown>[]).filter(
+    const posted = (allMoves as EntityRow[]).filter(
       (m) => accountMoveState.id(m.state) === "Posted" && moveTypeTag(m) === "Entry",
     )
     const fromApi = accountMoveRowsToSelectOptions(posted)
@@ -578,7 +579,7 @@ export function useAccountingOptions({
   }, [allMoves, t])
 
   const openInvoiceMoveSelectOptions = useMemo(() => {
-    const open = (allMoves as Record<string, unknown>[]).filter((m) => {
+    const open = (allMoves as EntityRow[]).filter((m) => {
       const mt = moveTypeTag(m)
       if (mt !== "OutInvoice" && mt !== "InInvoice") return false
       if (accountMoveState.id(m.state) !== "Posted") return false
@@ -597,7 +598,7 @@ export function useAccountingOptions({
 
   const fixedAssetSelectOptions = useMemo(
     () =>
-      (fixedAssets as Record<string, unknown>[]).map((a) => ({
+      (fixedAssets as EntityRow[]).map((a) => ({
         value: String(a.id ?? ""),
         label: `${String(a.name ?? a.id ?? "")}${a.originalValue != null ? ` (${Number(a.originalValue).toLocaleString()})` : ""}`,
       })),
@@ -606,7 +607,7 @@ export function useAccountingOptions({
 
   const intercompanyOriginDocumentOptions = useMemo(() => {
     if (intercompanyTxCreateModel === "sale.order") {
-      const fromApi = saleOrderRowsToSelectOptions(saleOrders as Record<string, unknown>[])
+      const fromApi = saleOrderRowsToSelectOptions(saleOrders as EntityRow[])
       if (fromApi.length > 0) return fromApi
       return [{ value: "", label: t("common.lookup.noSaleOrders"), disabled: true }]
     }

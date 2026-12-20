@@ -16,6 +16,7 @@ import {
   type EntityViewConfig,
   useFormDialog,
   workflowActionsToEntityActions,
+  type EntityRow,
 } from "@lumiere/ui"
 import { accountMoveLineCanBeDeleted } from "../account-move-line-gates"
 import { isPaymentRegistrable } from "@lumiere/erp-workflows"
@@ -107,7 +108,7 @@ export function useOperationsEntityConfigs({
               for (const r of rows) {
                 const st = accountPaymentState.id(r.state)
                 if (st === "NotPaid" || st === "Paid") {
-                  await cancelAccountPayment.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
+                  await cancelAccountPayment.mutateAsync(BigInt(String((r as EntityRow).id)))
                 }
               }
             },
@@ -116,10 +117,10 @@ export function useOperationsEntityConfigs({
             id: "pay-link",
             label: t("accounting.entities.payments.actions.linkInvoices"),
             requiresSelection: true,
-            isApplicable: (rows) => rows.length === 1 && isPaymentRegistrable(rows[0] as Record<string, unknown>),
+            isApplicable: (rows) => rows.length === 1 && isPaymentRegistrable(rows[0] as EntityRow),
             onClick: (rows) => {
               if (rows.length !== 1) return
-              const r = rows[0] as Record<string, unknown>
+              const r = rows[0] as EntityRow
               if (r.id == null) return
               if (!isPaymentRegistrable(r)) return
               setRegisterPaymentError(null)
@@ -160,13 +161,13 @@ export function useOperationsEntityConfigs({
             label: t("accounting.entities.paymentTerms.actions.activateSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => !paymentTermIsActive(row as Record<string, unknown>)),
+            isApplicable: (rows) => rows.some((row) => !paymentTermIsActive(row as EntityRow)),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.paymentTerms.actions.activateSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (!paymentTermIsActive(r as Record<string, unknown>)) {
+                if (!paymentTermIsActive(r as EntityRow)) {
                   await updatePaymentTerm.mutateAsync({
-                    termId: BigInt(String((r as Record<string, unknown>).id)),
+                    termId: BigInt(String((r as EntityRow).id)),
                     name: null,
                     note: null,
                     isActive: true,
@@ -180,13 +181,13 @@ export function useOperationsEntityConfigs({
             label: t("accounting.entities.paymentTerms.actions.deactivateSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => paymentTermIsActive(row as Record<string, unknown>)),
+            isApplicable: (rows) => rows.some((row) => paymentTermIsActive(row as EntityRow)),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.paymentTerms.actions.deactivateSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (paymentTermIsActive(r as Record<string, unknown>)) {
+                if (paymentTermIsActive(r as EntityRow)) {
                   await updatePaymentTerm.mutateAsync({
-                    termId: BigInt(String((r as Record<string, unknown>).id)),
+                    termId: BigInt(String((r as EntityRow).id)),
                     name: null,
                     note: null,
                     isActive: false,
@@ -204,7 +205,7 @@ export function useOperationsEntityConfigs({
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.paymentTerms.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                await deletePaymentTerm.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
+                await deletePaymentTerm.mutateAsync(BigInt(String((r as EntityRow).id)))
               }
             },
           },
@@ -239,7 +240,7 @@ export function useOperationsEntityConfigs({
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.paymentTerms.actions.deleteLinesSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                await deletePaymentTermLine.mutateAsync(BigInt(String((r as Record<string, unknown>).id)))
+                await deletePaymentTermLine.mutateAsync(BigInt(String((r as EntityRow).id)))
               }
             },
           },
@@ -290,12 +291,12 @@ export function useOperationsEntityConfigs({
             selection: "multiple",
             variant: "destructive",
             isApplicable: (rows) =>
-              rows.every((r) => accountMoveLineCanBeDeleted(r as Record<string, unknown>, allMoves as Record<string, unknown>[])),
+              rows.every((r) => accountMoveLineCanBeDeleted(r as EntityRow, allMoves as EntityRow[])),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.moveLines.actions.deleteSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
                 await deleteAccountMoveLine.mutateAsync({
-                  lineId: BigInt(String((r as Record<string, unknown>).id)),
+                  lineId: BigInt(String((r as EntityRow).id)),
                   params: { companyId: operatingCompanyId },
                 })
               }
@@ -307,7 +308,7 @@ export function useOperationsEntityConfigs({
   }, [t, deleteAccountMoveLine, organizationId, operatingCompanyId, accountLabelMap, sourceDocumentLabelMap, allMoves, ledgerSkus, ledgerDocumentReadAllowed, renderLedgerSources])
 
   // Helper to get intercompany rule active state
-  const intercompanyRuleIsActive = useCallback((row: Record<string, unknown>): boolean => {
+  const intercompanyRuleIsActive = useCallback((row: EntityRow): boolean => {
     return row.isActive === true
   }, []);
 
@@ -324,11 +325,11 @@ export function useOperationsEntityConfigs({
             label: t("accounting.entities.intercompanyRules.actions.activateSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => !intercompanyRuleIsActive(row as Record<string, unknown>)),
+            isApplicable: (rows) => rows.some((row) => !intercompanyRuleIsActive(row as EntityRow)),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyRules.actions.activateSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (!intercompanyRuleIsActive(r as Record<string, unknown>)) {
+                if (!intercompanyRuleIsActive(r as EntityRow)) {
                   await setIntercompanyRuleActive.mutateAsync({
                     ruleId: BigInt(String(r.id)),
                     isActive: true,
@@ -342,11 +343,11 @@ export function useOperationsEntityConfigs({
             label: t("accounting.entities.intercompanyRules.actions.deactivateSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => intercompanyRuleIsActive(row as Record<string, unknown>)),
+            isApplicable: (rows) => rows.some((row) => intercompanyRuleIsActive(row as EntityRow)),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyRules.actions.deactivateSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                if (intercompanyRuleIsActive(r as Record<string, unknown>)) {
+                if (intercompanyRuleIsActive(r as EntityRow)) {
                   await setIntercompanyRuleActive.mutateAsync({
                     ruleId: BigInt(String(r.id)),
                     isActive: false,
@@ -374,7 +375,7 @@ export function useOperationsEntityConfigs({
   }, [t, setIntercompanyRuleActive, deleteIntercompanyRule, intercompanyRuleIsActive, companyLabelMap])
 
   // Helper to get intercompany transaction state
-  const intercompanyTransactionState = (row: Record<string, unknown>): string => {
+  const intercompanyTransactionState = (row: EntityRow): string => {
     const v = row.state
     if (v != null && typeof v === "object" && "tag" in v) return String((v as { tag: string }).tag)
     return String(v ?? "")
@@ -398,13 +399,13 @@ export function useOperationsEntityConfigs({
             requiresSelection: true,
             selection: "multiple",
             isApplicable: (rows) => rows.some((row) => {
-              const state = intercompanyTransactionState(row as Record<string, unknown>)
+              const state = intercompanyTransactionState(row as EntityRow)
               return state === "Pending" || state === "Draft"
             }),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.approveSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const state = intercompanyTransactionState(r as Record<string, unknown>)
+                const state = intercompanyTransactionState(r as EntityRow)
                 if (state === "Pending" || state === "Draft") {
                   await approveIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
                 }
@@ -416,11 +417,11 @@ export function useOperationsEntityConfigs({
             label: t("accounting.entities.intercompanyTransactions.actions.processSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as Record<string, unknown>) === "Approved"),
+            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as EntityRow) === "Approved"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.processSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const state = intercompanyTransactionState(r as Record<string, unknown>)
+                const state = intercompanyTransactionState(r as EntityRow)
                 if (state === "Approved") {
                   await processIntercompanyTransaction.mutateAsync({
                     transactionId: BigInt(String(r.id)),
@@ -435,11 +436,11 @@ export function useOperationsEntityConfigs({
             label: t("accounting.entities.intercompanyTransactions.actions.completeSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as Record<string, unknown>) === "Processing"),
+            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as EntityRow) === "Processing"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.completeSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const state = intercompanyTransactionState(r as Record<string, unknown>)
+                const state = intercompanyTransactionState(r as EntityRow)
                 if (state === "Processing") {
                   await completeIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
                 }
@@ -451,11 +452,11 @@ export function useOperationsEntityConfigs({
             label: t("accounting.entities.intercompanyTransactions.actions.retrySelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as Record<string, unknown>) === "Error"),
+            isApplicable: (rows) => rows.some((row) => intercompanyTransactionState(row as EntityRow) === "Error"),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.retrySelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const state = intercompanyTransactionState(r as Record<string, unknown>)
+                const state = intercompanyTransactionState(r as EntityRow)
                 if (state === "Error") {
                   await retryIntercompanyTransaction.mutateAsync(BigInt(String(r.id)))
                 }
@@ -469,13 +470,13 @@ export function useOperationsEntityConfigs({
             selection: "multiple",
             variant: "destructive",
             isApplicable: (rows) => rows.some((row) => {
-              const state = intercompanyTransactionState(row as Record<string, unknown>)
+              const state = intercompanyTransactionState(row as EntityRow)
               return state !== "Completed" && state !== "Cancelled"
             }),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.intercompanyTransactions.actions.cancelSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const state = intercompanyTransactionState(r as Record<string, unknown>)
+                const state = intercompanyTransactionState(r as EntityRow)
                 if (state !== "Completed" && state !== "Cancelled") {
                   await cancelIntercompanyTransaction.mutateAsync({
                     transactionId: BigInt(String(r.id)),
@@ -491,7 +492,7 @@ export function useOperationsEntityConfigs({
             requiresSelection: true,
             variant: "destructive",
             onClick: (rows) => {
-              const row = rows[0] as Record<string, unknown> | undefined
+              const row = rows[0] as EntityRow | undefined
               if (row) setIntercompanyTxError(row)
             },
           },

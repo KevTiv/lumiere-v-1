@@ -11,6 +11,7 @@ import {
   type EntityTableConfig,
   type EntityViewConfig,
   useFormDialog,
+  type EntityRow,
 } from "@lumiere/ui"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { withNone } from "../tax-setup-wire"
@@ -84,7 +85,7 @@ export function useFixedAssetsConfig({
   const depreciationLinesForSelectedAsset = useMemo(() => {
     if (!selectedFixedAsset?.id) return []
     const aid = String(selectedFixedAsset.id)
-    return (depreciationLines as Record<string, unknown>[]).filter(
+    return (depreciationLines as EntityRow[]).filter(
       (line) => String(line.assetId) === aid,
     )
   }, [selectedFixedAsset, depreciationLines])
@@ -265,7 +266,7 @@ export function useFixedAssetsConfig({
         createAccountAsset.mutateAsync({ companyId: operatingCompanyId, params: result.params }),
       )
     }
-    const promptEditAsset = async (row: Record<string, unknown>) => {
+    const promptEditAsset = async (row: EntityRow) => {
       const companyId = assetCompanyId(row, operatingCompanyId)
       if (companyId == null || !canEditAsset(row) || !ensureLookupsReady()) return
       const values = await askForm({ title: editAssetLabel, fields: assetFields(companyId, assetEditDefaults(row)) })
@@ -304,19 +305,19 @@ export function useFixedAssetsConfig({
             requiresSelection: true,
             selection: "single",
             permission: { resource: "account_asset", action: "write" },
-            isApplicable: (rows) => lookupsReady && rows.length === 1 && canEditAsset(rows[0] as Record<string, unknown>),
-            onClick: (rows) => promptEditAsset(rows[0] as Record<string, unknown>),
+            isApplicable: (rows) => lookupsReady && rows.length === 1 && canEditAsset(rows[0] as EntityRow),
+            onClick: (rows) => promptEditAsset(rows[0] as EntityRow),
           },
           {
             id: "asset-activate",
             label: t("accounting.entities.fixedAssets.actions.activateSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => (row as Record<string, unknown>).active === false),
+            isApplicable: (rows) => rows.some((row) => (row as EntityRow).active === false),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.activateSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const row = r as Record<string, unknown>
+                const row = r as EntityRow
                 if (row.active === false) {
                   await setAccountAssetActive.mutateAsync({
                     assetId: BigInt(String(row.id)),
@@ -331,11 +332,11 @@ export function useFixedAssetsConfig({
             label: t("accounting.entities.fixedAssets.actions.deactivateSelected"),
             requiresSelection: true,
             selection: "multiple",
-            isApplicable: (rows) => rows.some((row) => (row as Record<string, unknown>).active === true),
+            isApplicable: (rows) => rows.some((row) => (row as EntityRow).active === true),
             successMessage: t("common.actionCompleted", { action: t("accounting.entities.fixedAssets.actions.deactivateSelected") }),
             onClick: async (rows) => {
               for (const r of rows) {
-                const row = r as Record<string, unknown>
+                const row = r as EntityRow
                 if (row.active === true) {
                   await setAccountAssetActive.mutateAsync({
                     assetId: BigInt(String(row.id)),

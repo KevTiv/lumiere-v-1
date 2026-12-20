@@ -20,6 +20,7 @@ import {
   accountMoveLinesTableConfig,
   type BadgeVariant,
   type EntityRecordSheetConfig,
+  EntityRow,
 } from "@lumiere/ui"
 import { invoiceRecordHref } from "../invoice-record"
 import type { AccountMove } from "@lumiere/query-hooks/hooks/accounting"
@@ -119,7 +120,7 @@ export function useAccountingRecordSheets({
           label: t("accounting.bankStatementDetail.linesHeading"),
           content: (record) => {
             const statementId = String(record.id ?? "")
-            const lines = (bankStatementLines as Record<string, unknown>[]).filter(
+            const lines = (bankStatementLines as EntityRow[]).filter(
               (line) => String(line.statementId ?? line.statement_id) === statementId,
             )
             return (

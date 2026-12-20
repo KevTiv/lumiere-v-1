@@ -1,5 +1,6 @@
 "use client"
 
+import type { EntityRow } from "@lumiere/ui"
 import { useRecoverBankStatementSettlement } from "@lumiere/query-hooks/hooks/accounting/bank-statements"
 import { useCallback } from "react"
 import { useTranslation } from "@lumiere/i18n"
@@ -254,7 +255,7 @@ export function useAccountingMutations({
   const cancelAccountPayment = useCancelAccountPayment(organizationId)
   const workflowSurface = useWorkflowSurface({ organizationId })
   const resolvePostingAccounts = useCallback(() => {
-    const resolved = resolveDefaultCogsInventoryAccountIds(accounts as readonly Record<string, unknown>[])
+    const resolved = resolveDefaultCogsInventoryAccountIds(accounts as readonly EntityRow[])
     return resolved
       ? {
           cogsAccountId: BigInt(resolved.cogsAccountId),

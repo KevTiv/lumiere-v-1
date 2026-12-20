@@ -23,6 +23,7 @@ import {
   ChartOfAccountsView,
   GeneralLedgerView,
   PeriodCloseChecklist,
+  EntityRow,
 } from "@lumiere/ui"
 import { toCreateAccountAccountParams, canEditAccountPeriod } from "@/lib/accounting-create-params"
 import { accountingModuleConfig } from "@/lib/module-dashboard-configs"
@@ -303,7 +304,7 @@ export function useAccountingModuleConfig({
                     }
                     onEdit={checkPermission("account_account", "write").allowed ? editAccount : undefined}
                     onCreate={accountTypes.length > 0 && checkPermission("account_account", "create").allowed ? async (data) => {
-                      const p = toCreateAccountAccountParams(data as Record<string, unknown>, {
+                      const p = toCreateAccountAccountParams(data as EntityRow, {
                         companyId: operatingCompanyId,
                         accountTypes,
                       })
@@ -591,12 +592,12 @@ export function useAccountingModuleConfig({
               <PeriodCloseChecklist
                 organizationId={orgId}
                 companyId={operatingCompanyId}
-                fiscalYears={fiscalYearsRaw as Record<string, unknown>[]}
-                accountPeriods={accountPeriodsRaw as Record<string, unknown>[]}
-                moves={allMoves as Record<string, unknown>[]}
-                bankStatements={bankStatements as Record<string, unknown>[]}
-                bankStatementLines={bankStatementLines as Record<string, unknown>[]}
-                financialReports={financialReportsRaw as Record<string, unknown>[]}
+                fiscalYears={fiscalYearsRaw as EntityRow[]}
+                accountPeriods={accountPeriodsRaw as EntityRow[]}
+                moves={allMoves as EntityRow[]}
+                bankStatements={bankStatements as EntityRow[]}
+                bankStatementLines={bankStatementLines as EntityRow[]}
+                financialReports={financialReportsRaw as EntityRow[]}
                 sourceStates={{ fiscalYears: fiscalYearsRawRead.state, accountPeriods: accountPeriodsRawRead.state,
                   moves: allMovesRead.state, bankStatements: bankStatementsRead.state,
                   bankStatementLines: bankStatementLinesRead.state, financialReports: financialReportsRead.state }}
@@ -690,7 +691,7 @@ export function useAccountingModuleConfig({
     ],
   )
 
-  const handleEntityRowClick = useCallback((tabId: string, row: Record<string, unknown>) => {
+  const handleEntityRowClick = useCallback((tabId: string, row: EntityRow) => {
     const target = chatterTargetFromRow("accounting", tabId, row)
     if (target) {
       setChatterTarget(target)

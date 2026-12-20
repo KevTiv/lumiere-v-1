@@ -1,5 +1,6 @@
 "use client"
 
+import type { FormValues } from "@lumiere/ui/lib/form-types"
 import type { HistoryItem } from "../../messages/whatsapp-history-types"
 import { recordHistoryUse, verifyHistoryUse } from "../../../../components/whatsapp-handoff"
 import {
@@ -53,7 +54,9 @@ import { toAddAccountMoveLineParamsFromForm } from "../account-move-line-forms"
 import { stdbParamsToJson } from "@/lib/stdb-params-json"
 import { toast } from "sonner"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
-import { useFormDialog } from "@lumiere/ui"
+import { useFormDialog,
+  EntityRow,
+} from "@lumiere/ui"
 import { fetchQueryList } from "@lumiere/query-hooks/http"
 import { downloadDocumentPdf } from "@lumiere/query-hooks/hooks/templates"
 import { archiveRenderedPdfAsDocument } from "@/lib/archive-document-pdf"
@@ -149,7 +152,7 @@ export function useAccountingActions({
 
   const postDraft = useCallback(
     (move: unknown) => {
-      const row = move as Record<string, unknown>
+      const row = move as EntityRow
       if (!row.id || accountMoveState.id(row.state) !== "Draft") return
       const id = row.id as string | number | bigint
       const mt = moveTypeTag(row)
@@ -213,11 +216,11 @@ export function useAccountingActions({
     [allMoves, orgId, operatingCompanyId],
   )
   const invoices = useMemo(
-    () => companyMoves.filter((move) => moveTypeTag(move as Record<string, unknown>) === "OutInvoice"),
+    () => companyMoves.filter((move) => moveTypeTag(move as EntityRow) === "OutInvoice"),
     [companyMoves],
   )
   const bills = useMemo(
-    () => companyMoves.filter((move) => moveTypeTag(move as Record<string, unknown>) === "InInvoice"),
+    () => companyMoves.filter((move) => moveTypeTag(move as EntityRow) === "InInvoice"),
     [companyMoves],
   )
 
@@ -453,7 +456,7 @@ export function useAccountingActions({
   const handleFormSubmit = async (
     _tabId: string,
     action: string,
-    formData: Record<string, unknown>,
+    formData: FormValues,
     history?: HistoryItem,
   ) => {
     if (!companyAvailable) throw new Error("Select an active company before saving this accounting form.")

@@ -1,3 +1,5 @@
+import type { FormValues } from "@lumiere/ui/lib/form-types"
+import type { EntityRow } from "@lumiere/ui"
 import { accountMoveType } from "@lumiere/erp-shared/state-registry"
 import type { ClearablePatch } from "@/lib/accounting-create-params"
 import { optionalBigIntU64, optionalTrimmedString as optionalText } from "@lumiere/erp-shared/form-coercion"
@@ -5,15 +7,15 @@ import type { UpdateCrossoveredBudgetLineParams, UpdateCrossoveredBudgetParams }
 import { historicalPaymentReplayIsCallable } from "../historical-payment-replay-capability"
 import { stbTimestampFromDate } from "@/lib/stb-timestamp"
 
-export function copyAsRecord<T extends object>(row: T): Record<string, unknown> {
+export function copyAsRecord<T extends object>(row: T): EntityRow {
   return Object.fromEntries(Object.entries(row))
 }
 
-export function copyAsRecords<T extends object>(rows: readonly T[]): Record<string, unknown>[] {
+export function copyAsRecords<T extends object>(rows: readonly T[]): EntityRow[] {
   return rows.map(copyAsRecord)
 }
 
-export function moveTypeTag(row: Record<string, unknown>): string {
+export function moveTypeTag(row: EntityRow): string {
   return accountMoveType.id(row.moveType ?? row.move_type) ?? ""
 }
 
@@ -43,7 +45,7 @@ export function dateInputToStdbTimestamp(value: unknown, fallback = new Date()) 
 }
 
 export function toUpdateBudgetParams(
-  formData: Record<string, unknown>,
+  formData: FormValues,
 ): ClearablePatch<UpdateCrossoveredBudgetParams> {
   return {
     companyId: undefined,
@@ -55,7 +57,7 @@ export function toUpdateBudgetParams(
 }
 
 export function toUpdateBudgetLineParams(
-  formData: Record<string, unknown>,
+  formData: FormValues,
 ): ClearablePatch<UpdateCrossoveredBudgetLineParams> {
   return {
     plannedAmount:
@@ -72,7 +74,7 @@ export function toUpdateBudgetLineParams(
   }
 }
 
-export function paymentTermIsActive(row: Record<string, unknown>): boolean {
+export function paymentTermIsActive(row: EntityRow): boolean {
   if (row.isActive === true || row.isActive === false) return Boolean(row.isActive)
   if (row.is_active === true || row.is_active === false) return Boolean(row.is_active)
   return true
@@ -93,7 +95,7 @@ export function parseCommaSeparatedBigInts(raw: unknown): bigint[] {
   return out
 }
 
-export function moveLineIdsFromRow(line: Record<string, unknown>): bigint[] {
+export function moveLineIdsFromRow(line: EntityRow): bigint[] {
   const raw = line.moveIds
   if (!Array.isArray(raw)) return []
   return raw.map((id) => BigInt(String(id)))

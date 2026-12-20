@@ -7,7 +7,9 @@ import {
   useRef,
   useState,
 } from "react"
-import type { AccountingReadinessAction, FormConfig, AccountAccount } from "@lumiere/ui"
+import type { AccountingReadinessAction, FormConfig, AccountAccount,
+  EntityRow,
+} from "@lumiere/ui"
 import type { ChatterTarget } from "@/lib/record-chatter"
 import type { AccountMove } from "@lumiere/query-hooks/hooks/accounting"
 import type { AccountingCsvImportKind } from "./accounting-helpers"
@@ -20,7 +22,7 @@ export function useAccountingDialogState(accountingActiveTab: string) {
   // Invoice detail modal
   const [selectedInvoice, setSelectedInvoice] = useState<AccountMove | null>(null)
   // Invoice/bill record sheet (row click on invoices/bills tabs)
-  const [invoiceSheetRecord, setInvoiceSheetRecord] = useState<Record<string, unknown> | null>(null)
+  const [invoiceSheetRecord, setInvoiceSheetRecord] = useState<EntityRow | null>(null)
   // Create invoice / bill modals
   const [showCreateInvoice, setShowCreateInvoice] = useState(false)
   const [assistantFormRequest, setAssistantFormRequest] = useState<{ tabId: string; prompt: string; scopeKey: string } | null>(null)
@@ -33,13 +35,13 @@ export function useAccountingDialogState(accountingActiveTab: string) {
   useEffect(() => { setReadinessAction(undefined) }, [accountingActiveTab])
   const [creditNoteSource, setCreditNoteSource] = useState<AccountMove | null>(null)
   // Analytic row editors (click row on Analytic tabs)
-  const [analyticAccountEdit, setAnalyticAccountEdit] = useState<Record<string, unknown> | null>(null)
-  const [analyticLineEdit, setAnalyticLineEdit] = useState<Record<string, unknown> | null>(null)
-  const [analyticDistEdit, setAnalyticDistEdit] = useState<Record<string, unknown> | null>(null)
-  const [bankStatementDetail, setBankStatementDetail] = useState<Record<string, unknown> | null>(null)
+  const [analyticAccountEdit, setAnalyticAccountEdit] = useState<EntityRow | null>(null)
+  const [analyticLineEdit, setAnalyticLineEdit] = useState<EntityRow | null>(null)
+  const [analyticDistEdit, setAnalyticDistEdit] = useState<EntityRow | null>(null)
+  const [bankStatementDetail, setBankStatementDetail] = useState<EntityRow | null>(null)
   const [bankLineCreateOpen, setBankLineCreateOpen] = useState(false)
-  const [bankLineEdit, setBankLineEdit] = useState<Record<string, unknown> | null>(null)
-  const [bankLineMatchFocus, setBankLineMatchFocus] = useState<Record<string, unknown> | null>(null)
+  const [bankLineEdit, setBankLineEdit] = useState<EntityRow | null>(null)
+  const [bankLineMatchFocus, setBankLineMatchFocus] = useState<EntityRow | null>(null)
   const [bankLinkLocked, setBankLinkLocked] = useState(false)
   const [paymentOperationsLocked, setPaymentOperationsLocked] = useState(false)
   const bankLinkLockRef = useRef(false)
@@ -47,25 +49,25 @@ export function useAccountingDialogState(accountingActiveTab: string) {
     bankLinkLockRef.current = locked
     setBankLinkLocked(locked)
   }, [])
-  const [reconciliationWidgetEdit, setReconciliationWidgetEdit] = useState<Record<string, unknown> | null>(null)
-  const [fiscalYearEdit, setFiscalYearEdit] = useState<Record<string, unknown> | null>(null)
+  const [reconciliationWidgetEdit, setReconciliationWidgetEdit] = useState<EntityRow | null>(null)
+  const [fiscalYearEdit, setFiscalYearEdit] = useState<EntityRow | null>(null)
   const [fiscalSetupOpen, setFiscalSetupOpen] = useState(false)
   const [fiscalSetupError, setFiscalSetupError] = useState<string | null>(null)
-  const [accountPeriodEdit, setAccountPeriodEdit] = useState<Record<string, unknown> | null>(null)
+  const [accountPeriodEdit, setAccountPeriodEdit] = useState<EntityRow | null>(null)
   const [csvKind, setCsvKind] = useState<AccountingCsvImportKind | null>(null)
   const [registerPaymentForId, setRegisterPaymentForId] = useState<bigint | null>(null)
   const [registerPaymentError, setRegisterPaymentError] = useState<string | null>(null)
   const [reconcilePaymentOpen, setReconcilePaymentOpen] = useState(false)
   const [reconcilePaymentError, setReconcilePaymentError] = useState<string | null>(null)
-  const [journalEdit, setJournalEdit] = useState<Record<string, unknown> | null>(null)
-  const [paymentTermLineEdit, setPaymentTermLineEdit] = useState<Record<string, unknown> | null>(null)
-  const [selectedFixedAsset, setSelectedFixedAsset] = useState<Record<string, unknown> | null>(null)
+  const [journalEdit, setJournalEdit] = useState<EntityRow | null>(null)
+  const [paymentTermLineEdit, setPaymentTermLineEdit] = useState<EntityRow | null>(null)
+  const [selectedFixedAsset, setSelectedFixedAsset] = useState<EntityRow | null>(null)
   const [depreciationLineCreateOpen, setDepreciationLineCreateOpen] = useState(false)
-  const [intercompanyRuleEdit, setIntercompanyRuleEdit] = useState<Record<string, unknown> | null>(null)
+  const [intercompanyRuleEdit, setIntercompanyRuleEdit] = useState<EntityRow | null>(null)
   const [intercompanyTxCreateOpen, setIntercompanyTxCreateOpen] = useState(false)
   const [intercompanyTxCreateModel, setIntercompanyTxCreateModel] = useState("account.move")
-  const [intercompanyTxError, setIntercompanyTxError] = useState<Record<string, unknown> | null>(null)
-  const [moveLineEdit, setMoveLineEdit] = useState<Record<string, unknown> | null>(null)
+  const [intercompanyTxError, setIntercompanyTxError] = useState<EntityRow | null>(null)
+  const [moveLineEdit, setMoveLineEdit] = useState<EntityRow | null>(null)
   const [chatterTarget, setChatterTarget] = useState<ChatterTarget | null>(null)
   const [glDrilldownAccount, setGlDrilldownAccount] = useState<AccountAccount | null>(null)
 

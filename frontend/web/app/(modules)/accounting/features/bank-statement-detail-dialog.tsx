@@ -9,6 +9,7 @@ import {
   useRBAC,
   Dialog,
   DialogTitle,
+  EntityRow,
 } from "@lumiere/ui"
 import {
   ErpModalBody,
@@ -191,7 +192,7 @@ export function BankStatementDetailDialog({
                         </thead>
                         <tbody>
                           {statementLinesPager.pageRows.map((line) => {
-                            const lineRow = line as Record<string, unknown>
+                            const lineRow = line as EntityRow
                             const linkedPaymentIds = lineRow.paymentIds ?? lineRow.payment_ids
                             const settlementLinked = Array.isArray(linkedPaymentIds) && linkedPaymentIds.length > 0
                             const focused =
