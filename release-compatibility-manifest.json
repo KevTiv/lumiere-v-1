@@ -5,21 +5,21 @@
     "ir_version": 2,
     "ir_path": "ir/lumiere-contract-ir-v2.json",
     "pin_path": "ir/PIN.json",
-    "artifact_sha256": "031be2531c54f7812dbae95e495b45f0e6d4b586155391471ef1e1e19e6f9e02",
-    "schema_hash": "sha256:011051bb36403e81ef59f030fd1dd96a5b5edfabaa9741780c32124f4352c211",
-    "source_commit": "067c7cfc7ddcce27d175732cd011ad415d16f3ca",
+    "artifact_sha256": "176074ddfcde2b39d82af2bc2153105598584d6f5526f00b77b206e679fee17f",
+    "schema_hash": "sha256:81ea3bd4e05eb3dd383ad6759c3a9841f88a0825016af89886ccd672263deb7a",
+    "source_commit": "a43bdb486fe9d945d94891ae8192a887e725427b",
     "source_repository": "https://github.com/KevTiv/lumiere-v-1"
   },
   "lumiere_contracts": {
     "package": "lumiere-contracts",
-    "version": "0.3.206",
-    "tag": "v0.3.206",
-    "revision": "f2cfc11b16151d73c5f5895c82e63545c53be8eb",
+    "version": "0.3.207",
+    "tag": "v0.3.207",
+    "revision": "b36dc1ed8ce4e382c39f02d031a07cd266cd1320",
     "repository": "ssh://git@github.com/KevTiv/lumiere-contracts.git"
   },
   "operation_history": {
     "path": "lumiere-codegen/contract-operation-history.json",
-    "checksum": "sha256:9c2b94fbb3bbb3300d09050a8bf713e9872b1a688bc85936c21da02c7aa01171"
+    "checksum": "sha256:4100956080c89e2b80b67d649faf712fde9719d704b971d61f3d2b47f194e789"
   },
   "stdb_module": {
     "name": "lumiere_v1",
@@ -51,7 +51,7 @@
   "minimum_client_contract": {
     "version": "ir-v2",
     "ir_version": 2,
-    "generated_contract_release": "0.3.206"
+    "generated_contract_release": "0.3.207"
   },
   "deployment": {
     "config_generation": 8,
