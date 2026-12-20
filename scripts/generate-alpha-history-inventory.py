@@ -159,13 +159,15 @@ def modules_for(name: str, source: str | None, visible: list[str]) -> tuple[list
                if domain in config.get("domains", []) or path in config.get("files", [])}
     relationship = "module-source-candidate"
     if domain == "data_ops":
-        modules.update(IMPORT_FILES.get(Path(path).name, []))
+        parts = Path(path).parts
+        import_key = f"{parts[1]}.rs" if len(parts) > 2 else Path(path).name
+        modules.update(IMPORT_FILES.get(import_key, []))
         relationship = "import-source-candidate"
-        if Path(path).name == "core_imports.rs":
+        if import_key == "core_imports.rs":
             modules.discard("products")
             if name in {"import_uom_csv", "import_uom_category_csv"}:
                 modules.add("products")
-        if Path(path).name == "inventory_imports.rs":
+        if import_key == "inventory_imports.rs":
             modules.discard("warehouse" if name.startswith(("import_product_", "import_product_csv")) else "products")
         if name in {"import_hr_employee_csv", "import_hr_department_csv"}:
             modules.update(["settings", "expenses"])

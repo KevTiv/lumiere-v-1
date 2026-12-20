@@ -422,7 +422,7 @@
       ]
     },
     {
-      "source": "spacetimedb/src/proposals/proposals.rs",
+      "source": "spacetimedb/src/proposals/proposals/conversions.rs",
       "function": "convert_proposal_to_sale_order",
       "operation": "convert_proposal_to_sale_order",
       "operation_id": "erp.convert_proposal_to_sale_order",
@@ -1055,7 +1055,7 @@
       ],
       "callers": [
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/orders.rs",
           "function": "confirm_manufacturing_order",
           "argument": "\"erp.confirm_manufacturing_order\"",
           "operations": {
@@ -1063,7 +1063,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/orders.rs",
           "function": "check_mo_availability",
           "argument": "\"erp.check_mo_availability\"",
           "operations": {
@@ -1071,7 +1071,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/orders.rs",
           "function": "cancel_manufacturing_order",
           "argument": "\"erp.cancel_manufacturing_order\"",
           "operations": {
@@ -1079,7 +1079,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/orders.rs",
           "function": "start_manufacturing_order",
           "argument": "\"erp.start_manufacturing_order\"",
           "operations": {
@@ -1087,7 +1087,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/consumption.rs",
           "function": "produce_manufacturing_order",
           "argument": "\"erp.produce_manufacturing_order\"",
           "operations": {
@@ -1095,7 +1095,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/consumption.rs",
           "function": "consume_mo_materials",
           "argument": "\"erp.consume_mo_materials\"",
           "operations": {
@@ -1103,7 +1103,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/consumption.rs",
           "function": "finish_manufacturing_order_internal",
           "argument": "close_operation",
           "operations": {
@@ -1112,7 +1112,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/scrap.rs",
           "function": "scrap_finished_manufacturing_output",
           "argument": "\"erp.scrap_finished_manufacturing_output\"",
           "operations": {
@@ -1120,7 +1120,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/scrap.rs",
           "function": "scrap_tracked_manufacturing_output",
           "argument": "\"erp.scrap_tracked_manufacturing_output\"",
           "operations": {
@@ -1128,7 +1128,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/scrap.rs",
           "function": "scrap_manufacturing_material",
           "argument": "\"erp.scrap_manufacturing_material\"",
           "operations": {
@@ -1136,7 +1136,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/workorders.rs",
           "function": "create_workorder_internal",
           "argument": "\"erp.create_workorder\"",
           "operations": {
@@ -1144,7 +1144,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/workorders.rs",
           "function": "start_workorder",
           "argument": "\"erp.start_workorder\"",
           "operations": {
@@ -1152,7 +1152,7 @@
           }
         },
         {
-          "source": "spacetimedb/src/manufacturing/manufacturing_orders.rs",
+          "source": "spacetimedb/src/manufacturing/manufacturing_orders/workorders.rs",
           "function": "finish_workorder",
           "argument": "\"erp.finish_workorder\"",
           "operations": {

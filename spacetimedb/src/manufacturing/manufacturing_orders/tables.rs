@@ -1,0 +1,145 @@
+use crate::types::{MoState, WorkorderState};
+use spacetimedb::{Identity, Timestamp};
+
+// ============================================================================
+// MANUFACTURING ORDER TABLES
+// ============================================================================
+
+/// Manufacturing Order — Production order for manufacturing products
+#[derive(Clone)]
+#[spacetimedb::table(
+    accessor = mrp_production,
+    public,
+    index(accessor = mrp_production_by_org, btree(columns = [organization_id])),
+    index(accessor = mrp_production_by_product, btree(columns = [product_id])),
+    index(accessor = mrp_production_by_company, btree(columns = [company_id])),
+    index(accessor = mrp_production_by_state, btree(columns = [state]))
+)]
+pub struct MrpProduction {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+
+    pub organization_id: u64,
+    pub origin: Option<String>,
+    pub product_id: u64,
+    pub product_tmpl_id: u64,
+    pub product_qty: f64,
+    pub product_uom_id: u64,
+    pub product_uom_qty: f64,
+    pub product_tracking: String,
+    pub lot_producing_id: Option<u64>,
+    pub lot_producing_count: u32,
+    pub qty_producing: f64,
+    pub qty_produced: f64,
+    pub product_uom_qty_producing: f64,
+    pub company_id: u64,
+    pub state: MoState,
+    pub availability: String,
+    pub date_planned_start: Timestamp,
+    pub date_planned_finished: Timestamp,
+    pub date_deadline: Option<Timestamp>,
+    pub date_start: Option<Timestamp>,
+    pub date_finished: Option<Timestamp>,
+    pub bom_id: Option<u64>,
+    pub routing_id: Option<u64>,
+    pub location_src_id: u64,
+    pub location_dest_id: u64,
+    pub location_finished_id: u64,
+    pub warehouse_id: u64,
+    pub picking_type_id: u64,
+    pub proc_group_id: Option<u64>,
+    pub move_raw_ids: Vec<u64>,
+    pub move_finished_ids: Vec<u64>,
+    pub finished_move_line_ids: Vec<u64>,
+    pub workorder_ids: Vec<u64>,
+    pub is_planned: bool,
+    pub is_locked: bool,
+    pub is_delayed: bool,
+    pub delay_alert_date: Option<Timestamp>,
+    pub procurement_group_id: Option<u64>,
+    pub reservation_state: String,
+    pub user_id: Identity,
+    pub activity_user_id: Option<Identity>,
+    pub activity_date_deadline: Option<Timestamp>,
+    pub activity_state: Option<String>,
+    pub activity_type_id: Option<u64>,
+    pub activity_summary: Option<String>,
+    pub delay_alert: bool,
+    pub message_follower_ids: Vec<u64>,
+    pub activity_ids: Vec<u64>,
+    pub message_ids: Vec<u64>,
+    pub is_workorder: bool,
+    pub mo_count: u32,
+    pub move_raw_count: u32,
+    pub move_finished_count: u32,
+    pub check_to_done: bool,
+    pub unreserve_visible: bool,
+    pub post_visible: bool,
+    pub consumption: String,
+    pub picking_ids: Vec<u64>,
+    pub delivery_count: u32,
+    pub confirm_cancel_backorder: bool,
+    pub components_availability: String,
+    pub components_availability_state: String,
+    pub create_uid: Identity,
+    pub create_date: Timestamp,
+    pub write_uid: Identity,
+    pub write_date: Timestamp,
+    pub metadata: Option<String>,
+}
+
+/// Work Order — Individual operations within a manufacturing order
+#[derive(Clone)]
+#[spacetimedb::table(
+    accessor = mrp_workorder,
+    public,
+    index(accessor = mrp_workorder_by_org, btree(columns = [organization_id])),
+    index(name = "by_production", accessor = mrp_workorder_by_production, btree(columns = [production_id])),
+    index(accessor = mrp_workorder_by_workcenter, btree(columns = [workcenter_id]))
+)]
+pub struct MrpWorkorder {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+
+    pub organization_id: u64,
+    pub workcenter_id: u64,
+    pub production_id: u64,
+    pub product_id: u64,
+    pub product_tracking: String,
+    pub worksheet: Option<String>,
+    pub state: WorkorderState,
+    pub date_start: Option<Timestamp>,
+    pub date_finished: Option<Timestamp>,
+    pub duration_expected: f64,
+    pub duration: f64,
+    pub duration_percent: f64,
+    pub progress: f64,
+    pub is_user_working: bool,
+    pub time_ids: Vec<u64>,
+    pub is_produced: bool,
+    pub operation_id: Option<u64>,
+    pub blocked_by_workorder_id: Option<u64>,
+    pub worksheet_url: Option<String>,
+    pub operation_note: Option<String>,
+    pub leave_ids: Vec<u64>,
+    pub capacity: f64,
+    pub production_availability: String,
+    pub quality_check_todo: bool,
+    pub quality_check_fail: bool,
+    pub quality_state: Option<String>,
+    pub quality_alert_count: u32,
+    pub quality_alert_ids: Vec<u64>,
+    pub check_ids: Vec<u64>,
+    pub component_ids: Vec<u64>,
+    pub company_id: u64,
+    pub working_user_ids: Vec<Identity>,
+    pub last_working_user_id: Option<Identity>,
+    pub is_last_unfinished_wo: bool,
+    pub create_uid: Identity,
+    pub create_date: Timestamp,
+    pub write_uid: Identity,
+    pub write_date: Timestamp,
+    pub metadata: Option<String>,
+}
