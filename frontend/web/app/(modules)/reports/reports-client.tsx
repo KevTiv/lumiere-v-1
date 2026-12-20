@@ -512,13 +512,19 @@ function ReportsClientLoaded({
     })
   }, [exportWidgets, dashboardTimeZone, operatingCompanyId, orgId, viewDashboard, viewDashboardModels, viewDashboardTimeRange, viewDashboardRange])
   const handleStoredDashboardExport = useCallback(async () => {
-    if (!storedDashboardRef.current || !viewDashboard || !storedDashboardExport.allowed) return
+    if (
+      !storedDashboardRef.current
+      || !viewDashboard
+      || storedDashboardLoading
+      || storedDashboardRefreshing
+      || !storedDashboardExport.allowed
+    ) return
     await exportDashboardToPng(
       storedDashboardRef.current,
       String(viewDashboard.name ?? "dashboard"),
       storedDashboardProvenance,
     )
-  }, [viewDashboard, storedDashboardExport.allowed, storedDashboardProvenance])
+  }, [viewDashboard, storedDashboardLoading, storedDashboardRefreshing, storedDashboardExport.allowed, storedDashboardProvenance])
 
   const addWidgetFormConfig = useMemo(
     () =>
@@ -1824,6 +1830,15 @@ function ReportsClientLoaded({
                       {t("reports.placement.incomplete")}
                     </p>
                   )}
+                  {!storedDashboardExport.allowed && storedDashboardExport.reason ? (
+                    <p
+                      role="status"
+                      data-testid="stored-dashboard-export-blocked"
+                      className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-muted-foreground"
+                    >
+                      {storedDashboardExport.reason}
+                    </p>
+                  ) : null}
                   {layout && viewDashboardId && operatingCompanyId && storedDashboardExport.allowed && (
                     <DashboardLayoutEditor
                       key={`${insightScopeKey}:${viewDashboardId}`}

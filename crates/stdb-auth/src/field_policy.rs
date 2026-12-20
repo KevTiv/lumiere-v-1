@@ -314,6 +314,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
         "SaleOrder",
         &["confirmation_date", "user_id"],
     ),
+    ("expenses", "HrExpense", &["sheet_id"]),
     ("account-moves", "AccountMove", &["invoice_user_id"]),
     (
         "proposals",
@@ -3117,16 +3118,21 @@ mod tests {
     #[test]
     fn expense_readback_exposes_exact_amount_date_and_currency_with_field_masks() {
         let columns = resolve_http_sql_columns("expenses", None).unwrap();
-        for field in ["date", "total_amount", "currency_id"] {
+        for field in ["date", "total_amount", "currency_id", "sheet_id"] {
             assert!(
                 columns.iter().any(|column| column == field),
                 "missing expenses.{field}"
             );
         }
         let mut access = field_access(&["hr_expense:read"]);
+        let member_columns = resolve_http_sql_columns("expenses", Some(&access)).unwrap();
+        assert!(
+            member_columns.iter().any(|column| column == "sheet_id"),
+            "missing expenses.sheet_id for member"
+        );
         select_fields(&mut access, "expenses", &["name"]);
         let masked = resolve_http_sql_columns("expenses", Some(&access)).unwrap();
-        for field in ["date", "total_amount", "currency_id"] {
+        for field in ["date", "total_amount", "currency_id", "sheet_id"] {
             assert!(!masked.iter().any(|column| column == field));
         }
     }

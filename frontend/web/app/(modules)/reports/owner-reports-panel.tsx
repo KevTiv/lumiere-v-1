@@ -254,7 +254,7 @@ export function OwnerReportsPanel({
   }
 
   const handlePdf = async () => {
-    if (!activePreview) return
+    if (!activePreview || preview.isPending || activePreview.scope.companyId !== selectedCompanyNumber) return
     try {
       const blob = await pdf.mutateAsync({
         reportKey: activePreview.reportKey, companyId: activePreview.scope.companyId, date: activePreview.scope.localDate,
@@ -279,9 +279,13 @@ export function OwnerReportsPanel({
   }
 
   const handleXlsx = async () => {
-    if (!activePreview) return
-    const { title, headers, rows } = ownerReportXlsxData(activePreview)
-    await downloadPivotTableXlsx(title, headers, rows, `${activePreview.reportKey}.xlsx`)
+    if (!activePreview || preview.isPending || activePreview.scope.companyId !== selectedCompanyNumber) return
+    try {
+      const { title, headers, rows } = ownerReportXlsxData(activePreview)
+      await downloadPivotTableXlsx(title, headers, rows, `${activePreview.reportKey}.xlsx`)
+    } catch {
+      toast.error("Could not export the report spreadsheet.")
+    }
   }
 
   const handleCreateSchedule = async () => {

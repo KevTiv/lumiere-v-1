@@ -98,7 +98,9 @@ import type { ChartValueFormat } from "@lumiere/ui/lib/chart-format"
 import type { TabbedTableRow } from "@lumiere/ui"
 import { approvalBacklog, monthlySpend, spendByCategory } from "./expenses-dashboard-charts"
 import { useProjects } from "@lumiere/query-hooks/hooks/projects"
-import { useAccountTaxes, useAccountAnalyticAccounts } from "@lumiere/query-hooks/hooks/accounting"
+import { useAccountTaxes, useAccountAnalyticAccounts, useAccountMoves } from "@lumiere/query-hooks/hooks/accounting"
+import { expenseJournalLinks, type CrossRecordSourceStatus } from "@lumiere/query-hooks/hooks/cross-record-links"
+import { CrossRecordLinks } from "../../../components/order-handoff-links"
 import { allocationLookupRows, expenseAllocationLines } from "./expense-allocation-input"
 import { useExpenseAllocationReadback } from "./use-expense-allocation-readback"
 import { CurrencyFormatProvider } from "@lumiere/ui"
@@ -256,6 +258,15 @@ function ExpensesClientLoaded({
   const { data: projects = [] } = projectsQuery
   const allocationAccountsQuery = useAccountAnalyticAccounts(orgId, { enabled: workflowForm?.kind === "setAllocations" && operatingCompanyId > 0n })
   const { data: taxes = [] } = useAccountTaxes(orgId, { enabled: operatingCompanyId > 0n })
+  const canReadAccountMoves = permissionsReady !== false && checkPermission("account_move", "read").allowed
+  const accountMovesRead = moduleCollection(
+    useAccountMoves(orgId, { enabled: rowAction?.tabId === "expenses" && operatingCompanyId > 0n && canReadAccountMoves }),
+  )
+  const accountMovesAccess: CrossRecordSourceStatus = permissionsReady === false
+    ? "loading"
+    : !canReadAccountMoves
+      ? "denied"
+      : accountMovesRead.state.status
   const allocationReadback = useExpenseAllocationReadback({
     organizationId: orgId, companyId: operatingCompanyId, identity,
     expenseId: workflowForm?.kind === "setAllocations" ? optionalBigIntU64(workflowForm.row.id) : undefined,
@@ -1079,6 +1090,27 @@ function ExpensesClientLoaded({
   }, [router])
 
   const selectedExpenseState = expenseState.id(rowAction?.row.state)
+  const selectedExpenseJournalLinks = useMemo(
+    () => rowAction?.tabId === "expenses"
+      ? expenseJournalLinks(
+          rowAction.row,
+          { organizationId: orgId, companyId: operatingCompanyId },
+          sheetsRead.rows,
+          canReadAccountMoves ? accountMovesRead.rows : undefined,
+          { sheets: sheetsRead.state.status, moves: accountMovesAccess },
+        )
+      : null,
+    [rowAction, orgId, operatingCompanyId, sheetsRead.rows, sheetsRead.state.status, canReadAccountMoves, accountMovesRead.rows, accountMovesAccess],
+  )
+  const selectedExpenseReport = useMemo(() => {
+    if (rowAction?.tabId !== "expenses" || !sheetsUsable) return null
+    const rawSheetId = rowAction.row.sheetId ?? rowAction.row.sheet_id
+    if (rawSheetId == null || rawSheetId === "") return null
+    const match = companyWorkflowRows(sheets, orgId, operatingCompanyId).find((candidate) => String(candidate.id) === String(rawSheetId))
+    if (!match) return null
+    const href = expenseReportHref(match)
+    return href ? { id: String(match.id), name: String(match.name ?? `#${String(match.id)}`), href } : null
+  }, [rowAction, sheetsUsable, sheets, orgId, operatingCompanyId])
 
   const expenseReviewTable = expensesTableConfig(t).view
   const expenseReviewColumns = expenseReviewTable.mode === "table" ? expenseReviewTable.columns.map(({ width: _width, ...column }) => column) : []
@@ -1087,6 +1119,32 @@ function ExpensesClientLoaded({
             <p className="text-xs text-muted-foreground">
               {t("expenses.workflow.actionsTitle")} · {selectedExpenseState ? expenseLabels.label(selectedExpenseState, t) : ""}
             </p>
+            {rowAction?.tabId === "expenses" && (
+              <div className="space-y-1.5 rounded-md border border-border/60 p-2.5" data-testid="expense-linked-accounting">
+                <p className="text-xs font-medium text-foreground">
+                  {t("expenses.workflow.linkedJournalEntries", { defaultValue: "Linked accounting entries" })}
+                </p>
+                {selectedExpenseReport ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t("expenses.workflow.expenseReport", { defaultValue: "Expense report" })}:{" "}
+                    <Link
+                      href={selectedExpenseReport.href}
+                      data-testid={`expense-sheet-link-${selectedExpenseReport.id}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {selectedExpenseReport.name}
+                    </Link>
+                  </p>
+                ) : null}
+                {selectedExpenseJournalLinks ? (
+                  <CrossRecordLinks
+                    testIdPrefix="expense-journal-handoff"
+                    result={selectedExpenseJournalLinks}
+                    emptyLabel={t("expenses.workflow.noLinkedJournals", { defaultValue: "No posted journal entries yet" })}
+                  />
+                ) : null}
+              </div>
+            )}
             {rowAction?.tabId === "expenses" && (
               <AskAboutRecordButton
                 entityType="hr_expense"

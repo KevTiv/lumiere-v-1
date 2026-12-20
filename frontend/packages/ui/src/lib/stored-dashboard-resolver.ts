@@ -121,6 +121,10 @@ type ParseResult<T> =
 
 const DOMAIN_OPERATORS = new Set(["$in", "$ne", "$gte", "$lte", "$gt", "$lt"])
 
+function normalizeDomainToken(value: string): string {
+  return value.trim().toLowerCase().replace(/_/g, "")
+}
+
 function applyDomain(
   rows: Record<string, unknown>[],
   domain?: string | null,
@@ -172,7 +176,11 @@ function applyDomain(
         if (isRecord(expected)) {
           return Object.entries(expected).every(([operator, operand]) => {
             if (operator === "$in") {
-              return (operand as unknown[]).map((value) => String(value)).includes(actual)
+              const normalizedActual = normalizeDomainToken(actual)
+              return (operand as unknown[]).some((value) => {
+                const candidate = String(value)
+                return candidate === actual || normalizeDomainToken(candidate) === normalizedActual
+              })
             }
             if (operator === "$ne") {
               return actual.toLowerCase() !== String(operand).toLowerCase()

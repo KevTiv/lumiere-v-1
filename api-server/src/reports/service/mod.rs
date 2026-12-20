@@ -47,8 +47,8 @@ use self::margin_supply::preview_margin_supply_outlook;
 pub(crate) use self::history::report_artifact;
 pub use self::history::report_history;
 use self::source_queries::{
-    query_company, query_typed, scope_for, source_watermark, sql_id_list, validate_request,
-    StdbTimestamp,
+    query_company, query_company_rows_by_id_column, query_typed, scope_for, source_watermark,
+    validate_request, StdbTimestamp,
 };
 
 #[derive(Debug, Deserialize)]

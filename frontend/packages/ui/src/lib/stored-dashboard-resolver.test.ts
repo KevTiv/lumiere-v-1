@@ -566,4 +566,125 @@ describe("viewer-scoped Shop Sales", () => {
       if (status === "denied") expect(result.sourceStates.shop_sales_rwf?.rowCount).toBe(0)
     }
   })
+
+  it("exports the seeded Operations Overview with exact authorized revenue totals and blocks incomplete projections", () => {
+    const seededWidgets = [
+      {
+        id: 1,
+        name: "Monthly Revenue",
+        widgetType: "Kpi",
+        model: "sale_order",
+        domain: JSON.stringify({ state: "sale" }),
+        fields: ["amount_total"],
+        aggregation: "sum",
+        configuration: strictBinding(null, "amount_total"),
+        width: 4,
+        positionX: 0,
+        positionY: 0,
+        isActive: true,
+      },
+      {
+        id: 2,
+        name: "Sales Pipeline",
+        widgetType: "Chart",
+        model: "opportunity",
+        fields: ["expected_revenue", "probability"],
+        groupBy: "stage_id",
+        aggregation: "sum",
+        chartType: "bar",
+        sortOrder: JSON.stringify({ probability: "desc" }),
+        limit: 10,
+        configuration: strictBinding(null, "expected_revenue"),
+        width: 8,
+        positionX: 4,
+        positionY: 0,
+        isActive: true,
+      },
+      {
+        id: 3,
+        name: "Open Tickets",
+        widgetType: "Table",
+        model: "helpdesk_ticket",
+        domain: JSON.stringify({ state: { $in: ["new", "in_progress"] } }),
+        fields: ["name", "priority", "partner_name"],
+        sortOrder: JSON.stringify({ priority: "desc" }),
+        limit: 20,
+        width: 4,
+        positionX: 0,
+        positionY: 3,
+        isActive: true,
+      },
+    ]
+
+    const complete = resolveStoredDashboard(
+      seededWidgets,
+      [1, 2, 3],
+      {
+        currency: [{ id: 1, code: "USD", decimalPlaces: 2 }],
+        sale_order: [
+          { id: 1, state: "Sale", amountTotal: 3600, currencyId: 1 },
+          { id: 2, state: "Sale", amountTotal: 450.5, currencyId: 1 },
+          { id: 3, state: "Draft", amountTotal: 8750, currencyId: 1 },
+        ],
+        opportunity: [
+          { id: 10, stageId: 2, expectedRevenue: 5000, probability: 60, companyCurrencyId: 1 },
+        ],
+        helpdesk_ticket: [
+          { id: 20, name: "Printer offline", priority: "2", state: "InProgress" },
+          { id: 21, name: "New account", priority: "1", state: "New" },
+          { id: 22, name: "Resolved ticket", priority: "3", state: "Closed" },
+        ],
+      },
+      {
+        sourceStates: {
+          currency: { status: "ready", rowCount: 1 },
+          sale_order: { status: "ready", rowCount: 3 },
+          opportunity: { status: "ready", rowCount: 1 },
+          helpdesk_ticket: { status: "ready", rowCount: 3 },
+        },
+      },
+    )
+
+    expect(complete.state).toBe("ready")
+    expect(storedDashboardExportGate(complete)).toEqual({ allowed: true })
+    expect(complete.widgets[0]).toMatchObject({
+      type: "kpi",
+      title: "Monthly Revenue",
+      data: { value: expect.stringMatching(/USD\s*4,050\.50/) },
+    })
+    expect(complete.widgets[2]).toMatchObject({
+      type: "table",
+      title: "Open Tickets",
+      data: { rows: expect.arrayContaining([
+        expect.objectContaining({ name: "Printer offline" }),
+        expect.objectContaining({ name: "New account" }),
+      ]) },
+    })
+    if (complete.widgets[2]?.type !== "table") throw new Error("expected table widget")
+    expect(complete.widgets[2].data.rows).toHaveLength(2)
+
+    const missingAmountTotal = resolveStoredDashboard(
+      seededWidgets,
+      [1, 2, 3],
+      {
+        currency: [{ id: 1, code: "USD", decimalPlaces: 2 }],
+        sale_order: [{ id: 1, state: "Sale", currencyId: 1 }],
+        opportunity: [{ id: 10, stageId: 2, expectedRevenue: 5000, probability: 60, companyCurrencyId: 1 }],
+        helpdesk_ticket: [{ id: 20, name: "Printer offline", priority: "2", state: "InProgress" }],
+      },
+      {
+        sourceStates: {
+          currency: { status: "ready", rowCount: 1 },
+          sale_order: { status: "ready", rowCount: 1 },
+          opportunity: { status: "ready", rowCount: 1 },
+          helpdesk_ticket: { status: "ready", rowCount: 1 },
+        },
+      },
+    )
+    expect(missingAmountTotal.state).toBe("partial")
+    expect(storedDashboardExportGate(missingAmountTotal)).toMatchObject({
+      allowed: false,
+      reason: "This widget has incomplete numeric data in amount_total.",
+    })
+  })
 })
