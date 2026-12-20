@@ -39,8 +39,8 @@ use company_scope::{row_company_allowed, row_optional_company_allowed};
 use definitions::{project_workflow_edge, project_workflow_version};
 use human_tasks::{project_human_task, project_task_event};
 use operations::{
-    project_decision_event, project_migration_plan, project_migration_preflight,
-    project_migration_result, project_outbox,
+    enrich_dead_outbox_rows, project_decision_event, project_migration_plan,
+    project_migration_preflight, project_migration_result, project_outbox,
 };
 
 const HUMAN_TASK_LIST_COLS: &str =
@@ -88,6 +88,20 @@ created_at";
 const OUTBOX_COLS: &str = "id, organization_id, company_id, instance_id, token_id, \
 expected_token_revision, edge_id, action_key, semantic_key, delivery_guarantee, queue_job_id, \
 status, revision, error_summary, completed_at, correlation_id, created_at";
+
+const OUTBOX_QUEUE_JOB_COLS: &str =
+    "id, company_id, status, revision, attempt_count, max_attempts, last_retried_at";
+
+const OUTBOX_TOKEN_COLS: &str = "id, company_id, instance_id, node_id, node_key, state";
+
+const OUTBOX_NODE_COLS: &str = "id, name";
+
+const DELIVERY_ATTEMPT_COLS: &str = "id, company_id, object_kind, object_id, attempt_kind, \
+object_revision, queue_job_id, worker_id, response_fingerprint, error_summary, runtime_revision, \
+recorded_at";
+
+const DELIVERY_RECEIPT_COLS: &str = "company_id, kind, object_kind, object_id, object_revision, \
+runtime_revision, queue_job_id, queue_effect_receipt_key, created_at";
 
 const DECISION_EVENT_COLS: &str =
     "id, organization_id, company_id, workflow_id, workflow_version_id, \
@@ -295,6 +309,33 @@ pub async fn execute_private_workflow_query(
                 })
                 .map(project_outbox)
                 .collect();
+            if !rows.is_empty() {
+                let (queue_jobs, tokens, nodes, attempts, receipts) = tokio::try_join!(
+                    query_org_table(owner, "queue_job", OUTBOX_QUEUE_JOB_COLS, organization_id),
+                    query_org_table(owner, "workflow_token", OUTBOX_TOKEN_COLS, organization_id),
+                    query_org_table(owner, "workflow_node", OUTBOX_NODE_COLS, organization_id),
+                    query_org_table(
+                        owner,
+                        "workflow_delivery_attempt",
+                        DELIVERY_ATTEMPT_COLS,
+                        organization_id
+                    ),
+                    query_org_table(
+                        owner,
+                        "workflow_delivery_receipt",
+                        DELIVERY_RECEIPT_COLS,
+                        organization_id
+                    ),
+                )?;
+                enrich_dead_outbox_rows(
+                    &mut rows,
+                    &queue_jobs,
+                    &tokens,
+                    &nodes,
+                    &attempts,
+                    &receipts,
+                );
+            }
             sort_rows_by_id_desc(&mut rows);
             Ok(Some(rows))
         }

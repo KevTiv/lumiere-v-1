@@ -7,6 +7,7 @@ import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import type { WorkflowMutationsBundle } from "./workflows-row-dialog"
 import {
   activeRunTarget,
+  deliveryCancelTarget,
   deliveryProblem,
   pendingTimerTarget,
   runDecisions,
@@ -237,21 +238,122 @@ export function PendingTimer({
   )
 }
 
-export function DeliveryProblem({ row, node }: { row: RunRow; node?: string }) {
+export function DeliveryProblem({
+  row,
+  node,
+  company,
+  mutations,
+  onComplete,
+  writable = false,
+}: {
+  row: RunRow
+  node?: string
+  company?: number | null
+  mutations?: WorkflowMutationsBundle
+  onComplete?: () => void
+  writable?: boolean
+}) {
   const { t } = useTranslation()
   const problem = deliveryProblem(row)
   if (!problem) return null
+  const cancelTarget = writable && mutations ? deliveryCancelTarget(row, company) : null
+  const stepLabel = node ?? problem.step
+  const cancelKey = cancelTarget
+    ? `${cancelTarget.companyId}/${cancelTarget.outboxId}/${cancelTarget.expectedOutboxRevision}/${cancelTarget.expectedQueueRevision}`
+    : ""
   return (
-    <section className="space-y-1 rounded-md border border-destructive/40 p-3 [overflow-wrap:anywhere]">
+    <section
+      className="space-y-2 rounded-md border border-destructive/40 p-3 [overflow-wrap:anywhere]"
+      data-testid="workflow-delivery-problem"
+    >
       <h4 className="font-medium">
         {problem.reconciliation ? t("workflowRun.reconcile") : t("workflowRun.exhausted")}
       </h4>
-      <p>{[node, problem.action, problem.http ? `HTTP ${problem.http}` : null].filter(Boolean).join(" · ")}</p>
+      <p>
+        {[
+          stepLabel,
+          problem.action,
+          problem.deliveryGuarantee,
+          problem.errorCategory ?? (problem.http ? `HTTP ${problem.http}` : null),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
       <p className="text-xs text-muted-foreground">
-        {t("workflowRun.deliveryRef", { id: problem.id, run: problem.instanceId, job: problem.job ?? "—" })} ·{" "}
+        {t("workflowRun.deliveryRef", { id: problem.id, run: problem.instanceId, job: problem.job ?? "—" })}
+        {problem.queueStatus ? ` · Queue ${problem.queueStatus}` : ""}
+        {problem.attemptCount && problem.maxAttempts
+          ? ` (${problem.attemptCount}/${problem.maxAttempts} attempts)`
+          : ""}
+        {" · "}
         <When date={problem.when} />
       </p>
       <p>{problem.reconciliation ? t("workflowRun.verify") : t("workflowRun.checkProvider")}</p>
+      {problem.nonIdempotent || problem.reconciliation ? (
+        <p className="text-xs font-medium text-destructive" data-testid="workflow-delivery-non-idempotent-guard">
+          Automatic replay is blocked for non-idempotent or ambiguous deliveries. Verify provider state before retiring.
+        </p>
+      ) : null}
+      {problem.attempts.length > 0 ? (
+        <div className="space-y-1 border-t pt-2 text-xs" data-testid="workflow-delivery-attempts">
+          <p className="font-medium">Delivery attempts ({problem.attempts.length})</p>
+          <ol className="space-y-1 border-l pl-2">
+            {problem.attempts.map((attempt) => (
+              <li key={attempt.id}>
+                {[
+                  attempt.attemptKind,
+                  attempt.objectRevision != null ? `rev. ${attempt.objectRevision}` : null,
+                  attempt.errorCategory,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                {" · "}
+                <When date={attempt.when} />
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+      {problem.receipts.length > 0 ? (
+        <div className="space-y-1 border-t pt-2 text-xs" data-testid="workflow-delivery-receipts">
+          <p className="font-medium">Delivery receipts ({problem.receipts.length})</p>
+          <ul className="space-y-1 border-l pl-2">
+            {problem.receipts.map((receipt, index) => (
+              <li key={`${receipt.kind}-${receipt.objectRevision ?? index}`}>
+                {[
+                  receipt.kind,
+                  receipt.objectRevision != null ? `rev. ${receipt.objectRevision}` : null,
+                  receipt.hasQueueEffectReceipt ? "effect receipt recorded" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                {" · "}
+                <When date={receipt.when} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {cancelTarget && mutations ? (
+        <div className="pt-1">
+          <ConfirmRecovery
+            key={`cancel-outbox/${cancelKey}`}
+            label="Retire failed delivery"
+            preview={`Cancel delivery #${String(cancelTarget.outboxId)} and queue job #${problem.job ?? "—"} at revision ${String(cancelTarget.expectedOutboxRevision)}/${String(cancelTarget.expectedQueueRevision)}. No external replay will be sent.`}
+            testId="workflow-outbox-cancel"
+            destructive
+            disabled={mutations.cancelOutbox.isPending}
+            submit={(key, reason) =>
+              mutations.cancelOutbox.mutateAsync({
+                ...cancelTarget,
+                idempotencyKey: key,
+                reason,
+              })
+            }
+            onComplete={onComplete ?? (() => {})}
+          />
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -275,11 +377,13 @@ export function WorkflowRunPanel({
   runtime,
   activity,
   canManageTimers,
+  canManageOutbox = false,
   ...recovery
 }: RecoveryProps & {
   runtime: RunData
   activity: ReturnType<typeof runDecisions>
   canManageTimers: boolean
+  canManageOutbox?: boolean
 }) {
   const { t } = useTranslation()
   const [take, setTake] = useState(12)
@@ -307,8 +411,10 @@ export function WorkflowRunPanel({
       {problems.map((problem) => (
         <DeliveryProblem
           key={String(problem.id)}
+          {...recovery}
           row={problem}
           node={tokenNodes.get(String(problem.tokenId ?? problem.token_id))}
+          writable={canManageOutbox && runtime.deliveries.state.status === "ready"}
         />
       ))}
       <Unavailable state={runtime.timers.state} />

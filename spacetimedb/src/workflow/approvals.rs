@@ -1245,9 +1245,10 @@ fn principal_has_candidate_role(
     if task.candidate_role_ids.is_empty() {
         return false;
     }
-    super::authorization::current_workflow_roles(
+    super::authorization::current_workflow_roles_for_company(
         ctx,
         task.organization_id,
+        task.company_id,
         principal,
         ctx.timestamp,
     )
@@ -1496,9 +1497,10 @@ fn project_all_candidates(
             if !membership.is_active || !membership.company_id.is_none_or(|id| id == company_id) {
                 continue;
             }
-            let has_candidate_role = super::authorization::current_workflow_roles(
+            let has_candidate_role = super::authorization::current_workflow_roles_for_company(
                 ctx,
                 organization_id,
+                company_id,
                 membership.user_identity,
                 ctx.timestamp,
             )?

@@ -106,7 +106,10 @@ pub(super) async fn load_instance_revisions(
 
 #[derive(Default)]
 struct PrincipalScope {
+    /// Org-wide supplemental role assignments (from `user_role_assignment`).
     roles: HashSet<u64>,
+    /// Company-scoped (or org-wide when `None`) base membership roles (from `user_organization`).
+    membership_roles: Vec<(Option<u64>, u64)>,
     groups: Vec<(u64, u64)>,
     units: Vec<(Option<u64>, u64)>,
     companies: HashSet<u64>,
@@ -228,7 +231,7 @@ impl PrincipalScope {
                 .and_then(plain_u64)
                 .filter(|id| live_roles.contains(id))
             {
-                result.roles.insert(role);
+                result.membership_roles.push((company_id, role));
             }
             if let Some(unit) = cell(row, "departmentId", "department_id")
                 .and_then(plain_u64)
@@ -266,6 +269,16 @@ impl PrincipalScope {
         result
     }
 
+    fn roles_for_company(&self, company_id: u64) -> HashSet<u64> {
+        let mut effective = self.roles.clone();
+        for &(member_company, role_id) in &self.membership_roles {
+            if member_company.is_none_or(|id| id == company_id) {
+                effective.insert(role_id);
+            }
+        }
+        effective
+    }
+
     fn matches(&self, task: &Value) -> bool {
         let Some(company) = cell(task, "companyId", "company_id").and_then(plain_u64) else {
             return false;
@@ -273,6 +286,7 @@ impl PrincipalScope {
         if !self.companies.contains(&company) {
             return false;
         }
+        let roles = self.roles_for_company(company);
         let groups = self
             .groups
             .iter()
@@ -285,7 +299,7 @@ impl PrincipalScope {
             .filter(|(id, _)| id.is_none_or(|id| id == company))
             .map(|(_, unit)| *unit)
             .collect();
-        principal_matches_candidates(task, &self.roles, &groups, &units)
+        principal_matches_candidates(task, &roles, &groups, &units)
     }
 }
 
@@ -295,6 +309,7 @@ impl CandidateScope {
         Self {
             principal: PrincipalScope {
                 roles: HashSet::from([2]),
+                membership_roles: Vec::new(),
                 groups: vec![(7, 9)],
                 units: vec![(Some(7), 4)],
                 companies: HashSet::from([7]),
@@ -305,6 +320,7 @@ impl CandidateScope {
                 company_id: 7,
                 principal: PrincipalScope {
                     roles: HashSet::from([3]),
+                    membership_roles: Vec::new(),
                     groups: vec![(7, 10)],
                     companies: HashSet::from([7]),
                     label: "Principal".into(),
@@ -352,16 +368,20 @@ impl CandidateScope {
             };
             let mut delegator =
                 PrincipalScope::load(owner, org, &identity, &live_roles, at).await?;
+            let delegator_company_roles = delegator.roles_for_company(company_id);
             if let Some(role) = cell(row, "roleId", "role_id").filter(|role| !role.is_null()) {
                 let Some(role) = plain_u64(role) else {
                     continue;
                 };
-                if !delegator.roles.contains(&role) {
+                if !delegator_company_roles.contains(&role) {
                     continue;
                 }
-                delegator.roles.retain(|id| *id == role);
+                delegator.roles = HashSet::from([role]);
+                delegator.membership_roles.clear();
             }
-            if !delegator.roles.is_empty() && delegator.companies.contains(&company_id) {
+            if !delegator.roles_for_company(company_id).is_empty()
+                && delegator.companies.contains(&company_id)
+            {
                 acting_for.push(DelegatedScope {
                     identity,
                     company_id,
@@ -409,9 +429,12 @@ impl CandidateScope {
                 && company == Some(delegation.company_id)
                 && delegation.principal.matches(task)
                 && (!role_match
-                    || task_roles
-                        .iter()
-                        .any(|id| delegation.principal.roles.contains(id)))
+                    || task_roles.iter().any(|id| {
+                        delegation
+                            .principal
+                            .roles_for_company(delegation.company_id)
+                            .contains(id)
+                    }))
         })
     }
 
@@ -488,12 +511,28 @@ mod tests {
     #[test]
     fn current_roles_and_candidate_memberships_do_not_cross_companies() {
         let scope = principal();
-        assert_eq!(scope.roles, HashSet::from([2, 3]));
+        assert_eq!(scope.roles_for_company(7), HashSet::from([2, 3]));
         assert!(scope.matches(&json!({"company_id":7,"candidate_role_ids":[3]})));
         assert!(!scope.matches(&json!({"company_id":7,"candidate_role_ids":[5]})));
         assert!(!scope.matches(&json!({"company_id":8,"candidate_role_ids":[3]})));
         assert!(!scope.matches(&json!({"company_id":8,"candidate_group_ids":[9]})));
         assert!(!scope.matches(&json!({"company_id":8,"candidate_unit_ids":[4]})));
+
+        // Multi-company reviewer: Approver (role 2) in company 7, Viewer (role 4) in company 8.
+        let multi = PrincipalScope::from_rows(
+            &[
+                json!({"company_id":7,"role_id":2,"department_id":null,"is_active":true}),
+                json!({"company_id":8,"role_id":4,"department_id":null,"is_active":true}),
+            ],
+            &[],
+            &[],
+            &HashSet::from([2, 4]),
+            &HashSet::from([7, 8]),
+            100,
+        );
+        assert!(multi.matches(&json!({"company_id":7,"candidate_role_ids":[2]})));
+        assert!(!multi.matches(&json!({"company_id":8,"candidate_role_ids":[2]})));
+        assert!(multi.matches(&json!({"company_id":8,"candidate_role_ids":[4]})));
     }
 
     #[test]
