@@ -35,7 +35,11 @@ const operations = {
   ],
   approvals: ["decide_workflow_human_task"],
   inventory: ["create_cycle_count_plan", "post_cycle_count_adjustments"],
-  reports: ["create_scheduled_report"],
+  reports: [
+    "create_scheduled_report",
+    "update_owner_report_schedule",
+    "run_owner_report_schedule",
+  ],
   documents: ["save_knowledge_guide"],
   "ai-skills": ["create_ai_skill", "create_ai_skill_version"],
   "ai-assistant": ["create_ai_chat_session", "append_ai_chat_message"],
@@ -46,7 +50,6 @@ const internal = [
   "enqueue_job",
   "complete_queue_job",
   "record_workflow_outbox_result",
-  "run_owner_report_schedule",
   "upsert_workflow_node",
   "upsert_workflow_edge",
 ]

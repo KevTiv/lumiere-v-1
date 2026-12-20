@@ -1872,6 +1872,10 @@ const PARAMS_CREATE_PAYMENT_ACCOUNT: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("CreatePaymentAccountParams") },
 ];
+const PARAMS_CREATE_PAYMENT_COLLECTION_INTENT: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("CreatePaymentCollectionIntentParams") },
+];
 const PARAMS_CREATE_PAYMENT_FEE: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("CreatePaymentFeeParams") },
@@ -2605,6 +2609,10 @@ const PARAMS_DELETE_LEAD: &[ReducerParam] = &[
 const PARAMS_DELETE_PARTNER_BANK: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "bank_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+];
+const PARAMS_DELETE_PAYMENT_PROVIDER_CONNECTION: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "connection_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
 ];
 const PARAMS_DELETE_PAYMENT_TERM: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -3512,6 +3520,10 @@ const PARAMS_MATCH_EXPENSE_CARD_STATEMENT_LINE: &[ReducerParam] = &[
     ReducerParam { name: "statement_line_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("MatchExpenseCardStatementLineParams") },
 ];
+const PARAMS_MATERIALIZE_PAYMENT_COLLECTION_INTENT: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("MaterializePaymentCollectionIntentParams") },
+];
 const PARAMS_MERGE_CONTACTS: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -4072,6 +4084,18 @@ const PARAMS_RECORD_MESSAGE_COPIED: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "message_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
 ];
+const PARAMS_RECORD_PAYMENT_COLLECTION_INTENT_SUBMISSION: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("RecordPaymentIntentSubmissionParams") },
+];
+const PARAMS_RECORD_PAYMENT_PROVIDER_HEALTH: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("RecordPaymentProviderHealthParams") },
+];
+const PARAMS_RECORD_PAYMENT_PROVIDER_VERIFICATION: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("RecordPaymentProviderVerificationParams") },
+];
 const PARAMS_RECORD_PAYROLL_EXPORT_RESULT: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -4278,6 +4302,10 @@ const PARAMS_REGISTER_PAYMENT_ON_INVOICE: &[ReducerParam] = &[
     ReducerParam { name: "payment_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "invoice_ids", kind: ScalarKind::Composite, ref_target: None },
     ReducerParam { name: "is_bill", kind: ScalarKind::Bool, ref_target: None },
+];
+const PARAMS_REGISTER_PAYMENT_PROVIDER_PRINCIPAL: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("RegisterPaymentProviderPrincipalParams") },
 ];
 const PARAMS_REGISTER_QUEUE_WORKER: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -4543,6 +4571,10 @@ const PARAMS_RESUME_SUBSCRIPTION: &[ReducerParam] = &[
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "subscription_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("ResumeSubscriptionParams") },
+];
+const PARAMS_RETIRE_PAYMENT_PROVIDER_PRINCIPAL: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "connection_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
 ];
 const PARAMS_RETIRE_WORKFLOW_VERSION: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -6770,6 +6802,10 @@ const PARAMS_UPSERT_PARTNER_CREDIT_CONTROL: &[ReducerParam] = &[
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("UpsertPartnerCreditControlParams") },
 ];
+const PARAMS_UPSERT_PAYMENT_PROVIDER_CONNECTION: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("UpsertPaymentProviderConnectionParams") },
+];
 const PARAMS_UPSERT_PROPOSAL_COMPLIANCE_REQUIREMENT: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -7273,6 +7309,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "create_partner_bank", contract_operation_id: "erp.create_partner_bank", params: PARAMS_CREATE_PARTNER_BANK, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "create_payment", contract_operation_id: "erp.create_payment", params: PARAMS_CREATE_PAYMENT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "create_payment_account", contract_operation_id: "erp.create_payment_account", params: PARAMS_CREATE_PAYMENT_ACCOUNT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "create_payment_collection_intent", contract_operation_id: "erp.create_payment_collection_intent", params: PARAMS_CREATE_PAYMENT_COLLECTION_INTENT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "create_payment_fee", contract_operation_id: "erp.create_payment_fee", params: PARAMS_CREATE_PAYMENT_FEE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "create_payment_method", contract_operation_id: "erp.create_payment_method", params: PARAMS_CREATE_PAYMENT_METHOD, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "create_payment_term", contract_operation_id: "erp.create_payment_term", params: PARAMS_CREATE_PAYMENT_TERM, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7432,6 +7469,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "delete_landed_cost", contract_operation_id: "erp.delete_landed_cost", params: PARAMS_DELETE_LANDED_COST, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "delete_lead", contract_operation_id: "erp.delete_lead", params: PARAMS_DELETE_LEAD, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "delete_partner_bank", contract_operation_id: "erp.delete_partner_bank", params: PARAMS_DELETE_PARTNER_BANK, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "delete_payment_provider_connection", contract_operation_id: "erp.delete_payment_provider_connection", params: PARAMS_DELETE_PAYMENT_PROVIDER_CONNECTION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "delete_payment_term", contract_operation_id: "erp.delete_payment_term", params: PARAMS_DELETE_PAYMENT_TERM, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "delete_payment_term_line", contract_operation_id: "erp.delete_payment_term_line", params: PARAMS_DELETE_PAYMENT_TERM_LINE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "delete_pricelist", contract_operation_id: "erp.delete_pricelist", params: PARAMS_DELETE_PRICELIST, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7628,6 +7666,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "match_bank_line", contract_operation_id: "erp.match_bank_line", params: PARAMS_MATCH_BANK_LINE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "match_elimination_entries", contract_operation_id: "erp.match_elimination_entries", params: PARAMS_MATCH_ELIMINATION_ENTRIES, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "match_expense_card_statement_line", contract_operation_id: "erp.match_expense_card_statement_line", params: PARAMS_MATCH_EXPENSE_CARD_STATEMENT_LINE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "materialize_payment_collection_intent", contract_operation_id: "erp.materialize_payment_collection_intent", params: PARAMS_MATERIALIZE_PAYMENT_COLLECTION_INTENT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "merge_contacts", contract_operation_id: "erp.merge_contacts", params: PARAMS_MERGE_CONTACTS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "migrate_all_organizations", contract_operation_id: "erp.migrate_all_organizations", params: PARAMS_MIGRATE_ALL_ORGANIZATIONS, lifecycle: "none", exposure: Exposure::Denied, organization_position: None, company_position: None, unscoped_reason: None },
     ReducerContract { name: "migrate_workflow_instance", contract_operation_id: "erp.migrate_workflow_instance", params: PARAMS_MIGRATE_WORKFLOW_INSTANCE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7737,6 +7776,9 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "record_hr_integration_result", contract_operation_id: "erp.record_hr_integration_result", params: PARAMS_RECORD_HR_INTEGRATION_RESULT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "record_inventory_integration_result", contract_operation_id: "erp.record_inventory_integration_result", params: PARAMS_RECORD_INVENTORY_INTEGRATION_RESULT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "record_message_copied", contract_operation_id: "erp.record_message_copied", params: PARAMS_RECORD_MESSAGE_COPIED, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "record_payment_collection_intent_submission", contract_operation_id: "erp.record_payment_collection_intent_submission", params: PARAMS_RECORD_PAYMENT_COLLECTION_INTENT_SUBMISSION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "record_payment_provider_health", contract_operation_id: "erp.record_payment_provider_health", params: PARAMS_RECORD_PAYMENT_PROVIDER_HEALTH, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "record_payment_provider_verification", contract_operation_id: "erp.record_payment_provider_verification", params: PARAMS_RECORD_PAYMENT_PROVIDER_VERIFICATION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "record_payroll_export_result", contract_operation_id: "erp.record_payroll_export_result", params: PARAMS_RECORD_PAYROLL_EXPORT_RESULT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "record_platform_migration_binding", contract_operation_id: "erp.record_platform_migration_binding", params: PARAMS_RECORD_PLATFORM_MIGRATION_BINDING, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "record_privacy_consent", contract_operation_id: "erp.record_privacy_consent", params: PARAMS_RECORD_PRIVACY_CONSENT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7779,6 +7821,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "register_iot_device", contract_operation_id: "erp.register_iot_device", params: PARAMS_REGISTER_IOT_DEVICE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "register_iot_hub", contract_operation_id: "erp.register_iot_hub", params: PARAMS_REGISTER_IOT_HUB, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "register_payment_on_invoice", contract_operation_id: "erp.register_payment_on_invoice", params: PARAMS_REGISTER_PAYMENT_ON_INVOICE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "register_payment_provider_principal", contract_operation_id: "erp.register_payment_provider_principal", params: PARAMS_REGISTER_PAYMENT_PROVIDER_PRINCIPAL, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "register_queue_worker", contract_operation_id: "erp.register_queue_worker", params: PARAMS_REGISTER_QUEUE_WORKER, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "reject_ai_action_draft", contract_operation_id: "erp.reject_ai_action_draft", params: PARAMS_REJECT_AI_ACTION_DRAFT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "reject_expense_policy_exception", contract_operation_id: "erp.reject_expense_policy_exception", params: PARAMS_REJECT_EXPENSE_POLICY_EXCEPTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
@@ -7832,6 +7875,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "resubmit_workflow_human_task", contract_operation_id: "erp.resubmit_workflow_human_task", params: PARAMS_RESUBMIT_WORKFLOW_HUMAN_TASK, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "resume_ai_run_checked", contract_operation_id: "erp.resume_ai_run_checked", params: PARAMS_RESUME_AI_RUN_CHECKED, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "resume_subscription", contract_operation_id: "erp.resume_subscription", params: PARAMS_RESUME_SUBSCRIPTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "retire_payment_provider_principal", contract_operation_id: "erp.retire_payment_provider_principal", params: PARAMS_RETIRE_PAYMENT_PROVIDER_PRINCIPAL, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "retire_workflow_version", contract_operation_id: "erp.retire_workflow_version", params: PARAMS_RETIRE_WORKFLOW_VERSION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "retry_dead_letter_queue_job", contract_operation_id: "erp.retry_dead_letter_queue_job", params: PARAMS_RETRY_DEAD_LETTER_QUEUE_JOB, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "retry_intercompany_transaction", contract_operation_id: "erp.retry_intercompany_transaction", params: PARAMS_RETRY_INTERCOMPANY_TRANSACTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -8402,6 +8446,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "upsert_expense_policy", contract_operation_id: "erp.upsert_expense_policy", params: PARAMS_UPSERT_EXPENSE_POLICY, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "upsert_organization_settings", contract_operation_id: "erp.upsert_organization_settings", params: PARAMS_UPSERT_ORGANIZATION_SETTINGS, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "upsert_partner_credit_control", contract_operation_id: "erp.upsert_partner_credit_control", params: PARAMS_UPSERT_PARTNER_CREDIT_CONTROL, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "upsert_payment_provider_connection", contract_operation_id: "erp.upsert_payment_provider_connection", params: PARAMS_UPSERT_PAYMENT_PROVIDER_CONNECTION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "upsert_proposal_compliance_requirement", contract_operation_id: "erp.upsert_proposal_compliance_requirement", params: PARAMS_UPSERT_PROPOSAL_COMPLIANCE_REQUIREMENT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "upsert_proposal_procurement_score", contract_operation_id: "erp.upsert_proposal_procurement_score", params: PARAMS_UPSERT_PROPOSAL_PROCUREMENT_SCORE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "upsert_proposal_section", contract_operation_id: "erp.upsert_proposal_section", params: PARAMS_UPSERT_PROPOSAL_SECTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -8841,6 +8886,7 @@ pub mod reducer_names {
     pub const CREATE_PARTNER_BANK: ReducerName = ReducerName::new("create_partner_bank");
     pub const CREATE_PAYMENT: ReducerName = ReducerName::new("create_payment");
     pub const CREATE_PAYMENT_ACCOUNT: ReducerName = ReducerName::new("create_payment_account");
+    pub const CREATE_PAYMENT_COLLECTION_INTENT: ReducerName = ReducerName::new("create_payment_collection_intent");
     pub const CREATE_PAYMENT_FEE: ReducerName = ReducerName::new("create_payment_fee");
     pub const CREATE_PAYMENT_METHOD: ReducerName = ReducerName::new("create_payment_method");
     pub const CREATE_PAYMENT_TERM: ReducerName = ReducerName::new("create_payment_term");
@@ -9000,6 +9046,7 @@ pub mod reducer_names {
     pub const DELETE_LANDED_COST: ReducerName = ReducerName::new("delete_landed_cost");
     pub const DELETE_LEAD: ReducerName = ReducerName::new("delete_lead");
     pub const DELETE_PARTNER_BANK: ReducerName = ReducerName::new("delete_partner_bank");
+    pub const DELETE_PAYMENT_PROVIDER_CONNECTION: ReducerName = ReducerName::new("delete_payment_provider_connection");
     pub const DELETE_PAYMENT_TERM: ReducerName = ReducerName::new("delete_payment_term");
     pub const DELETE_PAYMENT_TERM_LINE: ReducerName = ReducerName::new("delete_payment_term_line");
     pub const DELETE_PRICELIST: ReducerName = ReducerName::new("delete_pricelist");
@@ -9196,6 +9243,7 @@ pub mod reducer_names {
     pub const MATCH_BANK_LINE: ReducerName = ReducerName::new("match_bank_line");
     pub const MATCH_ELIMINATION_ENTRIES: ReducerName = ReducerName::new("match_elimination_entries");
     pub const MATCH_EXPENSE_CARD_STATEMENT_LINE: ReducerName = ReducerName::new("match_expense_card_statement_line");
+    pub const MATERIALIZE_PAYMENT_COLLECTION_INTENT: ReducerName = ReducerName::new("materialize_payment_collection_intent");
     pub const MERGE_CONTACTS: ReducerName = ReducerName::new("merge_contacts");
     pub const MIGRATE_ALL_ORGANIZATIONS: ReducerName = ReducerName::new("migrate_all_organizations");
     pub const MIGRATE_WORKFLOW_INSTANCE: ReducerName = ReducerName::new("migrate_workflow_instance");
@@ -9305,6 +9353,9 @@ pub mod reducer_names {
     pub const RECORD_HR_INTEGRATION_RESULT: ReducerName = ReducerName::new("record_hr_integration_result");
     pub const RECORD_INVENTORY_INTEGRATION_RESULT: ReducerName = ReducerName::new("record_inventory_integration_result");
     pub const RECORD_MESSAGE_COPIED: ReducerName = ReducerName::new("record_message_copied");
+    pub const RECORD_PAYMENT_COLLECTION_INTENT_SUBMISSION: ReducerName = ReducerName::new("record_payment_collection_intent_submission");
+    pub const RECORD_PAYMENT_PROVIDER_HEALTH: ReducerName = ReducerName::new("record_payment_provider_health");
+    pub const RECORD_PAYMENT_PROVIDER_VERIFICATION: ReducerName = ReducerName::new("record_payment_provider_verification");
     pub const RECORD_PAYROLL_EXPORT_RESULT: ReducerName = ReducerName::new("record_payroll_export_result");
     pub const RECORD_PLATFORM_MIGRATION_BINDING: ReducerName = ReducerName::new("record_platform_migration_binding");
     pub const RECORD_PRIVACY_CONSENT: ReducerName = ReducerName::new("record_privacy_consent");
@@ -9347,6 +9398,7 @@ pub mod reducer_names {
     pub const REGISTER_IOT_DEVICE: ReducerName = ReducerName::new("register_iot_device");
     pub const REGISTER_IOT_HUB: ReducerName = ReducerName::new("register_iot_hub");
     pub const REGISTER_PAYMENT_ON_INVOICE: ReducerName = ReducerName::new("register_payment_on_invoice");
+    pub const REGISTER_PAYMENT_PROVIDER_PRINCIPAL: ReducerName = ReducerName::new("register_payment_provider_principal");
     pub const REGISTER_QUEUE_WORKER: ReducerName = ReducerName::new("register_queue_worker");
     pub const REJECT_AI_ACTION_DRAFT: ReducerName = ReducerName::new("reject_ai_action_draft");
     pub const REJECT_EXPENSE_POLICY_EXCEPTION: ReducerName = ReducerName::new("reject_expense_policy_exception");
@@ -9400,6 +9452,7 @@ pub mod reducer_names {
     pub const RESUBMIT_WORKFLOW_HUMAN_TASK: ReducerName = ReducerName::new("resubmit_workflow_human_task");
     pub const RESUME_AI_RUN_CHECKED: ReducerName = ReducerName::new("resume_ai_run_checked");
     pub const RESUME_SUBSCRIPTION: ReducerName = ReducerName::new("resume_subscription");
+    pub const RETIRE_PAYMENT_PROVIDER_PRINCIPAL: ReducerName = ReducerName::new("retire_payment_provider_principal");
     pub const RETIRE_WORKFLOW_VERSION: ReducerName = ReducerName::new("retire_workflow_version");
     pub const RETRY_DEAD_LETTER_QUEUE_JOB: ReducerName = ReducerName::new("retry_dead_letter_queue_job");
     pub const RETRY_INTERCOMPANY_TRANSACTION: ReducerName = ReducerName::new("retry_intercompany_transaction");
@@ -9970,6 +10023,7 @@ pub mod reducer_names {
     pub const UPSERT_EXPENSE_POLICY: ReducerName = ReducerName::new("upsert_expense_policy");
     pub const UPSERT_ORGANIZATION_SETTINGS: ReducerName = ReducerName::new("upsert_organization_settings");
     pub const UPSERT_PARTNER_CREDIT_CONTROL: ReducerName = ReducerName::new("upsert_partner_credit_control");
+    pub const UPSERT_PAYMENT_PROVIDER_CONNECTION: ReducerName = ReducerName::new("upsert_payment_provider_connection");
     pub const UPSERT_PROPOSAL_COMPLIANCE_REQUIREMENT: ReducerName = ReducerName::new("upsert_proposal_compliance_requirement");
     pub const UPSERT_PROPOSAL_PROCUREMENT_SCORE: ReducerName = ReducerName::new("upsert_proposal_procurement_score");
     pub const UPSERT_PROPOSAL_SECTION: ReducerName = ReducerName::new("upsert_proposal_section");
@@ -10382,6 +10436,7 @@ macro_rules! reducer_call {
     ("create_partner_bank", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CREATE_PARTNER_BANK, $args) };
     ("create_payment", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CREATE_PAYMENT, $args) };
     ("create_payment_account", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CREATE_PAYMENT_ACCOUNT, $args) };
+    ("create_payment_collection_intent", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CREATE_PAYMENT_COLLECTION_INTENT, $args) };
     ("create_payment_fee", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CREATE_PAYMENT_FEE, $args) };
     ("create_payment_method", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CREATE_PAYMENT_METHOD, $args) };
     ("create_payment_term", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::CREATE_PAYMENT_TERM, $args) };
@@ -10541,6 +10596,7 @@ macro_rules! reducer_call {
     ("delete_landed_cost", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_LANDED_COST, $args) };
     ("delete_lead", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_LEAD, $args) };
     ("delete_partner_bank", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_PARTNER_BANK, $args) };
+    ("delete_payment_provider_connection", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_PAYMENT_PROVIDER_CONNECTION, $args) };
     ("delete_payment_term", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_PAYMENT_TERM, $args) };
     ("delete_payment_term_line", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_PAYMENT_TERM_LINE, $args) };
     ("delete_pricelist", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_PRICELIST, $args) };
@@ -10737,6 +10793,7 @@ macro_rules! reducer_call {
     ("match_bank_line", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::MATCH_BANK_LINE, $args) };
     ("match_elimination_entries", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::MATCH_ELIMINATION_ENTRIES, $args) };
     ("match_expense_card_statement_line", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::MATCH_EXPENSE_CARD_STATEMENT_LINE, $args) };
+    ("materialize_payment_collection_intent", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::MATERIALIZE_PAYMENT_COLLECTION_INTENT, $args) };
     ("merge_contacts", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::MERGE_CONTACTS, $args) };
     ("migrate_all_organizations", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::MIGRATE_ALL_ORGANIZATIONS, $args) };
     ("migrate_workflow_instance", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::MIGRATE_WORKFLOW_INSTANCE, $args) };
@@ -10846,6 +10903,9 @@ macro_rules! reducer_call {
     ("record_hr_integration_result", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_HR_INTEGRATION_RESULT, $args) };
     ("record_inventory_integration_result", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_INVENTORY_INTEGRATION_RESULT, $args) };
     ("record_message_copied", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_MESSAGE_COPIED, $args) };
+    ("record_payment_collection_intent_submission", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PAYMENT_COLLECTION_INTENT_SUBMISSION, $args) };
+    ("record_payment_provider_health", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PAYMENT_PROVIDER_HEALTH, $args) };
+    ("record_payment_provider_verification", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PAYMENT_PROVIDER_VERIFICATION, $args) };
     ("record_payroll_export_result", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PAYROLL_EXPORT_RESULT, $args) };
     ("record_platform_migration_binding", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PLATFORM_MIGRATION_BINDING, $args) };
     ("record_privacy_consent", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RECORD_PRIVACY_CONSENT, $args) };
@@ -10888,6 +10948,7 @@ macro_rules! reducer_call {
     ("register_iot_device", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REGISTER_IOT_DEVICE, $args) };
     ("register_iot_hub", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REGISTER_IOT_HUB, $args) };
     ("register_payment_on_invoice", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REGISTER_PAYMENT_ON_INVOICE, $args) };
+    ("register_payment_provider_principal", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REGISTER_PAYMENT_PROVIDER_PRINCIPAL, $args) };
     ("register_queue_worker", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REGISTER_QUEUE_WORKER, $args) };
     ("reject_ai_action_draft", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REJECT_AI_ACTION_DRAFT, $args) };
     ("reject_expense_policy_exception", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::REJECT_EXPENSE_POLICY_EXCEPTION, $args) };
@@ -10941,6 +11002,7 @@ macro_rules! reducer_call {
     ("resubmit_workflow_human_task", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUBMIT_WORKFLOW_HUMAN_TASK, $args) };
     ("resume_ai_run_checked", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUME_AI_RUN_CHECKED, $args) };
     ("resume_subscription", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUME_SUBSCRIPTION, $args) };
+    ("retire_payment_provider_principal", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RETIRE_PAYMENT_PROVIDER_PRINCIPAL, $args) };
     ("retire_workflow_version", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RETIRE_WORKFLOW_VERSION, $args) };
     ("retry_dead_letter_queue_job", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RETRY_DEAD_LETTER_QUEUE_JOB, $args) };
     ("retry_intercompany_transaction", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RETRY_INTERCOMPANY_TRANSACTION, $args) };
@@ -11511,6 +11573,7 @@ macro_rules! reducer_call {
     ("upsert_expense_policy", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::UPSERT_EXPENSE_POLICY, $args) };
     ("upsert_organization_settings", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::UPSERT_ORGANIZATION_SETTINGS, $args) };
     ("upsert_partner_credit_control", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::UPSERT_PARTNER_CREDIT_CONTROL, $args) };
+    ("upsert_payment_provider_connection", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::UPSERT_PAYMENT_PROVIDER_CONNECTION, $args) };
     ("upsert_proposal_compliance_requirement", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::UPSERT_PROPOSAL_COMPLIANCE_REQUIREMENT, $args) };
     ("upsert_proposal_procurement_score", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::UPSERT_PROPOSAL_PROCUREMENT_SCORE, $args) };
     ("upsert_proposal_section", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::UPSERT_PROPOSAL_SECTION, $args) };
