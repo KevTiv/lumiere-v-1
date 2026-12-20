@@ -10,6 +10,7 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { scheduleInventory, type Schedule } from "./workflow-schedules-model"
+import { WorkerProvisioningPanel } from "./worker-provisioning-panel"
 import type { WorkflowInstanceRow, WorkflowVersionRow } from "./workflow-read-rows"
 
 interface Props {
@@ -158,5 +159,6 @@ export function WorkflowSchedules({ organizationId, companyId, versions, version
           ? "No schedules match these filters." : "No visible schedules for this company."}
       </p> : null}
     </div>
+    <WorkerProvisioningPanel organizationId={organizationId} companyId={companyId} />
   </section>
 }

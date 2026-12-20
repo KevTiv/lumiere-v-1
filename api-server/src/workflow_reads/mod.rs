@@ -19,10 +19,12 @@ mod module_schedules;
 mod operations;
 mod simulation;
 mod work_boards;
+mod worker_provisioning;
 
 pub(crate) use company_scope::allowed_company_ids;
 pub(crate) use draft::{read_workflow_draft, DRAFT_RESOURCES};
 pub(crate) use simulation::read_workflow_simulation_trace;
+pub(crate) use worker_provisioning::read_worker_provisioning;
 
 pub(crate) struct WorkflowReadback {
     pub company_id: Option<u64>,
@@ -144,6 +146,7 @@ pub fn is_private_workflow_resource(resource: &str) -> bool {
             | "workflow-migration-results"
             | "workflow-subject-snapshots"
             | "workflow-module-schedules"
+            | "workflow-worker-provisioning"
             // Legacy keys: fail closed with empty/not-found via early arms below.
             | "approval-requests-inbox"
             | "approval-requests"
@@ -541,6 +544,7 @@ mod tests {
         assert!(is_private_workflow_resource("workflows"));
         assert!(is_private_workflow_resource("workflow-subject-snapshots"));
         assert!(is_private_workflow_resource("workflow-module-schedules"));
+        assert!(is_private_workflow_resource("workflow-worker-provisioning"));
         assert!(!is_private_workflow_resource("contacts"));
     }
 
