@@ -92,3 +92,31 @@ export function subscriptionActionPermissions(action: SubscriptionActionId): Arr
   if (action === 'generate-invoice' || action === 'amend') return [['subscription', 'write'], ['account_move', 'create']];
   return [['subscription', 'write']];
 }
+
+export interface SubscriptionHandoffQueryState {
+  activeCompanyReady?: boolean;
+  companyId: bigint;
+  billingRunsPending: boolean;
+  billingRunsLoading: boolean;
+  billingRunsError: boolean;
+  accountMovesPending: boolean;
+  accountMovesLoading: boolean;
+  accountMovesError: boolean;
+}
+
+/**
+ * Disabled TanStack Query v5 hooks report `isLoading: false` while `isPending: true`.
+ * Hold handoff rendering in the loading state until the active company scope and
+ * required billing/invoice queries have settled (or explicitly errored).
+ */
+export function subscriptionHandoffsLoading(state: SubscriptionHandoffQueryState): boolean {
+  if (state.billingRunsError || state.accountMovesError) return false;
+  return (
+    state.activeCompanyReady === false ||
+    state.companyId <= 0n ||
+    state.billingRunsLoading ||
+    state.billingRunsPending ||
+    state.accountMovesLoading ||
+    state.accountMovesPending
+  );
+}

@@ -23,7 +23,10 @@ vi.mock("@lumiere/i18n", () => ({
     t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
   }),
 }))
-vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => ({ companyIds: [1] }) }))
+const sessionState = vi.hoisted(() => ({
+  value: { companyIds: [1] } as Record<string, unknown>,
+}))
+vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => sessionState.value }))
 vi.mock("@lumiere/query-hooks/ai-ui-context", () => ({
   buildEntitySelection: vi.fn(),
   resolveAiEntityType: vi.fn(),
@@ -90,6 +93,7 @@ beforeEach(() => {
   route.query = "tab=fixed-assets&filter=id%3A7"
   route.push.mockReset()
   route.replace.mockReset()
+  sessionState.value = { companyIds: [1] }
 })
 afterEach(cleanup)
 
@@ -215,5 +219,19 @@ describe("record click presentation ownership", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open test record" }))
     expect(legacyDialog).toHaveBeenCalledExactlyOnceWith("orders", row)
     expect(screen.queryByTestId("configured-record-sheet")).toBeNull()
+  })
+
+  it("reports data-owner-ready only once workspace identity, organization and active company resolve", () => {
+    const { rerender } = render(<ModuleView config={rowConfig(true)} activeTab="orders" data={{ orders: [row] }} />)
+    expect(screen.getByTestId("module-view-sales").getAttribute("data-owner-ready")).toBe("false")
+    sessionState.value = {
+      identity: "0xabc",
+      organizationId: 10,
+      companyIds: [1],
+      activeCompanyId: 1,
+      activeCompanyReady: true,
+    }
+    rerender(<ModuleView config={rowConfig(true)} activeTab="orders" data={{ orders: [row] }} />)
+    expect(screen.getByTestId("module-view-sales").getAttribute("data-owner-ready")).toBe("true")
   })
 })
