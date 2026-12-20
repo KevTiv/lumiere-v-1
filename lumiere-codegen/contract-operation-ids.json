@@ -1573,6 +1573,15 @@
     "get_ai_symbolic_report_run": "erp.get_ai_symbolic_report_run",
     "run_workflow_schedule": "erp.run_workflow_schedule",
     "save_workflow_design": "erp.save_workflow_design",
-    "control_workflow_schedule": "erp.control_workflow_schedule"
+    "control_workflow_schedule": "erp.control_workflow_schedule",
+    "create_payment_collection_intent": "erp.create_payment_collection_intent",
+    "delete_payment_provider_connection": "erp.delete_payment_provider_connection",
+    "materialize_payment_collection_intent": "erp.materialize_payment_collection_intent",
+    "record_payment_collection_intent_submission": "erp.record_payment_collection_intent_submission",
+    "record_payment_provider_health": "erp.record_payment_provider_health",
+    "record_payment_provider_verification": "erp.record_payment_provider_verification",
+    "register_payment_provider_principal": "erp.register_payment_provider_principal",
+    "retire_payment_provider_principal": "erp.retire_payment_provider_principal",
+    "upsert_payment_provider_connection": "erp.upsert_payment_provider_connection"
   }
 }

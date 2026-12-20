@@ -2190,6 +2190,12 @@
     "clearing_account_id",
     "metadata"
   ],
+  "CreatePaymentCollectionIntentParams": [
+    "source_move_id",
+    "payer_message",
+    "payee_note",
+    "metadata"
+  ],
   "CreatePaymentFeeParams": [
     "fee_account_id",
     "tax_account_id",
@@ -4168,11 +4174,37 @@
     "archived_at",
     "metadata"
   ],
+  "PaymentCollectionIntent": [
+    "source_move_id",
+    "payer_message",
+    "payee_note",
+    "provider_status",
+    "financial_transaction_id",
+    "failure_reason",
+    "payment_transaction_id",
+    "verified_at",
+    "materialized_at",
+    "metadata"
+  ],
   "PaymentFee": [
     "fee_account_id",
     "tax_account_id",
     "provider_reference",
     "metadata"
+  ],
+  "PaymentProviderConnection": [
+    "account_holder_name",
+    "webhook_url",
+    "last_health_check",
+    "last_error",
+    "deleted_at",
+    "metadata"
+  ],
+  "PaymentProviderEventReceipt": [
+    "financial_transaction_id"
+  ],
+  "PaymentProviderPrincipal": [
+    "retired_at"
   ],
   "PaymentReconciliation": [
     "write_off_account_id",
@@ -4979,6 +5011,17 @@
     "quantity",
     "cost",
     "metadata"
+  ],
+  "RecordPaymentIntentSubmissionParams": [
+    "provider_status",
+    "failure_reason"
+  ],
+  "RecordPaymentProviderHealthParams": [
+    "error_message"
+  ],
+  "RecordPaymentProviderVerificationParams": [
+    "financial_transaction_id",
+    "failure_reason"
   ],
   "RecordPayrollExportResultParams": [
     "external_ref",
@@ -7352,6 +7395,11 @@
   ],
   "UpsertPartnerCreditControlParams": [
     "notes",
+    "metadata"
+  ],
+  "UpsertPaymentProviderConnectionParams": [
+    "account_holder_name",
+    "webhook_url",
     "metadata"
   ],
   "UpsertProposalComplianceRequirementParams": [
