@@ -79,6 +79,12 @@ test("conflicting changes require review against the same source and version, an
   assert.equal(step.reason, "both")
   assert.equal(resolveConflict(plan, { step, use: "local" }).action, "push")
   assert.equal(resolveConflict(plan, { step, use: "remote" }).action, "receive")
+  const merged = resolveConflict(plan, { step, use: "merge" })
+  assert.equal(merged.action, "merge")
+  assert.deepEqual(merged.merged, {
+    start: "2027-01-02T09:00:00.000Z",
+    stop: "2027-01-02T12:00:00.000Z",
+  })
   assert.throws(() => resolveConflict([{ ...step, version: "v3" }], { step, use: "remote" }))
   const cancelled = { ...step, local: null }
   assert.throws(() => resolveConflict([cancelled], { step: cancelled, use: "remote" }))

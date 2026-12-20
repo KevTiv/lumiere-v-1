@@ -43,6 +43,18 @@ export type SyncStep = {
   reason?: "both" | "occupied" | "unavailable"
 }
 
+export function suggestMergeSpan(local: Span | null, remote: Span | null): Span | null {
+  if (local && remote) {
+    const startMs = Math.min(Date.parse(local.start), Date.parse(remote.start))
+    const stopMs = Math.max(Date.parse(local.stop), Date.parse(remote.stop))
+    if (Number.isFinite(startMs) && Number.isFinite(stopMs) && stopMs > startMs && stopMs - startMs <= 24 * 3600_000) {
+      return { start: new Date(startMs).toISOString(), stop: new Date(stopMs).toISOString() }
+    }
+    return local
+  }
+  return local ?? remote
+}
+
 export function sameRange(a: Span | null, b: Span | null) {
   if (a === null || b === null) return a === b
   return Date.parse(a.start) === Date.parse(b.start) && Date.parse(a.stop) === Date.parse(b.stop)
