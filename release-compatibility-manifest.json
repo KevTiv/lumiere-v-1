@@ -5,21 +5,21 @@
     "ir_version": 2,
     "ir_path": "ir/lumiere-contract-ir-v2.json",
     "pin_path": "ir/PIN.json",
-    "artifact_sha256": "47ff5e2a9ae193c293d9fc728d747ddc2b4956778bad7c75e6bcd69fde981ab0",
-    "schema_hash": "sha256:edadfa2803b352eea2c9487cf4b5c14e2843800f9ec18d35e34cb484f07b3dee",
-    "source_commit": "b83c325502cc35bdfa7971e50dde39b38e7d0f5f",
+    "artifact_sha256": "176074ddfcde2b39d82af2bc2153105598584d6f5526f00b77b206e679fee17f",
+    "schema_hash": "sha256:81ea3bd4e05eb3dd383ad6759c3a9841f88a0825016af89886ccd672263deb7a",
+    "source_commit": "a43bdb486fe9d945d94891ae8192a887e725427b",
     "source_repository": "https://github.com/KevTiv/lumiere-v-1"
   },
   "lumiere_contracts": {
     "package": "lumiere-contracts",
-    "version": "0.3.205",
-    "tag": "v0.3.205",
-    "revision": "df6b926706c3059ebc33b8640932720406a1e43b",
+    "version": "0.3.207",
+    "tag": "v0.3.207",
+    "revision": "b36dc1ed8ce4e382c39f02d031a07cd266cd1320",
     "repository": "ssh://git@github.com/KevTiv/lumiere-contracts.git"
   },
   "operation_history": {
     "path": "lumiere-codegen/contract-operation-history.json",
-    "checksum": "sha256:8df53c2121e1bdbe7d0c6beb26295a97afd5dcb48def017ccf6ff35a854856fc"
+    "checksum": "sha256:4100956080c89e2b80b67d649faf712fde9719d704b971d61f3d2b47f194e789"
   },
   "stdb_module": {
     "name": "lumiere_v1",
@@ -35,8 +35,8 @@
     "manifest_path": "manifests/durable-pg-schema-manifest.json",
     "checksum": "sha256:5598834cc650011744abb9b9ad090e6ba09bfc824bc6d853f89f34930ef8d9ab",
     "application_catalog_path": "api-server/src/cold_tier/migrate.rs",
-    "application_catalog_version": 71,
-    "application_catalog_checksum": "sha256:833b3e7c745be27d4b6c905c61f214b079e330113bfccf95dbce74068c9ac46a"
+    "application_catalog_version": 72,
+    "application_catalog_checksum": "sha256:b580d199e34ef9fc0b51c840eba52eaece4f1b3cd8f18330d8496093d37f994e"
   },
   "services": {
     "api_server": {
@@ -51,14 +51,14 @@
   "minimum_client_contract": {
     "version": "ir-v2",
     "ir_version": 2,
-    "generated_contract_release": "0.3.205"
+    "generated_contract_release": "0.3.207"
   },
   "deployment": {
     "config_generation": 8,
     "config_sources": [
       {
         "path": ".env.docker.example",
-        "sha256": "8a1832d6d88abe313f95574ccb58bf6ec2b2f9da61eae5a767b933e5ef3bce3e"
+        "sha256": "f65ba67d0e2679d0cbb6416947d0d2feb4febe6630bccacc584caa215e24d803"
       },
       {
         "path": "frontend/web/.env.example",

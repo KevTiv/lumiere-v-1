@@ -4882,14 +4882,14 @@
       "evidence": "run_manufacturing_workorder_workcenter_integrity_test: IR schema/exposure is locked as a denied test reducer; no client retry semantics apply"
     },
     "run_owner_report_schedule": {
-      "semantic_kind": "operator",
-      "client_facing": false,
-      "idempotency": "idempotent",
+      "semantic_kind": "command",
+      "client_facing": true,
+      "idempotency": "non_idempotent",
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/analytics/reports.rs: body writes or refreshes deterministic state and safely repeats the same input"
+      "evidence": "spacetimedb/src/analytics/reports.rs: session-exposed manual run via owner_schedule_run_now; the manual period uses the current execution timestamp, so a replay can enqueue another run; do not retry an ambiguous response"
     },
     "run_projects_wave_a_test": {
       "semantic_kind": "test",
@@ -5882,14 +5882,14 @@
       "evidence": "spacetimedb/src/core/organization.rs: body writes or refreshes deterministic state and safely repeats the same input"
     },
     "update_owner_report_schedule": {
-      "semantic_kind": "internal",
-      "client_facing": false,
+      "semantic_kind": "command",
+      "client_facing": true,
       "idempotency": "idempotent",
       "codec": {
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "spacetimedb/src/analytics/reports.rs: body writes or refreshes deterministic state and safely repeats the same input"
+      "evidence": "spacetimedb/src/analytics/reports.rs: session-exposed schedule update via owner_schedule_update; checks scheduled_report write permission and writes deterministic schedule fields"
     },
     "update_report_template": {
       "semantic_kind": "command",

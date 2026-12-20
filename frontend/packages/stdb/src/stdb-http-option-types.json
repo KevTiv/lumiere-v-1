@@ -2190,6 +2190,12 @@
     "clearing_account_id": "u64",
     "metadata": "string"
   },
+  "CreatePaymentCollectionIntentParams": {
+    "source_move_id": "u64",
+    "payer_message": "string",
+    "payee_note": "string",
+    "metadata": "string"
+  },
   "CreatePaymentFeeParams": {
     "fee_account_id": "u64",
     "tax_account_id": "u64",
@@ -4168,11 +4174,37 @@
     "archived_at": "timestamp",
     "metadata": "string"
   },
+  "PaymentCollectionIntent": {
+    "source_move_id": "u64",
+    "payer_message": "string",
+    "payee_note": "string",
+    "provider_status": "string",
+    "financial_transaction_id": "string",
+    "failure_reason": "string",
+    "payment_transaction_id": "u64",
+    "verified_at": "timestamp",
+    "materialized_at": "timestamp",
+    "metadata": "string"
+  },
   "PaymentFee": {
     "fee_account_id": "u64",
     "tax_account_id": "u64",
     "provider_reference": "string",
     "metadata": "string"
+  },
+  "PaymentProviderConnection": {
+    "account_holder_name": "string",
+    "webhook_url": "string",
+    "last_health_check": "timestamp",
+    "last_error": "string",
+    "deleted_at": "timestamp",
+    "metadata": "string"
+  },
+  "PaymentProviderEventReceipt": {
+    "financial_transaction_id": "string"
+  },
+  "PaymentProviderPrincipal": {
+    "retired_at": "timestamp"
   },
   "PaymentReconciliation": {
     "write_off_account_id": "u64",
@@ -4979,6 +5011,17 @@
     "quantity": "f64",
     "cost": "f64",
     "metadata": "string"
+  },
+  "RecordPaymentIntentSubmissionParams": {
+    "provider_status": "string",
+    "failure_reason": "string"
+  },
+  "RecordPaymentProviderHealthParams": {
+    "error_message": "string"
+  },
+  "RecordPaymentProviderVerificationParams": {
+    "financial_transaction_id": "string",
+    "failure_reason": "string"
   },
   "RecordPayrollExportResultParams": {
     "external_ref": "string",
@@ -7352,6 +7395,11 @@
   },
   "UpsertPartnerCreditControlParams": {
     "notes": "string",
+    "metadata": "string"
+  },
+  "UpsertPaymentProviderConnectionParams": {
+    "account_holder_name": "string",
+    "webhook_url": "string",
     "metadata": "string"
   },
   "UpsertProposalComplianceRequirementParams": {

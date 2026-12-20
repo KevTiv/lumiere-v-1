@@ -178,3 +178,30 @@ test("CSV boundary rejects impossible ISO calendar dates instead of normalizing 
   assert.equal(rows[1].date, undefined)
   assert.notEqual(rows[2].date, undefined)
 })
+
+test("MOMO-RW preset parses DD/MM/YYYY timestamps, split credit/debit, fees, and non-successful rows", () => {
+  const rows = statementImportRows(
+    [
+      "Completion Time,Transaction ID,Details,Status,Paid In,Withdrawn,Fee",
+      "13/02/2026 14:30:00,MOMO-101,Customer invoice,SUCCESSFUL,25000,,250",
+      "14/02/2026,MOMO-102,Supplier payout,COMPLETED,,10000,100",
+      "15/02/2026,MOMO-103,Declined prompt,FAILED,5000,,0",
+      "16/02/2026,MOMO-104,Mixed row,SUCCESSFUL,100,50,0",
+    ].join("\n"),
+    { preset: "mtn_momo_rw" },
+  )
+
+  assert.equal(rows.length, 4)
+  assert.notEqual(rows[0].date, undefined)
+  assert.equal(rows[0].amount, 25000)
+  assert.equal(rows[0].reference, "MOMO-101")
+  assert.equal(rows[0].description, "Customer invoice · Fee: 250")
+
+  assert.equal(rows[1].amount, -10000)
+  assert.equal(rows[1].description, "Supplier payout · Fee: 100")
+
+  assert.equal(rows[2].amount, undefined)
+  assert.match(rows[2].description ?? "", /Status: FAILED/)
+
+  assert.equal(rows[3].amount, undefined)
+})

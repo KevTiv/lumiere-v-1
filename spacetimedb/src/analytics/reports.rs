@@ -1054,6 +1054,32 @@ pub fn create_scheduled_report(
     Ok(())
 }
 
+/// Interactive writes use the saved schedule's company, never a caller-supplied
+/// company. Keep the worker's automatic dispatch path independent of human membership.
+fn interactive_owner_schedule(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    report_id: u64,
+) -> Result<ScheduledReport, String> {
+    let report = ctx
+        .db
+        .scheduled_report()
+        .id()
+        .find(&report_id)
+        .filter(|report| {
+            report.organization_id == organization_id && report.owner_report_key.is_some()
+        })
+        .ok_or("Owner-report schedule not found")?;
+    let company_id = report.company_id.ok_or("Owner-report schedule not found")?;
+    crate::documents::knowledge_guides::require_company_membership(
+        ctx,
+        organization_id,
+        company_id,
+    )
+    .map_err(|_| "Owner-report schedule not found".to_string())?;
+    Ok(report)
+}
+
 /// Update a typed owner-report schedule. The report key and company scope are
 /// immutable so a schedule's historical runs always have one meaning.
 #[reducer]
@@ -1064,15 +1090,7 @@ pub fn update_owner_report_schedule(
     params: UpdateOwnerReportScheduleParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "scheduled_report", "write")?;
-    let report = ctx
-        .db
-        .scheduled_report()
-        .id()
-        .find(&report_id)
-        .ok_or("Scheduled report not found")?;
-    if report.organization_id != organization_id || report.owner_report_key.is_none() {
-        return Err("Owner-report schedule not found".to_string());
-    }
+    let report = interactive_owner_schedule(ctx, organization_id, report_id)?;
     if let Some(timezone) = params.timezone.as_deref() {
         validate_timezone(timezone)?;
     }
@@ -1174,15 +1192,7 @@ pub fn run_owner_report_schedule(
     report_id: u64,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "scheduled_report", "write")?;
-    let report = ctx
-        .db
-        .scheduled_report()
-        .id()
-        .find(&report_id)
-        .ok_or("Scheduled report not found")?;
-    if report.organization_id != organization_id || report.owner_report_key.is_none() {
-        return Err("Owner-report schedule not found".to_string());
-    }
+    let report = interactive_owner_schedule(ctx, organization_id, report_id)?;
     enqueue_owner_report_run(ctx, report, ctx.timestamp, "manual")
 }
 
