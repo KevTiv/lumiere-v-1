@@ -413,6 +413,14 @@ async fn main() -> anyhow::Result<()> {
             post(routes::run_lifecycle::post_run_lifecycle),
         )
         .route(
+            "/v1/internal/harness/reviewed-plans",
+            post(routes::reviewed_plans::post_create_plan),
+        )
+        .route(
+            "/v1/internal/harness/reviewed-plans/action",
+            post(routes::reviewed_plans::post_plan_action),
+        )
+        .route(
             "/v1/internal/local-runner/devices",
             get(routes::local_runner::get_devices),
         )

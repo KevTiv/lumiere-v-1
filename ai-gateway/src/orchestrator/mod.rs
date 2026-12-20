@@ -31,6 +31,7 @@ mod progress;
 mod proposal_loop;
 pub mod review_queue;
 pub(crate) mod reviewed_claims;
+pub(crate) mod reviewed_plans;
 pub mod run;
 pub mod run_lifecycle;
 mod run_review;
