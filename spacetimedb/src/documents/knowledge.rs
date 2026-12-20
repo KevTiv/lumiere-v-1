@@ -305,9 +305,36 @@ pub fn create_knowledge_article(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "knowledge_article", "create")?;
 
-    if let Some(parent_id) = params.parent_id {
-        super::knowledge_guides::guard_article_content(ctx, parent_id)?;
-    }
+    let parent = if let Some(parent_id) = params.parent_id {
+        let parent = ctx
+            .db
+            .knowledge_article()
+            .id()
+            .find(&parent_id)
+            .ok_or("Parent article not found")?;
+        if parent.organization_id != organization_id {
+            return Err("Parent article does not belong to this organization".to_string());
+        }
+        super::knowledge_guides::guard_article_content(ctx, organization_id, parent_id)?;
+        Some(parent)
+    } else {
+        None
+    };
+
+    let category = if let Some(category_id) = params.category_id {
+        let cat = ctx
+            .db
+            .kb_category()
+            .id()
+            .find(&category_id)
+            .ok_or("Category not found")?;
+        if cat.organization_id != organization_id {
+            return Err("Category does not belong to this organization".to_string());
+        }
+        Some(cat)
+    } else {
+        None
+    };
 
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
 
@@ -359,40 +386,36 @@ pub fn create_knowledge_article(
     });
 
     // Wire up parent → child and resolve root
-    if let Some(pid) = params.parent_id {
-        if let Some(parent) = ctx.db.knowledge_article().id().find(&pid) {
-            let root_id = parent.root_article_id.unwrap_or(parent.id);
+    if let Some(parent) = parent {
+        let root_id = parent.root_article_id.unwrap_or(parent.id);
 
-            // Update root reference on new article
-            ctx.db.knowledge_article().id().update(KnowledgeArticle {
-                root_article_id: Some(root_id),
-                ..article.clone()
-            });
+        // Update root reference on new article
+        ctx.db.knowledge_article().id().update(KnowledgeArticle {
+            root_article_id: Some(root_id),
+            ..article.clone()
+        });
 
-            // Add child to parent
-            let mut child_ids = parent.child_ids.clone();
-            child_ids.push(article.id);
-            ctx.db.knowledge_article().id().update(KnowledgeArticle {
-                child_ids,
-                article_count: parent.article_count + 1,
-                has_item_children: params.is_article_item || parent.has_item_children,
-                write_uid: ctx.sender(),
-                write_date: ctx.timestamp,
-                ..parent
-            });
-        }
+        // Add child to parent
+        let mut child_ids = parent.child_ids.clone();
+        child_ids.push(article.id);
+        ctx.db.knowledge_article().id().update(KnowledgeArticle {
+            child_ids,
+            article_count: parent.article_count + 1,
+            has_item_children: params.is_article_item || parent.has_item_children,
+            write_uid: ctx.sender(),
+            write_date: ctx.timestamp,
+            ..parent
+        });
     }
 
     // Increment category article count
-    if let Some(cid) = params.category_id {
-        if let Some(cat) = ctx.db.kb_category().id().find(&cid) {
-            ctx.db.kb_category().id().update(KnowledgeArticleCategory {
-                article_count: cat.article_count + 1,
-                write_uid: ctx.sender(),
-                write_date: ctx.timestamp,
-                ..cat
-            });
-        }
+    if let Some(cat) = category {
+        ctx.db.kb_category().id().update(KnowledgeArticleCategory {
+            article_count: cat.article_count + 1,
+            write_uid: ctx.sender(),
+            write_date: ctx.timestamp,
+            ..cat
+        });
     }
 
     write_business_audit(
@@ -434,11 +457,11 @@ pub fn update_knowledge_article(
         .find(&article_id)
         .ok_or("Article not found")?;
 
-    super::knowledge_guides::guard_article_content(ctx, article_id)?;
-
     if article.organization_id != organization_id {
         return Err("Article does not belong to this organization".to_string());
     }
+
+    super::knowledge_guides::guard_article_content(ctx, organization_id, article_id)?;
 
     if article.is_locked && article.lock_by != Some(ctx.sender()) {
         return Err("Article is locked by another user".to_string());
@@ -657,11 +680,11 @@ pub fn set_article_published(
         .find(&article_id)
         .ok_or("Article not found")?;
 
-    super::knowledge_guides::guard_article_content(ctx, article_id)?;
-
     if article.organization_id != organization_id {
         return Err("Article does not belong to this organization".to_string());
     }
+
+    super::knowledge_guides::guard_article_content(ctx, organization_id, article_id)?;
 
     let old_published = article.is_published;
 
@@ -866,40 +889,45 @@ pub fn delete_knowledge_article(
     // Decrement category article count if applicable
     if let Some(cid) = article.category_id {
         if let Some(cat) = ctx.db.kb_category().id().find(&cid) {
-            ctx.db.kb_category().id().update(KnowledgeArticleCategory {
-                article_count: cat.article_count.saturating_sub(1),
-                write_uid: ctx.sender(),
-                write_date: ctx.timestamp,
-                ..cat
-            });
+            if cat.organization_id == organization_id {
+                ctx.db.kb_category().id().update(KnowledgeArticleCategory {
+                    article_count: cat.article_count.saturating_sub(1),
+                    write_uid: ctx.sender(),
+                    write_date: ctx.timestamp,
+                    ..cat
+                });
+            }
         }
     }
 
     // Remove this article from parent's child_ids
     if let Some(pid) = article.parent_id {
         if let Some(parent) = ctx.db.knowledge_article().id().find(&pid) {
-            let child_ids: Vec<u64> = parent
-                .child_ids
-                .iter()
-                .filter(|&&id| id != article_id)
-                .copied()
-                .collect();
-            let has_item_children = child_ids.iter().any(|&child_id| {
-                ctx.db
-                    .knowledge_article()
-                    .id()
-                    .find(&child_id)
-                    .map(|c| c.is_article_item)
-                    .unwrap_or(false)
-            });
-            ctx.db.knowledge_article().id().update(KnowledgeArticle {
-                child_ids,
-                article_count: parent.article_count.saturating_sub(1),
-                has_item_children,
-                write_uid: ctx.sender(),
-                write_date: ctx.timestamp,
-                ..parent
-            });
+            if parent.organization_id == organization_id {
+                let child_ids: Vec<u64> = parent
+                    .child_ids
+                    .iter()
+                    .filter(|&&id| id != article_id)
+                    .copied()
+                    .collect();
+                let has_item_children = child_ids.iter().any(|&child_id| {
+                    ctx.db
+                        .knowledge_article()
+                        .id()
+                        .find(&child_id)
+                        .filter(|c| c.organization_id == organization_id)
+                        .map(|c| c.is_article_item)
+                        .unwrap_or(false)
+                });
+                ctx.db.knowledge_article().id().update(KnowledgeArticle {
+                    child_ids,
+                    article_count: parent.article_count.saturating_sub(1),
+                    has_item_children,
+                    write_uid: ctx.sender(),
+                    write_date: ctx.timestamp,
+                    ..parent
+                });
+            }
         }
     }
 

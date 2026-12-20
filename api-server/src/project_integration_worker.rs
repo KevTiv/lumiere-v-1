@@ -6,7 +6,7 @@
 //! - `LUMIERE_PROJECT_WORKER_ORG_IDS` — optional comma-separated tenant restriction;
 //!   unset/empty discovers active tenants bound to this worker on every poll
 //! - `LUMIERE_PROJECT_WORKER_POLL_SECS` — poll interval (default 15)
-//! - `LUMIERE_PROJECT_WORKER_PORT` — health port (default 8093)
+//! - `LUMIERE_PROJECT_WORKER_PORT` — health port (default 8095)
 //! - `LUMIERE_PROJECT_WORKER_BATCH` — max intents per org per tick (default 20)
 
 use anyhow::{anyhow, ensure, Result};
@@ -27,7 +27,7 @@ mod google_calendar_sandbox;
 pub async fn serve() -> anyhow::Result<()> {
     integration_worker::serve(IntegrationWorkerSpec {
         env_prefix: "PROJECT",
-        default_port: 8093,
+        default_port: 8095,
         reducer_name: "apply_pending_project_integration_intents",
         service_name: crate::service_identity::PROJECT_WORKER_SERVICE,
         log_label: "project integration worker",
@@ -237,10 +237,24 @@ impl ProjectDeliveries {
                         row.intent.status == status,
                         "unexpected project delivery status"
                     );
+                    let intent_id = row.intent.id;
+                    let project_id = row.intent.project_id;
                     match provider.dispatch_one(service, row).await {
                         Ok(Next::Wait) => continue,
                         Ok(_) => (),
-                        Err(_) => failures += 1,
+                        Err(error) => {
+                            tracing::warn!(
+                                intent_id,
+                                project_id,
+                                organization_id = scope.org,
+                                company_id = scope.company,
+                                provider = scope.provider,
+                                operation = scope.operation,
+                                %error,
+                                "project integration dispatch failed"
+                            );
+                            failures += 1;
+                        }
                     }
                     remaining = remaining.saturating_sub(1);
                 }

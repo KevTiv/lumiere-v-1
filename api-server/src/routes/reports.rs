@@ -33,6 +33,7 @@ use crate::{
         render::render_pdf,
         service::{preview_report, report_artifact, report_history, ReportPreview},
     },
+    sats::sats_option,
     session::ApiSession,
     state::AppState,
     trusted_context::TrustedOperationContext,
@@ -357,35 +358,44 @@ async fn owner_schedule_create(
     // Keep the wire shape required by the reducer. Both layers compute the first
     // run from trusted clocks so legacy clients and rolling releases stay safe.
     let next_run = input.timing.first_run(Utc::now())?;
+    let company_id = input.company_id;
+    let params = build_create_scheduled_report_params(input, next_run);
     dispatch_session_reducer(
         &state,
         &session,
         "create_scheduled_report",
-        json!([organization_id, input.company_id, {
-                "name": input.name,
-                "report_template_id": null,
-                "owner_report_key": input.report_key,
-                "timezone": input.timing.timezone,
-                "model": "owner_report",
-                "frequency": input.timing.frequency,
-                "hour": input.timing.hour,
-                "minute": input.timing.minute,
-                "attachment_format": "PDF",
-                "next_run": timestamp_json(next_run.timestamp_micros()),
-                "is_active": input.is_active.unwrap_or(true),
-                "recipients": [],
-                "recipient_identities": input.recipient_identities,
-                "description": null,
-                "domain": null,
-                "day_of_week": null,
-                "day_of_month": null,
-                "subject": null,
-                "body": null,
-                "metadata": null,
-        }]),
+        json!([organization_id, company_id, params]),
     )
     .await?;
     Ok(StatusCode::CREATED)
+}
+
+fn build_create_scheduled_report_params(
+    input: OwnerScheduleInput,
+    next_run: DateTime<Utc>,
+) -> serde_json::Value {
+    json!({
+        "name": input.name,
+        "report_template_id": sats_option(None::<u64>),
+        "owner_report_key": sats_option(Some(input.report_key)),
+        "timezone": sats_option(Some(input.timing.timezone)),
+        "model": "owner_report",
+        "frequency": input.timing.frequency,
+        "hour": input.timing.hour,
+        "minute": input.timing.minute,
+        "attachment_format": "PDF",
+        "next_run": timestamp_json(next_run.timestamp_micros()),
+        "is_active": input.is_active.unwrap_or(true),
+        "recipients": [],
+        "recipient_identities": input.recipient_identities,
+        "description": sats_option(None::<&str>),
+        "domain": sats_option(None::<&str>),
+        "day_of_week": sats_option(None::<u8>),
+        "day_of_month": sats_option(None::<u8>),
+        "subject": sats_option(None::<&str>),
+        "body": sats_option(None::<&str>),
+        "metadata": sats_option(None::<&str>),
+    })
 }
 
 async fn owner_schedule_update(
@@ -405,23 +415,31 @@ async fn owner_schedule_update(
         .as_deref()
         .map(parse_schedule_timestamp)
         .transpose()?;
+    let params = build_update_owner_report_schedule_params(input, next_run);
     dispatch_session_reducer(
         &state,
         &session,
         "update_owner_report_schedule",
-        json!([organization_id, report_id, {
-                "name": input.name,
-                "frequency": input.frequency,
-                "hour": input.hour,
-                "minute": input.minute,
-                "timezone": input.timezone,
-                "recipient_identities": input.recipient_identities,
-                "is_active": input.is_active,
-                "next_run": next_run.map(timestamp_json),
-        }]),
+        json!([organization_id, report_id, params]),
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn build_update_owner_report_schedule_params(
+    input: OwnerScheduleUpdateInput,
+    next_run: Option<i64>,
+) -> serde_json::Value {
+    json!({
+        "name": sats_option(input.name),
+        "frequency": sats_option(input.frequency),
+        "hour": sats_option(input.hour),
+        "minute": sats_option(input.minute),
+        "timezone": sats_option(input.timezone),
+        "recipient_identities": sats_option(input.recipient_identities),
+        "is_active": sats_option(input.is_active),
+        "next_run": sats_option(next_run.map(timestamp_json)),
+    })
 }
 
 async fn owner_schedule_run_now(
@@ -850,6 +868,110 @@ mod owner_schedule_tests {
         let now: DateTime<Utc> = "2026-11-15T10:00:00Z".parse().unwrap();
         let expected: DateTime<Utc> = "2026-11-15T12:30:00Z".parse().unwrap();
         assert_eq!(input.timing.first_run(now).unwrap(), expected);
+    }
+
+    #[test]
+    fn create_scheduled_report_params_encode_options_as_sats_json() {
+        let input = OwnerScheduleInput {
+            name: "Daily summary".into(),
+            company_id: 11,
+            report_key: "daily_business_summary_v1".into(),
+            timing: OwnerScheduleTiming {
+                frequency: "daily".into(),
+                hour: 8,
+                minute: 15,
+                timezone: "Africa/Kigali".into(),
+            },
+            recipient_identities: vec!["c200".into()],
+            is_active: Some(false),
+        };
+        let next_run: DateTime<Utc> = "2026-11-15T06:15:00Z".parse().unwrap();
+        let params = build_create_scheduled_report_params(input, next_run);
+
+        assert_eq!(params["name"], "Daily summary");
+        assert_eq!(params["report_template_id"], json!({ "none": [] }));
+        assert_eq!(
+            params["owner_report_key"],
+            json!({ "some": "daily_business_summary_v1" })
+        );
+        assert_eq!(params["timezone"], json!({ "some": "Africa/Kigali" }));
+        assert_eq!(params["model"], "owner_report");
+        assert_eq!(params["frequency"], "daily");
+        assert_eq!(params["hour"], 8);
+        assert_eq!(params["minute"], 15);
+        assert_eq!(params["attachment_format"], "PDF");
+        assert_eq!(
+            params["next_run"],
+            json!({ "__timestamp_micros_since_unix_epoch__": next_run.timestamp_micros() })
+        );
+        assert_eq!(params["is_active"], false);
+        assert_eq!(params["recipients"], json!([]));
+        assert_eq!(params["recipient_identities"], json!(["c200"]));
+        for none_field in [
+            "description",
+            "domain",
+            "day_of_week",
+            "day_of_month",
+            "subject",
+            "body",
+            "metadata",
+        ] {
+            assert_eq!(params[none_field], json!({ "none": [] }), "{none_field}");
+        }
+    }
+
+    #[test]
+    fn update_owner_report_schedule_params_encode_some_and_none_as_sats_json() {
+        let none_input = OwnerScheduleUpdateInput {
+            name: None,
+            frequency: None,
+            hour: None,
+            minute: None,
+            timezone: None,
+            recipient_identities: None,
+            is_active: None,
+            next_run: None,
+        };
+        let none_params = build_update_owner_report_schedule_params(none_input, None);
+        for field in [
+            "name",
+            "frequency",
+            "hour",
+            "minute",
+            "timezone",
+            "recipient_identities",
+            "is_active",
+            "next_run",
+        ] {
+            assert_eq!(none_params[field], json!({ "none": [] }), "{field}");
+        }
+
+        let some_input = OwnerScheduleUpdateInput {
+            name: Some("Weekly".into()),
+            frequency: Some("weekly".into()),
+            hour: Some(9),
+            minute: Some(45),
+            timezone: Some("UTC".into()),
+            recipient_identities: Some(vec!["id1".into(), "id2".into()]),
+            is_active: Some(true),
+            next_run: None,
+        };
+        let some_params =
+            build_update_owner_report_schedule_params(some_input, Some(1_767_225_600_000_000));
+        assert_eq!(some_params["name"], json!({ "some": "Weekly" }));
+        assert_eq!(some_params["frequency"], json!({ "some": "weekly" }));
+        assert_eq!(some_params["hour"], json!({ "some": 9 }));
+        assert_eq!(some_params["minute"], json!({ "some": 45 }));
+        assert_eq!(some_params["timezone"], json!({ "some": "UTC" }));
+        assert_eq!(
+            some_params["recipient_identities"],
+            json!({ "some": ["id1", "id2"] })
+        );
+        assert_eq!(some_params["is_active"], json!({ "some": true }));
+        assert_eq!(
+            some_params["next_run"],
+            json!({ "some": { "__timestamp_micros_since_unix_epoch__": 1_767_225_600_000_000i64 } })
+        );
     }
 }
 

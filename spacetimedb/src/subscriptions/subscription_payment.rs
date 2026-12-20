@@ -11,10 +11,13 @@ use super::{
     SubscriptionCollection, SubscriptionPaymentIntent, SubscriptionTaxSettleIntent,
 };
 use crate::core::business_changes::write_business_audit;
+use crate::core::cold_tier_identity::require_active_service_identity;
 use crate::helpers::{check_permission, AuditLogParams};
 use crate::subscriptions::relations::require_subscription;
 use crate::subscriptions::tables::{subscription, Subscription};
 use spacetimedb::{ReducerContext, Table};
+
+pub(crate) const SUBSCRIPTION_INTEGRATION_WORKER_SERVICE: &str = "subscription_integration_worker";
 
 #[spacetimedb::reducer]
 pub fn create_subscription_payment_intent(
@@ -30,19 +33,31 @@ pub fn create_subscription_payment_intent(
     if !payment_intent_types().contains(&intent_type.as_str()) {
         return Err("intent_type must be card_charge|pix|boleto|paynow|fpx|qris|eft".to_string());
     }
-    let key = params.idempotency_key.trim().to_string();
-    if key.is_empty() {
+    let raw_key = params.idempotency_key.trim().to_string();
+    if raw_key.is_empty() {
         return Err("idempotency_key is required".to_string());
     }
     if params.amount <= 0.0 {
         return Err("amount must be > 0".to_string());
     }
-    if ctx
+    let key = format!("{organization_id}:{raw_key}");
+    if let Some(existing) = ctx
         .db
         .subscription_payment_intent()
         .idempotency_key()
         .find(&key)
-        .is_some()
+    {
+        if existing.organization_id == organization_id {
+            return Ok(());
+        }
+        return Err("idempotency_key conflicts with an existing record".to_string());
+    }
+    if ctx
+        .db
+        .subscription_payment_intent()
+        .idempotency_key()
+        .find(&raw_key)
+        .is_some_and(|existing| existing.organization_id == organization_id)
     {
         return Ok(());
     }
@@ -106,7 +121,11 @@ pub fn apply_subscription_payment_intent(
     company_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "subscription", "write")?;
+    require_active_service_identity(
+        ctx,
+        organization_id,
+        SUBSCRIPTION_INTEGRATION_WORKER_SERVICE,
+    )?;
     let intent = ctx
         .db
         .subscription_payment_intent()
@@ -116,8 +135,11 @@ pub fn apply_subscription_payment_intent(
     if intent.organization_id != organization_id || intent.company_id != company_id {
         return Err("Intent does not belong to this company".to_string());
     }
-    if intent.status == "succeeded" {
-        return Ok(());
+    if intent.status != "pending" {
+        return Err(format!(
+            "Payment intent cannot be applied from status '{}'",
+            intent.status
+        ));
     }
 
     // Worker already charged externally; reducer only records success + clears dunning.
@@ -228,25 +250,40 @@ pub fn create_subscription_tax_settle_intent(
     if intent_type != "wht" && intent_type != "e_invoice" {
         return Err("intent_type must be wht|e_invoice".to_string());
     }
-    let key = params.idempotency_key.trim().to_string();
-    if key.is_empty() {
+    let raw_key = params.idempotency_key.trim().to_string();
+    if raw_key.is_empty() {
         return Err("idempotency_key is required".to_string());
+    }
+    let key = format!("{organization_id}:{raw_key}");
+    if let Some(existing) = ctx
+        .db
+        .subscription_tax_settle_intent()
+        .idempotency_key()
+        .find(&key)
+    {
+        if existing.organization_id == organization_id {
+            return Ok(());
+        }
+        return Err("idempotency_key conflicts with an existing record".to_string());
     }
     if ctx
         .db
         .subscription_tax_settle_intent()
         .idempotency_key()
-        .find(&key)
-        .is_some()
+        .find(&raw_key)
+        .is_some_and(|existing| existing.organization_id == organization_id)
     {
         return Ok(());
     }
-    let _inv = ctx
+    let inv = ctx
         .db
         .account_move()
         .id()
         .find(&params.invoice_move_id)
         .ok_or("Invoice not found")?;
+    if inv.organization_id != organization_id || inv.company_id != company_id {
+        return Err("Invoice does not belong to this company".to_string());
+    }
 
     let row = ctx
         .db
@@ -301,7 +338,11 @@ pub fn apply_subscription_tax_settle_intent(
     company_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "subscription", "write")?;
+    require_active_service_identity(
+        ctx,
+        organization_id,
+        SUBSCRIPTION_INTEGRATION_WORKER_SERVICE,
+    )?;
     let intent = ctx
         .db
         .subscription_tax_settle_intent()
@@ -311,29 +352,39 @@ pub fn apply_subscription_tax_settle_intent(
     if intent.organization_id != organization_id || intent.company_id != company_id {
         return Err("Intent does not belong to this company".to_string());
     }
-    if intent.status == "applied" {
-        return Ok(());
+    if intent.status != "pending" {
+        return Err(format!(
+            "Tax settle intent cannot be applied from status '{}'",
+            intent.status
+        ));
     }
     // Worker performed external WHT/e-invoice; stamp move metadata.
-    if let Some(mut mv) = ctx.db.account_move().id().find(&intent.invoice_move_id) {
-        let mut meta = serde_json::Map::new();
-        if let Some(raw) = &mv.metadata {
-            if let Ok(serde_json::Value::Object(obj)) = serde_json::from_str(raw) {
-                meta = obj;
-            }
-        }
-        meta.insert(
-            intent.intent_type.clone(),
-            serde_json::json!({
-                "pack_code": intent.pack_code,
-                "intent_id": intent.id,
-                "payment_id": intent.payment_id,
-                "applied_at": secs(ctx.timestamp),
-            }),
-        );
-        mv.metadata = Some(serde_json::Value::Object(meta).to_string());
-        ctx.db.account_move().id().update(mv);
+    let mut mv = ctx
+        .db
+        .account_move()
+        .id()
+        .find(&intent.invoice_move_id)
+        .ok_or("Invoice not found")?;
+    if mv.organization_id != organization_id || mv.company_id != company_id {
+        return Err("Invoice does not belong to this company".to_string());
     }
+    let mut meta = serde_json::Map::new();
+    if let Some(raw) = &mv.metadata {
+        if let Ok(serde_json::Value::Object(obj)) = serde_json::from_str(raw) {
+            meta = obj;
+        }
+    }
+    meta.insert(
+        intent.intent_type.clone(),
+        serde_json::json!({
+            "pack_code": intent.pack_code,
+            "intent_id": intent.id,
+            "payment_id": intent.payment_id,
+            "applied_at": secs(ctx.timestamp),
+        }),
+    );
+    mv.metadata = Some(serde_json::Value::Object(meta).to_string());
+    ctx.db.account_move().id().update(mv);
     ctx.db
         .subscription_tax_settle_intent()
         .id()

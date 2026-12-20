@@ -708,9 +708,44 @@ pub fn create_vendor_credit_from_purchase_return(
         .find(&purchase_return.partner_id)
         .map(|c| c.display_name.clone());
 
-    let currency_id = purchase_return
-        .purchase_order_id
-        .and_then(|po_id| ctx.db.purchase_order().id().find(&po_id))
+    let source_order = match purchase_return.purchase_order_id {
+        Some(po_id) => Some(
+            ctx.db
+                .purchase_order()
+                .id()
+                .find(&po_id)
+                .ok_or("Source purchase order not found")?,
+        ),
+        None => None,
+    };
+
+    for line in &refund_lines {
+        if let Some(pol_id) = line.purchase_order_line_id {
+            let po_line = ctx
+                .db
+                .purchase_order_line()
+                .id()
+                .find(&pol_id)
+                .ok_or("Source purchase order line not found")?;
+            if !po_line.price_tax.is_finite() || po_line.price_tax.abs() > 1e-8 {
+                return Err(
+                    "Vendor credits for taxed purchase returns are not yet supported because purchase return lines and credit parameters do not carry tax account identities"
+                        .to_string(),
+                );
+            }
+        } else if source_order
+            .as_ref()
+            .is_some_and(|po| !po.amount_tax.is_finite() || po.amount_tax.abs() > 1e-8)
+        {
+            return Err(
+                "Vendor credits for taxed purchase returns are not yet supported because unlinked return lines on a taxed purchase order do not carry tax account identities"
+                    .to_string(),
+            );
+        }
+    }
+
+    let currency_id = source_order
+        .as_ref()
         .map(|po| po.currency_id)
         .unwrap_or_else(|| journal.currency_id.unwrap_or(company_row.currency_id));
 

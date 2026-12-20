@@ -2,6 +2,7 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::ai::agents::{ai_agent, AiAgent};
+use crate::core::organization::require_company_in_organization;
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{begin_import_job, finish_import_job, record_import_error};
 use crate::helpers::check_permission;
@@ -38,6 +39,37 @@ pub fn import_ai_agent_csv(
             continue;
         }
 
+        let raw_company_id = col(&headers, row, "company_id");
+        let company_id = match parse_import_id(raw_company_id) {
+            Ok(id) => id,
+            Err(err) => {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("company_id"),
+                    Some(raw_company_id),
+                    &err,
+                );
+                errors += 1;
+                continue;
+            }
+        };
+        if let Some(cid) = company_id {
+            if let Err(err) = require_company_in_organization(ctx, organization_id, cid) {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("company_id"),
+                    Some(raw_company_id),
+                    &err,
+                );
+                errors += 1;
+                continue;
+            }
+        }
+
         let provider = {
             let v = col(&headers, row, "provider");
             if v.is_empty() {
@@ -47,12 +79,45 @@ pub fn import_ai_agent_csv(
             }
         };
 
-        let temperature = {
-            let v = parse_f64(col(&headers, row, "temperature"));
-            if v == 0.0 {
-                0.7
-            } else {
-                v
+        let raw_temperature = col(&headers, row, "temperature");
+        let temperature = if raw_temperature.is_empty() {
+            0.7
+        } else {
+            match raw_temperature.parse::<f64>() {
+                Ok(v) if v.is_finite() && (0.0..=2.0).contains(&v) => v,
+                _ => {
+                    record_import_error(
+                        ctx,
+                        job.id,
+                        row_num,
+                        Some("temperature"),
+                        Some(raw_temperature),
+                        "temperature must be a finite number between 0.0 and 2.0",
+                    );
+                    errors += 1;
+                    continue;
+                }
+            }
+        };
+
+        let raw_top_p = col(&headers, row, "top_p");
+        let top_p = if raw_top_p.is_empty() {
+            1.0
+        } else {
+            match raw_top_p.parse::<f64>() {
+                Ok(v) if v.is_finite() && (0.0..=1.0).contains(&v) => v,
+                _ => {
+                    record_import_error(
+                        ctx,
+                        job.id,
+                        row_num,
+                        Some("top_p"),
+                        Some(raw_top_p),
+                        "top_p must be a finite number between 0.0 and 1.0",
+                    );
+                    errors += 1;
+                    continue;
+                }
             }
         };
 
@@ -73,14 +138,7 @@ pub fn import_ai_agent_csv(
                     v
                 }
             },
-            top_p: {
-                let v = parse_f64(col(&headers, row, "top_p"));
-                if v == 0.0 {
-                    1.0
-                } else {
-                    v
-                }
-            },
+            top_p,
             frequency_penalty: parse_f64(col(&headers, row, "frequency_penalty")),
             presence_penalty: parse_f64(col(&headers, row, "presence_penalty")),
             system_prompt: opt_str(col(&headers, row, "system_prompt")),
@@ -107,7 +165,7 @@ pub fn import_ai_agent_csv(
             cost_per_1k_tokens: parse_f64(col(&headers, row, "cost_per_1k_tokens")),
             monthly_budget: opt_f64(col(&headers, row, "monthly_budget")),
             monthly_spend: 0.0,
-            company_id: opt_u64(col(&headers, row, "company_id")),
+            company_id,
             create_uid: ctx.sender(),
             create_date: ctx.timestamp,
             write_uid: ctx.sender(),

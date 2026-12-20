@@ -1,4 +1,4 @@
-import type { EntryTableConfig, EntryData } from "@lumiere/ui"
+import type { EntryTableConfig } from "@lumiere/ui"
 import type { FormField } from "@lumiere/ui"
 import type { TFunction } from "i18next"
 
@@ -178,106 +178,6 @@ export const getProductTableConfig = (t: TFunction): EntryTableConfig => ({
   imagePlaceholder: "/placeholder-product.png",
 })
 
-// Sample product data
-export const sampleProducts: EntryData[] = [
-  {
-    id: "1",
-    image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=100&h=100&fit=crop",
-    name: "Wireless Headphones Pro",
-    sku: "WHP-001",
-    category: "electronics",
-    price: 299.99,
-    stock: 145,
-    status: "active",
-    description: "Premium wireless headphones with noise cancellation",
-    featured: true,
-  },
-  {
-    id: "2",
-    image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=100&h=100&fit=crop",
-    name: "Smart Watch Series X",
-    sku: "SWX-002",
-    category: "electronics",
-    price: 449.99,
-    stock: 89,
-    status: "active",
-    description: "Advanced smartwatch with health monitoring",
-    featured: true,
-  },
-  {
-    id: "3",
-    image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=100&h=100&fit=crop",
-    name: "Running Shoes Elite",
-    sku: "RSE-003",
-    category: "clothing",
-    price: 179.99,
-    stock: 234,
-    status: "active",
-    description: "Professional running shoes with advanced cushioning",
-    featured: false,
-  },
-  {
-    id: "4",
-    image: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=100&h=100&fit=crop",
-    name: "Modern Sofa Set",
-    sku: "MSS-004",
-    category: "furniture",
-    price: 1299.99,
-    stock: 12,
-    status: "active",
-    description: "Contemporary 3-piece sofa set",
-    featured: false,
-  },
-  {
-    id: "5",
-    image: "https://images.unsplash.com/photo-1560343090-f0409e92791a?w=100&h=100&fit=crop",
-    name: "Organic Coffee Beans",
-    sku: "OCB-005",
-    category: "food",
-    price: 24.99,
-    stock: 0,
-    status: "out_of_stock",
-    description: "Premium organic coffee beans from Colombia",
-    featured: false,
-  },
-  {
-    id: "6",
-    image: "https://images.unsplash.com/photo-1585386959984-a4155224a1ad?w=100&h=100&fit=crop",
-    name: "Vintage Desk Lamp",
-    sku: "VDL-006",
-    category: "furniture",
-    price: 89.99,
-    stock: 67,
-    status: "active",
-    description: "Elegant vintage-style desk lamp",
-    featured: false,
-  },
-  {
-    id: "7",
-    image: "",
-    name: "Basic T-Shirt Pack",
-    sku: "BTS-007",
-    category: "clothing",
-    price: 49.99,
-    stock: 456,
-    status: "active",
-    description: "5-pack of basic cotton t-shirts",
-    featured: false,
-  },
-  {
-    id: "8",
-    image: "https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=100&h=100&fit=crop",
-    name: "Smart Home Hub",
-    sku: "SHH-008",
-    category: "electronics",
-    price: 149.99,
-    stock: 0,
-    status: "out_of_stock",
-    description: "Central hub for smart home devices",
-    featured: true,
-  },
-]
-
 // Customer table configuration
 export const getCustomerFormFields = (t: TFunction): FormField[] => [
   {
@@ -436,76 +336,6 @@ export const getCustomerTableConfig = (t: TFunction): EntryTableConfig => ({
     delete: true,
   },
 })
-
-export const sampleCustomers: EntryData[] = [
-  {
-    id: "1",
-    avatar: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&h=100&fit=crop",
-    name: "John Anderson",
-    email: "john.anderson@email.com",
-    phone: "+1 (555) 123-4567",
-    company: "Tech Solutions Inc.",
-    tier: "platinum",
-    totalSpent: 12450.00,
-    status: "active",
-    notes: "Key enterprise client",
-  },
-  {
-    id: "2",
-    avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop",
-    name: "Sarah Mitchell",
-    email: "sarah.m@email.com",
-    phone: "+1 (555) 234-5678",
-    company: "Creative Agency",
-    tier: "gold",
-    totalSpent: 8920.50,
-    status: "active",
-  },
-  {
-    id: "3",
-    avatar: "",
-    name: "Michael Chen",
-    email: "m.chen@email.com",
-    phone: "+1 (555) 345-6789",
-    company: "StartupXYZ",
-    tier: "silver",
-    totalSpent: 3450.00,
-    status: "active",
-  },
-  {
-    id: "4",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&h=100&fit=crop",
-    name: "David Wilson",
-    email: "d.wilson@email.com",
-    phone: "+1 (555) 456-7890",
-    company: "Wilson & Co.",
-    tier: "bronze",
-    totalSpent: 890.00,
-    status: "pending",
-  },
-  {
-    id: "5",
-    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&h=100&fit=crop",
-    name: "Emily Rodriguez",
-    email: "emily.r@email.com",
-    phone: "+1 (555) 567-8901",
-    company: "Design Studio",
-    tier: "gold",
-    totalSpent: 6780.25,
-    status: "active",
-  },
-  {
-    id: "6",
-    avatar: "",
-    name: "James Thompson",
-    email: "j.thompson@email.com",
-    phone: "+1 (555) 678-9012",
-    company: "",
-    tier: "bronze",
-    totalSpent: 245.00,
-    status: "inactive",
-  },
-]
 
 // Backward compatibility exports
 import { i18n } from "@lumiere/i18n"

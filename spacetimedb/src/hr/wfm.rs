@@ -3,6 +3,7 @@
 use crate::hr::relations::assert_employee_in_company;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::organization::require_company_in_organization;
 use crate::core::reference::require_active_currency_by_id;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::attendance::hr_attendance;
@@ -307,6 +308,7 @@ pub fn create_hr_labor_cost_snapshot(
     params: CreateHrLaborCostSnapshotParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_labor_cost_snapshot", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     validate_period(params.period_start, params.period_end)?;
 
     if let Some(employee_id) = params.employee_id {
@@ -363,6 +365,7 @@ pub fn create_hr_shift_opt_job(
     params: CreateHrShiftOptJobParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_shift_opt_job", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
 
     if params.scope.trim().is_empty() {
         return Err("scope cannot be empty".to_string());

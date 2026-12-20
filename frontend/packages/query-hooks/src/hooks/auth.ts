@@ -973,20 +973,18 @@ export function useRecordPrivacyConsent(organizationId: bigint) {
   })
 }
 
+export type UpdateGoogleDriveCredentialsInput = {
+  connectionId: ScalarId
+  credentialsReference: string
+}
+
 export function useUpdateGoogleDriveCredentials(organizationId: bigint) {
   const qc = useQueryClient()
-  return useMutation<
-    void,
-    Error,
-    {
-      userId: string | number | bigint
-      credentials: Record<string, unknown>
-    }
-  >({
-    mutationFn: async ({ userId, credentials }) => {
+  return useMutation<void, Error, UpdateGoogleDriveCredentialsInput>({
+    mutationFn: async ({ connectionId, credentialsReference }) => {
       const { urlPath, init } = stdbBffCommandPost("update_google_drive_credentials", {
-        connectionId: toScalarU64(userId),
-        credentialsReference: JSON.stringify(credentials),
+        connectionId: toScalarU64(connectionId),
+        credentialsReference,
       })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to update Google Drive credentials')
@@ -997,18 +995,23 @@ export function useUpdateGoogleDriveCredentials(organizationId: bigint) {
   })
 }
 
+export type UpdateWhatsappCredentialsInput = {
+  accountId: ScalarId
+  credentialsReference: string
+  webhookSecretReference: string
+}
+
 export function useUpdateWhatsappCredentials(organizationId: bigint) {
   const qc = useQueryClient()
-  return useMutation<
-    void,
-    Error,
-    {
-      userId: string | number | bigint
-      credentials: Record<string, unknown>
-    }
-  >({
-    mutationFn: async ({ userId, credentials }) => {
-      const { urlPath, init } = stdbBffCommandPost("update_whatsapp_credentials", { accountId: userId, params: stdbParamsToJson(credentials) })
+  return useMutation<void, Error, UpdateWhatsappCredentialsInput>({
+    mutationFn: async ({ accountId, credentialsReference, webhookSecretReference }) => {
+      const { urlPath, init } = stdbBffCommandPost("update_whatsapp_credentials", {
+        accountId: toScalarU64(accountId),
+        params: stdbParamsToJson({
+          credentialsReference,
+          webhookSecretReference,
+        }),
+      })
       const r = await apiFetch(urlPath, init)
       if (!r.ok) throw new Error('Failed to update WhatsApp credentials')
     },

@@ -4,7 +4,6 @@ mod config;
 mod context_worker;
 mod error;
 mod harness;
-mod kaggle;
 mod non_llm_spend;
 mod observed_chat;
 mod orchestrator;
@@ -67,6 +66,16 @@ fn accept_optional_semantic_init(dependency: &str, result: anyhow::Result<()>) -
     }
 }
 
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    let mut diff = a.len() ^ b.len();
+    for i in 0..a.len().max(b.len()) {
+        let lhs = a.get(i).copied().unwrap_or(0);
+        let rhs = b.get(i).copied().unwrap_or(0);
+        diff |= std::hint::black_box((lhs ^ rhs) as usize);
+    }
+    std::hint::black_box(diff) == 0
+}
+
 async fn require_gateway_secret(
     State(state): State<AppState>,
     request: Request<Body>,
@@ -84,7 +93,7 @@ async fn require_gateway_secret(
         .get("x-lumiere-gateway-secret")
         .and_then(|value| value.to_str().ok());
 
-    if provided != Some(expected) {
+    if !provided.is_some_and(|value| constant_time_eq(value.as_bytes(), expected.as_bytes())) {
         return Err(StatusCode::UNAUTHORIZED);
     }
 
@@ -242,8 +251,6 @@ async fn main() -> anyhow::Result<()> {
         spend_read_stdb,
         rig: rig.clone(),
         http: Arc::new(http),
-        download_jobs: Arc::new(DashMap::new()),
-        kaggle_search_cache: Arc::new(DashMap::new()),
         activity_watermarks: Arc::new(DashMap::new()),
         agent_rate_limiter: Arc::new(crate::rate_limit::AgentRateLimiter::new()),
     };
@@ -356,9 +363,6 @@ async fn main() -> anyhow::Result<()> {
             "/v1/internal/documents/evidence-readback",
             post(routes::document_evidence::post_readback),
         )
-        .route("/v1/kaggle/search", post(routes::kaggle::post_search))
-        .route("/v1/kaggle/download", post(routes::kaggle::post_download))
-        .route("/v1/kaggle/status/:job_id", get(routes::kaggle::get_status))
         .route("/v1/policy/evaluate", post(routes::policy::post_evaluate))
         .route(
             "/v1/skills/report/compose",
@@ -532,5 +536,15 @@ mod tests {
             "qdrant",
             Err(anyhow::anyhow!("unavailable")),
         ));
+    }
+
+    #[test]
+    fn constant_time_eq_compares_lengths_and_bytes() {
+        assert!(constant_time_eq(b"", b""));
+        assert!(constant_time_eq(b"gateway-secret", b"gateway-secret"));
+        assert!(!constant_time_eq(b"gateway-secret", b"gateway-secreT"));
+        assert!(!constant_time_eq(b"gateway-secret", b"gateway-secret!"));
+        assert!(!constant_time_eq(b"short", b"longer"));
+        assert!(!constant_time_eq(b"", b"nonempty"));
     }
 }

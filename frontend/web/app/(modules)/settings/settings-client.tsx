@@ -207,8 +207,8 @@ const settingsActionForms: Record<SettingsAction | "createCompany", FormConfig> 
       {
         id: "credentials",
         fields: [
-          { id: "user", type: "number", name: "userId", label: "User ID", required: true, width: "full" },
-          { id: "json", type: "textarea", name: "credentialsJson", label: "Credentials JSON", required: true, rows: 6, width: "full" },
+          { id: "connection", type: "number", name: "connectionId", label: "Connection ID", required: true, width: "full" },
+          { id: "credentials-ref", type: "text", name: "credentialsReference", label: "Credentials reference", required: true, width: "full" },
         ],
       },
     ],
@@ -221,8 +221,9 @@ const settingsActionForms: Record<SettingsAction | "createCompany", FormConfig> 
       {
         id: "credentials",
         fields: [
-          { id: "user", type: "number", name: "userId", label: "User ID", required: true, width: "full" },
-          { id: "json", type: "textarea", name: "credentialsJson", label: "Credentials JSON", required: true, rows: 6, width: "full" },
+          { id: "account", type: "number", name: "accountId", label: "Account ID", required: true, width: "full" },
+          { id: "credentials-ref", type: "text", name: "credentialsReference", label: "Credentials reference", required: true, width: "1/2" },
+          { id: "webhook-secret", type: "text", name: "webhookSecretReference", label: "Webhook secret reference", required: true, width: "1/2" },
         ],
       },
     ],
@@ -459,16 +460,6 @@ function compactParams(formData: Record<string, unknown>, keys: string[]): Recor
   return params
 }
 
-function parseCredentials(value: unknown): Record<string, unknown> {
-  const raw = String(value ?? "").trim()
-  if (!raw) throw new Error("Credentials JSON is required")
-  const parsed = JSON.parse(raw) as unknown
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Credentials must be a JSON object")
-  }
-  return parsed as Record<string, unknown>
-}
-
 function toBigIntId(value: unknown, label: string): bigint {
   const raw = String(value ?? "").trim()
   if (!raw) throw new Error(`${label} is required`)
@@ -628,14 +619,21 @@ function SettingsLoaded({
           metadata: formData.metadata ? String(formData.metadata) : null,
         })
       } else if (activeAction === "googleDriveCredentials") {
+        const credentialsReference = String(formData.credentialsReference ?? "").trim()
+        if (!credentialsReference) throw new Error("Credentials reference is required")
         await updateGoogleDriveCredentials.mutateAsync({
-          userId: formData.userId as string | number,
-          credentials: parseCredentials(formData.credentialsJson),
+          connectionId: formData.connectionId as string | number,
+          credentialsReference,
         })
       } else if (activeAction === "whatsappCredentials") {
+        const credentialsReference = String(formData.credentialsReference ?? "").trim()
+        const webhookSecretReference = String(formData.webhookSecretReference ?? "").trim()
+        if (!credentialsReference) throw new Error("Credentials reference is required")
+        if (!webhookSecretReference) throw new Error("Webhook secret reference is required")
         await updateWhatsappCredentials.mutateAsync({
-          userId: formData.userId as string | number,
-          credentials: parseCredentials(formData.credentialsJson),
+          accountId: formData.accountId as string | number,
+          credentialsReference,
+          webhookSecretReference,
         })
       } else if (activeAction === "createGoogleDriveConnection") {
         await createGoogleDriveConnection(orgId, {
@@ -788,8 +786,8 @@ function SettingsLoaded({
     { id: "endSession", title: "End session", description: "Terminate a user session by session ID." },
     { id: "updateEmail", title: "Email", description: "Update email and verification state." },
     { id: "recordPrivacyConsent", title: "Privacy consent", description: "Record a contact consent decision." },
-    { id: "googleDriveCredentials", title: "Google Drive", description: "Update integration credentials." },
-    { id: "whatsappCredentials", title: "WhatsApp", description: "Update integration credentials." },
+    { id: "googleDriveCredentials", title: "Google Drive", description: "Update credentials reference for an existing connection." },
+    { id: "whatsappCredentials", title: "WhatsApp", description: "Update credentials and webhook secret references." },
     { id: "createGoogleDriveConnection", title: "Create Google Drive", description: "Create a Google Drive connection record." },
     { id: "updateGoogleDriveConnection", title: "Update Google Drive", description: "Patch Google Drive sync and webhook settings." },
     { id: "deleteIntegration", title: "Delete integration", description: "Soft-delete a supported integration." },

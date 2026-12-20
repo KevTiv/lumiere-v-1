@@ -44,13 +44,23 @@ pub(crate) async fn post(
             .iter()
             .any(|a| a == "start_skill_run") =>
         {
-            if let Ok(estimate) = chat_estimate::cash_review(&state, &actor, request.agent_id).await
-            {
-                let mut offer = result.to_json();
-                offer["estimate"] = estimate;
-                offer
-            } else {
-                json!({"plan":"unavailable"})
+            match chat_estimate::cash_review(&state, &actor, request.agent_id).await {
+                Ok(estimate) => {
+                    let mut offer = result.to_json();
+                    offer["estimate"] = estimate;
+                    offer
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        org_id = actor.organization_id,
+                        company_id = actor.company_id,
+                        skill = "finance_report_review",
+                        agent_id = request.agent_id,
+                        error = %format!("{error:#}"),
+                        "cash review estimate unavailable"
+                    );
+                    json!({"plan":"unavailable"})
+                }
             }
         }
         ReadPlan::Handoff { .. } => json!({"plan":"unavailable"}),

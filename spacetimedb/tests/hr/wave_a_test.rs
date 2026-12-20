@@ -207,6 +207,32 @@ pub fn test_statutory_integration_requires_canonical_provider_result(
         .find(|row| row.organization_id == fixture.organization_id)
         .ok_or("STP integration intent missing")?;
 
+    {
+        use crate::core::cold_tier_identity::{
+            cold_tier_service_identity, ColdTierServiceIdentity, HR_INTEGRATION_WORKER_SERVICE,
+        };
+        let platform_id = format!("test-hr-integration-worker-{}", fixture.organization_id);
+        if ctx
+            .db
+            .cold_tier_service_identity()
+            .platform_id()
+            .find(&platform_id)
+            .is_none()
+        {
+            ctx.db
+                .cold_tier_service_identity()
+                .insert(ColdTierServiceIdentity {
+                    platform_id,
+                    organization_id: fixture.organization_id,
+                    service_name: HR_INTEGRATION_WORKER_SERVICE.into(),
+                    identity: ctx.sender(),
+                    is_active: true,
+                    registered_by: ctx.sender(),
+                    registered_at: ctx.timestamp,
+                    retired_at: None,
+                });
+        }
+    }
     apply_hr_integration_intent(ctx, fixture.organization_id, intent.id)?;
     let unavailable = ctx
         .db

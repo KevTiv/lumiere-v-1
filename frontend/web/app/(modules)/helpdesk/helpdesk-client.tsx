@@ -377,7 +377,11 @@ function HelpdeskClientLoaded({
               actions: (w.data.actions as { id: string; label: string; icon?: string; color?: string }[]).map(
                 (a) => ({
                   ...a,
-                  onClick: handlers[a.id] ?? (() => {}),
+                  onClick:
+                    handlers[a.id] ??
+                    (() => {
+                      console.warn(`Unhandled quick action: ${a.id}`)
+                    }),
                 }),
               ),
             },
