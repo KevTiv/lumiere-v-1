@@ -2,7 +2,7 @@
 
 import i18next from "i18next"
 import { initReactI18next } from "react-i18next"
-import en from "./locales/en.json"
+import en from "./locales/en"
 import templatePtBr from "./locales/pt-BR-templates.json"
 import fr from "./locales/fr.json"
 import rw from "./locales/rw.json"

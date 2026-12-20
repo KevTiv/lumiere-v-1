@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 import { namespaces } from "./generate-state-labels.mjs"
+import { loadEnLocale } from "./load-en-locale.mjs"
 
 const frontend = fileURLToPath(new URL("../", import.meta.url))
 const migratedOptions = Object.values(namespaces).map(
@@ -143,13 +144,19 @@ function main(args) {
   const violations = []
   let total = 0
   const locales = "packages/i18n/src/locales"
-  for (const file of readdirSync(resolve(frontend, locales)).sort()) {
-    if (!file.endsWith(".json")) continue
-    const locale = file.slice(0, -5)
-    const path = `${locales}/${file}`
-    const { groups, paired, identical, obsolete } = auditCatalog(
-      JSON.parse(readFileSync(resolve(frontend, path), "utf8")),
-    )
+  const localeCatalogs = [
+    { locale: "en", path: `${locales}/en`, catalog: loadEnLocale() },
+    ...readdirSync(resolve(frontend, locales))
+      .sort()
+      .filter((file) => file.endsWith(".json"))
+      .map((file) => ({
+        locale: file.slice(0, -5),
+        path: `${locales}/${file}`,
+        catalog: JSON.parse(readFileSync(resolve(frontend, `${locales}/${file}`), "utf8")),
+      })),
+  ]
+  for (const { locale, path, catalog } of localeCatalogs) {
+    const { groups, paired, identical, obsolete } = auditCatalog(catalog)
     if (locale !== "rw-x-en") total += identical
     console.log(
       `${locale}: ${identical}/${paired} identical state/filter pairs across ${groups} entity groups`,

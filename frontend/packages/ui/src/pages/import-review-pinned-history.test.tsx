@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "../../../i18n/src/locales/en.json";
+import en from "../../../i18n/src/locales/en";
 
 const control = vi.hoisted(() => ({
   actor: "ab".repeat(32), company: 11, missing: false, denied: false, predecessorMissing: false, fetch: vi.fn(),

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "../../../i18n/src/locales/en.json";
+import en from "../../../i18n/src/locales/en";
 
 const controls = vi.hoisted(() => ({
   session: { organizationId: 7, activeCompanyId: 11 as number | null, activeCompanyReady: true, identity: "ab".repeat(32) as string | null },

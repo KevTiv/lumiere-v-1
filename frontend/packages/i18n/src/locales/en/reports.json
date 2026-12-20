@@ -1,0 +1,1136 @@
+{
+  "reports": {
+    "workspace": {
+      "run": "Run a report",
+      "catalog": "Report catalog",
+      "runHint": "Choose a report, set its period and currency, then review the saved result.",
+      "generate": "Generate report",
+      "runShort": "Run",
+      "runType": "Run {{type}}",
+      "reportTypes": "Report types",
+      "readOnly": "You can review saved reports. Creating a report requires report creation and write access.",
+      "back": "Back to saved reports",
+      "open": "Open report",
+      "saved": "Saved reports",
+      "schedules": "Schedules",
+      "dashboards": "Dashboards",
+      "authoring": "Report authoring",
+      "analysis": "Advanced analysis",
+      "unavailable": "This report is unavailable in the selected company or period. Return to saved reports to choose an available report.",
+      "unknown": "Unavailable",
+      "company": "Company",
+      "period": "Period",
+      "currency": "Result currency",
+      "basis": "Accounting basis",
+      "posted": "Posted entries only",
+      "allEntries": "All entries, including drafts",
+      "comparison": "Comparison",
+      "draft": "This report is a draft. Generate it before reviewing or downloading its output.",
+      "overview": "Reporting overview",
+      "actionFailed": "The report action failed. Your saved report is still available.",
+      "accountTotals": "Account totals",
+      "outputHint": "Saved account totals for this report only.",
+      "currencyUnavailable": "Currencies could not be verified. Refresh currency data before generating. Your entries are retained.",
+      "emptyOutput": "This generated report has no saved output rows. Check the selected period and accounting basis before regenerating.",
+      "descriptions": {
+        "trialBalance": "Review opening balances, period movements and closing balances by account.",
+        "profitAndLoss": "Review income, expenses and the result for a period.",
+        "balanceSheet": "Review assets, liabilities and equity.",
+        "cashFlow": "Review cash movements for a period.",
+        "generalLedger": "Review account movements for a period."
+      }
+    },
+    "moduleTitle": "Reports",
+    "moduleDescription": "Financial reports, templates, schedules, and metrics",
+    "toolbar": {
+      "importTemplateCsv": "Import templates (CSV)",
+      "importMetricCsv": "Import metrics (CSV)"
+    },
+    "csvImport": {
+      "templateTitle": "Import report templates",
+      "metricTitle": "Import analytics metrics"
+    },
+    "states": {
+      "draft": "Draft",
+      "generated": "Generated",
+      "exported": "Exported",
+      "archived": "Archived"
+    },
+    "dashboard": {
+      "quickActionsTitle": "Quick actions",
+      "kpiTitle": "Key metrics",
+      "quickActions": {
+        "generate": "Generate report",
+        "newTemplate": "New template",
+        "scheduleReport": "Schedule report",
+        "newMetric": "New metric",
+        "newDashboard": "New dashboard",
+        "newWidget": "New widget"
+      },
+      "kpis": {
+        "totalReports": "Total reports",
+        "generated": "Generated",
+        "exported": "Exported",
+        "trialLines": "TB lines",
+        "templates": "Templates",
+        "scheduled": "Scheduled",
+        "metrics": "Metrics"
+      }
+    },
+    "tabs": {
+      "dashboard": "Dashboard",
+      "financialReports": "Financial reports",
+      "trialBalance": "Trial balance",
+      "reportTemplates": "Report templates",
+      "scheduledReports": "Scheduled",
+      "analyticsMetrics": "Metrics",
+      "dashboards": "Dashboards",
+      "dashboardWidgets": "Widgets",
+      "pivotExplorer": "Pivot explorer",
+      "vatReport": "VAT report",
+      "queryBuilder": "Query builder",
+      "ownerReports": "Owner reports",
+      "statements": "Statements"
+    },
+    "queryBuilder": {
+      "title": "Self-serve query builder",
+      "description": "Pick any ERP model, aggregate and filter it, preview the result live, then save it as a dashboard widget.",
+      "model": "Data source",
+      "modelPlaceholder": "Select a model…",
+      "widgetType": "Widget type",
+      "widgetTypes": {
+        "kpi": "KPI",
+        "chart": "Chart",
+        "table": "Table"
+      },
+      "aggregation": "Aggregation",
+      "aggregationField": "Aggregation field",
+      "timeField": "Time field",
+      "timeFieldNone": "No time filter",
+      "timeFieldDescription": "Select a timestamp field to make dashboard date ranges strict and complete.",
+      "groupBy": "Group by",
+      "chartType": "Chart type",
+      "displayFields": "Display fields",
+      "filters": "Filters",
+      "addFilter": "Add filter",
+      "removeFilter": "Remove filter",
+      "filterField": "Field",
+      "filterOperator": "Operator",
+      "filterValue": "Value",
+      "sortDirection": "Sort direction",
+      "sortBy": "Sort by",
+      "sortNone": "None",
+      "limit": "Limit",
+      "preview": "Live preview",
+      "previewEmpty": "Configure a model and widget to see a live preview.",
+      "previewNoRows": "No rows match the current filters.",
+      "previewUnavailable": "The preview is unavailable until the data source can be read.",
+      "sourceRefreshing": "Refreshing source data…",
+      "sourceDenied": "You do not have permission to read this data source.",
+      "sourceError": "The data source could not be loaded.",
+      "retrySource": "Retry data source",
+      "widgetName": "Widget name",
+      "widgetNamePlaceholder": "e.g. Open orders by state",
+      "attachDashboard": "Add to dashboard (optional)",
+      "attachNone": "Don't attach",
+      "save": "Save widget",
+      "saved": "Widget \"{{name}}\" saved.",
+      "savedAttached": "Widget \"{{name}}\" saved and added to the dashboard.",
+      "rowsLoaded": "{{count}} rows loaded",
+      "sourceStates": {
+        "denied": "You do not have access to this dashboard source.",
+        "unavailable": "This dashboard source is unavailable.",
+        "partial": "Only partial dashboard source data is available."
+      },
+      "rowsLoaded_one": "{{count}} row loaded",
+      "rowsLoaded_other": "{{count}} rows loaded"
+    },
+    "ownerReports": {
+      "title": "Owner Reports",
+      "description": "Typed, scoped daily reports for business owners.",
+      "companyLabel": "Company",
+      "companyPlaceholder": "Select a company…",
+      "dateLabel": "Date",
+      "timezoneLabel": "Timezone",
+      "previewButton": "Preview",
+      "maxWindowDays": "Up to {{count}} days",
+      "availability": {
+        "preview": "Preview",
+        "planned": "Planned"
+      },
+      "previewTitle": "Report preview",
+      "previewErrorTitle": "Preview failed",
+      "previewErrorDescription": "Could not generate the report preview. Please try again.",
+      "noCompanyTitle": "No company selected",
+      "noCompanyDescription": "Select a company to preview this report.",
+      "catalogErrorTitle": "Could not load catalog",
+      "catalogErrorDescription": "The report catalog could not be loaded. Please try again.",
+      "emptyCatalogTitle": "No reports available",
+      "emptyCatalogDescription": "The report catalog is empty.",
+      "watermarkTitle": "Watermark",
+      "caveatsTitle": "Caveats",
+      "sourceWatermarkTitle": "Source watermark",
+      "sourceWatermarkCutoff": "Accounting cutoff: {{cutoff}}",
+      "cutoffLabel": "Report window",
+      "scope": {
+        "company": "Company",
+        "localDate": "Local date",
+        "dateFrom": "From",
+        "dateTo": "To",
+        "timezone": "Timezone",
+        "windowStartUtc": "Window start (UTC)",
+        "windowEndUtc": "Window end (UTC)"
+      },
+      "totals": {
+        "salesGross": "Sales gross",
+        "purchasesGross": "Purchases gross",
+        "receipts": "Receipts",
+        "disbursements": "Disbursements",
+        "feesAndTax": "Fees & tax",
+        "netCashFlow": "Net cash flow"
+      },
+      "sections": {
+        "sales": "Sales",
+        "receipts": "Receipts",
+        "purchases": "Purchases",
+        "expensesAndFees": "Expenses & fees",
+        "stockAlerts": "Stock alerts",
+        "exceptions": "Exceptions"
+      },
+      "columns": {
+        "net": "Net",
+        "tax": "Tax",
+        "gross": "Gross",
+        "fees": "Fees",
+        "total": "Total",
+        "feeCount": "Fee count"
+      },
+      "ordersCount": "{{count}} orders",
+      "receipts": {
+        "receiptCount": "{{count}} receipts",
+        "disbursementCount": "{{count}} disbursements"
+      },
+      "stockAlerts": {
+        "count": "{{count}} alerts",
+        "empty": "No stock alerts for the selected date.",
+        "productId": "Product {{id}}",
+        "available": "Available: {{value}}",
+        "outdated": "Outdated"
+      },
+      "exceptions": {
+        "count": "{{count}} exceptions",
+        "empty": "No exceptions for the selected date."
+      }
+    },
+    "createButton": {
+      "generateReport": "Generate report",
+      "newTemplate": "New template",
+      "scheduleReport": "Schedule report",
+      "newMetric": "New metric"
+    },
+    "financialReports": {
+      "title": "Financial reports",
+      "description": "Generated and exported financial statements",
+      "searchPlaceholder": "Search by name…",
+      "emptyMessage": "No financial reports yet.",
+      "columns": {
+        "name": "Name",
+        "dateFrom": "From",
+        "dateTo": "To",
+        "state": "State",
+        "showZeroLines": "Zero lines",
+        "generatedAt": "Generated"
+      },
+      "filters": {
+        "state": {
+          "label": "State"
+        }
+      },
+      "states": {
+        "draft": "Draft",
+        "generated": "Generated",
+        "exported": "Exported",
+        "archived": "Archived"
+      }
+    },
+    "trialBalance": {
+      "title": "Trial balance",
+      "description": "Account balances for the selected report",
+      "selectReportHint": "Go to Financial Reports and click a row to show only that report’s trial balance lines.",
+      "filteredHint": "Filtered to report #{{id}}.",
+      "searchPlaceholder": "Search accounts…",
+      "emptyMessage": "No trial balance lines.",
+      "createEntryLabel": "Add entry",
+      "columns": {
+        "accountCode": "Code",
+        "accountName": "Account",
+        "openingDebit": "Opening Dr",
+        "openingCredit": "Opening Cr",
+        "periodDebit": "Period Dr",
+        "periodCredit": "Period Cr",
+        "closingDebit": "Closing Dr",
+        "closingCredit": "Closing Cr"
+      }
+    },
+    "reportTemplates": {
+      "title": "Report templates",
+      "description": "Reusable layout definitions for exports and scheduling",
+      "searchPlaceholder": "Search templates…",
+      "emptyMessage": "No report templates yet.",
+      "columns": {
+        "name": "Name",
+        "model": "Model",
+        "reportType": "Format",
+        "orientation": "Orientation",
+        "isActive": "Active"
+      }
+    },
+    "scheduledReports": {
+      "title": "Scheduled reports",
+      "description": "Automated delivery of reports",
+      "searchPlaceholder": "Search schedules…",
+      "emptyMessage": "No scheduled reports.",
+      "columns": {
+        "name": "Name",
+        "templateId": "Template ID",
+        "frequency": "Frequency",
+        "nextRun": "Next run",
+        "runCount": "Runs",
+        "isActive": "Active"
+      }
+    },
+    "analyticsMetrics": {
+      "title": "Analytics metrics",
+      "description": "KPIs and cached values",
+      "searchPlaceholder": "Search metrics…",
+      "emptyMessage": "No metrics yet.",
+      "columns": {
+        "name": "Name",
+        "category": "Category",
+        "metricType": "Type",
+        "model": "Model",
+        "aggregation": "Aggregation",
+        "currentValue": "Current",
+        "isActive": "Active"
+      }
+    },
+    "dashboards": {
+      "title": "Dashboards",
+      "description": "Custom analytics dashboards",
+      "searchPlaceholder": "Search dashboards…",
+      "emptyMessage": "No dashboards yet.",
+      "sourceRefreshing": "Refreshing dashboard data…",
+      "sourceDenied": "You do not have permission to read one or more dashboard data sources.",
+      "sourceError": "One or more dashboard data sources could not be loaded.",
+      "retrySource": "Retry dashboard data",
+      "columns": {
+        "name": "Name",
+        "description": "Description",
+        "isDefault": "Default",
+        "isShared": "Shared",
+        "createDate": "Created"
+      }
+    },
+    "dashboardWidgets": {
+      "title": "Dashboard widgets",
+      "description": "Reusable widgets for dashboards",
+      "searchPlaceholder": "Search widgets…",
+      "emptyMessage": "No widgets yet.",
+      "columns": {
+        "name": "Name",
+        "model": "Model",
+        "width": "Width",
+        "height": "Height",
+        "isActive": "Active"
+      }
+    },
+    "insightLibrary": {
+      "whereUsed": "Where it’s used",
+      "noDashboards": "No visible dashboards in this company use this insight.",
+      "selectDashboard": "Select a dashboard…",
+      "duplicate": "Duplicate insight",
+      "copyName": "{{name}} (copy)"
+    },
+    "actions": {
+      "exportPdf": "Export PDF",
+      "exportXlsx": "Export Excel",
+      "exportCsv": "Export CSV",
+      "archive": "Archive",
+      "delete": "Delete",
+      "regenerate": "Regenerate",
+      "edit": "Edit report",
+      "editTemplate": "Edit template layout",
+      "refreshMetric": "Update metric values",
+      "recordRun": "Record completed run",
+      "newDashboard": "New Dashboard",
+      "newWidget": "New Widget",
+      "addWidget": "Add Widget",
+      "viewDashboard": "View Dashboard",
+      "exportDashboard": "Export PNG",
+      "dashboardTimeRange": "Time range",
+      "shareDashboard": "Share Dashboard",
+      "updateLayout": "Update Layout"
+    },
+    "forms": {
+      "generateReport": {
+        "title": "Generate Report",
+        "description": "Configure and generate a financial report",
+        "sections": {
+          "reportParameters": "Report and period",
+          "basis": "Accounting basis",
+          "comparison": "Comparison",
+          "display": "Display options"
+        },
+        "fields": {
+          "name": "Report Name",
+          "namePlaceholder": "e.g. Q1 Profit & Loss",
+          "reportType": "Report type",
+          "reportTypes": {
+            "trialBalance": "Trial balance",
+            "balanceSheet": "Balance sheet",
+            "profitAndLoss": "Profit & loss",
+            "cashFlow": "Cash flow",
+            "generalLedger": "General ledger"
+          },
+          "comparisonMode": "Comparison",
+          "comparisonOptions": {
+            "none": "None",
+            "previousPeriod": "Previous period",
+            "previousYear": "Previous year"
+          },
+          "currencyId": "Report currency",
+          "currencyIdPlaceholder": "Choose a currency",
+          "hierarchyLevel": "Hierarchy depth",
+          "hierarchyLevelPlaceholder": "0–9",
+          "dateFrom": "From Date",
+          "dateTo": "To Date",
+          "targetMove": "Entries to include",
+          "showDebitCredit": "Show debit & credit columns",
+          "showHierarchy": "Show Hierarchy",
+          "showPercentage": "Show Percentage",
+          "showZeroLines": "Show Zero Lines",
+          "options": {
+            "all": "All Entries",
+            "posted": "Posted Only"
+          }
+        },
+        "comparisonHint": "Compare this period with the previous period or the same period last year.",
+        "hierarchyHint": "Level of account detail shown in the report.",
+        "targetMoveHint": "Choose whether the report includes posted entries only or all entries.",
+        "submit": "Generate report",
+        "lockedPeriodHint": "The report type, dates, and posted-entry basis are fixed by the selected accounting period. Return to period close to choose another period."
+      },
+      "reportTemplate": {
+        "title": "New report template",
+        "description": "Define a reusable layout for scheduled or generated reports",
+        "sections": {
+          "main": "Template and source",
+          "layout": "File and page layout",
+          "options": "Availability and attachments"
+        },
+        "fields": {
+          "name": "Name",
+          "model": "Model",
+          "reportType": "Output format",
+          "orientation": "Orientation",
+          "orientations": {
+            "portrait": "Portrait",
+            "landscape": "Landscape"
+          },
+          "marginTop": "Margin top",
+          "marginBottom": "Margin bottom",
+          "marginLeft": "Margin left",
+          "marginRight": "Margin right",
+          "headerLine": "Header line",
+          "footerLine": "Footer line",
+          "attachmentUse": "Attach to records",
+          "multiCompany": "Multi-company",
+          "isActive": "Active",
+          "marginTopMm": "Top margin (mm)",
+          "marginBottomMm": "Bottom margin (mm)",
+          "marginLeftMm": "Left margin (mm)",
+          "marginRightMm": "Right margin (mm)"
+        },
+        "create": "Create template"
+      },
+      "scheduledReport": {
+        "title": "Schedule report",
+        "description": "Deliver a template on a recurring schedule",
+        "sections": {
+          "main": "Report content",
+          "timing": "Schedule",
+          "delivery": "Recipients and file"
+        },
+        "fields": {
+          "name": "Schedule name",
+          "reportTemplateId": "Report template",
+          "model": "Model",
+          "frequency": "Frequency",
+          "nextRun": "First run",
+          "attachmentFormat": "Attachment format",
+          "recipients": "Recipients",
+          "recipientsPlaceholder": "Comma-separated email addresses",
+          "isActive": "Active"
+        },
+        "frequencies": {
+          "daily": "Daily",
+          "weekly": "Weekly",
+          "monthly": "Monthly",
+          "quarterly": "Quarterly"
+        },
+        "save": "Save schedule",
+        "templateHint": "Select an existing report template. Create one in Report templates if none is available.",
+        "recipientsHint": "Separate recipient addresses with commas or new lines.",
+        "timingHint": "Set the first run time and how often the schedule repeats.",
+        "sourceUnavailable": "Report templates could not be verified. Retry Report templates before saving this schedule. Your entries are retained."
+      },
+      "analyticsMetric": {
+        "title": "New metric",
+        "description": "Define a KPI to track",
+        "sections": {
+          "main": "Metric"
+        },
+        "fields": {
+          "name": "Name",
+          "category": "Category",
+          "metricType": "Metric type",
+          "model": "Model",
+          "field": "Field",
+          "aggregation": "Aggregation",
+          "timePeriod": "Time period",
+          "refreshFrequencyMinutes": "Refresh (minutes)",
+          "targetValue": "Target (optional)",
+          "isActive": "Active"
+        }
+      },
+      "updateReportTemplate": {
+        "title": "Edit template layout",
+        "description": "Update orientation, paper, and template markup",
+        "sections": {
+          "layout": "Layout"
+        },
+        "fields": {
+          "paperFormat": "Paper format",
+          "templateContent": "Template content"
+        }
+      },
+      "updateMetricValues": {
+        "title": "Update metric values",
+        "description": "Set cached current and previous values",
+        "sections": {
+          "values": "Values"
+        },
+        "fields": {
+          "currentValue": "Current value",
+          "previousValue": "Previous value (optional)"
+        }
+      },
+      "recordScheduledRun": {
+        "title": "Record scheduled run",
+        "description": "Use after a report run has completed. Record the run and set its next scheduled time.",
+        "sections": {
+          "next": "Next run"
+        },
+        "fields": {
+          "nextRun": "Next run at"
+        },
+        "submit": "Record completed run"
+      },
+      "trialBalanceEntry": {
+        "title": "Add trial balance entry",
+        "description": "Manually add an account line to a trial balance report",
+        "sections": {
+          "main": "Entry details"
+        },
+        "fields": {
+          "reportId": "Report ID",
+          "accountId": "Account ID",
+          "accountCode": "Account code",
+          "accountName": "Account name",
+          "openingDebit": "Opening debit",
+          "openingCredit": "Opening credit",
+          "periodDebit": "Period debit",
+          "periodCredit": "Period credit",
+          "closingDebit": "Closing debit",
+          "closingCredit": "Closing credit",
+          "currencyId": "Report currency",
+          "level": "Level",
+          "isLeaf": "Leaf account"
+        }
+      },
+      "dashboard": {
+        "title": "Create dashboard",
+        "description": "Create a new dashboard for reports and analytics",
+        "sections": {
+          "main": "Dashboard Details"
+        },
+        "fields": {
+          "name": "Dashboard Name",
+          "namePlaceholder": "e.g. Executive Overview",
+          "description": "Description",
+          "descriptionPlaceholder": "Brief description of this dashboard",
+          "isActive": "Set as default dashboard",
+          "companyId": "Company ID (optional)",
+          "companyIdPlaceholder": "Leave blank for organization-wide"
+        }
+      },
+      "dashboardWidget": {
+        "title": "Create widget",
+        "description": "Add a new widget to dashboards",
+        "sections": {
+          "main": "Widget Details"
+        },
+        "fields": {
+          "name": "Widget Name",
+          "namePlaceholder": "e.g. Revenue KPI",
+          "widgetType": "Widget Type",
+          "types": {
+            "kpi": "KPI Card",
+            "chart": "Chart",
+            "table": "Data Table",
+            "metric": "Progress Metric",
+            "areaChart": "Area Chart",
+            "barChart": "Bar Chart"
+          },
+          "dataSource": "Data Source",
+          "dataSourcePlaceholder": "e.g. account.move or analytics query",
+          "companyId": "Company ID (optional)",
+          "companyIdPlaceholder": "Leave blank for organization-wide"
+        },
+        "types": {
+          "kpi": "KPI Card",
+          "chart": "Chart",
+          "table": "Data Table",
+          "metric": "Progress Metric",
+          "areaChart": "Area Chart",
+          "barChart": "Bar Chart"
+        }
+      },
+      "addWidgetToDashboard": {
+        "title": "Add widget to dashboard",
+        "description": "Configure widget placement on the dashboard",
+        "sections": {
+          "layout": "Layout & Position"
+        },
+        "fields": {
+          "widgetId": "Select Widget",
+          "x": "X Position",
+          "y": "Y Position",
+          "width": "Width",
+          "height": "Height (px)"
+        }
+      },
+      "updateWidgetLayout": {
+        "title": "Update widget layout",
+        "description": "Adjust widget position and size",
+        "sections": {
+          "layout": "Layout"
+        },
+        "fields": {
+          "x": "X Position",
+          "y": "Y Position",
+          "width": "Width",
+          "height": "Height (px)"
+        }
+      },
+      "shareDashboard": {
+        "title": "Share dashboard",
+        "description": "Share this dashboard with users or teams",
+        "sections": {
+          "share": "Sharing Options"
+        },
+        "fields": {
+          "userId": "User (optional)",
+          "teamId": "Team (optional)"
+        }
+      },
+      "updateFinancialReport": {
+        "title": "Update financial report",
+        "description": "Edit draft report settings (dates, display, and metadata). Only draft reports can be updated.",
+        "sections": {
+          "update": "Report Details"
+        },
+        "fields": {
+          "name": "Report Name",
+          "metadata": "Metadata (optional)"
+        }
+      },
+      "reportSource": {
+        "label": "Report source",
+        "accountingDocuments": "Accounting documents (invoices, bills and journal entries)",
+        "custom": "Custom source (advanced)",
+        "customLabel": "Custom source identifier",
+        "customHint": "Enter an ERP source identifier supported by your report integration.",
+        "company": "Company (optional)",
+        "companyPlaceholder": "Select a company"
+      },
+      "sourceUnavailable": "Required report records could not be verified. Retry their source list before saving. Your entries are retained.",
+      "unsupportedAction": "This form action is unavailable. Close and reopen the form before trying again.",
+      "selectedRecordUnavailable": "The selected record is unavailable. Close and reopen this form.",
+      "actions": {
+        "newAnalyticsMetric": "Create metric",
+        "updateReportTemplate": "Save template layout",
+        "updateMetricValues": "Save metric values",
+        "newTrialBalanceEntry": "Add trial balance entry",
+        "newDashboard": "Create dashboard",
+        "newDashboardWidget": "Create widget",
+        "addWidgetToDashboard": "Add widget to dashboard",
+        "updateWidgetLayout": "Save widget layout",
+        "shareDashboard": "Share dashboard",
+        "updateFinancialReport": "Save report settings"
+      }
+    },
+    "pivot": {
+      "title": "Pivot explorer",
+      "description": "Explore trial balance data with saved pivot definitions and export to Excel.",
+      "sourceReport": "Source financial report",
+      "sourceReportPlaceholder": "Select a generated report",
+      "savedDefinition": "Saved pivot",
+      "savedDefinitionPlaceholder": "Load a saved definition",
+      "name": "Definition name",
+      "rowDimension": "Row dimension",
+      "columnDimension": "Column dimension",
+      "measureField": "Measure",
+      "none": "None",
+      "saveDefinition": "Save pivot",
+      "updateDefinition": "Update pivot",
+      "deleteDefinition": "Delete pivot",
+      "exportXlsx": "Export XLSX",
+      "exportFailed": "Could not export the pivot table. Try again.",
+      "noSourceReports": "Generate a financial report to preview a pivot.",
+      "empty": "Select a generated report to preview the pivot.",
+      "searchPlaceholder": "Search pivot rows…"
+    },
+    "vat": {
+      "title": "EU VAT return",
+      "description": "Summarize posted invoices, register sales, and refunds for the selected period.",
+      "name": "Report name",
+      "dateFrom": "Period start",
+      "dateTo": "Period end",
+      "locale": "Locale",
+      "generate": "Generate VAT report",
+      "empty": "No VAT reports yet.",
+      "columns": {
+        "name": "Name",
+        "state": "State",
+        "box01": "Box 01 supplies",
+        "box02": "Box 02 VAT due",
+        "netVat": "Net VAT",
+        "actions": "Actions"
+      },
+      "searchPlaceholder": "Search VAT reports…",
+      "errors": {
+        "exportBlocked": "Export not allowed",
+        "exportRequiresGenerated": "Only generated VAT reports can be exported.",
+        "exportFailed": "Export failed",
+        "archiveBlocked": "Archive not allowed",
+        "archiveRequiresExported": "Only exported VAT reports can be archived.",
+        "alreadyArchived": "Archived reports cannot be changed.",
+        "archiveFailed": "Archive failed",
+        "generateFailed": "Generate failed"
+      }
+    },
+    "statements": {
+      "basisAll": "Posted & draft entries",
+      "basisPosted": "Posted entries only",
+      "basisExplanation": "Figures are aggregated from the saved statement lines for this report scope. Click any account line to inspect its underlying journal items.",
+      "statusEmpty": "No lines",
+      "statusError": "Load failed",
+      "statusReady": "{{count}} lines",
+      "statusReady_one": "{{count}} line",
+      "columns": {
+        "amount": "Amount",
+        "comparison": "Comparison",
+        "line": "Line",
+        "variance": "Variance",
+        "variancePercent": "Variance %"
+      },
+      "collapseAll": "Collapse all",
+      "collapseSection": "Collapse {{name}}",
+      "expandAll": "Expand all",
+      "expandSection": "Expand {{name}}",
+      "print": "Print / PDF",
+      "empty": "This report has no saved statement lines. Check its period and accounting basis before regenerating.",
+      "exportCsv": "Export CSV",
+      "loadError": "Could not load statement lines.",
+      "noReports": "No profit and loss, balance sheet or cash flow reports yet. Generate one in Financial Reports first.",
+      "report": "Report",
+      "subtotal": "Total {{name}}",
+      "viewJournalItems": "View current journal items for this report scope",
+      "lines": "Statement lines"
+    },
+    "periodContext": {
+      "title": "Period close report review",
+      "scope": "Company {{company}} · period {{period}} · {{from}} to {{to}}. Report results and new report dates use this exact period.",
+      "loading": "Checking period ownership and report sources…",
+      "denied": "You do not have access to the period or report sources needed for this review.",
+      "unavailable": "The period context or its source records could not be verified. Return to period close, select the active company and period, and retry.",
+      "returnToClose": "Return to period close",
+      "clear": "View all reports"
+    },
+    "authoring": {
+      "account": "Account",
+      "accountRows": "Account rows",
+      "active": "Active schedule",
+      "addRecipients": "Add recipients to preview the delivery list.",
+      "assets": "Assets",
+      "balance": "Balance",
+      "bar": "Bar",
+      "chartStyle": "Chart style",
+      "chooseSource": "Choose a company and data source",
+      "chooseTemplate": "Choose a report template.",
+      "companyRequired": "Select a company to preview its data.",
+      "credit": "Credit",
+      "currency": "Currency",
+      "dashboardNext": "Save the dashboard, then use Add widget to choose and arrange its content.",
+      "debit": "Debit",
+      "delivery": "Delivery",
+      "donut": "Donut",
+      "emptyDashboard": "Start with an empty dashboard",
+      "equity": "Equity",
+      "expenses": "Expenses",
+      "groupBy": "Group records by",
+      "income": "Income",
+      "invalidMargins": "The margins leave no printable area in this preview.",
+      "journalDocuments": "Invoices, bills and journal entries",
+      "liabilities": "Liabilities",
+      "liveWidget": "The widget preview uses records you can read for the selected company.",
+      "metric": {
+        "accountingDocuments": "Accounting documents",
+        "activeDefinition": "The definition will be marked active.",
+        "average": "Average",
+        "awaitingCalculation": "No calculated value yet",
+        "calculation": "Calculation",
+        "company": "Company",
+        "count": "Document count",
+        "definition": "Definition preview",
+        "definitionOnly": "Saves a definition only",
+        "definitionOnlyHint": "Saving does not calculate a value or start a refresh job. This preview does not sum documents or combine currencies. Values must be supplied through the existing metric update action.",
+        "description": "Choose a measure and inspect its definition. Calculated values are supplied separately.",
+        "documentTotal": "Document total",
+        "inactiveDefinition": "The definition will be marked inactive.",
+        "maximum": "Highest value",
+        "measure": "Measure",
+        "measureHint": "Document count counts records and does not use the selected amount.",
+        "minimum": "Lowest value",
+        "noCompany": "No company selected",
+        "noSeries": "Calculated values are needed to display this chart.",
+        "noTarget": "No target set",
+        "noValue": "No calculated value",
+        "notSelected": "Not selected",
+        "outstandingAmount": "Outstanding amount",
+        "preview": "Metric preview",
+        "refreshHint": "This interval is saved in the definition. It does not start a calculation job.",
+        "requestedRefresh": "Requested refresh interval (minutes)",
+        "saveDefinition": "Save metric definition",
+        "source": "Source documents",
+        "sourceHint": "Accounting documents include invoices, bills, and journal entries. No document-type filter is applied.",
+        "sum": "Total",
+        "target": "Target",
+        "taxAmount": "Tax amount",
+        "thisMonth": "This month",
+        "thisQuarter": "This quarter",
+        "thisWeek": "This week",
+        "thisYear": "This year",
+        "today": "Today",
+        "untaxedAmount": "Untaxed amount",
+        "untitled": "Your metric"
+      },
+      "nextRun": "Selected next run",
+      "notSaved": "Changes in this preview are not saved until you submit.",
+      "pageReference": "Page layout using an A4 reference. The template body is configured after creation.",
+      "paused": "Paused schedule",
+      "payments": "Payments",
+      "preview": "Preview",
+      "recordCount": "Number of records",
+      "reportContent": "Report content",
+      "scheduleLimit": "The selected datetime uses your browser time zone. Future run dates depend on the scheduler.",
+      "status": "Status",
+      "structureOnly": "Layout preview only. Financial amounts are calculated by the report service after generation.",
+      "unsaved": "Unsaved",
+      "widgetScope": "Read-only preview of the selected company. The saved widget is added to a dashboard separately."
+    },
+    "layout": {
+      "bindingLimit": "This editor saves layout markup. Your report integration supplies live data. Example values appear only in the preview.",
+      "hideSource": "Hide markup",
+      "showSource": "Edit markup",
+      "useSections": "Build with sections",
+      "addHeading": "Add heading",
+      "addText": "Add text",
+      "addTable": "Add document table",
+      "markup": "Template markup",
+      "moveUp": "Move section {{number}} up",
+      "up": "Up",
+      "moveDown": "Move section {{number}} down",
+      "down": "Down",
+      "removeSection": "Remove section {{number}}",
+      "columnsHint": "Choose the labels and order for the document columns. Example rows are not saved.",
+      "column": "Column {{number}}",
+      "removeColumn": "Remove column {{number}}",
+      "addColumn": "Add column",
+      "sectionText": "Section text",
+      "replaceTitle": "Replace existing markup?",
+      "replaceDescription": "Section editing starts a new layout. The existing markup is replaced only in this draft. Cancel the form to keep the saved template.",
+      "replace": "Start section layout",
+      "previewHint": "Layout preview with example values. Scripts and external content are not loaded.",
+      "previewTitle": "Report template layout preview",
+      "save": "Save template layout",
+      "kind": {
+        "heading": "Heading",
+        "paragraph": "Text",
+        "table": "Document table"
+      },
+      "existingOrientation": "Existing orientation: {{value}}",
+      "saved": "Template layout saved"
+    },
+    "drilldown": {
+      "scopeUnavailable": "The saved report scope could not be verified. Return to the report and open its journal items again.",
+      "title": "Statement journal items",
+      "scope": "Report #{{report}} · company {{company}} · account {{account}} · {{period}} · {{basis}}",
+      "currentRows": "These are current authorized journal items in the saved report's scope. Later edits, opening balances, currency translation and cash-flow classification can explain differences from a saved statement.",
+      "return": "Return to saved report",
+      "invalid": "This report link is incomplete or invalid. No broader ledger has been displayed. Open the saved report and try its journal-items link again."
+    },
+    "chartRecords": {
+      "title": "Source records",
+      "choose": "Choose a group",
+      "range": "{{first}}–{{last}} of {{total}}",
+      "daily": "Daily Shop Sales by product (RWF)"
+    },
+    "placement": {
+      "filters": "Shop Sales filters",
+      "shop": "Shop",
+      "allShops": "All shops",
+      "product": "Product",
+      "allProducts": "All products",
+      "reset": "Clear filters",
+      "filtersNote": "These filters apply to Shop Sales cards for this view. The selected dates and each insight’s saved filters also apply.",
+      "unavailable": "Selection no longer available",
+      "total": "Total for all matching sales: RWF {{total}}.",
+      "groups": "Chart shows {{visible}} of {{total}} groups. All groups are available below.",
+      "version": "Dashboard layout · version {{revision}}",
+      "arrange": "Edit team layout",
+      "impact": "Publishing changes the order and widths for this dashboard. Its audience includes {{users}} individual users and {{groups}} roles. Personal pages and source permissions stay unchanged.",
+      "history": "Previous layouts",
+      "restore": "Review version {{revision}} for restoration",
+      "width": "Width of {{name}}",
+      "moveUp": "Move {{name}} up",
+      "up": "Move up",
+      "change": "Position {{before}} → {{after}} · width {{from}}/12 → {{to}}/12",
+      "edit": "Edit layout",
+      "review": "Review changes",
+      "publish": "Publish layout",
+      "saved": "Layout published",
+      "reload": "Load latest layout",
+      "reviewLatest": "The update could not be confirmed. Reload and review the current layout and audience.",
+      "shareHint": "Enter user identity codes and role IDs, separated by commas. This replaces the current audience. Leaving both fields empty removes sharing.",
+      "replace": "Replace audience",
+      "invalidAudience": "Use 64-character hexadecimal user identities and positive numeric role IDs.",
+      "replaceImpact": "Users {{oldUsers}} → {{users}}. Roles {{oldGroups}} → {{groups}}. Viewers still need access to each source.",
+      "incomplete": "Some insights could not be verified. Publishing and export are paused.",
+      "personal": "Personal layout active",
+      "arrangeMine": "Arrange my view",
+      "saveMine": "Save my view",
+      "privateHint": "This layout is yours. New team insights will appear after your saved cards.",
+      "useTeam": "Use team layout",
+      "roleIds": "Role IDs (optional)"
+    }
+  },
+  "forensics": {
+    "page": {
+      "title": "Forensics",
+      "description": "Incident tracking and analysis",
+      "activityDescription": "Inspect recorded changes and open the affected business records.",
+      "sources": "Audit sources"
+    },
+    "view": {
+      "title": "Forensic Reports",
+      "subtitle": "Incident analysis and process improvement tracking",
+      "export": "Export",
+      "exportPdf": "Export as PDF",
+      "exportCsv": "Export as CSV",
+      "exportExcel": "Export as Excel",
+      "newReport": "New Report",
+      "totalReports": "Total Reports",
+      "openIssues": "Open Issues",
+      "avgResolution": "Avg Resolution",
+      "critical": "Critical",
+      "tabReports": "Reports",
+      "tabAnalytics": "Analytics",
+      "searchPlaceholder": "Search reports...",
+      "filterStatus": "Status",
+      "filterStatusAll": "All statuses",
+      "filterStatusOpen": "Open",
+      "filterStatusInvestigating": "Investigating",
+      "filterStatusResolved": "Resolved",
+      "filterStatusClosed": "Closed",
+      "filterSeverity": "Severity",
+      "filterSeverityAll": "All Severity",
+      "filterSeverityCritical": "Critical",
+      "filterSeverityHigh": "High",
+      "filterSeverityMedium": "Medium",
+      "filterSeverityLow": "Low",
+      "filterCategory": "Category",
+      "filterCategoryAll": "All Categories",
+      "noReportsFound": "No reports found",
+      "noReportsHint": "Try adjusting your filters or create a new report",
+      "chartByStatus": "Reports by Status",
+      "chartBySeverity": "Reports by Severity",
+      "chartByCategory": "Reports by Category",
+      "chartTopRootCauses": "Top Root Cause Categories",
+      "noRootCauses": "No root causes identified yet",
+      "chartByDepartment": "Reports by Department"
+    },
+    "createModal": {
+      "titleTemplate": "Create Incident Report",
+      "titleDetails": "Report Details",
+      "startFromTemplate": "Start from a Template",
+      "templateHint": "Choose a template to pre-fill common fields, or start from scratch",
+      "or": "or",
+      "startFromScratch": "Start from Scratch",
+      "usingTemplate": "Using template: {{name}}",
+      "labelTitle": "Title *",
+      "placeholderTitle": "Brief description of the incident",
+      "labelSummary": "Summary *",
+      "placeholderSummary": "One-line summary of what happened",
+      "labelDescription": "Full Description",
+      "placeholderDescription": "Detailed description of the incident, including context and circumstances",
+      "labelCategory": "Category",
+      "labelSeverity": "Severity",
+      "labelIncidentDate": "Incident Date",
+      "labelReportedBy": "Reported By",
+      "placeholderReportedBy": "Your name",
+      "labelAssignTo": "Assign To",
+      "placeholderAssignTo": "Lead investigator",
+      "labelDepartment": "Department",
+      "placeholderDepartment": "e.g., Operations",
+      "labelTags": "Tags",
+      "placeholderTag": "Add a tag",
+      "suggestedTags": "Suggested tags for this template: {{tags}}",
+      "labelImmediateActions": "Immediate Actions Taken",
+      "placeholderAction": "Describe action taken",
+      "suggestedActions": "Suggested actions:",
+      "back": "Back",
+      "cancel": "Cancel",
+      "createReport": "Create Report"
+    },
+    "reportCard": {
+      "actionsCount": "{{count}} action",
+      "actionsCountPlural": "{{count}} actions"
+    },
+    "detailModal": {
+      "printReport": "Print Report",
+      "downloadPdf": "Download PDF",
+      "incidentDate": "Incident Date",
+      "assignedTo": "Assigned To",
+      "department": "Department",
+      "category": "Category",
+      "tabOverview": "Overview",
+      "tabTimeline": "Timeline",
+      "tabRootCause": "Root Cause",
+      "tabActions": "Actions",
+      "tabImpact": "Impact",
+      "description": "Description",
+      "teamMembers": "Team Members",
+      "lead": "Lead",
+      "tags": "Tags",
+      "immediateActions": "Immediate Actions Taken",
+      "rootCausesIdentified": "Root Causes Identified",
+      "primary": "Primary",
+      "evidence": "Evidence: {{evidence}}",
+      "lessonsLearned": "Lessons Learned",
+      "correctiveActionsProgress": "Corrective Actions Progress",
+      "actionsCompleted": "{{completed}} of {{total}} completed",
+      "due": "Due: {{date}}",
+      "preventiveActions": "Preventive Actions",
+      "financialImpact": "Financial Impact",
+      "estimated": "Estimated",
+      "actual": "Actual",
+      "operationalImpact": "Operational Impact",
+      "downtime": "Downtime",
+      "usersAffected": "Users Affected",
+      "processes": "Processes:",
+      "reputationalImpact": "Reputational Impact",
+      "customerAffected": "Customer Affected",
+      "publicExposure": "Public Exposure",
+      "yes": "Yes",
+      "no": "No",
+      "complianceImpact": "Compliance Impact",
+      "regulatoryImpact": "Regulatory Impact",
+      "reportingRequired": "Reporting Required",
+      "lastUpdated": "Last updated: {{date}}",
+      "moveTo": "Move to {{status}}",
+      "close": "Close",
+      "byActor": "by {{actor}}"
+    }
+  },
+  "financeReview": {
+    "workspaceDensity": "Use workspace",
+    "view": "Review view",
+    "compare": "Compare",
+    "currency": "Currency",
+    "expenseDetails": "Expense details",
+    "receipt": "Receipt",
+    "expenseDraft": "Expense draft",
+    "unsaved": "Unsaved input. The server confirms the saved result.",
+    "employee": "Employee",
+    "amountInput": "Entered amount",
+    "distance": "Distance",
+    "days": "Days",
+    "chooseReceipt": "Choose a receipt to review it beside the expense details.",
+    "density": "Row density",
+    "comfortable": "Comfortable",
+    "compact": "Compact",
+    "selectCompany": "Select a company",
+    "queueTitle": "Finance work queue",
+    "queueScope": "Open work for the active company. Counts reflect loaded records and are independent of the dashboard date range.",
+    "queueIncomplete": "Some counts unavailable",
+    "queueCount": "{{count}} queues need attention",
+    "sourceUnavailable": "The source file could not be loaded.",
+    "sourceLoading": "Preview loading or unavailable for this file type. Use the download link when available.",
+    "downloadSource": "Download source",
+    "sourceTitle": "Source document",
+    "sourceDescription": "Saved evidence linked to this record.",
+    "evidenceUnavailable": "Evidence is unavailable. This does not mean no document is attached.",
+    "attachedUnavailable": "The attached receipt is unavailable in the current company or access scope.",
+    "noSource": "No source document is available in your current access scope.",
+    "savedDetails": "Saved details",
+    "queues": {
+      "overdueInvoices": {
+        "title": "Overdue customer balances",
+        "description": "Review open receivables and follow up from accounting.",
+        "action": "Open invoices"
+      },
+      "unreconciledPayments": {
+        "title": "Reconciliation exceptions",
+        "description": "Match posted provider transactions to invoices or bills.",
+        "action": "Reconcile payments"
+      },
+      "lowStockProducts": {
+        "title": "Low-stock alerts",
+        "description": "Review replenishment priorities and current stock availability.",
+        "action": "Open inventory"
+      },
+      "pendingMessageApprovals": {
+        "title": "Message approvals",
+        "description": "Approve or reject invoice reminders and customer batches.",
+        "action": "Review messages"
+      },
+      "draftBills": {
+        "title": "Draft vendor bills",
+        "description": "Check vendor details, lines and evidence before posting.",
+        "action": "Review bills"
+      },
+      "expenseApprovals": {
+        "title": "Expense reports to review",
+        "description": "Open submitted reports and review their receipts and approval history.",
+        "action": "Review reports"
+      }
+    },
+    "layout": "Layout",
+    "openOwnerReports": "Review owner reports",
+    "activeCompanyQueue": "Active company work queue",
+    "clearQueue": "Clear queue filter",
+    "stockQueueScope": "Active company stock rows at or below their minimum, or marked outdated"
+  }
+}

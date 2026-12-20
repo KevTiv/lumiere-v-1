@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
     "./state-labels": "./src/state-labels.ts",
+    "./locales/en": "./src/locales/en/index.ts",
     "./locales/*": "./src/locales/*.json"
   },
   "scripts": {

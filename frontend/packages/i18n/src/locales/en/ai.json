@@ -1,0 +1,1586 @@
+{
+  "aiHarness": {
+    "tenantPrivacy": {
+      "tab": "Tenant privacy"
+    },
+    "groups": {
+      "reviews": "Reviews",
+      "inspection": "Runs and evidence",
+      "tools": "Tools"
+    },
+    "platformProfile": {
+      "tab": "AI profile",
+      "title": "Platform AI profile",
+      "description": "Choose the models and shared usage policy once. Eligible organizations inherit their own agent and default skills automatically; company data and user permissions remain scoped.",
+      "loading": "Loading the platform AI profile…",
+      "unavailable": "The platform AI profile could not be loaded.",
+      "retry": "Try again",
+      "invalid": "Check the AI profile settings.",
+      "active": "Current default: {{key}}, version {{version}}",
+      "empty": "No platform default is published. Configure and publish a profile to enable automatic tenant setup.",
+      "chooseProvider": "Select a provider",
+      "limits": "Organization usage limits",
+      "budgetHint": "The monthly budget is shared by all companies in each organization. Budget and model prices use micro-units: 1,000,000 equals one unit of the selected currency.",
+      "publishHint": "Publishing creates an immutable version and makes it the default for new enrollments. Existing enrollments, custom settings and disabled features are preserved.",
+      "saved": "Platform default published. New eligible organizations can inherit it automatically.",
+      "publish": "Publish as platform default",
+      "publishing": "Publishing…",
+      "modelHint": "Use exact model versions with tool calling and structured output support. Both models must use the same provider. Provider credentials are managed on the server.",
+      "roles": {
+        "generation_profile": "Generation model",
+        "review_profile": "Independent review model"
+      },
+      "fields": {
+        "template_key": "Profile key",
+        "template_version": "New version",
+        "currency": "Currency code",
+        "provider": "Provider",
+        "model": "Exact model ID",
+        "max_tokens": "Output token limit",
+        "context_window": "Context window (tokens)",
+        "timeout_ms": "Request timeout (ms)",
+        "max_concurrency": "Concurrent requests",
+        "input_cost_per_1k_microunits": "Input price per 1,000 tokens (micro-units)",
+        "output_cost_per_1k_microunits": "Output price per 1,000 tokens (micro-units)",
+        "monthly_limit_units": "Monthly budget (micro-units)",
+        "rate_limit_per_minute": "Requests per minute",
+        "max_enrolled_organizations": "Maximum sponsored organizations"
+      }
+    },
+    "reportReadiness": {
+      "checking": "Checking AI configuration. This check does not call a model.",
+      "ready": "AI configuration is ready. Authorization and spend admission are checked again when analysis starts.",
+      "check": "Check AI readiness",
+      "company_scope": "This company is not available in the current organization. No analysis has started.",
+      "release_not_ready": "The report skill release is missing, invalid or stale. Its certified source must match this runtime before analysis can start.",
+      "skill_binding": "Report analysis is disabled or its agent and policy binding is missing for this company.",
+      "agent_unavailable": "The selected agent is inactive or unavailable for this company.",
+      "model_policy": "The model policy is missing or incompatible with the approved report workflow.",
+      "calibration": "The report calibration profile is missing or inactive.",
+      "decision_type": "The report decision definition is missing or inactive.",
+      "budget_unavailable": "The current monthly allowance cannot be read. No analysis has started.",
+      "budget_exhausted": "The monthly allowance is committed or exhausted. No analysis has started.",
+      "model_price": "An approved model price is missing or unavailable.",
+      "provider_unavailable": "The approved provider is not configured for this deployment.",
+      "readiness_unavailable": "AI readiness could not be verified. Check again before starting analysis.",
+      "authorization_denied": "Your current permissions do not allow this AI readiness check."
+    },
+    "reportAnalysis": {
+      "title": "Report analysis",
+      "description": "Ask a question about company reports. The approved AI agent uses the governed report skill.",
+      "company": "Company",
+      "agent": "AI agent",
+      "chooseAgent": "Select an approved agent",
+      "loading": "Loading AI agents…",
+      "agentsUnavailable": "AI agents are unavailable. Reload the page to check again.",
+      "noAgents": "No active AI agent is available for this company. Complete pilot setup before starting an analysis.",
+      "question": "What do you want to know?",
+      "spendNotice": "Starting an analysis uses the selected agent and its configured spending limit.",
+      "run": "Analyze report",
+      "running": "Analyzing…",
+      "failed": "The request did not return a result. It may have saved a run. Check run history before starting another analysis.",
+      "history": "Open run history",
+      "result": "Analysis result",
+      "inspect": "Inspect saved run and cost"
+    },
+    "title": "AI Workbench",
+    "description": "Compose AI reports, scan stock and review AI-proposed actions with their evidence",
+    "enums": {
+      "verificationMethods": {
+        "none": "Not verified",
+        "deterministic": "Deterministic",
+        "modelAssisted": "Model assisted",
+        "humanReviewed": "Human reviewed"
+      },
+      "verificationOutcomes": {
+        "unverified": "Unverified",
+        "supported": "Supported",
+        "qualified": "Qualified",
+        "unsupported": "Unsupported",
+        "unresolved": "Unresolved",
+        "traceable": "Traceable"
+      },
+      "evidenceStatuses": {
+        "proposed": "Proposed",
+        "accepted": "Accepted",
+        "rejected": "Rejected",
+        "superseded": "Superseded",
+        "needsReview": "Needs review",
+        "current": "Current",
+        "invalid": "Invalid"
+      },
+      "runStatuses": {
+        "pending": "Pending",
+        "ready": "Ready",
+        "running": "Running",
+        "waitingInput": "Waiting for input",
+        "waitingApproval": "Waiting for approval",
+        "interrupted": "Interrupted",
+        "completed": "Completed",
+        "cancelled": "Cancelled",
+        "failed": "Failed",
+        "agentSettled": "Agent settled",
+        "budgetParked": "Paused: budget limit"
+      },
+      "questionStatuses": {
+        "open": "Open",
+        "answered": "Answered",
+        "skipped": "Skipped"
+      },
+      "eventKinds": {
+        "initialized": "Initialized",
+        "checkpoint": "Checkpoint advanced",
+        "questionAsked": "Question asked",
+        "questionReplied": "Question answered",
+        "steered": "Steered",
+        "interrupted": "Interrupted",
+        "resumed": "Resumed",
+        "forked": "Forked",
+        "compared": "Compared"
+      },
+      "linkStates": {
+        "linked": "Linked",
+        "changed": "Changed",
+        "unresolved": "Unresolved"
+      },
+      "availability": {
+        "available": "Available",
+        "restricted": "Restricted",
+        "tombstoned": "Deleted",
+        "outOfScope": "Out of scope",
+        "missing": "Missing"
+      },
+      "reviewTargets": {
+        "claim": "claim",
+        "decision": "decision",
+        "workflowStep": "workflow step"
+      },
+      "reviewOutcomes": {
+        "confirmed": "Confirmed"
+      },
+      "claimKinds": {
+        "policy": "Policy",
+        "inference": "Inference",
+        "sourcedFact": "Sourced fact",
+        "calculation": "Calculation",
+        "quotation": "Quotation",
+        "paraphrase": "Paraphrase",
+        "recommendation": "Recommendation",
+        "concept": "Concept"
+      },
+      "proposerKinds": {
+        "agent": "Agent",
+        "contributor": "Contributor",
+        "human": "Human",
+        "user": "User",
+        "system": "System"
+      },
+      "policyOutcomes": {
+        "allow": "Allowed",
+        "draftOnly": "Draft only",
+        "deny": "Denied"
+      },
+      "riskClasses": {
+        "green": "Green risk",
+        "amber": "Amber risk",
+        "red": "Red risk"
+      }
+    },
+    "tabs": {
+      "reportComposer": "Report composer",
+      "lowStock": "Low stock",
+      "redActionDrafts": "Red action drafts",
+      "evidenceReviewer": "Evidence reviewer",
+      "runLifecycle": "Run lifecycle"
+    },
+    "searchIndex": {
+      "title": "Search indexing",
+      "description": "Index saved records from the active company so chat can find them.",
+      "selectCompany": "Select a company to index its records.",
+      "catalogTitle": "Shared product catalog",
+      "catalogDescription": "The tenant Owner can preview and index saved products in batches. Chat still checks each user's record access.",
+      "previewCatalog": "Preview catalog batch",
+      "applyCatalog": "Index this batch",
+      "nextCatalogBatch": "Preview next batch",
+      "catalogPreviewResult": "{{ready}} ready to index, {{unchanged}} already current, {{withheld}} unavailable",
+      "catalogComplete": "End of the product catalog.",
+      "personalTitle": "Index selected records for your own searches",
+      "recordType": "Record type",
+      "recordIds": "Record IDs (up to eight, separated by commas)",
+      "invalidIds": "Enter one to eight unique numeric record IDs.",
+      "apply": "Index records",
+      "indexing": "Indexing records…",
+      "result": "{{indexed}} indexed, {{unchanged}} already current, {{withheld}} withheld",
+      "kinds": {
+        "sale_order": "Sales orders",
+        "purchase_order": "Purchase orders",
+        "project_task": "Tasks",
+        "account_move": "Journal entries",
+        "mrp_production": "Manufacturing orders",
+        "product": "Products",
+        "contact": "Contacts"
+      }
+    },
+    "auditTrail": {
+      "title": "Audit trail",
+      "correlationId": "Correlation ID"
+    },
+    "reportComposer": {
+      "title": "Report Composer",
+      "greenSkillBadge": "Green skill",
+      "description": "Run a promoted green skill that fetches a typed owner report, evaluates it through the policy engine, and returns a masked summary with citations.",
+      "formTitle": "Compose report",
+      "formDescription": "Select a previewable report and scope. Organization context comes from your session.",
+      "companyLabel": "Company",
+      "companyPlaceholder": "Select a company…",
+      "reportLabel": "Report",
+      "reportPlaceholder": "Select a report…",
+      "dateLabel": "Date",
+      "timezoneLabel": "Timezone",
+      "runButton": "Run report composer",
+      "errorTitle": "Composer failed",
+      "errorDescription": "Could not compose the report. Please try again.",
+      "decisionTitle": "Policy decision",
+      "summaryTitle": "Summary",
+      "summaryWithheld": "The summary is withheld pending verification. You can review the source figures below.",
+      "citationsTitle": "Citations",
+      "rowsProcessed": "{{count}} rows",
+      "browserTimezone": "Uses this browser’s timezone. Financial reports may use a different reporting timezone.",
+      "catalogEmpty": "No reports are available for composition.",
+      "catalogUnavailable": "The report catalog could not be loaded."
+    },
+    "redAction": {
+      "title": "Red Action Drafts",
+      "productIdLabel": "Product ID",
+      "unitIdLabel": "Sales unit ID",
+      "quantityLabel": "Quantity",
+      "redSkillBadge": "Red skill",
+      "description": "Create a proposed sales order for independent human approval. This workflow never executes the sales-order reducer directly.",
+      "approvalTitle": "Independent approval required",
+      "approvalDescription": "Submitting creates a pending, elevated action draft. Review and approve it from the AI Action Approvals inbox before any ERP mutation can occur.",
+      "formTitle": "Propose a sales order",
+      "formDescription": "Enter the existing ERP record IDs for the customer, pricelist, currency, and warehouse. Organization and actor scope come from your session.",
+      "companyLabel": "Company",
+      "companyPlaceholder": "Select a company…",
+      "customerIdLabel": "Customer ID",
+      "pricelistIdLabel": "Pricelist ID",
+      "currencyIdLabel": "Currency ID",
+      "warehouseIdLabel": "Warehouse ID",
+      "customerReferenceLabel": "Customer reference",
+      "customerReferencePlaceholder": "Optional customer PO or reference",
+      "noteLabel": "Internal note",
+      "notePlaceholder": "Optional note for the approver",
+      "previewTitle": "Draft preview",
+      "previewSummary": "Proposed sales order awaiting independent approval.",
+      "approvalWarning": "This is a red action draft requiring independent human approval.",
+      "createDraftButton": "Create approval draft",
+      "errorTitle": "Draft creation failed",
+      "errorDescription": "Could not create the approval draft. Please try again.",
+      "successTitle": "Approval draft created",
+      "successDescription": "Draft #{{id}} is pending review in AI Action Approvals."
+    },
+    "lowStock": {
+      "title": "Low Stock Scan",
+      "greenSkillBadge": "Green skill",
+      "description": "Run a promoted green skill that scans inventory for products at or below the reorder threshold with policy enforcement and audit logging.",
+      "formTitle": "Scan inventory",
+      "formDescription": "Select a company and threshold. Organization context comes from your session.",
+      "companyLabel": "Company",
+      "companyPlaceholder": "Select a company…",
+      "thresholdLabel": "Threshold",
+      "runButton": "Run low stock scan",
+      "errorTitle": "Scan failed",
+      "errorDescription": "Could not scan inventory. Please try again.",
+      "decisionTitle": "Policy decision",
+      "summaryTitle": "Summary",
+      "itemsTitle": "Low stock items ({{count}})",
+      "emptyItems": "No products matched the threshold.",
+      "skuColumn": "SKU",
+      "nameColumn": "Product",
+      "qtyColumn": "On hand",
+      "reorderColumn": "Reorder level"
+    },
+    "companyDataError": "Company data {{status}}: {{message}}",
+    "reviewQueue": {
+      "accept": "Accept",
+      "accessDenied": "Access denied",
+      "adoptedClaims": "Adopts claims {{claims}} · created by {{creator}}",
+      "adoptedClaims_one": "Adopts claim {{claims}} · created by {{creator}}",
+      "adoptedClaims_other": "Adopts claims {{claims}} · created by {{creator}}",
+      "affects": "Affects: {{steps}}",
+      "awaitingPerson": "Awaiting a person",
+      "claimNumber": "Claim #{{id}}",
+      "claimsAriaLabel": "Claims awaiting review",
+      "claimsCount": "Claims ({{count}}{{suffix}})",
+      "confirmContent": "Confirm this content",
+      "contentHash": "Content {{hash}}",
+      "contributor": "contributor",
+      "createdBy": "Created by {{creator}}{{proposal}}",
+      "decisionTitle": "Decision #{{id}}: {{title}}",
+      "decisionsAriaLabel": "Decisions awaiting review",
+      "decisionsCount": "Decisions ({{count}}{{suffix}})",
+      "description": "Claims and decisions awaiting a person, and workflow steps whose links need confirming. You cannot review what you created or proposed.",
+      "errors": {
+        "loadFailed": "The review queue could not be loaded.",
+        "qualifiedNoteRequired": "A qualified verdict must say how it is qualified. Add a note.",
+        "reviewFailed": "The review could not be recorded.",
+        "reviewerRequired": "Reviewer access is required.",
+        "unavailable": "The review queue is unavailable.",
+        "verdictFailed": "That verdict could not be recorded."
+      },
+      "inspect": "Inspect",
+      "leaveUnresolved": "Leave unresolved",
+      "needsReview": "Needs review",
+      "noClaims": "No claims are waiting for review.",
+      "noDecisions": "No decisions are waiting for review.",
+      "noWorkflowSteps": "No workflow step needs its links confirmed.",
+      "none": "none",
+      "noteLabel": "Note for the next verdict",
+      "otherReviewerRequired": "You created or proposed this, so another reviewer must decide.",
+      "proposedBy": " · proposed by {{kind}} {{proposer}}",
+      "qualified": "Qualified",
+      "queueUnavailable": "Queue unavailable",
+      "recorded": "Recorded",
+      "refresh": "Refresh",
+      "reject": "Reject",
+      "reviewRejected": "Review rejected",
+      "sources": "Sources: {{sources}}",
+      "supported": "Supported",
+      "thisCompany": "This company",
+      "title": "Review queue",
+      "unsupported": "Unsupported",
+      "untitledDecision": "Untitled decision",
+      "verdictRecorded": "{{kind}} #{{id}}: {{outcome}}.",
+      "workflowStep": "workflow step",
+      "workflowStepLabel": "workflow {{workflowId}} · step {{nodeKey}}",
+      "workflowStepsAriaLabel": "Workflow steps needing link review",
+      "workflowStepsCount": "Workflow steps ({{count}}{{suffix}})"
+    },
+    "evidenceReviewer": {
+      "accepted": "Accepted",
+      "accessDenied": "Access denied",
+      "adoptedClaimIds": "Adopted claim IDs",
+      "adoptedClaimIdsPlaceholder": "12, 18",
+      "authorUnknown": "Author unknown",
+      "captureDecisionDescription": "The active assistant discussion supplies the user-attributed contribution; the decision remains proposed until reviewed.",
+      "captureDecisionTitle": "Capture a discussion decision",
+      "captureProposedDecision": "Capture proposed decision",
+      "claim": "Claim",
+      "claimHeading": "Claim #{{id}}",
+      "company": "Company",
+      "companyPlaceholder": "Select a company…",
+      "decision": "Decision",
+      "decisionCaptured": "Decision #{{id}} was captured with its user contribution and is awaiting review.",
+      "decisionHeading": "Decision #{{id}}: {{title}}",
+      "decisionTitle": "Title",
+      "description": "Inspect a decision or claim and trace it back to reviewed passages and attributed sources.",
+      "errors": {
+        "chooseCompanyAndRecord": "Choose a company and enter a positive record ID.",
+        "decisionCaptureFailed": "The decision could not be captured.",
+        "decisionFieldsRequired": "Choose a company, start an assistant discussion, and provide a title, rationale, and adopted claim IDs.",
+        "decisionResponseIncomplete": "The captured decision response was incomplete.",
+        "exportFailed": "The authorized run export could not be created.",
+        "inspectionIncomplete": "The inspection response was incomplete.",
+        "inspectionLoadFailed": "The evidence inspection could not be loaded.",
+        "inspectionUnavailable": "The evidence inspection service is unavailable.",
+        "lineageNotFound": "No evidence lineage was found for that record.",
+        "noPersistedClaims": "This run has no persisted answer claims.",
+        "nodeKeyRequired": "Enter the workflow step's node key.",
+        "reviewFailed": "The review could not be recorded.",
+        "reviewerRequired": "Reviewer access is required.",
+        "runInspectionLoadFailed": "The run evidence inspection could not be loaded.",
+        "runInspectionUnavailable": "The run evidence inspection is unavailable."
+      },
+      "excerptUnavailable": "Excerpt unavailable for this reviewer.",
+      "exportRun": "Export run #{{id}}",
+      "findLineage": "Find evidence lineage",
+      "fromRevision": " · from #{{id}}",
+      "inspectLineage": "Inspect lineage",
+      "inspectionUnavailable": "Inspection unavailable",
+      "lineagePasses": "Lineage passes",
+      "mutationRejected": "Mutation rejected",
+      "noAuthor": "No author recorded",
+      "noEvidenceDescription": "Select a company and enter a decision or claim ID to inspect its lineage.",
+      "noEvidenceSelected": "No evidence selected",
+      "noLineageDescription": "The record exists, but no inspectable decision, claim, passage, or source links were returned.",
+      "noLineageRecords": "No lineage records",
+      "noRationale": "No rationale recorded.",
+      "observableRationale": "Observable rationale",
+      "originalRevision": " · original",
+      "outOfScope": "Out of scope",
+      "outcome": "Outcome",
+      "passageHeading": "Passage #{{id}}",
+      "qualified": "Qualified",
+      "recordId": "Record ID",
+      "recordReview": "Record review",
+      "recordType": "Record type",
+      "recordVerdict": "Record reviewer verdict",
+      "recordVerdictDescription": "The authenticated reviewer and timestamp are recorded by the evidence reducer.",
+      "rejected": "Rejected",
+      "reviewNote": "Review note",
+      "reviewRecorded": "{{kind}} review recorded.",
+      "reviewRequired": "Review required",
+      "reviewedBy": " · reviewed by {{reviewer}}",
+      "reviewerOnly": "Reviewer only",
+      "saved": "Saved",
+      "scopeUnknown": "Scope unknown",
+      "sessionIdentity": "Organization and reviewer identity come from your session.",
+      "sourceHeading": "Source #{{id}}",
+      "sourceMetadataHidden": "Source metadata is hidden for this reviewer.",
+      "stepNodeKey": "Step node key",
+      "stepRevisions": "Step revisions",
+      "stepRevisionsDescription": "Newest first, following each edit or fork back to the original.",
+      "supported": "Supported",
+      "title": "Evidence reviewer",
+      "unsupported": "Unsupported",
+      "untitledDecision": "Untitled decision",
+      "untitledSource": "Untitled source",
+      "workflowStep": "Workflow step",
+      "workflowVersionId": "Workflow version ID"
+    },
+    "runLineage": {
+      "title": "Run activity and branches",
+      "description": "Review recorded checkpoints, resumes, pending questions and runs created from follow-ups.",
+      "promotedFollowUp": "Follow-up run",
+      "openFollowUp": "Open follow-up run",
+      "partial": "Only part of this run’s activity is available.",
+      "activity": "Run activity"
+    },
+    "runLifecycle": {
+      "accessDenied": "Access denied",
+      "answeredSuffix": " · answered",
+      "answersHidden": "Answer contents are intentionally not displayed.",
+      "questionContentUnavailable": "Question content unavailable",
+      "authenticatedSession": "Authenticated session",
+      "command": "Command",
+      "commands": {
+        "ask": "Ask question",
+        "compare": "Compare",
+        "fork": "Fork",
+        "interrupt": "Interrupt",
+        "reply": "Reply",
+        "resume": "Resume",
+        "steer": "Steer"
+      },
+      "company": "Company",
+      "companyPlaceholder": "Select company…",
+      "comparison": "Comparison",
+      "comparisonDescription": "The table shows the latest recorded evidence visible to you for each run. A missing entry can reflect your access or the inspection limit.",
+      "comparisonEvidenceUnavailable": "Evidence for both runs is required to show their references, tool results and usage.",
+      "visibleContributions": "Contribution IDs",
+      "visibleClaims": "Claim IDs",
+      "recordedUsage": "Recorded usage",
+      "unavailableValue": "Unavailable",
+      "matchingInputs": "Matching input hashes",
+      "changedInputs": "Different input hashes",
+      "comparisonSummary": "Run #{{leftRunId}} at cursor {{leftCursor}} compared with run #{{rightRunId}} at cursor {{rightCursor}}.",
+      "completed": "Completed",
+      "controlDescription": "Every command uses the latest returned continuation token.",
+      "controlTitle": "Run control",
+      "controlsUnavailable": "Controls unavailable",
+      "cursor": "cursor {{cursor}}",
+      "description": "Inspect and steer durable AI runs without supplying organization, identity, or credentials.",
+      "durationMs": "{{duration}} ms",
+      "errors": {
+        "chooseCompany": "Choose a company first.",
+        "checkpointChanged": "The checkpoint changed. Open the run again to review the latest state.",
+        "operationFailed": "The run operation could not be completed.",
+        "positiveRunId": "Enter a positive run ID.",
+        "responseIncomplete": "The lifecycle response was incomplete.",
+        "runDenied": "This run is unavailable to the current session.",
+        "runNotFound": "No authorized run was found.",
+        "serviceUnavailable": "The lifecycle service is unavailable.",
+        "transcriptIncomplete": "The governed tool transcript response was incomplete.",
+        "transcriptNotFound": "No governed tool transcript was found for this lifecycle run.",
+        "transcriptUnauthorized": "The current session is not authorized to inspect this run's transcript.",
+        "transcriptUnavailable": "The governed tool transcript is temporarily unavailable."
+      },
+      "events": "Events",
+      "executeCommand": "Execute {{command}}",
+      "failed": "Failed",
+      "fields": {
+        "answer": "Answer",
+        "childRunKey": "Child run key",
+        "forkKey": "Fork key",
+        "instruction": "Instruction",
+        "otherRunId": "Other run ID",
+        "prompt": "Prompt",
+        "question": "Question",
+        "questionKey": "Question key",
+        "questionPlaceholder": "Select question…",
+        "reason": "Reason"
+      },
+      "idle": "Inspect an authorized run to view questions, events, and available controls.",
+      "inputHash": "input hash {{hash}}",
+      "inspect": "Inspect",
+      "inspectDescription": "Company access and run ownership are rechecked on the server.",
+      "inspectTitle": "Inspect a run",
+      "noContinuation": "No continuation",
+      "noEvents": "No observable events.",
+      "noQuestions": "No questions.",
+      "noToolSteps": "No observable tool steps were returned.",
+      "noValidContinuation": "This response has no valid continuation.",
+      "questionNumber": "Question {{id}}",
+      "questionStatus": "{{status}} · revision {{revision}}{{answered}}",
+      "questions": "Questions",
+      "required": "Required",
+      "runId": "Run ID",
+      "runNumber": "Run #{{id}}",
+      "stepCount": "{{count}} steps",
+      "stepCount_one": "{{count}} step",
+      "stepCount_other": "{{count}} steps",
+      "stepNumber": "Step {{number}}",
+      "title": "Run lifecycle",
+      "tokenCount": "{{count}} tokens",
+      "transcriptDescription": "Ordered persisted steps; raw arguments, results, answers, and error messages are not exposed.",
+      "transcriptTitle": "Governed tool transcript",
+      "transcriptUnavailable": "Transcript unavailable",
+      "unavailable": "Lifecycle unavailable"
+    },
+    "finance": {
+      "title": "Finance reviews",
+      "description": "Read-only reviews using authorized finance records. Each skill requires a certified release for this company.",
+      "skill": "Review",
+      "reportKey": "Report",
+      "date": "Report date",
+      "baselineDate": "Comparison date",
+      "timezone": "Reporting timezone",
+      "recordId": "Statement, period or record ID",
+      "statementId": "Bank statement ID",
+      "periodId": "Accounting period ID",
+      "expenseRecordId": "Expense or bill ID",
+      "actualDate": "Actual report date",
+      "requiredInputs": "Enter valid values for {{fields}}. For date-based reports, select the reporting timezone explicitly.",
+      "recordKind": "Record type",
+      "question": "Optional review question",
+      "expense": "Expense",
+      "bill": "Supplier bill",
+      "finance_report_review": "Cash and balance review",
+      "bank_reconciliation_review": "Bank reconciliation review",
+      "period_close_review": "Period close readiness",
+      "expense_evidence_review": "Expense evidence review",
+      "finance_variance_review": "Financial variance review",
+      "cash_mobile_money_v1": "Cash and mobile money",
+      "customer_balances_v1": "Customer balances",
+      "supplier_payables_v1": "Supplier payables",
+      "failed": "The review could not be confirmed. Check the selected skill’s active release and your source access; inspect saved runs before starting again."
+    },
+    "ragOutcomes": {
+      "title": "Chat answer outcomes",
+      "description": "Answers withheld by the evidence gate in the last {{days}} days, by reason and model. Counts only; no question or answer text is stored here.",
+      "summary": "{{withheld}} of {{turns}} answers withheld ({{rate}})",
+      "empty": "No chat answers were recorded in this period.",
+      "truncated": "More outcomes exist than could be read; counts may be low.",
+      "model": "Model",
+      "reason": "Reason",
+      "withheld": "Withheld",
+      "rate": "Rate",
+      "repaired": "Repaired",
+      "unknownModel": "Unknown model",
+      "refresh": "Refresh",
+      "errors": {
+        "denied": "Reviewer access is required to see answer outcomes.",
+        "loadFailed": "Answer outcomes could not be loaded.",
+        "unavailable": "Answer outcomes are unavailable right now."
+      },
+      "reasons": {
+        "malformed_submission": "Malformed submission",
+        "no_claims": "No claims",
+        "coverage_gap": "Claims do not cover answer",
+        "unauthorized_citation": "Unauthorized citation",
+        "unsupported_claim": "Unsupported claim",
+        "checker_unavailable": "Claim check unavailable",
+        "access_changed": "Access or evidence changed",
+        "provenance_not_recorded": "Provenance not recorded",
+        "evidence_policy": "Other gate finding"
+      }
+    },
+    "runHistory": {
+      "title": "Recent AI runs",
+      "description": "View recent runs for the selected company.",
+      "idle": "Load history to choose a run to inspect.",
+      "load": "Load history",
+      "retry": "Try again",
+      "checkAccess": "Check access again",
+      "deniedTitle": "Run history access required",
+      "signedOut": "Your session has expired. Sign in again, then check access.",
+      "forbidden": "You do not have permission to view run history for this company. Ask an administrator to review your access.",
+      "unavailableTitle": "Run history unavailable",
+      "unavailable": "Run history could not be loaded. Try again.",
+      "incomplete": "The run history response was incomplete. Try again.",
+      "empty": "No AI runs are available for this company.",
+      "loadOlder": "Load older runs",
+      "run": "Run #{{id}}",
+      "identifiers": "Skill {{skill}} · Agent {{agent}}",
+      "summary": "Steps: {{steps}} · Tokens: {{tokens}} · Started: {{started}}",
+      "providersTruncated": "Provider list truncated",
+      "outcomeUnknown": "Outcome unknown",
+      "economicsTruncated": "Economics truncated",
+      "settled": "{{amount}} {{currency}} settled",
+      "reserved": "{{amount}} {{currency}} reserved",
+      "units": "units",
+      "reservationStatus": "Reservation {{status}}",
+      "inspect": "Inspect",
+      "openRun": "Open run",
+      "viewEvidence": "View evidence",
+      "meteredRequest": "Metered service request",
+      "summaryWithoutTokens": "Steps: {{steps}} · Started: {{started}}"
+    },
+    "ux": {
+      "observation": {
+        "unknown": "The result of a provider request is unknown. Inspect the history before starting another request.",
+        "settled": "Settled usage: {{amount}} {{currency}}",
+        "meteredUnavailable": "Metered usage is pending or unavailable."
+      },
+      "reportAnalysis": {
+        "description": "Ask a question about this company’s reports, choose an available assistant, and review the answer against its sources."
+      },
+      "reportComposer": {
+        "description": "Choose a report, company and date to prepare an AI summary with the source figures you can review.",
+        "nextStep": "Review the summary against its source figures before using it. To prepare a different report, change the scope above and run it explicitly."
+      },
+      "blockedNextStep": "Review the explanation above before trying again. No result should be treated as approved while this check is blocked.",
+      "lowStock": {
+        "description": "Find products whose stock is below your chosen threshold, then review which ones need attention.",
+        "nextStep": "Review the quantities and reorder levels before deciding what to replenish. This scan does not create a purchase order or change stock."
+      },
+      "evidence": {
+        "description": "Choose a company, open an item from its review queue, and read the supporting evidence before recording your assessment.",
+        "companyTitle": "Choose what to review",
+        "queueFirst": "The review queue shows the items available to you. Open an item to check its sources; opening it does not record a verdict.",
+        "nextStep": "Read the statements and their supporting sources below before recording a review. Missing or unavailable evidence should be resolved before you accept a decision.",
+        "useClaim": "Use this claim in a proposed decision",
+        "empty": "Open a claim, decision or workflow step from the review queue. If you already have its identifier, use the advanced lookup."
+      },
+      "lifecycle": {
+        "description": "Choose a company and open a recent AI run to review its progress, answer questions or choose its next action.",
+        "companyTitle": "Review AI activity",
+        "historyFirst": "Load recent activity for this company, then open a run. Your permissions are checked again when you inspect it or submit an action.",
+        "nextStep": "Review the output and any open questions before choosing an action below. Actions run only when you explicitly submit them; a missing continuation keeps controls unavailable."
+      },
+      "finance": {
+        "description": "Choose a finance review task, company and assistant. Set the report scope or source record, then review the findings before taking business action."
+      }
+    },
+    "inspector": {
+      "execution": "Technical inspector: execution trace and usage",
+      "policy": "Technical inspector: policy details",
+      "evidenceLookup": "Advanced: find evidence by identifier",
+      "proposeDecision": "Advanced: propose a decision from claim references",
+      "lineage": "Technical inspector: evidence lineage",
+      "runLookup": "Advanced: find a run by identifier",
+      "continuation": "Technical inspector: run checkpoint",
+      "checkpointHash": "Checkpoint hash",
+      "cursor": "Cursor",
+      "version": "Concurrency version",
+      "title": "Technical inspector",
+      "description": "Identifiers and diagnostic details for support and advanced review. Opening this section does not run an action or change access.",
+      "audit": "Technical inspector: audit trail"
+    }
+  },
+  "aiChat": {
+    "discountComparison": {
+      "denied": "Your company policy or product access does not permit this comparison.",
+      "dismiss": "Dismiss",
+      "failed": "The comparison is unavailable. Try again.",
+      "question": "Which of the {{count}} selected products has the most room to discount?",
+      "run": "Compare products",
+      "running": "Comparing…",
+      "tie": "The highest discount room is tied.",
+      "title": "Discount room",
+      "unavailable": "The selected products could not be compared.",
+      "winner": "{{product}} has the most room to discount as a percentage of its current list price."
+    },
+    "recovery": {
+      "attachSource": "Attach source",
+      "retryQuestion": "Retry question",
+      "retryAttached": "Retry with attached source",
+      "managedAgent": "Choose a managed assistant to retry this question.",
+      "chooseSavedImport": "Choose a saved import for this company to pick up at its next step."
+    },
+    "followUp": {
+      "using": "Using: {{label}} from your last question",
+      "usingMore": "Using: {{label}} and {{more}} more from your last question",
+      "clear": "Stop using",
+      "clearLabel": "Stop using earlier records for my next question",
+      "cleared": "Won't be used next"
+    },
+    "attachments": {
+      "choose": "Attach text to this question",
+      "title": "Question attachments",
+      "empty": "No files attached to this question.",
+      "help": "Up to 3 UTF-8 text files (.txt, .md, .csv, .tsv, .json), 4 KB each. Sent with your next question as user-provided context, not imported ERP records. History keeps filenames only.",
+      "remove": "Remove {{name}}",
+      "invalid": "Choose up to 3 non-empty text files (.txt, .md, .csv, .tsv, .json), up to 4 KB each."
+    },
+    "workspace": {
+      "resize": "Resize assistant",
+      "context": "Workspace context",
+      "modules": "Modules",
+      "files": "Files",
+      "addFiles": "Add CSV or XLSX files",
+      "noFiles": "No files attached.",
+      "noSkills": "No skills selected.",
+      "noModule": "No active module",
+      "contextSelect": "Assistant context",
+      "clearSelection": "Remove selected record from chat",
+      "clearFiles": "Remove files from this message",
+      "focusedFiles": "{{count}} files in this message",
+      "askAboutRecord": "Ask Lumière",
+      "openFull": "Open full workspace",
+      "dockBesideErp": "Dock beside ERP"
+    },
+    "deck": {
+      "workflow": "Draft workflow",
+      "stock": "Low-stock scan",
+      "stockDescription": "Read current inventory across this company. This check uses no AI model and changes no records.",
+      "stockThreshold": "Quantity at or below",
+      "stockQuestion": "Find products with {{threshold}} units or fewer on hand.",
+      "stockStandalone": "Run this check on its own. Remove other skills, text and files first.",
+      "stockAccess": "Open a company where you can read inventory.",
+      "stockContext": "Use a managed agent and remove selected records, imports and conversation references.",
+      "stockDenied": "The stock check could not be verified. Check your company and access before trying again.",
+      "stockResult": "Products with at most {{threshold}} units on hand · {{total}}",
+      "stockLimited": "Showing the first 10 products.",
+      "add": "Add to message",
+      "reference": "Mention an ERP topic",
+      "search": "Find a skill",
+      "close": "Close skills",
+      "new": "New skill",
+      "personal": "Personal instruction",
+      "name": "Skill name",
+      "instructions": "What should the assistant do?",
+      "storage": "Saved in this browser for this company. Selected text is sent with your message. Leave out secrets and record IDs.",
+      "storageError": "Check browser storage and the limit of 32 personal skills.",
+      "changed": "A selected skill changed or is unavailable. Remove it and review the current options.",
+      "confirmDelete": "Confirm deletion",
+      "hint": "Type / to find skills",
+      "previous": "Previous skill",
+      "next": "Next skill",
+      "cards": "Skills",
+      "noMatches": "No matching skills. Try another name.",
+      "selected": "Selected skills",
+      "remove": "Remove {{label}}",
+      "skills": "skills",
+      "draftDescription": "Prepare a new ERP record for review.",
+      "findDescription": "Search customers, orders, and records.",
+      "reportDescription": "Prepare a report from your ERP data.",
+      "explainDescription": "Understand this page and its actions."
+    },
+    "decision": {
+      "failed": "Your answer could not be confirmed. Check the request and try again.",
+      "unavailable": "This decision request is unavailable. Refresh to check its current state.",
+      "recommended": "Recommended",
+      "other": "Other",
+      "otherText": "Tell us what you want to do",
+      "otherHint": "Describe your choice in up to 2,000 characters.",
+      "saved": "Answer saved.",
+      "submitting": "Saving answer…",
+      "submit": "Submit answer"
+    },
+    "import": {
+      "unavailable": "File import is unavailable in this workspace.",
+      "tooManyFiles": "Choose up to 20 files at a time.",
+      "unsupportedFile": "{{fileName}} is not a CSV or XLSX file.",
+      "emptyFile": "{{fileName}} is empty. Choose a file containing data.",
+      "fileTooLarge": "{{fileName}} exceeds the 5 MB file limit.",
+      "totalTooLarge": "The selected files exceed the 20 MB total limit.",
+      "failed": "Import preparation could not be started. Check the saved task before trying again.",
+      "dropFiles": "Drop CSV or XLSX files to attach them",
+      "savingAttachments": "Saving attachments…",
+      "preparing": "Processing your approved files…",
+      "destination": "Import into {{company}}",
+      "chooseFiles": "Choose import files",
+      "filesTitle": "Import files",
+      "noFiles": "No import files added.",
+      "attachFiles": "Attach CSV or XLSX files",
+      "uncertain": "An upload has no confirmed result yet. Check again, or select the same original files in the same order to retry its saved request.",
+      "check": "Check saved imports",
+      "checkingOutcome": "Checking saved import…",
+      "receiptUnavailable": "Saved import is unavailable.",
+      "ready": "Import prepared for review",
+      "preparationFailed": "Files saved · preparation needs attention",
+      "saved": "Files saved · preparation can be resumed",
+      "noRecords": "Business records require a separate review and confirmation.",
+      "identicalEarlierSource": "An earlier saved task contains a file with identical contents. Check for a review or import receipt before continuing.",
+      "changedEarlierSource": "An earlier saved task contains a file with the same name and different contents. Compare the records before continuing.",
+      "downloadEarlierSource": "Download earlier file ({{fileName}})",
+      "resume": "Resume preparation",
+      "counts": "{{total}} source rows · {{pending}} unresolved · {{confirmed}} confirmed · {{excluded}} excluded",
+      "review": "Review {{title}}",
+      "reviewTitle": "Review source and prepare import",
+      "reviewDescription": "Resolve uncertain values, then use the import preview to confirm the records to create.",
+      "savingTask": "Saving files or checking the selected action…",
+      "awaitingDecision": "Files saved · choose what happens next",
+      "inspectionReady": "Inspection ready · no import proposal created",
+      "inspectionSaved": "Files saved · inspection can be resumed",
+      "inspectionApproved": "You approved inspection only. No business-record import was approved.",
+      "preparationApproved": "You approved import preparation. Creating business records still requires a separate review and confirmation.",
+      "assessmentPending": "Files saved · preparing assessment",
+      "assessmentReview": "Review the proposed records before confirming an import.",
+      "savedAssessment": "Saved assessment",
+      "assessmentStarted": "Assessment started · {{date}}",
+      "instructionsSaved": "Your instructions are saved as a note. Custom instructions are not applied automatically when you choose a supported action.",
+      "decisionUncertain": "This answer has no confirmed receipt yet. Check saved imports or retry the same saved answer before changing it.",
+      "retryDecision": "Retry saved answer",
+      "savedAnswer": "Saved answer: {{answer}}",
+      "approvePreparation": "Approve preparation",
+      "approveInspection": "Approve inspection",
+      "sendInstructions": "Send instructions",
+      "viewInspection": "View inspection {{title}}",
+      "resumeInspection": "Resume inspection",
+      "inspectionTitle": "Inspect saved source files",
+      "inspectionDescription": "Review the source evidence. This action does not prepare business records."
+    },
+    "output": {
+      "format": "Reply format",
+      "answer": "Answer",
+      "document": "Document",
+      "html": "HTML report",
+      "missing": "The reply has no complete document in the requested format. Ask again or revise the request.",
+      "downloadHtml": "Download static HTML",
+      "archive": "Save Markdown to Documents",
+      "openFile": "Open saved file",
+      "exportFailed": "Could not export this draft. Your edits are retained.",
+      "refine": "Revise",
+      "compare": "Compare versions",
+      "current": "Current text",
+      "previous": "Previous revision",
+      "proposed": "Suggested revision",
+      "apply": "Use this revision",
+      "back": "Back to my text",
+      "undo": "Undo revision",
+      "tooLarge": "Shorten the request or draft so the assistant can revise the entire text."
+    },
+    "guide": {
+      "ask": "Ask about this document",
+      "askFailed": "The question could not be sent. Your message is retained.",
+      "backToDocuments": "Documents and knowledge",
+      "backToTask": "Back to task",
+      "chooseCompany": "Select the company this guide belongs to before opening it.",
+      "content": "Guide content (Markdown)",
+      "discard": "Discard",
+      "discardDescription": "Your guide edits or unsent question will be discarded. Your ERP task stays as it is.",
+      "discardTitle": "Discard unsaved changes?",
+      "document": "ERP guide",
+      "download": "Download Markdown",
+      "edit": "Edit guide",
+      "emptyLibrary": "No saved guides match this view. Open a substantial assistant answer and save it as a guide to find it here.",
+      "fileUnder": "File under module",
+      "format": "Document format",
+      "historical": "A newer revision is available",
+      "history": "History",
+      "htmlDocument": "Static HTML document preview",
+      "htmlPreview": "HTML preview",
+      "invalidReference": "This guide link is invalid.",
+      "keepEditing": "Keep editing",
+      "library": "Saved guides",
+      "libraryBound": "Showing up to 20 matching guides. Search to narrow the results.",
+      "libraryDescription": "Saved ERP explanations and procedures for the current company.",
+      "linkSaveFailed": "The guide was saved. Its conversation link could not be saved; find it in Saved guides.",
+      "loading": "Loading the guide in your current access scope…",
+      "loadingLibrary": "Loading saved guides…",
+      "modalDescription": "Read and save this guide without leaving your ERP task. Follow-up questions use the same conversation.",
+      "moduleFixed": "The module stays fixed when you revise a saved guide.",
+      "moduleLibrary": "Guidance filed under {{module}} for the current company.",
+      "needsReview": "Needs review",
+      "newGuide": "ERP guidance",
+      "noSources": "This draft has no linked ERP sources. Check its guidance before relying on it.",
+      "open": "Open document",
+      "openFailed": "The document could not be opened. Try again.",
+      "openFullPage": "Open full page",
+      "read": "Read guide",
+      "reviewDraft": "Draft",
+      "revision": "Revision {{revision}}",
+      "save": "Save guide",
+      "saveFailed": "The guide could not be saved. Your changes are retained.",
+      "saveOpenFullPage": "Save and open full page",
+      "saveRevision": "Save new revision",
+      "saveScope": "Save to {{module}} · current company",
+      "savedGuide": "Saved ERP guide",
+      "savedGuides": "Saved guides",
+      "savedRevision": "Saved · revision {{revision}}",
+      "scopeChanged": "The company changed. Open the guide again from the current company.",
+      "search": "Search guides",
+      "send": "Send",
+      "sourceAsOf": "Record as of {{time}}",
+      "sources": "Sources used",
+      "superseded": "Superseded",
+      "title": "Title",
+      "unavailable": "This guide is unavailable in the current company.",
+      "unsavedChanges": "Unsaved changes",
+      "unsavedDraft": "Unsaved draft",
+      "verified": "Verified",
+      "retryAccess": "Retry access check",
+      "verification": "Guide verification",
+      "independentReviews": "This revision has the required independent evidence, domain and implementation reviews. Business actions still require current ERP checks.",
+      "reviewBoundary": "Saving a guide does not verify it. Verification requires canonical evidence and independent reviews; changing the guide or its evidence invalidates prior approval.",
+      "reviewStatus": "Review status: {{state}}",
+      "compatibilityUnknown": "Product and workflow compatibility have not been established. Check applicability before following this guide.",
+      "reviewKinds": {
+        "source_fidelity": "Source fidelity",
+        "domain_interpretation": "Domain interpretation",
+        "implementation": "Implementation"
+      },
+      "reviewOutcomes": {
+        "accepted": "Accepted",
+        "rejected": "Rejected"
+      },
+      "reviewerUnavailable": "Reviewer details unavailable",
+      "currentReviewerName": "Name from the current authorized directory.",
+      "reviewFailed": "The review could not be saved. Check the current guide before retrying.",
+      "requestVerification": "Request verification",
+      "selectEvidence": "Choose reviewed evidence already linked to this revision. The request creates a private review candidate; it does not approve or execute this guide.",
+      "inspectEvidence": "Inspect this evidence",
+      "noReviewEvidence": "No current reviewed evidence is linked to this revision. Review its sources and justifying decision before requesting verification.",
+      "submitVerification": "Submit this revision for review",
+      "recordReview": "Record independent review",
+      "reviewKind": "Review kind",
+      "reviewOutcome": "Review outcome",
+      "chooseOutcome": "Choose a verdict",
+      "reviewNote": "Review note",
+      "saveReview": "Save review",
+      "navigation": "Guide navigation",
+      "historyLoading": "Loading revision history…",
+      "historyUnavailable": "Revision history is unavailable."
+    },
+    "title": "AI Assistant",
+    "subtitle": "Type @ for commands",
+    "dragToMove": "Drag to move",
+    "dragToResize": "Drag to resize",
+    "undock": "Undock to floating",
+    "dock": "Dock to sidebar",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "clearHistory": "Clear history",
+    "emptyState": {
+      "heading": "How can I help?",
+      "welcome": "Ask questions or use @ commands for quick actions."
+    },
+    "quickActions": {
+      "salesSummary": "Sales summary",
+      "checkInventory": "Check inventory",
+      "listCustomers": "List customers",
+      "generateReport": "Generate report",
+      "label": "ERP quick actions",
+      "createDraft": "Create a draft",
+      "createDraftPrompt": "Help me prepare a new record in this ERP context. Ask me for any missing details before preparing a draft for review.",
+      "findRecords": "Find records",
+      "findRecordsPrompt": "Help me find ERP records in this context. Ask me what to look for.",
+      "reportPrompt": "Help me prepare a report from this ERP context. Ask me which period and measures to include.",
+      "explainPage": "Explain this page",
+      "explainPagePrompt": "Explain this ERP page and the actions I can take here."
+    },
+    "commands": "Commands",
+    "thinking": "Thinking...",
+    "progress": {
+      "sending": "Sending message…",
+      "answering": "Writing reply…",
+      "preparingDraft": "Preparing a draft for review…",
+      "savingReply": "Saving reply to history…",
+      "stop": "Stop reply",
+      "stopping": "Stopping reply…",
+      "stopped": "Reply stopped.",
+      "partial": "Reply stopped. Partial reply only.",
+      "jumpToLatest": "Jump to latest"
+    },
+    "sources": "Sources",
+    "sourceLive": "Live",
+    "sourceMemory": "Memory",
+    "sourceActivity": "Activity",
+    "sourceAsOf": "Data as of {{time}}",
+    "citeSource": "Cite as evidence",
+    "citeSourcePending": "Citing…",
+    "citeSourceDone": "Cited",
+    "citeSourceError": "Couldn't cite — try again",
+    "selectionContext": "AI context",
+    "placeholder": "Ask anything... @ for commands",
+    "hints": {
+      "cmds": "cmds",
+      "send": "send"
+    },
+    "requestFailed": "The assistant request failed. Review the error and your message before sending again.",
+    "history": {
+      "sort": "Sort conversations",
+      "newest": "Last message",
+      "created": "Date created",
+      "byModule": "By module",
+      "byTitle": "Title A–Z",
+      "general": "General",
+      "pinned": "Pinned",
+      "pin": "Pin {{title}} on this device",
+      "unpin": "Unpin {{title}}",
+      "pinLimit": "You can pin up to {{limit}} conversations on this device.",
+      "allModules": "All modules",
+      "archive": "Archive",
+      "archived": "Archived",
+      "attachedReferences": "Attached chat references",
+      "back": "Back to chat",
+      "confirmDecision": "Confirm and save",
+      "confirmedBy": "Confirmed by {{actor}}",
+      "copyLink": "Copy link",
+      "decisionDescription": "Record what you confirmed in this conversation.",
+      "decisionNote": "Confirmed decision",
+      "decisionReceipt": "You confirmed revision {{revision}} · {{date}}",
+      "decisionSaveFailed": "The decision could not be saved. Your note is retained.",
+      "derivedReplyUnavailable": "This reply links to the original conversation. Its source data must be retrieved again for a new answer.",
+      "earlierUnavailable": "Earlier context is temporarily unavailable.",
+      "empty": "No matching conversations.",
+      "inputTooLarge": "Shorten your message before sending. You can attach a file separately.",
+      "latestMessages": "Back to latest messages",
+      "linkCopied": "Conversation link copied.",
+      "linkFailed": "The conversation link could not be copied.",
+      "loadFailed": "Conversation history could not be loaded.",
+      "loadMore": "Load more conversations",
+      "loading": "Loading conversations…",
+      "loadingThread": "Loading conversation…",
+      "messageTruncated": "Part of this saved message exceeds the history display limit.",
+      "module": "Module",
+      "newChat": "New chat",
+      "newerDecision": "A newer revision exists. You are viewing the selected revision.",
+      "olderMessages": "Load older messages",
+      "openCurrentView": "Open current view",
+      "openCurrentWidget": "Open current view for {{widget}}",
+      "openMessage": "Open original message",
+      "openWorkflowSource": "Open workflow source",
+      "recent": "Recent",
+      "referenceApproval": "Saved approval receipt",
+      "referenceDecision": "Saved chat decision",
+      "referenceImportDecision": "Saved import decision",
+      "referenceImportMapping": "Confirmed import mapping",
+      "referenceLimit": "Remove a reference before adding another. Each chat can attach up to four.",
+      "referenceMessage": "Earlier chat message",
+      "referenceUnavailable": "Source unavailable",
+      "removeReference": "Remove {{reference}}",
+      "removeReferenceShort": "Remove",
+      "rename": "Rename",
+      "restore": "Restore",
+      "restoreToContinue": "Restore this conversation to continue.",
+      "reviseDecision": "Revise decision",
+      "revision": "Revision {{revision}}",
+      "saveDecision": "Save decision",
+      "savedChart": "Saved chart",
+      "search": "Search conversations",
+      "sourceDescription": "Original saved conversation source",
+      "status": "Conversation status",
+      "threadTitle": "Conversation title",
+      "threadUnavailable": "This conversation could not be opened.",
+      "title": "History",
+      "untitled": "Untitled conversation",
+      "updateFailed": "The conversation could not be updated.",
+      "useInDraft": "Add reference",
+      "useInNewChat": "Use in new chat",
+      "viewSource": "View source",
+      "waitForReply": "Wait for an Assistant response to finish before sending another message.",
+      "widgetReceiptFailed": "The widget was saved. Its conversation link needs another attempt."
+    },
+    "historySaveFailed": "Conversation history may not be available after leaving this page. Your answer is still here. Copy anything you need to keep. This warning does not describe whether a business action completed.",
+    "turn": {
+      "salesOrderFields": "Use a customer ID or a unique name in double quotes. Include pricelist, currency and warehouse IDs. For each line, use “Add 2 of product ID 47 in sales unit ID 6” with your own values. Sales determines prices and taxes.",
+      "loadingCompany": "Loading companies. Select a company before asking the assistant.",
+      "companyRequired": "Select or create a company, then open the assistant again.",
+      "notConfigured": "AI assistance is unavailable. You can continue using the ERP forms and reports.",
+      "noDraft": "No supported action draft was prepared. Use the existing ERP form to continue.",
+      "reviewDrafts": "Review the prepared action drafts below. Preparing or approving a draft does not confirm a saved business result.",
+      "answer": {
+        "denied": "Your current access does not permit this answer. Check your company and permissions.",
+        "unavailable": "The assistant is unavailable for this request. You can continue using the ERP.",
+        "failed": "The assistant could not answer this request. Check the required inputs.",
+        "outcome_unknown": "The answer could not be confirmed. No request was retried automatically. Check saved runs before trying again."
+      },
+      "draft": {
+        "denied": "Your current access does not permit preparing this draft. Check your company and permissions.",
+        "unavailable": "Draft preparation is unavailable for this request. Use the existing ERP form to continue.",
+        "failed": "The draft request was rejected. Check its required inputs before preparing a new request.",
+        "outcome_unknown": "Draft preparation could not be confirmed. Check Approvals for the original draft before trying again; this request was not retried."
+      }
+    },
+    "errorHelp": {
+      "explain": "Explain this error"
+    },
+    "native": {
+      "approvals": "Approvals",
+      "opening": "Opening…",
+      "openCancelled": "Opening cancelled",
+      "formOpenedStatus": "Form opened",
+      "editorOpenedStatus": "Page editor opened",
+      "viewHint": "View this area in the ERP.",
+      "recordHint": "View the current record in the ERP.",
+      "formHint": "Open the form to review and save the draft in the ERP.",
+      "workflowHint": "Review this change on the record before submitting it.",
+      "editorHint": "Preview changes in the page editor before saving.",
+      "widgetHint": "Preview the widget in the page editor before saving the layout.",
+      "reviewHint": "Review inputs and use the existing ERP controls to save or approve changes.",
+      "openFailed": "This action could not be opened. Check the current company, access and required setup.",
+      "formReady": "Open the native form to review your request. Nothing has been saved.",
+      "workflowReady": "Open the exact record to review its available workflow steps. No business action has run.",
+      "destinationReady": "Open the requested ERP destination.",
+      "clarify": {
+        "ambiguous_target": "Which module or record do you mean? Include the module name and record number.",
+        "record_required": "Which record should I open? Include its number, or select it in the ERP first.",
+        "unsupported_action": "That action is not available through this Alpha assistant. Use the existing module controls to review supported options.",
+        "scope_required": "Choose your organization and company before opening this action.",
+        "unavailable": "This destination is unavailable in the current Alpha workspace."
+      },
+      "scopeChanged": "The company or signed-in user changed. Ask again in the current workspace.",
+      "denied": "You do not currently have access to this action.",
+      "formUnavailable": "The native form is unavailable. Check access, company setup and required reference data.",
+      "formBusy": "Finish or close the current form before opening another.",
+      "formOpened": "The native form is open. Review its inputs before saving.",
+      "pageReady": "Open the page editor to arrange your widgets.",
+      "widgetReady": "Review the widget in the page editor, then save your layout.",
+      "pageUnavailable": "The page editor could not be opened. Check your current module, company and access, then try again.",
+      "pageBusy": "Finish opening the current page editor before requesting another.",
+      "proposed": "Suggested next step",
+      "openWorkspace": "Open {{workspace}}",
+      "actions": {
+        "inventory": {
+          "move": {
+            "open": "Open stock movement #{{id}}",
+            "list": "View stock movements"
+          }
+        },
+        "manufacturing": {
+          "order": {
+            "open": "Open manufacturing order #{{id}}",
+            "list": "View manufacturing orders"
+          }
+        },
+        "workflows": {
+          "version": {
+            "open": "Open workflow version #{{id}}",
+            "list": "View workflow versions"
+          }
+        },
+        "distributor": {
+          "exception": {
+            "open": "Review order #{{id}} in Distributor",
+            "list": "View delivery issues"
+          }
+        },
+        "pos": {
+          "session": {
+            "open": "Open POS session #{{id}}",
+            "list": "View POS sessions"
+          }
+        },
+        "proposals": {
+          "proposal": {
+            "open": "Open proposal #{{id}}",
+            "list": "View proposals"
+          },
+          "review": {
+            "navigate": "Review pending proposals"
+          }
+        },
+        "projects": {
+          "project": {
+            "open": "Open project #{{id}}",
+            "list": "View projects"
+          },
+          "timesheet": {
+            "open": "Open timesheet #{{id}}",
+            "list": "View timesheets"
+          },
+          "timesheet_review": {
+            "navigate": "Review timesheets"
+          }
+        },
+        "hr": {
+          "leave": {
+            "open": "Open leave request #{{id}}",
+            "list": "View leave requests"
+          },
+          "leave_review": {
+            "navigate": "Review submitted leave"
+          }
+        }
+      }
+    },
+    "starters": {
+      "pageHelp": {
+        "label": "Explain this page",
+        "prompt": "Explain what I can do on the current page and where to start."
+      },
+      "nextSteps": {
+        "label": "Choose my next step",
+        "prompt": "Help me choose the next useful task in this workspace. Explain any required setup first."
+      },
+      "draftHelp": {
+        "label": "Help prepare a draft",
+        "prompt": "Walk me through preparing a draft in this workspace, including what I should review before saving."
+      },
+      "importReview": {
+        "label": "Understand import review",
+        "prompt": "Explain how to review and correct imported records on this page, including what needs my confirmation."
+      },
+      "sourceHistory": {
+        "label": "Understand source history",
+        "prompt": "Explain the difference between saved source history, confirmed source rows and imported business records."
+      },
+      "importHelp": {
+        "label": "Prepare an import",
+        "prompt": "Help me prepare a CSV or XLSX import. Explain required fields, references and how I can review the result before saving."
+      },
+      "companySetup": {
+        "label": "Check company setup",
+        "prompt": "Walk me through company setup and explain which settings are required before I start business workflows."
+      },
+      "accessHelp": {
+        "label": "Understand access settings",
+        "prompt": "Explain the organization access settings on this page and what I should review before changing them. Do not change permissions."
+      },
+      "quotationHelp": {
+        "label": "Prepare a quotation",
+        "prompt": "Walk me through preparing a quotation, including customer, price list, currency, validity and delivery details."
+      },
+      "pricingHelp": {
+        "label": "Understand price lists",
+        "prompt": "Explain how to choose the price list and currency for a quotation and resolve missing setup."
+      },
+      "fulfillmentHelp": {
+        "label": "Understand order fulfillment",
+        "prompt": "Explain the steps from a confirmed order to delivery and invoicing, including what needs review."
+      },
+      "stockHelp": {
+        "label": "Understand stock quantities",
+        "prompt": "Explain the stock quantities shown here and how on-hand, available and reserved quantities differ."
+      },
+      "productHelp": {
+        "label": "Prepare a product",
+        "prompt": "Walk me through product setup, including category, units, pricing and purchase or sales settings."
+      },
+      "trackingHelp": {
+        "label": "Understand stock tracking",
+        "prompt": "Explain how to use locations, lots and serial numbers in this workspace."
+      },
+      "invoiceHelp": {
+        "label": "Review an invoice",
+        "prompt": "Explain what to review on an invoice or vendor bill before posting it."
+      },
+      "paymentHelp": {
+        "label": "Understand reconciliation",
+        "prompt": "Walk me through reviewing and reconciling a payment against the correct business records."
+      },
+      "reportHelp": {
+        "label": "Choose a financial report",
+        "prompt": "Help me choose a financial report and explain the period, currency and source records I should check."
+      },
+      "followupHelp": {
+        "label": "Plan a follow-up",
+        "prompt": "Help me plan a useful CRM follow-up and explain how to assign and track it."
+      },
+      "contactHelp": {
+        "label": "Prepare a contact",
+        "prompt": "Walk me through adding or reviewing a contact and its customer or supplier relationship."
+      },
+      "pipelineHelp": {
+        "label": "Understand the pipeline",
+        "prompt": "Explain the steps from a new enquiry to a qualified opportunity and the next action to review."
+      },
+      "fileHelp": {
+        "label": "Find and review a file",
+        "prompt": "Explain how to find and review files in this workspace and understand their metadata."
+      },
+      "templateHelp": {
+        "label": "Work with a template",
+        "prompt": "Walk me through choosing and preparing a document template for review."
+      },
+      "knowledgeHelp": {
+        "label": "Use saved guides",
+        "prompt": "Explain how to find, review and use saved guides in this workspace."
+      }
+    },
+    "draft": {
+      "quotationTotal": "Quotation total {{total}} (currency #{{currency}})",
+      "applied": "Applied",
+      "proposedValue": "Proposed value",
+      "beforeProposal": "Before proposal",
+      "proposedAt": "Proposed",
+      "reviewedAt": "Reviewed",
+      "appliedAt": "Applied",
+      "title": "ERP action draft",
+      "intent": {
+        "createTask": "Create task",
+        "createSalesOrder": "Create sales order",
+        "createPurchaseOrder": "Create purchase order",
+        "reversePayment": "Reverse payment"
+      },
+      "checking": "Checking saved draft…",
+      "checkOutcome": "Check outcome",
+      "proposedChanges": "Proposed changes",
+      "noParameters": "No parameters to preview.",
+      "reviewed": "I reviewed the proposed changes.",
+      "outcomeUnconfirmed": "Outcome unconfirmed",
+      "checkRequired": "Saved status needs checking",
+      "submitting": "Submitting decision…",
+      "saving": "Saving parameters…",
+      "awaitingReview": "Awaiting review",
+      "approve": "Approve draft",
+      "reject": "Reject",
+      "createdRecord": "Created record #{{id}}",
+      "savedReversal": "Saved payment reversal #{{id}}",
+      "openCreated": "Open created record",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "failed": "Failed",
+      "expired": "Expired",
+      "parameters": "Draft parameters"
+    },
+    "skillSetupUnavailable": "Ask your Lumière administrator to check AI setup for this company."
+  },
+  "aiSkills": {
+    "userAccess": {
+      "title": "User access",
+      "description": "Manage individual access to built-in skills across this organization.",
+      "catalogError": "Built-in skills could not be loaded.",
+      "loadingSkills": "Loading built-in skills…",
+      "noSkills": "No built-in skills are available.",
+      "skill": "Built-in skill",
+      "chooseSkill": "Choose a skill",
+      "searchSkills": "Search skills",
+      "person": "Organization member",
+      "choosePerson": "Choose a member",
+      "searchPeople": "Search members",
+      "noPeople": "No active members are available.",
+      "peopleDenied": "Organization directory access is required.",
+      "peopleError": "The member directory could not be loaded.",
+      "accessError": "The member’s skill access could not be verified.",
+      "saving": "Saving access…",
+      "revoked": "Access revoked for this member.",
+      "revokedLabel": "Revoked",
+      "defaultAccess": "This member inherits the organization’s default access.",
+      "loadingAccess": "Checking access…",
+      "restore": "Restore default access",
+      "revoke": "Revoke access",
+      "saveError": "The change could not be confirmed. Check the current access before trying again."
+    },
+    "actions": {
+      "assignSkill": "Assign skill",
+      "cancel": "Cancel",
+      "configure": "Configure",
+      "createSkill": "Create skill",
+      "saveConfig": "Save config",
+      "setActive": "Set active",
+      "syncBundledSkills": "Sync bundled skills → STDB",
+      "syncing": "Syncing…",
+      "unassign": "Unassign",
+      "update": "Update"
+    },
+    "agentRuns": {
+      "description": "Live skill orchestration runs for the selected company.",
+      "empty": "No runs yet.",
+      "stepCount": " ({{count}} steps)",
+      "stepCount_one": " ({{count}} step)",
+      "stepCount_other": " ({{count}} steps)",
+      "status": {
+        "agentSettled": "Agent settled",
+        "awaitingApproval": "Awaiting approval",
+        "budgetParked": "Paused: budget limit",
+        "cancelled": "Cancelled",
+        "completed": "Completed",
+        "failed": "Failed",
+        "pending": "Pending",
+        "running": "Running"
+      },
+      "title": "Agent runs",
+      "chooseCompany": "Select a company to view its agent runs.",
+      "unavailable": "Agent runs could not be loaded for this company."
+    },
+    "assignments": {
+      "description": "Link AI personas to skills they may run by default.",
+      "empty": "No skill assignments yet.",
+      "title": "Team member skill assignments",
+      "inputsUnavailable": "The skill or team-member list is unavailable.",
+      "unavailable": "Skill assignments are unavailable."
+    },
+    "confirm": {
+      "removeAssignment": "Remove this skill assignment?"
+    },
+    "description": "Manage org skill playbooks, registry releases, and AI team member assignments. Skills are invoked by the ERP Assistant, not from this page.",
+    "fields": {
+      "active": "Active",
+      "category": "Category",
+      "configJson": "Config JSON",
+      "customInstructions": "Custom instructions",
+      "defaultSkill": "Default skill",
+      "description": "Description",
+      "enabled": "Enabled",
+      "maxSteps": "Max steps",
+      "maxToolCalls": "Max tool calls",
+      "moduleHintOptional": "Module hint (optional)",
+      "name": "Name",
+      "optionalToolsCsv": "Optional tools (CSV)",
+      "promptTemplate": "Prompt template",
+      "requiredToolsCsv": "Required tools (CSV)",
+      "skillId": "Skill ID",
+      "skillKey": "Skill key",
+      "teamMemberId": "Team member ID"
+    },
+    "forms": {
+      "assign": {
+        "title": "Assign Skill to Team Member"
+      },
+      "configure": {
+        "title": "Configure {{skillName}}"
+      },
+      "create": {
+        "title": "Create AI Skill"
+      },
+      "setActive": {
+        "title": "Set active — {{skillName}}"
+      }
+    },
+    "labels": {
+      "assignmentNumber": "Assignment #{{id}}",
+      "categorySkill": "{{category}} skill",
+      "defaultSuffix": " · default",
+      "memberNumber": "Member #{{id}}",
+      "number": "#{{id}}",
+      "skillNumber": "Skill #{{id}}"
+    },
+    "messages": {
+      "syncSuccess": "Synced {{count}} bundled skill(s) to SpacetimeDB."
+    },
+    "setup": {
+      "title": "AI feature setup",
+      "action": "Set up AI features",
+      "settingUp": "Setting up…",
+      "description": "Apply the company’s harness profile to chat answers, form suggestions and action drafts. Existing custom settings and disabled features are preserved.",
+      "prerequisites": "Uses an existing company profile or the platform default. Provider, budget and release checks still apply when AI runs.",
+      "permissionRequired": "Skill creation permission is required to run setup.",
+      "checked": "Skill definitions checked.",
+      "skills": {
+        "rag_generation": "Chat answers",
+        "form_suggestion": "Form suggestions",
+        "action_draft_generation": "Action drafts"
+      },
+      "status": {
+        "created": "Added",
+        "existing": "Already registered",
+        "inactive": "Inactive (kept unchanged)"
+      },
+      "companyRequired": "Select a company before setting up AI features.",
+      "companyStatus": {
+        "configured": "Default AI bindings configured. Existing overrides and disabled features were preserved.",
+        "profile_required": "No eligible platform AI profile is available. Ask your platform administrator to publish a default profile, then retry.",
+        "preserved": "Existing AI settings preserved. Disabled or custom settings still control availability."
+      }
+    },
+    "registry": {
+      "draftTest": {
+        "title": "Test draft",
+        "examples": "Test examples",
+        "exampleHelp": "Use sample data. Every saved example must pass before this skill version can be published.",
+        "name": "Example name",
+        "input": "Sample input JSON",
+        "expected": "Expected output JSON",
+        "saveExample": "Save example",
+        "loadError": "Could not load test examples or results.",
+        "companyRequired": "Select a company to run draft tests.",
+        "results": "Draft test results",
+        "pass": "Passed",
+        "badInput": "Input could not be evaluated",
+        "mismatch": "Output differed from expected",
+        "pending": "Awaiting test",
+        "runAll": "Run all examples",
+        "runPublished": "Run published skill",
+        "runInput": "Input JSON",
+        "run": "Run skill",
+        "starter": "Use JSON projection template",
+        "required": "Every saved example must pass before activation. Close this dialog to run the draft tests."
+      },
+      "validation": {
+        "advanced": "Advanced manifest",
+        "reviewActivate": "Review and activate",
+        "approvalNote": "Approval note",
+        "releaseApprovalPolicy": "Owners and organization administrators can approve their own skill versions. Other authors and reviewers need an independent approver.",
+        "confirmRelease": "I reviewed this skill version and approve its activation for this organization.",
+        "activateVersion": "Activate skill version"
+      },
+      "actions": {
+        "accept": "Accept",
+        "createReviewedVersion": "Create reviewed version",
+        "promote": "Promote",
+        "proposeForReview": "Propose for review",
+        "proposing": "Proposing…",
+        "reject": "Reject",
+        "retry": "Retry",
+        "rollBackToThis": "Roll back to this"
+      },
+      "activeRelease": "Active release #{{releaseNumber}} · version id {{versionId}}",
+      "description": "Review and publish tenant skill versions.",
+      "empty": {
+        "noPromotions": "No persisted knowledge promotions.",
+        "noReleases": "No releases recorded.",
+        "noVersions": "No versions for this skill yet.",
+        "noSkillVersionsAvailable": "No tenant-created skills available."
+      },
+      "errors": {
+        "invalidKnowledgeVersion": "Enter a positive approved knowledge version id and select a skill",
+        "loadPromotions": "Failed to load knowledge promotions.",
+        "loadVersions": "Could not load skill versions."
+      },
+      "fields": {
+        "approvedKnowledgeVersionId": "Approved knowledge version id",
+        "skill": "Skill"
+      },
+      "knowledge": {
+        "description": "Independent acceptance creates an unpublished version linked to the reviewed knowledge.",
+        "promotionSummary": "Knowledge version {{versionId}} → {{skillName}}",
+        "title": "Knowledge promotion",
+        "reviewStatus": "{{status}}"
+      },
+      "noActiveRelease": "No active release",
+      "placeholders": {
+        "reviewNote": "Independent review note"
+      },
+      "release": {
+        "activeSuffix": " · active",
+        "version": "version {{versionId}}"
+      },
+      "sections": {
+        "createVersion": "Create version",
+        "releaseHistory": "Release history",
+        "versions": "Versions"
+      },
+      "states": {
+        "loadingPromotions": "Loading persisted promotions…",
+        "loadingVersions": "Loading skill versions…"
+      },
+      "status": {
+        "accepted": "Accepted",
+        "completed": "Completed",
+        "draft": "Draft",
+        "errored": "Errored",
+        "notRequested": "Not requested",
+        "passed": "Passed",
+        "promoted": "Promoted",
+        "proposed": "Proposed",
+        "queued": "Queued",
+        "rejected": "Rejected",
+        "running": "Running",
+        "rolledBack": "Rolled back",
+        "unknown": "unknown",
+        "reviewed": "Reviewed",
+        "superseded": "Superseded"
+      },
+      "title": "Skill registry"
+    },
+    "sources": {
+      "localMd": "Local MD",
+      "organization": "Organization",
+      "systemStdb": "System (STDB)"
+    },
+    "states": {
+      "loadingSkills": "Loading skills…"
+    },
+    "title": "AI Skills",
+    "catalog": {
+      "empty": "No registered skills available",
+      "noResults": "No skills match your search",
+      "search": "Search skills"
+    }
+  }
+}

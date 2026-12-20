@@ -4,7 +4,7 @@ import { createInstance } from "i18next"
 import { businessWorkspaceNavigation, type BusinessWorkspaceModule } from "./business-workspace-navigation"
 import { resolveWorkspaceNavigation } from "@lumiere/ui/lib/workspace-navigation"
 import type { ModuleTab } from "@lumiere/ui/lib/module-types"
-import en from "../../packages/i18n/src/locales/en.json"
+import en from "../../packages/i18n/src/locales/en/index"
 
 const i18n = createInstance()
 await i18n.init({ lng: "en", resources: { en: { translation: en } }, initImmediate: false })

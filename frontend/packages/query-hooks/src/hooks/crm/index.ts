@@ -1,0 +1,50 @@
+export * from "./queries"
+export * from "./leads-and-opportunities"
+export * from "./contacts"
+export * from "./contact-taxonomy"
+export * from "./activities-conversations-imports"
+
+// ── Types (re-exported so client components import from one place) ────────────
+export type {
+  Activity,
+  Contact,
+  ContactTag,
+  ContactSegment,
+  Lead,
+  Opportunity,
+  OpportunityStage,
+  ConvertLeadParams,
+  ConvertOpportunityParams,
+  CreateActivityParams,
+  CreateAssignmentRuleParams,
+  CreateContactCategoryParams,
+  CreateContactParams,
+  CreateContactIdentityParams,
+  CreateContactRelationshipParams,
+  CreateContactSegmentParams,
+  CreateContactTagParams,
+  CreateCrmForecastSnapshotParams,
+  AppendCrmConversationMessageParams,
+  OpenCrmConversationParams,
+  SetContactSegmentRulesParams,
+  UpdateCrmConversationParams,
+  CreateLeadParams,
+  CreateLeadLostReasonParams,
+  CreateLeadSourceParams,
+  CreateOpportunityLineParams,
+  CreateOpportunityParams,
+  CreateOpportunityStageParams,
+  UpdateAssignmentRuleParams,
+  UpdateContactCategoryParams,
+  UpdateContactCoreParams,
+  UpdateContactIdentityParams,
+  AssignContactRoleParams,
+  EndContactRoleParams,
+  UpdateLeadAddressParams,
+  UpdateLeadDetailsParams,
+  UpdateLeadLostReasonParams,
+  UpdateLeadRevenueParams,
+  UpdateLeadSourceParams,
+  UpdateOpportunityParams,
+  UpdateOpportunityStageParams,
+} from "@lumiere/stdb/types"

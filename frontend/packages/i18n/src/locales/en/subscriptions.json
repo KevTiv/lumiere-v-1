@@ -1,0 +1,833 @@
+{
+  "subscriptions": {
+    "subscriptions": {
+      "title": "Subscriptions",
+      "description": "Customer subscriptions and recurring billing",
+      "searchPlaceholder": "Search subscriptions…",
+      "emptyMessage": "No subscriptions found.",
+      "columns": {
+        "name": "Reference",
+        "code": "Code",
+        "description": "Description",
+        "partnerId": "Customer",
+        "productId": "Plan",
+        "state": "Status",
+        "health": "Health",
+        "recurringMonthly": "Monthly recurring",
+        "isTrial": "Trial",
+        "dateStart": "Start Date",
+        "dateEnd": "End Date",
+        "recurringNextDate": "Next billing",
+        "recurringTotal": "Recurring Total",
+        "customer": "Customer"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "draft": "Draft",
+            "active": "Active",
+            "paused": "Paused",
+            "closed": "Closed",
+            "Draft": "Draft",
+            "Open": "Active",
+            "Pending": "Pending",
+            "Close": "Closed",
+            "Cancelled": "Cancelled"
+          }
+        }
+      },
+      "states": {
+        "draft": "Draft",
+        "active": "Active",
+        "paused": "Paused",
+        "closed": "Closed",
+        "Draft": "Draft",
+        "Open": "Active",
+        "Pending": "Pending",
+        "Close": "Closed",
+        "Cancelled": "Cancelled"
+      },
+      "health": {
+        "good": "Good",
+        "bad": "At risk"
+      },
+      "emptyState": {
+        "description": "Subscriptions bill customers on a schedule and drive recurring revenue reporting.",
+        "hint": "Create a plan first, then attach it to a customer's subscription."
+      }
+    },
+    "plans": {
+      "title": "Subscription Plans",
+      "description": "Recurring products and pricing plans",
+      "searchPlaceholder": "Search plans…",
+      "emptyMessage": "No plans found.",
+      "columns": {
+        "name": "Plan Name",
+        "code": "Code",
+        "billingPeriod": "Billing period",
+        "billingPeriodUnit": "Period length",
+        "trialPeriod": "Has trial",
+        "trialDuration": "Trial days",
+        "isDefault": "Default plan",
+        "productId": "Product",
+        "recurrenceId": "Billing Cycle",
+        "active": "Active"
+      },
+      "actions": {
+        "activate": "Activate plan",
+        "deactivate": "Deactivate plan",
+        "deactivateConfirm": "Deactivating a plan also unpublishes it, so it can no longer be chosen for new subscriptions.",
+        "edit": "Edit plan",
+        "failed": "{{action}} failed",
+        "newBundle": "New bundle"
+      },
+      "bundle": {
+        "invalid": "Choose a plan and enter a name and a code.",
+        "plan": "Plan"
+      },
+      "edit": {
+        "description": "Description",
+        "invalidBillingPeriod": "Choose a billing period: day, week, month or year.",
+        "invalidBillingPeriodUnit": "The billing interval must be a whole number of at least 1.",
+        "invalidCode": "A plan code cannot be blank.",
+        "invalidInvoiceDay": "The invoice day must be a whole number from 1 to 28.",
+        "invalidName": "Enter a plan name.",
+        "invalidPaymentMode": "Choose a payment mode: draft invoice or automated payment.",
+        "invalidTrialDuration": "The trial duration must be a whole number of 0 or more.",
+        "isPublished": "Published",
+        "paymentMode": "Payment mode",
+        "recurringInvoiceDay": "Invoice day (1-28)",
+        "unchanged": "Nothing to change."
+      }
+    },
+    "deferredSchedules": {
+      "title": "Deferred revenue schedules",
+      "description": "Revenue allocated over time (ASC 606 / IFRS 15 style schedules)",
+      "searchPlaceholder": "Search schedules…",
+      "emptyMessage": "No deferred revenue schedules yet.",
+      "columns": {
+        "id": "ID",
+        "description": "Description",
+        "state": "State",
+        "totalAmount": "Total",
+        "deferredAmount": "Deferred",
+        "startDate": "Start",
+        "endDate": "End"
+      }
+    },
+    "deferredLines": {
+      "title": "Deferred revenue lines",
+      "description": "Recognition periods generated for each schedule",
+      "searchPlaceholder": "Search lines…",
+      "emptyMessage": "No deferred revenue lines.",
+      "columns": {
+        "id": "ID",
+        "scheduleId": "Schedule",
+        "sequence": "Seq",
+        "recognitionDate": "Recognition date",
+        "amount": "Amount",
+        "recognized": "Posted"
+      }
+    },
+    "recognitionRules": {
+      "title": "Revenue recognition rules",
+      "description": "Match products or categories to recognition treatment",
+      "searchPlaceholder": "Search rules…",
+      "emptyMessage": "No recognition rules.",
+      "columns": {
+        "id": "ID",
+        "description": "Description",
+        "priority": "Priority",
+        "isActive": "Active",
+        "recognitionMethod": "Method",
+        "recognitionPeriod": "Period"
+      }
+    },
+    "actions": {
+      "activate": "Activate",
+      "close": "Close without credit",
+      "generateInvoice": "Generate invoice",
+      "recognizeLine": "Post recognition",
+      "activateRule": "Activate rule",
+      "deactivateRule": "Deactivate rule",
+      "advanceDunning": "Process overdue collection",
+      "amend": "Change subscription",
+      "cancel": "Cancel subscription",
+      "ingestUsage": "Record usage",
+      "pause": "Pause billing",
+      "payInvoice": "Record payment",
+      "rateUsage": "Calculate usage charges",
+      "recordFailure": "Record failed payment",
+      "refreshFlags": "Refresh billing checks",
+      "renew": "Renew",
+      "resume": "Resume billing",
+      "setCommitment": "Set minimum spend"
+    },
+    "forms": {
+      "newSubscription": {
+        "title": "New Subscription",
+        "description": "Create a customer subscription",
+        "sections": {
+          "subscriptionDetails": "Order and plan",
+          "billing": "Start and billing",
+          "reference": "Reference and notes",
+          "startingState": "Starting state"
+        },
+        "fields": {
+          "recurringInvoiceDay": "Invoice day of month",
+          "isTrial": "Trial subscription",
+          "recurringRuleType": "Billing period",
+          "recurringInterval": "Every (number of periods)",
+          "state": "Status",
+          "health": "Health",
+          "saleOrderId": "Sales order",
+          "saleOrderPlaceholder": "Select a sale order",
+          "partnerId": "Customer",
+          "partnerPlaceholder": "Customer ID",
+          "planId": "Subscription Plan",
+          "planPlaceholder": "Select a plan",
+          "productId": "Plan",
+          "productPlaceholder": "Product ID",
+          "code": "Reference",
+          "codePlaceholder": "Auto-generated if blank",
+          "description": "Description",
+          "descriptionPlaceholder": "Describe this subscription…",
+          "dateStart": "Start Date",
+          "dateEnd": "End Date (optional)",
+          "paymentMode": "Invoice handling",
+          "options": {
+            "automatic": "Automatic payment",
+            "manual": "Draft invoice",
+            "recurring": {
+              "daily": "Daily",
+              "weekly": "Weekly",
+              "monthly": "Monthly",
+              "yearly": "Yearly"
+            },
+            "state": {
+              "draft": "Draft",
+              "open": "Open",
+              "pending": "Pending"
+            },
+            "health": {
+              "normal": "Normal",
+              "good": "Good",
+              "bad": "At risk"
+            }
+          }
+        },
+        "saleOrderHint": "The selected order supplies the customer, billing and delivery contacts, currency, and price list.",
+        "paymentModeHint": "Choose how invoices will be handled when this subscription is billed.",
+        "invoiceDayHint": "Day of the month used for recurring invoices.",
+        "intervalHint": "Number of the selected billing periods between invoices.",
+        "orderHint": "Choose the confirmed sales order for this customer, then choose a subscription plan.",
+        "startingStateHint": "New subscriptions start as drafts with healthy status. Manage their status after creation.",
+        "save": "Create draft subscription",
+        "invalidSelection": "Select a sales order from the active company, a plan, and a valid start date. Your entries are retained.",
+        "startingValues": {
+          "draft": "Draft",
+          "healthy": "Healthy"
+        }
+      },
+      "newPlan": {
+        "title": "New Subscription Plan",
+        "description": "Create a new recurring plan",
+        "sections": {
+          "planDetails": "Plan name and reference",
+          "billing": "Billing and trial",
+          "invoicing": "Product and invoicing setup",
+          "options": "Default plan and notes"
+        },
+        "fields": {
+          "pricelistId": "Price list and currency",
+          "pricelistPlaceholder": "Select a price list",
+          "journalId": "Invoice journal",
+          "journalPlaceholder": "Select a journal",
+          "name": "Plan Name",
+          "namePlaceholder": "e.g. Premium Monthly",
+          "code": "Plan Code",
+          "codePlaceholder": "e.g. PREMIUM_MONTHLY",
+          "description": "Description",
+          "descriptionPlaceholder": "Describe this plan…",
+          "billingPeriod": "Billing Period",
+          "billingPeriodUnit": "Every (number of periods)",
+          "isDefault": "Default Plan",
+          "trialDuration": "Trial duration (days)",
+          "trialDurationPlaceholder": "e.g. 14",
+          "trialPeriod": "Trial Period Unit",
+          "productId": "Product",
+          "productPlaceholder": "Product ID",
+          "recurrenceId": "Billing Cycle",
+          "recurrencePlaceholder": "Recurrence ID",
+          "options": {
+            "day": "Day",
+            "week": "Week",
+            "month": "Month",
+            "year": "Year",
+            "monthly": "Monthly",
+            "yearly": "Yearly"
+          }
+        },
+        "pricelistHint": "The selected price list supplies the plan currency.",
+        "billingPeriodUnitHint": "Number of billing periods in each billing cycle.",
+        "trialDurationHint": "Trial length in days. Applies when a trial period is enabled.",
+        "setupHint": "Choose the product to bill, the price list that supplies its currency, and the accounting journal.",
+        "save": "Create plan",
+        "invalidSelection": "Enter a plan name and select a price list with a currency, an invoice journal, and a product."
+      },
+      "deferredSchedule": {
+        "title": "New deferred revenue schedule",
+        "description": "Create a schedule and generate recognition lines",
+        "sections": {
+          "main": "Schedule"
+        },
+        "fields": {
+          "description": "Description",
+          "journalId": "Journal",
+          "revenueAccountId": "Revenue account",
+          "deferredAccountId": "Deferred revenue (liability) account",
+          "currencyId": "Currency ID",
+          "totalAmount": "Total contract value",
+          "recognizedAmount": "Already recognized",
+          "startDate": "Start date",
+          "endDate": "End date",
+          "recognitionMethod": "Recognition method",
+          "recognitionPeriod": "Recognition period",
+          "state": "State",
+          "notes": "Notes"
+        },
+        "options": {
+          "straightLine": "Straight-line",
+          "oneTime": "One-time",
+          "monthly": "Monthly",
+          "month": "Monthly periods",
+          "quarter": "Quarterly periods",
+          "year": "Annual periods",
+          "stateDraft": "Draft",
+          "stateRunning": "Running"
+        }
+      },
+      "recognitionRule": {
+        "title": "New revenue recognition rule",
+        "description": "Define how revenue is recognized for matching products",
+        "sections": {
+          "main": "Rule"
+        },
+        "fields": {
+          "description": "Description",
+          "recognitionAccountId": "Revenue account",
+          "deferredAccountId": "Deferred account",
+          "expenseAccountId": "COGS / expense account (optional)",
+          "expenseAccountIdPlaceholder": "Leave empty if not used",
+          "productCategoryIds": "Product categories",
+          "productIds": "Products",
+          "idListPlaceholder": "Add...",
+          "recognitionMethod": "Method",
+          "recognitionPeriod": "Period",
+          "priority": "Priority (higher runs first)",
+          "isActive": "Active",
+          "notes": "Notes"
+        }
+      },
+      "closeSubscription": {
+        "title": "Close subscription",
+        "description": "Close this subscription immediately and revoke its service access. No credit note is created.",
+        "sections": {
+          "main": "Details"
+        },
+        "fields": {
+          "closeReasonId": "Close reason ID",
+          "closeReasonIdPlaceholder": "Optional reason record ID",
+          "notes": "Notes",
+          "noCharge": "Close without final invoice (no charge)"
+        }
+      },
+      "generateInvoice": {
+        "title": "Generate invoice",
+        "description": "Run billing for the next cycle (active subscriptions only)",
+        "sections": {
+          "main": "Invoice"
+        },
+        "fields": {
+          "invoiceDate": "Invoice date",
+          "billingRunKey": "Billing run key (optional)",
+          "incomeAccountId": "Income account",
+          "journalId": "Journal",
+          "receivableAccountId": "Receivable account",
+          "taxAccountId": "Tax payable account (optional)"
+        }
+      },
+      "recognizeLine": {
+        "title": "Post recognition",
+        "description": "Link this line to the posted journal entry that recognizes revenue",
+        "sections": {
+          "main": "Journal entry"
+        },
+        "fields": {
+          "moveId": "Journal entry (move) ID",
+          "moveLineId": "Journal item line ID"
+        }
+      },
+      "importPlanCsv": {
+        "title": "Import subscription plans (CSV)",
+        "description": "Paste CSV with headers matching the server import (e.g. name, currency_id, journal_id, product_id).",
+        "sections": {
+          "main": "CSV data"
+        },
+        "fields": {
+          "csvData": "CSV content",
+          "csvPlaceholder": "name,code,currency_id,journal_id,product_id,..."
+        }
+      },
+      "importSubscriptionCsv": {
+        "title": "Import subscriptions (CSV)",
+        "description": "Paste CSV with headers matching the server import. Rows create subscription records for this company.",
+        "sections": {
+          "main": "CSV data"
+        },
+        "fields": {
+          "csvData": "CSV content",
+          "csvPlaceholder": "code,plan_id,partner_id,..."
+        }
+      },
+      "amend": {
+        "description": "Change price, quantity, or product with optional mid-period proration.",
+        "fields": {
+          "amendmentType": "Type",
+          "incomeAccountId": "Income account",
+          "journalId": "Journal",
+          "lineId": "Line",
+          "newPriceUnit": "New price",
+          "newQuantity": "New quantity",
+          "notes": "Notes",
+          "prorate": "Prorate unused period",
+          "receivableAccountId": "Receivable account"
+        },
+        "sections": {
+          "main": "Amendment"
+        },
+        "title": "Amend subscription"
+      },
+      "cancel": {
+        "description": "Close this subscription immediately and revoke service access. You can also create a credit note for a selected posted invoice.",
+        "fields": {
+          "createCreditNote": "Create credit note for the selected posted invoice",
+          "invoiceMoveId": "Invoice to credit",
+          "notes": "Notes"
+        },
+        "sections": {
+          "main": "Cancel"
+        },
+        "title": "Cancel subscription"
+      },
+      "commitment": {
+        "description": "True-up floor applied when usage is below this amount at invoice time.",
+        "fields": {
+          "active": "Active",
+          "minAmount": "Minimum amount"
+        },
+        "sections": {
+          "main": "Commitment"
+        },
+        "title": "Set minimum commitment"
+      },
+      "ingestUsage": {
+        "description": "Append an idempotent meter event (org+source+event id).",
+        "fields": {
+          "eventId": "Event id",
+          "quantity": "Quantity",
+          "source": "Source",
+          "unit": "Unit"
+        },
+        "sections": {
+          "main": "Usage"
+        },
+        "title": "Ingest usage event"
+      },
+      "payInvoice": {
+        "description": "Record a payment already received. A draft invoice will be posted first. The payment reduces the invoice balance; this action does not charge the customer.",
+        "fields": {
+          "amount": "Amount (blank = residual)",
+          "bankAccountId": "Bank account",
+          "cogsAccountId": "COGS account (for draft post)",
+          "inventoryAccountId": "Inventory account (for draft post)",
+          "invoiceMoveId": "Invoice",
+          "paymentJournalId": "Bank journal",
+          "receivableAccountId": "Receivable account"
+        },
+        "sections": {
+          "main": "Payment"
+        },
+        "title": "Record payment"
+      },
+      "priceTier": {
+        "description": "Progressive volume band for usage rating.",
+        "fields": {
+          "maxQty": "Max qty (empty = open)",
+          "minQty": "Min qty",
+          "planId": "Plan",
+          "sequence": "Sequence",
+          "unitPrice": "Unit price"
+        },
+        "sections": {
+          "main": "Tier"
+        },
+        "title": "Add price tier"
+      },
+      "renew": {
+        "description": "Push the next invoice date forward by N billing intervals.",
+        "fields": {
+          "intervals": "Intervals to extend",
+          "notes": "Notes"
+        },
+        "sections": {
+          "main": "Renewal"
+        },
+        "title": "Renew / extend term"
+      },
+      "sourceUnavailable": "Required records could not be verified. Retry the source list before saving. Your entries are retained.",
+      "csvRequired": "Choose or paste the CSV data before importing.",
+      "unsupportedAction": "This form action is unavailable. Close and reopen the form before trying again.",
+      "actions": {
+        "newDeferredRevenueSchedule": "Create revenue schedule",
+        "newRevenueRecognitionRule": "Create recognition rule",
+        "closeSubscription": "Close subscription",
+        "generateSubscriptionInvoice": "Generate invoice",
+        "paySubscriptionInvoice": "Record payment",
+        "recognizeDeferredRevenueLine": "Post recognition",
+        "importSubscriptionPlanCsv": "Import subscription plans",
+        "importSubscriptionCsv": "Import subscriptions",
+        "amendSubscription": "Save amendment",
+        "renewSubscription": "Renew subscription",
+        "cancelSubscription": "Cancel subscription",
+        "ingestSubscriptionUsageEvent": "Record usage event",
+        "createSubscriptionPriceTier": "Add price tier",
+        "setSubscriptionCommitment": "Save minimum commitment"
+      }
+    },
+    "dashboard": {
+      "importPlanCsv": "Import plans (CSV)",
+      "importSubscriptionCsv": "Import subscriptions (CSV)"
+    },
+    "amendments": {
+      "columns": {
+        "amendmentType": "Type",
+        "creditNoteMoveId": "Credit note",
+        "notes": "Notes",
+        "prorationMoveId": "Proration move",
+        "subscriptionId": "Subscription",
+        "version": "Version"
+      },
+      "description": "Versioned commercial changes with proration links",
+      "emptyMessage": "No amendments yet.",
+      "searchPlaceholder": "Search amendments…",
+      "tabLabel": "Amendments",
+      "title": "Amendments"
+    },
+    "dueToBill": {
+      "description": "Active contracts with next invoice date due",
+      "emptyMessage": "Nothing due to bill.",
+      "tabLabel": "Due to bill",
+      "title": "Due to bill"
+    },
+    "entitlements": {
+      "description": "Customer access grants (not platform SaaS billing_account)",
+      "emptyMessage": "No entitlements yet.",
+      "tabLabel": "Entitlements",
+      "title": "Entitlements"
+    },
+    "lines": {
+      "columns": {
+        "name": "Description",
+        "priceSubtotal": "Subtotal",
+        "priceUnit": "Unit price",
+        "qty": "Qty",
+        "recurringRuleType": "Cadence",
+        "subscriptionId": "Subscription"
+      },
+      "description": "Recurring contract lines copied from sale orders",
+      "emptyMessage": "No subscription lines yet.",
+      "searchPlaceholder": "Search lines…",
+      "tabLabel": "Lines",
+      "title": "Subscription lines"
+    },
+    "pastDue": {
+      "description": "Collections queue (dunning / failed payments)",
+      "emptyMessage": "No past-due subscriptions.",
+      "tabLabel": "Past due",
+      "title": "Past due"
+    },
+    "paymentIntents": {
+      "description": "Card + local rail charge intents for workers",
+      "emptyMessage": "No payment intents yet.",
+      "tabLabel": "Payment intents",
+      "title": "Payment intents"
+    },
+    "priceTiers": {
+      "description": "Progressive volume ladders on plans",
+      "emptyMessage": "No price tiers yet.",
+      "tabLabel": "Price tiers",
+      "title": "Price tiers"
+    },
+    "ratingBacklog": {
+      "description": "Pending usage events waiting to be rated",
+      "emptyMessage": "Rating backlog is empty.",
+      "tabLabel": "Rating backlog",
+      "title": "Rating backlog"
+    },
+    "usageCharges": {
+      "description": "Rated charges awaiting or attached to billing runs",
+      "emptyMessage": "No usage charges yet.",
+      "tabLabel": "Usage charges",
+      "title": "Usage charges"
+    },
+    "usageEvents": {
+      "description": "Meter ingest ledger (pending → rated)",
+      "emptyMessage": "No usage events yet.",
+      "tabLabel": "Usage events",
+      "title": "Usage events"
+    },
+    "backToSubscriptions": "Back to subscriptions",
+    "notFound": "Subscription not found",
+    "notFoundHint": "It may have been deleted, or belong to another organization.",
+    "page": {
+      "attachments": "Attachments",
+      "billing": "Invoices & payments",
+      "discussion": "Discussion",
+      "moreInList": "More actions",
+      "moreInListHint": "Close, invoice, amend, renew and the other actions that ask for details are in the list.",
+      "moreActions": "More",
+      "activatedHandoffTitle": "Subscription activated",
+      "nextStep": {
+        "renewalDesc": "A renewal attempt is pending verification for this subscription."
+      },
+      "summary": "Subscription summary",
+      "unpaidInvoices": "Unpaid invoices",
+      "viewInvoices": "View invoices"
+    },
+    "paymentIntent": {
+      "amount": "Amount",
+      "create": "Create payment intent",
+      "currency": "Currency",
+      "failed": "Create payment intent failed",
+      "intentType": "Intent type",
+      "invalid": "Choose an intent type and a currency, and enter an amount above zero (and a valid invoice move ID, if any).",
+      "invoiceMoveId": "Invoice move ID (optional)"
+    },
+    "bundles": {
+      "columns": {
+        "active": "Active",
+        "code": "Code",
+        "name": "Name",
+        "plan": "Plan"
+      },
+      "description": "Bundles group extra items on top of a subscription plan",
+      "emptyMessage": "No bundles yet. Use New bundle on the Plans tab.",
+      "tabLabel": "Bundles",
+      "title": "Bundles"
+    },
+    "workflow": {
+      "overview": "Overview",
+      "contracts": "Subscriptions & plans",
+      "billing": "Billing & collections",
+      "advanced": "Advanced tools",
+      "contractDetails": "Contract details",
+      "usage": "Usage & pricing",
+      "revenue": "Revenue recognition",
+      "needsAttention": "Needs attention",
+      "newSubscription": "New subscription",
+      "selectCompany": "Select a company to review its subscriptions.",
+      "reviewQueue": "Review subscriptions",
+      "managePlans": "Manage plans",
+      "reviewRenewals": "Review active subscriptions for renewal",
+      "imports": "Import subscriptions and plans",
+      "queues": {
+        "drafts": {
+          "title": "Drafts to activate",
+          "hint": "Review contract lines before activation."
+        },
+        "due": {
+          "title": "Due to invoice",
+          "hint": "Review subscriptions flagged for billing."
+        },
+        "overdue": {
+          "title": "Overdue payments",
+          "hint": "Review unpaid balances and collections."
+        },
+        "paused": {
+          "title": "Paused billing",
+          "hint": "Review subscriptions before resuming billing."
+        }
+      },
+      "source": {
+        "ready": "Select a company to continue.",
+        "loading": "Loading the required records…",
+        "denied": "You do not have access to the required records.",
+        "error": "The required records could not be loaded. Retry to continue.",
+        "partial": "Some records could not be verified. Retry before continuing."
+      },
+      "steps": {
+        "order": "Sales order",
+        "plan": "Plan",
+        "billing": "Billing schedule",
+        "review": "Review & create"
+      },
+      "stepsLabel": "Subscription setup steps",
+      "stepProgress": "Step {{current}} of {{total}}: {{step}}",
+      "createDraft": "Create draft subscription",
+      "continue": "Continue",
+      "back": "Back",
+      "review": "Subscription summary",
+      "notSelected": "Not selected",
+      "customer": "Customer from order",
+      "orderTotal": "Sales order total",
+      "checkOrder": "Review the sales order for pricing and currency.",
+      "starts": "Start date",
+      "schedule": "{{interval}} × {{period}} billing period",
+      "draftExplanation": "Creates a draft using the confirmed order’s customer, contacts, currency and price list. Review its lines, then activate it. No payment is collected at creation.",
+      "inspectOrder": "View sales order",
+      "setupNeeded": "Complete subscription setup",
+      "missingOrder": "A confirmed sales order is required for this company. Create or confirm the customer’s order in Sales, then refresh here.",
+      "missingPlan": "An active subscription plan is required for this company. Create a plan, then continue with your current entries.",
+      "createPlan": "Create a plan",
+      "openSales": "Sales orders",
+      "refreshSetup": "Refresh setup records",
+      "selectionChanged": "The selected records or permissions have changed. Refresh and review them before saving. Your entries are retained.",
+      "draftCreated": "Draft subscription created",
+      "viewSubscriptions": "View draft subscriptions",
+      "viewSubscription": "View subscription",
+      "actionReview": "Review this action",
+      "contract": "Subscription",
+      "effective": "Effective",
+      "onConfirmation": "On confirmation",
+      "currentNextInvoice": "Current next invoice date",
+      "recurringAmount": "Recurring amount before usage and tax adjustments",
+      "unavailableAmount": "Amount unavailable",
+      "amountCurrencyUnknown": "{{amount}} (currency unavailable)",
+      "invoice": "Invoice",
+      "outstanding": "Outstanding amount",
+      "paymentAmount": "Payment to record",
+      "credit": "Credit note",
+      "chooseCreditInvoice": "Choose a posted subscription invoice to credit.",
+      "noCredit": "No credit note will be created.",
+      "currentPrice": "Current unit price",
+      "newPrice": "New unit price",
+      "newQuantity": "New quantity",
+      "unchanged": "Unchanged",
+      "renewalPeriods": "Billing periods to add",
+      "closeVsCancel": "Both actions end the contract and revoke service access immediately. Cancel can also issue a credit note; Close does not. Existing unpaid invoices remain due unless credited or paid. A credit note does not send a cash refund.",
+      "prorationCalculated": "The prorated adjustment is calculated when saved. The final charge or credit is available in the amendment and its linked accounting entry.",
+      "failureReason": "Reason for failed payment",
+      "pastDueDays": "Days overdue",
+      "noLines": "This draft needs contract lines before it can be activated. Inspect the source sales order and the subscription’s Lines tab.",
+      "noUnpaidInvoices": "No unpaid subscription invoices are available. Review Invoices & payments before recording a payment.",
+      "invalidPayment": "Select an unpaid invoice and enter an amount above zero that does not exceed its outstanding balance.",
+      "requestPayment": "Request payment",
+      "requestExplanation": "Create a payment request for processing. This does not confirm that money was received. Use Record payment after receipt.",
+      "requestCreated": "Payment request created",
+      "manageSubscription": "Manage subscription",
+      "nextStep": "Next step",
+      "reviewBilling": "Review invoices & payments",
+      "next": {
+        "activate": "Review the contract lines, then activate this draft using the action above.",
+        "resume": "Review the next invoice date, then resume billing using the action above.",
+        "pay-invoice": "An invoice has an outstanding balance. Record a payment already received, or request payment from the customer.",
+        "generate-invoice": "The next billing date has arrived. Generate an invoice, then review it before payment.",
+        "closed": "This subscription is closed. Review its billing history for any remaining balances.",
+        "verify": "Required records are still loading or could not be verified. Review the linked billing records and retry.",
+        "scheduled": "Review the current billing schedule and linked invoices. Other lifecycle actions are under Manage subscription."
+      },
+      "labels": {
+        "activate": "Activate subscription",
+        "pause": "Pause billing",
+        "resume": "Resume billing",
+        "close": "Close without credit",
+        "generate-invoice": "Generate invoice",
+        "pay-invoice": "Record payment",
+        "amend": "Change subscription",
+        "renew": "Renew subscription",
+        "cancel": "Cancel subscription",
+        "ingest-usage": "Record usage",
+        "rate-usage": "Calculate usage charges",
+        "set-commitment": "Set minimum spend",
+        "record-failure": "Record failed payment",
+        "advance-dunning": "Process overdue collection",
+        "refresh-flags": "Refresh billing checks"
+      },
+      "effects": {
+        "activate": "Start this subscription and grant its configured service access. This action does not generate an invoice or collect payment.",
+        "pause": "Pause recurring billing immediately. Existing invoices remain due. Service access is not revoked by pausing billing.",
+        "resume": "Resume recurring billing using the current next invoice date. Review that date before confirming.",
+        "close": "Close this subscription immediately and revoke its service access. No credit note is created.",
+        "generate-invoice": "Create a draft invoice for the next billing period. Usage, taxes and other adjustments are calculated when saved. This action does not collect payment.",
+        "pay-invoice": "Record a payment already received. A draft invoice will be posted first. The payment reduces the invoice balance; this action does not charge the customer.",
+        "amend": "Change the selected contract line immediately. Review the new price and quantity before confirming.",
+        "renew": "Advance the next invoice date by the selected number of billing periods. Renewal does not collect payment.",
+        "cancel": "Close this subscription immediately and revoke service access. You can also create a credit note for a selected posted invoice.",
+        "ingest-usage": "Record a usage event for this subscription. Charges are calculated separately.",
+        "rate-usage": "Calculate charges for up to 100 pending usage events. This action does not create an invoice.",
+        "set-commitment": "Update the minimum spend used when usage is billed.",
+        "record-failure": "Record a failed payment and update the overdue collection status.",
+        "advance-dunning": "Process the next overdue collection step. Depending on the plan rules, this may close the subscription and revoke service access.",
+        "refresh-flags": "Refresh the billing and collection checks for this subscription."
+      },
+      "completed": {
+        "activate": "Subscription activated",
+        "pause": "Billing paused",
+        "resume": "Billing resumed",
+        "close": "Subscription closed",
+        "generate-invoice": "Invoice ready for review",
+        "pay-invoice": "Payment recorded",
+        "amend": "Subscription changed",
+        "renew": "Subscription renewed",
+        "cancel": "Subscription cancelled",
+        "ingest-usage": "Usage recorded",
+        "rate-usage": "Usage charges calculated",
+        "set-commitment": "Minimum spend updated",
+        "record-failure": "Failed payment recorded",
+        "advance-dunning": "Overdue collection processed",
+        "refresh-flags": "Billing checks refreshed"
+      },
+      "accountingSetup": "Accounting setup is incomplete for this company. Configure active journals and accounts, then retry this action. Your entries are retained.",
+      "openAccounting": "Accounting setup",
+      "wholeNumber": "Enter a whole number.",
+      "operatorNeeded": "An authorized operator is needed for the next action. You can review the subscription and its billing records.",
+      "openCatalog": "Sales catalog",
+      "planSetup": "A plan needs a product, a price list and an active invoice journal. Complete the missing setup in the catalog and accounting, then refresh. Your entries are retained.",
+      "inheritedCustomer": "Inherited from the selected sales order",
+      "statusUnavailable": "Status unavailable",
+      "contractMrrHistory": "Estimated contract MRR and churn ({{currency}})",
+      "historyBasisTitle": "Contract history estimate",
+      "historyBasis": "History applies current contract MRR to recorded start and close dates; it is not a historical billing or MRR ledger. Contracts with unknown start dates or closed contracts with unknown close dates are excluded. The selected range uses UTC dates and ends no later than now. Plan mix always shows current contract MRR, regardless of the selected range.",
+      "contractMrrByPlan": "Current contract MRR by plan ({{currency}})"
+    },
+    "lifecycle": {
+      "title": "Dates & renewal",
+      "dateUnavailable": "Date unavailable",
+      "contractEnd": "Contractual end date",
+      "contractEndUnavailable": "No contractual end date is stored",
+      "closedAt": "Closed on",
+      "renewal": "Renewal availability",
+      "closure": {
+        "not-closed": "Not closed",
+        "unavailable": "Closure date unavailable"
+      },
+      "renewalState": {
+        "available": "Available for this subscription state",
+        "not-active": "Unavailable in this subscription state",
+        "unavailable": "Subscription state unavailable"
+      },
+      "lastRenewal": "Last recorded renewal",
+      "renewalRecorded": "{{date}} · Version {{version}}",
+      "history": {
+        "none-recorded": "No renewal is recorded in the available history",
+        "unavailable": "Renewal history unavailable"
+      },
+      "renewalEffect": "Renewal advances the next invoice date by the selected billing periods. It does not set a contractual end date or collect payment.",
+      "checkRenewal": "Check renewal status",
+      "renewalUnknown": "This renewal request is retained. Check its saved result before starting another renewal. Checking status sends no renewal request.",
+      "dateMeaning": "The next invoice date controls billing. It is not a contractual end date or a confirmed payment date."
+    }
+  }
+}
