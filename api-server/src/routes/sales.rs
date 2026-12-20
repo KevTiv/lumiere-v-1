@@ -14,7 +14,7 @@ use tower_cookies::Cookies;
 
 use crate::commands::dispatch_session_reducer;
 use crate::error::ApiError;
-use crate::query_exec::{default_company_id, execute_resource_query};
+use crate::query_exec::{execute_resource_query, resolve_sales_company_id};
 use crate::state::AppState;
 use crate::trusted_context::TrustedOperationContext;
 use crate::web_session::{require_org, resolve_session};
@@ -79,9 +79,28 @@ async fn sale_order_put(
 
     let trusted = TrustedOperationContext::for_resource_read(&state, &session)?;
     let client = trusted.client();
-    let company_id = default_company_id(&client, org_id)
-        .await?
-        .ok_or_else(|| ApiError::Unprocessable("No company found for organization".into()))?;
+    let rows = client
+        .query_sql(&format!(
+            "SELECT company_id FROM sale_order WHERE id = {order_id} AND organization_id = {org_id} LIMIT 1"
+        ))
+        .await
+        .map_err(ApiError::internal)?;
+    let order = rows
+        .into_iter()
+        .next()
+        .ok_or_else(|| ApiError::NotFound("Sale order not found".into()))?;
+    let order_company_id = order
+        .get("companyId")
+        .or_else(|| order.get("company_id"))
+        .and_then(value_as_u64)
+        .ok_or_else(|| ApiError::Unprocessable("Sale order company is unavailable".into()))?;
+    let company_id = resolve_sales_company_id(
+        client,
+        org_id,
+        trusted.actor_identity(),
+        Some(order_company_id),
+    )
+    .await?;
 
     let context = dispatch_session_reducer(
         &state,

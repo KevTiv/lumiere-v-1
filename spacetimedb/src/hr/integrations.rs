@@ -463,14 +463,14 @@ pub fn apply_hr_integration_intent(
     organization_id: u64,
     intent_id: u64,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "hr_payroll", "confirm")?;
+    require_active_service_identity(ctx, organization_id, HR_INTEGRATION_WORKER_SERVICE)?;
     apply_hr_integration_intent_inner(ctx, organization_id, intent_id)
 }
 
 /// Apply one intent after the caller's authority has already been established.
 ///
-/// The public reducer above remains a human-permission path. The batch worker
-/// uses this inner path only after proving its registered service identity.
+/// Both the single-intent reducer above and the batch worker below prove their
+/// registered `hr_integration_worker` service identity before calling this path.
 fn apply_hr_integration_intent_inner(
     ctx: &ReducerContext,
     organization_id: u64,
@@ -485,8 +485,11 @@ fn apply_hr_integration_intent_inner(
     if intent.organization_id != organization_id {
         return Err("Intent belongs to a different organization".to_string());
     }
-    if intent.status == "applied" {
-        return Ok(());
+    if intent.status != "pending" {
+        return Err(format!(
+            "Integration intent cannot be applied from status '{}'",
+            intent.status
+        ));
     }
     let attempt = intent.attempt_count.saturating_add(1);
     match apply_intent_from_payload(ctx, intent.clone()) {

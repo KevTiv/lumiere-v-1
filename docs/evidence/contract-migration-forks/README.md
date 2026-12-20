@@ -29,27 +29,28 @@ v0.3.197 and uses an old pending number 41 which is an explicitly authored
 application migration on main. The later workflow migration 68 has the
 same generated SQL body as that 41 but different artifact header/checksum.
 
-## Recovery gate
+## Recovery gate (superseded by approved 2026-12-17 disposition)
 
-Stable release is held pending review. Branch pushes must not allocate another
-contract release. The release guard compares the immutable generated history
-across tags starting at v0.3.197 and validates the SQL checksums; publication requires the exact reviewed
-incident disposition described below. Do not bypass it by choosing whichever
-pin is newest.
+> **Status:** Resolved on 2026-12-17 — see [Exact incident disposition](#exact-incident-disposition-approved-2026-12-17) below. The earlier release hold and `v0.3.198`-preservation instructions were superseded when the repository owner approved `v0.3.200` as canonical migration 68 and `v0.3.203` as canonical migration 69 (both published and pinned).
 
-A proposed application-main-lineage recovery must preserve its 67 published
-and applied entries and the earliest published generated migration 68
-(v0.3.198), then reconcile all other reviewed schema changes and generate new
-migrations above every reserved application and released version. Verify every
-supported environment against the canonical prefix before deployment. An
-environment with either alternate 68 checksum or the alternate generated
-41/69 history requires a separately reviewed lineage-specific recovery;
-normal startup must continue to reject the mismatched history. Do not change
-persisted checksums or names, or modify or re-tag the old SQL artifacts.
+The release guard compares the immutable generated history across tags starting
+at `v0.3.197` and validates the SQL checksums. Branch pushes must not allocate
+ad-hoc contract releases, and operators must not bypass the guard by choosing
+whichever pin is newest.
 
-Until all relevant supported environment histories and an authoritative
-forward lineage are reviewed and the complete generated and populated-database
-validation passes, do not authorize a replacement stable contract version.
+The earlier proposed recovery draft that would have preserved `v0.3.198` as
+migration 68 was **not** adopted; instead, the approved disposition below keeps
+`v0.3.200` through migration 68 and emits PR #588 as migration 69 in `v0.3.203`.
+Verify every supported environment against the canonical prefix before
+deployment. An environment with an alternate 68 checksum (`v0.3.198`,
+`v0.3.201`, `v0.3.202`) or the alternate generated 41/69 history requires a
+separately reviewed lineage-specific recovery; normal startup must continue to
+reject the mismatched history. Do not change persisted checksums or names, or
+modify or re-tag the old SQL artifacts.
+
+With the approved disposition complete and `v0.3.203` published and pinned, the
+initial release hold is lifted; future releases must remain strictly append-only
+above `v0.3.203`.
 
 ### Exact incident disposition (approved 2026-12-17)
 

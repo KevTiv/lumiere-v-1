@@ -33,6 +33,17 @@ pub(super) struct InviteBody {
     organization_id: u64,
 }
 
+fn configured_resend_api_key(resend_api_key: Option<&str>) -> Result<&str, ApiError> {
+    resend_api_key
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+        .ok_or_else(|| {
+            ApiError::Unavailable(
+                "outbound email provider is not configured; cannot deliver invitation".into(),
+            )
+        })
+}
+
 pub(super) async fn invite(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
@@ -66,6 +77,10 @@ pub(super) async fn invite(
             "You cannot invite organization members".into(),
         ));
     }
+
+    // Fail closed before persisting the invite row: only the token hash is stored,
+    // so an unconfigured outbound email provider would permanently drop the token.
+    let api_key = configured_resend_api_key(state.config.resend_api_key.as_deref())?.to_owned();
 
     let (token, token_hash) = generate_secure_token();
     let expires_at = now_micros() + (7_i128 * 24 * 60 * 60 * 1_000_000);
@@ -101,36 +116,33 @@ pub(super) async fn invite(
         .unwrap_or("Lumiere ERP")
         .to_string();
 
-    if let Some(ref api_key) = state.config.resend_api_key {
-        let from = state.config.resend_from_email.clone();
-        let app = state.config.app_url.clone();
-        let to = email.clone();
-        let path = if state.config.workos_auth.is_some() {
-            "/auth/invite/prepare"
-        } else {
-            "/accept-invite"
-        };
-        let link = format!("{app}{path}?token={}", urlencoding::encode(&token));
-        let text = format!(
-            "Your colleague has invited you to join {org_name} on Lumiere ERP.\n\nAccept:\n{link}\n\nExpires in 7 days."
-        );
-        let http = state.http.clone();
-        let api_key = api_key.clone();
-        tokio::spawn(async move {
-            if let Err(e) = send_resend_email(
-                &http,
-                &api_key,
-                &from,
-                &to,
-                &format!("You've been invited to {org_name} on Lumiere ERP"),
-                &text,
-            )
-            .await
-            {
-                tracing::warn!(target: "api_server::auth", "invite email failed: {e}");
-            }
-        });
-    }
+    let from = state.config.resend_from_email.clone();
+    let app = state.config.app_url.clone();
+    let to = email.clone();
+    let path = if state.config.workos_auth.is_some() {
+        "/auth/invite/prepare"
+    } else {
+        "/accept-invite"
+    };
+    let link = format!("{app}{path}?token={}", urlencoding::encode(&token));
+    let text = format!(
+        "Your colleague has invited you to join {org_name} on Lumiere ERP.\n\nAccept:\n{link}\n\nExpires in 7 days."
+    );
+    let http = state.http.clone();
+    tokio::spawn(async move {
+        if let Err(e) = send_resend_email(
+            &http,
+            &api_key,
+            &from,
+            &to,
+            &format!("You've been invited to {org_name} on Lumiere ERP"),
+            &text,
+        )
+        .await
+        {
+            tracing::warn!(target: "api_server::auth", "invite email failed: {e}");
+        }
+    });
 
     Ok(Json(json!({ "success": true })))
 }
@@ -451,6 +463,32 @@ mod hosted_invite_tests {
                 expected
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod invite_delivery_tests {
+    use super::{configured_resend_api_key, ApiError};
+
+    #[test]
+    fn rejects_missing_or_blank_resend_api_key() {
+        for value in [None, Some(""), Some("   \t\n")] {
+            assert!(
+                matches!(
+                    configured_resend_api_key(value),
+                    Err(ApiError::Unavailable(_))
+                ),
+                "expected Unavailable for {value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn trims_configured_resend_api_key() {
+        assert_eq!(
+            configured_resend_api_key(Some("  re_test_key  ")).expect("configured key"),
+            "re_test_key"
+        );
     }
 }
 

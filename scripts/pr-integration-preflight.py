@@ -239,6 +239,10 @@ def rehearse(args: argparse.Namespace) -> dict:
         errors.extend(migration_errors(base, tree, changed))
         result["added_routes_and_dependencies"] = additions(base, tree, changed)
         for missing in sorted(required - registrations(tree)):
+            test_file = f"frontend/web/{missing}"
+            # Allow removing a registration when its base test file was intentionally deleted.
+            if test_file in changed and contents(base, test_file) and not contents(tree, test_file):
+                continue
             errors.append(f"lost web test registration: {missing}")
     return result
 

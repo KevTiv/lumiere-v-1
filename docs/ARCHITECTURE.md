@@ -132,7 +132,7 @@ make e2e-smoke
 
 - Docker Compose + Kong front door — see [PRODUCTION_DEPLOY.md](./PRODUCTION_DEPLOY.md).
 - `make check-env-prod` validates required secrets before deploy.
-- Production api-server enforces `STDB_SERVER_TOKEN`, non-localhost `AI_GATEWAY_URL`, and (when enabled) reducer allowlist — see `LUMIERE_REDUCER_ALLOWLIST` in [ENVIRONMENT.md](./ENVIRONMENT.md).
+- Production api-server enforces `STDB_SERVER_TOKEN`, non-localhost `AI_GATEWAY_URL`, and generated `Exposure` contracts ([`crates/stdb-client/src/generated_reducer_contract.rs`](../crates/stdb-client/src/generated_reducer_contract.rs) / [`lumiere-codegen/reducer-exposure.json`](../lumiere-codegen/reducer-exposure.json)) on `POST /v1/call/{reducer}` — see [SECURITY.md](./SECURITY.md) and [ENVIRONMENT.md](./ENVIRONMENT.md).
 
 ## Gateway consolidation (complete)
 

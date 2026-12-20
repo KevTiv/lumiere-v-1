@@ -12,7 +12,6 @@ pub mod harness_skills;
 pub mod health;
 pub mod import;
 pub mod inventory;
-pub mod kaggle;
 pub mod local_runner;
 pub mod ocr;
 pub(crate) mod passage_retrieval;

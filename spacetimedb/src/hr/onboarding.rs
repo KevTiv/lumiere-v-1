@@ -3,6 +3,7 @@
 /// Distinct from auth `/(auth)/onboarding` (organization signup).
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use crate::core::organization::require_company_in_organization;
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::relations::require_employee_in_scope;
 
@@ -172,6 +173,7 @@ pub fn create_onboarding_template(
     params: CreateOnboardingTemplateParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_employee", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
     if params.name.trim().is_empty() {
         return Err("Template name cannot be empty".to_string());
     }

@@ -53,7 +53,7 @@ use crate::inventory::quality::{
 };
 use crate::inventory::replenishment::{
     cancel_replenishment_run, create_replenishment_rule, execute_replenishment_rule,
-    replenishment_rule, replenishment_run_job, run_scheduled_replenishment,
+    replenishment_rule, replenishment_run_job, run_scheduled_replenishment_inner,
     schedule_replenishment_run, CreateReplenishmentRuleParams,
 };
 use crate::inventory::stock::{
@@ -1980,7 +1980,7 @@ pub fn test_replenishment_scheduled_run_reschedules(ctx: &ReducerContext) -> Res
         .replenishment_run_job()
         .scheduled_id()
         .delete(&job_id);
-    run_scheduled_replenishment(ctx, job.clone())?;
+    run_scheduled_replenishment_inner(ctx, job.clone())?;
 
     let rule_after = ctx
         .db
@@ -2076,7 +2076,7 @@ pub fn test_replenishment_scheduled_run_reschedules(ctx: &ReducerContext) -> Res
 
     // Lost-response replay: the deterministic job id must resolve to the same
     // PO and must not create either a second line or a second recurrence.
-    run_scheduled_replenishment(ctx, job)?;
+    run_scheduled_replenishment_inner(ctx, job)?;
     let replay_orders = ctx
         .db
         .purchase_order()

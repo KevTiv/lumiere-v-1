@@ -1127,7 +1127,15 @@ function ReportsClientLoaded({
             ...w,
             data: {
               ...w.data,
-              actions: w.data.actions.map((a) => ({ ...a, onClick: handlers[a.id] || (() => { }) })),
+              actions: w.data.actions.map((a) => ({
+                ...a,
+                onClick:
+                  handlers[a.id] ??
+                  (() => {
+                    console.warn(`Unhandled quick action: ${a.id}`)
+                    toast.error(`Unhandled quick action: ${a.id}`)
+                  }),
+              })),
             },
           }
         }

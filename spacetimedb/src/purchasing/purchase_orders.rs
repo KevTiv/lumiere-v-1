@@ -3136,12 +3136,17 @@ pub fn add_purchase_requisition_line(
     params: AddPurchaseRequisitionLineParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "purchase_requisition", "write")?;
+    let company_id = _company_id;
+    require_company_in_organization(ctx, organization_id, company_id)?;
 
-    if params.product_uom_qty <= 0.0 {
+    if !params.product_uom_qty.is_finite() || params.product_uom_qty <= 0.0 {
         return Err("Requisition line quantity must be greater than zero".to_string());
     }
 
     let requisition = require_requisition_in_organization(ctx, organization_id, requisition_id)?;
+    if requisition.company_id != company_id {
+        return Err("Purchase requisition does not belong to this company".to_string());
+    }
     if !matches!(requisition.state, RequisitionState::Draft) {
         return Err("Can only add lines to draft purchase requisitions".to_string());
     }

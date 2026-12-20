@@ -5405,6 +5405,16 @@
       "reason": "Registered workflow worker only. Revalidates the published schedule and deduplicates UTC slots by start receipt."
     },
     {
+      "name": "run_owner_report_schedule",
+      "exposure": "session",
+      "reason": "spacetimedb/src/analytics/reports.rs: dispatched by authenticated owner_schedule_run_now route; enforces scheduled_report write permission and organization ownership"
+    },
+    {
+      "name": "update_owner_report_schedule",
+      "exposure": "session",
+      "reason": "spacetimedb/src/analytics/reports.rs: dispatched by authenticated owner_schedule_update route; enforces scheduled_report write permission and organization ownership"
+    },
+    {
       "name": "create_payment_collection_intent",
       "exposure": "denied",
       "reason": "spacetimedb/src/integrations/payment_provider.rs: Exact intent key and matching collection facts gate reuse; the dedicated payment route derives provider evidence."

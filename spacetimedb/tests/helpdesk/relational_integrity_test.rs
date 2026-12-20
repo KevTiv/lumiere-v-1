@@ -12,8 +12,9 @@ use crate::data_ops::import_tracker::import_job;
 use crate::helpdesk::tickets::{
     add_helpdesk_team_member, assign_ticket, close_ticket, create_helpdesk_sla,
     create_helpdesk_stage, create_helpdesk_team, create_ticket, helpdesk_sla, helpdesk_stage,
-    helpdesk_team, helpdesk_ticket, reopen_ticket, run_helpdesk_sla_check, CreateHelpdeskSLAParams,
-    CreateHelpdeskStageParams, CreateHelpdeskTeamParams, CreateTicketParams, HelpdeskSlaCheckJob,
+    helpdesk_team, helpdesk_ticket, reopen_ticket, run_helpdesk_sla_check_inner,
+    CreateHelpdeskSLAParams, CreateHelpdeskStageParams, CreateHelpdeskTeamParams,
+    CreateTicketParams, HelpdeskSlaCheckJob,
 };
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::{HelpdeskTicketState, TicketPriority};
@@ -541,7 +542,7 @@ pub fn test_sla_reached_is_system_only(ctx: &ReducerContext) -> Result<(), Strin
     }
 
     // The system job must be a no-op before the deadline...
-    run_helpdesk_sla_check(
+    run_helpdesk_sla_check_inner(
         ctx,
         HelpdeskSlaCheckJob {
             scheduled_id: 0,
@@ -569,7 +570,7 @@ pub fn test_sla_reached_is_system_only(ctx: &ReducerContext) -> Result<(), Strin
             sla_deadline: Some(ctx.timestamp - std::time::Duration::from_secs(60)),
             ..still_open
         });
-    run_helpdesk_sla_check(
+    run_helpdesk_sla_check_inner(
         ctx,
         HelpdeskSlaCheckJob {
             scheduled_id: 0,

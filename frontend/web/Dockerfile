@@ -51,7 +51,7 @@ COPY . .
 # matching ARGs, so keep every production browser endpoint explicit here.
 ARG NEXT_PUBLIC_STDB_MODULE=lumiere-v1
 ARG NEXT_PUBLIC_API_GATEWAY_URL=""
-ARG NEXT_PUBLIC_REALTIME_WS_URL=wss://api-gateway-production-d680.up.railway.app/v1/realtime/ws
+ARG NEXT_PUBLIC_REALTIME_WS_URL=""
 ARG NEXT_PUBLIC_WORKOS_REDIRECT_URI=""
 # Public verification keys only. The signing key stays on the API server.
 ARG LUMIERE_OFFLINE_GRANT_TRUST=""

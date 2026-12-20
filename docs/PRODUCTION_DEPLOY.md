@@ -136,23 +136,26 @@ its digest performs no contracts build or download. This is once per image build
 not a one-time bootstrap dependency that can be dropped from future builds.
 
 The **Build Rust runtime image** workflow compiles the Rust service graph once
-and publishes one OCI image to GHCR. It deliberately includes only these nine
-executables:
+and publishes one OCI image to GHCR. It deliberately includes only these **11**
+executables (matching `Dockerfile.rust-runtime` and
+`scripts/lumiere-runtime-entrypoint.sh`):
 
 | Railway service | `LUMIERE_BIN` | Purpose |
 |---|---|---|
 | `api-server` | `api-server` | HTTP API and readiness surface |
 | `ai-gateway` | `gateway` | AI gateway HTTP service |
+| `document-blob-migrate` | `document-blob-migrate` | Document blob backup, verification, migration, and retention CLI |
 | `expense-integration-worker` | `expense-integration-worker` | Expense intent integration |
 | `hr-integration-worker` | `hr-integration-worker` | HR and payroll partner integration |
 | `projection-worker` | `projection-worker` | SpacetimeDB to PostgreSQL projection |
 | `project-integration-worker` | `project-integration-worker` | Project payroll, calendar, and e-invoice integration |
 | `workflow-worker` | `workflow-worker` | Workflow execution |
+| `whatsapp-inbox-worker` | `whatsapp-inbox-worker` | WhatsApp inbox event delivery worker |
 | `owner-report-worker` | `owner-report-worker` | Owner report generation |
 | `storage-migrate` | `storage-migrate` | One-shot PostgreSQL migration gate |
 
 Each Railway service remains an independently configured and scaled service.
-Set its `LUMIERE_BIN` to the value above, while pointing all nine services at the
+Set its `LUMIERE_BIN` to the value above, while pointing each service at the
 same image digest. The entrypoint rejects missing and unknown selectors; it
 cannot be used to execute an arbitrary path from an environment variable.
 
@@ -282,7 +285,9 @@ but activation requires real organization IDs and the matching registered
 service identities. After onboarding, register those bindings with an authorized
 platform superuser, set each worker's organization allowlist, then release with
 `enable_integrations=true`. Never invent tenant IDs to satisfy a readiness gate.
-`enable_ai` also defaults to false while no AI provider is configured.
+`enable_ai` defaults to `false` in the reusable release workflow when dispatched
+directly, while `release-main.yml` currently passes `enable_ai: true` (AI is
+already active in production).
 
 Use the **Release Railway stack** workflow for monorepo releases. It accepts an
 immutable full commit SHA and serializes releases per Railway environment. The
@@ -324,9 +329,10 @@ and does not depend on an SSH key or account-scoped token. It does not move volu
    `CHROMIUM_IDLE_TIMEOUT_MS` (60 seconds by default).
 5. `api-server` deploys and reaches readiness against the published schema and
    migrated PostgreSQL catalog.
-6. `ai-gateway` deploys only when the explicit `enable_ai` input is true, and
-   is disabled by default for the initial ERP release. AI never gates the ERP
-   phases when that input is false.
+6. `ai-gateway` deploys only when the explicit `enable_ai` input is true (it
+   defaults to `false` on manual dispatch, while `release-main.yml` currently
+   passes `enable_ai: true` — AI is already active in production). AI never
+   gates the ERP phases when that input is false.
 7. `projection-worker` deploys and reaches readiness before downstream workers.
 8. `workflow-worker` and `owner-report-worker` may then deploy concurrently;
    both must pass their configured readiness gates.
@@ -422,6 +428,8 @@ names/phases/checksums, or both current and legacy relations fail closed.
 Matching recorded history does not prove that all projected tables or business
 data exist; readiness and recovery checks remain separate.
 
+> **Historical note:** The migration 19 (`financial_alpha_operations`) and lineage paragraphs below describe an earlier financial alpha release; the current application catalog is **version 69** (`v0.3.203`).
+
 The financial alpha candidate preserves the released main catalog unchanged:
 platform identity remains at 17 and invitation receipts remain at 18. Purchasing
 keyed operations and bank settlement lifecycle tables are added together in the
@@ -438,23 +446,32 @@ existing migration behavior.
 
 ## Host `.env` (docker compose)
 
-These variables use `${VAR:?set VAR}` in `docker-compose.yml` — Compose fails at parse time if they are missing:
+These variables are required in `.env` — compose uses `${VAR:?set VAR}` (failing at parse time if missing) and production runtime checks enforce the remaining worker token and S3 report-artifact settings:
 
 | Variable | Used by | Notes |
 |----------|---------|--------|
-| `STDB_MODULE` | web, api-server, ai-gateway | Published SpacetimeDB database name |
-| `STDB_SERVER_TOKEN` | web, api-server | Admin/service JWT for HTTP SQL and auth reducers |
-| `STDB_FINALIZATION_TOKEN` | projection-worker | Dedicated registered `projection_worker` identity; must differ from `STDB_SERVER_TOKEN` |
-| `STDB_TOKEN` | ai-gateway | Service token for SpacetimeDB HTTP API (not the same as `STDB_SERVER_TOKEN`) |
-| `AI_CERTIFICATION_STDB_TOKEN` | ai-gateway | Dedicated certification executor token; never reuse browser, API, or general gateway credentials |
-| `AI_CERTIFICATION_RUNTIME_HASH` | ai-gateway | Registered immutable executor digest (`sha256:` plus 64 lowercase hex characters) |
-| `AI_SPEND_READ_STDB_TOKEN` | ai-gateway | Dedicated identity for the released sender-scoped H5b read views; never reuse `STDB_TOKEN` or the certification token, and never grant it database-owner access |
-| `LUMIERE_AI_GATEWAY_INTERNAL_SECRET` | web, api-server, ai-gateway | Shared secret (`X-Lumiere-Gateway-Secret`) |
+| `KONG_PG_PASSWORD` | kong, kong-postgres | Dedicated PostgreSQL password for Kong rate-limit counters (`:?`) |
+| `STDB_MODULE` | web, api-server, ai-gateway, owner-report-worker, workflow-worker, projection-worker | Published SpacetimeDB database name (`:?`) |
+| `STDB_SERVER_TOKEN` | web, api-server, owner-report-worker, workflow-worker, projection-worker | Admin/service JWT for HTTP SQL, auth reducers, and private worker source reads (`:?`) |
+| `LUMIERE_CELL_ID` | api-server, owner-report-worker, workflow-worker, projection-worker | Production placement cell identifier (`:?`) |
+| `LUMIERE_PLACEMENT_GENERATION` | api-server, owner-report-worker, workflow-worker, projection-worker | Production placement generation (`:?`) |
+| `LUMIERE_DURABLE_STORE_ID` | api-server, owner-report-worker, workflow-worker, projection-worker | Production durable store identifier (`:?`) |
+| `PG_HOST` | projection-worker (and api-server / `storage-migrate` for ERP Postgres) | External PostgreSQL hostname (`:?` on `projection-worker`) |
+| `STDB_FINALIZATION_TOKEN` | projection-worker | Dedicated registered `projection_worker` identity; must differ from `STDB_SERVER_TOKEN` (`:?`) |
+| `STDB_OWNER_REPORT_WORKER_TOKEN` | owner-report-worker | Dedicated registered service identity for `owner-report-worker`; must differ from `STDB_SERVER_TOKEN` (`:?`) |
+| `STDB_WORKFLOW_WORKER_TOKEN` | workflow-worker | Dedicated registered service identity for `workflow-worker`; must differ from `STDB_SERVER_TOKEN` (`:?`) |
+| `STDB_TOKEN` | ai-gateway | Service token for SpacetimeDB HTTP API (not the same as `STDB_SERVER_TOKEN`) (`:?`) |
+| `AI_EXECUTION_ENVELOPE_KEY` | ai-gateway | Secret key for AI execution envelopes (`:?`) |
+| `LUMIERE_AI_GATEWAY_INTERNAL_SECRET` | web, api-server, ai-gateway | Shared secret (`X-Lumiere-Gateway-Secret`) (`:?`) |
+| `LUMIERE_REPORT_ARTIFACT_BACKEND` + `LUMIERE_REPORT_S3_*` | api-server, owner-report-worker | `LUMIERE_REPORT_ARTIFACT_BACKEND` defaults to `s3` (`:-s3`); the 5 bucket/credential vars (`LUMIERE_REPORT_S3_ENDPOINT`, `LUMIERE_REPORT_S3_BUCKET`, `LUMIERE_REPORT_S3_REGION`, `LUMIERE_REPORT_S3_ACCESS_KEY_ID`, `LUMIERE_REPORT_S3_SECRET_ACCESS_KEY`) use `:?` (`LUMIERE_REPORT_S3_PREFIX` is optional — see [Shared owner-report artifact bucket](#shared-owner-report-artifact-bucket)) |
 
-Common optional host overrides (have defaults in compose):
+Common optional host overrides (have defaults or `:-` empty defaults in compose):
 
 | Variable | Default in compose | Purpose |
 |----------|-------------------|---------|
+| `AI_CERTIFICATION_STDB_TOKEN` | `""` (`:-`) | Optional at compose parse time; dedicated certification executor token (never reuse browser, API, or general gateway credentials) |
+| `AI_CERTIFICATION_RUNTIME_HASH` | `""` (`:-`) | Optional at compose parse time; registered immutable executor digest (`sha256:` plus 64 lowercase hex characters) |
+| `AI_SPEND_READ_STDB_TOKEN` | `""` (`:-`) | Optional at compose parse time; dedicated identity for the released sender-scoped H5b read views (required when enabling governed generation; never reuse `STDB_TOKEN` or the certification token, and never grant it database-owner access) |
 | `STDB_HOST` | `https://maincloud.spacetimedb.com` | SpacetimeDB HTTP base |
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:8000` | Public app URL (set to your Kong/proxy URL in prod) |
 | `CORS_ORIGINS` | `http://localhost:8000,...` | Allowed browser origins for api-server CORS |
@@ -551,9 +568,9 @@ When running the probe from a sibling container, use Compose service DNS names s
 
 ### Build-time `NEXT_PUBLIC_*`
 
-The web Docker image runs `pnpm --filter web build` without build-args today. For production, ensure **`NEXT_PUBLIC_STDB_MODULE`** and **`NEXT_PUBLIC_STDB_HOST`** are available at **build** time (Docker build args or CI env) so the client bundle matches `STDB_MODULE` / `STDB_HOST`.
+The web Docker image (`frontend/web/Dockerfile`) declares 5 builder `ARG`s (`NEXT_PUBLIC_STDB_MODULE`, `NEXT_PUBLIC_API_GATEWAY_URL`, `NEXT_PUBLIC_REALTIME_WS_URL`, `NEXT_PUBLIC_WORKOS_REDIRECT_URI`, and `LUMIERE_OFFLINE_GRANT_TRUST`) and runs `pnpm --filter ./web build`. For production, pass the matching build args (and ensure `NEXT_PUBLIC_STDB_MODULE` matches `STDB_MODULE`) so the client bundle matches your deployment.
 
-Realtime WebSocket: Kong/same-origin deployments use `wss://<host>/v1/realtime/ws` by default. Override with `NEXT_PUBLIC_REALTIME_WS_URL` or `NEXT_PUBLIC_API_GATEWAY_URL` if the browser should connect elsewhere (see `docs/ENVIRONMENT.md`).
+Realtime WebSocket: `NEXT_PUBLIC_REALTIME_WS_URL` defaults to `""` (same-origin), so Kong/same-origin deployments use `wss://<host>/v1/realtime/ws` by default. Override with `NEXT_PUBLIC_REALTIME_WS_URL` or `NEXT_PUBLIC_API_GATEWAY_URL` if the browser should connect elsewhere (see `docs/ENVIRONMENT.md`).
 
 ## Service: ai-gateway
 
@@ -621,7 +638,7 @@ For approved zero-retention processing, configure deployment-owned evidence
 through `AI_ZERO_RETENTION_APPROVALS_JSON`. This release supports verified
 direct Mistral endpoints. The approval binds the actual credential, endpoint,
 model coverage, region, features and expiry. A tenant setting cannot establish
-a provider's retention terms. [Gateway configuration](../ai-gateway/.env.example)
+a provider's retention terms. See [Gateway configuration](../ai-gateway/.env.example).
 
 ## Gateway counters and ingress fencing
 
@@ -692,8 +709,10 @@ untrusted forwarding headers, closed management listeners and database failure.
 
 ## Quick start (Docker)
 
+Before running `docker compose up --build`, configure `.env` with all required secrets (including `KONG_PG_PASSWORD`, SpacetimeDB/worker tokens, placement vars, and AI secrets), your external PostgreSQL host (`PG_HOST` and `PG_*` settings), and the S3 owner-report artifact backend (`LUMIERE_REPORT_ARTIFACT_BACKEND=s3` plus `LUMIERE_REPORT_S3_*`).
+
 ```bash
-cp .env.docker.example .env   # edit credentials, including KONG_PG_PASSWORD
+cp .env.docker.example .env   # edit required secrets, PG_HOST, and S3 report artifact settings
 make check-env-prod
 docker compose up --build
 ```

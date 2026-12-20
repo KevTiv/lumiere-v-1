@@ -4684,7 +4684,7 @@
     },
     "erp.run_owner_report_schedule": {
       "name": "run_owner_report_schedule",
-      "shape_fingerprint": "sha256:bb7861e7e475e03efd6011d1cb92f85c3c68bd14ed686fc66e5652f9a7805d77"
+      "shape_fingerprint": "sha256:f8feb9e92644f12c31a83a6b7e0d572aa21ffe5889654f7116f643443ec6d667"
     },
     "erp.run_pos_order_finalize_test": {
       "name": "run_pos_order_finalize_test",
@@ -5876,7 +5876,7 @@
     },
     "erp.update_owner_report_schedule": {
       "name": "update_owner_report_schedule",
-      "shape_fingerprint": "sha256:6a37454d183839d948a3ec4e7223d812a8b1f4a6e05877db3e34ed0304ab9e03"
+      "shape_fingerprint": "sha256:b7c52db9cd9bf5aeb06c45e3d57e919f5712a2690ecc0b98136a9b0a54b2424a"
     },
     "erp.update_partner_bank": {
       "name": "update_partner_bank",
@@ -6804,6 +6804,14 @@
       "current_operations_fingerprint": "sha256:a2c557dd8c21f2f4fada8fd34aedb3e313bf29cf275be64299d1acdb3b2c3e27",
       "operation_count": 1573,
       "reason": "PR #594: add symbolic expense continuation tables and operations on top of v0.3.204 (migration 0071)"
+    },
+    {
+      "previous_release": "v0.3.205",
+      "previous_ir_sha256": "sha256:47ff5e2a9ae193c293d9fc728d747ddc2b4956778bad7c75e6bcd69fde981ab0",
+      "previous_operations_fingerprint": "sha256:a2c557dd8c21f2f4fada8fd34aedb3e313bf29cf275be64299d1acdb3b2c3e27",
+      "current_operations_fingerprint": "sha256:a2291c93959e7e54fab984e02bea62ffab7853ef6729173a3e353063230f6896",
+      "operation_count": 1573,
+      "reason": "PR #598: promote run_owner_report_schedule and update_owner_report_schedule to session exposure on top of v0.3.205"
     }
   ]
 }

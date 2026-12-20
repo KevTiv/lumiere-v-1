@@ -138,27 +138,4 @@ export const workflowImportCsvForm = (t: TFunction): FormConfig => ({
   ],
 })
 
-/** @deprecated Activity forms removed with Wave 3 graph model. */
-export const workflowAddActivityForm = (
-  t: TFunction,
-  _workflowId: string,
-): FormConfig => ({
-  id: "workflow-add-activity",
-  title: t("workflows.forms.addActivity.title", { defaultValue: "Add node" }),
-  description: "Use upsert_workflow_node on a draft version (designer WIP).",
-  sections: [],
-})
-
-/** @deprecated */
-export const workflowAddTransitionForm = (
-  t: TFunction,
-  _workflowId: string,
-  _activityOptions: { value: string; label: string }[] = [],
-): FormConfig => ({
-  id: "workflow-add-transition",
-  title: t("workflows.forms.addTransition.title", { defaultValue: "Add edge" }),
-  description: "Use upsert_workflow_edge on a draft version (designer WIP).",
-  sections: [],
-})
-
 export type WorkflowActivityOption = { value: string; label: string }

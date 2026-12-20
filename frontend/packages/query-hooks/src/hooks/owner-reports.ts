@@ -212,6 +212,8 @@ export function useCreateOwnerReportSchedule(organizationId: bigint) {
 
 export function useRunOwnerReportSchedule() {
   return useMutation<void, Error, number>({
+    // A lost response does not prove that the manual run was not queued.
+    retry: false,
     mutationFn: async (scheduleId) => {
       const response = await apiFetch(`/api/reports/schedules/${scheduleId}/run`, { method: "POST" })
       if (!response.ok) throw new Error(await response.text())
