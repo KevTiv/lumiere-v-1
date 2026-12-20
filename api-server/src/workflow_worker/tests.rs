@@ -456,6 +456,69 @@ fn shutdown_mid_cycle_leaves_uncommitted_effect_for_restart() {
     assert_eq!(ledger.committed_effects.len(), 1);
 }
 
+#[test]
+fn discovery_sql_uses_bounded_pk_windows_without_sum_type_enum_literals() {
+    for (table, cols) in [
+        ("workflow_timer", "organization_id, status"),
+        ("workflow_outbox", "organization_id, status"),
+        ("workflow_version", "id, organization_id, status, metadata"),
+    ] {
+        let sql = bounded_enum_window_sql(
+            table,
+            cols,
+            0,
+            DISCOVERY_SCAN_LIMIT as u64,
+            DISCOVERY_SCAN_LIMIT,
+        );
+        assert!(
+            !sql.contains("status ="),
+            "SpacetimeDB SQL cannot parse sum-type string literals in {table}: {sql}"
+        );
+        assert!(sql.contains("WHERE id > 0 AND id <= 1000 LIMIT 1000"));
+    }
+    assert_eq!(next_scan_cursor(1000, true), 1000);
+    assert_eq!(next_scan_cursor(1000, false), 0);
+    assert_eq!(next_scan_cursor(u64::MAX, false), 0);
+}
+
+#[test]
+fn discovery_decodes_native_sats_timer_and_outbox_sum_types() {
+    let make_sum = |names: &[&str]| {
+        let variants = names
+            .iter()
+            .map(|name| json!({"name":{"some":name},"algebraic_type":{"Product":{"elements":[]}}}))
+            .collect::<Vec<_>>();
+        json!({"Sum":{"variants":variants}})
+    };
+    let timer_response = json!([{
+        "schema":{"elements":[
+            {"name":{"some":"organization_id"},"algebraic_type":{"U64":[]}},
+            {"name":{"some":"status"},"algebraic_type":make_sum(&["pending","fired","cancelled"])}
+        ]},
+        "rows":[[10,[0,[]]],[20,[1,[]]],[30,[2,[]]]]
+    }]);
+    let outbox_response = json!([{
+        "schema":{"elements":[
+            {"name":{"some":"organization_id"},"algebraic_type":{"U64":[]}},
+            {"name":{"some":"status"},"algebraic_type":make_sum(&["awaitingDelivery","completed","deadLettered","reconciliationRequired","cancelled"])}
+        ]},
+        "rows":[[40,[0,[]]],[50,[1,[]]],[60,[2,[]]]]
+    }]);
+    let timers: Vec<WorkOrganizationRow> =
+        stdb_client::parse_sats_sql_response(&timer_response.to_string())
+            .unwrap()
+            .into_iter()
+            .map(|r| serde_json::from_value(r).unwrap())
+            .collect();
+    let outboxes: Vec<WorkOrganizationRow> =
+        stdb_client::parse_sats_sql_response(&outbox_response.to_string())
+            .unwrap()
+            .into_iter()
+            .map(|r| serde_json::from_value(r).unwrap())
+            .collect();
+    assert_eq!(pending_organization_ids(timers, outboxes), vec![10, 40]);
+}
+
 /// Exercise the real due-job query and generated reducer dispatcher twice,
 /// with a separate privileged discovery client and scoped service token.
 #[tokio::test]

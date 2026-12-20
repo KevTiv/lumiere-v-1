@@ -2,7 +2,7 @@
 //! Discovery is a hint only. The reducer checks the live version, local clock,
 //! publisher permissions, company and receipt again inside one transaction.
 
-use super::DISCOVERY_SCAN_LIMIT;
+use super::scan_enum_table_windows;
 use chrono::{DateTime, Utc};
 use lumiere_policy_core::workflow_schedule::WorkflowCron;
 use serde_json::Value;
@@ -16,14 +16,11 @@ pub(super) async fn due_versions(
     configured_orgs: &[u64],
     last_checked_at: Option<DateTime<Utc>>,
     now: DateTime<Utc>,
+    cursor: &mut u64,
 ) -> anyhow::Result<BTreeMap<u64, Vec<u64>>> {
-    let query = "SELECT id, organization_id, status, metadata FROM workflow_version";
+    let columns = "id, organization_id, status, metadata";
     let rows = if configured_orgs.is_empty() {
-        source
-            .query_sql(&format!(
-                "{query} WHERE status = 'Published' LIMIT {DISCOVERY_SCAN_LIMIT}"
-            ))
-            .await?
+        scan_enum_table_windows(source, "workflow_version", columns, cursor).await?
     } else {
         let mut rows = Vec::new();
         for org in configured_orgs
@@ -32,7 +29,9 @@ pub(super) async fn due_versions(
         {
             rows.extend(
                 source
-                    .query_sql(&format!("{query} WHERE organization_id = {org}"))
+                    .query_sql(&format!(
+                        "SELECT {columns} FROM workflow_version WHERE organization_id = {org}"
+                    ))
                     .await?,
             );
         }
@@ -235,5 +234,42 @@ mod tests {
             select_in_window(dup, &[], Some(prev), now),
             BTreeMap::from([(5, vec![2])])
         );
+    }
+
+    #[test]
+    fn decodes_native_sats_workflow_version_status_without_sql_enum_literals() {
+        let sql = super::super::bounded_enum_window_sql(
+            "workflow_version",
+            "id, organization_id, status, metadata",
+            0,
+            1000,
+            1000,
+        );
+        assert!(
+            !sql.contains("status ="),
+            "SQL must not compare sum-type enums to string literals: {sql}"
+        );
+        assert!(sql.contains("id > 0 AND id <= 1000 LIMIT 1000"));
+
+        let variants = ["draft", "published", "retired"]
+            .into_iter()
+            .map(|name| json!({"name":{"some":name},"algebraic_type":{"Product":{"elements":[]}}}))
+            .collect::<Vec<_>>();
+        let response = json!([{
+            "schema":{"elements":[
+                {"name":{"some":"id"},"algebraic_type":{"U64":[]}},
+                {"name":{"some":"organization_id"},"algebraic_type":{"U64":[]}},
+                {"name":{"some":"status"},"algebraic_type":{"Sum":{"variants":variants}}},
+                {"name":{"some":"metadata"},"algebraic_type":{"String":[]}}
+            ]},
+            "rows":[
+                [1, 5, [0, []], "{\"automation_v1\":{\"schedule\":{\"cron\":\"* * * * *\"}}}"],
+                [2, 5, [1, []], "{\"automation_v1\":{\"schedule\":{\"cron\":\"* * * * *\"}}}"],
+                [3, 5, [2, []], "{\"automation_v1\":{\"schedule\":{\"cron\":\"* * * * *\"}}}"]
+            ]
+        }]);
+        let rows = stdb_client::parse_sats_sql_response(&response.to_string()).unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 3, 2, 9, 15, 5).unwrap();
+        assert_eq!(select(rows, &[], now), BTreeMap::from([(5, vec![2])]));
     }
 }

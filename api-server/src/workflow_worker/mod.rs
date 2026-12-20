@@ -35,6 +35,73 @@ const JOB_TYPE: &str = "workflow.external_action";
 const BATCH_SIZE: usize = 20;
 const ORGANIZATION_SCAN_LIMIT: usize = 100;
 pub(super) const DISCOVERY_SCAN_LIMIT: usize = 1000;
+/// Cap per-cycle bounded primary-key windows so discovery stays bounded while
+/// still covering dense tables without starving newer records.
+pub(super) const MAX_DISCOVERY_WINDOWS_PER_CYCLE: usize = 16;
+
+/// Build a bounded primary-key window query without SpacetimeDB sum-type SQL
+/// literals. SpacetimeDB SQL cannot parse string literals into `SpacetimeType`
+/// sum enums (such as `WorkflowTimerStatus`, `WorkflowOutboxStatus`, or
+/// `WorkflowVersionStatus`), so callers must scan primary-key ranges and
+/// inspect the decoded enum variant in Rust.
+pub(super) fn bounded_enum_window_sql(
+    table: &str,
+    columns: &str,
+    after_id: u64,
+    through_id: u64,
+    limit: usize,
+) -> String {
+    format!(
+        "SELECT {columns} FROM {table} WHERE id > {after_id} AND id <= {through_id} LIMIT {limit}"
+    )
+}
+
+pub(super) fn next_scan_cursor(through_id: u64, has_later_rows: bool) -> u64 {
+    if has_later_rows {
+        through_id
+    } else {
+        0
+    }
+}
+
+/// Read bounded primary-key windows from a table whose status column is a
+/// SpacetimeDB sum enum. Every window `(after_id, through_id]` holds at most
+/// `DISCOVERY_SCAN_LIMIT` distinct primary keys, guaranteeing lossless scans
+/// even over SpacetimeDB's unordered HTTP SQL interface.
+pub(super) async fn scan_enum_table_windows(
+    source_stdb: &stdb_client::StdbClient,
+    table: &str,
+    columns: &str,
+    cursor: &mut u64,
+) -> anyhow::Result<Vec<serde_json::Value>> {
+    let mut collected = Vec::new();
+    for _ in 0..MAX_DISCOVERY_WINDOWS_PER_CYCLE {
+        let after_id = *cursor;
+        let through_id = after_id.saturating_add(DISCOVERY_SCAN_LIMIT as u64);
+        let sql =
+            bounded_enum_window_sql(table, columns, after_id, through_id, DISCOVERY_SCAN_LIMIT);
+        let rows = source_stdb.query_sql(&sql).await?;
+        collected.extend(rows);
+        let has_later_rows = !source_stdb
+            .query_sql(&format!(
+                "SELECT id FROM {table} WHERE id > {through_id} LIMIT 1"
+            ))
+            .await?
+            .is_empty();
+        *cursor = next_scan_cursor(through_id, has_later_rows);
+        if *cursor == 0 {
+            break;
+        }
+    }
+    Ok(collected)
+}
+
+#[derive(Debug, Default)]
+struct DiscoveryCursors {
+    timers_after_id: u64,
+    outbox_after_id: u64,
+    schedules_after_id: u64,
+}
 
 #[derive(Debug, Deserialize)]
 struct WorkerRow {
@@ -74,6 +141,7 @@ pub async fn serve() -> anyhow::Result<()> {
         let mut rotation_cursor = 0;
         let mut next_rotation_poll = 0;
         let mut last_schedule_check = None;
+        let mut discovery_cursors = DiscoveryCursors::default();
         let mut cycle_count_healthy = true;
         loop {
             if worker_shutdown.load(Ordering::Relaxed) {
@@ -104,6 +172,7 @@ pub async fn serve() -> anyhow::Result<()> {
                 &worker_source_stdb,
                 &worker_shutdown,
                 &mut last_schedule_check,
+                &mut discovery_cursors,
             )
             .await
             {
@@ -154,17 +223,19 @@ async fn process_cycle(
     source_stdb: &stdb_client::StdbClient,
     shutting_down: &AtomicBool,
     last_schedule_check: &mut Option<chrono::DateTime<chrono::Utc>>,
+    cursors: &mut DiscoveryCursors,
 ) -> anyhow::Result<()> {
     // Continue independent work after a tenant failure while surfacing a
     // degraded worker through the existing readiness probe.
     let mut failed = false;
-    let mut org_ids = resolve_org_ids(state, source_stdb).await?;
+    let mut org_ids = resolve_org_ids(state, source_stdb, cursors).await?;
     let schedule_now = chrono::Utc::now();
     let due = match schedules::due_versions(
         source_stdb,
         &state.config.workflow_worker_org_ids,
         *last_schedule_check,
         schedule_now,
+        &mut cursors.schedules_after_id,
     )
     .await
     {
@@ -240,25 +311,30 @@ async fn process_cycle(
 async fn resolve_org_ids(
     state: &AppState,
     source_stdb: &stdb_client::StdbClient,
+    cursors: &mut DiscoveryCursors,
 ) -> anyhow::Result<Vec<u64>> {
     if !state.config.workflow_worker_org_ids.is_empty() {
         return Ok(state.config.workflow_worker_org_ids.clone());
     }
-    let mut timers = source_stdb
-        .query_sql(&format!(
-            "SELECT organization_id, status FROM workflow_timer WHERE status = 'Pending' LIMIT {DISCOVERY_SCAN_LIMIT}"
-        ))
-        .await?;
+    let mut timers = scan_enum_table_windows(
+        source_stdb,
+        "workflow_timer",
+        "organization_id, status",
+        &mut cursors.timers_after_id,
+    )
+    .await?;
     let now = now_micros();
     timers.extend(source_stdb.query_sql(&format!("SELECT organization_id, status FROM formal_job WHERE next_micros <= {now} LIMIT 1000")).await?);
     let outboxes = if state.config.workflow_external_dispatch_enabled
         && state.config.workflow_external_webhook_url.is_some()
     {
-        source_stdb
-            .query_sql(&format!(
-                "SELECT organization_id, status FROM workflow_outbox WHERE status = 'AwaitingDelivery' LIMIT {DISCOVERY_SCAN_LIMIT}"
-            ))
-            .await?
+        scan_enum_table_windows(
+            source_stdb,
+            "workflow_outbox",
+            "organization_id, status",
+            &mut cursors.outbox_after_id,
+        )
+        .await?
     } else {
         Vec::new()
     };
