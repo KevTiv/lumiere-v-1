@@ -3,11 +3,7 @@ use std::sync::Arc;
 use dashmap::DashMap;
 
 use crate::{
-    config::Config,
-    kaggle::{DownloadJobStatus, KaggleCacheEntry},
-    providers::Providers,
-    qdrant_client::VectorStore,
-    rate_limit::AgentRateLimiter,
+    config::Config, providers::Providers, qdrant_client::VectorStore, rate_limit::AgentRateLimiter,
     rig_agent::RigContext,
 };
 use stdb_client::StdbClient;
@@ -26,10 +22,6 @@ pub struct AppState {
     pub http: Arc<reqwest::Client>,
     /// In-memory activity ingestion watermarks keyed by `org_id:company_id:table_name`.
     pub activity_watermarks: Arc<DashMap<String, i64>>,
-    /// In-flight and completed Kaggle download jobs (job_id → status).
-    pub download_jobs: Arc<DashMap<String, DownloadJobStatus>>,
-    /// Short-lived Kaggle search result cache (cache_key → entry).
-    pub kaggle_search_cache: Arc<DashMap<String, KaggleCacheEntry>>,
     /// Per-agent sliding-window rate limits keyed by `org:{org_id}:agent:{agent_id}`.
     pub agent_rate_limiter: Arc<AgentRateLimiter>,
 }

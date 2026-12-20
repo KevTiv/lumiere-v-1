@@ -9,11 +9,18 @@ const EXECUTABLE_PATH =
   process.env.CHROME_EXECUTABLE_PATH ??
   undefined;
 const IDLE_TIMEOUT_MS = Number(process.env.CHROMIUM_IDLE_TIMEOUT_MS ?? 60_000);
+// Quotations allow up to 6 MiB of HTML before JSON escaping (api-server), so
+// default to 8 MiB to leave headroom while keeping the request body bounded.
+const MAX_PDF_BYTES = Number(process.env.MAX_PDF_BYTES ?? 8 * 1024 * 1024);
+const PRIVATE_MAX_PDF_BYTES = 512 * 1024;
 const PDF_PATH = "/v1/render/pdf";
 const PRIVATE_PDF_PATH = "/v1/render/private-pdf";
 
 if (!Number.isFinite(IDLE_TIMEOUT_MS) || IDLE_TIMEOUT_MS < 0) {
   throw new Error("CHROMIUM_IDLE_TIMEOUT_MS must be a non-negative number");
+}
+if (!Number.isInteger(MAX_PDF_BYTES) || MAX_PDF_BYTES <= 0) {
+  throw new Error("MAX_PDF_BYTES must be a positive integer");
 }
 
 /** @type {Promise<import("puppeteer-core").Browser> | undefined} */
@@ -77,18 +84,22 @@ function scheduleIdleBrowserClose() {
   idleTimer.unref();
 }
 
-async function withBrowser<T>(operation: (browser: import("puppeteer-core").Browser) => Promise<T>) {
+async function withBrowserLease<T>(operation: () => Promise<T>) {
   if (idleTimer) {
     clearTimeout(idleTimer);
     idleTimer = undefined;
   }
   activeBrowserUsers += 1;
   try {
-    return await operation(await getBrowser());
+    return await operation();
   } finally {
     activeBrowserUsers -= 1;
     if (activeBrowserUsers === 0) scheduleIdleBrowserClose();
   }
+}
+
+async function withBrowser<T>(operation: (browser: import("puppeteer-core").Browser) => Promise<T>) {
+  return withBrowserLease(async () => operation(await getBrowser()));
 }
 
 /**
@@ -176,7 +187,7 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "GET" && req.url === "/health/ready") {
       try {
-        await withBrowser((browser) => checkBrowserReady(async () => browser));
+        await withBrowserLease(() => checkBrowserReady(() => getBrowser()));
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true, service: "chromium-worker-v1", ready: true }));
       } catch {
@@ -188,7 +199,10 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "POST" && (req.url === PDF_PATH || req.url === PRIVATE_PDF_PATH)) {
       const privateDocument = req.url === PRIVATE_PDF_PATH;
-      const body = await readJsonBody(req, privateDocument ? 512 * 1024 : undefined);
+      const body = await readJsonBody(
+        req,
+        privateDocument ? PRIVATE_MAX_PDF_BYTES : MAX_PDF_BYTES,
+      );
       const pdf = await renderPdf(body, privateDocument);
       const filename = safeFilename(body.filename);
       res.writeHead(200, {

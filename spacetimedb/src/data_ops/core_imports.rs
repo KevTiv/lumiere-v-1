@@ -1,11 +1,16 @@
 /// Core CSV Imports — Country, Currency, CurrencyRate, UOMCategory, UOM, Company, Role
 use spacetimedb::{ReducerContext, Table};
 
-use crate::core::organization::{company, new_external_id, Company};
-use crate::core::permissions::{role, Role};
+use crate::core::organization::{
+    company, new_external_id, require_company_in_organization, Company,
+};
+use crate::core::permissions::{
+    ensure_delegated_admin_may_grant_permission, ensure_identity_may_assign_role, role, Role,
+};
 use crate::core::reference::{
-    country, currency, currency_rate, require_active_currency_by_id, require_currency_row, uom,
-    uom_cat, Country, Currency, CurrencyRate, UOMCategory, UOM,
+    country, currency, currency_rate, require_active_currency_by_id,
+    require_active_currency_for_organization, require_currency_row, uom, uom_cat, Country,
+    Currency, CurrencyRate, UOMCategory, UOM,
 };
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{begin_import_job, finish_import_job, record_import_error};
@@ -435,19 +440,113 @@ pub fn import_company_csv(
             continue;
         }
 
+        let code = if code.is_empty() {
+            "CO".to_string()
+        } else {
+            code
+        };
+        if ctx
+            .db
+            .company()
+            .company_by_org()
+            .filter(&organization_id)
+            .any(|c| c.deleted_at.is_none() && c.code.trim().eq_ignore_ascii_case(code.trim()))
+        {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("code"),
+                Some(&code),
+                "company code already exists in organization",
+            );
+            errors += 1;
+            continue;
+        }
+
+        let raw_parent_id = col(&headers, row, "parent_id");
+        let parent_id = match parse_import_id(raw_parent_id) {
+            Ok(id) => id,
+            Err(err) => {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("parent_id"),
+                    Some(raw_parent_id),
+                    &err,
+                );
+                errors += 1;
+                continue;
+            }
+        };
+        if let Some(pid) = parent_id {
+            if let Err(err) = require_company_in_organization(ctx, organization_id, pid) {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("parent_id"),
+                    Some(raw_parent_id),
+                    &err,
+                );
+                errors += 1;
+                continue;
+            }
+        }
+
+        let raw_currency_id = col(&headers, row, "currency_id");
+        let currency_id = match parse_import_id(raw_currency_id) {
+            Ok(Some(id)) => id,
+            Ok(None) => {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("currency_id"),
+                    None,
+                    "currency_id is required",
+                );
+                errors += 1;
+                continue;
+            }
+            Err(err) => {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("currency_id"),
+                    Some(raw_currency_id),
+                    &err,
+                );
+                errors += 1;
+                continue;
+            }
+        };
+        if let Err(err) =
+            require_active_currency_for_organization(ctx, organization_id, currency_id)
+        {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("currency_id"),
+                Some(raw_currency_id),
+                &err,
+            );
+            errors += 1;
+            continue;
+        }
+
         ctx.db.company().insert(Company {
             id: 0,
             external_id: new_external_id(ctx),
             organization_id,
             name,
-            code: if code.is_empty() {
-                "CO".to_string()
-            } else {
-                code
-            },
+            code,
             is_parent: parse_bool(col(&headers, row, "is_parent")),
-            parent_id: opt_u64(col(&headers, row, "parent_id")),
-            currency_id: parse_u64(col(&headers, row, "currency_id")),
+            parent_id,
+            currency_id,
             fiscal_year_end_month: parse_u8(col(&headers, row, "fiscal_year_end_month"))
                 .max(1)
                 .min(12),
@@ -482,6 +581,7 @@ pub fn import_role_csv(
     csv_data: String,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "role", "create")?;
+    ensure_delegated_admin_may_grant_permission(ctx, organization_id)?;
     let (headers, rows) = parse_csv(&csv_data)?;
     let job = begin_import_job(ctx, organization_id, "role", None, rows.len() as u32);
     let mut imported = 0u32;
@@ -491,25 +591,75 @@ pub fn import_role_csv(
         let row_num = (i + 2) as u32;
         let name = col(&headers, row, "name").to_string();
 
-        if name.is_empty() {
+        if name.trim().is_empty() {
             record_import_error(ctx, job.id, row_num, Some("name"), None, "name is required");
             errors += 1;
             continue;
         }
 
-        ctx.db.role().insert(Role {
+        if ctx
+            .db
+            .role()
+            .role_by_org()
+            .filter(&organization_id)
+            .any(|r| r.name.trim().eq_ignore_ascii_case(name.trim()))
+        {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("name"),
+                Some(&name),
+                "A role with this name already exists in the organization",
+            );
+            errors += 1;
+            continue;
+        }
+
+        let raw_parent_id = col(&headers, row, "parent_id");
+        if !raw_parent_id.is_empty() {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("parent_id"),
+                Some(raw_parent_id),
+                "parent_id is not supported because role inheritance is not implemented",
+            );
+            errors += 1;
+            continue;
+        }
+
+        let candidate = Role {
             id: 0,
             organization_id,
             name,
             description: opt_str(col(&headers, row, "description")),
-            parent_id: opt_u64(col(&headers, row, "parent_id")),
+            parent_id: None,
             permissions: vec_str(col(&headers, row, "permissions")),
-            is_system: parse_bool(col(&headers, row, "is_system")),
+            is_system: false,
             is_active: true,
             created_at: ctx.timestamp,
             updated_at: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
-        });
+        };
+
+        if let Err(err) =
+            ensure_identity_may_assign_role(ctx, organization_id, ctx.sender(), &candidate)
+        {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("permissions"),
+                Some(col(&headers, row, "permissions")),
+                &err,
+            );
+            errors += 1;
+            continue;
+        }
+
+        ctx.db.role().insert(candidate);
         imported += 1;
     }
 

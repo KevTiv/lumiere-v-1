@@ -13884,7 +13884,6 @@
       "queuedOffline": "Queued locally — flush when online (idempotent client_request_id).",
       "queuedSynced": "Captured and synced.",
       "receiptStub": "Register receipt evidence on capture",
-      "receiptNote": "Receipt note / OCR stub",
       "receiptNotePlaceholder": "Optional note stored on the expense line",
       "retry": "Retry",
       "discard": "Discard",
@@ -18687,15 +18686,20 @@
       "integrations": {
         "title": "Integrations",
         "description": "Connect third-party services to extend functionality",
+        "vaultManaged": "Secret reference required",
+        "openIntegrations": "Open Integrations",
+        "manageInIntegrations": "Manage in Integrations",
         "googleDrive": {
           "title": "Google Drive",
           "description": "Store and access documents from Google Drive",
-          "saved": "Google Drive credentials saved successfully"
+          "saved": "Google Drive credentials saved successfully",
+          "inlineDisabledNotice": "Inline raw-token storage is disabled because credentials require a server-side secret reference (vault route) and an existing Google Drive connection ID. Create or update connections in Settings → Integrations."
         },
         "whatsapp": {
           "title": "WhatsApp Business",
           "description": "Send notifications and messages via WhatsApp",
-          "saved": "WhatsApp credentials saved successfully"
+          "saved": "WhatsApp credentials saved successfully",
+          "inlineDisabledNotice": "Inline raw API key storage is disabled because credentials require server-side secret references (vault route for credentials and webhook secret) and an existing WhatsApp Business account ID. Create or update accounts in Settings → Integrations."
         },
         "accessToken": "Access Token",
         "tokenPlaceholder": "Enter your access token",

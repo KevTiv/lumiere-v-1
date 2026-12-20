@@ -119,7 +119,6 @@ services:
       CARGO_INCREMENTAL: ${CARGO_INCREMENTAL:-0}
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-0}
-      GIT_SSH_COMMAND: ssh -i /run/secrets/lumiere_contracts_ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/github_known_hosts
       PORT: 8080
       RUST_LOG: ${RUST_LOG:-gateway=debug,ai_gateway=debug,tower_http=info}
       LUMIERE_AI_GATEWAY_INTERNAL_SECRET: ${LUMIERE_AI_GATEWAY_INTERNAL_SECRET:?set LUMIERE_AI_GATEWAY_INTERNAL_SECRET in .env.docker}
@@ -143,6 +142,8 @@ services:
       OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-gemma4:e2b-mlx}
       OLLAMA_SUPPORTS_TOOL_CALLING: ${OLLAMA_SUPPORTS_TOOL_CALLING:-false}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MISTRAL_REASONING_EFFORT: ${MISTRAL_REASONING_EFFORT:-}
+      MISTRAL_REASONING_MODELS: ${MISTRAL_REASONING_MODELS:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       KONG_LLM_URL: ${KONG_LLM_URL:-}
       KONG_LLM_SERVICE_TOKEN: ${KONG_LLM_SERVICE_TOKEN:-}
@@ -152,9 +153,6 @@ services:
     volumes:
       - .:/workspace
       - cargo-target:/cargo-target
-    secrets:
-      - lumiere_contracts_ssh_key
-      - github_known_hosts
     depends_on:
       spacetimedb:
         condition: service_healthy
@@ -178,7 +176,6 @@ services:
       CARGO_INCREMENTAL: ${CARGO_INCREMENTAL:-0}
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-0}
-      GIT_SSH_COMMAND: ssh -i /run/secrets/lumiere_contracts_ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/github_known_hosts
       PORT: 8082
       RUST_LOG: ${RUST_LOG:-api_server=debug,tower_http=info}
       STDB_HOST: http://spacetimedb:3000
@@ -191,6 +188,7 @@ services:
       LUMIERE_AI_GATEWAY_INTERNAL_SECRET: ${LUMIERE_AI_GATEWAY_INTERNAL_SECRET:?set LUMIERE_AI_GATEWAY_INTERNAL_SECRET in .env.docker}
       LUMIERE_REPORT_RENDERER_URL: http://chromium-worker:8090
       LUMIERE_REPORT_ARTIFACT_DIR: /var/lib/lumiere/owner-reports
+      LUMIERE_DOCUMENT_BLOB_DIR: /var/lib/lumiere/document-blobs
       CORS_ORIGINS: http://localhost:3001,http://127.0.0.1:3001
       NEXT_PUBLIC_APP_URL: http://localhost:3001
       DEV_MOCK_ORG_ID: ${DEV_MOCK_ORG_ID:-}
@@ -206,9 +204,7 @@ services:
       - .:/workspace
       - cargo-target:/cargo-target
       - owner-report-artifacts:/var/lib/lumiere/owner-reports
-    secrets:
-      - lumiere_contracts_ssh_key
-      - github_known_hosts
+      - document-blobs:/var/lib/lumiere/document-blobs
     depends_on:
       ai-gateway:
         condition: service_healthy
@@ -235,7 +231,6 @@ services:
       CARGO_INCREMENTAL: ${CARGO_INCREMENTAL:-0}
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-0}
-      GIT_SSH_COMMAND: ssh -i /run/secrets/lumiere_contracts_ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/github_known_hosts
       STDB_HOST: http://spacetimedb:3000
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE in .env.docker}
       STDB_OWNER_REPORT_WORKER_TOKEN: ${STDB_OWNER_REPORT_WORKER_TOKEN:?set STDB_OWNER_REPORT_WORKER_TOKEN in .env.docker}
@@ -249,9 +244,6 @@ services:
       - .:/workspace
       - cargo-target:/cargo-target
       - owner-report-artifacts:/var/lib/lumiere/owner-reports
-    secrets:
-      - lumiere_contracts_ssh_key
-      - github_known_hosts
     depends_on:
       spacetimedb:
         condition: service_healthy
@@ -275,7 +267,6 @@ services:
       CARGO_INCREMENTAL: ${CARGO_INCREMENTAL:-0}
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-0}
-      GIT_SSH_COMMAND: ssh -i /run/secrets/lumiere_contracts_ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/github_known_hosts
       STDB_HOST: http://spacetimedb:3000
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE in .env.docker}
       STDB_SERVER_TOKEN: ${STDB_SERVER_TOKEN:?set STDB_SERVER_TOKEN in .env.docker}
@@ -291,9 +282,6 @@ services:
     volumes:
       - .:/workspace
       - cargo-target:/cargo-target
-    secrets:
-      - lumiere_contracts_ssh_key
-      - github_known_hosts
     depends_on:
       spacetimedb:
         condition: service_healthy
@@ -315,7 +303,6 @@ services:
       CARGO_INCREMENTAL: ${CARGO_INCREMENTAL:-0}
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-0}
-      GIT_SSH_COMMAND: ssh -i /run/secrets/lumiere_contracts_ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/github_known_hosts
       STDB_HOST: http://spacetimedb:3000
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE in .env.docker}
       STDB_SERVER_TOKEN: ${STDB_SERVER_TOKEN:?set STDB_SERVER_TOKEN in .env.docker}
@@ -344,9 +331,6 @@ services:
     volumes:
       - .:/workspace
       - cargo-target:/cargo-target
-    secrets:
-      - lumiere_contracts_ssh_key
-      - github_known_hosts
     depends_on:
       spacetimedb:
         condition: service_healthy
@@ -363,14 +347,11 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.dev
-      ssh:
-        - default=${HOME}/.ssh/id_ed25519
     command: sh -c "pnpm install --frozen-lockfile && pnpm --filter ./web dev --hostname 0.0.0.0 --port 3000"
     environment:
       # pnpm may need to replace the mounted workspace dependency directory.
       # Compose starts this command without a TTY, so allow that non-interactive cleanup.
       CI: "true"
-      GIT_SSH_COMMAND: ssh -i /run/secrets/lumiere_contracts_ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/github_known_hosts
       NEXT_TELEMETRY_DISABLED: "1"
       WATCHPACK_POLLING: "true"
       NEXT_PUBLIC_APP_URL: http://localhost:3001
@@ -392,9 +373,6 @@ services:
     volumes:
       - ./frontend:/workspace/frontend
       - web-node-modules:/workspace/frontend/node_modules
-    secrets:
-      - lumiere_contracts_ssh_key
-      - github_known_hosts
     depends_on:
       api-server:
         condition: service_healthy
@@ -425,7 +403,6 @@ services:
       CARGO_INCREMENTAL: ${CARGO_INCREMENTAL:-0}
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-0}
-      GIT_SSH_COMMAND: ssh -i /run/secrets/lumiere_contracts_ssh_key -o IdentitiesOnly=yes -o UserKnownHostsFile=/run/secrets/github_known_hosts
       PORT: 8081
       RUST_LOG: ${RUST_LOG:-iot_gateway=debug,tower_http=info}
       STDB_HOST: http://spacetimedb:3000
@@ -438,9 +415,6 @@ services:
     volumes:
       - .:/workspace
       - cargo-target:/cargo-target
-    secrets:
-      - lumiere_contracts_ssh_key
-      - github_known_hosts
     depends_on:
       spacetimedb:
         condition: service_healthy
@@ -460,9 +434,5 @@ volumes:
   qdrant-data:
   postgres-data-18:
   owner-report-artifacts:
+  document-blobs:
 
-secrets:
-  lumiere_contracts_ssh_key:
-    file: ${HOME}/.ssh/id_ed25519
-  github_known_hosts:
-    file: ${HOME}/.ssh/known_hosts

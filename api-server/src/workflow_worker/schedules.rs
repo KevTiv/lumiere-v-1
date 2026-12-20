@@ -2,18 +2,28 @@
 //! Discovery is a hint only. The reducer checks the live version, local clock,
 //! publisher permissions, company and receipt again inside one transaction.
 
+use super::DISCOVERY_SCAN_LIMIT;
 use chrono::{DateTime, Utc};
 use lumiere_policy_core::workflow_schedule::WorkflowCron;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+/// Maximum number of preceding minutes inspected when a worker cycle was delayed.
+const MAX_CATCHUP_MINUTES: i64 = 5;
+
 pub(super) async fn due_versions(
     source: &stdb_client::StdbClient,
     configured_orgs: &[u64],
+    last_checked_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
 ) -> anyhow::Result<BTreeMap<u64, Vec<u64>>> {
     let query = "SELECT id, organization_id, status, metadata FROM workflow_version";
     let rows = if configured_orgs.is_empty() {
-        source.query_sql(query).await?
+        source
+            .query_sql(&format!(
+                "{query} WHERE status = 'Published' LIMIT {DISCOVERY_SCAN_LIMIT}"
+            ))
+            .await?
     } else {
         let mut rows = Vec::new();
         for org in configured_orgs
@@ -28,14 +38,42 @@ pub(super) async fn due_versions(
         }
         rows
     };
-    Ok(select(rows, configured_orgs, Utc::now()))
+    Ok(select_in_window(
+        rows,
+        configured_orgs,
+        last_checked_at,
+        now,
+    ))
 }
 
+#[cfg(test)]
 fn select(
     rows: Vec<Value>,
     configured_orgs: &[u64],
     now: DateTime<Utc>,
 ) -> BTreeMap<u64, Vec<u64>> {
+    select_in_window(rows, configured_orgs, None, now)
+}
+
+fn select_in_window(
+    rows: Vec<Value>,
+    configured_orgs: &[u64],
+    last_checked_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> BTreeMap<u64, Vec<u64>> {
+    let now_minute = now.timestamp().div_euclid(60);
+    let earliest_minute = match last_checked_at {
+        Some(prev) => {
+            let prev_minute = prev.timestamp().div_euclid(60);
+            if prev_minute >= now_minute {
+                now_minute
+            } else {
+                (prev_minute + 1).max(now_minute - MAX_CATCHUP_MINUTES)
+            }
+        }
+        None => now_minute,
+    };
+
     let mut due = BTreeMap::<u64, Vec<u64>>::new();
     for row in rows {
         if row["status"] != "Published" {
@@ -69,8 +107,18 @@ fn select(
                 zone
             }
         };
-        if WorkflowCron::parse(expr).is_ok_and(|cron| cron.matches(now.with_timezone(&zone))) {
-            due.entry(org).or_default().push(id);
+        let Ok(cron) = WorkflowCron::parse(expr) else {
+            continue;
+        };
+        let matched = (earliest_minute..=now_minute).any(|minute| {
+            DateTime::from_timestamp(minute * 60, 0)
+                .is_some_and(|instant| cron.matches(instant.with_timezone(&zone)))
+        });
+        if matched {
+            let entry = due.entry(org).or_default();
+            if !entry.contains(&id) {
+                entry.push(id);
+            }
         }
     }
     due
@@ -150,6 +198,42 @@ mod tests {
         assert_eq!(
             select(rows, &[], now),
             BTreeMap::from([(5, vec![2]), (6, vec![4])])
+        );
+    }
+
+    #[test]
+    fn catchup_window_recovers_recent_missed_minutes_and_caps_at_five() {
+        let row = |id, expression: &str| {
+            json!({
+                "id": id, "organizationId": 5, "status": "Published",
+                "metadata": json!({"automation_v1":{"schedule":{"cron":expression}}}).to_string()
+            })
+        };
+        let rows = vec![
+            row(1, "10 9 * * *"),
+            row(2, "12 9 * * *"),
+            row(3, "15 9 * * *"),
+            row(4, "* * * * *"),
+            row(5, "9 9 * * *"),
+        ];
+        // Last check was 09:00; now is 09:15 -> window is 09:10..=09:15 (5 min lookback + current).
+        let prev = Utc.with_ymd_and_hms(2026, 3, 2, 9, 0, 10).unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 3, 2, 9, 15, 20).unwrap();
+        assert_eq!(
+            select_in_window(rows.clone(), &[], Some(prev), now),
+            BTreeMap::from([(5, vec![1, 2, 3, 4])])
+        );
+        // Same-minute poll only evaluates current minute (09:15), not 09:12.
+        let same_min = Utc.with_ymd_and_hms(2026, 3, 2, 9, 15, 5).unwrap();
+        assert_eq!(
+            select_in_window(rows.clone(), &[], Some(same_min), now),
+            BTreeMap::from([(5, vec![3, 4])])
+        );
+        // Duplicate rows for the same version ID are deduplicated.
+        let dup = vec![row(2, "12 9 * * *"), row(2, "12 9 * * *")];
+        assert_eq!(
+            select_in_window(dup, &[], Some(prev), now),
+            BTreeMap::from([(5, vec![2])])
         );
     }
 }

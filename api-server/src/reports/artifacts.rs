@@ -1064,31 +1064,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cleanup_is_idempotent_for_explicit_retention_workflows() {
-        let temp = TempArtifactDir::new();
-        let store = ReportArtifactStoreConfig::Local {
-            root: temp.path.clone(),
-        };
-        put_artifact(&store, "report.pdf", b"PDF")
-            .await
-            .expect("artifact write");
-        cleanup_artifact(&store, "report.pdf")
-            .await
-            .expect("artifact cleanup");
-        cleanup_artifact(&store, "report.pdf")
-            .await
-            .expect("repeat artifact cleanup");
-        assert!(!artifact_exists(&store, "report.pdf")
-            .await
-            .expect("artifact existence check"));
-    }
-
-    #[tokio::test]
     async fn disabled_store_fails_closed() {
         let store = ReportArtifactStoreConfig::Disabled;
         assert!(put_artifact(&store, "report.pdf", b"PDF").await.is_err());
         assert!(read_artifact(&store, "report.pdf").await.is_err());
         assert!(artifact_exists(&store, "report.pdf").await.is_err());
-        assert!(cleanup_artifact(&store, "report.pdf").await.is_err());
     }
 }

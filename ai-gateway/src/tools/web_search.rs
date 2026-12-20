@@ -1,14 +1,19 @@
+use std::{net::SocketAddr, time::Duration};
+
 use chrono::Utc;
 use serde_json::{json, Value};
 
 use crate::{
     providers::web_search::{
-        domain_allowed, extract_host, filter_hits, hits_to_json, strip_html_basic, WebSearchRequest,
+        domain_allowed, extract_host, filter_hits, hits_to_json, is_disallowed_host, is_public_ip,
+        parse_ip_literal, strip_html_basic, WebSearchRequest,
     },
     tools::types::{SkillCitation, ToolContext, ToolOutput, ToolResult},
 };
 
 const DEFAULT_MAX_RESULTS: u32 = 8;
+const WEB_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
+const WEB_FETCH_MAX_REDIRECTS: usize = 5;
 
 pub async fn execute_search(ctx: &ToolContext, input: &Value) -> ToolResult {
     crate::providers::privacy::require_web(
@@ -94,39 +99,68 @@ pub async fn execute_fetch(ctx: &ToolContext, input: &Value) -> ToolResult {
         .ok_or_else(|| anyhow::anyhow!("url is required"))?
         .to_string();
 
-    if !url.starts_with("http://") && !url.starts_with("https://") {
-        anyhow::bail!("only http(s) URLs are allowed");
-    }
-
     let preferred = string_list(&ctx.config_json, "preferred_supplier_domains");
     let blocked = string_list(&ctx.config_json, "blocked_domains");
-    if !domain_allowed(&url, &preferred, &blocked) {
-        anyhow::bail!("URL domain is not allowed by skill configuration");
+
+    let configured_max = ctx.state.config.web_fetch_max_bytes;
+    let max_bytes = match input.get("max_bytes").and_then(|v| v.as_u64()) {
+        Some(0) => anyhow::bail!("max_bytes must be greater than 0"),
+        Some(n) => usize::try_from(n).unwrap_or(usize::MAX).min(configured_max),
+        None => configured_max,
+    };
+    if max_bytes == 0 {
+        anyhow::bail!("web fetch max_bytes must be greater than 0");
     }
 
-    let max_bytes = input
-        .get("max_bytes")
-        .and_then(|v| v.as_u64())
-        .map(|n| n as usize)
-        .unwrap_or(ctx.state.config.web_fetch_max_bytes);
+    let mut current_url = reqwest::Url::parse(&url).map_err(|_| anyhow::anyhow!("invalid URL"))?;
+    let mut redirects = 0usize;
+    let mut response = loop {
+        if !matches!(current_url.scheme(), "http" | "https") {
+            anyhow::bail!("only http(s) URLs are allowed");
+        }
+        if !current_url.username().is_empty() || current_url.password().is_some() {
+            anyhow::bail!("URLs with embedded credentials are not allowed");
+        }
+        if !domain_allowed(current_url.as_str(), &preferred, &blocked) {
+            anyhow::bail!("URL domain is not allowed by skill configuration");
+        }
+        let (host, pinned_addrs) = resolve_public_target(&current_url).await?;
 
-    let http = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::custom(move |attempt| {
-            if attempt.previous().len() >= 10
-                || !domain_allowed(attempt.url().as_str(), &preferred, &blocked)
-            {
-                return attempt.stop();
+        let mut builder = reqwest::Client::builder()
+            .timeout(WEB_FETCH_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none());
+        if let Some(addrs) = pinned_addrs.as_deref() {
+            builder = builder.resolve_to_addrs(&host, addrs);
+        }
+        let http = builder
+            .build()
+            .map_err(|_| anyhow::anyhow!("web fetch client unavailable"))?;
+
+        let resp = http
+            .get(current_url.clone())
+            .header("User-Agent", "Lumiere-AI-Gateway/1.0")
+            .send()
+            .await
+            .map_err(|_| anyhow::anyhow!("web fetch request failed"))?;
+
+        if resp.status().is_redirection() {
+            if redirects >= WEB_FETCH_MAX_REDIRECTS {
+                anyhow::bail!("web fetch exceeded maximum redirects");
             }
-            attempt.follow()
-        }))
-        .build()
-        .map_err(|_| anyhow::anyhow!("web fetch client unavailable"))?;
-    let response = http
-        .get(&url)
-        .header("User-Agent", "Lumiere-AI-Gateway/1.0")
-        .send()
-        .await
-        .map_err(|_| anyhow::anyhow!("web fetch request failed"))?;
+            let location = resp
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| anyhow::anyhow!("web fetch redirect missing location"))?;
+            current_url = current_url
+                .join(location)
+                .map_err(|_| anyhow::anyhow!("web fetch redirect target is invalid"))?;
+            redirects += 1;
+            continue;
+        }
+
+        break resp;
+    };
 
     if !response.status().is_success() {
         anyhow::bail!("fetch url returned HTTP {}", response.status());
@@ -139,12 +173,23 @@ pub async fn execute_fetch(ctx: &ToolContext, input: &Value) -> ToolResult {
         .unwrap_or("")
         .to_lowercase();
 
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|_| anyhow::anyhow!("web fetch response could not be read"))?;
-    if bytes.len() > max_bytes {
+    if response
+        .content_length()
+        .is_some_and(|len| len > max_bytes as u64)
+    {
         anyhow::bail!("response exceeds max size ({max_bytes} bytes)");
+    }
+
+    let mut bytes = Vec::with_capacity(max_bytes.min(64 * 1024));
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| anyhow::anyhow!("web fetch response could not be read"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > max_bytes {
+            anyhow::bail!("response exceeds max size ({max_bytes} bytes)");
+        }
+        bytes.extend_from_slice(&chunk);
     }
 
     let raw = String::from_utf8_lossy(&bytes);
@@ -168,6 +213,46 @@ pub async fn execute_fetch(ctx: &ToolContext, input: &Value) -> ToolResult {
         citations: vec![citation],
         row_count: Some(1),
     })
+}
+
+async fn resolve_public_target(
+    url: &reqwest::Url,
+) -> anyhow::Result<(String, Option<Vec<SocketAddr>>)> {
+    if !matches!(url.scheme(), "http" | "https") {
+        anyhow::bail!("only http(s) URLs are allowed");
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        anyhow::bail!("URLs with embedded credentials are not allowed");
+    }
+    let host = url
+        .host_str()
+        .map(str::to_ascii_lowercase)
+        .filter(|h| !h.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("URL host is required"))?;
+    if is_disallowed_host(&host) {
+        anyhow::bail!("URL host is not allowed");
+    }
+    if parse_ip_literal(&host).is_some() {
+        return Ok((host, None));
+    }
+    let port = url
+        .port_or_known_default()
+        .ok_or_else(|| anyhow::anyhow!("URL port could not be determined"))?;
+    let addrs: Vec<SocketAddr> = tokio::time::timeout(
+        WEB_FETCH_TIMEOUT,
+        tokio::net::lookup_host((host.as_str(), port)),
+    )
+    .await
+    .map_err(|_| anyhow::anyhow!("URL host resolution timed out"))?
+    .map_err(|_| anyhow::anyhow!("URL host could not be resolved"))?
+    .collect();
+    if addrs.is_empty() {
+        anyhow::bail!("URL host could not be resolved");
+    }
+    if addrs.iter().any(|addr| !is_public_ip(addr.ip())) {
+        anyhow::bail!("URL resolves to a disallowed IP address");
+    }
+    Ok((host, Some(addrs)))
 }
 
 fn string_list(config: &Value, key: &str) -> Vec<String> {

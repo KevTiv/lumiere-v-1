@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use axum::{
     extract::{Path, State},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
@@ -77,6 +78,30 @@ const ADAPTERS: &[AdapterRegistration] = &[
         external_certification_required: false,
     },
     AdapterRegistration {
+        pack_key: "ar",
+        document_types: &[],
+        status: "stub",
+        external_certification_required: false,
+    },
+    AdapterRegistration {
+        pack_key: "cl",
+        document_types: &[],
+        status: "stub",
+        external_certification_required: false,
+    },
+    AdapterRegistration {
+        pack_key: "th",
+        document_types: &[],
+        status: "stub",
+        external_certification_required: false,
+    },
+    AdapterRegistration {
+        pack_key: "ph",
+        document_types: &[],
+        status: "stub",
+        external_certification_required: false,
+    },
+    AdapterRegistration {
         pack_key: "rw",
         document_types: &["ebm_invoice", "vat_return"],
         status: "review_required",
@@ -127,13 +152,37 @@ async fn list_adapters(
     Ok(Json(json!({ "data": data })))
 }
 
+fn statutory_export_response(pack: &str) -> Response {
+    match adapter_registration(pack) {
+        Some(adapter) if adapter.pack_key == "rw" => ApiError::Conflict(
+            "Rwanda statutory export requires accepted country-pack rules and RRA VSDC certification"
+                .into(),
+        )
+        .into_response(),
+        Some(adapter) => (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(json!({
+                "error": format!(
+                    "statutory export adapter for pack_key '{}' is not implemented",
+                    adapter.pack_key
+                )
+            })),
+        )
+            .into_response(),
+        None => ApiError::BadRequest(format!(
+            "no statutory adapter registered for pack_key '{pack}'"
+        ))
+        .into_response(),
+    }
+}
+
 async fn export_statutory(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     cookies: Cookies,
     Path(pack_key): Path<String>,
     Json(body): Json<StatutoryExportRequest>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<Response, ApiError> {
     let session = resolve_session(&state, &headers, &cookies)
         .await?
         .ok_or(ApiError::Unauthorized)?;
@@ -156,38 +205,13 @@ async fn export_statutory(
     )
     .await?;
     let _context = context.with_company_scope(vec![company_id])?;
+    let _ = (&body.document_type, &body.payload, &body.metadata);
 
     // Adapter registry stub — concrete NF-e / BAS / IRAS clients plug in here.
-    // Rwanda is registered for discovery and integration planning, but fails closed
-    // until RRA has certified the VSDC integration and the country pack is accepted.
-    if pack == "rw" {
-        return Err(ApiError::Conflict(
-            "Rwanda statutory export requires accepted country-pack rules and RRA VSDC certification"
-                .into(),
-        ));
-    }
-    let adapter_status = match pack.as_str() {
-        "ar" | "cl" | "th" | "ph" => "accepted_stub",
-        _ if adapter_registration(&pack).is_some() => "accepted_stub",
-        _ => {
-            return Err(ApiError::BadRequest(format!(
-                "no statutory adapter registered for pack_key '{pack}'"
-            )));
-        }
-    };
-
-    Ok(Json(json!({
-        "data": {
-            "organization_id": organization_id,
-            "company_id": body.company_id,
-            "pack_key": pack,
-            "document_type": body.document_type,
-            "status": adapter_status,
-            "payload": body.payload,
-            "metadata": body.metadata,
-            "message": "Statutory export queued via adapter seam (implementation pending per jurisdiction).",
-        }
-    })))
+    // Rwanda fails closed with 409 Conflict until RRA certifies the VSDC
+    // integration and the country pack is accepted; all other registered stubs
+    // fail closed with 501 Not Implemented instead of reporting queued success.
+    Ok(statutory_export_response(&pack))
 }
 
 pub fn router() -> Router<Arc<AppState>> {
@@ -202,6 +226,17 @@ pub fn router() -> Router<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::body::to_bytes;
+    use std::collections::HashSet;
+
+    async fn response_parts(response: Response) -> (StatusCode, Value) {
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 4096)
+            .await
+            .expect("response body");
+        let json: Value = serde_json::from_slice(&bytes).expect("json error body");
+        (status, json)
+    }
 
     #[test]
     fn rwanda_adapter_is_discoverable_but_review_gated() {
@@ -212,7 +247,67 @@ mod tests {
     }
 
     #[test]
+    fn adapter_registry_has_unique_keys_including_latam_and_sea_stubs() {
+        let mut seen = HashSet::new();
+        for adapter in ADAPTERS {
+            assert!(
+                seen.insert(adapter.pack_key),
+                "duplicate pack_key: {}",
+                adapter.pack_key
+            );
+        }
+        for pack in [
+            "au", "nz", "za", "sg", "br", "my", "id", "ar", "cl", "th", "ph",
+        ] {
+            let adapter = adapter_registration(pack).expect("registered stub adapter");
+            assert_eq!(adapter.status, "stub");
+            assert!(!adapter.external_certification_required);
+        }
+        assert_eq!(ADAPTERS.len(), 12);
+    }
+
+    #[test]
     fn unknown_adapter_is_not_registered() {
         assert!(adapter_registration("unknown").is_none());
+    }
+
+    #[tokio::test]
+    async fn stub_exports_fail_closed_with_not_implemented() {
+        for pack in [
+            "au", "nz", "za", "sg", "br", "my", "id", "ar", "cl", "th", "ph",
+        ] {
+            let (status, body) = response_parts(statutory_export_response(pack)).await;
+            assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "pack={pack}");
+            assert_eq!(
+                body,
+                json!({
+                    "error": format!(
+                        "statutory export adapter for pack_key '{pack}' is not implemented"
+                    )
+                })
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn rwanda_export_fails_closed_with_conflict() {
+        let (status, body) = response_parts(statutory_export_response("rw")).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(
+            body,
+            json!({
+                "error": "Rwanda statutory export requires accepted country-pack rules and RRA VSDC certification"
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn unknown_export_fails_with_bad_request() {
+        let (status, body) = response_parts(statutory_export_response("unknown")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            body,
+            json!({ "error": "no statutory adapter registered for pack_key 'unknown'" })
+        );
     }
 }

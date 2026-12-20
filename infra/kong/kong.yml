@@ -276,12 +276,12 @@ services:
         strip_path: true
     plugins: *auth_plugins
 
-  - name: api-crm
-    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/crm
+  - name: api-sales
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/sales
     routes:
-      - name: api-crm
+      - name: api-sales
         paths:
-          - /api/crm
+          - /api/sales
         strip_path: true
     plugins: &domain_plugins
       - name: rate-limiting
@@ -294,15 +294,6 @@ services:
       - name: request-size-limiting
         config:
           allowed_payload_size: 20
-
-  - name: api-sales
-    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/sales
-    routes:
-      - name: api-sales
-        paths:
-          - /api/sales
-        strip_path: true
-    plugins: *domain_plugins
 
   - name: api-accounting
     url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/accounting

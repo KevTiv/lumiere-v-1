@@ -311,7 +311,13 @@ impl LlmClient {
             .trim_end_matches('/');
         let url = format!("{base}/v1/chat/completions");
 
-        let mut request = self.http.post(&url).json(&self.openai_payload(req));
+        let provider = normalize_provider(&req.provider);
+        let mut request = self.http.post(&url).json(&self.kong_payload(req));
+        if !provider.is_empty() {
+            let header_value = reqwest::header::HeaderValue::from_str(&provider)
+                .context("invalid LLM provider header value")?;
+            request = request.header("x-lumiere-llm-provider", header_value);
+        }
         if let Some(token) = &self.kong_token {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
@@ -375,6 +381,26 @@ impl LlmClient {
         payload
     }
 
+    fn kong_payload(&self, req: &LlmRequest) -> serde_json::Value {
+        // Start from openai_payload so opaque MistralAssistant replay state is
+        // never forwarded through Kong (matching validate_request's guard).
+        let mut payload = self.openai_payload(req);
+        if normalize_provider(&req.provider) == "mistral" {
+            self.apply_mistral_controls(&mut payload, req);
+        } else {
+            let effort = match req.thinking {
+                ThinkingMode::Enabled => Some("high"),
+                ThinkingMode::Disabled => Some("none"),
+                ThinkingMode::ProviderDefault => None,
+            };
+            if let Some(effort) = effort {
+                payload["reasoning_effort"] = json!(effort);
+            }
+            Self::apply_single_shot_tool(&mut payload, req);
+        }
+        payload
+    }
+
     fn mistral_payload(&self, req: &LlmRequest) -> serde_json::Value {
         let mut payload = self.openai_payload(req);
         let mut messages = vec![json!({"role": "system", "content": req.system})];
@@ -385,6 +411,11 @@ impl LlmClient {
             _ => openai_message(message),
         }));
         payload["messages"] = json!(messages);
+        self.apply_mistral_controls(&mut payload, req);
+        payload
+    }
+
+    fn apply_mistral_controls(&self, payload: &mut serde_json::Value, req: &LlmRequest) {
         if self
             .mistral_reasoning_models
             .iter()
@@ -399,13 +430,16 @@ impl LlmClient {
                 payload["reasoning_effort"] = json!(effort.as_str());
             }
         }
+        Self::apply_single_shot_tool(payload, req);
+    }
+
+    fn apply_single_shot_tool(payload: &mut serde_json::Value, req: &LlmRequest) {
         if req.single_shot_tool && !req.tools.is_empty() {
             // Typed decision/reasoning adapters require exactly one outcome.
             // Mistral's default "auto" may return prose or multiple calls.
             payload["tool_choice"] = json!("any");
             payload["parallel_tool_calls"] = json!(false);
         }
-        payload
     }
 
     async fn complete_mistral(&self, req: &LlmRequest) -> Result<LlmResponse> {
@@ -1852,6 +1886,126 @@ mod tests {
         let payload = client().mistral_payload(&req);
         assert!(payload.get("tool_choice").is_none());
         assert!(payload.get("parallel_tool_calls").is_none());
+    }
+
+    #[test]
+    fn kong_payload_preserves_thinking_and_single_shot_tool() {
+        let mut client = client();
+        client.mistral_reasoning_models = vec!["mistral-large-4".into()];
+        let mut req = request(vec![stock_tool()]);
+        req.model = "mistral-large-4".into();
+        req.thinking = ThinkingMode::Enabled;
+        req.single_shot_tool = true;
+
+        let payload = client.kong_payload(&req);
+        assert_eq!(payload["reasoning_effort"], "high");
+        assert_eq!(payload["tool_choice"], "any");
+        assert_eq!(payload["parallel_tool_calls"], false);
+
+        req.thinking = ThinkingMode::Disabled;
+        assert_eq!(client.kong_payload(&req)["reasoning_effort"], "none");
+
+        req.thinking = ThinkingMode::ProviderDefault;
+        assert!(client.kong_payload(&req).get("reasoning_effort").is_none());
+
+        client.mistral_reasoning_effort = Some(MistralReasoningEffort::High);
+        assert_eq!(client.kong_payload(&req)["reasoning_effort"], "high");
+
+        // Non-allowlisted Mistral models omit reasoning_effort while keeping single_shot_tool.
+        req.model = "mistral-small-latest".into();
+        req.thinking = ThinkingMode::Enabled;
+        let payload = client.kong_payload(&req);
+        assert!(payload.get("reasoning_effort").is_none());
+        assert_eq!(payload["tool_choice"], "any");
+        assert_eq!(payload["parallel_tool_calls"], false);
+
+        // Non-Mistral providers preserve explicit thinking and omit on ProviderDefault.
+        req.provider = "gemini".into();
+        req.model = "gemini-2.0-flash".into();
+        req.thinking = ThinkingMode::Enabled;
+        let payload = client.kong_payload(&req);
+        assert_eq!(payload["reasoning_effort"], "high");
+        assert_eq!(payload["tool_choice"], "any");
+        assert_eq!(payload["parallel_tool_calls"], false);
+
+        req.thinking = ThinkingMode::Disabled;
+        assert_eq!(client.kong_payload(&req)["reasoning_effort"], "none");
+
+        req.thinking = ThinkingMode::ProviderDefault;
+        assert!(client.kong_payload(&req).get("reasoning_effort").is_none());
+
+        // Empty tools omit tool_choice and parallel_tool_calls.
+        req.tools.clear();
+        let payload = client.kong_payload(&req);
+        assert!(payload.get("tool_choice").is_none());
+        assert!(payload.get("parallel_tool_calls").is_none());
+
+        // Opaque Mistral native replay never leaks into Kong payloads.
+        let replay = normalize_openai_response(
+            native_fixture("tool_calls"),
+            "mistral",
+            "mistral-large-4",
+            true,
+        )
+        .to_assistant_message();
+        let mut replay_req = request(Vec::new());
+        replay_req.model = "mistral-large-4".into();
+        replay_req.messages.push(replay);
+        assert!(!client
+            .kong_payload(&replay_req)
+            .to_string()
+            .contains("PRIVATE_THINKING"));
+    }
+
+    #[tokio::test]
+    async fn complete_via_kong_forwards_provider_header_and_controls() {
+        use axum::{extract::State, http::HeaderMap, routing::post, Json, Router};
+        use std::sync::{Arc, Mutex};
+
+        type Captured = Arc<Mutex<Option<(Option<String>, serde_json::Value)>>>;
+
+        async fn capture(
+            State(captured): State<Captured>,
+            headers: HeaderMap,
+            Json(body): Json<serde_json::Value>,
+        ) -> Json<serde_json::Value> {
+            let provider = headers
+                .get("x-lumiere-llm-provider")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned);
+            *captured.lock().unwrap() = Some((provider, body));
+            Json(json!({
+                "model": "mistral-large-4",
+                "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+            }))
+        }
+
+        let captured: Captured = Arc::new(Mutex::new(None));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let app = Router::new()
+            .route("/v1/chat/completions", post(capture))
+            .with_state(captured.clone());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let mut client = client();
+        client.kong_url = Some(base);
+        client.mistral_reasoning_models = vec!["mistral-large-4".into()];
+        let mut req = request(vec![stock_tool()]);
+        req.provider = "Mistral".into();
+        req.model = "mistral-large-4".into();
+        req.thinking = ThinkingMode::Enabled;
+        req.single_shot_tool = true;
+
+        client.complete(req).await.unwrap();
+        server.abort();
+
+        let (provider, body) = captured.lock().unwrap().take().unwrap();
+        assert_eq!(provider.as_deref(), Some("mistral"));
+        assert_eq!(body["reasoning_effort"], "high");
+        assert_eq!(body["tool_choice"], "any");
+        assert_eq!(body["parallel_tool_calls"], false);
     }
 
     #[test]

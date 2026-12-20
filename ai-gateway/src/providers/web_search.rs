@@ -92,7 +92,7 @@ impl WebSearchProvider for TavilyWebSearch {
     }
 }
 
-/// Returns an empty result set when no provider is configured (dev-friendly).
+/// Explicitly fails when no web search provider is configured.
 pub struct DisabledWebSearch;
 
 #[async_trait]
@@ -102,7 +102,9 @@ impl WebSearchProvider for DisabledWebSearch {
     }
 
     async fn search(&self, _req: WebSearchRequest) -> Result<Vec<WebSearchHit>> {
-        Ok(Vec::new())
+        Err(anyhow::anyhow!(
+            "web search provider is not configured (set WEB_SEARCH_API_KEY and a supported WEB_SEARCH_PROVIDER)"
+        ))
     }
 }
 
@@ -135,6 +137,9 @@ pub fn domain_allowed(url: &str, preferred_domains: &[String], blocked_domains: 
     let Some(host) = extract_host(url) else {
         return false;
     };
+    if is_disallowed_host(&host) {
+        return false;
+    }
     if blocked_domains
         .iter()
         .any(|blocked| host_matches(&host, blocked))
@@ -142,11 +147,80 @@ pub fn domain_allowed(url: &str, preferred_domains: &[String], blocked_domains: 
         return false;
     }
     if preferred_domains.is_empty() {
-        return url.starts_with("http://") || url.starts_with("https://");
+        return true;
     }
     preferred_domains
         .iter()
         .any(|preferred| host_matches(&host, preferred))
+}
+
+pub fn parse_ip_literal(host: &str) -> Option<std::net::IpAddr> {
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    bare.parse::<std::net::IpAddr>().ok()
+}
+
+pub fn is_disallowed_host(host: &str) -> bool {
+    let trimmed = host.trim_end_matches('.');
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("localhost")
+        || trimmed.to_ascii_lowercase().ends_with(".localhost")
+    {
+        return true;
+    }
+    parse_ip_literal(trimmed).is_some_and(|ip| !is_public_ip(ip))
+}
+
+pub fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => is_public_ipv4(v4),
+        std::net::IpAddr::V6(v6) => is_public_ipv6(v6),
+    }
+}
+
+fn is_public_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    let is_this_network = a == 0;
+    let is_shared_cgnat = a == 100 && (b & 0b1100_0000) == 64;
+    let is_ietf_protocol = a == 192 && b == 0 && c == 0;
+    let is_benchmarking = a == 198 && (b & 0b1111_1110) == 18;
+    let is_reserved = a >= 240;
+
+    !(ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || ip.is_documentation()
+        || is_this_network
+        || is_shared_cgnat
+        || is_ietf_protocol
+        || is_benchmarking
+        || is_reserved)
+}
+
+fn is_public_ipv6(ip: std::net::Ipv6Addr) -> bool {
+    if let Some(v4) = ip.to_ipv4_mapped() {
+        return is_public_ipv4(v4);
+    }
+    let segments = ip.segments();
+    let is_unique_local = (segments[0] & 0xfe00) == 0xfc00;
+    let is_link_local = (segments[0] & 0xffc0) == 0xfe80;
+    let is_site_local = (segments[0] & 0xffc0) == 0xfec0;
+    let is_documentation = segments[0] == 0x2001 && segments[1] == 0x0db8;
+    let is_ipv4_compatible = segments[..6] == [0, 0, 0, 0, 0, 0];
+
+    !(ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || is_unique_local
+        || is_link_local
+        || is_site_local
+        || is_documentation
+        || is_ipv4_compatible)
 }
 
 fn host_matches(host: &str, pattern: &str) -> bool {
@@ -194,4 +268,94 @@ pub fn hits_to_json(hits: &[WebSearchHit]) -> Value {
             "score": hit.score,
         })).collect::<Vec<_>>()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::IpAddr;
+
+    #[test]
+    fn public_ip_rejects_internal_and_reserved_ranges() {
+        for blocked in [
+            "0.0.0.0",
+            "0.1.2.3",
+            "127.0.0.1",
+            "127.255.255.254",
+            "10.0.0.1",
+            "172.16.0.1",
+            "172.31.255.254",
+            "192.168.1.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "100.127.255.254",
+            "192.0.2.1",
+            "198.18.0.1",
+            "198.51.100.1",
+            "203.0.113.1",
+            "224.0.0.1",
+            "240.0.0.1",
+            "255.255.255.255",
+            "::",
+            "::1",
+            "fc00::1",
+            "fd12:3456:789a::1",
+            "fe80::1",
+            "ff02::1",
+            "2001:db8::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "::ffff:169.254.169.254",
+            "::ffff:100.64.0.1",
+            "::8.8.8.8",
+        ] {
+            let ip: IpAddr = blocked.parse().expect("valid IP literal");
+            assert!(!is_public_ip(ip), "expected {blocked} to be rejected");
+        }
+
+        for allowed in ["1.1.1.1", "8.8.8.8", "93.184.216.34", "2606:2800:220:1::"] {
+            let ip: IpAddr = allowed.parse().expect("valid IP literal");
+            assert!(is_public_ip(ip), "expected {allowed} to be allowed");
+        }
+    }
+
+    #[test]
+    fn domain_allowed_blocks_non_public_literals_and_localhost() {
+        let preferred = vec!["127.0.0.1".to_string(), "localhost".to_string()];
+        for url in [
+            "http://127.0.0.1/",
+            "http://[::1]/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://localhost:8080/",
+            "http://sub.localhost./",
+            "https://user:pass@8.8.8.8/",
+            "file:///etc/passwd",
+        ] {
+            assert!(
+                !domain_allowed(url, &preferred, &[]),
+                "expected {url} rejected"
+            );
+        }
+        assert!(domain_allowed("https://8.8.8.8/", &[], &[]));
+        assert!(domain_allowed("https://example.com/path", &[], &[]));
+    }
+
+    #[tokio::test]
+    async fn disabled_web_search_fails_closed() {
+        let provider = build_web_search("disabled", None).expect("builds disabled provider");
+        assert_eq!(provider.name(), "disabled");
+        let err = provider
+            .search(WebSearchRequest {
+                query: "lumiere".to_string(),
+                max_results: 5,
+            })
+            .await
+            .expect_err("disabled web search must return Err");
+        assert!(
+            err.to_string()
+                .contains("web search provider is not configured"),
+            "unexpected error: {err}"
+        );
+    }
 }

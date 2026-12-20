@@ -626,6 +626,16 @@ pub fn run_helpdesk_sla_check(
     ctx: &ReducerContext,
     job: HelpdeskSlaCheckJob,
 ) -> Result<(), String> {
+    if ctx.sender() != ctx.database_identity() {
+        return Err("Helpdesk SLA check can only be invoked by the database scheduler".to_string());
+    }
+    run_helpdesk_sla_check_inner(ctx, job)
+}
+
+pub(crate) fn run_helpdesk_sla_check_inner(
+    ctx: &ReducerContext,
+    job: HelpdeskSlaCheckJob,
+) -> Result<(), String> {
     let Some(ticket) = ctx.db.helpdesk_ticket().id().find(&job.ticket_id) else {
         return Ok(());
     };

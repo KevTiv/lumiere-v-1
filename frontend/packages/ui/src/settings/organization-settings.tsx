@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
 import { Building, Save, Loader2, Cloud, MessageCircle, ExternalLink, Upload, Trash2 } from "lucide-react"
-import { useUpdateGoogleDriveCredentials, useUpdateWhatsappCredentials, useDelegatedAdminScopes, useGrantDelegatedAdminScope, useRevokeDelegatedAdminScope } from "@lumiere/query-hooks/hooks/auth"
+import { useDelegatedAdminScopes, useGrantDelegatedAdminScope, useRevokeDelegatedAdminScope } from "@lumiere/query-hooks/hooks/auth"
 import { useOrgMasterCsvImportMutations } from "@lumiere/query-hooks/hooks/org-master-csv-imports"
 import {
   useCompanies,
@@ -86,7 +86,13 @@ function companyIdFromForm(data: Record<string, unknown>): string {
  * Manages organization-level settings via the upsert_organization_settings reducer.
  * This connects to SpacetimeDB for persistent organization configuration.
  */
-export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?: UploadInvoiceLogo } = {}) {
+export function OrganizationSettings({
+  uploadInvoiceLogo,
+  onOpenIntegrations,
+}: {
+  uploadInvoiceLogo?: UploadInvoiceLogo
+  onOpenIntegrations?: () => void
+} = {}) {
   const { t } = useTranslation()
   const workspaceProfile = useWorkspaceProfile()
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
@@ -321,10 +327,6 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
     checkPermission(CSV_IMPORT_CONTRACTS[kind].resource, "create").allowed
   const canManageReference = isAdmin() || checkPermission("admin:organization", "manage").allowed
   const canManagePrivacyOps = isAdmin() || checkPermission("admin:organization", "manage").allowed
-
-  // Integration hooks
-  const updateGoogleDriveCredentials = useUpdateGoogleDriveCredentials(orgBigInt)
-  const updateWhatsappCredentials = useUpdateWhatsappCredentials(orgBigInt)
 
   const [settings, setSettings] = useState({
     name: "",
@@ -1131,122 +1133,80 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
         </CardHeader>
         <CardContent className="space-y-(--group-gap)">
           {/* Google Drive Integration */}
-          <div className="flex items-start justify-between p-4 border border-border rounded-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-4 border border-border rounded-lg">
             <div className="flex items-start gap-4">
               <div className="p-2 rounded-md bg-info/10">
                 <Cloud className="h-5 w-5 text-info" />
               </div>
-              <div>
-                <h4 className="font-medium">{t("settings.organization.integrations.googleDrive.title")}</h4>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <h4 className="font-medium">{t("settings.organization.integrations.googleDrive.title")}</h4>
+                  <Badge variant="secondary">
+                    {t("settings.organization.integrations.vaultManaged", { defaultValue: "Secret reference required" })}
+                  </Badge>
+                </div>
                 <p className="text-sm text-muted-foreground">
                   {t("settings.organization.integrations.googleDrive.description")}
                 </p>
-                <div className="mt-3 space-y-2">
-                  <Label htmlFor="gdrive-token">{t("settings.organization.integrations.accessToken")}</Label>
-                  <Input
-                    id="gdrive-token"
-                    type="password"
-                    placeholder={t("settings.organization.integrations.tokenPlaceholder")}
-                  />
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t("settings.organization.integrations.googleDrive.inlineDisabledNotice", {
+                    defaultValue:
+                      "Inline raw-token storage is disabled because credentials require a server-side secret reference (vault route) and an existing Google Drive connection ID. Create or update connections in Settings → Integrations.",
+                  })}
+                </p>
               </div>
             </div>
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              onClick={async () => {
-                const token = (document.getElementById('gdrive-token') as HTMLInputElement)?.value
-                if (!token) {
-                  toast.error(t("settings.organization.integrations.error"), {
-                    description: t("settings.organization.integrations.tokenRequired"),
-                  })
-                  return
-                }
-                try {
-                  if (!orgReady) return
-                  await updateGoogleDriveCredentials.mutateAsync({
-                    userId: organizationId.toString(),
-                    credentials: { accessToken: token },
-                  })
-                  toast.success(t("settings.organization.integrations.success"), {
-                    description: t("settings.organization.integrations.googleDrive.saved"),
-                  })
-                } catch (error) {
-                  toast.error(t("settings.organization.integrations.error"), {
-                    description: error instanceof Error ? error.message : t("settings.organization.integrations.saveError"),
-                  })
-                }
-              }}
-              disabled={updateGoogleDriveCredentials.isPending}
+              className="shrink-0"
+              onClick={onOpenIntegrations}
+              disabled={!onOpenIntegrations}
             >
-              {updateGoogleDriveCredentials.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <>
-                  <ExternalLink className="h-4 w-4 mr-2" />
-                  {t("settings.organization.integrations.connect")}
-                </>
-              )}
+              <ExternalLink className="h-4 w-4 mr-2" />
+              {onOpenIntegrations
+                ? t("settings.organization.integrations.openIntegrations", { defaultValue: "Open Integrations" })
+                : t("settings.organization.integrations.manageInIntegrations", { defaultValue: "Manage in Integrations" })}
             </Button>
           </div>
 
           {/* WhatsApp Integration */}
-          <div className="flex items-start justify-between p-4 border border-border rounded-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-4 border border-border rounded-lg">
             <div className="flex items-start gap-4">
               <div className="p-2 rounded-md bg-success/10">
                 <MessageCircle className="h-5 w-5 text-success" />
               </div>
-              <div>
-                <h4 className="font-medium">{t("settings.organization.integrations.whatsapp.title")}</h4>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <h4 className="font-medium">{t("settings.organization.integrations.whatsapp.title")}</h4>
+                  <Badge variant="secondary">
+                    {t("settings.organization.integrations.vaultManaged", { defaultValue: "Secret reference required" })}
+                  </Badge>
+                </div>
                 <p className="text-sm text-muted-foreground">
                   {t("settings.organization.integrations.whatsapp.description")}
                 </p>
-                <div className="mt-3 space-y-2">
-                  <Label htmlFor="wa-api-key">{t("settings.organization.integrations.apiKey")}</Label>
-                  <Input
-                    id="wa-api-key"
-                    type="password"
-                    placeholder={t("settings.organization.integrations.apiKeyPlaceholder")}
-                  />
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t("settings.organization.integrations.whatsapp.inlineDisabledNotice", {
+                    defaultValue:
+                      "Inline raw API key storage is disabled because credentials require server-side secret references (vault route for credentials and webhook secret) and an existing WhatsApp Business account ID. Create or update accounts in Settings → Integrations.",
+                  })}
+                </p>
               </div>
             </div>
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              onClick={async () => {
-                const apiKey = (document.getElementById('wa-api-key') as HTMLInputElement)?.value
-                if (!apiKey) {
-                  toast.error(t("settings.organization.integrations.error"), {
-                    description: t("settings.organization.integrations.apiKeyRequired"),
-                  })
-                  return
-                }
-                try {
-                  if (!orgReady) return
-                  await updateWhatsappCredentials.mutateAsync({
-                    userId: organizationId.toString(),
-                    credentials: { apiKey },
-                  })
-                  toast.success(t("settings.organization.integrations.success"), {
-                    description: t("settings.organization.integrations.whatsapp.saved"),
-                  })
-                } catch (error) {
-                  toast.error(t("settings.organization.integrations.error"), {
-                    description: error instanceof Error ? error.message : t("settings.organization.integrations.saveError"),
-                  })
-                }
-              }}
-              disabled={updateWhatsappCredentials.isPending}
+              className="shrink-0"
+              onClick={onOpenIntegrations}
+              disabled={!onOpenIntegrations}
             >
-              {updateWhatsappCredentials.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <>
-                  <ExternalLink className="h-4 w-4 mr-2" />
-                  {t("settings.organization.integrations.connect")}
-                </>
-              )}
+              <ExternalLink className="h-4 w-4 mr-2" />
+              {onOpenIntegrations
+                ? t("settings.organization.integrations.openIntegrations", { defaultValue: "Open Integrations" })
+                : t("settings.organization.integrations.manageInIntegrations", { defaultValue: "Manage in Integrations" })}
             </Button>
           </div>
         </CardContent>

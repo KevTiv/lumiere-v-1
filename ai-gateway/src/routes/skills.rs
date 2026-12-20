@@ -123,12 +123,12 @@ pub async fn post_sync(
         return Err(AppError::BadRequest("org_id is required".into()));
     }
 
-    let stdb = req
+    let token = req
         .stdb_token
-        .as_ref()
         .filter(|t| !t.trim().is_empty())
-        .map(|token| state.stdb.with_token(token.clone()))
-        .unwrap_or_else(|| state.stdb.as_ref().clone());
+        .ok_or_else(|| AppError::BadRequest("stdb_token is required".into()))?;
+
+    let stdb = state.stdb.with_token(token);
 
     let synced = sync_bundled_skills(&stdb, req.org_id)
         .await
