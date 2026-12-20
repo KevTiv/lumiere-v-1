@@ -538,7 +538,8 @@ pub fn record_sales_integration_result(
     Ok(())
 }
 
-/// Omnichannel allocation (not yet implemented; fails closed).
+/// Omnichannel channel & warehouse allocation with deterministic routing,
+/// stock reservations, partial fulfillment, and bounded backorders (SALES-01).
 #[reducer]
 pub fn apply_omnichannel_allocation(
     ctx: &ReducerContext,
@@ -547,9 +548,13 @@ pub fn apply_omnichannel_allocation(
     order_id: u64,
     params: ApplyOmnichannelAllocationParams,
 ) -> Result<(), String> {
-    check_permission(ctx, organization_id, "sale_order", "write")?;
-    let _ = (company_id, order_id, params);
-    Err("Omnichannel allocation is not yet implemented".to_string())
+    crate::sales::channel_allocation::execute_omnichannel_allocation(
+        ctx,
+        organization_id,
+        company_id,
+        order_id,
+        params,
+    )
 }
 
 #[reducer]
@@ -589,7 +594,7 @@ pub fn schedule_sales_sla_escalation(
     Ok(())
 }
 
-/// Scheduled SLA escalation (not yet implemented; fails closed).
+/// Scheduled sales deadline SLA escalation sweep (SALES-02).
 #[reducer]
 pub fn run_sales_sla_escalation(
     ctx: &ReducerContext,
@@ -600,6 +605,10 @@ pub fn run_sales_sla_escalation(
             "Sales SLA escalation can only be invoked by the database scheduler".to_string(),
         );
     }
-    let _ = job;
-    Err("Sales SLA escalation is not yet implemented".to_string())
+    crate::sales::deadline_escalation::execute_sales_sla_escalation_sweep(
+        ctx,
+        job.organization_id,
+        job.company_id,
+    )?;
+    Ok(())
 }

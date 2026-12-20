@@ -974,6 +974,23 @@ fn create_outgoing_pickings_for_confirmed_order(
         .map(str::to_string)
         .unwrap_or_else(|| order_id.to_string());
 
+    // SALES-01: if a reserved omnichannel allocation plan exists on the order,
+    // materialize split warehouse pickings + bounded backorder picking directly
+    // without double-reserving stock.
+    if !skip_stock {
+        if let Some(used_off_primary) =
+            crate::sales::channel_allocation::create_pickings_from_omnichannel_plan(
+                ctx,
+                organization_id,
+                &order,
+                &order_lines,
+                &order_label,
+            )?
+        {
+            return Ok(used_off_primary);
+        }
+    }
+
     // Multi-WH ATP: pick first network WH that can cover all storable lines, then reserve there.
     // Fulfillment WH becomes the OUT picking source; off-primary creates draft INT demand(s).
     let mut fulfillment_warehouse_id = warehouse_id;
@@ -1594,6 +1611,9 @@ pub fn cancel_sale_order(
             if !order.is_dropship
                 && product_requires_stock(ctx, move_record.product_id)
                 && move_record.product_qty > 0.0
+                && !crate::sales::channel_allocation::is_unreserved_omnichannel_backorder_move(
+                    &move_record.metadata,
+                )
             {
                 // product_qty is stock UoM (converted at move create).
                 unreserve_quantity_at_location(
@@ -1621,13 +1641,31 @@ pub fn cancel_sale_order(
         });
     }
 
+    let metadata_after_alloc =
+        crate::sales::channel_allocation::release_omnichannel_reservations_on_order_cancel(
+            ctx,
+            organization_id,
+            company_id,
+            &order.metadata,
+        )?;
+    let metadata_after_escalation =
+        crate::sales::deadline_escalation::suppress_or_resolve_order_escalation_metadata(
+            &order,
+            &metadata_after_alloc,
+            crate::sales::deadline_escalation::OrderLifecycleState::Cancelled,
+            ctx.timestamp.to_micros_since_unix_epoch(),
+            &ctx.sender().to_hex().to_string(),
+        )?;
+    let final_metadata = merge_metadata(&metadata_after_escalation, "cancel_reason", &reason)
+        .or(metadata_after_escalation);
+
     let history = |source: &SaleOrder| history_fields!(source, state);
     let history_before = history(&order);
     let saved = ctx.db.sale_order().id().update(SaleOrder {
         state: SaleState::Cancelled,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
-        metadata: merge_metadata(&order.metadata, "cancel_reason", &reason),
+        metadata: final_metadata,
         ..order
     });
 
@@ -1842,6 +1880,7 @@ pub fn update_sale_order(
         is_dropship = v;
     }
     if let Some(ref v) = params.metadata {
+        crate::sales::deadline_escalation::validate_deadline_metadata_if_present(&params.metadata)?;
         metadata = Some(v.clone());
     }
 
