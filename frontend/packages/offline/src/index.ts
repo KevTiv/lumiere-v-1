@@ -20,3 +20,20 @@ export {
   projectionSchemaHash,
   type ProductCategory,
 } from "./generated/product-category";
+export {
+  WAREHOUSE_SHELL_RESOURCE,
+  WAREHOUSE_SHELL_SCHEMA_HASH,
+  WarehouseShellError,
+  WarehouseShellStore,
+  buildObservationIdempotencyKey,
+  isActiveCountSessionState,
+  warehouseScopeKey,
+  type OfflineCategoryRef,
+  type OfflineCountSessionRef,
+  type OfflineLocationRef,
+  type OfflineProductRef,
+  type QueuedWarehouseObservation,
+  type WarehouseCountObservationInput,
+  type WarehouseObservationStatus,
+  type WarehouseShellSnapshot,
+} from "./warehouse-shell";

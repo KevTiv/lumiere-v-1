@@ -191,6 +191,18 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/offline/product-categories/grant", get(grant))
         .route("/offline/warehouse/receipts", get(warehouse::get))
         .route("/offline/warehouse/reviews", get(warehouse::reviews))
+        .route(
+            "/offline/warehouse/shell/scope",
+            get(warehouse::shell_scope),
+        )
+        .route(
+            "/offline/warehouse/shell/snapshot",
+            get(warehouse::shell_snapshot),
+        )
+        .route(
+            "/offline/warehouse/shell/grant",
+            get(warehouse::shell_grant),
+        )
         .layer(axum::middleware::map_response(
             |mut response: Response| async move {
                 response
@@ -219,9 +231,17 @@ mod tests {
         let mut config = crate::session::test_support::test_config(Some("server-test-token"));
         config.dev_mock_org_id = Some(7);
         let state = AppState::new(config);
-        for endpoint in ["scope", "snapshot", "pull", "grant"] {
+        for path in [
+            "/offline/product-categories/scope",
+            "/offline/product-categories/snapshot",
+            "/offline/product-categories/pull",
+            "/offline/product-categories/grant",
+            "/offline/warehouse/shell/scope",
+            "/offline/warehouse/shell/snapshot",
+            "/offline/warehouse/shell/grant",
+        ] {
             let request = axum::http::Request::builder()
-                .uri(format!("/offline/product-categories/{endpoint}"))
+                .uri(path)
                 .body(axum::body::Body::empty())
                 .unwrap();
             let response = router()

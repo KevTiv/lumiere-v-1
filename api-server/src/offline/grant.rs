@@ -144,22 +144,40 @@ impl OfflineGrantSigner {
         )?)))
     }
     pub fn issue(&self, scope: &Scope) -> Result<SignedOfflineGrant> {
+        self.issue_for_resource(scope, RESOURCE, SCHEMA_HASH)
+    }
+    pub fn issue_for_resource(
+        &self,
+        scope: &Scope,
+        resource: &'static str,
+        schema_hash: &'static str,
+    ) -> Result<SignedOfflineGrant> {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .context("offline grant server clock precedes epoch")?
             .as_secs();
-        self.issue_at(scope, now)
+        self.issue_for_resource_at(scope, resource, schema_hash, now)
     }
+    #[cfg(test)]
     fn issue_at(&self, scope: &Scope, now: u64) -> Result<SignedOfflineGrant> {
+        self.issue_for_resource_at(scope, RESOURCE, SCHEMA_HASH, now)
+    }
+    pub(crate) fn issue_for_resource_at(
+        &self,
+        scope: &Scope,
+        resource: &'static str,
+        schema_hash: &'static str,
+        now: u64,
+    ) -> Result<SignedOfflineGrant> {
         let expires_at = now
             .checked_add(self.lifetime_seconds)
             .context("offline grant expiry overflow")?;
         let claims = Claims {
             version: 1,
-            resource: RESOURCE,
+            resource,
             deployment_id: &self.deployment_id,
             audience: &self.audience,
-            schema_hash: SCHEMA_HASH,
+            schema_hash,
             scope,
             issued_at: now,
             expires_at,
@@ -303,5 +321,47 @@ mod tests {
         .unwrap();
         assert!(signer.issue_at(&scope(), u64::MAX).is_err());
         assert!(!format!("{signer:?}").contains(&STANDARD.encode(key)));
+    }
+    #[test]
+    fn resource_scoped_grant_binds_warehouse_shell_distinctly_from_categories() {
+        let signer = OfflineGrantSigner::new(
+            &key(),
+            "k1".into(),
+            "test-deployment".into(),
+            "https://erp.example".into(),
+            3600,
+        )
+        .unwrap();
+        let category_grant = signer.issue_at(&scope(), 1_700_000_000).unwrap();
+        let warehouse_grant = signer
+            .issue_for_resource_at(
+                &scope(),
+                super::super::warehouse_shell::WAREHOUSE_SHELL_RESOURCE,
+                super::super::warehouse_shell::WAREHOUSE_SHELL_SCHEMA_HASH,
+                1_700_000_000,
+            )
+            .unwrap();
+        assert_ne!(category_grant.payload, warehouse_grant.payload);
+        assert_ne!(category_grant.signature, warehouse_grant.signature);
+        let claims: serde_json::Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(&warehouse_grant.payload).unwrap())
+                .unwrap();
+        assert_eq!(
+            claims["resource"],
+            super::super::warehouse_shell::WAREHOUSE_SHELL_RESOURCE
+        );
+        assert_eq!(
+            claims["schemaHash"],
+            super::super::warehouse_shell::WAREHOUSE_SHELL_SCHEMA_HASH
+        );
+        let signature = URL_SAFE_NO_PAD.decode(&warehouse_grant.signature).unwrap();
+        let message = format!(
+            "lumiere-offline-category-grant-v1.{}.{}",
+            warehouse_grant.key_id, warehouse_grant.payload
+        );
+        let public = URL_SAFE_NO_PAD.decode(signer.public_key()).unwrap();
+        UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, &public)
+            .verify(message.as_bytes(), &signature)
+            .unwrap();
     }
 }
