@@ -1446,6 +1446,21 @@ pub fn update_document(
     let mut changed_fields = Vec::new();
     let company_id = doc.company_id;
 
+    let validated_metadata = if let Some(next_meta) = params.metadata.as_deref() {
+        let actor_str = ctx.sender().to_hex().to_string();
+        let now_micros = ctx.timestamp.to_micros_since_unix_epoch();
+        let rewritten = super::commercial_agreements::validate_document_agreement_metadata_update(
+            doc.metadata.as_deref(),
+            Some(next_meta),
+            &actor_str,
+            company_id,
+            now_micros,
+        )?;
+        Some(rewritten.unwrap_or_else(|| next_meta.to_string()))
+    } else {
+        doc.metadata.clone()
+    };
+
     let new_doc = Document {
         name: params.name.unwrap_or(doc.name.clone()),
         description: params.description.or(doc.description.clone()),
@@ -1455,7 +1470,7 @@ pub fn update_document(
         res_model: params.res_model.or(doc.res_model.clone()),
         res_id: params.res_id.or(doc.res_id),
         partner_id: params.partner_id.or(doc.partner_id),
-        metadata: params.metadata.or(doc.metadata.clone()),
+        metadata: validated_metadata,
         write_uid: ctx.sender(),
         write_date: ctx.timestamp,
         ..doc.clone()
