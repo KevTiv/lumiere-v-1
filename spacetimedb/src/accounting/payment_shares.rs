@@ -78,6 +78,8 @@ struct Entry {
     order: Option<u64>,
     // None releases the exact previous registration. Do not edit historical receipts.
     effect: Option<Effect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    correction: Option<super::allocation_unwind::LinkedAllocationCorrection>,
 }
 
 fn stream(invoice_id: u64) -> String {
@@ -90,6 +92,17 @@ pub(super) fn record(
     payment: &AccountPayment,
     decimals: u8,
     effect: Option<Effect>,
+) -> Result<(), String> {
+    record_with_correction(ctx, invoice, payment, decimals, effect, None)
+}
+
+pub(super) fn record_with_correction(
+    ctx: &ReducerContext,
+    invoice: &AccountMove,
+    payment: &AccountPayment,
+    decimals: u8,
+    effect: Option<Effect>,
+    correction: Option<super::allocation_unwind::LinkedAllocationCorrection>,
 ) -> Result<(), String> {
     let kind = stream(invoice.id);
     let next = ctx
@@ -104,6 +117,7 @@ pub(super) fn record(
         decimals,
         order: invoice.sale_order_id,
         effect,
+        correction,
     })
     .map_err(|e| e.to_string())?;
     record_result(
@@ -197,6 +211,34 @@ impl Clearing {
             }
         }
         Ok(())
+    }
+
+    /// Verify a selective release of one (or a subset) of a payment's allocations
+    /// without requiring the entire payment clearing line to be unwound.
+    /// Returns exact `(clearing_line_id, restored_minor)` deltas to add back.
+    pub(super) fn verify_selective(
+        &self,
+        lines: &[AccountMoveLine],
+        decimals: u8,
+    ) -> Result<BTreeMap<u64, i64>, String> {
+        let mut deltas = BTreeMap::new();
+        for (&id, &(account, balance, applied)) in &self.amounts {
+            let line = lines.iter().find(|line| line.id == id).ok_or(CONFLICT)?;
+            let current_residual = pilot_money_minor_units(line.amount_residual, decimals)?.abs();
+            let total_applied = balance
+                .abs()
+                .checked_sub(current_residual)
+                .ok_or(CONFLICT)?;
+            if line.account_id != account
+                || pilot_money_minor_units(line.balance, decimals)? != balance
+                || applied <= 0
+                || applied > total_applied
+            {
+                return Err(CONFLICT.into());
+            }
+            deltas.insert(id, applied);
+        }
+        Ok(deltas)
     }
 
     /// Build a complete restoration plan before writing any journal or order.

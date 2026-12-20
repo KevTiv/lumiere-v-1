@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { projectReconciliation, reconciliationId, reconciliationSelection, type ReconciliationSource } from "./reconciliation-workbench-model"
+import {
+  evaluateExplicitReconciliationPlan,
+  projectBankExceptionQueue,
+  projectReconciliation,
+  reconciliationId,
+  reconciliationSelection,
+  type ReconciliationSource,
+} from "./reconciliation-workbench-model"
 
 export function reconciliationFixture(): ReconciliationSource {
   const line = { id: 10n, organizationId: 1n, statementId: 2n, journalId: 3n, amount: 1000, currencyId: null, journalCurrencyId: 7n, foreignCurrencyId: null, isReconciled: false, moveIds: [], transactionType: "Customer transfer" }
@@ -188,5 +195,88 @@ describe("settlement selection boundaries", () => {
     const source = reconciliationFixture()
     source.accounts = source.accounts.map((row) => ({ ...row, internalType: "Liquidity" }))
     expect(projectReconciliation(source)).toMatchObject({ status: "ready", candidates: [] })
+  })
+})
+
+describe("FIN-01 explicit per-invoice partial/overpayment settlement and exception queue", () => {
+  it("supports partial settlement of 60 against 100 leaving 40 open, followed by 40 closing the invoice", () => {
+    const source = reconciliationFixture()
+    source.bankLines = [{ ...source.line!, amount: 60 }]
+    source.moveLines = [{ ...source.moveLines[0]!, debit: 100, balance: 100, amountResidual: 100 }]
+    source.moves = [source.moves[0]!]
+
+    const p1 = projectReconciliation(source)
+    const eval1 = evaluateExplicitReconciliationPlan(p1, [{ lineId: "40", appliedAmount: 60 }], 0)
+    expect(eval1.ok).toBe(true)
+    if (!eval1.ok) return
+    expect(eval1.plan.mode).toBe("partial_settlement")
+    expect(eval1.plan.totalApplied).toBe(60)
+    expect(eval1.plan.unappliedAmount).toBe(0)
+    expect(eval1.plan.lines[0]).toMatchObject({ moveLineId: "40", appliedAmount: 60, residualBefore: 100, residualAfter: 40 })
+    expect(eval1.plan.request.amountResidual).toBe(0)
+
+    // Subsequent bank receipt of 40 settles the remaining 40 residual cleanly
+    const step2 = reconciliationFixture()
+    step2.bankLines = [{ ...step2.line!, id: 11n, amount: 40 }]
+    step2.line = step2.bankLines[0]!
+    step2.moveLines = [{ ...step2.moveLines[0]!, debit: 100, balance: 100, amountResidual: 40 }]
+    step2.moves = [step2.moves[0]!]
+    const p2 = projectReconciliation(step2)
+    expect(reconciliationSelection(p2, ["40"]).request).toMatchObject({ moveLineIds: ["40"], amountResidual: 0 })
+  })
+
+  it("supports overpayment of 110 against 100 leaving 10 identifiable and unapplied", () => {
+    const source = reconciliationFixture()
+    source.bankLines = [{ ...source.line!, amount: 110 }]
+    source.moveLines = [{ ...source.moveLines[0]!, debit: 100, balance: 100, amountResidual: 100 }]
+    source.moves = [source.moves[0]!]
+
+    const projection = projectReconciliation(source)
+    const evaluated = evaluateExplicitReconciliationPlan(projection, [{ lineId: "40", appliedAmount: 100 }], 10)
+    expect(evaluated.ok).toBe(true)
+    if (!evaluated.ok) return
+    expect(evaluated.plan.mode).toBe("overpayment_with_unapplied")
+    expect(evaluated.plan.totalApplied).toBe(100)
+    expect(evaluated.plan.unappliedAmount).toBe(10)
+    expect(evaluated.plan.request.amountResidual).toBe(10)
+    expect(evaluated.plan.metadataPayload.bankSettlementPlan).toEqual({
+      allocations: [{ moveLineId: 40, invoiceId: 20, appliedAmount: 100 }],
+      unappliedAmount: 10,
+    })
+
+    // Cannot leave unapplied credit while invoice balance remains open
+    const invalid = evaluateExplicitReconciliationPlan(projection, [{ lineId: "40", appliedAmount: 90 }], 20)
+    expect(invalid).toMatchObject({ ok: false, issue: "unapplied_with_open_invoice" })
+  })
+
+  it("classifies statement lines into short, excess, unmatched, and conflicting exception queue categories", () => {
+    const source = reconciliationFixture()
+    source.moves = [source.moves[0]!]
+    source.moveLines = [{ ...source.moveLines[0]!, debit: 100, balance: 100, amountResidual: 100 }]
+    source.suggestions = []
+    source.bankLines = [
+      // Short: 60 against 100 open
+      { ...source.line!, id: 101n, amount: 60, transactionType: "Short receipt" },
+      // Excess (unreconciled): 110 against 100 open
+      { ...source.line!, id: 102n, amount: 110, transactionType: "Overpayment receipt" },
+      // Excess (settled with 10 unapplied residual)
+      { ...source.line!, id: 103n, amount: 110, amountResidual: 10, isReconciled: true, transactionType: "Settled overpayment" },
+      // Unmatched: outbound disbursement with no payable candidates
+      { ...source.line!, id: 104n, amount: -50, transactionType: "Unmatched wire" },
+      // Conflicting: foreign currency line
+      { ...source.line!, id: 105n, amount: 100, foreignCurrencyId: 8n, transactionType: "FX transfer" },
+      // Exact match: should NOT appear in the exception queue
+      { ...source.line!, id: 106n, amount: 100, transactionType: "Exact match" },
+    ]
+    source.currencies = [...source.currencies, { id: 8n, code: "USD", decimalPlaces: 2, roundingFactor: 0.01 }]
+
+    const queue = projectBankExceptionQueue(source)
+    const byId = new Map(queue.map((item) => [item.lineId, item]))
+    expect(byId.get("101")).toMatchObject({ category: "short", bankAmount: 60 })
+    expect(byId.get("102")).toMatchObject({ category: "excess", bankAmount: 110, unappliedAmount: 10 })
+    expect(byId.get("103")).toMatchObject({ category: "excess", unappliedAmount: 10 })
+    expect(byId.get("104")).toMatchObject({ category: "unmatched" })
+    expect(byId.get("105")).toMatchObject({ category: "conflicting" })
+    expect(byId.has("106")).toBe(false)
   })
 })

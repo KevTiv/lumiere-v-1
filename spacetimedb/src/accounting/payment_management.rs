@@ -9,12 +9,13 @@ use crate::core::business_changes::write_business_audit;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::chart_of_accounts::account_account;
+use crate::accounting::fiscal_periods::ensure_accounting_period_open_for_date;
 use crate::accounting::idempotency::{record_result, replayed_result};
 use crate::accounting::journal_entries::{
     account_move, account_move_line, insert_draft_account_move_line,
     is_receivable_or_payable_line_type, AccountMove, AccountMoveLine,
 };
-use crate::accounting::money::validate_pilot_money_amount;
+use crate::accounting::money::{pilot_money_minor_units, validate_pilot_money_amount};
 use crate::accounting::payments::{
     account_payment, insert_balanced_payment_lines_and_post, payment_line_params, AccountPayment,
 };
@@ -37,6 +38,7 @@ use crate::workflow::action_registry::{
 use crate::workflow::approval_gate::{
     request_guarded_action, GuardedActionGateOutcome, RequestGuardedActionParams,
 };
+use crate::workflow::approvals::workflow_human_task;
 
 // ── Tables ────────────────────────────────────────────────────────────────────
 
@@ -1363,14 +1365,17 @@ fn recompute_move_residual(
         .filter(|line| is_receivable_or_payable_line_type(line.account_internal_type.as_deref()))
         .map(|line| line.amount_residual.abs())
         .sum();
+    let payment_state = if residual <= RECONCILIATION_EPSILON {
+        PaymentState::Paid
+    } else if (residual - move_record.amount_total.abs()).abs() <= RECONCILIATION_EPSILON {
+        PaymentState::NotPaid
+    } else {
+        PaymentState::Partial
+    };
     Ok(ctx.db.account_move().id().update(AccountMove {
         amount_residual: residual,
         amount_residual_signed: residual,
-        payment_state: if residual <= RECONCILIATION_EPSILON {
-            PaymentState::Paid
-        } else {
-            PaymentState::Partial
-        },
+        payment_state,
         invoice_has_outstanding: residual > RECONCILIATION_EPSILON,
         write_uid: Some(ctx.sender()),
         write_date: Some(ctx.timestamp),
@@ -1763,6 +1768,381 @@ fn reverse_payment_allocations(
     Ok(())
 }
 
+/// Execute a selective allocation release or reassignment without cancelling
+/// the posted payment transaction or modifying its cash movement (FIN-02).
+fn execute_selective_allocation_correction(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: AllocatePaymentParams,
+    directive: super::allocation_unwind::AllocationCorrectionDirective,
+) -> Result<(), String> {
+    check_permission(ctx, organization_id, "payment_reconciliation", "create")?;
+    check_permission(ctx, organization_id, "payment", "reconcile")?;
+    check_permission(ctx, organization_id, "account_move", "write")?;
+    require_company_in_organization(ctx, organization_id, params.company_id)?;
+
+    let reason = super::allocation_unwind::validate_correction_reason(&directive.reason)?;
+    let approval_ref = directive.approval_reference.trim().to_string();
+    if approval_ref.is_empty() || approval_ref.len() > 256 {
+        return Err("allocation correction requires a valid approval reference".to_string());
+    }
+
+    // Verify approval evidence: either an approved WorkflowHumanTask when numeric
+    // task ID is referenced, or an authorized approver with payment:reverse capability.
+    let approved_by = if let Ok(task_id) = approval_ref.parse::<u64>() {
+        let task = ctx
+            .db
+            .workflow_human_task()
+            .id()
+            .find(&task_id)
+            .ok_or("referenced approval task not found")?;
+        if task.organization_id != organization_id
+            || task.company_id != params.company_id
+            || !matches!(
+                task.status,
+                crate::workflow::approvals::WorkflowHumanTaskStatus::Approved
+                    | crate::workflow::approvals::WorkflowHumanTaskStatus::Completed
+            )
+        {
+            return Err(
+                "allocation correction requires an approved workflow task in company scope"
+                    .to_string(),
+            );
+        }
+        task.decided_by
+            .map(|id| id.to_hex().to_string())
+            .unwrap_or_else(|| ctx.sender().to_hex().to_string())
+    } else {
+        check_permission(ctx, organization_id, "payment", "reverse")?;
+        directive
+            .approved_by
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| ctx.sender().to_hex().to_string())
+    };
+    let approval = super::allocation_unwind::AllocationCorrectionApproval {
+        approval_reference: approval_ref.clone(),
+        is_approved: true,
+        approved_by: approved_by.clone(),
+        requested_by: ctx.sender().to_hex().to_string(),
+        enforce_segregation_of_duties: false,
+    };
+    super::allocation_unwind::validate_correction_approval(&approval)?;
+
+    let payload_fingerprint = format!("{params:?}");
+    if replayed_result(
+        ctx,
+        organization_id,
+        params.company_id,
+        "allocate_payment_transaction",
+        &params.idempotency_key,
+        &payload_fingerprint,
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
+
+    let transaction = ctx
+        .db
+        .payment_transaction()
+        .id()
+        .find(&params.payment_transaction_id)
+        .ok_or("payment transaction not found")?;
+    if transaction.organization_id != organization_id || transaction.company_id != params.company_id
+    {
+        return Err("payment transaction does not match organization and company".to_string());
+    }
+    if transaction.status != PaymentTransactionStatus::Posted {
+        return Err(
+            "only posted transactions can have allocations selectively released".to_string(),
+        );
+    }
+    let account_payment_id = transaction
+        .account_payment_id
+        .ok_or("payment transaction has no linked ledger payment")?;
+    crate::accounting::bank_reconciliation::require_payment_not_bank_linked(
+        ctx,
+        organization_id,
+        account_payment_id,
+    )?;
+
+    let correction_date = directive
+        .correction_date_micros
+        .map(Timestamp::from_micros_since_unix_epoch)
+        .unwrap_or(ctx.timestamp);
+    ensure_accounting_period_open_for_date(ctx, transaction.company_id, correction_date)?;
+
+    let mut ledger_payment = ctx
+        .db
+        .account_payment()
+        .id()
+        .find(&account_payment_id)
+        .ok_or("linked ledger payment not found")?;
+    if ledger_payment.organization_id != organization_id
+        || ledger_payment.company_id != params.company_id
+        || ledger_payment.state != PaymentState::Paid
+    {
+        return Err("linked ledger payment is not posted in transaction scope".to_string());
+    }
+
+    let all_rows: Vec<PaymentReconciliation> = ctx
+        .db
+        .payment_reconciliation()
+        .iter()
+        .filter(|row| row.payment_transaction_id == transaction.id)
+        .collect();
+    let target = all_rows
+        .iter()
+        .find(|row| row.id == directive.reconciliation_id && !row.is_reversal)
+        .cloned()
+        .ok_or("selected payment allocation not found on this transaction")?;
+    if target.organization_id != organization_id
+        || target.company_id != params.company_id
+        || target.account_payment_id != account_payment_id
+    {
+        return Err("selected payment allocation does not match transaction scope".to_string());
+    }
+    if all_rows.iter().any(|candidate| {
+        candidate.is_reversal && candidate.reversed_reconciliation_id == Some(target.id)
+    }) {
+        return Err("selected payment allocation has already been released".to_string());
+    }
+
+    let currency = require_currency_by_id(ctx, transaction.currency_id)?;
+    let decimals = currency.decimal_places;
+    let scale = 10_f64.powi(i32::from(decimals));
+    let released_minor = pilot_money_minor_units(target.allocated_amount, decimals)?;
+    let write_off_minor = pilot_money_minor_units(target.write_off_amount, decimals)?;
+
+    let line = ctx
+        .db
+        .account_move_line()
+        .id()
+        .find(&target.allocated_move_line_id)
+        .ok_or("allocated move line not found")?;
+    let parent = ctx
+        .db
+        .account_move()
+        .id()
+        .find(&line.move_id)
+        .ok_or("allocated parent move not found")?;
+    if line.organization_id != organization_id
+        || line.company_id != params.company_id
+        || parent.organization_id != organization_id
+        || parent.company_id != params.company_id
+        || parent.state != AccountMoveState::Posted
+    {
+        return Err("allocated invoice is not posted in transaction scope".to_string());
+    }
+    let current_line_residual_minor =
+        pilot_money_minor_units(line.amount_residual.abs(), decimals)?;
+    let line_balance_minor = pilot_money_minor_units(line.balance.abs(), decimals)?;
+    let reopen_delta_minor = released_minor
+        .checked_add(write_off_minor)
+        .ok_or("allocation release overflow")?;
+    let next_line_residual_minor = current_line_residual_minor
+        .checked_add(reopen_delta_minor)
+        .ok_or("allocation residual overflow")?;
+    if next_line_residual_minor > line_balance_minor {
+        return Err("releasing this allocation would exceed the invoice line balance".to_string());
+    }
+    let next_line_residual = next_line_residual_minor as f64 / scale;
+    let residual_before = line.amount_residual.abs();
+
+    let matching_number = format!("CORR-RELEASE-{}", target.id);
+    set_line_residual(ctx, line, next_line_residual, &matching_number);
+    recompute_move_residual(ctx, organization_id, parent.clone())?;
+    adjust_payment_clearing_residual(
+        ctx,
+        &ledger_payment,
+        target.allocated_amount,
+        true,
+        &matching_number,
+    )?;
+
+    let reversal_write_off_move_id = match target.write_off_move_id {
+        Some(move_id) => Some(reverse_write_off_move(
+            ctx,
+            &ledger_payment,
+            move_id,
+            target.id,
+        )?),
+        None => None,
+    };
+
+    let linked_correction = super::allocation_unwind::LinkedAllocationCorrection {
+        action: directive.action,
+        payment_id: account_payment_id,
+        released_allocation_id: target.id,
+        released_invoice_id: parent.id,
+        released_move_line_id: target.allocated_move_line_id,
+        released_minor,
+        reassigned_invoice_id: None,
+        reassigned_move_line_id: directive.target_move_line_id,
+        reassigned_minor: 0,
+        reason: reason.clone(),
+        approval_reference: approval_ref.clone(),
+        approved_by: approved_by.clone(),
+        period_open_verified: true,
+    };
+
+    let correction_row = ctx
+        .db
+        .payment_reconciliation()
+        .insert(PaymentReconciliation {
+            id: 0,
+            organization_id,
+            company_id: transaction.company_id,
+            payment_transaction_id: transaction.id,
+            account_payment_id,
+            allocated_move_line_id: target.allocated_move_line_id,
+            allocated_amount: -target.allocated_amount,
+            currency_id: target.currency_id,
+            residual_before,
+            residual_after: next_line_residual,
+            write_off_amount: -target.write_off_amount,
+            write_off_account_id: target.write_off_account_id,
+            write_off_move_id: reversal_write_off_move_id,
+            is_reversal: true,
+            reversed_reconciliation_id: Some(target.id),
+            created_at: ctx.timestamp,
+            created_by: ctx.sender(),
+            metadata: Some(
+                serde_json::json!({
+                    "allocationCorrection": linked_correction,
+                    "reversal_of_reconciliation_id": target.id,
+                })
+                .to_string(),
+            ),
+        });
+
+    // Remove parent invoice/bill from ledger_payment reconciled list ONLY if no other
+    // active allocation on this transaction still points to that invoice/bill.
+    let still_linked_to_parent = all_rows.iter().any(|row| {
+        row.id != target.id
+            && !row.is_reversal
+            && !all_rows
+                .iter()
+                .any(|cand| cand.is_reversal && cand.reversed_reconciliation_id == Some(row.id))
+            && ctx
+                .db
+                .account_move_line()
+                .id()
+                .find(&row.allocated_move_line_id)
+                .is_some_and(|ml| ml.move_id == parent.id)
+    });
+    if !still_linked_to_parent {
+        ledger_payment
+            .reconciled_invoice_ids
+            .retain(|id| *id != parent.id);
+        ledger_payment
+            .reconciled_bill_ids
+            .retain(|id| *id != parent.id);
+        ctx.db.account_payment().id().update(ledger_payment);
+    }
+
+    // If reassigning, immediately apply released funds to the target open move line.
+    if directive.action == super::allocation_unwind::AllocationCorrectionAction::Reassign {
+        let target_move_line_id = directive
+            .target_move_line_id
+            .ok_or("reassignment requires a target move line id")?;
+        if target_move_line_id == target.allocated_move_line_id {
+            return Err("reassignment target must differ from the released move line".to_string());
+        }
+        let reassign_amount = directive
+            .reassigned_amount
+            .unwrap_or(target.allocated_amount);
+        let reassign_minor = pilot_money_minor_units(reassign_amount, decimals)?;
+        if reassign_minor <= 0 || reassign_minor > released_minor {
+            return Err(
+                "reassigned amount must be positive and within the released amount".to_string(),
+            );
+        }
+        allocate_payment_transaction(
+            ctx,
+            organization_id,
+            AllocatePaymentParams {
+                idempotency_key: format!("{}:reassign", params.idempotency_key),
+                company_id: params.company_id,
+                payment_transaction_id: params.payment_transaction_id,
+                allocated_move_line_id: target_move_line_id,
+                allocated_amount: reassign_minor as f64 / scale,
+                currency_id: params.currency_id,
+                write_off_amount: 0.0,
+                write_off_account_id: None,
+                metadata: Some(
+                    serde_json::json!({
+                        "reassignedFromReconciliationId": target.id,
+                        "correctionReconciliationId": correction_row.id,
+                        "reason": reason,
+                        "approvalReference": approval_ref,
+                    })
+                    .to_string(),
+                ),
+            },
+        )?;
+    }
+
+    write_business_audit(
+        ctx,
+        organization_id,
+        "allocate_payment_transaction",
+        AuditLogParams {
+            company_id: Some(params.company_id),
+            table_name: "payment_reconciliation",
+            record_id: correction_row.id,
+            action: if directive.action
+                == super::allocation_unwind::AllocationCorrectionAction::Reassign
+            {
+                "SELECTIVE_REASSIGN_ALLOCATION"
+            } else {
+                "SELECTIVE_RELEASE_ALLOCATION"
+            },
+            old_values: Some(
+                serde_json::json!({
+                    "released_reconciliation_id": target.id,
+                    "move_line_id": target.allocated_move_line_id,
+                    "residual_before": residual_before,
+                })
+                .to_string(),
+            ),
+            new_values: Some(
+                serde_json::json!({
+                    "correction_reconciliation_id": correction_row.id,
+                    "residual_after": next_line_residual,
+                    "released_amount": target.allocated_amount,
+                    "target_move_line_id": directive.target_move_line_id,
+                })
+                .to_string(),
+            ),
+            changed_fields: vec!["amount_residual".to_string(), "payment_state".to_string()],
+            metadata: Some(
+                serde_json::json!({
+                    "reason": reason,
+                    "approval_reference": approval_ref,
+                    "approved_by": approved_by,
+                })
+                .to_string(),
+            ),
+        },
+    )?;
+
+    record_result(
+        ctx,
+        organization_id,
+        params.company_id,
+        "allocate_payment_transaction",
+        params.idempotency_key,
+        payload_fingerprint,
+        "payment_reconciliation",
+        correction_row.id,
+    );
+    Ok(())
+}
+
 /// Allocate a posted payment transaction to a receivable/payable move line.
 #[reducer]
 pub fn allocate_payment_transaction(
@@ -1770,6 +2150,11 @@ pub fn allocate_payment_transaction(
     organization_id: u64,
     params: AllocatePaymentParams,
 ) -> Result<(), String> {
+    if let Some(directive) =
+        super::allocation_unwind::parse_correction_directive(params.metadata.as_deref())?
+    {
+        return execute_selective_allocation_correction(ctx, organization_id, params, directive);
+    }
     check_permission(ctx, organization_id, "payment_reconciliation", "create")?;
     require_company_in_organization(ctx, organization_id, params.company_id)?;
     validate_pilot_money_amount("allocated amount", params.allocated_amount)?;
