@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
     "./state-labels": "./src/state-labels.ts",
+    "./locale-preservation": "./src/locale-preservation.ts",
+    "./chat-language-fallback": "./src/chat-language-fallback.ts",
     "./locales/en": "./src/locales/en/index.ts",
     "./locales/*": "./src/locales/*.json"
   },
