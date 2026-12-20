@@ -1654,6 +1654,10 @@
       "name": "create_payment_account",
       "shape_fingerprint": "sha256:e3d08d90b2d60ce2aa098070ada6f66dd4e587165b004881cf97b6f3a5f40fba"
     },
+    "erp.create_payment_collection_intent": {
+      "name": "create_payment_collection_intent",
+      "shape_fingerprint": "sha256:56d140c5b6fdabec0d61300658a0a1f8d3c68a8f6bba9ed659206d014bb4f77e"
+    },
     "erp.create_payment_fee": {
       "name": "create_payment_fee",
       "shape_fingerprint": "sha256:2ef1750ffd5624e5f3368c4209d0c48dd7221eaee7c5a690b7ed86802cae7306"
@@ -2289,6 +2293,10 @@
     "erp.delete_partner_bank": {
       "name": "delete_partner_bank",
       "shape_fingerprint": "sha256:07e6e288974aaee6d4f8dfad98abb7325748dddc181383cee8391a16239390a5"
+    },
+    "erp.delete_payment_provider_connection": {
+      "name": "delete_payment_provider_connection",
+      "shape_fingerprint": "sha256:fa22f6ad522702c5a0a2e43e91e922e4d54ca42ee0a2773aac9c5eda689c009e"
     },
     "erp.delete_payment_term": {
       "name": "delete_payment_term",
@@ -3106,6 +3114,10 @@
       "name": "match_expense_card_statement_line",
       "shape_fingerprint": "sha256:2a85117d1b24228c1afc5b168357fc8c32088739921cde5a4de903d458e15597"
     },
+    "erp.materialize_payment_collection_intent": {
+      "name": "materialize_payment_collection_intent",
+      "shape_fingerprint": "sha256:f591a43a4fad832e1badd97d1eef4160ac9648265904cd9873ee0b312c139c11"
+    },
     "erp.merge_contacts": {
       "name": "merge_contacts",
       "shape_fingerprint": "sha256:5ec7e4873fbeb6add4cd312c68672d370de6136377a9c9ffa641fcbad88f72ac"
@@ -3542,6 +3554,18 @@
       "name": "record_message_copied",
       "shape_fingerprint": "sha256:30f54d4805aa8932bc631415ba31628a1fa518b28ae4b959c1066c2d4e75be64"
     },
+    "erp.record_payment_collection_intent_submission": {
+      "name": "record_payment_collection_intent_submission",
+      "shape_fingerprint": "sha256:fce717463aabd4feb6b8f9d5e7b4e2ea4e012cc43c22e7a81c6b3bed3b701d08"
+    },
+    "erp.record_payment_provider_health": {
+      "name": "record_payment_provider_health",
+      "shape_fingerprint": "sha256:e8594c5b517fc37475f5751d55b15fde954a15866a3c4fb52382125f1515db96"
+    },
+    "erp.record_payment_provider_verification": {
+      "name": "record_payment_provider_verification",
+      "shape_fingerprint": "sha256:3a5102e977a207e35ba32b0e327967015a091f3a27ae0154775abbd83bbd1010"
+    },
     "erp.record_payroll_export_result": {
       "name": "record_payroll_export_result",
       "shape_fingerprint": "sha256:4b947e8624abc1d3b803783e299b47ac3d224f811b55bffa00a33099ed56fd52"
@@ -3709,6 +3733,10 @@
     "erp.register_payment_on_invoice": {
       "name": "register_payment_on_invoice",
       "shape_fingerprint": "sha256:464b91b11abf0fdfe6c7df9c9f5b6622f54a30f0d08819e4cada138a94be9f3e"
+    },
+    "erp.register_payment_provider_principal": {
+      "name": "register_payment_provider_principal",
+      "shape_fingerprint": "sha256:7508e390b010033d34edc0047266b6ca75715f3c8e08f36103db1f5b0e2d39bf"
     },
     "erp.register_queue_worker": {
       "name": "register_queue_worker",
@@ -3925,6 +3953,10 @@
     "erp.resume_subscription": {
       "name": "resume_subscription",
       "shape_fingerprint": "sha256:fc8e7757e737e3c77372adb791f4da210f15f0842a1ae1cf2dd1172f554dd374"
+    },
+    "erp.retire_payment_provider_principal": {
+      "name": "retire_payment_provider_principal",
+      "shape_fingerprint": "sha256:7718b4591907a625d32fcef5ba3b8cea5ff75188046baa46545c7e75e2245442"
     },
     "erp.retire_workflow_version": {
       "name": "retire_workflow_version",
@@ -6206,6 +6238,10 @@
       "name": "upsert_partner_credit_control",
       "shape_fingerprint": "sha256:db9142c8b3bfe708e34599fdbe47b839a5a67dc0e09cb8531edcd8f252f33387"
     },
+    "erp.upsert_payment_provider_connection": {
+      "name": "upsert_payment_provider_connection",
+      "shape_fingerprint": "sha256:23f607cfdbc25858cc798e94db7d77698bb160f56dcadbe7e9dcf21722508961"
+    },
     "erp.upsert_proposal_compliance_requirement": {
       "name": "upsert_proposal_compliance_requirement",
       "shape_fingerprint": "sha256:94a0ac6f6cacb37b62493e1a02ad8bc2c06665bd84ec96f1f53bca01e988e2d9"
@@ -6812,6 +6848,14 @@
       "current_operations_fingerprint": "sha256:a2291c93959e7e54fab984e02bea62ffab7853ef6729173a3e353063230f6896",
       "operation_count": 1573,
       "reason": "PR #598: promote run_owner_report_schedule and update_owner_report_schedule to session exposure on top of v0.3.205"
+    },
+    {
+      "previous_release": "v0.3.206",
+      "previous_ir_sha256": "sha256:031be2531c54f7812dbae95e495b45f0e6d4b586155391471ef1e1e19e6f9e02",
+      "previous_operations_fingerprint": "sha256:a2291c93959e7e54fab984e02bea62ffab7853ef6729173a3e353063230f6896",
+      "current_operations_fingerprint": "sha256:84e0c3b62391c5b2731783d55fd07b2e353c8624ff3b9d7662635a8e569adeef",
+      "operation_count": 1582,
+      "reason": "PR #596 adds nine MTN MoMo Rwanda payment provider and collection operations on top of v0.3.206"
     }
   ]
 }
