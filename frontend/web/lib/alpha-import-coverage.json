@@ -487,7 +487,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/use-accounting-module-config.tsx",
         "marker": "setCsvKind(\"account\")"
       },
       {
@@ -524,7 +524,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/use-accounting-module-config.tsx",
         "marker": "setCsvKind(\"analytic\")"
       }
     ],
@@ -554,7 +554,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/use-accounting-module-config.tsx",
         "marker": "setCsvKind(\"tax\")"
       },
       {
@@ -591,7 +591,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/accounting-workspace-tabs.tsx",
         "marker": "setCsvKind(\"budget\")"
       },
       {
@@ -628,7 +628,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/accounting-workspace-tabs.tsx",
         "marker": "setCsvKind(\"budgetLine\")"
       }
     ],
@@ -658,7 +658,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/use-accounting-options.ts",
         "marker": "setCsvKind(\"accountMoveLine\")"
       }
     ],
@@ -722,7 +722,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/use-accounting-options.ts",
         "marker": "setCsvKind(\"accountMove\")"
       }
     ],
@@ -730,14 +730,14 @@
       "kind": "specialized",
       "scope": "company",
       "anchor": {
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/accounting-modals.tsx",
         "marker": "await importAccountMoveBundle(text)"
       }
     },
     "savedTask": {
       "state": "not_connected",
       "reason": "The standalone journal CSV and its header/line bundle are separate from the saved historical expense workflow.",
-      "recovery": "Use Accounting’s existing journal import for this shape."
+      "recovery": "Use Accounting\u2019s existing journal import for this shape."
     },
     "served": "unverified",
     "evidence": [
@@ -803,7 +803,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/use-accounting-options.ts",
         "marker": "setCsvKind(\"outstandingDocuments\")"
       }
     ],
@@ -811,7 +811,7 @@
       "kind": "specialized",
       "scope": "company",
       "anchor": {
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/accounting-modals.tsx",
         "marker": "await importOutstandingDocuments(text, \"cutover_open_residual\")"
       }
     },
@@ -831,7 +831,7 @@
         "surface": "accounting",
         "format": "csv_xlsx",
         "availability": "historical_payment_contract",
-        "path": "frontend/web/app/(modules)/accounting/accounting-client.tsx",
+        "path": "frontend/web/app/(modules)/accounting/features/use-accounting-options.ts",
         "marker": "setCsvKind(\"historicalDocumentsForPaymentReplay\")"
       }
     ],
@@ -1723,7 +1723,7 @@
       "state": "evidence_only",
       "capability": "overview",
       "reason": "Overview is a derived view without an independent CSV import.",
-      "recovery": "Verify the owning module’s results before using Overview totals."
+      "recovery": "Verify the owning module\u2019s results before using Overview totals."
     },
     "served": "unverified",
     "evidence": [
