@@ -1566,10 +1566,12 @@ pub fn release_selected_payment_allocation(
         payment.id,
     );
 
+    // Selective release is an internal allocation unwind. Keep the specific
+    // action and invoice details under the registered operation identity.
     write_business_audit(
         ctx,
         organization_id,
-        "release_selected_payment_allocation",
+        "unregister_payment_allocations",
         AuditLogParams {
             company_id: Some(payment.company_id),
             table_name: "account_payment",
