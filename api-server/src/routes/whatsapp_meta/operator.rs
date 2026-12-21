@@ -1,7 +1,7 @@
 //! Explicit user-reviewed WhatsApp dispatch. Request input never grants authority.
 mod projection;
 mod reminders;
-mod source;
+pub(super) mod source;
 pub(super) mod storage;
 mod triage;
 
@@ -111,6 +111,7 @@ async fn options(
             super::outbound::policy::Content::Reply(body) => body.as_str(), _ => "",
         },
         "senderName":source.sender_name, "recipient":source.masked_recipient,
+        "permittedRecipient":source.eligibility.permitted_recipient,
         "replyWindowOpen":window_open, "optedOut":source.eligibility.opted_out,
         "quietHoursAllow":source.eligibility.quiet_hours_allow,
         "templates":source.templates, "transport":transport_state,

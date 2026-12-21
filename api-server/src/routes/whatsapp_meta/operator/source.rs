@@ -47,7 +47,7 @@ pub(super) struct Source {
     pub templates: Vec<meta::Template>,
 }
 
-pub(super) async fn context(
+pub(in crate::routes::whatsapp_meta) async fn context(
     state: &AppState,
     headers: &HeaderMap,
     cookies: &Cookies,
@@ -408,6 +408,11 @@ pub(super) async fn load(
         review_digest: String::new(),
         content,
     };
+    let permitted_recipients = super::super::outbound::policy::PermittedRecipients::from_env()
+        .map_err(|_| {
+            ApiError::Unavailable("WhatsApp permitted recipient policy is invalid".into())
+        })?;
+    let permitted_recipient = permitted_recipients.allows(&message.recipient);
     let eligibility = Eligibility {
         organization_id: org,
         company_id: company,
@@ -416,6 +421,7 @@ pub(super) async fn load(
         approved_payload_digest: String::new(),
         actor_can_send: true,
         sender_active: true,
+        permitted_recipient,
         explicit_opt_in: true,
         opted_out: stopped,
         quiet_hours_allow: quiet_hours(preference, org, account_id)?,

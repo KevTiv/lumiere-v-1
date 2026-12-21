@@ -1,11 +1,17 @@
 //! Native Meta webhook -> durable transport inbox -> canonical CRM reducer.
 //! A 200 acknowledges durable storage, not delivery or financial settlement.
+mod attachment_review;
+mod closing_board;
 mod connection;
 mod inbound;
+mod missing_report_followup;
 mod operator;
 mod outbound;
 mod protocol;
 mod store;
+
+#[cfg(test)]
+mod msg01_acceptance_tests;
 
 use std::{sync::Arc, time::Duration};
 
@@ -175,6 +181,9 @@ pub fn router() -> Router<Arc<AppState>> {
             get(verify_webhook).post(receive_webhook),
         )
         .merge(operator::router())
+        .merge(attachment_review::router())
+        .merge(missing_report_followup::router())
+        .merge(closing_board::router())
         .layer(DefaultBodyLimit::max(MAX_PAYLOAD_BYTES))
 }
 

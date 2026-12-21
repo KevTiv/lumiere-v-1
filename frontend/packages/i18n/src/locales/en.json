@@ -15545,7 +15545,41 @@
     },
     "stockReportSaved": "Draft saved and linked to the WhatsApp report.",
     "stockReportUnavailable": "Check the company, access and required lists before using this approved report.",
-    "stockReportUnlinked": "Draft saved. The WhatsApp link could not be confirmed. Check the draft before trying again."
+    "stockReportUnlinked": "Draft saved. The WhatsApp link could not be confirmed. Check the draft before trying again.",
+    "whatsapp": {
+      "attachments": {
+        "approve": "Approve attachment",
+        "blocked": "Blocked from linking",
+        "cleared": "Cleared for closing link",
+        "empty": "No WhatsApp attachments awaiting review.",
+        "reason": "Review decision reason",
+        "reject": "Reject attachment",
+        "title": "Attachment quarantine & review gate"
+      },
+      "closingBoard": {
+        "attribution": "Accountable: {{staff}} · Source: {{channel}} ({{sourceId}})",
+        "empty": "No closing discrepancies linked yet.",
+        "revisions": "Revision history preserved: {{count}} entries",
+        "title": "Daily closing discrepancy board"
+      },
+      "missingReports": {
+        "empty": "All scheduled stores and tills have submitted daily reports.",
+        "previewSend": "Open reviewed reply preview",
+        "reviewReady": "Review required before send",
+        "staff": "Accountable staff: {{name}}",
+        "title": "Missing store/till report follow-ups"
+      },
+      "quarantinedReceipts": {
+        "empty": "No uncertain outbound receipts require reconciliation.",
+        "markDelivered": "Confirm delivered",
+        "markNotSent": "Confirm not sent",
+        "noAutoRetry": "Quarantined — auto-resend blocked",
+        "providerId": "Provider message ID (if delivered)",
+        "reason": "Operator verification note",
+        "recipient": "Recipient •••{{last4}}",
+        "title": "Quarantined & uncertain receipts"
+      }
+    }
   },
   "pos": {
     "searchPlaceholder": "Search products or SKU...",

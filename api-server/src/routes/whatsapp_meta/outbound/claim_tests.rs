@@ -147,6 +147,7 @@ impl FreshAuthorization for TestAuthorization {
             approved_payload_digest: super::super::policy::reviewed_payload_digest(message)?,
             actor_can_send: first || !self.revoke_after_claim,
             sender_active: true,
+            permitted_recipient: true,
             explicit_opt_in: true,
             opted_out: false,
             quiet_hours_allow: true,
