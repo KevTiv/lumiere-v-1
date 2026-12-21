@@ -57,6 +57,8 @@ pub(crate) mod line_params;
 pub mod manual_invoices;
 pub(crate) mod money;
 pub mod ownership_backfill;
+pub mod payment_dedup;
+pub mod payment_fees;
 pub mod payment_management;
 mod payment_shares;
 pub mod payment_terms;

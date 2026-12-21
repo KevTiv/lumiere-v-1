@@ -982,7 +982,60 @@ pub fn create_payment_collection_intent(
                 "source invoice move must belong to the same company and customer".to_string(),
             );
         }
+        // Prevent double-collecting an invoice while an active/uncertain/confirmed intent exists.
+        let active_invoice_intent = ctx
+            .db
+            .payment_collection_intent()
+            .pay_intent_by_company()
+            .filter(&params.company_id)
+            .find(|existing| {
+                existing.organization_id == organization_id
+                    && existing.source_move_id == Some(move_id)
+                    && existing.amount_text == amount_text
+                    && existing.currency_code == currency_code
+                    && matches!(
+                        existing.state,
+                        PaymentIntentState::Prepared
+                            | PaymentIntentState::Submitted
+                            | PaymentIntentState::Pending
+                            | PaymentIntentState::Unknown
+                            | PaymentIntentState::Confirmed
+                    )
+            });
+        if let Some(existing) = active_invoice_intent {
+            return Err(format!(
+                "an active or uncertain collection intent (#{}, state={:?}) already exists for this invoice; review the reconciliation queue before initiating another collection",
+                existing.id, existing.state
+            ));
+        }
     }
+
+    // Unified cross-channel duplicate check against existing payments and statements.
+    let intent_currency = crate::core::reference::require_currency_by_id(ctx, params.currency_id)?;
+    let amount_major: f64 = amount_text
+        .parse()
+        .map_err(|_| "invalid intent amount_text".to_string())?;
+    let amount_minor = crate::accounting::money::pilot_money_minor_units(
+        amount_major,
+        intent_currency.decimal_places,
+    )?;
+    crate::accounting::payment_dedup::ensure_no_cross_channel_duplicate(
+        ctx,
+        organization_id,
+        &crate::accounting::payment_dedup::DuplicateCandidate {
+            channel: crate::accounting::payment_dedup::PaymentIntakeChannel::MobileMoneyIntent,
+            company_id: params.company_id,
+            currency_id: params.currency_id,
+            direction: "inbound".to_string(),
+            amount_minor,
+            occurred_at_micros: ctx.timestamp.to_micros_since_unix_epoch(),
+            counterparty_key: Some(format!("partner:{}", params.partner_id)),
+            idempotency_key: Some(intent_key.clone()),
+            provider_references: vec![intent_key.clone()],
+            originating_record: None,
+        },
+        None,
+    )?;
 
     let inserted = ctx
         .db

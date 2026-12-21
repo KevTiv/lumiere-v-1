@@ -391,15 +391,68 @@ pub fn stage_bank_statement_import(
 
     validate_pilot_money_amount("opening balance", params.opening_balance)?;
     let idempotency_key = params.idempotency_key.clone();
+    let existing_records = super::payment_dedup::collect_company_payment_records(
+        ctx,
+        organization_id,
+        company_id,
+        None,
+    );
+    let decimals = crate::core::reference::require_currency_by_id(ctx, currency_id)
+        .map(|c| c.decimal_places)
+        .unwrap_or(2);
+    let mut seen_batch_refs = std::collections::BTreeSet::new();
     let mut invalid_rows = 0_u32;
     let mut staged_lines = Vec::with_capacity(params.rows.len());
     for row in params.rows {
-        let validation_error = match (row.date, row.amount) {
+        let mut validation_error = match (row.date, row.amount) {
             (None, _) => Some("date is required".to_string()),
             (_, None) => Some("amount is required".to_string()),
             (_, Some(0.0)) => Some("amount must not be zero".to_string()),
             (_, Some(amount)) => validate_pilot_money_amount("statement amount", amount).err(),
         };
+        if validation_error.is_none() {
+            if let Some(ref raw_ref) = row.reference {
+                let canonical = super::payment_dedup::canonical_provider_reference(raw_ref);
+                if !canonical.is_empty() {
+                    if !seen_batch_refs.insert(canonical.clone()) {
+                        validation_error = Some(format!(
+                            "duplicate provider reference '{canonical}' within statement import"
+                        ));
+                    } else if let (Some(date), Some(amount)) = (row.date, row.amount) {
+                        let amount_minor = crate::accounting::money::pilot_money_minor_units(
+                            amount.abs(),
+                            decimals,
+                        )
+                        .unwrap_or(0);
+                        let direction = if amount >= 0.0 { "inbound" } else { "outbound" };
+                        let candidate = super::payment_dedup::DuplicateCandidate {
+                            channel:
+                                super::payment_dedup::PaymentIntakeChannel::BankStatementImport,
+                            company_id,
+                            currency_id,
+                            direction: direction.to_string(),
+                            amount_minor,
+                            occurred_at_micros: date.to_micros_since_unix_epoch(),
+                            counterparty_key: None,
+                            idempotency_key: Some(idempotency_key.clone()),
+                            provider_references: vec![raw_ref.clone()],
+                            originating_record: None,
+                        };
+                        if let Some(collision) =
+                            super::payment_dedup::detect_cross_channel_duplicate(
+                                &candidate,
+                                &existing_records,
+                            )
+                        {
+                            validation_error = Some(format!(
+                                "duplicate provider reference blocked ({:?}): {}",
+                                collision.match_kind, collision.reason
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         if validation_error.is_some() {
             invalid_rows += 1;
         }
@@ -529,6 +582,52 @@ pub fn approve_bank_statement_import(
         "statement closing balance",
         import.opening_balance + total_amount,
     )?;
+
+    // Re-verify cross-channel duplicate guard at approval time so a statement
+    // cannot duplicate cash recorded via API/MoMo or manual entry after staging.
+    let existing_records = super::payment_dedup::collect_company_payment_records(
+        ctx,
+        organization_id,
+        import.company_id,
+        None,
+    );
+    let decimals = crate::core::reference::require_currency_by_id(ctx, import.currency_id)
+        .map(|c| c.decimal_places)
+        .unwrap_or(2);
+    for line in &lines {
+        if let (Some(ref raw_ref), Some(date), Some(amount)) =
+            (&line.reference, line.date, line.amount)
+        {
+            let canonical = super::payment_dedup::canonical_provider_reference(raw_ref);
+            if !canonical.is_empty() {
+                let amount_minor =
+                    crate::accounting::money::pilot_money_minor_units(amount.abs(), decimals)
+                        .unwrap_or(0);
+                let direction = if amount >= 0.0 { "inbound" } else { "outbound" };
+                let candidate = super::payment_dedup::DuplicateCandidate {
+                    channel: super::payment_dedup::PaymentIntakeChannel::BankStatementImport,
+                    company_id: import.company_id,
+                    currency_id: import.currency_id,
+                    direction: direction.to_string(),
+                    amount_minor,
+                    occurred_at_micros: date.to_micros_since_unix_epoch(),
+                    counterparty_key: None,
+                    idempotency_key: Some(import.idempotency_key.clone()),
+                    provider_references: vec![raw_ref.clone()],
+                    originating_record: None,
+                };
+                if let Some(collision) = super::payment_dedup::detect_cross_channel_duplicate(
+                    &candidate,
+                    &existing_records,
+                ) {
+                    return Err(format!(
+                        "Cannot approve statement import row {}: {}",
+                        line.row_number, collision.reason
+                    ));
+                }
+            }
+        }
+    }
     let metadata = format!(r#"{{"bank_statement_import_id":{import_id}}}"#);
     create_account_bank_statement(
         ctx,

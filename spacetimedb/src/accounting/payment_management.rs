@@ -16,8 +16,20 @@ use crate::accounting::journal_entries::{
     is_receivable_or_payable_line_type, AccountMove, AccountMoveLine,
 };
 use crate::accounting::money::{pilot_money_minor_units, validate_pilot_money_amount};
+use crate::accounting::payment_dedup::{
+    canonical_provider_reference, ensure_no_cross_channel_duplicate,
+    extract_metadata_provider_references, DuplicateCandidate, PaymentIntakeChannel,
+};
+use crate::accounting::payment_fees::{
+    evaluate_payment_fee_plan, merge_json_metadata, minor_to_major,
+    parse_fee_settlement_account_id, parse_posting_link_from_metadata, resolve_fee_bearer_policy,
+    validate_fee_account_group, FeeBearerPolicy, LedgerLineRole, PaymentFeeInput,
+    PaymentFeePostingLink, PaymentSettlementInput, FEE_REVERSAL_RECEIPT_KIND,
+    PAYMENT_FEE_POSTING_META_KEY, SEPARATE_FEE_LINK_META_KEY,
+};
 use crate::accounting::payments::{
-    account_payment, insert_balanced_payment_lines_and_post, payment_line_params, AccountPayment,
+    account_payment, payment_line_params, preferred_clearing_account_for_partner,
+    resolve_payment_clearing_account, resolve_payment_liquidity_account, AccountPayment,
 };
 use crate::accounting::relations::{
     require_active_account, require_active_currency_id, require_active_journal,
@@ -326,7 +338,7 @@ fn normalize_reference(raw: &Option<String>) -> (Option<String>, Option<String>)
 
 fn fingerprint_reference(raw: &Option<String>) -> String {
     raw.as_ref()
-        .map(|r| r.trim().to_lowercase().replace([' ', '-', '_'], ""))
+        .map(|r| canonical_provider_reference(r))
         .unwrap_or_default()
 }
 
@@ -340,38 +352,155 @@ fn validate_payment_evidence_documents(
     Ok(())
 }
 
-fn validate_payment_transaction_invariants(
-    gross: f64,
-    settlement: f64,
-    net: f64,
+fn build_fee_inputs_and_validate_accounts(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    account: &PaymentAccount,
     fees: &[PaymentFee],
-) -> Result<(), String> {
-    validate_pilot_money_amount("gross_external_amount", gross)?;
-    validate_pilot_money_amount("settlement_amount", settlement)?;
-    validate_pilot_money_amount("net_account_amount", net)?;
+) -> Result<Vec<PaymentFeeInput>, String> {
+    let mut inputs = Vec::with_capacity(fees.len());
     for fee in fees {
         validate_pilot_money_amount("payment fee amount", fee.amount)?;
         validate_pilot_money_amount("payment fee tax amount", fee.tax_amount)?;
+        if fee.amount < 0.0 {
+            return Err("payment fee amount cannot be negative".to_string());
+        }
+        if fee.tax_amount < 0.0 {
+            return Err("payment fee tax amount cannot be negative".to_string());
+        }
+        let policy = resolve_fee_bearer_policy(&fee.bearer, fee.metadata.as_deref())?;
+        let fee_account_id = match policy {
+            FeeBearerPolicy::CustomerBorne => fee
+                .fee_account_id
+                .or(account.clearing_account_id)
+                .or(account.fee_account_id),
+            FeeBearerPolicy::MerchantBorne | FeeBearerPolicy::SeparatelyCharged => {
+                fee.fee_account_id.or(account.fee_account_id)
+            }
+        };
+        if fee.amount > 0.0 {
+            let acct_id = fee_account_id.ok_or_else(|| {
+                format!(
+                    "fee account is required for nonzero {} fee",
+                    policy.as_str()
+                )
+            })?;
+            let acct =
+                require_active_account(ctx, organization_id, company_id, acct_id, "payment fee")?;
+            validate_fee_account_group(policy, acct.internal_group.as_ref())?;
+        }
+        if fee.tax_amount > 0.0 {
+            let tax_acct_id = fee.tax_account_id.ok_or_else(|| {
+                "tax_account_id is required when fee tax amount is nonzero".to_string()
+            })?;
+            require_active_account(
+                ctx,
+                organization_id,
+                company_id,
+                tax_acct_id,
+                "payment fee tax",
+            )?;
+        }
+        let settlement_offset_account_id =
+            parse_fee_settlement_account_id(fee.metadata.as_deref())?;
+        if let Some(offset_id) = settlement_offset_account_id {
+            require_active_account(
+                ctx,
+                organization_id,
+                company_id,
+                offset_id,
+                "separate payment fee settlement",
+            )?;
+        }
+        inputs.push(PaymentFeeInput {
+            fee_id: fee.id,
+            policy,
+            amount: fee.amount,
+            tax_amount: fee.tax_amount,
+            fee_account_id,
+            tax_account_id: fee.tax_account_id,
+            settlement_offset_account_id,
+            provider_reference: fee.provider_reference.clone(),
+        });
     }
+    Ok(inputs)
+}
 
-    if gross <= 0.0 {
-        return Err("gross_external_amount must be positive".to_string());
-    }
-    if settlement <= 0.0 {
-        return Err("settlement_amount must be positive".to_string());
-    }
-    if net < 0.0 {
-        return Err("net_account_amount must be non-negative".to_string());
-    }
-    let fee_total: f64 = fees.iter().map(|f| f.amount).sum();
-    let expected_fee_total = gross - net;
-    if (fee_total - expected_fee_total).abs() > 1e-6 {
-        return Err(format!(
-            "Fee total {:.2} does not match gross - net = {:.2}",
-            fee_total, expected_fee_total
-        ));
-    }
-    Ok(())
+fn evaluate_transaction_fee_plan_in_db(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    account: &PaymentAccount,
+    transaction: &PaymentTransaction,
+    fees: &[PaymentFee],
+) -> Result<
+    (
+        crate::accounting::payment_fees::EvaluatedPaymentFeePlan,
+        &'static str,
+    ),
+    String,
+> {
+    let currency = require_currency_by_id(ctx, transaction.currency_id)?;
+    let payment_type = match transaction.direction {
+        PaymentDirection::Inbound => PaymentType::InBound,
+        PaymentDirection::Outbound => PaymentType::OutBound,
+    };
+    let probe_payment = AccountPayment {
+        id: 0,
+        organization_id,
+        company_id: transaction.company_id,
+        name: None,
+        move_id: None,
+        reversal_move_id: None,
+        payment_type: payment_type.clone(),
+        partner_type: transaction.partner_type.clone(),
+        partner_id: transaction.partner_id,
+        amount: transaction.settlement_amount,
+        currency_id: transaction.currency_id,
+        date: transaction.occurred_at,
+        journal_id: account.account_journal_id,
+        ref_: transaction.external_reference.clone(),
+        memo: transaction.external_reference.clone(),
+        reconciled_invoice_ids: vec![],
+        reconciled_bill_ids: vec![],
+        state: PaymentState::NotPaid,
+        created_at: ctx.timestamp,
+        create_uid: ctx.sender(),
+    };
+    let liquidity_account_id = resolve_payment_liquidity_account(ctx, &probe_payment)?;
+    let preferred_clearing = preferred_clearing_account_for_partner(
+        ctx,
+        organization_id,
+        transaction.company_id,
+        transaction.partner_id,
+        &payment_type,
+    );
+    let (clearing_account_id, clearing_label) = resolve_payment_clearing_account(
+        ctx,
+        organization_id,
+        transaction.company_id,
+        payment_type,
+        preferred_clearing,
+    )?;
+    let fee_inputs = build_fee_inputs_and_validate_accounts(
+        ctx,
+        organization_id,
+        transaction.company_id,
+        account,
+        fees,
+    )?;
+    let plan = evaluate_payment_fee_plan(&PaymentSettlementInput {
+        direction: transaction.direction.clone(),
+        gross_external_amount: transaction.gross_external_amount,
+        settlement_amount: transaction.settlement_amount,
+        net_account_amount: transaction.net_account_amount,
+        liquidity_account_id: Some(liquidity_account_id),
+        receivable_or_payable_account_id: Some(clearing_account_id),
+        default_fee_clearing_account_id: account.clearing_account_id,
+        decimals: currency.decimal_places,
+        fees: fee_inputs,
+    })?;
+    Ok((plan, clearing_label))
 }
 
 fn validate_committed_payment_ledger_effect(
@@ -419,15 +548,19 @@ fn validate_committed_payment_ledger_effect(
     Ok(())
 }
 
-/// Build and insert the ledger `AccountPayment` and balanced `AccountMove` for a
-/// posted operational transaction. Returns the created `AccountPayment` id.
+/// Build and insert the ledger `AccountPayment`, balanced collection `AccountMove`
+/// (with merchant-borne / customer-borne fee lines), and any explicitly linked
+/// separate fee settlement `AccountMove` (`SeparatelyCharged`).
 fn post_ledger_payment(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
     account: &PaymentAccount,
     transaction: &PaymentTransaction,
-) -> Result<u64, String> {
+    fees: &[PaymentFee],
+) -> Result<(u64, PaymentFeePostingLink), String> {
+    let (plan, clearing_label) =
+        evaluate_transaction_fee_plan_in_db(ctx, organization_id, account, transaction, fees)?;
     let payment_type = match transaction.direction {
         PaymentDirection::Inbound => PaymentType::InBound,
         PaymentDirection::Outbound => PaymentType::OutBound,
@@ -457,7 +590,7 @@ fn post_ledger_payment(
     });
 
     let name = next_doc_number(ctx, organization_id, "PAY");
-    let amount = transaction.settlement_amount;
+    let collection_total = minor_to_major(plan.collection_total_minor, plan.decimals);
 
     // Draft first — never flip Posted with empty lines.
     let move_record = ctx.db.account_move().insert(AccountMove {
@@ -472,7 +605,7 @@ fn post_ledger_payment(
         invoice_date: None,
         invoice_date_due: None,
         invoice_payment_term_id: None,
-        invoice_origin: None,
+        invoice_origin: Some(format!("payment-transaction:{}", transaction.id)),
         invoice_partner_display_name: None,
         invoice_cash_rounding_id: None,
         payment_reference: transaction.external_reference.clone(),
@@ -492,14 +625,14 @@ fn post_ledger_payment(
         journal_id: account.account_journal_id,
         currency_id: transaction.currency_id,
         company_currency_id: transaction.currency_id,
-        amount_untaxed: amount,
+        amount_untaxed: collection_total,
         amount_tax: 0.0,
-        amount_total: amount,
+        amount_total: collection_total,
         amount_residual: 0.0,
-        amount_untaxed_signed: amount,
+        amount_untaxed_signed: collection_total,
         amount_tax_signed: 0.0,
-        amount_total_signed: amount,
-        amount_total_in_currency_signed: amount,
+        amount_total_signed: collection_total,
+        amount_total_in_currency_signed: collection_total,
         amount_residual_signed: 0.0,
         to_check: false,
         posted_before: false,
@@ -516,8 +649,143 @@ fn post_ledger_payment(
         metadata: None,
     });
 
-    let (move_record, _liquidity_account_id, _clearing_account_id) =
-        insert_balanced_payment_lines_and_post(ctx, &payment, move_record)?;
+    for (idx, planned) in plan.collection_lines.iter().enumerate() {
+        let debit = minor_to_major(planned.debit_minor, plan.decimals);
+        let credit = minor_to_major(planned.credit_minor, plan.decimals);
+        let inserted = insert_draft_account_move_line(
+            ctx,
+            &move_record,
+            payment_line_params(
+                planned.account_id,
+                planned.label.clone(),
+                debit,
+                credit,
+                (idx + 1) as u32,
+                transaction.partner_id,
+                payment.id,
+            ),
+        )?;
+        if planned.role == LedgerLineRole::ReceivablePayableClearing {
+            ctx.db.account_move_line().id().update(AccountMoveLine {
+                account_internal_type: Some(clearing_label.to_string()),
+                amount_residual: transaction.settlement_amount,
+                amount_residual_currency: transaction.settlement_amount,
+                parent_state: AccountMoveState::Posted,
+                ..inserted
+            });
+        } else {
+            ctx.db.account_move_line().id().update(AccountMoveLine {
+                parent_state: AccountMoveState::Posted,
+                ..inserted
+            });
+        }
+    }
+
+    // Post explicitly linked separate fee settlement move when `SeparatelyCharged` fees exist.
+    let mut separate_fee_move_ids = Vec::new();
+    if let Some(ref sep) = plan.separate_fee_entry {
+        let fee_move_name = next_doc_number(ctx, organization_id, "PAYFEE");
+        let sep_total = minor_to_major(sep.total_minor, plan.decimals);
+        let sep_meta = serde_json::json!({
+            SEPARATE_FEE_LINK_META_KEY: {
+                "parentPaymentTransactionId": transaction.id,
+                "parentAccountPaymentId": payment.id,
+                "parentCollectionMoveId": move_record.id,
+                "feeBearerPolicy": "separately_charged",
+                "feeIds": sep.fee_ids,
+                "feeTotalMinor": sep.total_minor,
+                "decimalPlaces": plan.decimals,
+            }
+        })
+        .to_string();
+        let fee_move = ctx.db.account_move().insert(AccountMove {
+            id: 0,
+            name: fee_move_name,
+            ref_: Some(format!(
+                "Separate payment fee for transaction {}",
+                transaction.id
+            )),
+            state: AccountMoveState::Draft,
+            invoice_origin: Some(format!(
+                "payment-transaction:{}:separate-fee",
+                transaction.id
+            )),
+            amount_untaxed: sep_total,
+            amount_tax: 0.0,
+            amount_total: sep_total,
+            amount_residual: 0.0,
+            amount_untaxed_signed: sep_total,
+            amount_tax_signed: 0.0,
+            amount_total_signed: sep_total,
+            amount_total_in_currency_signed: sep_total,
+            amount_residual_signed: 0.0,
+            posted_before: false,
+            metadata: Some(sep_meta),
+            ..move_record.clone()
+        });
+        for (idx, planned) in sep.lines.iter().enumerate() {
+            let debit = minor_to_major(planned.debit_minor, plan.decimals);
+            let credit = minor_to_major(planned.credit_minor, plan.decimals);
+            let inserted = insert_draft_account_move_line(
+                ctx,
+                &fee_move,
+                payment_line_params(
+                    planned.account_id,
+                    planned.label.clone(),
+                    debit,
+                    credit,
+                    (idx + 1) as u32,
+                    transaction.partner_id,
+                    payment.id,
+                ),
+            )?;
+            ctx.db.account_move_line().id().update(AccountMoveLine {
+                parent_state: AccountMoveState::Posted,
+                amount_residual: 0.0,
+                amount_residual_currency: 0.0,
+                is_matching: true,
+                ..inserted
+            });
+        }
+        let fee_move_id = fee_move.id;
+        ctx.db.account_move().id().update(AccountMove {
+            state: AccountMoveState::Posted,
+            posted_before: true,
+            write_uid: Some(ctx.sender()),
+            write_date: Some(ctx.timestamp),
+            ..fee_move
+        });
+        separate_fee_move_ids.push(fee_move_id);
+    }
+
+    let posting_link = PaymentFeePostingLink {
+        gross_minor: plan.gross_minor,
+        settlement_minor: plan.settlement_minor,
+        net_minor: plan.net_minor,
+        merchant_fee_minor: plan.merchant_fee_minor,
+        customer_fee_minor: plan.customer_fee_minor,
+        separate_fee_minor: plan.separate_fee_minor,
+        decimal_places: plan.decimals,
+        collection_move_id: move_record.id,
+        separate_fee_move_ids: separate_fee_move_ids.clone(),
+        reversal_collection_move_id: None,
+        reversal_separate_fee_move_ids: Vec::new(),
+    };
+    let move_metadata = merge_json_metadata(
+        move_record.metadata.as_deref(),
+        PAYMENT_FEE_POSTING_META_KEY,
+        serde_json::to_value(&posting_link)
+            .map_err(|_| "failed to serialize payment fee posting link".to_string())?,
+    )?;
+
+    let move_record = ctx.db.account_move().id().update(AccountMove {
+        state: AccountMoveState::Posted,
+        posted_before: true,
+        metadata: Some(move_metadata),
+        write_uid: Some(ctx.sender()),
+        write_date: Some(ctx.timestamp),
+        ..move_record
+    });
 
     ctx.db.account_payment().id().update(AccountPayment {
         name: Some(name),
@@ -540,6 +808,13 @@ fn post_ledger_payment(
                     "move_id": move_record.id,
                     "source": "payment_transaction",
                     "transaction_id": transaction.id,
+                    "gross_minor": posting_link.gross_minor,
+                    "settlement_minor": posting_link.settlement_minor,
+                    "net_minor": posting_link.net_minor,
+                    "merchant_fee_minor": posting_link.merchant_fee_minor,
+                    "customer_fee_minor": posting_link.customer_fee_minor,
+                    "separate_fee_minor": posting_link.separate_fee_minor,
+                    "separate_fee_move_ids": separate_fee_move_ids,
                 })
                 .to_string(),
             ),
@@ -552,7 +827,267 @@ fn post_ledger_payment(
         },
     );
 
-    Ok(payment.id)
+    Ok((payment.id, posting_link))
+}
+
+/// Mirror-reverse a posted operational payment move AND every linked separate fee
+/// settlement move atomically and exactly once.
+fn post_reversal_ledger_payment(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    account: &PaymentAccount,
+    original: &PaymentTransaction,
+    correcting: &PaymentTransaction,
+    original_account_payment_id: u64,
+) -> Result<(u64, u64, Vec<u64>), String> {
+    let original_payment = ctx
+        .db
+        .account_payment()
+        .id()
+        .find(&original_account_payment_id)
+        .ok_or("Original ledger payment not found")?;
+    if original_payment.reversal_move_id.is_some() {
+        return Err("Original ledger payment has already been reversed".to_string());
+    }
+    let original_move_id = original_payment
+        .move_id
+        .ok_or("Original ledger payment has no linked journal move")?;
+    let original_move = ctx
+        .db
+        .account_move()
+        .id()
+        .find(&original_move_id)
+        .ok_or("Original payment journal move not found")?;
+    if original_move.organization_id != organization_id
+        || original_move.company_id != company_id
+        || original_move.state != AccountMoveState::Posted
+    {
+        return Err("Original payment journal move is not posted in scope".to_string());
+    }
+    let original_lines: Vec<AccountMoveLine> = ctx
+        .db
+        .account_move_line()
+        .move_line_by_move()
+        .filter(&original_move_id)
+        .collect();
+    if original_lines.len() < 2 {
+        return Err("Original payment journal move must have balanced lines".to_string());
+    }
+
+    let payment_type = match correcting.direction {
+        PaymentDirection::Inbound => PaymentType::InBound,
+        PaymentDirection::Outbound => PaymentType::OutBound,
+    };
+    let correcting_payment = ctx.db.account_payment().insert(AccountPayment {
+        id: 0,
+        organization_id,
+        company_id,
+        name: None,
+        move_id: None,
+        reversal_move_id: None,
+        payment_type,
+        partner_type: correcting.partner_type.clone(),
+        partner_id: correcting.partner_id,
+        amount: correcting.settlement_amount,
+        currency_id: correcting.currency_id,
+        date: correcting.occurred_at,
+        journal_id: account.account_journal_id,
+        ref_: correcting.external_reference.clone(),
+        memo: correcting.external_reference.clone(),
+        reconciled_invoice_ids: vec![],
+        reconciled_bill_ids: vec![],
+        state: PaymentState::NotPaid,
+        created_at: ctx.timestamp,
+        create_uid: ctx.sender(),
+    });
+
+    let rev_name = next_doc_number(ctx, organization_id, "PAYREV");
+    let rev_move = ctx.db.account_move().insert(AccountMove {
+        id: 0,
+        name: rev_name.clone(),
+        ref_: Some(format!("Reversal of payment move {original_move_id}")),
+        state: AccountMoveState::Draft,
+        date: correcting.occurred_at,
+        invoice_origin: Some(format!("reversal-payment-transaction:{}", original.id)),
+        posted_before: false,
+        create_uid: Some(ctx.sender()),
+        create_date: Some(ctx.timestamp),
+        write_uid: Some(ctx.sender()),
+        write_date: Some(ctx.timestamp),
+        metadata: Some(
+            serde_json::json!({
+                "reversesPaymentMoveId": original_move_id,
+                "originalTransactionId": original.id,
+                "correctingTransactionId": correcting.id,
+            })
+            .to_string(),
+        ),
+        ..original_move.clone()
+    });
+
+    for (idx, line) in original_lines.into_iter().enumerate() {
+        let inserted = insert_draft_account_move_line(
+            ctx,
+            &rev_move,
+            payment_line_params(
+                line.account_id,
+                format!("Reversal: {}", line.name),
+                line.credit,
+                line.debit,
+                (idx + 1) as u32,
+                correcting.partner_id,
+                correcting_payment.id,
+            ),
+        )?;
+        ctx.db.account_move_line().id().update(AccountMoveLine {
+            account_internal_type: line.account_internal_type,
+            parent_state: AccountMoveState::Posted,
+            amount_residual: 0.0,
+            amount_residual_currency: 0.0,
+            is_matching: true,
+            ..inserted
+        });
+    }
+
+    let rev_move_id = rev_move.id;
+    ctx.db.account_move().id().update(AccountMove {
+        state: AccountMoveState::Posted,
+        posted_before: true,
+        write_uid: Some(ctx.sender()),
+        write_date: Some(ctx.timestamp),
+        ..rev_move
+    });
+
+    // Reverse every linked separate fee move exactly once.
+    let existing_link = parse_posting_link_from_metadata(original_move.metadata.as_deref())?.or(
+        parse_posting_link_from_metadata(original.metadata.as_deref())?,
+    );
+    let mut reversal_separate_fee_move_ids = Vec::new();
+    if let Some(ref link) = existing_link {
+        for &sep_move_id in &link.separate_fee_move_ids {
+            let sep_key = format!("reverse-separate-fee-move:{sep_move_id}");
+            if replayed_result(
+                ctx,
+                organization_id,
+                company_id,
+                FEE_REVERSAL_RECEIPT_KIND,
+                &sep_key,
+                &sep_key,
+            )?
+            .is_some()
+            {
+                return Err(format!(
+                    "separate fee move {sep_move_id} has already been reversed"
+                ));
+            }
+            let sep_orig = ctx
+                .db
+                .account_move()
+                .id()
+                .find(&sep_move_id)
+                .ok_or("Linked separate fee move not found during reversal")?;
+            if sep_orig.organization_id != organization_id
+                || sep_orig.company_id != company_id
+                || sep_orig.state != AccountMoveState::Posted
+            {
+                return Err("Linked separate fee move is not posted in reversal scope".to_string());
+            }
+            let sep_lines: Vec<AccountMoveLine> = ctx
+                .db
+                .account_move_line()
+                .move_line_by_move()
+                .filter(&sep_move_id)
+                .collect();
+            if sep_lines.len() < 2 {
+                return Err("Linked separate fee move must have balanced lines".to_string());
+            }
+            let sep_rev = ctx.db.account_move().insert(AccountMove {
+                id: 0,
+                name: next_doc_number(ctx, organization_id, "PAYFEER"),
+                ref_: Some(format!("Reversal of separate fee move {sep_move_id}")),
+                state: AccountMoveState::Draft,
+                date: correcting.occurred_at,
+                invoice_origin: Some(format!(
+                    "reversal-payment-transaction:{}:separate-fee",
+                    original.id
+                )),
+                posted_before: false,
+                create_uid: Some(ctx.sender()),
+                create_date: Some(ctx.timestamp),
+                write_uid: Some(ctx.sender()),
+                write_date: Some(ctx.timestamp),
+                metadata: Some(
+                    serde_json::json!({
+                        "reversesSeparateFeeMoveId": sep_move_id,
+                        "originalTransactionId": original.id,
+                        "correctingTransactionId": correcting.id,
+                        "reversalCollectionMoveId": rev_move_id,
+                    })
+                    .to_string(),
+                ),
+                ..sep_orig
+            });
+            for (idx, line) in sep_lines.into_iter().enumerate() {
+                let inserted = insert_draft_account_move_line(
+                    ctx,
+                    &sep_rev,
+                    payment_line_params(
+                        line.account_id,
+                        format!("Reversal: {}", line.name),
+                        line.credit,
+                        line.debit,
+                        (idx + 1) as u32,
+                        correcting.partner_id,
+                        correcting_payment.id,
+                    ),
+                )?;
+                ctx.db.account_move_line().id().update(AccountMoveLine {
+                    parent_state: AccountMoveState::Posted,
+                    amount_residual: 0.0,
+                    amount_residual_currency: 0.0,
+                    is_matching: true,
+                    ..inserted
+                });
+            }
+            let sep_rev_id = sep_rev.id;
+            ctx.db.account_move().id().update(AccountMove {
+                state: AccountMoveState::Posted,
+                posted_before: true,
+                write_uid: Some(ctx.sender()),
+                write_date: Some(ctx.timestamp),
+                ..sep_rev
+            });
+            record_result(
+                ctx,
+                organization_id,
+                company_id,
+                FEE_REVERSAL_RECEIPT_KIND,
+                sep_key.clone(),
+                sep_key,
+                "account_move",
+                sep_rev_id,
+            );
+            reversal_separate_fee_move_ids.push(sep_rev_id);
+        }
+    }
+
+    ctx.db.account_payment().id().update(AccountPayment {
+        name: Some(rev_name),
+        move_id: Some(rev_move_id),
+        state: PaymentState::Paid,
+        ..correcting_payment
+    });
+    ctx.db.account_payment().id().update(AccountPayment {
+        reversal_move_id: Some(rev_move_id),
+        ..original_payment
+    });
+
+    Ok((
+        correcting_payment.id,
+        rev_move_id,
+        reversal_separate_fee_move_ids,
+    ))
 }
 
 // ── Payment account reducers ──────────────────────────────────────────────────
@@ -892,20 +1427,50 @@ pub(crate) fn create_payment_transaction_impl(
 
     let reference_fingerprint = fingerprint_reference(&params.external_reference);
 
-    // Duplicate reference guard within company + account + fingerprint scope.
-    if !reference_fingerprint.is_empty() {
-        let duplicate = ctx.db.payment_transaction().iter().any(|t| {
-            t.company_id == params.company_id
-                && t.payment_account_id == params.payment_account_id
-                && t.reference_fingerprint == reference_fingerprint
-        });
-        if duplicate {
-            return Err(format!(
-                "Duplicate external reference for this payment account: {}",
-                reference_fingerprint
-            ));
+    // Unified cross-channel duplicate guard (MoMo intents, manual payments, bank statements).
+    let currency = require_currency_by_id(ctx, params.currency_id)?;
+    let settlement_minor =
+        pilot_money_minor_units(params.settlement_amount, currency.decimal_places)?;
+    let mut provider_refs = Vec::new();
+    if let Some(ref ext) = params.external_reference {
+        if !ext.trim().is_empty() {
+            provider_refs.push(ext.clone());
         }
     }
+    provider_refs.extend(extract_metadata_provider_references(
+        params.metadata.as_deref(),
+    ));
+    let originating_record = if params.source_entity.as_deref() == Some("payment_collection_intent")
+    {
+        params
+            .source_entity_id
+            .map(|id| (PaymentIntakeChannel::MobileMoneyIntent, id))
+    } else {
+        None
+    };
+    let check_composite = params.source_entity.as_deref() != Some("historical_accounting_import")
+        && occurred_at.to_micros_since_unix_epoch() > 0;
+    let direction_str = match params.direction {
+        PaymentDirection::Inbound => "inbound",
+        PaymentDirection::Outbound => "outbound",
+    };
+    ensure_no_cross_channel_duplicate(
+        ctx,
+        organization_id,
+        &DuplicateCandidate {
+            channel: PaymentIntakeChannel::ManualPayment,
+            company_id: params.company_id,
+            currency_id: params.currency_id,
+            direction: direction_str.to_string(),
+            amount_minor: settlement_minor,
+            occurred_at_micros: occurred_at.to_micros_since_unix_epoch(),
+            counterparty_key: check_composite.then(|| format!("partner:{}", params.partner_id)),
+            idempotency_key: None,
+            provider_references: provider_refs,
+            originating_record,
+        },
+        None,
+    )?;
 
     let transaction = ctx.db.payment_transaction().insert(PaymentTransaction {
         id: 0,
@@ -993,21 +1558,45 @@ pub fn update_payment_transaction(
         .unwrap_or_else(|| transaction.external_reference.clone());
     let reference_fingerprint = fingerprint_reference(&external_reference);
 
-    // Re-check duplicate guard if reference changed.
+    // Re-check unified cross-channel duplicate guard if reference changed.
     if reference_fingerprint != transaction.reference_fingerprint
         && !reference_fingerprint.is_empty()
     {
-        let duplicate = ctx.db.payment_transaction().iter().any(|t| {
-            t.company_id == transaction.company_id
-                && t.payment_account_id == transaction.payment_account_id
-                && t.reference_fingerprint == reference_fingerprint
-        });
-        if duplicate {
-            return Err(format!(
-                "Duplicate external reference for this payment account: {}",
-                reference_fingerprint
-            ));
+        let currency = require_currency_by_id(ctx, transaction.currency_id)?;
+        let settlement_val = params
+            .settlement_amount
+            .unwrap_or(transaction.settlement_amount);
+        let settlement_minor = pilot_money_minor_units(settlement_val, currency.decimal_places)?;
+        let direction_str = match transaction.direction {
+            PaymentDirection::Inbound => "inbound",
+            PaymentDirection::Outbound => "outbound",
+        };
+        let mut refs = Vec::new();
+        if let Some(ref ext) = external_reference {
+            if !ext.trim().is_empty() {
+                refs.push(ext.clone());
+            }
         }
+        ensure_no_cross_channel_duplicate(
+            ctx,
+            organization_id,
+            &DuplicateCandidate {
+                channel: PaymentIntakeChannel::ManualPayment,
+                company_id: transaction.company_id,
+                currency_id: transaction.currency_id,
+                direction: direction_str.to_string(),
+                amount_minor: settlement_minor,
+                occurred_at_micros: params
+                    .occurred_at
+                    .unwrap_or(transaction.occurred_at)
+                    .to_micros_since_unix_epoch(),
+                counterparty_key: Some(format!("partner:{}", transaction.partner_id)),
+                idempotency_key: None,
+                provider_references: refs,
+                originating_record: None,
+            },
+            Some(transaction.id),
+        )?;
     }
 
     let gross = params
@@ -1113,12 +1702,8 @@ pub fn post_payment_transaction_impl(
         .iter()
         .filter(|f| f.payment_transaction_id == transaction_id)
         .collect();
-    validate_payment_transaction_invariants(
-        transaction.gross_external_amount,
-        transaction.settlement_amount,
-        transaction.net_account_amount,
-        &fees,
-    )?;
+    let _ =
+        evaluate_transaction_fee_plan_in_db(ctx, organization_id, &account, &transaction, &fees)?;
 
     if !skip_approval_check {
         if !transaction.evidence_document_ids.is_empty() && transaction.created_by != ctx.sender() {
@@ -1148,12 +1733,20 @@ pub fn post_payment_transaction_impl(
         }
     }
 
-    let account_payment_id = post_ledger_payment(
+    let (account_payment_id, posting_link) = post_ledger_payment(
         ctx,
         organization_id,
         transaction.company_id,
         &account,
         &transaction,
+        &fees,
+    )?;
+
+    let updated_metadata = merge_json_metadata(
+        transaction.metadata.as_deref(),
+        PAYMENT_FEE_POSTING_META_KEY,
+        serde_json::to_value(&posting_link)
+            .map_err(|_| "failed to serialize payment fee posting link".to_string())?,
     )?;
 
     ctx.db
@@ -1162,6 +1755,7 @@ pub fn post_payment_transaction_impl(
         .update(PaymentTransaction {
             status: PaymentTransactionStatus::Posted,
             account_payment_id: Some(account_payment_id),
+            metadata: Some(updated_metadata),
             updated_at: ctx.timestamp,
             updated_by: ctx.sender(),
             ..transaction
@@ -1274,9 +1868,21 @@ pub fn create_payment_fee(
         .id()
         .find(&transaction.payment_account_id)
         .ok_or("Payment account not found")?;
-    let fee_account_id = params.fee_account_id.or(payment_account.fee_account_id);
+    let policy = resolve_fee_bearer_policy(&params.bearer, params.metadata.as_deref())?;
+    let fee_account_id = match policy {
+        FeeBearerPolicy::CustomerBorne => params
+            .fee_account_id
+            .or(payment_account.clearing_account_id)
+            .or(payment_account.fee_account_id),
+        FeeBearerPolicy::MerchantBorne | FeeBearerPolicy::SeparatelyCharged => {
+            params.fee_account_id.or(payment_account.fee_account_id)
+        }
+    };
     if params.amount > 0.0 && fee_account_id.is_none() {
-        return Err("fee_account_id is required when fee amount is nonzero".to_string());
+        return Err(format!(
+            "fee_account_id is required when {} fee amount is nonzero",
+            policy.as_str()
+        ));
     }
     if params.tax_amount > 0.0 && params.tax_account_id.is_none() {
         return Err("tax_account_id is required when fee tax amount is nonzero".to_string());
@@ -1289,9 +1895,7 @@ pub fn create_payment_fee(
             account_id,
             "payment fee",
         )?;
-        if account.internal_group != Some(AccountInternalGroup::Expense) {
-            return Err("payment fee account must be an expense account".to_string());
-        }
+        validate_fee_account_group(policy, account.internal_group.as_ref())?;
     }
     if let Some(account_id) = params.tax_account_id {
         require_active_account(
@@ -1300,6 +1904,15 @@ pub fn create_payment_fee(
             params.company_id,
             account_id,
             "payment fee tax",
+        )?;
+    }
+    if let Some(offset_id) = parse_fee_settlement_account_id(params.metadata.as_deref())? {
+        require_active_account(
+            ctx,
+            organization_id,
+            params.company_id,
+            offset_id,
+            "separate payment fee settlement",
         )?;
     }
 
@@ -2600,7 +3213,31 @@ fn validate_committed_reversal_replay(
         return Err("reversal correcting payment transaction is inconsistent".to_string());
     }
 
-    validate_committed_payment_ledger_effect(ctx, &correcting)
+    validate_committed_payment_ledger_effect(ctx, &correcting)?;
+
+    // Verify any linked separate fee moves were also reversed exactly once.
+    if let Some(link) = parse_posting_link_from_metadata(original.metadata.as_deref())? {
+        if link.reversal_separate_fee_move_ids.len() != link.separate_fee_move_ids.len() {
+            return Err(
+                "reversal separate fee settlement moves are incomplete or inconsistent".to_string(),
+            );
+        }
+        for rev_sep_id in &link.reversal_separate_fee_move_ids {
+            let rev_move = ctx
+                .db
+                .account_move()
+                .id()
+                .find(rev_sep_id)
+                .ok_or("reversal separate fee move is missing")?;
+            if rev_move.organization_id != original.organization_id
+                || rev_move.company_id != original.company_id
+                || rev_move.state != AccountMoveState::Posted
+            {
+                return Err("reversal separate fee move is not posted in scope".to_string());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Reverse a posted payment transaction. Creates a compensating transaction,
@@ -2683,6 +3320,18 @@ pub fn reverse_payment_transaction_impl(
         }
     }
 
+    // Exact-once guard: reject if any reversal row already exists for this transaction.
+    if ctx
+        .db
+        .payment_reversal()
+        .reversal_by_original()
+        .filter(&transaction_id)
+        .next()
+        .is_some()
+    {
+        return Err("Payment transaction already has a committed reversal record".to_string());
+    }
+
     // Compensating transaction with inverted direction.
     let correcting_direction = match original.direction {
         PaymentDirection::Inbound => PaymentDirection::Outbound,
@@ -2720,13 +3369,16 @@ pub fn reverse_payment_transaction_impl(
         metadata: params.metadata.clone(),
     });
 
-    let correcting_account_payment_id = post_ledger_payment(
-        ctx,
-        organization_id,
-        params.company_id,
-        &account,
-        &correcting,
-    )?;
+    let (correcting_account_payment_id, rev_collection_move_id, rev_sep_fee_move_ids) =
+        post_reversal_ledger_payment(
+            ctx,
+            organization_id,
+            params.company_id,
+            &account,
+            &original,
+            &correcting,
+            original_account_payment_id,
+        )?;
 
     ctx.db
         .payment_transaction()
@@ -2738,12 +3390,27 @@ pub fn reverse_payment_transaction_impl(
 
     reverse_payment_allocations(ctx, &original, original_account_payment_id)?;
 
+    let updated_original_metadata =
+        if let Some(mut link) = parse_posting_link_from_metadata(original.metadata.as_deref())? {
+            link.reversal_collection_move_id = Some(rev_collection_move_id);
+            link.reversal_separate_fee_move_ids = rev_sep_fee_move_ids;
+            Some(merge_json_metadata(
+                original.metadata.as_deref(),
+                PAYMENT_FEE_POSTING_META_KEY,
+                serde_json::to_value(&link)
+                    .map_err(|_| "failed to serialize reversal fee link".to_string())?,
+            )?)
+        } else {
+            original.metadata.clone()
+        };
+
     // Mark original as reversed.
     ctx.db
         .payment_transaction()
         .id()
         .update(PaymentTransaction {
             status: PaymentTransactionStatus::Reversed,
+            metadata: updated_original_metadata,
             updated_at: ctx.timestamp,
             updated_by: ctx.sender(),
             ..original
