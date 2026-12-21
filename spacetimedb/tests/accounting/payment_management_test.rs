@@ -211,12 +211,16 @@ pub fn test_payment_transaction_duplicate_reference(ctx: &ReducerContext) -> Res
 
     create_payment_transaction(ctx, org_id, params.clone())?;
 
-    let duplicate = create_payment_transaction(ctx, org_id, params.clone());
-    if duplicate.is_ok() {
-        return Err("Expected duplicate reference to be rejected".to_string());
-    }
+    let expect_duplicate = |candidate| match create_payment_transaction(ctx, org_id, candidate) {
+        Err(error) if error.contains("Duplicate payment blocked (ProviderReference)") => Ok(()),
+        Err(error) => Err(format!(
+            "Unexpected rejection for repeated reference: {error}"
+        )),
+        Ok(()) => Err("Expected duplicate provider reference to be rejected".to_string()),
+    };
+    expect_duplicate(params.clone())?;
 
-    // Different account should allow same reference.
+    // A provider reference identifies the same payment across accounts in this company.
     create_payment_account(
         ctx,
         org_id,
@@ -244,6 +248,11 @@ pub fn test_payment_transaction_duplicate_reference(ctx: &ReducerContext) -> Res
 
     let mut distinct_params = params;
     distinct_params.payment_account_id = cash_account.id;
+    distinct_params.external_reference = Some("txn_12345".to_string());
+    expect_duplicate(distinct_params.clone())?;
+
+    // The same amount and counterparty are valid with a distinct provider reference.
+    distinct_params.external_reference = Some("TXN-12346".to_string());
     create_payment_transaction(ctx, org_id, distinct_params)?;
 
     Ok(())
