@@ -1,10 +1,14 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 
 // module-dashboard-configs imports @lumiere/ui (JSX), which node:test cannot load, so the tab
 // declarations are read from source: each createAction must be followed by its createPermission.
-const source = readFileSync(new URL("./module-dashboard-configs.ts", import.meta.url), "utf8")
+const configDir = new URL("./module-dashboard-configs/", import.meta.url)
+const source = readdirSync(configDir)
+  .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+  .map((file) => readFileSync(new URL(file, configDir), "utf8"))
+  .join("\n")
 
 /** tab createAction -> resource the matching create reducer passes to check_permission(..., "create"). */
 const expected: Array<[string, string]> = [
