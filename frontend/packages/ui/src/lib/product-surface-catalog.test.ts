@@ -26,7 +26,7 @@ function currentModuleRouteHrefs(): string[] {
       statSync(resolve(moduleRoutesDirectory, entry)).isDirectory(),
     )
     .filter((entry) =>
-      statSync(resolve(moduleRoutesDirectory, entry, "page.tsx")).isFile(),
+      statSync(resolve(moduleRoutesDirectory, entry, "page.tsx"), { throwIfNoEntry: false })?.isFile(),
     )
     .map((entry) => `/${entry}`)
     .sort()
