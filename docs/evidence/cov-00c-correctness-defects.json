@@ -263,11 +263,11 @@
       "frontend/web/app/(modules)/accounting/features/accounting-modals.tsx",
       "frontend/web/app/(modules)/accounting/payment-operations-panel.tsx",
       "frontend/web/app/(modules)/crm/contact-identities-panel.tsx",
-      "frontend/web/app/(modules)/crm/crm-client.tsx",
+      "frontend/web/app/(modules)/crm/dialogs/crm-dialogs.tsx",
       "frontend/web/app/(modules)/messages/message-batches-panel.tsx",
-      "frontend/web/app/(modules)/purchasing/purchasing-client.tsx",
+      "frontend/web/app/(modules)/purchasing/dialogs/purchasing-dialogs.tsx",
       "frontend/web/app/(modules)/purchasing/purchase-order-dialogs.tsx",
-      "frontend/web/app/(modules)/sales/sales-client.tsx",
+      "frontend/web/app/(modules)/sales/dialogs/sales-dialogs.tsx",
       "frontend/web/app/(modules)/sales/sale-order-dialogs.tsx"
     ],
     "operator_bypass_files": [

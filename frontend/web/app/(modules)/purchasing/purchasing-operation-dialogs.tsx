@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import type { TFunction } from "i18next"
 import { Button } from "@lumiere/ui/components/button"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
@@ -16,6 +16,16 @@ import {
 } from "@lumiere/ui/components/select"
 import { Textarea } from "@lumiere/ui/components/textarea"
 import { selectedRfqCurrencyId } from "./purchase-order-forms"
+import {
+  buildVendorCreditPreview,
+  type AccountMoveLineSummaryRow,
+  type AccountMoveSummaryRow,
+  type CurrencyPrecisionRow,
+  type PurchaseOrderLineSummaryRow,
+  type PurchaseOrderSummaryRow,
+  type PurchaseReturnLineRow,
+  type PurchaseReturnSummaryRow,
+} from "./lib/vendor-return-credit-preview"
 
 export interface PurchasingDialogOption {
   value: string
@@ -55,7 +65,7 @@ export interface CreatePurchaseReturnFormPayload {
   partnerId: bigint
   returnReason: string
   lines: Array<{
-    purchaseOrderLineId: null
+    purchaseOrderLineId: bigint | null
     productId: bigint
     productUom: bigint
     productUomQty: number
@@ -71,7 +81,31 @@ export interface CreateVendorCreditFormPayload {
     journalId: bigint
     expenseAccountId: bigint
     payableAccountId: bigint
+    metadata?: string | null
   }
+}
+
+export interface PurchasingPoLineDialogOption extends PurchasingDialogOption {
+  orderId: string
+  partnerId: string
+  productId: string
+  productUom: string
+  priceUnit: number
+  qtyReceived: number
+  qtyInvoiced: number
+}
+
+export interface VendorCreditPreviewContext {
+  purchaseReturns: readonly PurchaseReturnSummaryRow[]
+  purchaseReturnLines: readonly PurchaseReturnLineRow[]
+  purchaseOrders: readonly PurchaseOrderSummaryRow[]
+  purchaseOrderLines: readonly PurchaseOrderLineSummaryRow[]
+  accountMoves: readonly AccountMoveSummaryRow[]
+  accountMoveLines: readonly AccountMoveLineSummaryRow[]
+  currencies: readonly CurrencyPrecisionRow[]
+  accountLabelById: ReadonlyMap<string, string>
+  journalLabelById: ReadonlyMap<string, string>
+  productLabelById: ReadonlyMap<string, string>
 }
 
 export type PurchasingOperationDialogRequest =
@@ -98,10 +132,12 @@ export interface PurchasingOperationDialogOptions {
   products: PurchasingDialogOption[]
   uoms: PurchasingDialogOption[]
   purchaseOrders: PurchasingDialogOption[]
+  purchaseOrderLines?: PurchasingPoLineDialogOption[]
   purchaseReturns: PurchasingDialogOption[]
   journals: PurchasingDialogOption[]
   expenseAccounts: PurchasingDialogOption[]
   payableAccounts: PurchasingDialogOption[]
+  vendorCreditContext?: VendorCreditPreviewContext
 }
 
 export interface PurchasingOperationDialogsProps {
@@ -193,6 +229,7 @@ interface OperationDialogProps {
   description: string
   submitLabel: string
   pending: boolean
+  submitDisabled?: boolean
   error: string | null
   onDismiss: () => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
@@ -205,6 +242,7 @@ function OperationDialog({
   description,
   submitLabel,
   pending,
+  submitDisabled = false,
   error,
   onDismiss,
   onSubmit,
@@ -237,7 +275,7 @@ function OperationDialog({
           <Button type="button" variant="outline" disabled={pending} onClick={onDismiss}>
             {t("purchasing.forms.common.cancel", { defaultValue: "Cancel" })}
           </Button>
-          <Button type="submit" form={formId} disabled={pending}>
+          <Button type="submit" form={formId} disabled={pending || submitDisabled}>
             {pending ? t("purchasing.forms.common.saving", { defaultValue: "Saving…" }) : submitLabel}
           </Button>
         </ErpModalFooter>
@@ -510,6 +548,7 @@ interface CreatePurchaseReturnDialogProps {
 
 function CreatePurchaseReturnDialog({ request, options, t, onDismiss, onSubmit }: CreatePurchaseReturnDialogProps) {
   const [purchaseOrderId, setPurchaseOrderId] = useState(request.purchaseOrderId ?? "")
+  const [purchaseOrderLineId, setPurchaseOrderLineId] = useState("")
   const [partnerId, setPartnerId] = useState(request.partnerId ?? "")
   const [reason, setReason] = useState("")
   const [productId, setProductId] = useState("")
@@ -519,6 +558,27 @@ function CreatePurchaseReturnDialog({ request, options, t, onDismiss, onSubmit }
   const [toRefund, setToRefund] = useState(true)
   const submission = useAsyncSubmit(onDismiss)
 
+  const orderLinesForPo = useMemo(
+    () => (options.purchaseOrderLines ?? []).filter((line) => line.orderId === purchaseOrderId),
+    [options.purchaseOrderLines, purchaseOrderId],
+  )
+
+  const handleOrderChange = (nextOrderId: string) => {
+    setPurchaseOrderId(nextOrderId)
+    setPurchaseOrderLineId("")
+  }
+
+  const handleOrderLineChange = (nextLineId: string) => {
+    setPurchaseOrderLineId(nextLineId)
+    if (!nextLineId || nextLineId === NONE_VALUE) return
+    const selected = orderLinesForPo.find((line) => line.value === nextLineId)
+    if (!selected) return
+    if (selected.partnerId) setPartnerId(selected.partnerId)
+    if (selected.productId) setProductId(selected.productId)
+    if (selected.productUom) setUomId(selected.productUom)
+    if (Number.isFinite(selected.priceUnit)) setPriceUnit(String(selected.priceUnit))
+  }
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     void submission.run(() => onSubmit({
@@ -527,7 +587,7 @@ function CreatePurchaseReturnDialog({ request, options, t, onDismiss, onSubmit }
       // This value is persisted as business data and must not vary by UI locale.
       returnReason: reason.trim() || "Purchase return",
       lines: [{
-        purchaseOrderLineId: null,
+        purchaseOrderLineId: optionalId(purchaseOrderLineId, t),
         productId: requiredId(productId, t("purchasing.forms.fields.product", { defaultValue: "Product" }), t),
         productUom: requiredId(uomId, t("purchasing.forms.fields.uom", { defaultValue: "Unit of measure" }), t),
         productUomQty: finiteNumber(quantity, t("purchasing.forms.fields.quantity", { defaultValue: "Quantity" }), Number.MIN_VALUE, t),
@@ -540,7 +600,7 @@ function CreatePurchaseReturnDialog({ request, options, t, onDismiss, onSubmit }
   return (
     <OperationDialog
       title={t("purchasing.forms.purchaseReturn.title", { defaultValue: "Create purchase return" })}
-      description={t("purchasing.forms.purchaseReturn.description", { defaultValue: "Record the vendor, reason, and product being returned." })}
+      description={t("purchasing.forms.purchaseReturn.description", { defaultValue: "Record the vendor, source PO line, reason, and quantity being returned." })}
       submitLabel={t("purchasing.ops.createPurchaseReturn", { defaultValue: "Create purchase return" })}
       pending={submission.pending}
       error={submission.error}
@@ -548,7 +608,19 @@ function CreatePurchaseReturnDialog({ request, options, t, onDismiss, onSubmit }
       onSubmit={submit}
       t={t}
     >
-      <ChoiceField id="return-order" label={t("purchasing.forms.fields.purchaseOrder", { defaultValue: "Purchase order" })} value={purchaseOrderId} options={options.purchaseOrders} onValueChange={setPurchaseOrderId} placeholder={t("purchasing.forms.placeholders.purchaseOrder", { defaultValue: "Select a purchase order" })} t={t} />
+      <ChoiceField id="return-order" label={t("purchasing.forms.fields.purchaseOrder", { defaultValue: "Purchase order" })} value={purchaseOrderId} options={options.purchaseOrders} onValueChange={handleOrderChange} placeholder={t("purchasing.forms.placeholders.purchaseOrder", { defaultValue: "Select a purchase order" })} t={t} />
+      {orderLinesForPo.length > 0 ? (
+        <ChoiceField
+          id="return-order-line"
+          label={t("purchasing.forms.fields.purchaseOrderLine", { defaultValue: "Purchase order line (links return to posted bill)" })}
+          value={purchaseOrderLineId}
+          options={orderLinesForPo}
+          onValueChange={handleOrderLineChange}
+          placeholder={t("purchasing.forms.placeholders.purchaseOrderLine", { defaultValue: "Select a PO line" })}
+          optional
+          t={t}
+        />
+      ) : null}
       <ChoiceField id="return-vendor" label={t("purchasing.forms.fields.vendor", { defaultValue: "Vendor" })} value={partnerId} options={options.vendors} onValueChange={setPartnerId} placeholder={t("purchasing.forms.placeholders.vendor", { defaultValue: "Select a vendor" })} t={t} />
       <div className="space-y-2">
         <Label htmlFor="return-reason">{t("purchasing.forms.fields.returnReason", { defaultValue: "Return reason" })}</Label>
@@ -582,37 +654,142 @@ interface CreateVendorCreditDialogProps {
   onSubmit: (payload: CreateVendorCreditFormPayload) => Promise<unknown>
 }
 
+function formatCreditAmount(amount: number, decimals: number, currencyCode: string | null): string {
+  const formatted = amount.toFixed(Math.max(0, Math.min(6, decimals)))
+  return currencyCode ? `${formatted} ${currencyCode}` : formatted
+}
+
 function CreateVendorCreditDialog({ request, options, t, onDismiss, onSubmit }: CreateVendorCreditDialogProps) {
   const [purchaseReturnId, setPurchaseReturnId] = useState(request.purchaseReturnId ?? "")
+  const [sourceBillId, setSourceBillId] = useState("")
   const [journalId, setJournalId] = useState("")
   const [expenseAccountId, setExpenseAccountId] = useState("")
   const [payableAccountId, setPayableAccountId] = useState("")
   const submission = useAsyncSubmit(onDismiss)
 
+  const previewContext = options.vendorCreditContext
+  const preview = useMemo(() => {
+    if (!previewContext || !purchaseReturnId) return null
+    return buildVendorCreditPreview({
+      purchaseReturnId,
+      sourceBillId: sourceBillId || null,
+      purchaseReturns: previewContext.purchaseReturns,
+      purchaseReturnLines: previewContext.purchaseReturnLines,
+      purchaseOrders: previewContext.purchaseOrders,
+      purchaseOrderLines: previewContext.purchaseOrderLines,
+      accountMoves: previewContext.accountMoves,
+      accountMoveLines: previewContext.accountMoveLines,
+      currencies: previewContext.currencies,
+    })
+  }, [previewContext, purchaseReturnId, sourceBillId])
+
+  useEffect(() => {
+    if (preview?.status !== "ready") return
+    setJournalId(preview.plan.journalId)
+    setPayableAccountId(preview.plan.payableAccountId)
+    const firstExpense = preview.plan.expenseLines[0]?.expenseAccountId
+    if (firstExpense) setExpenseAccountId(firstExpense)
+  }, [preview])
+
+  const handleReturnChange = (nextReturnId: string) => {
+    setPurchaseReturnId(nextReturnId)
+    setSourceBillId("")
+  }
+
+  const blockedForReview = preview?.status === "blocked"
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (blockedForReview) return
+    const metadata =
+      preview?.status === "ready"
+        ? JSON.stringify({ source_bill_id: Number(preview.plan.sourceBillId) })
+        : null
     void submission.run(() => onSubmit({
       purchaseReturnId: requiredIdString(purchaseReturnId, t("purchasing.forms.fields.purchaseReturn", { defaultValue: "Purchase return" }), t),
       params: {
         journalId: requiredId(journalId, t("purchasing.forms.fields.journal", { defaultValue: "Journal" }), t),
         expenseAccountId: requiredId(expenseAccountId, t("purchasing.forms.fields.expenseAccount", { defaultValue: "Expense account" }), t),
         payableAccountId: requiredId(payableAccountId, t("purchasing.forms.fields.payableAccount", { defaultValue: "Payable account" }), t),
+        metadata,
       },
     }))
   }
 
+  const labelForAccount = (id: string) => previewContext?.accountLabelById.get(id) ?? `Account #${id}`
+  const labelForJournal = (id: string) => previewContext?.journalLabelById.get(id) ?? `Journal #${id}`
+  const labelForProduct = (id: string) => previewContext?.productLabelById.get(id) ?? `Product #${id}`
+
   return (
     <OperationDialog
       title={t("purchasing.forms.vendorCredit.title", { defaultValue: "Create vendor credit" })}
-      description={t("purchasing.forms.vendorCredit.description", { defaultValue: "Choose the journal and ledger accounts for this return credit." })}
+      description={t("purchasing.forms.vendorCredit.description", { defaultValue: "Review the proportional vendor credit derived from the posted vendor bill." })}
       submitLabel={t("purchasing.ops.createVendorCredit", { defaultValue: "Create vendor credit" })}
       pending={submission.pending}
+      submitDisabled={blockedForReview}
       error={submission.error}
       onDismiss={onDismiss}
       onSubmit={submit}
       t={t}
     >
-      <ChoiceField id="credit-return" label={t("purchasing.forms.fields.purchaseReturn", { defaultValue: "Purchase return" })} value={purchaseReturnId} options={options.purchaseReturns} onValueChange={setPurchaseReturnId} placeholder={t("purchasing.forms.placeholders.purchaseReturn", { defaultValue: "Select a purchase return" })} t={t} />
+      <ChoiceField id="credit-return" label={t("purchasing.forms.fields.purchaseReturn", { defaultValue: "Purchase return" })} value={purchaseReturnId} options={options.purchaseReturns} onValueChange={handleReturnChange} placeholder={t("purchasing.forms.placeholders.purchaseReturn", { defaultValue: "Select a purchase return" })} t={t} />
+      {preview?.status === "blocked" && preview.candidateBills && preview.candidateBills.length > 1 ? (
+        <ChoiceField
+          id="credit-source-bill"
+          label={t("purchasing.forms.fields.sourceBill", { defaultValue: "Posted vendor bill" })}
+          value={sourceBillId}
+          options={preview.candidateBills.map((bill) => ({ value: bill.billId, label: bill.billName }))}
+          onValueChange={setSourceBillId}
+          placeholder={t("purchasing.forms.placeholders.sourceBill", { defaultValue: "Select the source posted bill" })}
+          t={t}
+        />
+      ) : null}
+      {preview?.status === "blocked" ? (
+        <div role="alert" data-testid="vendor-credit-blocked-review" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <p className="font-medium">{t("purchasing.forms.vendorCredit.blockedTitle", { defaultValue: "Blocked for manual review" })}</p>
+          <p className="mt-1">{preview.message}</p>
+        </div>
+      ) : null}
+      {preview?.status === "ready" ? (
+        <div data-testid="vendor-credit-preview" className="space-y-2 rounded-md border bg-muted/40 px-3 py-2.5 text-sm">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="font-medium">{t("purchasing.forms.vendorCredit.sourceBill", { defaultValue: "Linked posted bill" })}</span>
+            <span className="font-mono text-xs">{preview.plan.sourceBillName}</span>
+          </div>
+          <div className="text-xs text-muted-foreground">
+            {labelForJournal(preview.plan.journalId)} · {labelForAccount(preview.plan.payableAccountId)}
+          </div>
+          <ul className="space-y-1 border-t pt-2">
+            {preview.plan.expenseLines.map((line) => (
+              <li key={line.purchaseReturnLineId} className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="min-w-0 truncate">
+                  {labelForProduct(line.productId)} ({line.returnQuantity}/{line.billedQuantity}) · {labelForAccount(line.expenseAccountId)}
+                  {line.isFinalReturn ? ` · ${t("purchasing.forms.vendorCredit.finalRemainder", { defaultValue: "final return remainder" })}` : ""}
+                </span>
+                <span className="shrink-0 font-medium tabular-nums">
+                  {formatCreditAmount(line.subtotalDoc, preview.plan.currencyDecimals, preview.plan.currencyCode)}
+                </span>
+              </li>
+            ))}
+            {preview.plan.taxLines.map((tax) => (
+              <li key={`${tax.taxId}-${tax.taxAccountId}`} className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                <span className="min-w-0 truncate">
+                  {tax.name} · {labelForAccount(tax.taxAccountId)}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {formatCreditAmount(tax.amountDoc, preview.plan.currencyDecimals, preview.plan.currencyCode)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex items-baseline justify-between border-t pt-2 font-medium">
+            <span>{t("purchasing.forms.vendorCredit.totalCredit", { defaultValue: "Proportional vendor credit" })}</span>
+            <span className="tabular-nums">
+              {formatCreditAmount(preview.plan.amountTotalDoc, preview.plan.currencyDecimals, preview.plan.currencyCode)}
+            </span>
+          </div>
+        </div>
+      ) : null}
       <ChoiceField id="credit-journal" label={t("purchasing.forms.fields.journal", { defaultValue: "Journal" })} value={journalId} options={options.journals} onValueChange={setJournalId} placeholder={t("purchasing.forms.placeholders.journal", { defaultValue: "Select a journal" })} t={t} />
       <ChoiceField id="credit-expense-account" label={t("purchasing.forms.fields.expenseAccount", { defaultValue: "Expense account" })} value={expenseAccountId} options={options.expenseAccounts} onValueChange={setExpenseAccountId} placeholder={t("purchasing.forms.placeholders.expenseAccount", { defaultValue: "Select an expense account" })} t={t} />
       <ChoiceField id="credit-payable-account" label={t("purchasing.forms.fields.payableAccount", { defaultValue: "Payable account" })} value={payableAccountId} options={options.payableAccounts} onValueChange={setPayableAccountId} placeholder={t("purchasing.forms.placeholders.payableAccount", { defaultValue: "Select a payable account" })} t={t} />

@@ -70,7 +70,7 @@ import type { StockPicking } from '@lumiere/stdb/types';
 import { useAccountMoves, useAccountPayments } from '@lumiere/query-hooks/hooks/accounting';
 import { useContacts, type Contact } from '@lumiere/query-hooks/hooks/crm';
 
-import { useStockLocations, useProducts, useStockPickings } from '@lumiere/query-hooks/hooks/inventory';
+import { useStockLocations, useProducts, useStockPickings, useStockQuants, useWarehouses } from '@lumiere/query-hooks/hooks/inventory';
 import {
   useAccrueSaleCommission,
   useApplyOmnichannelAllocation,
@@ -115,6 +115,19 @@ import { saleOrderNextStep, nextStepActionIds } from '../../sale-order-next-step
 import { projectSaleOrderRelatedRecords, saleOrderFlowSummary } from '../../sale-order-related-records';
 import { SaleOrderNextAction, SaleOrderWorkspace } from '../../sale-order-workspace';
 import { OrderSummaryNotices } from '../../order-summary-notices';
+import {
+  buildAllocationRequestId,
+  buildOmnichannelAllocationMetadata,
+  parsePersistedAllocationPlan,
+  planOrderAllocation,
+  type AllocationChannel,
+  type AllocationLineInput,
+  type AllocationQuantInput,
+  type AllocationWarehouseInput,
+} from '../../allocation-preview';
+import { AllocationPreviewPanel } from '../../allocation-preview-panel';
+import { parseOrderDeadlineEscalation } from '../../deadline-escalation';
+import { OrderDeadlineEscalationCard } from '../../deadline-escalation-panel';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
 
 interface SaleOrderPageClientProps {
@@ -174,6 +187,10 @@ function SaleOrderPageLoaded({
   const canSetUpDestination = canReadLocations && checkPermission('module:inventory', 'read').allowed &&
     warehouseSetupAccess(checkPermission).location;
   const locationsQuery = useStockLocations(orgId, undefined, canReadLocations, operatingCompanyId);
+  const canReadWarehouses = permissionsReady === true && checkPermission('warehouse', 'read').allowed;
+  const canReadQuants = permissionsReady === true && checkPermission('stock_quant', 'read').allowed;
+  const warehousesQuery = useWarehouses(orgId, undefined, canReadWarehouses, operatingCompanyId);
+  const stockQuantsQuery = useStockQuants(orgId, undefined, canReadQuants, operatingCompanyId);
 
   const ordersQuery = useSaleOrders(orgId, initialOrders);
   const { data: orders = [], isLoading: ordersLoading } = ordersQuery;
@@ -337,6 +354,10 @@ function SaleOrderPageLoaded({
 
   const [dialog, setDialog] = useState<'invoice' | 'edit' | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<WorkflowAction | null>(null);
+  const [allocationChannel, setAllocationChannel] = useState<AllocationChannel>('direct');
+  const [allocationAllowSplit, setAllocationAllowSplit] = useState(true);
+  const [allocationAllowBackorder, setAllocationAllowBackorder] = useState(true);
+  const [allocationError, setAllocationError] = useState<string | null>(null);
 
   const order = useMemo(
     () => (orders as unknown as OrderRow[]).find((row) => String(row.id) === orderId),
@@ -379,6 +400,113 @@ function SaleOrderPageLoaded({
     }
     return map;
   }, [contacts]);
+
+  const persistedAllocationPlan = useMemo(
+    () => parsePersistedAllocationPlan(order?.metadata),
+    [order?.metadata],
+  );
+
+  const liveAllocationPreview = useMemo(() => {
+    const rawWarehouses = warehousesQuery.isSuccess && !warehousesQuery.isError ? warehousesQuery.data ?? [] : [];
+    const rawQuants = stockQuantsQuery.isSuccess && !stockQuantsQuery.isError ? stockQuantsQuery.data ?? [] : [];
+    const warehousesInput: AllocationWarehouseInput[] = rawWarehouses.map((wh) => ({
+      id: String(wh.id),
+      code: String(wh.code ?? ''),
+      name: String(wh.name ?? wh.code ?? `WH ${String(wh.id)}`),
+      lotStockId: String(wh.lotStockId ?? ''),
+      sequence: Number(wh.sequence ?? 0),
+      active: Boolean(wh.active ?? true) && Boolean(wh.isActive ?? true),
+      resupplyWhIds: Array.isArray(wh.resupplyWhIds) ? wh.resupplyWhIds.map((id: unknown) => String(id)) : [],
+    }));
+    const quantsInput: AllocationQuantInput[] = rawQuants.map((q) => ({
+      productId: String(q.productId),
+      locationId: String(q.locationId),
+      quantity: Number(q.quantity ?? 0),
+      reservedQuantity: Number(q.reservedQuantity ?? 0),
+      availableQuantity: q.availableQuantity == null ? undefined : Number(q.availableQuantity),
+      ownerId: q.ownerId == null ? null : String(q.ownerId),
+    }));
+    const linesInput: AllocationLineInput[] = lines.map((line) => ({
+      lineId: String(line.id),
+      productId: String(line.productId ?? line.product_id ?? ''),
+      productName: String(line.name ?? line.productName ?? `Product ${String(line.productId ?? '')}`),
+      requestedQty: Number(line.productUomQty ?? line.product_uom_qty ?? 0),
+      sequence: Number(line.sequence ?? 10),
+      isService: Boolean(line.isService ?? line.is_service ?? false),
+      displayType: line.displayType == null ? null : String(line.displayType),
+    }));
+    return planOrderAllocation({
+      orderId,
+      primaryWarehouseId: String(order?.warehouseId ?? order?.warehouse_id ?? ''),
+      channel: allocationChannel,
+      allowSplit: allocationAllowSplit,
+      allowBackorder: allocationAllowBackorder,
+      warehouses: warehousesInput,
+      quants: quantsInput,
+      lines: linesInput,
+    });
+  }, [
+    warehousesQuery.isSuccess,
+    warehousesQuery.isError,
+    warehousesQuery.data,
+    stockQuantsQuery.isSuccess,
+    stockQuantsQuery.isError,
+    stockQuantsQuery.data,
+    lines,
+    orderId,
+    order?.warehouseId,
+    order?.warehouse_id,
+    allocationChannel,
+    allocationAllowSplit,
+    allocationAllowBackorder,
+  ]);
+
+  const activeAllocationPlan = useMemo(() => {
+    if (
+      persistedAllocationPlan &&
+      persistedAllocationPlan.status === 'reserved' &&
+      persistedAllocationPlan.channel === allocationChannel &&
+      persistedAllocationPlan.allowSplit === allocationAllowSplit &&
+      persistedAllocationPlan.allowBackorder === allocationAllowBackorder
+    ) {
+      return persistedAllocationPlan;
+    }
+    if (persistedAllocationPlan && order && isSaleOrderConfirmed(order as RowValueMap)) {
+      return persistedAllocationPlan;
+    }
+    return liveAllocationPreview;
+  }, [
+    persistedAllocationPlan,
+    liveAllocationPreview,
+    allocationChannel,
+    allocationAllowSplit,
+    allocationAllowBackorder,
+    order,
+  ]);
+
+  const deadlineEscalation = useMemo(() => {
+    if (!order) return null;
+    const toMs = (raw: unknown): number | null => {
+      const date = formatTimestampLike(raw);
+      return date ? date.getTime() : null;
+    };
+    return parseOrderDeadlineEscalation({
+      id: orderId,
+      organizationId: String(organizationId),
+      companyId: String(operatingCompanyId),
+      reference: String(order.reference ?? order.name ?? `#${orderId}`),
+      state: typeof order.state === 'string' ? order.state : undefined,
+      ownerId: order.activityUserId != null
+        ? String(order.activityUserId)
+        : order.userId != null
+          ? String(order.userId)
+          : undefined,
+      commitmentDateMs: toMs(order.commitmentDate ?? order.commitment_date),
+      validityDateMs: toMs(order.validityDate ?? order.validity_date),
+      activityDateDeadlineMs: toMs(order.activityDateDeadline ?? order.activity_date_deadline),
+      metadata: typeof order.metadata === 'string' ? order.metadata : null,
+    });
+  }, [order, orderId, organizationId, operatingCompanyId]);
 
   // Previous / next follow the list the record was opened from, else newest first.
   const scopedOrders = useMemo(() => {
@@ -1103,8 +1231,72 @@ function SaleOrderPageLoaded({
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
               <SaleOrderWorkspace nextAction={null} totals={totals} lines={lineGrid} handoffs={handoffLinks}
-                details={<div className="space-y-3">
+                details={<div className="space-y-4">
                   <OrderSummaryNotices lines={lineState} transfers={deliveryState} invoices={invoiceState} />
+                  {(!isSaleOrderConfirmed(record) || persistedAllocationPlan != null) ? (
+                    <AllocationPreviewPanel
+                      plan={activeAllocationPlan}
+                      channel={allocationChannel}
+                      allowSplit={allocationAllowSplit}
+                      allowBackorder={allocationAllowBackorder}
+                      editable={editable}
+                      pending={applyOmnichannelAllocation.isPending}
+                      error={allocationError}
+                      onChannelChange={setAllocationChannel}
+                      onAllowSplitChange={setAllocationAllowSplit}
+                      onAllowBackorderChange={setAllocationAllowBackorder}
+                      onReserveAllocation={() => {
+                        setAllocationError(null);
+                        const requestId = buildAllocationRequestId(
+                          orderId,
+                          allocationChannel,
+                          undefined,
+                          allocationAllowSplit,
+                          allocationAllowBackorder,
+                        );
+                        void applyOmnichannelAllocation
+                          .mutateAsync({
+                            orderId: order.id as string | number | bigint,
+                            params: {
+                              preferredRouteId: undefined,
+                              channel: allocationChannel,
+                              metadata: buildOmnichannelAllocationMetadata({
+                                requestId,
+                                action: 'allocate',
+                                allowSplit: allocationAllowSplit,
+                                allowBackorder: allocationAllowBackorder,
+                              }),
+                            },
+                          })
+                          .catch((err: unknown) => {
+                            setAllocationError(err instanceof Error ? err.message : String(err));
+                          });
+                      }}
+                      onReleaseReservation={() => {
+                        setAllocationError(null);
+                        void applyOmnichannelAllocation
+                          .mutateAsync({
+                            orderId: order.id as string | number | bigint,
+                            params: {
+                              preferredRouteId: undefined,
+                              channel: allocationChannel,
+                              metadata: buildOmnichannelAllocationMetadata({
+                                requestId: activeAllocationPlan.requestId,
+                                action: 'cancel',
+                                allowSplit: allocationAllowSplit,
+                                allowBackorder: allocationAllowBackorder,
+                              }),
+                            },
+                          })
+                          .catch((err: unknown) => {
+                            setAllocationError(err instanceof Error ? err.message : String(err));
+                          });
+                      }}
+                    />
+                  ) : null}
+                  {deadlineEscalation ? (
+                    <OrderDeadlineEscalationCard escalation={deadlineEscalation} />
+                  ) : null}
                   <EntityDetail config={workspaceDetailConfig} data={orderWithSummary ?? order} />
                 </div>} />
             ),
@@ -1207,13 +1399,26 @@ function SaleOrderPageLoaded({
       {formDialog}
 
       <AlertDialog open={pendingConfirm != null} onOpenChange={(open) => !open && setPendingConfirm(null)}>
-        <AlertDialogContent data-testid="sale-order-action-confirm">
+        <AlertDialogContent
+          className={pendingConfirm?.id === 'sales.order.confirm' ? 'max-w-2xl' : undefined}
+          data-testid="sale-order-action-confirm"
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{pendingConfirm?.label}</AlertDialogTitle>
             <AlertDialogDescription>{pendingConfirm?.id === 'sales.order.confirm'
               ? t('sales.workspace.confirmHelp', { defaultValue: 'Confirming checks stock availability and credit rules, and may request approval. Review the products, prices and delivery details before continuing.' })
               : t('erpWorkflow.confirm.description')}</AlertDialogDescription>
           </AlertDialogHeader>
+          {pendingConfirm?.id === 'sales.order.confirm' ? (
+            <AllocationPreviewPanel
+              plan={activeAllocationPlan}
+              channel={allocationChannel}
+              allowSplit={allocationAllowSplit}
+              allowBackorder={allocationAllowBackorder}
+              editable={false}
+              compact
+            />
+          ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>{t('erpWorkflow.confirm.dismiss')}</AlertDialogCancel>
             <AlertDialogAction
