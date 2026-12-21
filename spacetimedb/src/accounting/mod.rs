@@ -1,3 +1,4 @@
+pub mod allocation_unwind;
 pub mod amortization;
 /// Accounting Module — Chart of Accounts, Journal Entries, Tax Management, Fiscal Periods, and Advanced Accounting
 ///
@@ -36,6 +37,7 @@ pub mod amortization;
 pub mod analytic_accounting;
 pub mod bank_reconciliation;
 pub mod bank_settlement_lifecycle;
+pub mod bank_settlement_plan;
 pub(crate) mod bank_settlement_reversal;
 pub(crate) mod bill_economics;
 pub mod budgeting;
@@ -55,6 +57,8 @@ pub(crate) mod line_params;
 pub mod manual_invoices;
 pub(crate) mod money;
 pub mod ownership_backfill;
+pub mod payment_dedup;
+pub mod payment_fees;
 pub mod payment_management;
 mod payment_shares;
 pub mod payment_terms;

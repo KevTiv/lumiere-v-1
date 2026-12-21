@@ -9,11 +9,17 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
+use futures_util::future::BoxFuture;
 use reqwest::{redirect, Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::mobile_money::crypto::MtnMomoSecrets;
+use crate::mobile_money::providers::{
+    verify_signed_callback_envelope, CallbackHeaders, CallbackVerification,
+    MobileMoneyCollectionAdapter, MobileMoneyProvider, ProviderCredentials,
+    ProviderExecutionContext,
+};
 use crate::mobile_money::token_cache::TokenCache;
 use crate::mobile_money::{
     CollectionRequest, CollectionSubmission, HealthCheckResult, MobileMoneyError,
@@ -535,6 +541,92 @@ pub fn extract_webhook_reference_hint(payload: &Value) -> Option<String> {
         }
     }
     None
+}
+
+fn require_mtn_secrets<'a>(
+    ctx: &'a ProviderExecutionContext<'a>,
+) -> Result<&'a MtnMomoSecrets, MobileMoneyError> {
+    match ctx.credentials {
+        ProviderCredentials::Mtn(s) => Ok(s),
+        _ => Err(MobileMoneyError::AuthFailed(
+            "mtn momo adapter requires mtn credentials".to_string(),
+        )),
+    }
+}
+
+impl MobileMoneyCollectionAdapter for MtnMomoClient {
+    fn provider(&self) -> MobileMoneyProvider {
+        MobileMoneyProvider::MtnMomo
+    }
+
+    fn verify_credentials<'a>(
+        &'a self,
+        ctx: &'a ProviderExecutionContext<'a>,
+    ) -> BoxFuture<'a, Result<HealthCheckResult, MobileMoneyError>> {
+        Box::pin(async move {
+            self.validate_collection_scope(ctx, None)?;
+            let secrets = require_mtn_secrets(ctx)?;
+            let mtn_ctx = MtnMomoContext {
+                cache_key: ctx.cache_key,
+                target_environment: ctx.target_environment,
+                secrets,
+            };
+            MtnMomoClient::verify_credentials(self, &mtn_ctx).await
+        })
+    }
+
+    fn request_collection<'a>(
+        &'a self,
+        ctx: &'a ProviderExecutionContext<'a>,
+        req: &'a CollectionRequest<'a>,
+    ) -> BoxFuture<'a, Result<CollectionSubmission, MobileMoneyError>> {
+        Box::pin(async move {
+            self.validate_collection_scope(ctx, Some(req.currency_code))?;
+            let secrets = require_mtn_secrets(ctx)?;
+            let mtn_ctx = MtnMomoContext {
+                cache_key: ctx.cache_key,
+                target_environment: ctx.target_environment,
+                secrets,
+            };
+            MtnMomoClient::request_collection(self, &mtn_ctx, req).await
+        })
+    }
+
+    fn query_status<'a>(
+        &'a self,
+        ctx: &'a ProviderExecutionContext<'a>,
+        reference_id: &'a str,
+    ) -> BoxFuture<'a, Result<VerifiedCollectionStatus, MobileMoneyError>> {
+        Box::pin(async move {
+            self.validate_collection_scope(ctx, None)?;
+            let secrets = require_mtn_secrets(ctx)?;
+            let mtn_ctx = MtnMomoContext {
+                cache_key: ctx.cache_key,
+                target_environment: ctx.target_environment,
+                secrets,
+            };
+            MtnMomoClient::query_status(self, &mtn_ctx, reference_id).await
+        })
+    }
+
+    fn verify_callback(
+        &self,
+        webhook_secret: &str,
+        headers: &CallbackHeaders,
+        raw_body: &[u8],
+        now_unix_secs: i64,
+        max_skew_secs: i64,
+    ) -> Result<CallbackVerification, MobileMoneyError> {
+        verify_signed_callback_envelope(
+            MobileMoneyProvider::MtnMomo,
+            webhook_secret,
+            headers,
+            raw_body,
+            now_unix_secs,
+            max_skew_secs,
+            extract_webhook_reference_hint,
+        )
+    }
 }
 
 #[cfg(test)]

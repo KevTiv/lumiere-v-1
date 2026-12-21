@@ -213,7 +213,7 @@ pub(crate) fn resolve_payment_clearing_account(
 }
 
 /// Prefer AR/AP account from an open invoice/bill for the payment partner (A4).
-fn preferred_clearing_account_for_partner(
+pub(crate) fn preferred_clearing_account_for_partner(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -501,6 +501,35 @@ pub(super) fn create_order_payment(
     let date = params
         .date
         .ok_or_else(|| "payment date is required".to_string())?;
+    if let Some(ref raw_ref) = params.ref_ {
+        let canonical = super::payment_dedup::canonical_provider_reference(raw_ref);
+        if !canonical.is_empty() {
+            let decimals =
+                require_active_currency_id(ctx, params.currency_id, "payment")?.decimal_places;
+            let amount_minor = pilot_money_minor_units(params.amount, decimals)?;
+            let direction = match params.payment_type {
+                PaymentType::InBound => "inbound",
+                PaymentType::OutBound => "outbound",
+            };
+            super::payment_dedup::ensure_no_cross_channel_duplicate(
+                ctx,
+                organization_id,
+                &super::payment_dedup::DuplicateCandidate {
+                    channel: super::payment_dedup::PaymentIntakeChannel::ManualPayment,
+                    company_id: params.company_id,
+                    currency_id: params.currency_id,
+                    direction: direction.to_string(),
+                    amount_minor,
+                    occurred_at_micros: date.to_micros_since_unix_epoch(),
+                    counterparty_key: Some(format!("partner:{}", params.partner_id)),
+                    idempotency_key: Some(params.idempotency_key.clone()),
+                    provider_references: vec![raw_ref.clone()],
+                    originating_record: None,
+                },
+                None,
+            )?;
+        }
+    }
     let journal = require_active_journal(
         ctx,
         organization_id,
@@ -903,6 +932,7 @@ pub(super) fn reverse_posted_payment_move_at(
         });
     }
     let reversal_id = reversal.id;
+    let original_metadata = original.metadata.clone();
     ctx.db.account_move().id().update(AccountMove {
         state: AccountMoveState::Posted,
         posted_before: true,
@@ -910,6 +940,110 @@ pub(super) fn reverse_posted_payment_move_at(
         write_date: Some(ctx.timestamp),
         ..reversal
     });
+
+    // If this payment posted linked separately-charged fee moves (PAY-01), reverse each once.
+    if let Some(link) =
+        super::payment_fees::parse_posting_link_from_metadata(original_metadata.as_deref())?
+    {
+        for sep_move_id in link.separate_fee_move_ids {
+            let sep_key = format!("reverse-separate-fee-move:{sep_move_id}");
+            if replayed_result(
+                ctx,
+                payment.organization_id,
+                payment.company_id,
+                super::payment_fees::FEE_REVERSAL_RECEIPT_KIND,
+                &sep_key,
+                &sep_key,
+            )?
+            .is_some()
+            {
+                continue;
+            }
+            let sep_orig = ctx
+                .db
+                .account_move()
+                .id()
+                .find(&sep_move_id)
+                .ok_or("Linked separate fee move not found")?;
+            if sep_orig.organization_id != payment.organization_id
+                || sep_orig.company_id != payment.company_id
+                || sep_orig.state != AccountMoveState::Posted
+            {
+                return Err("Linked separate fee move is not posted in payment scope".to_string());
+            }
+            let sep_lines: Vec<_> = ctx
+                .db
+                .account_move_line()
+                .move_line_by_move()
+                .filter(&sep_move_id)
+                .collect();
+            if sep_lines.len() < 2 {
+                return Err("Linked separate fee move must have balanced lines".to_string());
+            }
+            let sep_rev = ctx.db.account_move().insert(AccountMove {
+                id: 0,
+                name: next_doc_number(ctx, payment.organization_id, "PAYFEER"),
+                ref_: Some(format!("Reversal of separate fee move {sep_move_id}")),
+                state: AccountMoveState::Draft,
+                date,
+                invoice_origin: Some(format!("account-payment:{}:fee-reversal", payment.id)),
+                posted_before: false,
+                create_uid: Some(ctx.sender()),
+                create_date: Some(ctx.timestamp),
+                write_uid: Some(ctx.sender()),
+                write_date: Some(ctx.timestamp),
+                metadata: Some(
+                    serde_json::json!({
+                        "reversesSeparateFeeMoveId": sep_move_id,
+                        "accountPaymentId": payment.id,
+                        "reversalCollectionMoveId": reversal_id,
+                    })
+                    .to_string(),
+                ),
+                ..sep_orig
+            });
+            for (index, line) in sep_lines.into_iter().enumerate() {
+                let inserted = insert_draft_account_move_line(
+                    ctx,
+                    &sep_rev,
+                    payment_line_params(
+                        line.account_id,
+                        format!("Reversal: {}", line.name),
+                        line.credit,
+                        line.debit,
+                        (index + 1) as u32,
+                        payment.partner_id,
+                        payment.id,
+                    ),
+                )?;
+                ctx.db.account_move_line().id().update(AccountMoveLine {
+                    parent_state: AccountMoveState::Posted,
+                    amount_residual: 0.0,
+                    amount_residual_currency: 0.0,
+                    is_matching: true,
+                    ..inserted
+                });
+            }
+            let sep_rev_id = sep_rev.id;
+            ctx.db.account_move().id().update(AccountMove {
+                state: AccountMoveState::Posted,
+                posted_before: true,
+                write_uid: Some(ctx.sender()),
+                write_date: Some(ctx.timestamp),
+                ..sep_rev
+            });
+            record_result(
+                ctx,
+                payment.organization_id,
+                payment.company_id,
+                super::payment_fees::FEE_REVERSAL_RECEIPT_KIND,
+                sep_key.clone(),
+                sep_key,
+                "account_move",
+                sep_rev_id,
+            );
+        }
+    }
     Ok(reversal_id)
 }
 
@@ -1231,6 +1365,449 @@ fn unwind_payment_allocations(
     Ok(invoice_ids)
 }
 
+/// Release one selected invoice/bill allocation from a posted payment without
+/// cancelling the receipt, altering cash, or disturbing other allocations (FIN-02).
+#[derive(Clone, Debug)]
+pub struct SelectiveReleaseAllocationParams {
+    pub idempotency_key: String,
+    pub payment_id: u64,
+    pub invoice_id: u64,
+    pub reason: String,
+    pub approval: super::allocation_unwind::AllocationCorrectionApproval,
+    pub correction_date: Timestamp,
+}
+
+/// Atomically release one selected allocation and reassign funds to another open
+/// invoice/bill of the same partner, currency, and company (FIN-02).
+#[derive(Clone, Debug)]
+pub struct SelectiveReassignAllocationParams {
+    pub idempotency_key: String,
+    pub payment_id: u64,
+    pub source_invoice_id: u64,
+    pub target_invoice_id: u64,
+    pub target_is_bill: bool,
+    /// Optional partial reassignment amount in major units; defaults to full released share.
+    pub reassigned_amount: Option<f64>,
+    pub reason: String,
+    pub approval: super::allocation_unwind::AllocationCorrectionApproval,
+    pub correction_date: Timestamp,
+}
+
+/// Selectively release one reconciled invoice/bill from a posted payment while
+/// leaving other allocations paid, the receipt intact, and cash unchanged.
+/// Returns the exact released amount in currency minor units.
+pub fn release_selected_payment_allocation(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: SelectiveReleaseAllocationParams,
+) -> Result<i64, String> {
+    check_permission(ctx, organization_id, "payment", "reconcile")?;
+    check_permission(ctx, organization_id, "account_move", "write")?;
+
+    let reason = super::allocation_unwind::validate_correction_reason(&params.reason)?;
+    super::allocation_unwind::validate_correction_approval(&params.approval)?;
+
+    let payment = ctx
+        .db
+        .account_payment()
+        .id()
+        .find(&params.payment_id)
+        .ok_or("Payment not found")?;
+    if payment.organization_id != organization_id {
+        return Err("Payment belongs to a different organization".to_string());
+    }
+    crate::accounting::bank_reconciliation::require_payment_not_bank_linked(
+        ctx,
+        organization_id,
+        params.payment_id,
+    )?;
+    if payment.state != PaymentState::Paid {
+        return Err("Only posted payments can have allocations selectively released".to_string());
+    }
+    let fingerprint = format!(
+        "release:{}:{}:{}:{}:{}",
+        params.payment_id,
+        params.invoice_id,
+        reason,
+        params.approval.approval_reference.trim(),
+        params.correction_date.to_micros_since_unix_epoch()
+    );
+    if replayed_result(
+        ctx,
+        organization_id,
+        payment.company_id,
+        super::allocation_unwind::CORRECTION_RECEIPT_KIND,
+        &params.idempotency_key,
+        &fingerprint,
+    )?
+    .is_some()
+    {
+        return Ok(0);
+    }
+
+    let payment_move_id = payment
+        .move_id
+        .ok_or("Posted payment is missing linked journal move")?;
+    let payment_move = ctx
+        .db
+        .account_move()
+        .id()
+        .find(&payment_move_id)
+        .ok_or("Payment journal move not found")?;
+    if payment_move.organization_id != payment.organization_id
+        || payment_move.company_id != payment.company_id
+        || payment_move.state != AccountMoveState::Posted
+    {
+        return Err("Payment journal move is not posted in payment scope".to_string());
+    }
+
+    let in_invoices = payment.reconciled_invoice_ids.contains(&params.invoice_id);
+    let in_bills = payment.reconciled_bill_ids.contains(&params.invoice_id);
+    if !in_invoices && !in_bills {
+        return Err("Selected invoice/bill is not reconciled on this payment".to_string());
+    }
+    if in_invoices && in_bills {
+        return Err("Payment allocation identity is duplicated".to_string());
+    }
+
+    // Require an open accounting period for the correction date before any write.
+    ensure_accounting_period_open_for_date(ctx, payment.company_id, params.correction_date)?;
+
+    let decimals = require_active_currency_id(ctx, payment.currency_id, "payment")?.decimal_places;
+    let scale = 10_f64.powi(i32::from(decimals));
+    let minor = |value: f64| pilot_money_minor_units(value.abs(), decimals);
+
+    let invoice = ctx
+        .db
+        .account_move()
+        .id()
+        .find(&params.invoice_id)
+        .ok_or_else(|| format!("Reconciled invoice/bill {} not found", params.invoice_id))?;
+    if invoice.organization_id != payment.organization_id
+        || invoice.company_id != payment.company_id
+        || invoice.state != AccountMoveState::Posted
+    {
+        return Err("Selected invoice/bill is not posted in payment scope".to_string());
+    }
+
+    let invoice_lines: Vec<_> = ctx
+        .db
+        .account_move_line()
+        .move_line_by_move()
+        .filter(&params.invoice_id)
+        .filter(|line| is_receivable_or_payable_line_type(line.account_internal_type.as_deref()))
+        .collect();
+    if invoice_lines.is_empty() {
+        return Err("Selected invoice/bill has no receivable/payable lines".to_string());
+    }
+
+    let mut clearing = super::payment_shares::Clearing::default();
+    let plan = clearing
+        .plan(ctx, &payment, &invoice, &invoice_lines, decimals)?
+        .ok_or_else(|| {
+            "Selective release requires tracked per-invoice allocation shares".to_string()
+        })?;
+
+    let payment_lines: Vec<_> = ctx
+        .db
+        .account_move_line()
+        .move_line_by_move()
+        .filter(&payment_move_id)
+        .filter(|line| is_receivable_or_payable_line_type(line.account_internal_type.as_deref()))
+        .collect();
+    if payment_lines.is_empty() {
+        return Err("Payment has no clearing lines to restore".to_string());
+    }
+    let clearing_deltas = clearing.verify_selective(&payment_lines, decimals)?;
+    let total_clearing_delta: i64 = clearing_deltas.values().copied().sum();
+    if total_clearing_delta != plan.applied {
+        return Err(
+            "Payment clearing restoration does not match released invoice share".to_string(),
+        );
+    }
+
+    let first_line_id = plan.lines.first().map(|l| l.id).unwrap_or(0);
+    let linked_correction = super::allocation_unwind::LinkedAllocationCorrection {
+        action: super::allocation_unwind::AllocationCorrectionAction::Release,
+        payment_id: payment.id,
+        released_allocation_id: first_line_id,
+        released_invoice_id: invoice.id,
+        released_move_line_id: first_line_id,
+        released_minor: plan.applied,
+        reassigned_invoice_id: None,
+        reassigned_move_line_id: None,
+        reassigned_minor: 0,
+        reason: reason.clone(),
+        approval_reference: params.approval.approval_reference.trim().to_string(),
+        approved_by: params.approval.approved_by.trim().to_string(),
+        period_open_verified: true,
+    };
+
+    // Append linked correction receipt on the invoice application stream (never mutate history).
+    super::payment_shares::record_with_correction(
+        ctx,
+        &invoice,
+        &payment,
+        decimals,
+        None,
+        Some(linked_correction.clone()),
+    )?;
+
+    // Restore ONLY the selected invoice's move lines & header (other invoices stay untouched!).
+    for line in plan.lines {
+        ctx.db.account_move_line().id().update(AccountMoveLine {
+            matching_label: if line.matching_number.is_some() {
+                line.matching_label
+            } else {
+                None
+            },
+            write_uid: Some(ctx.sender()),
+            write_date: Some(ctx.timestamp),
+            ..line
+        });
+    }
+    let restored_minor = ctx
+        .db
+        .account_move_line()
+        .move_line_by_move()
+        .filter(&invoice.id)
+        .filter(|line| is_receivable_or_payable_line_type(line.account_internal_type.as_deref()))
+        .try_fold(0_i64, |total, line| {
+            total
+                .checked_add(minor(line.amount_residual)?)
+                .ok_or_else(|| "Allocation amount overflow".to_string())
+        })?;
+    let restored_residual = restored_minor as f64 / scale;
+    let restored_state = if restored_minor == minor(invoice.amount_total)? {
+        PaymentState::NotPaid
+    } else {
+        PaymentState::Partial
+    };
+    if let Some(sale_order_id) = invoice
+        .sale_order_id
+        .filter(|_| invoice.move_type == MoveType::OutInvoice)
+    {
+        if let Some(order) = ctx.db.sale_order().id().find(&sale_order_id) {
+            if order.organization_id != payment.organization_id
+                || order.company_id != payment.company_id
+            {
+                return Err("Invoice sale order does not match payment scope".to_string());
+            }
+            ctx.db.sale_order().id().update(SaleOrder {
+                amount_paid: (minor(order.amount_paid)? - plan.applied).max(0) as f64 / scale,
+                amount_residual: (minor(order.amount_residual)? + plan.applied)
+                    .min(minor(order.amount_total)?) as f64
+                    / scale,
+                write_uid: ctx.sender(),
+                write_date: ctx.timestamp,
+                ..order
+            });
+        }
+    }
+    ctx.db.account_move().id().update(AccountMove {
+        amount_residual: restored_residual,
+        amount_residual_signed: restored_residual,
+        payment_state: restored_state,
+        invoice_has_outstanding: restored_minor > 0,
+        write_uid: Some(ctx.sender()),
+        write_date: Some(ctx.timestamp),
+        ..invoice
+    });
+
+    // Restore ONLY the released clearing share on the payment (cash/liquidity line UNTOUCHED!).
+    let remaining_invoices: Vec<u64> = payment
+        .reconciled_invoice_ids
+        .iter()
+        .copied()
+        .filter(|id| *id != params.invoice_id)
+        .collect();
+    let remaining_bills: Vec<u64> = payment
+        .reconciled_bill_ids
+        .iter()
+        .copied()
+        .filter(|id| *id != params.invoice_id)
+        .collect();
+    let surviving_matching = remaining_invoices
+        .last()
+        .or_else(|| remaining_bills.last())
+        .map(|id| format!("MATCH-{payment_move_id}-{id}"));
+
+    for line in payment_lines {
+        let Some(&delta) = clearing_deltas.get(&line.id) else {
+            continue;
+        };
+        let current_minor = minor(line.amount_residual)?;
+        let next_minor = current_minor
+            .checked_add(delta)
+            .ok_or("Payment clearing residual overflow")?;
+        let next_abs = next_minor as f64 / scale;
+        let signed = if line.balance < 0.0 && line.amount_residual < 0.0 {
+            -next_abs
+        } else {
+            next_abs
+        };
+        ctx.db.account_move_line().id().update(AccountMoveLine {
+            amount_residual: signed,
+            amount_residual_currency: signed,
+            matching_number: surviving_matching.clone(),
+            is_matching: next_minor == 0,
+            write_uid: Some(ctx.sender()),
+            write_date: Some(ctx.timestamp),
+            ..line
+        });
+    }
+    let available_payment_minor = ctx
+        .db
+        .account_move_line()
+        .move_line_by_move()
+        .filter(&payment_move_id)
+        .filter(|line| is_receivable_or_payable_line_type(line.account_internal_type.as_deref()))
+        .try_fold(0_i64, |total, line| {
+            total
+                .checked_add(minor(line.amount_residual)?)
+                .ok_or_else(|| "Payment clearing residual overflow".to_string())
+        })?;
+    let available_payment_major = available_payment_minor as f64 / scale;
+    ctx.db.account_move().id().update(AccountMove {
+        amount_residual: available_payment_major,
+        amount_residual_signed: available_payment_major,
+        payment_state: PaymentState::Paid,
+        write_uid: Some(ctx.sender()),
+        write_date: Some(ctx.timestamp),
+        ..payment_move
+    });
+
+    let current_payment = ctx
+        .db
+        .account_payment()
+        .id()
+        .find(&payment.id)
+        .ok_or("Payment disappeared during selective allocation release")?;
+    ctx.db.account_payment().id().update(AccountPayment {
+        reconciled_invoice_ids: remaining_invoices.clone(),
+        reconciled_bill_ids: remaining_bills.clone(),
+        ..current_payment
+    });
+
+    record_result(
+        ctx,
+        organization_id,
+        payment.company_id,
+        super::allocation_unwind::CORRECTION_RECEIPT_KIND,
+        params.idempotency_key,
+        fingerprint,
+        "account_payment",
+        payment.id,
+    );
+
+    // Selective release is an internal allocation unwind. Keep the specific
+    // action and invoice details under the registered operation identity.
+    write_business_audit(
+        ctx,
+        organization_id,
+        "unregister_payment_allocations",
+        AuditLogParams {
+            company_id: Some(payment.company_id),
+            table_name: "account_payment",
+            record_id: payment.id,
+            action: "SELECTIVE_RELEASE_ALLOCATION",
+            old_values: Some(
+                serde_json::json!({
+                    "reconciled_invoice_ids": payment.reconciled_invoice_ids,
+                    "reconciled_bill_ids": payment.reconciled_bill_ids,
+                })
+                .to_string(),
+            ),
+            new_values: Some(
+                serde_json::json!({
+                    "released_invoice_id": params.invoice_id,
+                    "released_minor": plan.applied,
+                    "available_minor": available_payment_minor,
+                    "reconciled_invoice_ids": remaining_invoices,
+                    "reconciled_bill_ids": remaining_bills,
+                    "linked_correction": linked_correction,
+                })
+                .to_string(),
+            ),
+            changed_fields: vec![
+                "reconciled_invoice_ids".to_string(),
+                "reconciled_bill_ids".to_string(),
+            ],
+            metadata: Some(
+                serde_json::json!({
+                    "reason": reason,
+                    "approval_reference": params.approval.approval_reference,
+                })
+                .to_string(),
+            ),
+        },
+    )?;
+
+    Ok(plan.applied)
+}
+
+/// Atomically release one selected invoice/bill allocation and reassign funds
+/// to another open invoice/bill without cancelling the receipt or changing cash.
+pub fn reassign_selected_payment_allocation(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: SelectiveReassignAllocationParams,
+) -> Result<i64, String> {
+    if params.source_invoice_id == params.target_invoice_id {
+        return Err(
+            "Reassignment target invoice must differ from the released invoice".to_string(),
+        );
+    }
+    let payment = ctx
+        .db
+        .account_payment()
+        .id()
+        .find(&params.payment_id)
+        .ok_or("Payment not found")?;
+    if payment.organization_id != organization_id {
+        return Err("Payment belongs to a different organization".to_string());
+    }
+    let decimals = require_active_currency_id(ctx, payment.currency_id, "payment")?.decimal_places;
+    let released_minor = release_selected_payment_allocation(
+        ctx,
+        organization_id,
+        SelectiveReleaseAllocationParams {
+            idempotency_key: format!("{}:release", params.idempotency_key),
+            payment_id: params.payment_id,
+            invoice_id: params.source_invoice_id,
+            reason: params.reason.clone(),
+            approval: params.approval.clone(),
+            correction_date: params.correction_date,
+        },
+    )?;
+    if released_minor == 0 {
+        return Ok(0);
+    }
+    let reassign_minor = match params.reassigned_amount {
+        Some(major) => {
+            let value = pilot_money_minor_units(major, decimals)?;
+            if value <= 0 || value > released_minor {
+                return Err(
+                    "Reassigned amount must be positive and within the released balance"
+                        .to_string(),
+                );
+            }
+            value
+        }
+        None => released_minor,
+    };
+    register_payment_on_invoice_impl(
+        ctx,
+        organization_id,
+        params.payment_id,
+        vec![params.target_invoice_id],
+        params.target_is_bill,
+        true,
+        Some(vec![reassign_minor]),
+    )?;
+    Ok(reassign_minor)
+}
+
 /// Explicitly unwind every invoice/bill allocation owned by a posted payment.
 /// Restore only this payment's recorded shares. Reject the entire reversal if
 /// an invoice line has changed outside the recorded allocations.
@@ -1281,7 +1858,7 @@ pub fn cancel_payment(
         organization_id,
         payment_id,
     )?;
-    if payment.state == PaymentState::Reversed {
+    if payment.state == PaymentState::Reversed || payment.reversal_move_id.is_some() {
         return Err("Payment is already cancelled".to_string());
     }
     if !payment.reconciled_invoice_ids.is_empty() || !payment.reconciled_bill_ids.is_empty() {
@@ -1347,7 +1924,15 @@ pub fn register_payment_on_invoice(
         organization_id,
         payment_id,
     )?;
-    register_payment_on_invoice_impl(ctx, organization_id, payment_id, invoice_ids, is_bill, true)
+    register_payment_on_invoice_impl(
+        ctx,
+        organization_id,
+        payment_id,
+        invoice_ids,
+        is_bill,
+        true,
+        None,
+    )
 }
 
 /// Only the bank workflow can allocate its posted payment, after rechecking the
@@ -1359,13 +1944,14 @@ pub(super) fn register_bank_settlement_on_invoices(
     invoice_ids: Vec<u64>,
     is_bill: bool,
 ) -> Result<(), String> {
-    crate::accounting::bank_reconciliation::validate_bank_settlement_registration(
-        ctx,
-        organization_id,
-        payment_id,
-        &invoice_ids,
-        is_bill,
-    )?;
+    let explicit_amounts =
+        crate::accounting::bank_reconciliation::validate_bank_settlement_registration(
+            ctx,
+            organization_id,
+            payment_id,
+            &invoice_ids,
+            is_bill,
+        )?;
     register_payment_on_invoice_impl(
         ctx,
         organization_id,
@@ -1373,6 +1959,7 @@ pub(super) fn register_bank_settlement_on_invoices(
         invoice_ids,
         is_bill,
         false,
+        explicit_amounts,
     )
 }
 
@@ -1383,6 +1970,7 @@ fn register_payment_on_invoice_impl(
     invoice_ids: Vec<u64>,
     is_bill: bool,
     ordinary_payment: bool,
+    explicit_amounts: Option<Vec<i64>>,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "payment", "reconcile")?;
     let payment = ctx
@@ -1398,8 +1986,15 @@ fn register_payment_on_invoice_impl(
         return Err("Only posted payments can be reconciled".to_string());
     }
 
-    let plan =
+    let sales_plan =
         super::sales_receipts::check_payment_target(ctx, &payment, Some((&invoice_ids, is_bill)))?;
+    let plan = match (explicit_amounts, sales_plan) {
+        (Some(_), Some(_)) => {
+            return Err("Conflicting explicit and sales receipt allocation plans".to_string());
+        }
+        (Some(amounts), None) => Some(amounts),
+        (None, sales) => sales,
+    };
     let payment_move_id = payment
         .move_id
         .ok_or("Posted payment is missing linked journal move")?;

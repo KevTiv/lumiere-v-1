@@ -276,6 +276,28 @@ pub(super) fn prepare_bank_settlement_reversal(
         return Err("bank reversal statement ownership or financial scope changed".to_string());
     }
     let settled = line.is_reconciled;
+    let persisted_plan = super::bank_reconciliation::persisted_plan_for_payment(
+        ctx,
+        attempt.organization_id,
+        attempt.company_id,
+        attempt.payment_id,
+    )?;
+    let expected_unapplied_minor = persisted_plan
+        .as_ref()
+        .map_or(0_i64, |plan| plan.unapplied_minor);
+    let expected_signed_unapplied = expected_unapplied_minor
+        .checked_mul(bank_minor.signum())
+        .ok_or("bank reversal unapplied residual overflow")?;
+    let plan_line_by_id: BTreeMap<u64, &super::bank_settlement_plan::PlannedLineSettlement> =
+        persisted_plan
+            .as_ref()
+            .map(|plan| {
+                plan.lines
+                    .iter()
+                    .map(|row| (row.move_line_id, row))
+                    .collect()
+            })
+            .unwrap_or_default();
     let payment = ctx
         .db
         .account_payment()
@@ -317,8 +339,10 @@ pub(super) fn prepare_bank_settlement_reversal(
         || pilot_money_minor_units(payment_move.amount_total, decimals)? != bank_minor.abs()
         || pilot_money_minor_units(payment_move.amount_untaxed, decimals)? != bank_minor.abs()
         || pilot_money_minor_units(payment_move.amount_tax, decimals)? != 0
-        || pilot_money_minor_units(payment_move.amount_residual, decimals)? != 0
-        || pilot_money_minor_units(payment_move.amount_residual_signed, decimals)? != 0
+        || pilot_money_minor_units(payment_move.amount_residual, decimals)?
+            != if settled { expected_unapplied_minor } else { 0 }
+        || pilot_money_minor_units(payment_move.amount_residual_signed, decimals)?
+            != if settled { expected_unapplied_minor } else { 0 }
         || payment_move.payment_state != PaymentState::Paid
         || payment_move.invoice_has_outstanding
     {
@@ -393,7 +417,17 @@ pub(super) fn prepare_bank_settlement_reversal(
             return Err("bank reversal reviewed items disagree on company currency, partner or clearing account".to_string());
         }
         clearing_account_id = Some(snapshot.account_id);
-        let effect = snapshot_effect(snapshot, bank_minor, decimals)?;
+        let effect = if let Some(planned) = plan_line_by_id.get(&snapshot.line_id) {
+            let full_before = snapshot_effect(snapshot, bank_minor, decimals)?;
+            if planned.applied_minor <= 0 || planned.applied_minor > full_before {
+                return Err(
+                    "bank reversal persisted allocation exceeds original line residual".to_string(),
+                );
+            }
+            planned.applied_minor
+        } else {
+            snapshot_effect(snapshot, bank_minor, decimals)?
+        };
         total_effect = add_minor(total_effect, effect)?;
         let previous = effects_by_invoice
             .get(&snapshot.move_id)
@@ -401,7 +435,9 @@ pub(super) fn prepare_bank_settlement_reversal(
             .unwrap_or(0);
         effects_by_invoice.insert(snapshot.move_id, add_minor(previous, effect)?);
     }
-    if total_effect != bank_minor.abs() || effects_by_invoice.len() != invoice_ids.len() {
+    if add_minor(total_effect, expected_unapplied_minor)? != bank_minor.abs()
+        || effects_by_invoice.len() != invoice_ids.len()
+    {
         return Err("bank reversal snapshots do not equal the original bank payment".to_string());
     }
     if ctx
@@ -421,7 +457,7 @@ pub(super) fn prepare_bank_settlement_reversal(
     if settled {
         if line.move_id != Some(payment_move_id)
             || sorted_unique(&line.move_ids, "linked items")? != selected_ids
-            || pilot_money_minor_units(line.amount_residual, decimals)? != 0
+            || pilot_money_minor_units(line.amount_residual, decimals)? != expected_signed_unapplied
             || (inbound
                 && (sorted_unique(&payment.reconciled_invoice_ids, "payment invoices")?
                     != invoice_ids
@@ -503,7 +539,11 @@ pub(super) fn prepare_bank_settlement_reversal(
                 || !account.reconcile
                 || balance != -bank_minor
                 || pilot_money_minor_units(row.amount_residual, decimals)?.abs()
-                    != if settled { 0 } else { bank_minor.abs() }
+                    != if settled {
+                        expected_unapplied_minor
+                    } else {
+                        bank_minor.abs()
+                    }
                 || !same_money(row.amount_residual_currency, row.amount_residual, decimals)?
             {
                 return Err(
@@ -511,7 +551,8 @@ pub(super) fn prepare_bank_settlement_reversal(
                 );
             }
             if settled {
-                if !row.is_matching
+                let expect_matching = expected_unapplied_minor == 0;
+                if row.is_matching != expect_matching
                     || !invoice_ids.iter().any(|id| {
                         row.matching_number.as_deref()
                             == Some(format!("MATCH-{payment_move_id}-{id}").as_str())
@@ -565,6 +606,16 @@ pub(super) fn prepare_bank_settlement_reversal(
                 .copied()
                 .ok_or("bank reversal invoice effect missing")?;
             let total = pilot_money_minor_units(snapshot.amount_total, decimals)?.abs();
+            let before_invoice_residual =
+                pilot_money_minor_units(snapshot.residual_before, decimals)?;
+            let expected_invoice_residual_after = before_invoice_residual
+                .checked_sub(effect)
+                .ok_or("bank reversal invoice residual underflow")?;
+            let expected_invoice_state = if expected_invoice_residual_after == 0 {
+                PaymentState::Paid
+            } else {
+                PaymentState::Partial
+            };
             if invoice.organization_id != attempt.organization_id
                 || invoice.company_id != attempt.company_id
                 || invoice.state != AccountMoveState::Posted
@@ -579,14 +630,16 @@ pub(super) fn prepare_bank_settlement_reversal(
                 || invoice.date != snapshot.date
                 || invoice.sale_order_id != snapshot.sale_order_id
                 || !same_money(invoice.amount_total, snapshot.amount_total, decimals)?
-                || pilot_money_minor_units(invoice.amount_residual, decimals)? != 0
-                || pilot_money_minor_units(invoice.amount_residual_signed, decimals)? != 0
-                || invoice.payment_state != PaymentState::Paid
-                || invoice.invoice_has_outstanding
-                || pilot_money_minor_units(snapshot.residual_before, decimals)? != effect
+                || pilot_money_minor_units(invoice.amount_residual, decimals)?
+                    != expected_invoice_residual_after
+                || pilot_money_minor_units(invoice.amount_residual_signed, decimals)?.abs()
+                    != expected_invoice_residual_after
+                || invoice.payment_state != expected_invoice_state
+                || invoice.invoice_has_outstanding != (expected_invoice_residual_after > 0)
                 || pilot_money_minor_units(snapshot.residual_signed_before, decimals)?.abs()
-                    != effect
-                || effect > total
+                    != before_invoice_residual
+                || effect > before_invoice_residual
+                || before_invoice_residual > total
                 || !matches!(
                     snapshot.payment_state_before,
                     PaymentState::NotPaid | PaymentState::Partial
@@ -614,6 +667,9 @@ pub(super) fn prepare_bank_settlement_reversal(
                     is_receivable_or_payable_line_type(row.account_internal_type.as_deref())
                 })
             {
+                let expected_line_residual_after = plan_line_by_id
+                    .get(&row.id)
+                    .map_or(0_i64, |planned| planned.residual_after_minor);
                 if row.organization_id != attempt.organization_id
                     || row.company_id != attempt.company_id
                     || row.journal_id != invoice.journal_id
@@ -621,8 +677,10 @@ pub(super) fn prepare_bank_settlement_reversal(
                     || row.currency_id != currency.id
                     || row.company_currency_id != currency.id
                     || row.partner_id != Some(partner.id)
-                    || pilot_money_minor_units(row.amount_residual, decimals)? != 0
-                    || pilot_money_minor_units(row.amount_residual_currency, decimals)? != 0
+                    || pilot_money_minor_units(row.amount_residual, decimals)?
+                        != expected_line_residual_after
+                    || pilot_money_minor_units(row.amount_residual_currency, decimals)?
+                        != expected_line_residual_after
                 {
                     return Err(
                         "bank reversal invoice has changed receivable/payable rows".to_string()
@@ -642,12 +700,13 @@ pub(super) fn prepare_bank_settlement_reversal(
                     row.account_id,
                     "bank reversal invoice clearing",
                 )?;
+                let expect_line_matching = expected_line_residual_after == 0;
                 if row.move_id != before.move_id
                     || row.account_id != before.account_id
                     || row.journal_id != before.journal_id
                     || row.partner_id != Some(before.partner_id)
                     || row.blocked
-                    || !row.is_matching
+                    || row.is_matching != expect_line_matching
                     || !account.reconcile
                     || account.internal_type.as_ref() != Some(&expected_account_type)
                     || account.currency_id.is_some_and(|id| id != currency.id)
@@ -661,10 +720,11 @@ pub(super) fn prepare_bank_settlement_reversal(
                 {
                     return Err("bank reversal invoice allocation ownership or original ledger values changed".to_string());
                 }
-                restored_total = add_minor(
-                    restored_total,
-                    snapshot_effect(before, bank_minor, decimals)?,
-                )?;
+                let line_effect = plan_line_by_id
+                    .get(&row.id)
+                    .map(|planned| Ok(planned.applied_minor))
+                    .unwrap_or_else(|| snapshot_effect(before, bank_minor, decimals))?;
+                restored_total = add_minor(restored_total, line_effect)?;
                 row.amount_residual = before.residual_before;
                 row.amount_residual_currency = before.residual_currency_before;
                 row.matching_number = before.matching_number_before.clone();

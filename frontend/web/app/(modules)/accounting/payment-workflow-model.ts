@@ -15,7 +15,8 @@ export interface PaymentLookupRow {
   amountResidual?: unknown; paymentTransactionId?: unknown; allocatedMoveLineId?: unknown
   allocatedAmount?: unknown; isReversal?: unknown; reversedReconciliationId?: unknown
   residualBefore?: unknown; residualAfter?: unknown; writeOffAmount?: unknown; writeOffAccountId?: unknown
-  externalReference?: unknown
+  externalReference?: unknown; grossExternalAmount?: unknown; netAccountAmount?: unknown
+  occurredAt?: unknown; metadata?: unknown
 }
 
 export function paymentId(value: unknown): bigint | null {

@@ -211,12 +211,16 @@ pub fn test_payment_transaction_duplicate_reference(ctx: &ReducerContext) -> Res
 
     create_payment_transaction(ctx, org_id, params.clone())?;
 
-    let duplicate = create_payment_transaction(ctx, org_id, params.clone());
-    if duplicate.is_ok() {
-        return Err("Expected duplicate reference to be rejected".to_string());
-    }
+    let expect_duplicate = |candidate| match create_payment_transaction(ctx, org_id, candidate) {
+        Err(error) if error.contains("Duplicate payment blocked (ProviderReference)") => Ok(()),
+        Err(error) => Err(format!(
+            "Unexpected rejection for repeated reference: {error}"
+        )),
+        Ok(()) => Err("Expected duplicate provider reference to be rejected".to_string()),
+    };
+    expect_duplicate(params.clone())?;
 
-    // Different account should allow same reference.
+    // A provider reference identifies the same payment across accounts in this company.
     create_payment_account(
         ctx,
         org_id,
@@ -244,6 +248,11 @@ pub fn test_payment_transaction_duplicate_reference(ctx: &ReducerContext) -> Res
 
     let mut distinct_params = params;
     distinct_params.payment_account_id = cash_account.id;
+    distinct_params.external_reference = Some("txn_12345".to_string());
+    expect_duplicate(distinct_params.clone())?;
+
+    // The same amount and counterparty are valid with a distinct provider reference.
+    distinct_params.external_reference = Some("TXN-12346".to_string());
     create_payment_transaction(ctx, org_id, distinct_params)?;
 
     Ok(())
@@ -464,7 +473,7 @@ pub fn test_payment_transaction_fee_and_void(ctx: &ReducerContext) -> Result<(),
             partner_id: fixture.partner_id,
             external_reference: Some("TXN-FEE-001".to_string()),
             gross_external_amount: 110.0,
-            settlement_amount: 100.0,
+            settlement_amount: 110.0,
             net_account_amount: 100.0,
             currency_id: company_currency_id(ctx, company_id)?,
             occurred_at: Some(ctx.timestamp),
@@ -512,7 +521,7 @@ pub fn test_payment_transaction_fee_and_void(ctx: &ReducerContext) -> Result<(),
         );
     }
 
-    // Post should succeed now that fees reconcile to gross - net.
+    // The customer settles 110. The company pays the 10 fee and receives 100.
     post_payment_transaction(ctx, org_id, transaction.id)?;
 
     // Void should fail because posted.
