@@ -6,7 +6,9 @@ import { i18n } from '@lumiere/i18n'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { save, profile } = vi.hoisted(() => ({
+const { save, profile, setPalette, setShell } = vi.hoisted(() => ({
+  setPalette: vi.fn(),
+  setShell: vi.fn(),
   save: vi.fn().mockResolvedValue(undefined),
   profile: { name: 'Old name', email: 'verified@example.test', firstName: 'Old', lastName: 'Name', timezone: 'UTC', language: 'en' },
 }))
@@ -16,7 +18,9 @@ vi.mock('@lumiere/query-hooks/hooks/auth', () => ({
 }))
 vi.mock('@lumiere/erp-session', () => ({ useErpSession: () => ({ organizationId: 7 }) }))
 vi.mock('@/lib/rbac-context', () => ({ useRBAC: () => ({ currentUser: null }) }))
-vi.mock('../components/theme-provider', () => ({ useTheme: () => ({ theme: 'light' }) }))
+vi.mock('../components/theme-provider', () => ({
+  useTheme: () => ({ theme: 'light', resolvedTheme: 'light', palette: 'clay', shell: 'default', setPalette, setShell }),
+}))
 vi.mock('@lumiere/i18n', async importOriginal => ({
   ...await importOriginal<typeof import('@lumiere/i18n')>(),
   useTranslation: () => ({ t: (key: string) => key }),
@@ -98,5 +102,23 @@ it('does not report a saved profile if the update fails', async () => {
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
   expect(host.querySelector('[role="alert"]')?.textContent).toBe('Unavailable')
   expect(host.textContent).not.toContain('settings.profile.saveSuccess')
+  await act(async () => root.unmount())
+})
+
+it('shows the active palette and keeps shell selection independent in Appearance', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  await act(async () => { root.render(<ProfileSettings section="appearance" />) })
+  const buttons = [...host.querySelectorAll('button')]
+  const choice = (key: string) => buttons.find(button => button.textContent === 'settings.profile.' + key)!
+  expect(choice('palettes.clay').getAttribute('aria-pressed')).toBe('true')
+  expect(choice('palettes.plum').getAttribute('aria-pressed')).toBe('false')
+  await act(async () => { choice('palettes.plum').click() })
+  expect(setPalette).toHaveBeenCalledWith('plum')
+  expect(setShell).not.toHaveBeenCalled()
+  await act(async () => { choice('shells.cssArt').click() })
+  expect(setShell).toHaveBeenCalledWith('css-art')
+  expect(setPalette).toHaveBeenCalledTimes(1)
   await act(async () => root.unmount())
 })

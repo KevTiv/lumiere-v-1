@@ -495,6 +495,7 @@ function AccountingWorklistTable({
         tiles={[
           {
             key: "total",
+            tone: "info",
             label: isBill
               ? t("accounting.bills.totalBills")
               : t("accounting.invoices.totalInvoices"),
@@ -503,6 +504,7 @@ function AccountingWorklistTable({
           },
           ...(["paid", "pending", "overdue"] as const).map((key) => ({
             key,
+            tone: ({ paid: "success", pending: "warning", overdue: "destructive" } as const)[key],
             label: key === "pending" ? openLabel : statusLabels[key],
             value: normalized.filter((row) =>
               key === "pending"

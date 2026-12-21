@@ -1,6 +1,6 @@
 "use client";
 
-import { readPreference, writePreference } from "../lib/theme-storage";
+import { paletteIds, readPreference, writePreference, type PaletteId } from "../lib/theme-storage";
 import {
   COMPACT_DESKTOP_QUERY,
   DENSITY_STORAGE_KEY,
@@ -20,7 +20,7 @@ import {
 
 export type Theme = "light" | "dark" | "system";
 
-export type PaletteId = "default" | "ocean";
+export type { PaletteId } from "../lib/theme-storage";
 
 export type ShellId = "default" | "css-art";
 export type { Density } from "../lib/workspace-density";
@@ -50,8 +50,7 @@ function applyTheme(resolved: "light" | "dark") {
 }
 
 function parsePalette(raw: string | null): PaletteId {
-  if (raw === "default" || raw === "ocean") return raw;
-  return "default";
+  return paletteIds.find((id) => id === raw) ?? "default";
 }
 
 function parseShell(raw: string | null): ShellId {
@@ -89,7 +88,7 @@ export function ThemeProvider({
   // Use the supplied defaults for SSR and the first client render so hydration
   // never depends on browser-only storage.
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
-  const [palette, setPaletteState] = useState<PaletteId>(defaultPalette);
+  const [palette, setPaletteState] = useState<PaletteId>();
   const [shell, setShellState] = useState<ShellId>(defaultShell);
   const [densityChoice, setDensityChoice] = useState<Density>();
   const [automaticDensity, setAutomaticDensity] = useState<Density>();
@@ -104,17 +103,18 @@ export function ThemeProvider({
       setThemeState(storedTheme);
     }
     const storedPalette = readPreference(paletteStorageKey);
-    if (storedPalette !== null) setPaletteState(parsePalette(storedPalette));
+    setPaletteState(storedPalette === null ? defaultPalette : parsePalette(storedPalette));
     const storedShell = readPreference(shellStorageKey);
     if (storedShell !== null) setShellState(parseShell(storedShell));
-  }, [storageKey, paletteStorageKey, shellStorageKey]);
+  }, [storageKey, paletteStorageKey, shellStorageKey, defaultPalette]);
 
   useEffect(() => {
     applyTheme(resolvedTheme);
   }, [resolvedTheme]);
 
-  useEffect(() => {
-    applyPalette(palette);
+  useLayoutEffect(() => {
+    // Preserve the palette set before hydration until local preferences are ready.
+    if (palette) applyPalette(palette);
   }, [palette]);
 
   useEffect(() => {
@@ -187,7 +187,7 @@ export function ThemeProvider({
         theme,
         resolvedTheme,
         setTheme,
-        palette,
+        palette: palette ?? defaultPalette,
         setPalette,
         shell,
         setShell,

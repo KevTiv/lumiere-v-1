@@ -1,6 +1,7 @@
 /* Lumière / Quiet Precision — mineral surfaces, graphite ink, deep-teal intent.
    HSL channels remain the shared contract for every renderer and palette. */
 
+[data-preview-mode="light"],
 :root {
   --control-height: 2rem;
   --control-height-sm: 2rem;
@@ -16,52 +17,56 @@
   --form-row-gap: 1.25rem;
   --metric-size: 1.5rem;
 
-  --background: 40 20% 97%;
-  --foreground: 215 25% 16%;
-
-  --card: 0 0% 100%;
-  --card-foreground: 215 25% 16%;
-
-  --popover: 0 0% 100%;
-  --popover-foreground: 215 25% 16%;
-
-  --primary: 176 62% 24%;
-  --primary-foreground: 0 0% 100%;
-
-  --secondary: 40 14% 93%;
-  --secondary-foreground: 215 25% 16%;
-
-  --muted: 40 12% 94%;
-  --muted-foreground: 215 12% 40%;
-
-  --accent: 176 20% 92%;
-  --accent-foreground: 176 60% 22%;
-
-  --destructive: 0 72% 39%;
+  --background: 60 24% 96%;
+  --foreground: 191 38% 15%;
+  --card: 60 100% 99%;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --ring: var(--primary);
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --sidebar-ring: var(--sidebar-primary);
+  --workspace-active: var(--accent);
+  --workspace-active-foreground: var(--primary);
+  --sidebar-title: var(--sidebar-primary);
+  --sidebar-title-bg: var(--sidebar);
+  --sidebar-icon-1: var(--chart-1);
+  --sidebar-icon-2: var(--chart-2);
+  --sidebar-icon-3: var(--chart-3);
+  --sidebar-icon-4: var(--chart-4);
+  --sidebar-icon-5: var(--chart-5);
+  --destructive: 353 70% 37%;
   --destructive-foreground: 0 0% 100%;
 
-  --divider: 40 10% 92.5%;
-  --border: 40 10% 90%;
-  --ctl-border: 40 8% 85%;
-  --input: 215 12% 53%;
-  --ring: 176 62% 29%;
+  --primary: 174 100% 21%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 120 5% 92%;
+  --muted: 80 11% 95%;
+  --muted-foreground: 185 14% 34%;
+  --accent: 158 44% 89%;
+  --accent-foreground: 176 85% 18%;
+  --divider: var(--muted);
+  --ctl-border: var(--border);
+  --border: 158 14% 85%;
+  --input: 184 6% 53%;
 
-  --chart-1: 176 62% 29%;
-  --chart-2: 35 70% 35%;
-  --chart-3: 215 55% 43%;
-  --chart-4: 270 45% 50%;
-  --chart-5: 0 0% 42%;
+  --header: 60 100% 99%;
+  --header-foreground: 177 38% 21%;
+  --sidebar: 156 35% 92%;
+  --sidebar-foreground: 173 26% 26%;
+  --sidebar-primary: 174 100% 21%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 162 22% 85%;
+  --sidebar-border: 161 17% 79%;
+
+  --chart-1: 172 100% 23%;
+  --chart-2: 33 77% 39%;
+  --chart-3: 217 53% 43%;
+  --chart-4: 275 33% 48%;
+  --chart-5: 341 45% 45%;
 
   --radius: 0.375rem;
-
-  --sidebar: 40 18% 95.5%;
-  --sidebar-foreground: 215 25% 16%;
-  --sidebar-primary: 176 62% 24%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 176 20% 90%;
-  --sidebar-accent-foreground: 176 60% 22%;
-  --sidebar-border: 40 10% 91.5%;
-  --sidebar-ring: 176 62% 29%;
 
   --duration-instant: 90ms;
   --duration-fast: 140ms;
@@ -111,53 +116,58 @@
   }
 }
 
+[data-preview-mode="dark"],
 .dark {
-  --background: 212 24% 8.5%;
-  --foreground: 40 16% 92%;
-
-  --card: 212 22% 11%;
-  --card-foreground: 40 16% 92%;
-
-  --popover: 212 22% 11.5%;
-  --popover-foreground: 40 16% 92%;
-
-  --primary: 176 45% 67%;
-  --primary-foreground: 212 30% 10%;
-
-  --secondary: 214 16% 17%;
-  --secondary-foreground: 40 16% 92%;
-
-  --muted: 214 16% 15%;
-  --muted-foreground: 212 12% 68%;
-
-  --accent: 176 18% 18%;
-  --accent-foreground: 176 45% 80%;
-
-  --destructive: 0 72% 72%;
+  --background: 193 35% 10%;
+  --foreground: 153 33% 95%;
+  --card: 196 32% 14%;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --ring: var(--primary);
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --sidebar-ring: var(--sidebar-primary);
+  --workspace-active: var(--accent);
+  --workspace-active-foreground: var(--primary);
+  --sidebar-title: var(--sidebar-primary);
+  --sidebar-title-bg: var(--sidebar);
+  --sidebar-icon-1: var(--chart-1);
+  --sidebar-icon-2: var(--chart-2);
+  --sidebar-icon-3: var(--chart-3);
+  --sidebar-icon-4: var(--chart-4);
+  --sidebar-icon-5: var(--chart-5);
+  --destructive: 352 100% 78%;
   --destructive-foreground: 0 0% 5%;
 
-  --divider: 214 13% 14.5%;
-  --border: 214 13% 17%;
-  --ctl-border: 214 12% 20.5%;
-  --input: 214 14% 48%;
-  --ring: 176 45% 67%;
+  --primary: 166 66% 65%;
+  --primary-foreground: 177 74% 11%;
+  --secondary: 194 19% 21%;
+  --muted: 194 23% 19%;
+  --muted-foreground: 175 16% 72%;
+  --accent: 179 45% 19%;
+  --accent-foreground: 165 64% 75%;
+  --divider: var(--muted);
+  --ctl-border: var(--border);
+  --border: 185 18% 25%;
+  --input: 185 6% 58%;
 
-  --chart-1: 176 45% 67%;
-  --chart-2: 35 70% 62%;
-  --chart-3: 215 55% 67%;
-  --chart-4: 270 45% 66%;
-  --chart-5: 0 0% 72%;
+  --header: 191 35% 12%;
+  --header-foreground: 162 42% 85%;
+  --sidebar: 178 63% 12%;
+  --sidebar-foreground: 172 31% 81%;
+  --sidebar-primary: 167 61% 66%;
+  --sidebar-primary-foreground: 179 71% 12%;
+  --sidebar-accent: 178 38% 18%;
+  --sidebar-border: 177 28% 25%;
+
+  --chart-1: 164 59% 61%;
+  --chart-2: 36 77% 66%;
+  --chart-3: 214 88% 74%;
+  --chart-4: 267 69% 77%;
+  --chart-5: 349 84% 78%;
 
   --radius: 0.375rem;
-
-  --sidebar: 212 24% 9.5%;
-  --sidebar-foreground: 40 16% 92%;
-  --sidebar-primary: 176 45% 67%;
-  --sidebar-primary-foreground: 212 30% 10%;
-  --sidebar-accent: 176 18% 18%;
-  --sidebar-accent-foreground: 176 45% 80%;
-  --sidebar-border: 214 13% 15%;
-  --sidebar-ring: 176 45% 67%;
 }
 
 @theme inline {
@@ -194,6 +204,13 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 0.125rem);
   --radius-xl: calc(var(--radius) + 0.25rem);
+  --color-header: hsl(var(--header));
+  --color-header-foreground: hsl(var(--header-foreground));
+  --color-sidebar-icon-1: hsl(var(--sidebar-icon-1));
+  --color-sidebar-icon-2: hsl(var(--sidebar-icon-2));
+  --color-sidebar-icon-3: hsl(var(--sidebar-icon-3));
+  --color-sidebar-icon-4: hsl(var(--sidebar-icon-4));
+  --color-sidebar-icon-5: hsl(var(--sidebar-icon-5));
   --color-sidebar: hsl(var(--sidebar));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
   --color-sidebar-primary: hsl(var(--sidebar-primary));

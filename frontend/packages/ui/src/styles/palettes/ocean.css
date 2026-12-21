@@ -1,82 +1,79 @@
-/* Ocean — cool accent; HSL channels (same convention as tokens-base) */
+/* Ocean */
 
+[data-preview-mode="light"][data-preview-palette="ocean"],
 :root.light[data-palette="ocean"] {
-  --background: 240 20% 98%;
+  --background: 225 57% 97%;
+  --foreground: 224 45% 18%;
   --card: 0 0% 100%;
-  --popover: 0 0% 100%;
-  --secondary: 240 14% 94%;
-  --muted: 240 12% 95%;
-  --accent: 250 25% 93%;
-  --accent-foreground: 250 55% 30%;
-  --sidebar: 240 20% 97%;
-  --sidebar-accent: 250 25% 91%;
-  --sidebar-accent-foreground: 250 55% 30%;
-  --primary: 250 55% 46%;
-  --primary-foreground: 0 0% 100%;
-  --sidebar-primary: 250 55% 46%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --divider: 235 16% 93%;
-  --border: 235 15% 90%;
-  --ctl-border: 235 13% 84.5%;
-  --sidebar-border: 235 16% 91.5%;
-  --ring: 248 60% 52%;
-  --chart-1: 250 58% 52%;
-  --chart-2: 220 50% 48%;
-  --chart-3: 200 45% 45%;
-  --chart-4: 265 55% 58%;
-  --chart-5: 235 48% 50%;
 
-  /* Cooler neutrals + semantic/category alignment for contrast checks */
-  --neutral-300: 230 18% 72%;
-  --neutral-500: 235 14% 44%;
-  --neutral-700: 240 12% 28%;
-  --success: 165 55% 28%;
-  --warning: 38 88% 28%;
-  --info: 250 58% 50%;
-  --category-1: 250 58% 50%;
-  --category-2: 350 72% 48%;
-  --category-3: 280 60% 50%;
-  --category-4: 165 55% 28%;
-  --category-5: 38 88% 28%;
-  --category-6: 230 18% 42%;
-  --category-7: 195 55% 40%;
+  --primary: 243 54% 53%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 225 11% 93%;
+  --muted: 240 8% 95%;
+  --muted-foreground: 222 18% 40%;
+  --accent: 234 100% 95%;
+  --accent-foreground: 241 45% 42%;
+  --border: 218 38% 87%;
+  --input: 224 10% 55%;
+
+  --header: 0 0% 100%;
+  --header-foreground: 230 41% 31%;
+  --sidebar: 220 55% 19%;
+  --sidebar-foreground: 219 59% 89%;
+  --sidebar-primary: 175 68% 69%;
+  --sidebar-primary-foreground: 211 62% 16%;
+  --sidebar-accent: 220 39% 26%;
+  --sidebar-border: 220 30% 33%;
+  --sidebar-icon-1: 184 67% 75%;
+  --sidebar-icon-2: 221 100% 82%;
+  --sidebar-icon-3: 249 100% 85%;
+  --sidebar-icon-4: 221 100% 82%;
+  --sidebar-icon-5: 184 67% 75%;
+  --workspace-active: var(--primary);
+  --workspace-active-foreground: var(--primary-foreground);
+
+  --chart-1: 247 55% 53%;
+  --chart-2: 183 100% 26%;
+  --chart-3: 27 68% 43%;
+  --chart-4: 214 68% 44%;
+  --chart-5: 329 48% 47%;
 }
 
+[data-preview-mode="dark"][data-preview-palette="ocean"],
 .dark[data-palette="ocean"] {
-  --background: 230 24% 9%;
-  --card: 230 22% 12%;
-  --popover: 230 22% 12%;
-  --accent: 250 22% 22%;
-  --accent-foreground: 250 55% 87%;
-  --sidebar: 230 24% 10%;
-  --sidebar-accent: 250 22% 22%;
-  --sidebar-accent-foreground: 250 55% 87%;
-  --primary: 250 65% 70%;
-  --primary-foreground: 260 30% 8%;
-  --sidebar-primary: 250 55% 70%;
-  --sidebar-primary-foreground: 260 30% 8%;
-  --divider: 232 16% 15%;
-  --border: 232 15% 18%;
-  --ctl-border: 232 14% 22%;
-  --sidebar-border: 232 16% 16%;
-  --ring: 248 58% 58%;
-  --chart-1: 250 60% 58%;
-  --chart-2: 220 50% 55%;
-  --chart-3: 200 42% 50%;
-  --chart-4: 265 55% 62%;
-  --chart-5: 235 48% 56%;
+  --background: 227 46% 12%;
+  --foreground: 231 100% 97%;
+  --card: 225 40% 17%;
 
-  --neutral-300: 235 12% 22%;
-  --neutral-500: 240 14% 52%;
-  --neutral-700: 230 22% 72%;
-  --success: 165 50% 50%;
-  --warning: 38 88% 54%;
-  --info: 250 62% 75%;
-  --category-1: 250 62% 75%;
-  --category-2: 350 65% 58%;
-  --category-3: 280 58% 62%;
-  --category-4: 165 48% 52%;
-  --category-5: 38 85% 55%;
-  --category-6: 230 22% 68%;
-  --category-7: 195 52% 52%;
+  --primary: 245 100% 83%;
+  --primary-foreground: 251 62% 17%;
+  --secondary: 224 27% 24%;
+  --muted: 225 30% 22%;
+  --muted-foreground: 225 43% 79%;
+  --accent: 233 32% 29%;
+  --accent-foreground: 244 100% 88%;
+  --border: 222 29% 29%;
+  --input: 227 12% 61%;
+
+  --header: 223 46% 15%;
+  --header-foreground: 220 100% 90%;
+  --sidebar: 223 67% 11%;
+  --sidebar-foreground: 224 70% 85%;
+  --sidebar-primary: 177 59% 61%;
+  --sidebar-primary-foreground: 212 66% 15%;
+  --sidebar-accent: 223 41% 18%;
+  --sidebar-border: 225 30% 26%;
+  --sidebar-icon-1: 184 67% 75%;
+  --sidebar-icon-2: 221 100% 82%;
+  --sidebar-icon-3: 249 100% 85%;
+  --sidebar-icon-4: 221 100% 82%;
+  --sidebar-icon-5: 184 67% 75%;
+  --workspace-active: var(--primary);
+  --workspace-active-foreground: var(--primary-foreground);
+
+  --chart-1: 248 100% 82%;
+  --chart-2: 176 59% 55%;
+  --chart-3: 27 100% 74%;
+  --chart-4: 213 100% 75%;
+  --chart-5: 335 91% 79%;
 }

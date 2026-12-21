@@ -22,6 +22,6 @@ export const workspaceStyles = {
   metricValue: "font-semibold tracking-tight tabular-nums text-foreground",
   workspaceNav: "flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5",
   workspaceLink: "ui-workspace-link inline-flex min-h-8 pointer-coarse:min-h-11 min-w-0 max-w-full items-center rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-normal [overflow-wrap:anywhere] text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-  workspaceLinkActive: "bg-muted font-semibold text-foreground",
+  workspaceLinkActive: "bg-[hsl(var(--workspace-active))] font-semibold text-[hsl(var(--workspace-active-foreground))] hover:bg-[hsl(var(--workspace-active))] hover:text-[hsl(var(--workspace-active-foreground))]",
   tabTrigger: "-mb-px h-auto pointer-coarse:min-h-11 min-w-0 max-w-full flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-(--control-padding-y) whitespace-normal [overflow-wrap:anywhere] after:hidden data-active:border-primary data-active:text-primary",
 } as const

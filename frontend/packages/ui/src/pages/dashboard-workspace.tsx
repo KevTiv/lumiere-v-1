@@ -3,12 +3,13 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ChevronsUpDown, LogOut, Monitor, Moon, Search, Settings, Sun } from "lucide-react"
+import { ChevronsUpDown, LogOut, Search, Settings, ShieldCheck, X } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
-import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "../components/popover"
+import { AppearancePicker } from "../components/appearance-picker"
+import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "../components/popover"
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "../components/sidebar"
-import { useTheme, type Density, type Theme } from "../components/theme-provider"
+import { useTheme, type Density } from "../components/theme-provider"
 import { readPreference, writePreference } from "../lib/theme-storage"
 import { cn } from "../lib/utils"
 import { AssistantDockResizer } from "./assistant-dock-resizer"
@@ -117,6 +118,8 @@ function accountUserInitials(label: string): string {
   return label.slice(0, 2).toUpperCase() || "U"
 }
 
+const preferenceOption = "h-auto min-h-8 min-w-0 whitespace-normal px-1 text-xs [overflow-wrap:anywhere] aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm"
+
 export function WorkspaceAccountMenu({
   userProfile,
   onSignOut,
@@ -128,7 +131,7 @@ export function WorkspaceAccountMenu({
   onContentWidthChange: (next: ContentWidth) => void
   collapsed?: boolean
 }) {
-  const { theme, setTheme, density, setDensity } = useTheme()
+  const { density, setDensity } = useTheme()
   const { t } = useTranslation()
   const { isMobile, preferredOpen, setOpen, setOpenMobile } = useSidebar()
   const { currentUser, roles, checkPermission, permissionsReady } = useRBAC()
@@ -139,11 +142,6 @@ export function WorkspaceAccountMenu({
   const roleLabel = roleId ? roles.find((role) => role.id === roleId)?.name || roleId : t("nav.noRole")
   const secondaryLine = userEmail || roleLabel
   const canOpenSettings = checkPermission("dashboard:settings", "read").allowed
-  const modes: { value: Theme; label: string; icon: typeof Sun }[] = [
-    { value: "system", label: t("workspaceShell.system", { defaultValue: "System" }), icon: Monitor },
-    { value: "light", label: t("workspaceShell.light", { defaultValue: "Light" }), icon: Sun },
-    { value: "dark", label: t("workspaceShell.dark", { defaultValue: "Dark" }), icon: Moon },
-  ]
   const densities: { value: Density; label: string }[] = [
     { value: "comfortable", label: t("workspaceShell.comfortable", { defaultValue: "Comfortable" }) },
     { value: "compact", label: t("workspaceShell.compact", { defaultValue: "Compact" }) },
@@ -159,13 +157,13 @@ export function WorkspaceAccountMenu({
             aria-label={t("workspaceShell.accountAndPreferences", { defaultValue: "Account and preferences" })}
             title={collapsed ? userLabel : undefined}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted",
+              "flex w-full items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-sidebar-accent",
               collapsed ? "h-10 justify-center px-0 pointer-coarse:h-11" : "h-11",
             )}
           />
         }
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground">
           {accountUserInitials(userLabel)}
         </span>
         {!collapsed ? (
@@ -174,95 +172,101 @@ export function WorkspaceAccountMenu({
               <span className="block truncate text-[13px] font-medium leading-tight text-sidebar-foreground">
                 {userLabel}
               </span>
-              <span className="block truncate text-[11.5px] leading-tight text-muted-foreground">
+              <span className="block truncate mt-0.5 text-xs leading-tight text-sidebar-foreground">
                 {secondaryLine}
               </span>
             </span>
-            <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+            <ChevronsUpDown className="size-3.5 shrink-0 text-sidebar-foreground" />
           </>
         ) : null}
       </PopoverTrigger>
-      <PopoverContent side={isMobile ? "bottom" : "top"} align={isMobile ? "end" : "start"} sideOffset={6} className="w-[268px] gap-0 p-1">
-        <div className="flex min-w-0 items-center gap-2.5 px-2 py-2" data-testid="workspace-user">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+      <PopoverContent
+        side={isMobile ? "bottom" : "right"}
+        align="end"
+        sideOffset={isMobile ? 6 : 14}
+        className="max-h-[min(var(--available-height),calc(100dvh-1rem))] w-96 max-w-[calc(100vw-1rem)] gap-4 overflow-y-auto overscroll-contain rounded-2xl p-4 shadow-xl [&>*]:shrink-0"
+      >
+        <div className="-mx-4 -mt-4 flex min-w-0 items-center gap-3 border-b bg-primary/5 p-4" data-testid="workspace-user">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground" aria-hidden="true">
             {accountUserInitials(userLabel)}
           </div>
-          <div className="min-w-0">
-            <PopoverTitle className="truncate text-[13px] font-medium">{userLabel}</PopoverTitle>
+          <div className="min-w-0 flex-1">
+            <PopoverTitle className="truncate font-semibold">{userLabel}</PopoverTitle>
             <PopoverDescription className="truncate text-xs">{secondaryLine}</PopoverDescription>
           </div>
-        </div>
-        {permissionsReady && canOpenSettings ? (
-          <Link
-            href="/settings"
-            onClick={() => setOpenMobile(false)}
-            data-testid="workspace-account-settings"
-            className="flex min-h-8 items-center gap-2 rounded-sm px-2 text-sm hover:bg-muted focus-visible:ring-2"
+          <PopoverClose
+            aria-label={t("common.close")}
+            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
           >
-            <Settings className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            {t("nav.settings", { defaultValue: "Settings" })}
-          </Link>
-        ) : null}
-        <fieldset className="space-y-2">
-          <legend className="text-xs font-medium">{t("workspaceShell.appearance", { defaultValue: "Appearance" })}</legend>
-          <div className="grid grid-cols-3 gap-1">
-            {modes.map(({ value, label, icon: Icon }) => (
-              <Button key={value} size="sm" variant={theme === value ? "secondary" : "outline"}
-                aria-pressed={theme === value} onClick={() => setTheme(value)}>
-                <Icon className="size-3.5" />{label}
+            <X className="size-4" />
+          </PopoverClose>
+        </div>
+        <AppearancePicker compact />
+        <div className="space-y-2 border-t pt-3">
+          <fieldset className="min-w-0">
+            <legend className="float-left flex min-h-9 w-[36%] items-center pe-2 text-xs font-medium [overflow-wrap:anywhere]">{t("workspaceShell.density", { defaultValue: "Density" })}</legend>
+            <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
+              {densities.map(({ value, label }) => (
+                <Button key={value} size="sm" variant="ghost" className={preferenceOption}
+                  aria-pressed={density === value} onClick={() => setDensity(value)}
+                  data-testid={`workspace-density-${value}`}>
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="hidden min-w-0 md:block">
+            <legend className="float-left flex min-h-9 w-[36%] items-center pe-2 text-xs font-medium [overflow-wrap:anywhere]">{t("workspaceShell.contentWidth")}</legend>
+            <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
+              <Button size="sm" variant="ghost" className={preferenceOption}
+                aria-pressed={contentWidth === "centered"} onClick={() => onContentWidthChange("centered")}>
+                {t("workspaceShell.centered", { defaultValue: "Centered" })}
               </Button>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="space-y-2">
-          <legend className="text-xs font-medium">{t("workspaceShell.density", { defaultValue: "Density" })}</legend>
-          <div className="grid grid-cols-2 gap-1">
-            {densities.map(({ value, label }) => (
-              <Button key={value} size="sm" variant={density === value ? "secondary" : "outline"}
-                aria-pressed={density === value} onClick={() => setDensity(value)}
-                data-testid={`workspace-density-${value}`}>
-                {label}
+              <Button size="sm" variant="ghost" className={preferenceOption}
+                aria-pressed={contentWidth === "full"} onClick={() => onContentWidthChange("full")}>
+                {t("workspaceShell.fullWidth", { defaultValue: "Full width" })}
               </Button>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="hidden space-y-2 md:block">
-          <legend className="text-xs font-medium">{t("workspaceShell.contentWidth")}</legend>
-          <div className="grid grid-cols-2 gap-1">
-            <Button size="sm" variant={contentWidth === "centered" ? "secondary" : "outline"}
-              aria-pressed={contentWidth === "centered"} onClick={() => onContentWidthChange("centered")}>
-              {t("workspaceShell.centered", { defaultValue: "Centered" })}
+            </div>
+          </fieldset>
+          <fieldset className="hidden min-w-0 md:block">
+            <legend className="float-left flex min-h-9 w-[36%] items-center pe-2 text-xs font-medium [overflow-wrap:anywhere]">{t("workspaceShell.navigation", { defaultValue: "Navigation" })}</legend>
+            <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
+              <Button size="sm" variant="ghost" className={preferenceOption} aria-pressed={preferredOpen}
+                onClick={() => setOpen(true)}>{t("workspaceShell.expanded", { defaultValue: "Expanded" })}</Button>
+              <Button size="sm" variant="ghost" className={preferenceOption} aria-pressed={!preferredOpen}
+                onClick={() => setOpen(false)}>{t("workspaceShell.compact", { defaultValue: "Compact" })}</Button>
+            </div>
+          </fieldset>
+        </div>
+        <div className="-mx-1 -mb-1 border-t pt-2">
+          {permissionsReady && canOpenSettings ? (
+            <Link
+              href="/settings"
+              onClick={() => setOpenMobile(false)}
+              data-testid="workspace-account-settings"
+              className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 pointer-coarse:min-h-11"
+            >
+              <Settings className="size-4 text-muted-foreground" aria-hidden="true" />
+              {t("nav.settings", { defaultValue: "Settings" })}
+            </Link>
+          ) : null}
+          {permissionsReady && checkPermission("organization", "write").allowed && (
+            <a className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 pointer-coarse:min-h-11"
+              href={TENANT_PRIVACY_SETTINGS_PATH}>
+              <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
+              {t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" })}
+            </a>
+          )}
+          {onSignOut && (
+            <Button variant="ghost" size="sm" className="min-h-9 w-full justify-start gap-2.5 px-2 text-sm text-destructive hover:bg-destructive/10 hover:text-destructive" data-testid="workspace-sign-out"
+              disabled={signingOut} onClick={async () => {
+                setSigningOut(true)
+                try { await onSignOut() } finally { setSigningOut(false) }
+              }}>
+              <LogOut className="size-4" />{t("nav.signOut")}
             </Button>
-            <Button size="sm" variant={contentWidth === "full" ? "secondary" : "outline"}
-              aria-pressed={contentWidth === "full"} onClick={() => onContentWidthChange("full")}>
-              {t("workspaceShell.fullWidth", { defaultValue: "Full width" })}
-            </Button>
-          </div>
-        </fieldset>
-        <fieldset className="hidden space-y-2 md:block">
-          <legend className="text-xs font-medium">{t("workspaceShell.navigation", { defaultValue: "Navigation" })}</legend>
-          <div className="grid grid-cols-2 gap-1">
-            <Button size="sm" variant={preferredOpen ? "secondary" : "outline"} aria-pressed={preferredOpen}
-              onClick={() => setOpen(true)}>{t("workspaceShell.expanded", { defaultValue: "Expanded" })}</Button>
-            <Button size="sm" variant={!preferredOpen ? "secondary" : "outline"} aria-pressed={!preferredOpen}
-              onClick={() => setOpen(false)}>{t("workspaceShell.compact", { defaultValue: "Compact" })}</Button>
-          </div>
-        </fieldset>
-        {permissionsReady && checkPermission("organization", "write").allowed && (
-          <a className="rounded text-sm font-medium underline underline-offset-2 focus-visible:ring-2"
-            href={TENANT_PRIVACY_SETTINGS_PATH}>
-            {t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" })}
-          </a>
-        )}
-        {onSignOut && <div className="border-t pt-3">
-          <Button variant="outline" size="sm" className="w-full justify-start" data-testid="workspace-sign-out"
-            disabled={signingOut} onClick={async () => {
-              setSigningOut(true)
-              try { await onSignOut() } finally { setSigningOut(false) }
-            }}>
-            <LogOut className="size-4" />{t("nav.signOut")}
-          </Button>
-        </div>}
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   )
@@ -353,7 +357,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
         <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 md:gap-3">
           {typeof sidebar === "function" ? sidebar(collapseNavigation) : sidebar}
           <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background [--workspace-header-height:3rem] md:rounded-2xl md:border md:border-border/70 md:shadow-sm">
-            <header data-testid="workspace-header" className="@container sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-background/95 px-3 backdrop-blur-sm sm:px-4">
+            <header data-testid="workspace-header" className="@container sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border/60 ui-workspace-header bg-header px-3 text-header-foreground sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <WorkspaceNavigationTrigger />
                 <span className="h-4 w-px bg-divider" aria-hidden="true" />

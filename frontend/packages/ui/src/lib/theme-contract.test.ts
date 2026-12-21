@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest"
 
 const base = readFileSync(new URL("../styles/tokens-base.css", import.meta.url), "utf8")
 const extended = readFileSync(new URL("../styles/theme-extended.css", import.meta.url), "utf8")
-const ocean = readFileSync(new URL("../styles/palettes/ocean.css", import.meta.url), "utf8")
+const palettes = {
+  default: "",
+  ocean: readFileSync(new URL("../styles/palettes/ocean.css", import.meta.url), "utf8"),
+  clay: readFileSync(new URL("../styles/palettes/clay.css", import.meta.url), "utf8"),
+  plum: readFileSync(new URL("../styles/palettes/plum.css", import.meta.url), "utf8"),
+}
 
 function declarations(css: string, selector: string) {
   const start = css.indexOf(`${selector} {`)
@@ -38,21 +43,33 @@ function contrast(a: number[], b: number[]) {
 
 describe("shared theme roles", () => {
   for (const mode of ["light", "dark"] as const) {
-    for (const palette of ["default", "ocean"] as const) {
+    for (const [palette, css] of Object.entries(palettes)) {
       const selector = mode === "dark" ? ".dark" : ":root"
       const tokens = { ...declarations(base, ":root"), ...declarations(extended, ":root"),
         ...(mode === "dark" ? { ...declarations(base, selector), ...declarations(extended, selector) } : {}),
-        ...(palette === "ocean" ? declarations(ocean, mode === "dark" ? '.dark[data-palette="ocean"]' : ':root.light[data-palette="ocean"]') : {}),
+        ...(css ? declarations(css, `${mode === "dark" ? ".dark" : ":root.light"}[data-palette="${palette}"]`) : {}),
       }
-      const colour = (token: string) => rgb(tokens[token]!)
+      function colour(token: string): number[] {
+        const value = tokens[token]!
+        const alias = value.match(/^var\(--([\w-]+)\)$/)
+        return alias ? colour(alias[1]!) : rgb(value)
+      }
       it(`${mode}/${palette} keeps text, action, navigation and focus roles legible`, () => {
         for (const [foreground, background] of [
+          ["header-foreground", "header"], ["sidebar-title", "sidebar-title-bg"],
+          ["workspace-active-foreground", "workspace-active"], ["primary", "card"], ["primary", "background"],
+          ["popover-foreground", "popover"], ["muted-foreground", "background"],
           ["foreground", "background"], ["card-foreground", "card"],
           ["muted-foreground", "muted"], ["muted-foreground", "card"],
           ["primary-foreground", "primary"], ["secondary-foreground", "secondary"],
           ["accent-foreground", "accent"], ["sidebar-foreground", "sidebar"],
           ["sidebar-accent-foreground", "sidebar-accent"], ["sidebar-primary-foreground", "sidebar-primary"],
         ]) expect(contrast(colour(foreground!), colour(background!)), `${foreground}/${background}`).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(colour("sidebar-ring"), colour("sidebar")), "sidebar focus").toBeGreaterThanOrEqual(3)
+        for (const index of [1, 2, 3, 4, 5]) {
+          expect(contrast(colour(`chart-${index}`), colour("card")), `chart ${index}`).toBeGreaterThanOrEqual(3)
+          expect(contrast(colour(`sidebar-icon-${index}`), colour("sidebar")), `sidebar icon ${index}`).toBeGreaterThanOrEqual(3)
+        }
         for (const role of ["ring", "input"]) expect(contrast(colour(role), colour("background")), role).toBeGreaterThanOrEqual(3)
         for (const role of ["success", "warning", "info", "destructive"]) {
           expect(contrast(colour(role), colour("card")), `${role} text`).toBeGreaterThanOrEqual(4.5)

@@ -19211,17 +19211,19 @@
         }
       },
       "theme": "Insanganyamatsiko",
-      "themeDesc": "Hitamo amabara ukunda",
+      "themeDesc": "Sisitemu ikurikiza uburyo bw’urumuri cyangwa umwijima bw’igikoresho cyawe.",
       "themes": {
         "light": "Urumuri",
         "dark": "Umwijima",
         "system": "Sisitemu"
       },
       "palette": "Amabara",
-      "paletteDesc": "Amabara y’ibimenyetso n’ibishushanyo. Mistral ikoresha beje, umutuku na oranje.",
+      "paletteDesc": "Hitamo amabara y’ibigenzura n’ibishushanyo.",
       "palettes": {
         "default": "Mistral",
-        "ocean": "Inyanja"
+        "ocean": "Inyanja",
+        "clay": "Ibumba",
+        "plum": "Purumu"
       },
       "shell": "Imigaragarire y’inyuma",
       "shellDesc": "Imigaragarire y’inyuma ya porogaramu",

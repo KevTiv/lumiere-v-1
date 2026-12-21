@@ -19211,17 +19211,19 @@
         }
       },
       "theme": "Thème",
-      "themeDesc": "Choisissez votre thème de couleurs",
+      "themeDesc": "Le mode Système suit le réglage clair ou sombre de votre appareil.",
       "themes": {
         "light": "Clair",
         "dark": "Sombre",
         "system": "Système"
       },
       "palette": "Palette de couleurs",
-      "paletteDesc": "Couleurs d’accent et graphiques. Mistral utilise des tons beiges, rouges et orange.",
+      "paletteDesc": "Choisissez les couleurs des commandes et des graphiques.",
       "palettes": {
         "default": "Mistral",
-        "ocean": "Océan"
+        "ocean": "Océan",
+        "clay": "Argile",
+        "plum": "Prune"
       },
       "shell": "Fond de l’interface",
       "shellDesc": "Aspect du fond de l’application",

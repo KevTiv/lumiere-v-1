@@ -52,6 +52,7 @@ export interface NavLinkItem {
 }
 
 export interface NavGroup {
+  iconClass: string
   label: string | null
   items: NavLinkItem[]
 }
@@ -74,6 +75,7 @@ export function buildNavGroups(
   const groups: NavGroup[] = [
     {
       label: null,
+      iconClass: "text-sidebar-icon-1",
       items: [
         { surfaceId: "overview", label: t("nav.overview"), href: "/overview", icon: LayoutDashboard, resource: "dashboard:overview" },
         { surfaceId: "tasks", label: t("nav.tasks"), href: "/tasks", icon: KanbanSquare, resource: "dashboard:tasks" },
@@ -82,6 +84,7 @@ export function buildNavGroups(
     },
     {
       label: t("nav.groups.analytics"),
+      iconClass: "text-sidebar-icon-4",
       items: [
         { surfaceId: "forensics", label: t("nav.forensics"), href: "/forensics", icon: FileSearch, resource: "dashboard:analytics" },
         { surfaceId: "trackers", label: t("nav.trackers"), href: "/trackers", icon: Activity, resource: "dashboard:analytics" },
@@ -92,6 +95,7 @@ export function buildNavGroups(
     },
     {
       label: t("nav.groups.finance"),
+      iconClass: "text-sidebar-icon-3",
       items: [
         { surfaceId: "accounting", label: t("nav.accounting"), href: "/accounting", icon: BookOpen, resource: "module:accounting" },
         { surfaceId: "sales", label: t("nav.sales"), href: "/sales", icon: TrendingUp, resource: "module:sales" },
@@ -104,6 +108,7 @@ export function buildNavGroups(
     },
     {
       label: t("nav.groups.operations"),
+      iconClass: "text-sidebar-icon-2",
       items: [
         { surfaceId: "products", label: t("inventory.products.title"), href: "/products", icon: Package, resource: "module:inventory" },
         { surfaceId: "warehouse", label: t("modules.tabGroups.warehouse"), href: "/warehouse", icon: Warehouse, resource: "module:inventory" },
@@ -120,6 +125,7 @@ export function buildNavGroups(
     },
     {
       label: t("nav.groups.productivity"),
+      iconClass: "text-sidebar-icon-5",
       items: [
         { surfaceId: "documents", label: t("nav.documents"), href: "/documents", icon: FileText, resource: "module:documents" },
         { surfaceId: "proposals", label: t("nav.proposals"), href: "/proposals", icon: ClipboardList, resource: "module:proposals" },
@@ -129,6 +135,7 @@ export function buildNavGroups(
     },
     {
       label: t("nav.groups.people"),
+      iconClass: "text-sidebar-icon-4",
       items: [
         { surfaceId: "hr", label: t("nav.hr"), href: "/hr", icon: UserCheck, resource: "module:hr" },
         { surfaceId: "projects", label: t("nav.projects"), href: "/projects", icon: FolderKanban, resource: "module:projects" },
@@ -136,6 +143,7 @@ export function buildNavGroups(
     },
     {
       label: t("nav.groups.system"),
+      iconClass: "text-sidebar-icon-1",
       items: [
         { surfaceId: "iot", label: t("nav.iot"), href: "/iot", icon: Cpu, resource: "module:iot" },
         { surfaceId: "settings", label: t("nav.settings"), href: "/settings", icon: Settings, resource: "dashboard:settings" },

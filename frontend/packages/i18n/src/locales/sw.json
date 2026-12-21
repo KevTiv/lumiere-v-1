@@ -19211,17 +19211,19 @@
         }
       },
       "theme": "Mandhari",
-      "themeDesc": "Chagua mandhari ya rangi unayopenda",
+      "themeDesc": "Mfumo hufuata hali ya mwanga au giza ya kifaa chako.",
       "themes": {
         "light": "Mwanga",
         "dark": "Giza",
         "system": "Mfumo"
       },
       "palette": "Rangi",
-      "paletteDesc": "Rangi za msisitizo na chati. Mistral hutumia beige, nyekundu na machungwa.",
+      "paletteDesc": "Chagua rangi za vidhibiti na chati.",
       "palettes": {
         "default": "Mistral",
-        "ocean": "Bahari"
+        "ocean": "Bahari",
+        "clay": "Udongo",
+        "plum": "Zambarau"
       },
       "shell": "Mandharinyuma ya mpangilio",
       "shellDesc": "Mwonekano wa mandharinyuma ya programu",
