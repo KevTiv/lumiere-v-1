@@ -1340,7 +1340,8 @@
       "refuseReasonRequired": "Andika impamvu mbere yo kwanga iyi report.",
       "approvedToast": "Report y'amafaranga yasohotse yemejwe",
       "postedToast": "Report y'amafaranga yasohotse yanditswe mu ibaruramari",
-      "submittedToast": "Report y'amafaranga yasohotse yoherejwe"
+      "submittedToast": "Report y'amafaranga yasohotse yoherejwe",
+      "expenseReport": "Report y’ibyakoreshejwe"
     },
     "capture": {
       "attachments": {
@@ -1800,7 +1801,13 @@
       "privacy": "Saba AI iri muri iyi mucukumbuzi isuzume ubu butumwa gusa. File ntizinjizwa mu isesengura. Suzuma buri gitekerezo ugereranyije n’umwimerere."
     },
     "stockReportSaved": "Inyandiko y’ibanze yabitswe kandi yahujwe na report ya WhatsApp.",
-    "stockReportUnavailable": "Suzuma ikigo, uburenganzira n’urutonde rusabwa mbere yo gukoresha iyi report yemejwe."
+    "stockReportUnavailable": "Suzuma ikigo, uburenganzira n’urutonde rusabwa mbere yo gukoresha iyi report yemejwe.",
+    "whatsapp": {
+      "missingReports": {
+        "empty": "Amaduka n’amasanduku y’amafaranga byose byari biteganyijwe byatanze report z’umunsi.",
+        "title": "Gukurikirana report zibura z’amaduka n’amasanduku y’amafaranga"
+      }
+    }
   },
   "calendar": {
     "workspace": {
@@ -2535,7 +2542,10 @@
       "empty": "Iyi report nta mirongo y'imibare y'ibaruramari ibitswe ifite. Suzuma igihe cyayo n'ishingiro ry'ibaruramari mbere yo kongera kuyikora.",
       "noReports": "Nta report z'inyungu n'igihombo, umutungo n'imyenda, cyangwa urujya n'uruza rw'amafaranga zirahari. Banza ukore imwe muri Report z'imari.",
       "report": "Report",
-      "viewJournalItems": "Reba ibyanditswe mu gitabo cy'ibaruramari biriho ubu mu mbago z'iyi report"
+      "viewJournalItems": "Reba ibyanditswe mu gitabo cy'ibaruramari biriho ubu mu mbago z'iyi report",
+      "exportBlockedEmpty": "Ntibishoboka kohereza iyi report kuko nta mirongo ifite.",
+      "exportBlockedError": "Ntibishoboka kohereza report kuko imirongo yayo yanze gufunguka.",
+      "exportBlockedLoading": "Kohereza report byahagaritswe mu gihe imirongo yayo igifunguka."
     },
     "periodContext": {
       "title": "Igenzura rya report zo gufunga igihe",

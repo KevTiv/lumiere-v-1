@@ -8713,7 +8713,10 @@
       "postedToast": "Raporo y'amafaranga yasohotse yanditswe mu ibaruramari",
       "reimbursedToast": "Iyishyurwa ryasubijwe ryanditswe",
       "submittedToast": "Raporo y'amafaranga yasohotse yoherejwe",
-      "viewAccounting": "Reba ibaruramari"
+      "viewAccounting": "Reba ibaruramari",
+      "expenseReport": "Raporo y’ibyakoreshejwe",
+      "linkedJournalEntries": "Inyandiko z’ibaruramari zihujwe",
+      "noLinkedJournals": "Nta nyandiko ziremezwa mu ibaruramari"
     },
     "capture": {
       "title": "Gufata inyemezabwishyu",
@@ -12907,7 +12910,41 @@
     },
     "stockReportSaved": "Inyandiko y’ibanze yabitswe kandi yahujwe na raporo ya WhatsApp.",
     "stockReportUnavailable": "Suzuma ikigo, uburenganzira n’urutonde rusabwa mbere yo gukoresha iyi raporo yemejwe.",
-    "stockReportUnlinked": "Inyandiko y’ibanze yabitswe. Ihuza rya WhatsApp ntiryashoboye kwemezwa. Suzuma inyandiko y’ibanze mbere yo kongera kugerageza."
+    "stockReportUnlinked": "Inyandiko y’ibanze yabitswe. Ihuza rya WhatsApp ntiryashoboye kwemezwa. Suzuma inyandiko y’ibanze mbere yo kongera kugerageza.",
+    "whatsapp": {
+      "attachments": {
+        "approve": "Emeza umugereka",
+        "blocked": "Guhuza byahagaritswe",
+        "cleared": "Byemejwe guhuzwa n’ifunga ry’umunsi",
+        "empty": "Nta migereka ya WhatsApp itegereje isuzuma.",
+        "reason": "Impamvu y’icyemezo cy’isuzuma",
+        "reject": "Anga umugereka",
+        "title": "Gushyira imigereka ku ruhande no kuyisuzuma"
+      },
+      "closingBoard": {
+        "attribution": "Ushinzwe: {{staff}} · Inkomoko: {{channel}} ({{sourceId}})",
+        "empty": "Nta binyuranyo byo gusoza umunsi birahuzwa.",
+        "revisions": "Amateka y’ivugurura yabitswe: inyandiko {{count}}",
+        "title": "Imbonerahamwe y’ibinyuranyo mu gusoza umunsi"
+      },
+      "missingReports": {
+        "empty": "Amaduka n’amasanduku y’amafaranga byose byari biteganyijwe byatanze raporo z’umunsi.",
+        "previewSend": "Reba igisubizo cyasuzumwe mbere yo kohereza",
+        "reviewReady": "Isuzuma rirakenewe mbere yo kohereza",
+        "staff": "Umukozi ubishinzwe: {{name}}",
+        "title": "Gukurikirana raporo zibura z’amaduka n’amasanduku y’amafaranga"
+      },
+      "quarantinedReceipts": {
+        "empty": "Nta byemezo byo kohereza bishidikanywaho bigomba kugenzurwa.",
+        "markDelivered": "Emeza ko ubutumwa bwageze ku wohererejwe",
+        "markNotSent": "Emeza ko butoherejwe",
+        "noAutoRetry": "Byashyizwe ku ruhande — kongera kohereza byikora byahagaritswe",
+        "providerId": "Indangabutumwa ya serivisi (niba bwagezeyo)",
+        "reason": "Icyitonderwa cy’igenzura ry’umukozi",
+        "recipient": "Uwohererejwe •••{{last4}}",
+        "title": "Ibyemezo byo kwakira byashyizwe ku ruhande cyangwa bidafututse"
+      }
+    }
   },
   "calendar": {
     "confirmDelete": "Urashaka koko gusiba iki gikorwa?",
@@ -13171,7 +13208,21 @@
       "backgroundConsent": "Emerera Lumière gukora mu izina ryawe nyuma yo gufunga mushakisha ya interineti cyangwa gusohoka muri konti. Lumière izagenzura amasaha ufite akazi kandi ihuze ibice by'ibikorwa byawe bwite muri iki kigo hamwe na {{provider}}.",
       "backgroundImpact": "Kwimura cyangwa guhagarika igice gihujwe kuri imwe muri kalendari bihita bivugurura iyindi mu buryo bwikora iyo nta kubangamirana guhari. Gusiba igice gihujwe kuri {{provider}} bihita bigihagarika muri Lumière. Ibibazo byo kubangamirana bitegereza ko ubigarukaho hano. Guhagarika guhuza mu buryo bwikora bikuraho uru ruhushya ariko bikagumishaho ibyari byarafashwe.",
       "backgroundEnable": "Emerera guhuza mu buryo bwikora",
-      "backgroundOverdue": "Nta genzura ryo mu buryo bwikora ryabaye mu minota 15 ishize. Koresha Huza ubu kandi usabe umuyobozi wa sisitemu kugenzura serivisi ibikora."
+      "backgroundOverdue": "Nta genzura ryo mu buryo bwikora ryabaye mu minota 15 ishize. Koresha Huza ubu kandi usabe umuyobozi wa sisitemu kugenzura serivisi ibikora.",
+      "connectGoogle": "Huza Google Calendar",
+      "connectIcloud": "Huza Apple iCloud",
+      "connectMicrosoft": "Huza Microsoft 365",
+      "disconnected": "Kalendari yatandukanyijwe kandi uburenganzira bwakuweho.",
+      "disconnectRevoke": "Tandukanya kandi ukureho uburenganzira",
+      "icloudAppleId": "Indangamuntu ya Apple",
+      "icloudAppPassword": "Ijambo ry’ibanga ryihariye rya porogaramu",
+      "icloudCalendarUrl": "URL y’itsinda rya kalendari (si ngombwa, irishakisha iyo isizwe ubusa)",
+      "icloudConnected": "Apple iCloud yahujwe hakoreshejwe CalDAV.",
+      "icloudDescription": "Apple iCloud ikoresha CalDAV, indangamuntu ya Apple n’ijambo ry’ibanga ryihariye rya porogaramu rikorerwa kuri appleid.apple.com. Amakuru yo kwinjira abikwa mu buryo busobetse kuri seriveri agasibwa ako kanya iyo utandukanyije kalendari.",
+      "icloudSubmit": "Genzura kandi uhuze iCloud",
+      "icloudTitle": "Huza kalendari ya Apple iCloud (CalDAV)",
+      "merge": "Huza ibihe",
+      "oauthStarted": "Gutanga uburenganzira kuri {{provider}} byatangiye. Uzuza ibisabwa mu kwinjira kugira ngo uhuze."
     },
     "history": {
       "unavailable": "Iyi nyandiko y'agateganyo ntiboneka. Genzura sosiyete yawe, uburenganzira bwawe n'ubwoko bw'ibikorwa.",
@@ -15317,7 +15368,11 @@
       },
       "vendorCredit": {
         "title": "Inyandiko nshya yo gusubizwa n'umugemura",
-        "description": "Kora inyandiko yo gusubizwa n'umugemura uhereye ku isubiza ry'ibicuruzwa ryemewe."
+        "description": "Kora inyandiko yo gusubizwa n'umugemura uhereye ku isubiza ry'ibicuruzwa ryemewe.",
+        "blockedTitle": "Byahagaritswe ngo bisuzumwe n’umukozi",
+        "finalRemainder": "igisigaye ku bicuruzwa bya nyuma byagaruwe",
+        "sourceBill": "Inyemezabuguzi ihujwe yemejwe mu ibaruramari",
+        "totalCredit": "Inyandiko igabanya umwenda ku mutanga ibicuruzwa hakurikijwe igipimo"
       },
       "newPartnerBank": {
         "title": "Konti nshya ya banki y'umugemura",
@@ -15634,7 +15689,9 @@
         "submittedBid": "Igiciro cyatanzwe",
         "unitPrice": "Igiciro kuri kimwe",
         "uom": "Igipimo",
-        "vendor": "Utanga ibicuruzwa"
+        "vendor": "Utanga ibicuruzwa",
+        "purchaseOrderLine": "Umurongo w’inyandiko y’ubuguzi (uhuza ibyagaruwe n’inyemezabuguzi yemejwe)",
+        "sourceBill": "Inyemezabuguzi y’utanga ibicuruzwa yemejwe"
       },
       "placeholders": {
         "expenseAccount": "Hitamo konti y'ibikoreshwa",
@@ -15648,7 +15705,9 @@
         "rfqFirst": "Banza uhitemo isaba ry'igiciro",
         "submittedBid": "Hitamo igiciro cyatanzwe",
         "uom": "Hitamo igipimo",
-        "vendor": "Hitamo umugemuzi"
+        "vendor": "Hitamo umugemuzi",
+        "purchaseOrderLine": "Hitamo umurongo w’inyandiko y’ubuguzi",
+        "sourceBill": "Hitamo inyemezabuguzi y’ibanze yemejwe"
       },
       "validation": {
         "greaterThanZero": "kirenze zeru",
@@ -16850,7 +16909,10 @@
       "report": "Raporo",
       "subtotal": "Igiteranyo cya {{name}}",
       "viewJournalItems": "Reba ibyanditswe mu gitabo cy'ibaruramari biriho ubu mu mbago z'iyi raporo",
-      "lines": "Imirongo y'imibare y'ibaruramari"
+      "lines": "Imirongo y'imibare y'ibaruramari",
+      "exportBlockedEmpty": "Ntibishoboka kohereza iyi raporo kuko nta mirongo ifite.",
+      "exportBlockedError": "Ntibishoboka kohereza raporo kuko imirongo yayo yanze gufunguka.",
+      "exportBlockedLoading": "Kohereza raporo byahagaritswe mu gihe imirongo yayo igifunguka."
     },
     "periodContext": {
       "title": "Igenzura rya raporo zo gufunga igihe",
@@ -18311,6 +18373,53 @@
           "description": "Tegereza ko gupakurura birangira cyangwa uvugurure mbere yo gukomeza."
         }
       }
+    },
+    "allocation": {
+      "allowBackorder": "Emera ibicuruzwa bitegerejwe bitarenze urugero",
+      "allowSplit": "Emera kugabanya mu bubiko bwinshi",
+      "backordered": "Bitegereje ibicuruzwa",
+      "channelLabel": "Umuyoboro",
+      "colBackordered": "Ibitegerejwe",
+      "colProduct": "Igicuruzwa",
+      "colRationale": "Impamvu y’inzira yatoranyijwe",
+      "colReserved": "Byabikiwe",
+      "colWarehouse": "Ububiko / Igabanya",
+      "conservationError": "Ingano ntihuye",
+      "conserved": "Ingano ntiyahindutse",
+      "noStorableLines": "Ongeramo ibicuruzwa bibikika urebe igabanya hakurikijwe umuyoboro n’ububiko.",
+      "persistedHint": "Gahunda yo kubikira iri gukoreshwa yabitswe kuri iri tumiza (ubusabe {{requestId}}).",
+      "previewHint": "Mbere yo kwemeza, suzuma igabanya mu bubiko, ingano yabikiwe n’itegerejwe n’impamvu y’inzira yatoranyijwe.",
+      "recalculateReserve": "Ongera ubike ingano yagabanyijwe",
+      "releaseReservation": "Kuraho ibyo wabikiye",
+      "reqQty": "Byasabwe: {{qty}}",
+      "requested": "Byasabwe",
+      "reserved": "Byabikiwe",
+      "reserveNow": "Bika ingano yagabanyijwe",
+      "shortfallBlocked": "Ibicuruzwa bihari ntibihagije kandi gutegereza ibindi ntibyemewe. Emera gutegereza ibindi ku rugero ntarengwa cyangwa uhindure ingano.",
+      "status": {
+        "cancelled": "Byahagaritswe",
+        "fulfilled": "Byujujwe",
+        "preview": "Incamake mbere yo kwemeza",
+        "reserved": "Byabikiwe"
+      },
+      "title": "Gahunda y’igabanya hakurikijwe umuyoboro n’ububiko",
+      "warehouses": "Ububiko"
+    },
+    "escalation": {
+      "colCutoff": "Igihe ntarengwa (akarere k’isaha)",
+      "colDispatch": "Imenyesha / Amateka",
+      "colOrder": "Itumiza",
+      "colOwner": "Ushinzwe",
+      "colStatus": "Imiterere",
+      "cutoffLocal": "Igihe ntarengwa (akarere kagenwe)",
+      "cutoffUtc": "Igihe ntarengwa (UTC)",
+      "dedupKey": "Urufunguzo rwo gukuraho ibisubiramo: {{key}}",
+      "owner": "Ushinzwe gukurikirana ikibazo ku rwego rukuru",
+      "resolutionHistory": "Amateka y’uko ikibazo cyakemuwe",
+      "title": "Gukurikirana igihe ntarengwa n’amasezerano ya serivisi",
+      "watchlistEmpty": "Nta tumiza ry’umukiriya rifite amabwiriza yo gukurikirana igihe ntarengwa ubu.",
+      "watchlistSubtitle": "Hagaragaza ushinzwe ikibazo, akarere k’isaha y’igihe ntarengwa, kohereza rimwe, guhagarika hakiri kare n’amateka y’igisubizo.",
+      "watchlistTitle": "Urutonde rwo gukurikirana igihe ntarengwa cy’igurisha"
     }
   },
   "settings": {

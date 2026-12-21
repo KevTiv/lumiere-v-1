@@ -8713,7 +8713,10 @@
       "postedToast": "Ripoti ya gharama imeingizwa kwenye leja",
       "reimbursedToast": "Marejesho ya malipo yamerekodiwa",
       "submittedToast": "Ripoti ya gharama imewasilishwa",
-      "viewAccounting": "Angalia uhasibu"
+      "viewAccounting": "Angalia uhasibu",
+      "expenseReport": "Ripoti ya matumizi",
+      "linkedJournalEntries": "Maingizo ya uhasibu yaliyounganishwa",
+      "noLinkedJournals": "Hakuna maingizo yaliyorekodiwa bado"
     },
     "capture": {
       "title": "Ukamataji wa risiti",
@@ -12907,7 +12910,41 @@
     },
     "stockReportSaved": "Rasimu imehifadhiwa na kuunganishwa na ripoti ya WhatsApp.",
     "stockReportUnavailable": "Kagua kampuni, ufikiaji na orodha zinazohitajika kabla ya kutumia ripoti hii iliyoidhinishwa.",
-    "stockReportUnlinked": "Rasimu imehifadhiwa. Kiungo cha WhatsApp hakikuweza kuthibitishwa. Kagua rasimu kabla ya kujaribu tena."
+    "stockReportUnlinked": "Rasimu imehifadhiwa. Kiungo cha WhatsApp hakikuweza kuthibitishwa. Kagua rasimu kabla ya kujaribu tena.",
+    "whatsapp": {
+      "attachments": {
+        "approve": "Idhinisha kiambatisho",
+        "blocked": "Kuunganisha kumezuiwa",
+        "cleared": "Kimeidhinishwa kuunganishwa na taarifa ya kufunga siku",
+        "empty": "Hakuna viambatisho vya WhatsApp vinavyosubiri ukaguzi.",
+        "reason": "Sababu ya uamuzi wa ukaguzi",
+        "reject": "Kataa kiambatisho",
+        "title": "Kutenga na kukagua viambatisho"
+      },
+      "closingBoard": {
+        "attribution": "Mhusika: {{staff}} · Chanzo: {{channel}} ({{sourceId}})",
+        "empty": "Hakuna tofauti za kufunga siku zilizounganishwa bado.",
+        "revisions": "Historia ya marekebisho imehifadhiwa: rekodi {{count}}",
+        "title": "Jedwali la tofauti za kufunga siku"
+      },
+      "missingReports": {
+        "empty": "Maduka na kaunta zote zilizopangwa zimewasilisha ripoti za kila siku.",
+        "previewSend": "Hakiki jibu lililokaguliwa",
+        "reviewReady": "Ukaguzi unahitajika kabla ya kutuma",
+        "staff": "Mfanyakazi anayewajibika: {{name}}",
+        "title": "Ufuatiliaji wa ripoti zinazokosekana za maduka na kaunta"
+      },
+      "quarantinedReceipts": {
+        "empty": "Hakuna uthibitisho wa utumaji usiohakika unaohitaji kuhakikiwa.",
+        "markDelivered": "Thibitisha kuwa umefikishwa",
+        "markNotSent": "Thibitisha kuwa haukutumwa",
+        "noAutoRetry": "Umetengwa — kutuma tena kiotomatiki kumezuiwa",
+        "providerId": "Kitambulisho cha ujumbe cha mtoa huduma (ikiwa umefikishwa)",
+        "reason": "Dokezo la uthibitishaji la mhudumu",
+        "recipient": "Mpokeaji •••{{last4}}",
+        "title": "Thibitisho zilizotengwa au zisizo wazi"
+      }
+    }
   },
   "calendar": {
     "confirmDelete": "Je, una uhakika unataka kufuta tukio hili?",
@@ -13171,7 +13208,21 @@
       "backgroundConsent": "Ruhusu Lumière kuchukua hatua kwa niaba yako baada ya kufunga kivinjari chako au kutoka kwenye akaunti. Lumière itakagua nyakati zenye shughuli na kusawazisha vipindi vyako vya shughuli za faragha katika shirika hili na {{provider}}.",
       "backgroundImpact": "Kuhamisha au kughairi kipindi kilichounganishwa kwenye kalenda yoyote husasisha nyingine kiotomatiki ikiwa hakuna mgongano. Kufuta kipindi kilichounganishwa kwenye {{provider}} kunakighairi katika Lumière. Migongano inasubiri ukaguzi wako hapa. Kusimamisha usawazishaji wa chinichini kunaondoa ruhusa hii na kuhifadhi uhifadhi uliopo.",
       "backgroundEnable": "Ruhusu usawazishaji wa chinichini",
-      "backgroundOverdue": "Hakuna ukaguzi wa chinichini katika dakika 15 zilizopita. Tumia Sawazisha sasa na umwombe msimamizi wako akague huduma ya utekelezaji."
+      "backgroundOverdue": "Hakuna ukaguzi wa chinichini katika dakika 15 zilizopita. Tumia Sawazisha sasa na umwombe msimamizi wako akague huduma ya utekelezaji.",
+      "connectGoogle": "Unganisha Kalenda ya Google",
+      "connectIcloud": "Unganisha Apple iCloud",
+      "connectMicrosoft": "Unganisha Microsoft 365",
+      "disconnected": "Kalenda imetenganishwa na ruhusa zimebatilishwa.",
+      "disconnectRevoke": "Tenganisha na ubatilishe ruhusa",
+      "icloudAppleId": "Kitambulisho cha Apple",
+      "icloudAppPassword": "Nenosiri maalumu la programu",
+      "icloudCalendarUrl": "URL ya mkusanyiko wa kalenda (si lazima, hutafutwa kiotomatiki ikiachwa wazi)",
+      "icloudConnected": "Apple iCloud imeunganishwa kupitia CalDAV.",
+      "icloudDescription": "Apple iCloud hutumia CalDAV kwa kitambulisho cha Apple na nenosiri maalumu la programu linalotengenezwa kwenye appleid.apple.com. Taarifa za kuingia husimbwa kwenye seva na kufutwa mara tu unapotenganisha kalenda.",
+      "icloudSubmit": "Thibitisha na uunganishe iCloud",
+      "icloudTitle": "Unganisha Kalenda ya Apple iCloud (CalDAV)",
+      "merge": "Unganisha nyakati",
+      "oauthStarted": "Uidhinishaji wa {{provider}} umeanza. Kamilisha kuingia ili kuunganisha."
     },
     "history": {
       "unavailable": "Rasimu hii haipatikani. Kagua kampuni yako, ruhusa na aina za shughuli.",
@@ -15317,7 +15368,11 @@
       },
       "vendorCredit": {
         "title": "Hati mpya ya mkopo ya muuzaji",
-        "description": "Unda hati ya mkopo ya muuzaji kutoka kwa urejeshaji wa ununuzi unaostahiki."
+        "description": "Unda hati ya mkopo ya muuzaji kutoka kwa urejeshaji wa ununuzi unaostahiki.",
+        "blockedTitle": "Imezuiwa ili ikaguliwe na mhudumu",
+        "finalRemainder": "salio la mwisho la bidhaa zilizorejeshwa",
+        "sourceBill": "Ankara iliyorekodiwa na kuunganishwa",
+        "totalCredit": "Hati ya mkopo ya msambazaji kwa uwiano"
       },
       "newPartnerBank": {
         "title": "Akaunti mpya ya benki ya muuzaji",
@@ -15634,7 +15689,9 @@
         "submittedBid": "Zabuni iliyowasilishwa",
         "unitPrice": "Bei kwa kipimo",
         "uom": "Kipimo",
-        "vendor": "Msambazaji"
+        "vendor": "Msambazaji",
+        "purchaseOrderLine": "Mstari wa agizo la ununuzi (huunganisha bidhaa zilizorejeshwa na ankara iliyorekodiwa)",
+        "sourceBill": "Ankara ya msambazaji iliyorekodiwa"
       },
       "placeholders": {
         "expenseAccount": "Chagua akaunti ya gharama",
@@ -15648,7 +15705,9 @@
         "rfqFirst": "Chagua ombi la nukuu kwanza",
         "submittedBid": "Chagua zabuni iliyowasilishwa",
         "uom": "Chagua kipimo",
-        "vendor": "Chagua msambazaji"
+        "vendor": "Chagua msambazaji",
+        "purchaseOrderLine": "Chagua mstari wa agizo la ununuzi",
+        "sourceBill": "Chagua ankara ya awali iliyorekodiwa"
       },
       "validation": {
         "greaterThanZero": "zaidi ya sifuri",
@@ -16850,7 +16909,10 @@
       "report": "Ripoti",
       "subtotal": "Jumla ya {{name}}",
       "viewJournalItems": "Tazama vipengee vya sasa vya daftari la uhasibu kwa wigo wa ripoti hii",
-      "lines": "Mistari ya taarifa"
+      "lines": "Mistari ya taarifa",
+      "exportBlockedEmpty": "Haiwezekani kuhamisha taarifa hii kwa sababu haina mistari.",
+      "exportBlockedError": "Haiwezekani kuhamisha taarifa kwa sababu mistari yake haikupakiwa.",
+      "exportBlockedLoading": "Uhamishaji umezuiwa wakati mistari ya taarifa inapakiwa."
     },
     "periodContext": {
       "title": "Ukaguzi wa ripoti za kufunga kipindi",
@@ -18311,6 +18373,53 @@
           "description": "Subiri upakiaji ukamilike au onyesha upya kabla ya kuendelea."
         }
       }
+    },
+    "allocation": {
+      "allowBackorder": "Ruhusu maagizo yanayosubiri ndani ya kikomo",
+      "allowSplit": "Ruhusu kugawa kati ya maghala mengi",
+      "backordered": "Inasubiri bidhaa",
+      "channelLabel": "Mkondo",
+      "colBackordered": "Agizo linalosubiri",
+      "colProduct": "Bidhaa",
+      "colRationale": "Sababu ya njia iliyochaguliwa",
+      "colReserved": "Imehifadhiwa",
+      "colWarehouse": "Ghala / Mgawanyo",
+      "conservationError": "Kiasi hakilingani",
+      "conserved": "Kiasi kimedumishwa",
+      "noStorableLines": "Ongeza bidhaa zinazoweza kuhifadhiwa ili kuona mgawanyo kwa mkondo na ghala.",
+      "persistedHint": "Mpango wa sasa wa kuhifadhi umehifadhiwa kwa agizo hili (ombi {{requestId}}).",
+      "previewHint": "Kabla ya kuthibitisha, kagua mgawanyo wa maghala, kiasi kilichohifadhiwa na kinachosubiri pamoja na sababu ya njia iliyochaguliwa.",
+      "recalculateReserve": "Hifadhi tena kiasi kilichogawiwa",
+      "releaseReservation": "Ondoa nafasi iliyohifadhiwa",
+      "reqQty": "Ombi: {{qty}}",
+      "requested": "Imeombwa",
+      "reserved": "Imehifadhiwa",
+      "reserveNow": "Hifadhi kiasi kilichogawiwa",
+      "shortfallBlocked": "Hisa iliyopo haitoshi na maagizo yanayosubiri hayaruhusiwi. Ruhusu maagizo yanayosubiri ndani ya kikomo au rekebisha kiasi.",
+      "status": {
+        "cancelled": "Imeghairiwa",
+        "fulfilled": "Imetekelezwa",
+        "preview": "Hakiki kabla ya kuthibitisha",
+        "reserved": "Imehifadhiwa"
+      },
+      "title": "Mpango wa mgawanyo kwa mkondo na ghala",
+      "warehouses": "Maghala"
+    },
+    "escalation": {
+      "colCutoff": "Muda wa mwisho (ukanda wa saa)",
+      "colDispatch": "Arifa / Historia",
+      "colOrder": "Agizo",
+      "colOwner": "Mhusika",
+      "colStatus": "Hali",
+      "cutoffLocal": "Muda wa mwisho (ukanda uliowekwa)",
+      "cutoffUtc": "Muda wa mwisho (UTC)",
+      "dedupKey": "Ufunguo wa kuondoa nakala: {{key}}",
+      "owner": "Mhusika wa ufuatiliaji wa juu",
+      "resolutionHistory": "Historia ya utatuzi",
+      "title": "Ufuatiliaji wa muda wa mwisho na SLA",
+      "watchlistEmpty": "Hakuna agizo la mauzo lenye sera ya kufuatilia muda wa mwisho kwa sasa.",
+      "watchlistSubtitle": "Hufuatilia mhusika aliyeteuliwa, ukanda wa saa wa mwisho, utumaji mmoja, kuzuia mapema na historia ya utatuzi.",
+      "watchlistTitle": "Orodha ya kufuatilia muda wa mwisho wa mauzo"
     }
   },
   "settings": {

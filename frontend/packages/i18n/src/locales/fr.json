@@ -8713,7 +8713,10 @@
       "postedToast": "Note de frais comptabilisée",
       "reimbursedToast": "Remboursement enregistré",
       "submittedToast": "Note de frais soumise",
-      "viewAccounting": "Voir la comptabilité"
+      "viewAccounting": "Voir la comptabilité",
+      "expenseReport": "Note de frais",
+      "linkedJournalEntries": "Écritures comptables liées",
+      "noLinkedJournals": "Aucune écriture comptabilisée pour le moment"
     },
     "capture": {
       "title": "Saisie de reçus",
@@ -12907,7 +12910,41 @@
     },
     "stockReportSaved": "Brouillon enregistré et lié au rapport WhatsApp.",
     "stockReportUnavailable": "Vérifiez l’entreprise, les droits d’accès et les listes requises avant d’utiliser ce rapport approuvé.",
-    "stockReportUnlinked": "Brouillon enregistré. Le lien WhatsApp n’a pas pu être confirmé. Vérifiez le brouillon avant de réessayer."
+    "stockReportUnlinked": "Brouillon enregistré. Le lien WhatsApp n’a pas pu être confirmé. Vérifiez le brouillon avant de réessayer.",
+    "whatsapp": {
+      "attachments": {
+        "approve": "Approuver la pièce jointe",
+        "blocked": "Liaison bloquée",
+        "cleared": "Liaison à la clôture autorisée",
+        "empty": "Aucune pièce jointe WhatsApp en attente de vérification.",
+        "reason": "Motif de la décision",
+        "reject": "Rejeter la pièce jointe",
+        "title": "Mise en quarantaine et vérification des pièces jointes"
+      },
+      "closingBoard": {
+        "attribution": "Responsable : {{staff}} · Source : {{channel}} ({{sourceId}})",
+        "empty": "Aucun écart de clôture lié pour le moment.",
+        "revisions": "Historique conservé : {{count}} entrées",
+        "title": "Tableau des écarts de clôture journalière"
+      },
+      "missingReports": {
+        "empty": "Tous les magasins et toutes les caisses prévus ont envoyé leur rapport quotidien.",
+        "previewSend": "Prévisualiser la réponse vérifiée",
+        "reviewReady": "Vérification requise avant envoi",
+        "staff": "Responsable : {{name}}",
+        "title": "Suivi des rapports manquants des magasins et caisses"
+      },
+      "quarantinedReceipts": {
+        "empty": "Aucun accusé d’envoi incertain à rapprocher.",
+        "markDelivered": "Confirmer la livraison",
+        "markNotSent": "Confirmer l’absence d’envoi",
+        "noAutoRetry": "En quarantaine — renvoi automatique bloqué",
+        "providerId": "Identifiant du message chez le fournisseur (si livré)",
+        "reason": "Note de vérification de l’opérateur",
+        "recipient": "Destinataire •••{{last4}}",
+        "title": "Accusés de réception en quarantaine ou incertains"
+      }
+    }
   },
   "calendar": {
     "confirmDelete": "Voulez-vous vraiment supprimer cet événement ?",
@@ -13171,7 +13208,21 @@
       "backgroundConsent": "Autorisez Lumière à agir en votre nom après la fermeture de votre navigateur ou votre déconnexion. Lumière vérifiera vos créneaux occupés et synchronisera vos créneaux d'activité privés dans cette organisation avec {{provider}}.",
       "backgroundImpact": "Le déplacement ou l'annulation d'un créneau lié sur l'un des calendriers met automatiquement l'autre à jour s'il n'y a aucun conflit. La suppression d'un créneau lié sur {{provider}} l'annule dans Lumière. Les conflits restent en attente de votre validation ici. L'arrêt de la synchronisation en arrière-plan retire cette autorisation tout en conservant les réservations existantes.",
       "backgroundEnable": "Autoriser la synchronisation en arrière-plan",
-      "backgroundOverdue": "Aucune vérification en arrière-plan au cours des 15 dernières minutes. Utilisez Synchroniser maintenant et demandez à votre administrateur de vérifier le service d'arrière-plan."
+      "backgroundOverdue": "Aucune vérification en arrière-plan au cours des 15 dernières minutes. Utilisez Synchroniser maintenant et demandez à votre administrateur de vérifier le service d'arrière-plan.",
+      "connectGoogle": "Connecter Google Agenda",
+      "connectIcloud": "Connecter Apple iCloud",
+      "connectMicrosoft": "Connecter Microsoft 365",
+      "disconnected": "Calendrier déconnecté et accès révoqué.",
+      "disconnectRevoke": "Déconnecter et révoquer l’accès",
+      "icloudAppleId": "Identifiant Apple",
+      "icloudAppPassword": "Mot de passe propre à l’application",
+      "icloudCalendarUrl": "URL de la collection de calendriers (facultative, détectée automatiquement si vide)",
+      "icloudConnected": "Apple iCloud connecté via CalDAV.",
+      "icloudDescription": "Apple iCloud utilise CalDAV avec un identifiant Apple et un mot de passe propre à l’application généré sur appleid.apple.com. Les identifiants sont chiffrés sur le serveur et supprimés dès la déconnexion.",
+      "icloudSubmit": "Vérifier et connecter iCloud",
+      "icloudTitle": "Connecter le calendrier Apple iCloud (CalDAV)",
+      "merge": "Fusionner les horaires",
+      "oauthStarted": "Autorisation lancée pour {{provider}}. Terminez l’authentification pour finaliser la connexion."
     },
     "history": {
       "unavailable": "Ce brouillon est indisponible. Vérifiez votre société, vos autorisations et les types d'activité.",
@@ -15317,7 +15368,11 @@
       },
       "vendorCredit": {
         "title": "Nouvel avoir fournisseur",
-        "description": "Créer un avoir fournisseur à partir d'un retour fournisseur éligible."
+        "description": "Créer un avoir fournisseur à partir d'un retour fournisseur éligible.",
+        "blockedTitle": "Bloqué pour vérification manuelle",
+        "finalRemainder": "solde du dernier retour",
+        "sourceBill": "Facture comptabilisée liée",
+        "totalCredit": "Avoir fournisseur au prorata"
       },
       "newPartnerBank": {
         "title": "Nouveau compte bancaire fournisseur",
@@ -15634,7 +15689,9 @@
         "submittedBid": "Offre soumise",
         "unitPrice": "Prix unitaire",
         "uom": "Unité de mesure",
-        "vendor": "Fournisseur"
+        "vendor": "Fournisseur",
+        "purchaseOrderLine": "Ligne de commande d’achat (relie le retour à la facture comptabilisée)",
+        "sourceBill": "Facture fournisseur comptabilisée"
       },
       "placeholders": {
         "expenseAccount": "Sélectionnez un compte de charges",
@@ -15648,7 +15705,9 @@
         "rfqFirst": "Sélectionnez d'abord une demande de devis",
         "submittedBid": "Sélectionnez une offre soumise",
         "uom": "Sélectionnez une unité",
-        "vendor": "Sélectionnez un fournisseur"
+        "vendor": "Sélectionnez un fournisseur",
+        "purchaseOrderLine": "Sélectionner une ligne de commande d’achat",
+        "sourceBill": "Sélectionner la facture d’origine comptabilisée"
       },
       "validation": {
         "greaterThanZero": "supérieur à zéro",
@@ -16850,7 +16909,10 @@
       "report": "Rapport",
       "subtotal": "Total {{name}}",
       "viewJournalItems": "Afficher les écritures comptables actuelles pour le périmètre de ce rapport",
-      "lines": "Lignes d'état financier"
+      "lines": "Lignes d'état financier",
+      "exportBlockedEmpty": "Export impossible car ce relevé ne contient aucune ligne.",
+      "exportBlockedError": "Export impossible car les lignes du relevé n’ont pas pu être chargées.",
+      "exportBlockedLoading": "Export indisponible pendant le chargement des lignes du relevé."
     },
     "periodContext": {
       "title": "Vérification des rapports de clôture",
@@ -18311,6 +18373,53 @@
           "description": "Attendez la fin du chargement ou actualisez avant de continuer."
         }
       }
+    },
+    "allocation": {
+      "allowBackorder": "Autoriser les reliquats dans la limite prévue",
+      "allowSplit": "Autoriser la répartition entre plusieurs entrepôts",
+      "backordered": "En reliquat",
+      "channelLabel": "Canal",
+      "colBackordered": "Reliquat",
+      "colProduct": "Produit",
+      "colRationale": "Motif de l’acheminement",
+      "colReserved": "Réservé",
+      "colWarehouse": "Entrepôt / Répartition",
+      "conservationError": "Écart de quantité",
+      "conserved": "Quantité conservée",
+      "noStorableLines": "Ajoutez des produits stockables pour prévisualiser la répartition par canal et entrepôt.",
+      "persistedHint": "Plan de réservation actif enregistré sur cette commande (demande {{requestId}}).",
+      "previewHint": "Avant de confirmer, vérifiez la répartition par entrepôt, les quantités réservées et en reliquat ainsi que le motif de l’acheminement.",
+      "recalculateReserve": "Réserver à nouveau les quantités attribuées",
+      "releaseReservation": "Libérer la réservation",
+      "reqQty": "Demande : {{qty}}",
+      "requested": "Demandé",
+      "reserved": "Réservé",
+      "reserveNow": "Réserver les quantités attribuées",
+      "shortfallBlocked": "Stock insuffisant et reliquats désactivés. Autorisez les reliquats plafonnés ou modifiez les quantités.",
+      "status": {
+        "cancelled": "Annulé",
+        "fulfilled": "Exécuté",
+        "preview": "Aperçu avant confirmation",
+        "reserved": "Réservé"
+      },
+      "title": "Plan de répartition par canal et entrepôt",
+      "warehouses": "Entrepôts"
+    },
+    "escalation": {
+      "colCutoff": "Échéance (fuseau horaire)",
+      "colDispatch": "Notification / Historique",
+      "colOrder": "Commande",
+      "colOwner": "Responsable",
+      "colStatus": "Statut",
+      "cutoffLocal": "Échéance (fuseau configuré)",
+      "cutoffUtc": "Échéance (UTC)",
+      "dedupKey": "Clé de déduplication : {{key}}",
+      "owner": "Responsable de l’escalade",
+      "resolutionHistory": "Historique des résolutions",
+      "title": "Escalade des échéances et des engagements de service",
+      "watchlistEmpty": "Aucune commande client ne fait actuellement l’objet d’une règle d’escalade des échéances.",
+      "watchlistSubtitle": "Suivi du responsable désigné, du fuseau de l’échéance, des envois uniques, des suppressions anticipées et de l’historique des résolutions.",
+      "watchlistTitle": "Suivi des escalades des échéances de vente"
     }
   },
   "settings": {
