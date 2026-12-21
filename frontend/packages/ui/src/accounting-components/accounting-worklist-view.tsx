@@ -930,6 +930,8 @@ function AccountingWorklistTable({
             {summaries.map((group) => (
               <div
                 key={group.key}
+                role="group"
+                aria-label={group.label}
                 className={`${workspaceStyles.surface} min-w-0 space-y-2 p-3 text-sm`}
               >
                 <h3 className="font-medium [overflow-wrap:anywhere]">{group.label}</h3>

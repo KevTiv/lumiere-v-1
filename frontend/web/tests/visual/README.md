@@ -44,7 +44,7 @@ To inspect a module, start the fixture from `frontend/web` with `pnpm exec next 
 
 ## Review a failure
 
-Playwright writes expected, actual and difference images to `web/test-results/` when run from the frontend workspace. CI uploads them as `web-visual-differences`. Open the images at full size and check the failing component, including its text, interactive targets and scroll position. A missing baseline fails the normal run.
+Playwright writes expected, actual and difference images to `web/test-results/` when run from the frontend workspace. CI uploads them as `frontend-browser-visual-diagnostics`. Open the images at full size and check the failing component, including its text, interactive targets and scroll position. A missing baseline fails the normal run.
 
 For an intentional design change, use a focused update and review the changed PNGs in `tests/visual/baselines/`.
 

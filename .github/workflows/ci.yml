@@ -38,7 +38,7 @@ jobs:
         if: github.event_name == 'pull_request' && steps.scope.outputs.run_frontend == 'true'
         env:
           GROUPS_PREVIEW: ${{ steps.scope.outputs.browser_preview }}
-        run: echo "Frontend browser groups predicted for this diff — $GROUPS_PREVIEW. All four groups run during evaluation." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Frontend browser groups predicted for this diff — $GROUPS_PREVIEW. All browser groups run during evaluation." >> "$GITHUB_STEP_SUMMARY"
       - name: Test change classifier
         run: python3 -B -m unittest discover -s scripts/tests
       - name: Verify finance change review inventory
@@ -665,17 +665,7 @@ jobs:
 
       - name: Web visual and accessibility regressions
         if: matrix.group == 'visual'
-        id: visual_ui
         run: pnpm --dir web test:visual
-
-      - name: Upload visual differences
-        if: failure() && steps.visual_ui.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: web-visual-differences
-          path: frontend/web/test-results/
-          retention-days: 7
-          if-no-files-found: warn
 
       - name: Shared controls and work-board browser regressions
         if: matrix.group == 'work-board'
