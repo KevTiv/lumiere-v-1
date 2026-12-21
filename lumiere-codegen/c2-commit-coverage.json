@@ -132,7 +132,7 @@
       ]
     },
     {
-      "source": "spacetimedb/src/accounting/journal_entries.rs",
+      "source": "spacetimedb/src/accounting/journal_entries/lines.rs",
       "function": "update_account_move_line",
       "operation": "update_account_move_line",
       "operation_id": "erp.update_account_move_line",
@@ -186,7 +186,7 @@
       ]
     },
     {
-      "source": "spacetimedb/src/accounting/journal_entries.rs",
+      "source": "spacetimedb/src/accounting/journal_entries/billing_sales.rs",
       "function": "create_invoice_from_sale_order",
       "operation": "create_invoice_from_sale_order",
       "operation_id": "erp.create_invoice_from_sale_order",
@@ -621,7 +621,7 @@
       ]
     },
     {
-      "source": "spacetimedb/src/accounting/journal_entries.rs",
+      "source": "spacetimedb/src/accounting/journal_entries/lines.rs",
       "function": "add_account_move_line",
       "operation": "add_account_move_line",
       "operation_id": "erp.add_account_move_line",
