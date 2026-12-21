@@ -473,7 +473,7 @@ pub fn test_payment_transaction_fee_and_void(ctx: &ReducerContext) -> Result<(),
             partner_id: fixture.partner_id,
             external_reference: Some("TXN-FEE-001".to_string()),
             gross_external_amount: 110.0,
-            settlement_amount: 100.0,
+            settlement_amount: 110.0,
             net_account_amount: 100.0,
             currency_id: company_currency_id(ctx, company_id)?,
             occurred_at: Some(ctx.timestamp),
@@ -521,7 +521,7 @@ pub fn test_payment_transaction_fee_and_void(ctx: &ReducerContext) -> Result<(),
         );
     }
 
-    // Post should succeed now that fees reconcile to gross - net.
+    // The customer settles 110. The company pays the 10 fee and receives 100.
     post_payment_transaction(ctx, org_id, transaction.id)?;
 
     // Void should fail because posted.
