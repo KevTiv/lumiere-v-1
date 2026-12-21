@@ -7,6 +7,7 @@ import {
   aiActionDraftRowToPayload,
   exactAiActionDraftPayload,
   fetchAiActionDraftPayload,
+  fetchAiActionDraftInboxRows,
   normalizeGatewayActionDraftResponse,
   resolvePersistedActionDrafts,
   type GatewayActionDraft,
@@ -114,11 +115,40 @@ test("exact readback rejects a different company, organization, draft or malform
   const scope = { organizationId: 1, companyId: 3, draftId: 41 }
   const payload = exactAiActionDraftPayload({ data: row }, scope)
   assert.equal(payload.executionRecordId, "9007199254740993")
-  assert.equal(payload.executionRecordHref, "/sales?tab=orders&filter=id%3A9007199254740993")
+  assert.equal(payload.executionRecordHref, "/sales/orders/9007199254740993")
+  for (const invalid of ["4 2", "4_2", "4,2", 9007199254740992]) {
+    const malformed = exactAiActionDraftPayload({ data: { ...row, executionRecordId: invalid } }, scope)
+    assert.equal(malformed.executionRecordId, null)
+    assert.equal(malformed.executionRecordHref, undefined)
+  }
   for (const changed of [{ companyId: "4" }, { organizationId: "2" }, { id: "42" }, { status: "invented" }]) {
     assert.throws(() => exactAiActionDraftPayload({ data: { ...row, ...changed } }, scope))
   }
   assert.throws(() => exactAiActionDraftPayload({ data: [row] }, scope))
+})
+
+test("exact readback preserves draft event dates from the SpacetimeDB wire", () => {
+  const row = {
+    id: "41",
+    organizationId: "1",
+    companyId: "3",
+    status: "approved",
+    createDate: { microsSinceUnixEpoch: 1767225600123456 },
+    reviewedAt: { __timestamp_micros_since_unix_epoch__: "1767225601234567" },
+    executedAt: { microsSinceUnixEpoch: "1767225601234567" },
+  }
+  const scope = { organizationId: 1, companyId: 3, draftId: 41 }
+  const payload = exactAiActionDraftPayload({ data: row }, scope)
+  assert.equal(payload.proposedAt, "2026-01-01T00:00:00.123456Z")
+  assert.equal(payload.reviewedAt, "2026-01-01T00:00:01.234567Z")
+  assert.equal(payload.executedAt, "2026-01-01T00:00:01.234567Z")
+  const undated = exactAiActionDraftPayload(
+    { data: { ...row, createDate: null, reviewedAt: { none: [] }, executedAt: "2026" } },
+    scope,
+  )
+  assert.equal(undated.proposedAt, null)
+  assert.equal(undated.reviewedAt, null)
+  assert.equal(undated.executedAt, null)
 })
 
 test("unsafe numeric identities are never rounded into a different draft or result", () => {
@@ -220,4 +250,59 @@ test("unavailable or foreign-company exact readback never falls back to collecti
     globalThis.fetch = realFetch
     registerLumiereApiClient(null)
   }
+})
+
+
+test("reads the pending inbox for the selected company and keeps denial distinct from empty", async () => {
+  const realFetch = globalThis.fetch
+  registerLumiereApiClient(createLumiereApiClient({ baseUrl: "http://api.test", credentials: "omit" }))
+  try {
+    let response: Response
+    globalThis.fetch = async (input, init) => {
+      assert.equal(String(input), "http://api.test/api/query/ai-action-drafts-inbox?companyId=3")
+      assert.equal(init?.cache, "no-store")
+      return response
+    }
+    response = Response.json({ data: [] })
+    assert.deepEqual(await fetchAiActionDraftInboxRows(3), [])
+    response = Response.json({ error: "Denied" }, { status: 403 })
+    await assert.rejects(fetchAiActionDraftInboxRows(3), (error) => error instanceof HttpResponseError && error.status === 403)
+    response = Response.json({})
+    await assert.rejects(fetchAiActionDraftInboxRows(3), /Unable to read/)
+  } finally {
+    globalThis.fetch = realFetch
+    registerLumiereApiClient(null)
+  }
+})
+
+test("review normalizes server requester identities and ignores a masked requester", () => {
+  const id = "ad".repeat(32)
+  assert.equal(aiActionDraftRowToPayload({ id: 1, proposedBy: { __identity__: "0x" + id.toUpperCase() } }).proposedBy, id)
+  assert.equal(aiActionDraftRowToPayload({ id: 1, proposedBy: "hidden" }).proposedBy, undefined)
+})
+
+test("the chat run and locked Sales terms survive authoritative readback", () => {
+  assert.equal(normalizeGatewayActionDraftResponse({ run_id: 23, drafts: [] }).runId, 23)
+  const payload = aiActionDraftRowToPayload({
+    id: 41, reducerName: "create_sale_order", metadata: JSON.stringify({
+      run_id: 23, review_batch_size: 1, workflow_instance_id: "17",
+      sales_review: { contacts: [{ name: "Ada" }], currency_id: 1, total: 11, invoice_policy: "delivery",
+        lines: [{ name: "Paper", quantity: 2, price_unit: 5, tax: 1 }] },
+    }),
+  })
+  assert.equal(payload.reviewLocked, true)
+  assert.equal(payload.workflowInstanceId, 17)
+  assert.deepEqual(payload.salesReview, { customer: "Ada", currencyId: 1, total: 11, invoicePolicy: "delivery",
+    lines: [{ name: "Paper", quantity: 2, price: 5, tax: 1 }] })
+  assert.equal(aiActionDraftRowToPayload({ id: 41, metadata: '{"run_id":23}' }).reviewLocked, undefined)
+})
+
+test("turn recovery requires one exact persisted receipt", () => {
+  const recovered = { run_id: 24, recovered_draft_id: 47, drafts: [] }
+  assert.deepEqual(normalizeGatewayActionDraftResponse(recovered), { runId: 24, recoveredDraftId: 47, drafts: [] })
+  assert.throws(() => normalizeGatewayActionDraftResponse({ recovered_draft_id: 47 }))
+  assert.throws(() => normalizeGatewayActionDraftResponse({ ...recovered, recovered_draft_id: 0 }))
+  assert.throws(() => normalizeGatewayActionDraftResponse({ ...recovered, drafts: [{
+    draft_id: 12, reducer_name: "create_sale_order", params_json: {}, confidence: 1, warnings: [], elevated: true, summary: "Order",
+  }] }))
 })

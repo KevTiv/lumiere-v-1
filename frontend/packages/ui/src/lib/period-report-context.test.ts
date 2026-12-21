@@ -1,3 +1,5 @@
+import { toCreateFinancialReportParams } from "@lumiere/erp-shared/reports-create-params"
+import { toUpdateFinancialReportParams } from "@lumiere/erp-shared/reports-update-params"
 import { describe, expect, it, vi } from "vitest"
 import { applyPeriodReportFormContext, periodReportContextState, periodReportFormDefaults, periodReportHref, readPeriodReportContext, reportMatchesPeriodContext, type PeriodReportContext } from "./period-report-context"
 
@@ -43,5 +45,33 @@ describe("period close report context", () => {
   it("prefills visible dates and sends exact canonical endpoints and posted ledger basis", () => {
     expect(periodReportFormDefaults(context)).toMatchObject({ dateFrom: "2026-10-01", dateTo: "2026-10-31", targetMove: "posted" })
     expect(applyPeriodReportFormContext({ name: "Reviewed report", dateTo: "2030-01-01", targetMove: "all" }, context)).toMatchObject({ name: "Reviewed report", dateTo: context.dateTo, targetMove: "posted" })
+  })
+})
+
+describe("report period edits", () => {
+  it("preserves exact microseconds across create, edit and period matching", () => {
+    const exact = { ...context, dateFrom: "2026-10-01T00:00:00.000123Z" }
+    const created = toCreateFinancialReportParams({ ...exact, name: "Trial", currencyId: "9007199254740993" })
+    expect(created?.currencyId).toBe(9007199254740993n)
+    expect(created?.resultCurrencyId).toBe(created?.currencyId)
+    const edited = toUpdateFinancialReportParams({
+      dateFrom: "2026-10-01T02:00:00.000123+02:00",
+      dateTo: "2026-10-31T23:59:59.999999Z",
+    })
+    expect(edited).toEqual({ dateFrom: created?.dateFrom, dateTo: created?.dateTo })
+    expect((edited.dateFrom?.microsSinceUnixEpoch ?? 0n) % 1000n).toBe(123n)
+    expect((edited.dateTo?.microsSinceUnixEpoch ?? 0n) % 1000n).toBe(999n)
+    expect(reportMatchesPeriodContext({ ...created, ...edited, organizationId: 1n, companyId: 2n }, exact)).toBe(true)
+  })
+
+  it("keeps unchanged keys absent and rejects malformed boundaries", () => {
+    expect(toUpdateFinancialReportParams({ name: "Trial" })).toEqual({ name: "Trial" })
+    expect(toUpdateFinancialReportParams({ dateFrom: "2026-10-01" })).toEqual({
+      dateFrom: micros(BigInt(Date.parse("2026-10-01")) * 1000n),
+    })
+    for (const dateFrom of ["invalid", "2026-02-29", "2026-10-31T24:00:00Z", "2026-10-31T23:59:59.1234567Z"]) {
+      expect(toUpdateFinancialReportParams({ dateFrom, dateTo: dateFrom })).toEqual({})
+      expect(toCreateFinancialReportParams({ ...context, name: "Trial", currencyId: 9, dateFrom })).toBeNull()
+    }
   })
 })

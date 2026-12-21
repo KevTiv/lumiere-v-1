@@ -71,6 +71,61 @@ function parseStrictU64Bounded(v: unknown, depth: number, seen: WeakSet<object>)
   }
 }
 
+/** Canonical database key. Unlike general form values, record keys never contain separators. */
+export function parseRecordId(value: unknown): bigint | undefined {
+  if (typeof value === "string" && !/^[1-9]\d{0,19}$/.test(value)) return undefined
+  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") return undefined
+  const id = parseStrictU64(value)
+  return id === 0n ? undefined : id
+}
+
+/** Forms may contain padded digits. Undefined means omitted, null means supplied but invalid. */
+export function recordIdFromForm(value: unknown): bigint | undefined | null {
+  if (value == null) return undefined
+  if (typeof value === "string") {
+    const digits = value.trim()
+    if (!digits) return undefined
+    return parseRecordId(digits.replace(/^0+/, "")) ?? null
+  }
+  return parseRecordId(value) ?? null
+}
+
+/** Throwing adapters for submit callbacks where returning null would report a successful save. */
+export function optionalFormId(value: unknown): bigint | undefined {
+  const id = recordIdFromForm(value)
+  if (id === null) throw new RangeError("Invalid record ID")
+  return id
+}
+
+export function requiredFormId(value: unknown): bigint {
+  const id = optionalFormId(value)
+  if (id === undefined) throw new RangeError("Missing record ID")
+  return id
+}
+
+/** Legacy commands whose input type still requires a JS number. */
+export function numericFormId(value: unknown): number {
+  const id = requiredFormId(value)
+  if (id > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError("Record ID exceeds the numeric transport range")
+  return Number(id)
+}
+
+/** Row targets may be Option-wrapped. Never dispatch against contradictory aliases. */
+export function recordIdFromRow(row: { id?: unknown; Id?: unknown }): bigint | undefined {
+  function read(value: unknown) {
+    for (let depth = 0; typeof value === "object" && value !== null; depth++) {
+      if (depth >= MAX_OPTION_DEPTH) return undefined
+      const option = optionValue(value)
+      if (option.kind !== "some") return undefined
+      value = option.value
+    }
+    return parseRecordId(value)
+  }
+  const id = read(row.id ?? row.Id)
+  if (row.id != null && row.Id != null && read(row.Id) !== id) return undefined
+  return id
+}
+
 /**
  * Convert a known scalar ID (`bigint | number | string`) to `bigint`.
  * Throws on absent, invalid, or out-of-range values — use for required IDs

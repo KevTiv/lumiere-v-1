@@ -201,6 +201,7 @@ impl ToolRegistry {
                 Box::new(ErpSearchTool),
                 Box::new(AnalyticsSummaryTool),
                 Box::new(FinanceReviewTool),
+                Box::new(super::formality_preview::FormalityPreview),
                 Box::new(WebSearchTool),
                 Box::new(FetchUrlTool),
                 Box::new(ActionDraftTool),
@@ -403,7 +404,7 @@ mod generated_registry_tests {
     #[test]
     fn generated_specs_come_from_the_reviewed_catalog_only() {
         let registry = ToolRegistry::new();
-        assert_eq!(registry.tool_names().len(), 8);
+        assert_eq!(registry.tool_names().len(), 9);
         let specs = registry
             .generated_specs()
             .expect("valid pinned catalog")
@@ -457,6 +458,31 @@ mod generated_registry_tests {
         assert_eq!(names, vec!["erp_snapshot"]);
     }
 
+    #[test]
+    fn formality_preview_requires_the_manifest_and_agent_permission() {
+        let registry = ToolRegistry::new();
+        let mut agent = sample_agent();
+        let tools = ["formality_preview".to_owned()];
+        assert!(registry
+            .authorized_view(&agent, &[])
+            .tool_names()
+            .next()
+            .is_none());
+        assert_eq!(
+            registry
+                .authorized_view(&agent, &tools)
+                .tool_names()
+                .collect::<Vec<_>>(),
+            ["formality_preview"]
+        );
+        agent.allowed_actions.clear();
+        assert!(registry
+            .authorized_view(&agent, &tools)
+            .tool_names()
+            .next()
+            .is_none());
+    }
+
     struct CounterTool {
         calls: Arc<AtomicUsize>,
     }
@@ -501,10 +527,6 @@ mod generated_registry_tests {
             ai_certification_timeout_secs: 1,
             worker_poll_secs: 60,
             worker_batch_size: 1,
-            kaggle_username: None,
-            kaggle_api_key: None,
-            dataset_cache_dir: "/tmp".into(),
-            kaggle_cache_ttl_secs: 60,
             embedding_provider: "ollama".into(),
             ollama_url: "http://127.0.0.1:11434".into(),
             ollama_embed_model: "test".into(),
@@ -522,7 +544,7 @@ mod generated_registry_tests {
             vision_provider: "ollama".into(),
             mistral_ocr_model: String::new(),
             mistral_ocr_max_pages: 20,
-            document_parser: "plain".into(),
+            document_parser: "plaintext".into(),
             unstructured_url: "http://127.0.0.1:8000".into(),
             unstructured_api_key: None,
             activity_refs_collection: "test".into(),
@@ -534,7 +556,7 @@ mod generated_registry_tests {
             api_server_url: None,
         };
         let http = reqwest::Client::new();
-        let providers = providers::build(&config, http.clone()).expect("test providers");
+        let providers = providers::build(&config).expect("test providers");
         let vector_store = Arc::new(
             VectorStore::new(
                 &config.qdrant_url,
@@ -564,8 +586,6 @@ mod generated_registry_tests {
                 spend_read_stdb: None,
                 http: Arc::new(http),
                 activity_watermarks: Arc::new(dashmap::DashMap::new()),
-                download_jobs: Arc::new(dashmap::DashMap::new()),
-                kaggle_search_cache: Arc::new(dashmap::DashMap::new()),
                 agent_rate_limiter: Arc::new(crate::rate_limit::AgentRateLimiter::new()),
             },
             stdb,

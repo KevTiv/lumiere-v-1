@@ -29,7 +29,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
-    command: "node node_modules/next/dist/bin/next dev tests/accounting-ui-fixture --webpack --hostname 127.0.0.1 --port 3111",
+    command: "node node_modules/next/dist/bin/next dev tests/accounting-ui-fixture --turbopack --hostname 127.0.0.1 --port 3111",
     url: baseURL + "/productivity?panel=files",
     timeout: 180_000,
     reuseExistingServer: !process.env.CI,

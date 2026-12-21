@@ -2,9 +2,10 @@
 //!
 //! Edit the JSON asset, then run `make codegen` to refresh TypeScript `query-registry.ts`.
 
+use lumiere_policy_core::tenant_privacy::PROTECTED_OPERATIONS;
 use once_cell::sync::Lazy;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ResourceEntry {
@@ -35,6 +36,41 @@ pub fn registry_keys() -> Vec<String> {
 /// JSON registry for codegen and tooling (canonical Rust-owned asset).
 pub fn registry_json() -> &'static str {
     include_str!("../assets/resource_registry.json")
+}
+
+/// Canonical fields that can be referenced by a tenant harness privacy rule.
+pub fn harness_privacy_fields() -> &'static BTreeSet<String> {
+    static FIELDS: Lazy<BTreeSet<String>> = Lazy::new(|| {
+        RESOURCE_REGISTRY
+            .values()
+            .flat_map(|entry| {
+                entry
+                    .mandatory
+                    .iter()
+                    .chain(&entry.default_restricted)
+                    .map(|column| format!("{}.{column}", entry.table))
+            })
+            .chain(
+                PROTECTED_OPERATIONS
+                    .iter()
+                    .flat_map(|operation| operation.input_fields.iter().copied())
+                    .map(str::to_owned),
+            )
+            .collect()
+    });
+    &FIELDS
+}
+
+pub fn validate_harness_privacy_fields(
+    policy: &lumiere_policy_core::tenant_privacy::TenantPrivacyPolicy,
+) -> Result<(), &'static str> {
+    if policy
+        .fields()
+        .any(|field| !harness_privacy_fields().contains(field))
+    {
+        return Err("Harness privacy rules require a registered table and field");
+    }
+    Ok(())
 }
 
 #[cfg(test)]

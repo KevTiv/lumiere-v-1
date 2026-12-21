@@ -391,15 +391,68 @@ pub fn stage_bank_statement_import(
 
     validate_pilot_money_amount("opening balance", params.opening_balance)?;
     let idempotency_key = params.idempotency_key.clone();
+    let existing_records = super::payment_dedup::collect_company_payment_records(
+        ctx,
+        organization_id,
+        company_id,
+        None,
+    );
+    let decimals = crate::core::reference::require_currency_by_id(ctx, currency_id)
+        .map(|c| c.decimal_places)
+        .unwrap_or(2);
+    let mut seen_batch_refs = std::collections::BTreeSet::new();
     let mut invalid_rows = 0_u32;
     let mut staged_lines = Vec::with_capacity(params.rows.len());
     for row in params.rows {
-        let validation_error = match (row.date, row.amount) {
+        let mut validation_error = match (row.date, row.amount) {
             (None, _) => Some("date is required".to_string()),
             (_, None) => Some("amount is required".to_string()),
             (_, Some(0.0)) => Some("amount must not be zero".to_string()),
             (_, Some(amount)) => validate_pilot_money_amount("statement amount", amount).err(),
         };
+        if validation_error.is_none() {
+            if let Some(ref raw_ref) = row.reference {
+                let canonical = super::payment_dedup::canonical_provider_reference(raw_ref);
+                if !canonical.is_empty() {
+                    if !seen_batch_refs.insert(canonical.clone()) {
+                        validation_error = Some(format!(
+                            "duplicate provider reference '{canonical}' within statement import"
+                        ));
+                    } else if let (Some(date), Some(amount)) = (row.date, row.amount) {
+                        let amount_minor = crate::accounting::money::pilot_money_minor_units(
+                            amount.abs(),
+                            decimals,
+                        )
+                        .unwrap_or(0);
+                        let direction = if amount >= 0.0 { "inbound" } else { "outbound" };
+                        let candidate = super::payment_dedup::DuplicateCandidate {
+                            channel:
+                                super::payment_dedup::PaymentIntakeChannel::BankStatementImport,
+                            company_id,
+                            currency_id,
+                            direction: direction.to_string(),
+                            amount_minor,
+                            occurred_at_micros: date.to_micros_since_unix_epoch(),
+                            counterparty_key: None,
+                            idempotency_key: Some(idempotency_key.clone()),
+                            provider_references: vec![raw_ref.clone()],
+                            originating_record: None,
+                        };
+                        if let Some(collision) =
+                            super::payment_dedup::detect_cross_channel_duplicate(
+                                &candidate,
+                                &existing_records,
+                            )
+                        {
+                            validation_error = Some(format!(
+                                "duplicate provider reference blocked ({:?}): {}",
+                                collision.match_kind, collision.reason
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         if validation_error.is_some() {
             invalid_rows += 1;
         }
@@ -529,6 +582,52 @@ pub fn approve_bank_statement_import(
         "statement closing balance",
         import.opening_balance + total_amount,
     )?;
+
+    // Re-verify cross-channel duplicate guard at approval time so a statement
+    // cannot duplicate cash recorded via API/MoMo or manual entry after staging.
+    let existing_records = super::payment_dedup::collect_company_payment_records(
+        ctx,
+        organization_id,
+        import.company_id,
+        None,
+    );
+    let decimals = crate::core::reference::require_currency_by_id(ctx, import.currency_id)
+        .map(|c| c.decimal_places)
+        .unwrap_or(2);
+    for line in &lines {
+        if let (Some(ref raw_ref), Some(date), Some(amount)) =
+            (&line.reference, line.date, line.amount)
+        {
+            let canonical = super::payment_dedup::canonical_provider_reference(raw_ref);
+            if !canonical.is_empty() {
+                let amount_minor =
+                    crate::accounting::money::pilot_money_minor_units(amount.abs(), decimals)
+                        .unwrap_or(0);
+                let direction = if amount >= 0.0 { "inbound" } else { "outbound" };
+                let candidate = super::payment_dedup::DuplicateCandidate {
+                    channel: super::payment_dedup::PaymentIntakeChannel::BankStatementImport,
+                    company_id: import.company_id,
+                    currency_id: import.currency_id,
+                    direction: direction.to_string(),
+                    amount_minor,
+                    occurred_at_micros: date.to_micros_since_unix_epoch(),
+                    counterparty_key: None,
+                    idempotency_key: Some(import.idempotency_key.clone()),
+                    provider_references: vec![raw_ref.clone()],
+                    originating_record: None,
+                };
+                if let Some(collision) = super::payment_dedup::detect_cross_channel_duplicate(
+                    &candidate,
+                    &existing_records,
+                ) {
+                    return Err(format!(
+                        "Cannot approve statement import row {}: {}",
+                        line.row_number, collision.reason
+                    ));
+                }
+            }
+        }
+    }
     let metadata = format!(r#"{{"bank_statement_import_id":{import_id}}}"#);
     create_account_bank_statement(
         ctx,
@@ -921,20 +1020,17 @@ pub fn delete_account_bank_statement(
     if statement.state == BankStatementState::Posted {
         return Err("Cannot delete a posted statement".to_string());
     }
+    // Removing only the header would strand unresolved lines without the
+    // company scope needed for reconciliation and the period-close check.
     if ctx
         .db
         .account_bank_statement_line()
         .statement_line_by_statement()
         .filter(&statement_id)
-        .any(|line| {
-            !line.payment_ids.is_empty()
-                || line.is_reconciled
-                || super::bank_settlement_lifecycle::has_attempt_history(ctx, line.id)
-        })
+        .next()
+        .is_some()
     {
-        return Err(
-            "cannot delete a statement with settlement payments or reconciled lines".to_string(),
-        );
+        return Err("Cannot delete a bank statement while it still contains lines".into());
     }
 
     write_business_audit(
@@ -1010,6 +1106,11 @@ pub fn create_account_bank_statement_line(
     validate_pilot_money_amount("bank line amount", params.amount)?;
     validate_pilot_money_amount("bank line currency amount", params.amount_currency)?;
     super::bank_settlement_lifecycle::validate_metadata_change(None, params.metadata.as_deref())?;
+    super::bank_settlement_plan::validate_plan_metadata_change(
+        None,
+        params.metadata.as_deref(),
+        false,
+    )?;
 
     let journal = ctx
         .db
@@ -1112,6 +1213,11 @@ pub fn update_account_bank_statement_line(
         super::bank_settlement_lifecycle::validate_metadata_change(
             line.metadata.as_deref(),
             metadata.as_deref(),
+        )?;
+        super::bank_settlement_plan::validate_plan_metadata_change(
+            line.metadata.as_deref(),
+            metadata.as_deref(),
+            !line.payment_ids.is_empty() || line.is_reconciled,
         )?;
     }
     if params.move_id.is_some()
@@ -1408,6 +1514,75 @@ pub(super) struct BankSettlementSelection {
     pub(super) invoice_ids: Vec<u64>,
     pub(super) partner_id: u64,
     pub(super) account_id: u64,
+    pub(super) line_plans: Vec<super::bank_settlement_plan::PlannedLineSettlement>,
+    pub(super) invoice_allocations: Vec<(u64, i64)>,
+    pub(super) unapplied_minor: i64,
+    pub(super) mode: super::bank_settlement_plan::BankSettlementMode,
+    pub(super) is_explicit_plan: bool,
+    pub(super) decimal_places: u8,
+}
+
+pub(super) fn persisted_plan_for_payment(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    payment_id: u64,
+) -> Result<Option<super::bank_settlement_plan::PersistedBankSettlementPlan>, String> {
+    let key = crate::accounting::idempotency::receipt_id(
+        organization_id,
+        company_id,
+        super::bank_settlement_plan::PLAN_RECEIPT_KIND,
+        &payment_id.to_string(),
+    );
+    let Some(receipt) = ctx.db.accounting_operation_receipt().id().find(&key) else {
+        return Ok(None);
+    };
+    let plan: super::bank_settlement_plan::PersistedBankSettlementPlan =
+        serde_json::from_str(&receipt.payload_fingerprint)
+            .map_err(|_| "corrupted persisted bank settlement allocation plan".to_string())?;
+    Ok(Some(plan))
+}
+
+fn settlement_fingerprint(
+    statement_id: u64,
+    line: &AccountBankStatementLine,
+    currency_id: u64,
+    selected_ids: &[u64],
+    explicit_plan: Option<&super::bank_settlement_plan::ReviewedBankSettlementPlan>,
+    amount_residual: f64,
+) -> String {
+    let base = format!(
+        "{}:{}:{}:{:?}:{:?}:{}:{:?}",
+        statement_id,
+        line.journal_id,
+        line.amount.to_bits(),
+        line.date,
+        line.partner_id,
+        currency_id,
+        selected_ids
+    );
+    match explicit_plan {
+        None => base,
+        Some(plan) => format!("{base}:plan={plan:?}:res={}", amount_residual.to_bits()),
+    }
+}
+
+fn bank_line_is_partial_settlement(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    other: &AccountBankStatementLine,
+) -> bool {
+    if !other.is_reconciled || other.payment_ids.len() != 1 {
+        return false;
+    }
+    let payment_id = other.payment_ids[0];
+    persisted_plan_for_payment(ctx, organization_id, company_id, payment_id)
+        .ok()
+        .flatten()
+        .is_some_and(|plan| {
+            plan.mode == super::bank_settlement_plan::BankSettlementMode::PartialSettlement
+        })
 }
 
 /// Bank-linked payments remain part of an immutable settlement until a dedicated
@@ -1442,7 +1617,9 @@ pub(super) fn bank_settlement_selection(
     params: &ReconcileAccountBankStatementLineParams,
     existing_payment: Option<&AccountPayment>,
 ) -> Result<BankSettlementSelection, String> {
-    if params.amount_residual != 0.0 || params.move_ids.is_empty() {
+    let explicit_plan =
+        super::bank_settlement_plan::parse_plan_from_metadata(line.metadata.as_deref())?;
+    if params.move_ids.is_empty() || (explicit_plan.is_none() && params.amount_residual != 0.0) {
         return Err("bank settlement requires an exact full-amount selection".to_string());
     }
     require_company_in_organization(ctx, statement.organization_id, statement.company_id)?;
@@ -1502,8 +1679,14 @@ pub(super) fn bank_settlement_selection(
         .filter(&statement.organization_id)
     {
         if other.id != line.id
-            && (other.move_ids.iter().any(|id| line_ids.contains(id))
-                || existing_payment.is_some_and(|payment| other.payment_ids.contains(&payment.id)))
+            && (existing_payment.is_some_and(|payment| other.payment_ids.contains(&payment.id))
+                || (other.move_ids.iter().any(|id| line_ids.contains(id))
+                    && !bank_line_is_partial_settlement(
+                        ctx,
+                        statement.organization_id,
+                        statement.company_id,
+                        &other,
+                    )))
         {
             return Err("selected records are already linked to another bank line".to_string());
         }
@@ -1521,6 +1704,7 @@ pub(super) fn bank_settlement_selection(
     let mut partner_id = line.partner_id;
     let mut invoice_ids = Vec::new();
     let mut selected_account_id = None;
+    let mut open_snapshots = Vec::with_capacity(line_ids.len());
     let mut total_minor = 0_i64;
     for id in &line_ids {
         let target = ctx
@@ -1612,9 +1796,72 @@ pub(super) fn bank_settlement_selection(
         total_minor = total_minor
             .checked_add(selected_minor)
             .ok_or("bank settlement total overflow")?;
+        open_snapshots.push(super::bank_settlement_plan::OpenMoveLineSnapshot {
+            line_id: target.id,
+            invoice_id: invoice.id,
+            partner_id: target_partner,
+            account_id: account.id,
+            currency_id: target.currency_id,
+            company_currency_id: target.company_currency_id,
+            balance_minor: balance,
+            residual_minor: selected_minor,
+            is_posted: true,
+            is_blocked: false,
+            is_reconcilable_account: true,
+            has_pending_bank_claim: false,
+        });
         if !invoice_ids.contains(&invoice.id) {
             invoice_ids.push(invoice.id);
         }
+    }
+    let is_explicit_plan = explicit_plan.is_some();
+    if let Some(plan) = explicit_plan.as_ref() {
+        if existing_payment.is_some() {
+            return Err(
+                "explicit allocation plan cannot be attached to a previously settled payment"
+                    .to_string(),
+            );
+        }
+        let bank_snapshot = super::bank_settlement_plan::BankLineSnapshot {
+            line_id: line.id,
+            statement_id: statement.id,
+            partner_id: line.partner_id,
+            currency_id: statement.currency_id,
+            company_currency_id: company.currency_id,
+            foreign_currency_id: line.foreign_currency_id,
+            bank_minor,
+            is_reconciled: line.is_reconciled,
+            has_active_payment: !line.payment_ids.is_empty(),
+        };
+        let evaluated = super::bank_settlement_plan::evaluate_bank_settlement_plan(
+            &bank_snapshot,
+            &open_snapshots,
+            Some(plan),
+            params.amount_residual,
+            currency.decimal_places,
+        )?;
+        let invoice_ids: Vec<u64> = evaluated
+            .invoice_plans
+            .iter()
+            .map(|p| p.invoice_id)
+            .collect();
+        let invoice_allocations: Vec<(u64, i64)> = evaluated
+            .invoice_plans
+            .iter()
+            .map(|p| (p.invoice_id, p.applied_minor))
+            .collect();
+        return Ok(BankSettlementSelection {
+            line_ids,
+            invoice_ids,
+            partner_id: evaluated.partner_id,
+            account_id: evaluated.account_id,
+            line_plans: evaluated.line_plans,
+            invoice_allocations,
+            unapplied_minor: evaluated.unapplied_minor,
+            mode: evaluated.mode,
+            is_explicit_plan,
+            decimal_places: currency.decimal_places,
+        });
     }
     if total_minor != bank_minor {
         return Err("selected invoice residuals must exactly equal the bank amount".to_string());
@@ -1638,11 +1885,38 @@ pub(super) fn bank_settlement_selection(
         }
     }
     invoice_ids.sort_unstable();
+    let mut invoice_totals: std::collections::BTreeMap<u64, i64> =
+        std::collections::BTreeMap::new();
+    let mut line_plans = Vec::with_capacity(open_snapshots.len());
+    for row in &open_snapshots {
+        let applied_minor = row.residual_minor.abs();
+        let entry = invoice_totals.entry(row.invoice_id).or_insert(0);
+        *entry = entry
+            .checked_add(applied_minor)
+            .ok_or("bank settlement total overflow")?;
+        line_plans.push(super::bank_settlement_plan::PlannedLineSettlement {
+            move_line_id: row.line_id,
+            invoice_id: row.invoice_id,
+            applied_minor,
+            residual_before_minor: row.residual_minor,
+            residual_after_minor: 0,
+        });
+    }
+    let invoice_allocations: Vec<(u64, i64)> = invoice_ids
+        .iter()
+        .map(|id| (*id, invoice_totals.get(id).copied().unwrap_or(0)))
+        .collect();
     Ok(BankSettlementSelection {
         line_ids,
         invoice_ids,
         partner_id: partner_id.ok_or("bank settlement partner is required")?,
         account_id: selected_account_id.ok_or("bank settlement clearing account is required")?,
+        line_plans,
+        invoice_allocations,
+        unapplied_minor: 0,
+        mode: super::bank_settlement_plan::BankSettlementMode::ExactMatch,
+        is_explicit_plan: false,
+        decimal_places: currency.decimal_places,
     })
 }
 
@@ -1685,15 +1959,25 @@ pub(super) fn bank_payment_clearing_account(
         .and_then(|memo| memo.strip_prefix("Reviewed bank settlement items "))
         .and_then(|ids| serde_json::from_str(ids).ok())
         .ok_or("reviewed bank payment items are unavailable")?;
-    let fingerprint = format!(
-        "{}:{}:{}:{:?}:{:?}:{}:{:?}",
+    let explicit_plan =
+        super::bank_settlement_plan::parse_plan_from_metadata(line.metadata.as_deref())?;
+    let expected_residual = explicit_plan
+        .as_ref()
+        .map(|plan| {
+            if line.amount < 0.0 {
+                -plan.unapplied_amount
+            } else {
+                plan.unapplied_amount
+            }
+        })
+        .unwrap_or(0.0);
+    let fingerprint = settlement_fingerprint(
         statement.id,
-        line.journal_id,
-        line.amount.to_bits(),
-        line.date,
-        line.partner_id,
+        line,
         statement.currency_id,
-        line_ids
+        &line_ids,
+        explicit_plan.as_ref(),
+        expected_residual,
     );
     let receipt = replayed_result(
         ctx,
@@ -1712,7 +1996,7 @@ pub(super) fn bank_payment_clearing_account(
         line,
         &ReconcileAccountBankStatementLineParams {
             move_ids: line_ids,
-            amount_residual: 0.0,
+            amount_residual: expected_residual,
         },
         None,
     )?;
@@ -1733,7 +2017,7 @@ pub(super) fn validate_bank_settlement_registration(
     payment_id: u64,
     invoice_ids: &[u64],
     is_bill: bool,
-) -> Result<(), String> {
+) -> Result<Option<Vec<i64>>, String> {
     let lines: Vec<_> = ctx
         .db
         .account_bank_statement_line()
@@ -1786,15 +2070,25 @@ pub(super) fn validate_bank_settlement_registration(
         .and_then(|memo| memo.strip_prefix("Reviewed bank settlement items "))
         .and_then(|ids| serde_json::from_str(ids).ok())
         .ok_or("bank settlement reviewed items missing")?;
-    let fingerprint = format!(
-        "{}:{}:{}:{:?}:{:?}:{}:{:?}",
+    let explicit_plan =
+        super::bank_settlement_plan::parse_plan_from_metadata(line.metadata.as_deref())?;
+    let expected_residual = explicit_plan
+        .as_ref()
+        .map(|plan| {
+            if line.amount < 0.0 {
+                -plan.unapplied_amount
+            } else {
+                plan.unapplied_amount
+            }
+        })
+        .unwrap_or(0.0);
+    let fingerprint = settlement_fingerprint(
         statement.id,
-        line.journal_id,
-        line.amount.to_bits(),
-        line.date,
-        line.partner_id,
+        line,
         statement.currency_id,
-        line_ids
+        &line_ids,
+        explicit_plan.as_ref(),
+        expected_residual,
     );
     if receipt.payload_fingerprint != fingerprint {
         return Err("bank settlement selection no longer matches its receipt".to_string());
@@ -1805,7 +2099,7 @@ pub(super) fn validate_bank_settlement_registration(
         line,
         &ReconcileAccountBankStatementLineParams {
             move_ids: line_ids,
-            amount_residual: 0.0,
+            amount_residual: expected_residual,
         },
         None,
     )?;
@@ -1814,7 +2108,24 @@ pub(super) fn validate_bank_settlement_registration(
     if selection.invoice_ids != canonical_invoice_ids {
         return Err("bank payment can only settle its reviewed invoices".to_string());
     }
-    Ok(())
+    if selection.is_explicit_plan {
+        let mut by_invoice = std::collections::BTreeMap::new();
+        for (inv_id, applied) in selection.invoice_allocations {
+            by_invoice.insert(inv_id, applied);
+        }
+        let ordered = invoice_ids
+            .iter()
+            .map(|id| {
+                by_invoice
+                    .get(id)
+                    .copied()
+                    .ok_or_else(|| "bank settlement invoice allocation missing".to_string())
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Some(ordered))
+    } else {
+        Ok(None)
+    }
 }
 
 /// Settle an exact bank amount through the normal payment posting approval gate.
@@ -1874,16 +2185,16 @@ pub fn reconcile_account_bank_statement_line(
     check_permission(ctx, organization_id, "account_move", "write")?;
     let mut selected_ids = params.move_ids.clone();
     selected_ids.sort_unstable();
+    let explicit_plan =
+        super::bank_settlement_plan::parse_plan_from_metadata(line.metadata.as_deref())?;
     let key = super::bank_settlement_lifecycle::receipt_key(ctx, &line)?;
-    let fingerprint = format!(
-        "{}:{}:{}:{:?}:{:?}:{}:{:?}",
+    let fingerprint = settlement_fingerprint(
         statement.id,
-        line.journal_id,
-        line.amount.to_bits(),
-        line.date,
-        line.partner_id,
+        &line,
         statement.currency_id,
-        selected_ids
+        &selected_ids,
+        explicit_plan.as_ref(),
+        params.amount_residual,
     );
     let own_payment_id = replayed_result(
         ctx,
@@ -1919,6 +2230,18 @@ pub fn reconcile_account_bank_statement_line(
             None
         },
     )?;
+    let applied_by_line: Option<std::collections::BTreeMap<u64, i64>> =
+        if selection.is_explicit_plan {
+            Some(
+                selection
+                    .line_plans
+                    .iter()
+                    .map(|p| (p.move_line_id, p.applied_minor))
+                    .collect(),
+            )
+        } else {
+            None
+        };
     let mut prepared_attempt = if existing.is_none() {
         Some(super::bank_settlement_lifecycle::prepare_attempt(
             ctx,
@@ -1926,6 +2249,7 @@ pub fn reconcile_account_bank_statement_line(
             &line,
             &selection.line_ids,
             selection.partner_id,
+            applied_by_line.as_ref(),
         )?)
     } else {
         None
@@ -2083,6 +2407,12 @@ pub fn reconcile_account_bank_statement_line(
         return Err("bank payment journal entry does not match settlement scope".to_string());
     }
     let currency = require_active_currency_id(ctx, statement.currency_id, "bank settlement")?;
+    let scale = 10_f64.powi(i32::from(currency.decimal_places));
+    let expected_residual_by_line: std::collections::BTreeMap<u64, i64> = selection
+        .line_plans
+        .iter()
+        .map(|p| (p.move_line_id, p.residual_after_minor))
+        .collect();
     for id in &selection.line_ids {
         let target = ctx
             .db
@@ -2090,9 +2420,12 @@ pub fn reconcile_account_bank_statement_line(
             .id()
             .find(id)
             .ok_or("settled invoice line missing")?;
-        if settlement_minor_units(target.amount_residual, currency.decimal_places)? != 0 {
+        let expected_after = expected_residual_by_line.get(id).copied().unwrap_or(0);
+        if settlement_minor_units(target.amount_residual, currency.decimal_places)?
+            != expected_after
+        {
             return Err(
-                "bank settlement did not clear every selected invoice residual".to_string(),
+                "bank settlement did not apply the exact reviewed invoice residuals".to_string(),
             );
         }
     }
@@ -2107,8 +2440,70 @@ pub fn reconcile_account_bank_statement_line(
             )
         })
         .collect();
-    if clearing.is_empty() || clearing.iter().any(|row| row.amount_residual != 0.0) {
-        return Err("bank settlement payment has an unapplied clearing residual".to_string());
+    let clearing_residual_minor = clearing.iter().try_fold(0_i64, |sum, row| {
+        sum.checked_add(settlement_minor_units(row.amount_residual, currency.decimal_places)?.abs())
+            .ok_or_else(|| "bank settlement clearing residual overflow".to_string())
+    })?;
+    if clearing.is_empty() || clearing_residual_minor != selection.unapplied_minor {
+        return Err("bank settlement payment has an unexpected clearing residual".to_string());
+    }
+    let unapplied_major = selection.unapplied_minor as f64 / scale;
+    let signed_unapplied_major = if line.amount < 0.0 {
+        -unapplied_major
+    } else {
+        unapplied_major
+    };
+    if selection.unapplied_minor > 0 {
+        ctx.db
+            .account_move()
+            .id()
+            .update(crate::accounting::journal_entries::AccountMove {
+                amount_residual: unapplied_major,
+                amount_residual_signed: unapplied_major,
+                write_uid: Some(ctx.sender()),
+                write_date: Some(ctx.timestamp),
+                ..payment_move
+            });
+    }
+    if selection.is_explicit_plan {
+        let bank_minor = settlement_minor_units(line.amount, currency.decimal_places)?;
+        let total_applied_minor = selection.line_plans.iter().try_fold(0_i64, |sum, p| {
+            sum.checked_add(p.applied_minor)
+                .ok_or_else(|| "bank settlement plan total overflow".to_string())
+        })?;
+        let persisted = super::bank_settlement_plan::PersistedBankSettlementPlan {
+            payment_id,
+            bank_line_id: line_id,
+            mode: selection.mode,
+            decimal_places: selection.decimal_places,
+            bank_minor,
+            total_applied_minor,
+            unapplied_minor: selection.unapplied_minor,
+            lines: selection.line_plans.clone(),
+        };
+        let payload = serde_json::to_string(&persisted).map_err(|e| e.to_string())?;
+        let plan_key = payment_id.to_string();
+        if replayed_result(
+            ctx,
+            organization_id,
+            company_id,
+            super::bank_settlement_plan::PLAN_RECEIPT_KIND,
+            &plan_key,
+            &payload,
+        )?
+        .is_none()
+        {
+            record_result(
+                ctx,
+                organization_id,
+                company_id,
+                super::bank_settlement_plan::PLAN_RECEIPT_KIND,
+                plan_key,
+                payload,
+                "account_payment",
+                payment_id,
+            );
+        }
     }
     let is_reconciled = true;
 
@@ -2126,7 +2521,7 @@ pub fn reconcile_account_bank_statement_line(
             move_id: Some(payment_move_id),
             payment_ids: vec![payment_id],
             move_ids: selection.line_ids,
-            amount_residual: 0.0,
+            amount_residual: signed_unapplied_major,
             write_uid: Some(ctx.sender()),
             write_date: Some(ctx.timestamp),
             ..ctx

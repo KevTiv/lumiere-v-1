@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import type {
   ChatImportNativeResult,
@@ -17,6 +17,7 @@ vi.mock("@lumiere/i18n", () => ({
   }),
 }))
 import { ImportTaskStatusCard } from "./import-task-status-card"
+import { CurrencyFormatProvider } from "../lib/currency-context"
 
 function status(): ChatImportTaskStatus {
   return {
@@ -69,7 +70,7 @@ it("renders authoritative draft totals separately from source confirmation and l
   render(<ImportTaskStatusCard status={status()} companyId={3} />)
   expect(
     screen.getByText(
-      "3 confirmed source rows · 1 need a decision · 1 excluded",
+      "5 source rows · 3 confirmed · 1 need a decision · 1 excluded",
     ),
   ).toBeTruthy()
   expect(
@@ -86,6 +87,127 @@ it("renders authoritative draft totals separately from source confirmation and l
   expect(
     screen.getByRole("link", { name: "Open saved task" }).getAttribute("href"),
   ).toContain("importTask=" + "a".repeat(32) + "&importCompany=3")
+})
+
+it("keeps confirmed source rows separate from verified Shop Sales and links the exact scoped record", () => {
+  const saved: ChatImportTaskStatus = {
+    ...status(),
+    proposalCount: 0,
+    proposals: [],
+    reviewedRecords: {
+      counts: { verified: 2, alreadyPresent: 1 },
+      records: [
+        {
+          id: "9007199254740993",
+          module: "shop_sales",
+          periodStart: "2024-04-09",
+          displayLabel: "Poultry",
+        },
+      ],
+      more: true,
+      salesTotals: [
+        { currency: "RWF", amount: "9007199254740993.45", count: 2 },
+      ],
+    },
+  }
+  const open = vi.fn()
+  render(<ImportTaskStatusCard status={saved} companyId={3} onOpen={open} />)
+  expect(
+    screen.getByText(
+      "5 source rows · 3 confirmed · 1 need a decision · 1 excluded",
+    ),
+  ).toBeTruthy()
+  expect(
+    screen.getByRole("heading", { name: "2 verified ERP records" }),
+  ).toBeTruthy()
+  expect(
+    screen.getByText("2 verified ERP records · 1 already present"),
+  ).toBeTruthy()
+  expect(
+    screen.getByText("RWF 9,007,199,254,740,993.45 · 2 verified shop sales"),
+  ).toBeTruthy()
+  fireEvent.click(screen.getByText("Exact ERP records"))
+  expect(
+    screen
+      .getByRole("link", { name: "Shop Sales · 2024-04-09 · Poultry" })
+      .getAttribute("href"),
+  ).toBe(
+    "/sales?tab=shop-sales&backfillCompany=3&backfillRecord=9007199254740993",
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Open saved task" }))
+  expect(open).toHaveBeenLastCalledWith("results")
+  fireEvent.click(
+    screen.getByRole("button", { name: "Review remaining source rows" }),
+  )
+  expect(open).toHaveBeenLastCalledWith("decisions")
+})
+
+it("offers both conflict review and the independent ready preview before any ERP writes", () => {
+  const saved = { ...status(), proposalCount: 0, proposals: [] }
+  const open = vi.fn()
+  render(<ImportTaskStatusCard status={saved} companyId={3} onOpen={open} />)
+  expect(screen.queryByText(/verified ERP records/)).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Review source rows" }))
+  expect(open).toHaveBeenLastCalledWith("decisions")
+  fireEvent.click(screen.getByRole("button", { name: "Preview ready rows" }))
+  expect(open).toHaveBeenLastCalledWith("preview")
+})
+
+it("reopens the exact journal batch and labels posting only from live readback", () => {
+  const saved = status()
+  const result = saved.proposals[0]!.verifiedResult!
+  result.recordCount = 11
+  result.lineCount = 22
+  result.totalDebit = "582400"
+  result.totalCredit = "582400"
+  result.records = Array.from({ length: 11 }, (_, index) => ({
+    id: String(90 + index),
+    reference: `SOURCE-${index + 1}`,
+  }))
+  saved.fileNames = ["electricity.csv"]
+  saved.proposals[0]!.expectedRecords = 11
+  saved.sourceRows = { total: 11, ready: 11, held: 0, excluded: 0 }
+  const renderCard = (postedCount: number) => (
+    <CurrencyFormatProvider locale="en" currencies={[{ id: 1, code: "RWF" }]}>
+      <ImportTaskStatusCard
+        status={saved}
+        companyId={3}
+        postingStatuses={[
+          {
+            proposalId: "9",
+            recordCount: 11,
+            draftCount: 11 - postedCount,
+            postedCount,
+            otherCount: 0,
+            unavailableCount: 0,
+          },
+        ]}
+      />
+    </CurrencyFormatProvider>
+  )
+  const view = render(renderCard(0))
+  expect(
+    screen.getByRole("heading", { name: "11 journal drafts saved" }),
+  ).toBeTruthy()
+  expect(screen.getByText("RWF 582,400 · 22 balanced lines")).toBeTruthy()
+  const href = screen
+    .getByRole("link", { name: "View journal entries" })
+    .getAttribute("href")!
+  const params = new URL(href, "https://example.test").searchParams
+  expect(params.get("tab")).toBe("journal-entries")
+  expect(params.get("importEntryCompany")).toBe("3")
+  expect(params.get("importEntryIds")?.split(",")).toEqual(
+    result.records.map((record) => record.id),
+  )
+  view.rerender(renderCard(11))
+  expect(
+    screen.getByRole("heading", { name: "11 journal entries posted" }),
+  ).toBeTruthy()
+  expect(
+    screen.getByText(
+      "Current state · 11 posted · 0 draft · 0 other · 0 unavailable",
+    ),
+  ).toBeTruthy()
 })
 
 it("suppresses cards after a company switch and cards whose readback expired", () => {
@@ -138,8 +260,8 @@ it("shows native receipts when no Accounting proposal exists and labels job coun
     screen.getByRole("region", { name: "Native import job receipts" }),
   ).toBeTruthy()
   expect(
-    screen.getByText("No saved Accounting draft proposal yet."),
-  ).toBeTruthy()
+    screen.queryByText("No saved Accounting draft proposal yet."),
+  ).toBeNull()
   expect(screen.queryByText("No saved ERP execution proposal yet.")).toBeNull()
   expect(screen.getByText("Job #20 · Partial")).toBeTruthy()
   expect(
@@ -153,7 +275,7 @@ it("shows native receipts when no Accounting proposal exists and labels job coun
   expect(screen.getByText("Job #22 · Failed")).toBeTruthy()
   expect(
     screen.getByText(
-      "These counts come from native import jobs. They do not verify the current product, contact or location records.",
+      "These counts come from the import job. Open the saved task to check individual records.",
     ),
   ).toBeTruthy()
   expect(screen.queryByText(/verified draft journal entries/)).toBeNull()
@@ -172,7 +294,7 @@ it("keeps rolled-back job evidence separate from verified Accounting drafts", ()
     />,
   )
   expect(
-    screen.getByRole("heading", { name: "Accounting drafts" }),
+    screen.getByRole("heading", { name: "2 journal drafts saved" }),
   ).toBeTruthy()
   expect(
     screen.getByText("2 verified draft journal entries · 4 lines"),

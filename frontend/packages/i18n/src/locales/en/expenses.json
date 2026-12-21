@@ -1,0 +1,626 @@
+{
+  "expenses": {
+    "csvImport": {
+      "expenseTitle": "Import expenses (CSV)",
+      "toolbarExpenses": "Import expenses (CSV)",
+      "sheetTitle": "Import expense reports (CSV)",
+      "toolbarSheets": "Import reports (CSV)"
+    },
+    "dashboard": {
+      "totalExpenses": "Total Expenses",
+      "pendingApproval": "Pending Approval",
+      "missingReceipts": "Missing Receipts",
+      "approved": "Approved",
+      "totalAmount": "Total Amount",
+      "unmatchedCards": "Unmatched cards"
+    },
+    "expenses": {
+      "title": "Expenses",
+      "description": "Employee expense reports and receipts",
+      "searchPlaceholder": "Search expenses…",
+      "emptyMessage": "No expenses found.",
+      "columns": {
+        "name": "Description",
+        "employeeId": "Employee",
+        "date": "Date",
+        "totalAmount": "Amount",
+        "quantity": "Qty",
+        "state": "Status",
+        "sheetId": "Report"
+      },
+      "filters": {
+        "state": {
+          "label": "Status"
+        }
+      },
+      "states": {
+        "Draft": "Draft",
+        "Submitted": "Submitted",
+        "Approved": "Approved",
+        "Posted": "Posted",
+        "Done": "Done",
+        "Refused": "Refused"
+      },
+      "emptyState": {
+        "description": "Expenses record what employees spend so it can be approved, reimbursed and booked to the right accounts.",
+        "hint": "Group expenses into a report to submit them for approval."
+      }
+    },
+    "expenseReports": {
+      "title": "Expense Reports",
+      "description": "Expense report summaries for approval",
+      "searchPlaceholder": "Search expense reports…",
+      "emptyMessage": "No expense reports found.",
+      "columns": {
+        "name": "Report Name",
+        "employeeId": "Employee",
+        "state": "Status",
+        "createDate": "Submitted",
+        "totalAmount": "Total Amount",
+        "accountingDate": "Accounting date",
+        "createdAt": "Created"
+      },
+      "filters": {
+        "state": {
+          "label": "Status"
+        }
+      },
+      "states": {
+        "Draft": "Draft",
+        "Submitted": "Submitted",
+        "Approved": "Approved",
+        "Posted": "Posted",
+        "Done": "Done",
+        "Refused": "Refused"
+      }
+    },
+    "workflow": {
+      "expenseTitle": "Expense",
+      "reportTitle": "Expense report",
+      "actionsTitle": "Actions",
+      "editExpense": "Edit draft",
+      "addToReport": "Add to report",
+      "submitReport": "Submit for approval",
+      "approveReport": "Approve",
+      "refuseReport": "Refuse",
+      "postReport": "Post to ledger",
+      "reimburseReport": "Reimburse",
+      "confirmApprove": "Approve this expense report?",
+      "confirmRefuse": "Refuse this expense report? Lines return to draft for editing.",
+      "refuseReason": "Refuse reason",
+      "refuseReasonPlaceholder": "Why is this report being refused?",
+      "confirmSubmit": "Submit this expense report for approval? Totals are computed from attached lines.",
+      "noActions": "No actions available for this status.",
+      "noDraftSheets": "Select draft expense reports to submit.",
+      "noSubmittedSheets": "Select submitted reports to approve or refuse.",
+      "noApprovedSheets": "Select approved reports to post.",
+      "noPostedSheets": "Select posted reports to reimburse.",
+      "approvalTimeline": "Approval timeline",
+      "timelineState": "State",
+      "timelineSubmittedBy": "Submitted by",
+      "timelineApprover": "Approver",
+      "noApprovalRequests": "No workflow approval requests for this report yet.",
+      "setAllocations": "Split allocations",
+      "projectRebill": "Project rebill invoice",
+      "accountingMoves": "Accounting moves",
+      "financeFailed": "Expense report action failed",
+      "refuseReasonRequired": "Enter a reason before refusing this report.",
+      "timelineUnavailable": "Approval history could not be loaded.",
+      "approvedToast": "Expense report approved",
+      "postedToast": "Expense report posted",
+      "reimbursedToast": "Reimbursement recorded",
+      "submittedToast": "Expense report submitted",
+      "viewAccounting": "View accounting",
+      "expenseReport": "Expense report",
+      "linkedJournalEntries": "Linked accounting entries",
+      "noLinkedJournals": "No posted journal entries yet"
+    },
+    "capture": {
+      "title": "Receipt capture",
+      "description": "Capture an expense with a receipt preview and track its upload and sync status.",
+      "submit": "Queue & sync expense",
+      "flushQueue": "Sync ready captures",
+      "validation": "Select an employee and pricelist. Enter a description, a valid date, and the amount or required rate details.",
+      "queuedOffline": "Queued locally — flush when online (idempotent client_request_id).",
+      "queuedSynced": "Captured and synced.",
+      "receiptStub": "Register receipt evidence on capture",
+      "receiptNotePlaceholder": "Optional note stored on the expense line",
+      "retry": "Retry",
+      "discard": "Discard",
+      "conflictHelp": "Sync conflict — retry or discard this outbox item.",
+      "attachments": {
+        "storageUnavailable": "Local queue storage is unavailable. No capture can be saved on this device.",
+        "confirmed": "Expense {{id}} is confirmed in the saved records.",
+        "outcomeUnknown": "The expense result is not confirmed. Check its status; no automatic resend will occur.",
+        "failed": "Capture failed",
+        "fileRequired": "Choose a non-empty image or PDF receipt, or clear the receipt checkbox.",
+        "queued": "Capture queued on this device.",
+        "queueFailed": "The capture could not be saved in the local queue.",
+        "originalFile": "Select the original receipt file with the same name, size, type, and modified date.",
+        "unverifiedOwner": "An older capture has no verified account on this device. Check saved Expenses before entering it again.",
+        "persistenceLimit": "Queued receipts are saved in this browser until upload is verified. If browser storage was cleared, reattach the original file before syncing.",
+        "fileHint": "Attach an image or PDF. A note alone is not a receipt.",
+        "awaiting": "Awaiting confirmation",
+        "queuedLabel": "Queued",
+        "attached": "Receipt attached",
+        "uploading": "Uploading receipt",
+        "receiptFailed": "Receipt failed",
+        "receiptQueued": "Receipt queued",
+        "legacy": "This older capture cannot be resumed safely. Discard it and capture it again.",
+        "companyMismatch": "Switch to the company saved with this capture before syncing.",
+        "reattach": "Reattach the original receipt",
+        "checkStatus": "Check status",
+        "attachedPreview": "Receipt attachment is confirmed. This preview uses the local file.",
+        "localPreview": "Local preview. This file is not attached to a saved expense yet.",
+        "imageAlt": "Selected receipt",
+        "pdfLabel": "Selected receipt PDF",
+        "pdfFallback": "PDF selected. Your browser cannot display its preview.",
+        "rejected": "The server rejected this capture. Retry after the cause is corrected, or discard it and capture corrected values.",
+        "retryRejected": "Retry rejected capture",
+        "choose": "Choose receipt",
+        "selectedLocal": "Selected on this device. Not yet attached.",
+        "fileLimits": "Choose one PDF up to 16 MiB, or one PNG, JPEG or WebP up to 20 MiB.",
+        "chooseOriginal": "Choose original receipt"
+      }
+    },
+    "tabs": {
+      "inbox": "Inbox"
+    },
+    "inbox": {
+      "title": "Exception inbox",
+      "description": "Server-bounded queues for approval, receipt evidence, and card match.",
+      "toApprove": "To approve",
+      "missingReceipt": "Missing receipt",
+      "unmatchedCard": "Unmatched cards",
+      "empty": "No items in this queue.",
+      "approved": "Report approved.",
+      "refused": "Report refused.",
+      "openInExpenses": "Attach a receipt from the Expenses tab, then re-submit."
+    },
+    "ops": {
+      "title": "Expenses ops (cards & inbox)",
+      "description": "Ingest card statement lines, match to expenses, and flush OCR/email integration intents.",
+      "externalRef": "Statement reference",
+      "merchantKey": "Merchant reference",
+      "amount": "Amount",
+      "fxFee": "FX fee",
+      "currencyId": "Currency id",
+      "createStatement": "Create statement line",
+      "createdStatement": "Statement line created.",
+      "statementLineId": "Statement line id",
+      "expenseId": "Expense id",
+      "match": "Match statement → expense",
+      "matched": "Statement matched.",
+      "unmatch": "Unmatch statement line",
+      "unmatched": "Statement unmatched.",
+      "flushIntents": "Flush pending OCR/email intents",
+      "flushedIntents": "Pending intents applied.",
+      "ratesTitle": "Travel rates",
+      "ratesDescription": "Add or update mileage and daily allowance rates.",
+      "upsertMileage": "Add or update mileage rate",
+      "upsertPerDiem": "Add or update daily allowance rate",
+      "seedStatutoryMileage": "Load AU/NZ statutory mileage rates",
+      "statutoryMileageSeeded": "Statutory mileage rates seeded for enabled packs.",
+      "mileageSaved": "Mileage rate saved.",
+      "perDiemSaved": "Per diem rate saved.",
+      "shareTotalInvalid": "Allocation shares must total 100%."
+    },
+    "admin": {
+      "title": "Advances, exceptions & fraud",
+      "description": "Issue cash advances, review policy exceptions, and set or clear fraud holds.",
+      "advancesTitle": "Expense advances",
+      "advancesDescription": "Create a posted cash/prepaid entry, then apply residual to a draft/submitted sheet.",
+      "employeeId": "Employee id",
+      "advanceName": "Advance name",
+      "amount": "Amount",
+      "currencyId": "Currency id",
+      "journalId": "Journal id",
+      "cashAccountId": "Cash/bank account id",
+      "advanceAccountId": "Advance (prepaid) account id",
+      "createAdvance": "Create advance (posts JE)",
+      "advanceCreated": "Advance issued with GL entry.",
+      "residual": "Residual",
+      "noAdvances": "No open advances with residual.",
+      "advanceId": "Advance id",
+      "sheetId": "Sheet id",
+      "applyAdvance": "Apply advance to sheet",
+      "advanceApplied": "Advance applied to sheet.",
+      "exceptionsTitle": "Policy exceptions",
+      "exceptionsDescription": "Request an exception on a draft line, then approve or reject pending items (SoD).",
+      "expenseId": "Expense id",
+      "exceptionReason": "Exception reason",
+      "requestException": "Request exception",
+      "exceptionRequested": "Policy exception requested.",
+      "noExceptions": "No pending policy exceptions.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "rejectReason": "Reject reason (required)",
+      "exceptionApproved": "Exception approved.",
+      "exceptionRejected": "Exception rejected.",
+      "fraudTitle": "Fraud hold",
+      "fraudDescription": "Set or clear fraud hold on draft/submitted expense lines.",
+      "fraudReason": "Fraud reason",
+      "setFraudHold": "Set fraud hold",
+      "clearFraudHold": "Clear fraud hold",
+      "fraudSet": "Fraud hold set.",
+      "fraudCleared": "Fraud hold cleared."
+    },
+    "forms": {
+      "recovery": {
+        "title": "Expense save status",
+        "reviewRequest": "Review expense save",
+        "scopeChanged": "This request belongs to another company or signed-in account. Switch back to check it.",
+        "retained": "Your entries and the original request are retained. Check the result before starting another expense.",
+        "checkStatus": "Check status",
+        "continue": "Continue save",
+        "receiptRetained": "Receipt: {{fileName}}. Continue saving when you are online.",
+        "receiptMissing": "Receipt: {{fileName}}. Its local file is unavailable. Reattach the original to continue.",
+        "receiptAttached": "Receipt attached: {{fileName}}.",
+        "receiptUploaded": "Receipt uploaded: {{fileName}}. Its registration will be checked with the original request."
+      },
+      "newExpense": {
+        "title": "New Expense",
+        "description": "Record an expense and attach its receipt.",
+        "sections": {
+          "expenseDetails": "Expense Details"
+        },
+        "fields": {
+          "pricelistId": "Price list and currency",
+          "pricelistPlaceholder": "Select a pricelist",
+          "name": "Description",
+          "namePlaceholder": "e.g. Client dinner",
+          "description": "Details",
+          "descriptionPlaceholder": "Additional details about this expense…",
+          "date": "Date",
+          "totalAmount": "Unit amount",
+          "quantity": "Quantity",
+          "employeeId": "Employee",
+          "employeePlaceholder": "Select an employee",
+          "productId": "Category",
+          "productPlaceholder": "Product ID",
+          "taxIds": "Tax IDs",
+          "taxIdsPlaceholder": "Comma-separated tax record IDs",
+          "paymentMode": "Payment mode",
+          "paymentModeOutOfPocket": "Out of pocket",
+          "paymentModeCorporateCard": "Corporate card",
+          "merchantKey": "Merchant",
+          "merchantKeyPlaceholder": "e.g. starbucks",
+          "receiptFile": "Receipt file",
+          "storageKey": "Receipt storage key",
+          "storageKeyPlaceholder": "Opaque key (auto-generated if empty when receipt checked)",
+          "hasReceipt": "Include a receipt",
+          "lineKind": "Expense type",
+          "lineKindStandard": "Purchase",
+          "lineKindMileage": "Mileage",
+          "lineKindPerDiem": "Daily allowance",
+          "projectId": "Project ID",
+          "projectIdPlaceholder": "Optional project",
+          "mileageDistance": "Mileage distance",
+          "mileageRateId": "Mileage rate",
+          "perDiemDays": "Per diem days",
+          "perDiemRateId": "Per diem rate",
+          "rateIdPlaceholder": "Select a rate",
+          "noMileageRates": "No mileage rates — upsert or seed statutory rates in Ops",
+          "noPerDiemRates": "No per-diem rates — upsert in Ops"
+        },
+        "submitLabel": "Save expense"
+      },
+      "newExpenseSheet": {
+        "title": "New Expense Report",
+        "description": "Submit expenses for reimbursement",
+        "sections": {
+          "sheetDetails": "Report Details"
+        },
+        "fields": {
+          "pricelistId": "Pricelist",
+          "pricelistPlaceholder": "Select a pricelist",
+          "name": "Report Name",
+          "namePlaceholder": "e.g. March 2024 Expenses",
+          "employeeId": "Employee",
+          "employeePlaceholder": "Select an employee"
+        }
+      },
+      "newExpenseReport": {
+        "title": "New Expense Report",
+        "description": "Save the report details before requesting approval.",
+        "sections": {
+          "reportDetails": "Report Details"
+        },
+        "fields": {
+          "pricelistId": "Price list and currency",
+          "pricelistPlaceholder": "Select a pricelist",
+          "name": "Report Name",
+          "namePlaceholder": "e.g. March 2024 Expenses",
+          "employeeId": "Employee",
+          "employeePlaceholder": "Select an employee",
+          "accountingDate": "Accounting Date",
+          "notes": "Notes",
+          "notesPlaceholder": "Additional notes…"
+        },
+        "submitLabel": "Save expense report"
+      },
+      "editExpense": {
+        "title": "Edit expense",
+        "description": "Update this draft expense line.",
+        "sections": {
+          "details": "Details"
+        },
+        "fields": {
+          "name": "Description",
+          "unitAmount": "Unit amount",
+          "quantity": "Quantity",
+          "productId": "Category",
+          "taxIds": "Tax IDs",
+          "paymentMode": "Payment mode",
+          "merchantKey": "Merchant",
+          "receiptFile": "Receipt file",
+          "hasReceipt": "Receipt attached",
+          "description": "Notes"
+        }
+      },
+      "addToReport": {
+        "title": "Add to expense report",
+        "description": "Attach this draft line to a draft report for the same organization.",
+        "sections": {
+          "sheet": "Report"
+        },
+        "fields": {
+          "sheetId": "Expense report",
+          "sheetPlaceholder": "Select a draft report"
+        },
+        "emptySheets": "No draft reports for this employee — create a report first."
+      },
+      "postReport": {
+        "title": "Post expense report",
+        "description": "Create the journal entry (expense / employee payable) for this approved report.",
+        "sections": {
+          "accounts": "Accounting",
+          "adjustments": "Taxes, cards and advances"
+        },
+        "fields": {
+          "accountingDate": "Accounting date",
+          "journalId": "Journal",
+          "defaultExpenseAccountId": "Expense account",
+          "payableAccountId": "Employee payable account",
+          "defaultTaxAccountId": "Tax recoverable account (optional)",
+          "cardLiabilityAccountId": "Corporate card liability (if card lines)",
+          "advanceAccountId": "Advance clearing account (if advances applied)",
+          "fxFeeAccountId": "Card FX fee expense account",
+          "fxFeeAmount": "FX fee amount override (optional)"
+        },
+        "submitLabel": "Post to ledger",
+        "accountsHint": "Choose the journal and accounts for this report. Posting creates ledger entries; it does not pay the employee.",
+        "adjustmentsHint": "Use these accounts only when this report includes tax, company card charges, an advance or an exchange fee."
+      },
+      "reimburseReport": {
+        "title": "Reimburse expense report",
+        "description": "Record a reimbursement payment for this posted report.",
+        "sections": {
+          "accounts": "Payment"
+        },
+        "fields": {
+          "paymentDate": "Payment date",
+          "journalId": "Journal",
+          "payableAccountId": "Employee payable account",
+          "liquidityAccountId": "Cash / bank account",
+          "amount": "Amount to reimburse (optional)",
+          "amountHint": "Leave empty to reimburse the full amount due. A partial payment keeps the report in Posted status."
+        },
+        "submitLabel": "Record reimbursement",
+        "accountsHint": "Record a reimbursement payment against the posted report. Select the payment journal, employee payable account and bank or cash account."
+      },
+      "setAllocations": {
+        "title": "Split expense allocations",
+        "description": "Allocate this draft expense across analytic accounts and/or projects. Shares must total 100% (up to 4 lines).",
+        "sections": {
+          "lines": "Allocation lines"
+        },
+        "fields": {
+          "analyticAccountId1": "Analytic account (line 1)",
+          "projectId1": "Project ID (line 1)",
+          "sharePercent1": "Share % (line 1)",
+          "billable1": "Billable (line 1)",
+          "analyticAccountId2": "Analytic account (line 2)",
+          "projectId2": "Project ID (line 2)",
+          "sharePercent2": "Share % (line 2)",
+          "billable2": "Billable (line 2)",
+          "analyticAccountId3": "Analytic account (line 3)",
+          "projectId3": "Project ID (line 3)",
+          "sharePercent3": "Share % (line 3)",
+          "billable3": "Billable (line 3)",
+          "analyticAccountId4": "Analytic account (line 4)",
+          "projectId4": "Project ID (line 4)",
+          "sharePercent4": "Share % (line 4)",
+          "billable4": "Billable (line 4)"
+        }
+      },
+      "upsertMileageRate": {
+        "title": "Mileage rate",
+        "description": "Create or update a company mileage rate (effective dates enforced on expense create).",
+        "sections": {
+          "rate": "Rate details"
+        },
+        "fields": {
+          "rateId": "Existing rate ID (optional)",
+          "name": "Name",
+          "currencyId": "Currency",
+          "ratePerUnit": "Rate per unit",
+          "unit": "Unit",
+          "effectiveFrom": "Effective from",
+          "effectiveTo": "Effective to",
+          "active": "Active"
+        }
+      },
+      "upsertPerDiemRate": {
+        "title": "Daily allowance rate",
+        "description": "Add or update a daily allowance rate for a location.",
+        "sections": {
+          "rate": "Rate details"
+        },
+        "fields": {
+          "rateId": "Existing rate ID (optional)",
+          "name": "Name",
+          "locationCode": "Location code",
+          "currencyId": "Currency",
+          "amountPerDay": "Amount per day",
+          "effectiveFrom": "Effective from",
+          "effectiveTo": "Effective to",
+          "active": "Active"
+        }
+      },
+      "projectRebill": {
+        "title": "Project rebill",
+        "description": "Create a customer invoice from billable project allocations on this posted report.",
+        "sections": {
+          "accounts": "Invoice accounts"
+        },
+        "fields": {
+          "invoiceDate": "Invoice date",
+          "journalId": "Journal",
+          "receivableAccountId": "Receivable account",
+          "incomeAccountId": "Income account"
+        }
+      },
+      "capture": {
+        "project": "Project",
+        "projectPlaceholder": "Select an optional project",
+        "expenseProduct": "Expense product",
+        "productEligibility": "Select a product. Expense eligibility is checked when you save.",
+        "productPlaceholder": "Select an optional expense product",
+        "taxes": "Taxes",
+        "taxHint": "Select the purchase taxes that apply to this expense.",
+        "employeeRequired": "Select an employee before uploading a receipt.",
+        "receiptRequired": "Choose a receipt file, or clear the receipt checkbox.",
+        "noProject": "No project",
+        "noProduct": "No expense product",
+        "financeRequired": "Complete the required date, journal, and account fields.",
+        "companyRequired": "Select a company before saving this expense.",
+        "employeeUnavailable": "Select an employee available in this company. Your signed-in account does not select an employee automatically.",
+        "pricelistRequired": "Select an available price list. Its currency is used for this expense.",
+        "currencyRequired": "The selected price list has no valid currency. Select another price list or ask an administrator to complete its setup.",
+        "dateRequired": "Enter a valid expense date before saving. Your entries have been retained.",
+        "contextRequired": "Check the employee and price list before saving this report. Your entries have been retained.",
+        "receiptSection": "Receipt and purpose",
+        "amountSection": "Employee and amount",
+        "optionalSection": "Optional references and notes",
+        "currencyHint": "The selected price list supplies the expense currency. Check it before saving.",
+        "employeeHint": "Select the employee who incurred this expense. This is separate from your signed-in account.",
+        "unitAmount": "Unit amount",
+        "unitAmountHint": "Enter the amount for one unit. The saved expense uses this amount and the quantity.",
+        "quantityHint": "Leave empty for one unit. Enter a quantity only when the amount applies to each unit.",
+        "reportContext": "Report owner and currency",
+        "singleUnitHint": "Quick capture records one unit. This amount is the expense amount before any server calculation.",
+        "financeSourcesRequired": "Journals or accounts could not be loaded. Retry the lookup before continuing. Your entries are retained.",
+        "financeSourcesDenied": "You do not have access to the journals or accounts needed for this action. Ask your administrator to check your access.",
+        "financeSourcesLoading": "Loading journals and accounts. Your entries are retained.",
+        "employeeDefaultHint": "Selected from the active employee record linked to your signed-in account in this company. Change it if you are entering an expense for someone else."
+      },
+      "actions": {
+        "addExpenseToReport": "Add to expense report",
+        "upsertExpenseMileageRate": "Save mileage rate",
+        "upsertExpensePerDiemRate": "Save daily allowance rate",
+        "projectRebillExpenseReport": "Create rebill invoice"
+      }
+    },
+    "operationsTab": "Operations",
+    "operationsTabDescription": "Capture receipts and review retained expense saves",
+    "page": {
+      "backToReports": "Back to expense reports",
+      "discussion": "Discussion",
+      "moreInList": "Post or reimburse in the list",
+      "moreInListHint": "Posting, reimbursing and rebilling ask for details and are done from the list.",
+      "notFound": "Expense report not found",
+      "notFoundHint": "It may have been deleted, or belong to another organization.",
+      "refuseReason": "Reason (optional)",
+      "nextStep": {
+        "approveDesc": "Review submitted expense lines and approve to unlock posting.",
+        "approveTitle": "Approve expense report",
+        "postDesc": "Post this approved expense report to accounting before reimbursement.",
+        "postTitle": "Post journal entry",
+        "reimburseDesc": "Record the reimbursement payment for this posted expense report.",
+        "reimburseTitle": "Reimburse employee",
+        "submitDesc": "Send this draft expense report to the approval queue.",
+        "submitTitle": "Submit for approval"
+      },
+      "summary": "Report summary"
+    },
+    "inlineEdit": {
+      "nameRequired": "An expense needs a description",
+      "quantityInvalid": "Quantity must be above 0"
+    },
+    "workflowUi": {
+      "selectRecord": "Select a record",
+      "noRecords": "No matching records available.",
+      "capture": "Receipt capture",
+      "reconciliation": "Card reconciliation",
+      "settings": "Expense settings",
+      "createReport": "Create report",
+      "reviewReport": "Review report",
+      "attachReceipt": "Attach receipt",
+      "expense": "Expense",
+      "statement": "Card statement line",
+      "employee": "Employee",
+      "currency": "Currency",
+      "journal": "Journal",
+      "cashAccount": "Cash account",
+      "advanceAccount": "Advance account",
+      "advance": "Advance",
+      "report": "Expense report",
+      "amountUnavailable": "Amount unavailable",
+      "reportCurrencyMismatch": "Use the same employee and currency as this expense. Your entries have been retained.",
+      "selectionUnavailable": "A selected record is no longer available. Choose an available record before continuing.",
+      "submitEffect": "Sends this report for approval. It does not post accounting entries or record a reimbursement.",
+      "approveEffect": "Approves this report. Posting to accounting is a separate action.",
+      "refuseEffect": "Refuses this report with your reason and returns its expenses to draft for correction.",
+      "unmatchTitle": "Unmatch an existing statement line",
+      "unmatchHint": "Enter the exact matched statement line ID. The current statement lookup provides unmatched lines only.",
+      "reconciliationHint": "Match corporate card statement lines to expenses by name, amount and currency."
+    },
+    "allocations": {
+      "project": "Project",
+      "analyticAccount": "Analytic account",
+      "invalidDraft": "The retained allocation rows could not be read. Start replacement rows before saving.",
+      "startRows": "Start replacement rows",
+      "noChoices": "No company projects or active analytic accounts are available. Ask an administrator to complete allocation setup.",
+      "row": "Allocation {{number}}",
+      "noProject": "No project",
+      "projectUnavailable": "The selected project is unavailable. Clear it or choose a current company project.",
+      "noAnalyticAccount": "No analytic account",
+      "accountUnavailable": "The selected analytic account is unavailable. Clear it or choose an active company account.",
+      "share": "Share (%)",
+      "billable": "Billable to customer",
+      "total": "Allocated: {{total}}%. Total must equal 100%.",
+      "addRow": "Add allocation",
+      "removeLast": "Remove last allocation",
+      "replacementHint": "Existing allocations are not loaded here. Saving replaces all allocations on this expense with the rows below. Review every row before saving.",
+      "replace": "Replace allocations",
+      "confirmReplacement": "I have reviewed these rows and want to replace this expense's allocations.",
+      "confirmRequired": "Confirm that you want these rows to replace the existing allocations.",
+      "reviewRequired": "Confirm the replacement for a current draft expense you can edit. Your rows are retained.",
+      "invalidRow": "Each allocation needs a current company project or active analytic account, a share greater than 0 and at most 100, and a billable choice. Correct invalid or unavailable selections; your rows are retained.",
+      "sources": {
+        "loading": "Loading choices…",
+        "denied": "Access restricted",
+        "error": "Choices could not be verified",
+        "partial": "Choices could not be verified"
+      },
+      "loadedHint": "These are the saved allocations for this expense. Review every row before saving your changes.",
+      "save": "Save allocations",
+      "readUnavailable": "Saved allocations could not be verified. Retry the read before editing or saving.",
+      "changed": "Saved allocations changed since this editor opened. Your edits are retained. Close and reopen this expense to review the current saved rows before replacing them.",
+      "loadBeforeEdit": "Load this expense's saved allocations before making changes.",
+      "read": {
+        "loading": "Loading saved allocations…",
+        "denied": "Access to this expense's allocations is restricted.",
+        "error": "Saved allocations could not be verified.",
+        "partial": "Saved allocations could not be verified.",
+        "ready": "Loading saved allocations…"
+      }
+    },
+    "history": {
+      "employee": "Select the employee who incurred the expense. Verify the price list currency and amount.",
+      "unlinked": "Expense saved. The link to the report could not be verified. Check the existing expense before creating another.",
+      "currency": "Choose a price list in the approved expense currency ({{currency}})."
+    }
+  }
+}

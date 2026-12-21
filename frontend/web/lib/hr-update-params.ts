@@ -7,27 +7,13 @@ import type {
 } from "@lumiere/stdb/types"
 import type { Timestamp } from "spacetimedb"
 
-import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
-import { stbTimestampFromDate } from "@/lib/stb-timestamp"
+import {
+  optionalBigIntU64,
+  optionalTimestampFromForm,
+  optionalTrimmedString,
+} from "@lumiere/erp-shared/form-coercion"
 import { timestampToDateInputValue } from "@/lib/crm-update-params"
-
-function optionalString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
-
-function optionalTimestamp(v: unknown): Timestamp | undefined {
-  if (v == null || String(v).trim() === "") return undefined
-  const d = new Date(String(v))
-  return Number.isNaN(d.getTime()) ? undefined : stbTimestampFromDate(d)
-}
-
-function employmentTypeFromForm(v: unknown): UpdateEmployeeParams["employmentType"] {
-  const tag = String(v ?? "FullTime")
-  if (tag === "PartTime" || tag === "Contract" || tag === "Intern") return { tag }
-  return { tag: "FullTime" }
-}
+import { employmentTypeFromForm } from "./hr-form-values"
 
 export function enumTag(v: unknown): string {
   if (v == null) return ""
@@ -96,17 +82,17 @@ export function toUpdateEmployeeParams(
   formData: Record<string, unknown>,
 ): Partial<UpdateEmployeeParams> {
   const params: Partial<UpdateEmployeeParams> = {}
-  const name = optionalString(formData.name)
+  const name = optionalTrimmedString(formData.name)
   if (name !== undefined) params.name = name
-  const jobTitle = optionalString(formData.jobTitle)
+  const jobTitle = optionalTrimmedString(formData.jobTitle)
   if (jobTitle !== undefined) params.jobTitle = jobTitle
   const departmentId = optionalBigIntU64(formData.departmentId)
   if (departmentId !== undefined) params.departmentId = departmentId
-  const workEmail = optionalString(formData.workEmail)
+  const workEmail = optionalTrimmedString(formData.workEmail)
   if (workEmail !== undefined) params.workEmail = workEmail
-  const workPhone = optionalString(formData.workPhone)
+  const workPhone = optionalTrimmedString(formData.workPhone)
   if (workPhone !== undefined) params.workPhone = workPhone
-  const workLocation = optionalString(formData.workLocation)
+  const workLocation = optionalTrimmedString(formData.workLocation)
   if (workLocation !== undefined) params.workLocation = workLocation
 
   if (formData.employmentType == null || String(formData.employmentType) === "") {
@@ -123,13 +109,13 @@ export function toUpdateDepartmentParams(
   formData: Record<string, unknown>,
 ): Partial<UpdateDepartmentParams> {
   const params: Partial<UpdateDepartmentParams> = {}
-  const name = optionalString(formData.name)
+  const name = optionalTrimmedString(formData.name)
   if (name !== undefined) params.name = name
   const parentId = optionalBigIntU64(formData.parentId)
   if (parentId !== undefined) params.parentId = parentId
   const managerId = optionalBigIntU64(formData.managerId)
   if (managerId !== undefined) params.managerId = managerId
-  const note = optionalString(formData.note)
+  const note = optionalTrimmedString(formData.note)
   if (note !== undefined) params.note = note
   if (typeof formData.isActive === "boolean") params.isActive = formData.isActive
   return params
@@ -139,14 +125,14 @@ export function toUpdateJobPositionParams(
   formData: Record<string, unknown>,
 ): Partial<UpdateJobPositionParams> {
   const params: Partial<UpdateJobPositionParams> = {}
-  const name = optionalString(formData.name)
+  const name = optionalTrimmedString(formData.name)
   if (name !== undefined) params.name = name
   const departmentId = optionalBigIntU64(formData.departmentId)
   if (departmentId !== undefined) params.departmentId = departmentId
   if (formData.expectedEmployees != null && String(formData.expectedEmployees) !== "") {
     params.expectedEmployees = Number(formData.expectedEmployees)
   }
-  const state = optionalString(formData.state)
+  const state = optionalTrimmedString(formData.state)
   if (state !== undefined) params.state = state
   if (typeof formData.isActive === "boolean") params.isActive = formData.isActive
   return params
@@ -162,16 +148,16 @@ export function toUpdateContractParams(
     wageChangeReason?: string
     wageEffectiveFrom?: Timestamp
   } = {}
-  const name = optionalString(formData.name)
+  const name = optionalTrimmedString(formData.name)
   if (name !== undefined) params.name = name
   if (formData.wage != null && String(formData.wage) !== "") params.wage = Number(formData.wage)
-  const wageEffectiveFrom = optionalTimestamp(formData.wageEffectiveFrom)
+  const wageEffectiveFrom = optionalTimestampFromForm(formData.wageEffectiveFrom)
   if (wageEffectiveFrom !== undefined) params.wageEffectiveFrom = wageEffectiveFrom
-  const wageChangeReason = optionalString(formData.wageChangeReason)
+  const wageChangeReason = optionalTrimmedString(formData.wageChangeReason)
   if (wageChangeReason !== undefined) params.wageChangeReason = wageChangeReason
-  const dateEnd = optionalTimestamp(formData.dateEnd)
+  const dateEnd = optionalTimestampFromForm(formData.dateEnd)
   if (dateEnd !== undefined) params.dateEnd = dateEnd
-  const notes = optionalString(formData.notes)
+  const notes = optionalTrimmedString(formData.notes)
   if (notes !== undefined) params.notes = notes
   return params
 }
@@ -180,7 +166,7 @@ export function toUpdateLeaveTypeParams(
   formData: Record<string, unknown>,
 ): Partial<UpdateLeaveTypeParams> {
   const params: Partial<UpdateLeaveTypeParams> = {}
-  const name = optionalString(formData.name)
+  const name = optionalTrimmedString(formData.name)
   if (name !== undefined) params.name = name
   if (formData.maxLeaves != null && String(formData.maxLeaves) !== "") {
     params.maxLeaves = Number(formData.maxLeaves)

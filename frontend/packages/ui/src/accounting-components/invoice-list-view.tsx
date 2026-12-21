@@ -25,18 +25,19 @@ export function InvoiceListView({
   onDownloadPdf,
   ...props
 }: InvoiceListViewProps) {
-  const [density, setDensity] = useTableDensity("accounting-invoices-list")
+  const [density, setDensity, densityOverride] = useTableDensity("accounting-invoices-list")
   return (
     <div
-      className="space-y-4 [--table-cell-y:1rem] data-[density=compact]:[--table-cell-y:0.75rem] [&_td]:tabular-nums"
+      className="min-w-0 space-y-(--section-gap)"
       data-density={density}
       data-testid="finance-money-list"
     >
       <AccountingWorklistView
         viewSettings={
-          <TableDensityControl value={density} onChange={setDensity} />
+          <TableDensityControl value={densityOverride} onChange={setDensity} />
         }
         {...props}
+        density={density}
         kind="invoice"
         rows={invoices}
         onSelect={onSelectInvoice}

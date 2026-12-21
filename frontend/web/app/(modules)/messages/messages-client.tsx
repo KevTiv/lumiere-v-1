@@ -1,4 +1,5 @@
 "use client"
+import { identityToHex as identityHex } from "@lumiere/ui/lib/identity-label"
 import {
   mapDashboardWidgets,
   withDashboardSections,
@@ -46,6 +47,12 @@ import {
   type MessageReplyInput,
 } from "./message-conversation-workspace"
 import { MessageBatchesPanel } from "./message-batches-panel"
+import { MetaWhatsAppPanel } from "./meta-whatsapp-panel"
+import { WhatsAppImportDialog } from "./whatsapp-import-dialog"
+import { WhatsAppHistoryDialog } from "./whatsapp-history-dialog"
+import { namedCompanyContacts } from "./whatsapp-history-controls"
+import { TeamChatDialog } from "./team-chat-dialog"
+import { WhatsAppInboxDialog, WhatsAppTools } from "./whatsapp-inbox-dialog"
 import { useMessagesModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
   useMailFollowers,
@@ -61,7 +68,7 @@ import {
 } from "@lumiere/query-hooks/hooks/messages"
 import { useContacts, useUsers } from "@lumiere/query-hooks/hooks/crm"
 import { useAccountMoves } from "@lumiere/query-hooks/hooks/accounting"
-import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
+import { optionalBigIntU64, commaSeparatedList as csvList } from "@lumiere/erp-shared/form-coercion"
 import { mailMessageRowsToSelectOptions } from "@/lib/form-lookup"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import {
@@ -77,23 +84,6 @@ interface MessagesClientProps {
 
 type MessagesClientLoadedProps = Omit<MessagesClientProps, "organizationId"> & {
   organizationId: number
-}
-
-function csvList(value: unknown): string[] {
-  return String(value ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean)
-}
-
-function identityHex(v: unknown): string {
-  if (v == null) return ""
-  if (typeof v === "string") return v.toLowerCase()
-  if (typeof v === "object" && v !== null && "toHex" in v) {
-    const th = (v as { toHex: () => { toString: () => string } }).toHex
-    if (typeof th === "function") return th.call(v).toString().toLowerCase()
-  }
-  return String(v).toLowerCase()
 }
 
 function MessageWorkspaceLoading() {
@@ -188,7 +178,7 @@ function MessagesClientLoaded({
     useMailFollowers(orgId, undefined, scopeKey),
   )
   const followers = followersRead.rows
-  const contactsQuery = useContacts(orgId)
+  const contactsQuery = useContacts(orgId, undefined, scopeKey)
   const { data: contacts = [] } = contactsQuery
   const { data: users = [] } = useUsers(orgId)
   const accountMovesQuery = useAccountMoves(orgId)
@@ -244,6 +234,11 @@ function MessagesClientLoaded({
       t,
     ],
   )
+  const historyContacts = useMemo(() => {
+    if (!activeCompanyId || !checkPermission("contact", "read").allowed ||
+        contactChoicesRead.state.status !== "ready") return []
+    return namedCompanyContacts(contactChoicesRead.rows, recordChoices, organizationId, activeCompanyId)
+  }, [activeCompanyId, checkPermission, contactChoicesRead.rows, contactChoicesRead.state.status, recordChoices, organizationId])
   const recordChoicesLoading =
     contactChoicesRead.state.status === "loading" ||
     moveChoicesRead.state.status === "loading"
@@ -411,14 +406,63 @@ function MessagesClientLoaded({
               permissionsReady !== false &&
               checkPermission("mail_message", "create").allowed &&
               messagesRead.state.status === "ready"
+            const companyId = activeCompanyId && Number.isSafeInteger(activeCompanyId) && activeCompanyId > 0
+              ? BigInt(activeCompanyId) : null
+            const canReadWhatsApp = companyId && checkPermission("operational_message", "read").allowed
+            const canReadInbox = canReadWhatsApp && checkPermission("contact", "read").allowed
+            const canReadGroups = canReadWhatsApp && checkPermission("integrations", "read").allowed
             return {
               ...tab,
               type: "custom" as const,
               createForm: undefined,
+              primaryAction:
+                messagesRead.state.status === "ready" ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={t("messages.liveInboxHint", {
+                      defaultValue: "Live conversation inbox for the active company.",
+                    })}
+                  >
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t("common.live", { defaultValue: "Live" })}
+                  </span>
+                ) : undefined,
               customContent:
                 messagesRead.state.status === "ready" ? (
                   <MessageConversationWorkspace
                     key={scopeKey}
+                    tools={
+                      <>
+                        {identity && companyId && checkPermission("mail_message", "read").allowed && (
+                          <TeamChatDialog organizationId={String(orgId)} companyId={String(companyId)}
+                            actorId={identity.toLowerCase().replace(/^0x/, "")} scopeKey={scopeKey} canCreate={canCreate} />
+                        )}
+                        {identity && (canReadInbox || canCreate || canReadGroups) && (
+                          <WhatsAppTools>
+                            {canReadInbox && companyId && (
+                              <WhatsAppInboxDialog organizationId={orgId} companyId={companyId} scopeKey={scopeKey}
+                                canSend={checkPermission("operational_message", "create").allowed} />
+                            )}
+                            {canReadGroups && companyId && (
+                              <WhatsAppHistoryDialog organizationId={String(orgId)} companyId={String(companyId)}
+                                actorId={identity.toLowerCase().replace(/^0x/, "")} contacts={historyContacts} />
+                            )}
+                            {canCreate && (
+                              <WhatsAppImportDialog
+                                organizationId={orgId}
+                                identity={identity}
+                                messages={messages}
+                                choices={recordChoices.filter((choice) =>
+                                  (choice.model === "contact" ? contactChoicesRead : moveChoicesRead).state.status === "ready"
+                                )}
+                                onOpenMessage={(id) => updateConversationUrl(id, "")}
+                              />
+                            )}
+                            {canReadGroups && <MetaWhatsAppPanel organizationId={orgId} />}
+                          </WhatsAppTools>
+                        )}
+                      </>
+                    }
                     pendingAttempts={pendingReplies}
                     onPendingAttempt={(threadId, attempt) =>
                       setPendingReplies((previous) => {
@@ -502,14 +546,32 @@ function MessagesClientLoaded({
             return {
               ...tab,
               ...withAuthor,
+              ...(tab.id === "notifications" &&
+              messagesRead.state.status === "ready" &&
+              followersRead.state.status === "ready"
+                ? {
+                    primaryAction: (
+                      <span
+                        className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
+                        title={t("messages.liveNotificationsHint", {
+                          defaultValue: "Live notifications feed for the active company.",
+                        })}
+                      >
+                        <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                        {t("common.live", { defaultValue: "Live" })}
+                      </span>
+                    ),
+                  }
+                : {}),
 
               recordSheet: {
                 titleKey: "body",
                 openHref: messageRecordHref,
                 actions: (row) => (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
+                      size="sm"
                       onClick={() => updateConversationUrl(String(row.id))}
                     >
                       {t("messages.workspace.openConversation", {
@@ -521,7 +583,7 @@ function MessagesClientLoaded({
                         identity?.toLowerCase().replace(/^0x/, "") &&
                       !isNotificationRead(row) && (
                         <Button
-                          variant="outline"
+                          size="sm"
                           disabled={
                             markNotificationRead.isPending ||
                             messagesRead.state.status !== "ready"
@@ -600,8 +662,12 @@ function MessagesClientLoaded({
       pendingReplies,
       messages,
       messagesRead.state.status,
+      followersRead.state.status,
       users,
+      historyContacts,
       recordChoices,
+      contactChoicesRead.state.status,
+      moveChoicesRead.state.status,
       permissionsReady,
       checkPermission,
       searchParams,

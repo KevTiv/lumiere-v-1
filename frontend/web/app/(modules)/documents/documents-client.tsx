@@ -8,7 +8,12 @@ import Link from "next/link"
 import { guideLibraryHref } from "@/lib/assistant-guides"
 import { DocumentUploadReceipts } from "../../../components/document-upload-receipts"
 import { useManagedDocumentUpload } from "@/lib/use-managed-document-upload"
+import { DocumentPublicationPanel } from "../../../components/document-publication-panel"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
+import { DocumentLibraryTree } from "../../../components/document-library-tree"
+import { DocumentArchiveDownload } from "../../../components/document-archive-download"
 import { DocumentViewerDialog } from "../../../components/document-viewer-dialog"
+import { documentViewerCompanyId } from "@/lib/document-viewer"
 import { useDeletedDocumentFolders, useDocumentLocationMutation } from "@lumiere/query-hooks/hooks/document-locations"
 import { documentFolderDestinations } from "./document-folder-gates"
 import { documentRegistrationFromParams } from "@/lib/document-upload-receipts"
@@ -156,7 +161,6 @@ type DocumentRowAction =
 
 interface DocumentsClientProps {
   initialDocuments?: Document[]
-  initialDeletedDocuments?: Record<string, unknown>[]
   initialArticles?: KnowledgeArticle[]
   initialCategories?: KnowledgeArticleCategory[]
   initialFolders?: DocumentFolder[]
@@ -206,7 +210,6 @@ interface DocumentUploadFields {
 
 function DocumentsClientLoaded({
   initialDocuments,
-  initialDeletedDocuments,
   initialArticles,
   initialCategories,
   initialFolders,
@@ -267,7 +270,12 @@ function DocumentsClientLoaded({
 
   const documentsRead = moduleCollection(useDocuments(orgId, initialDocuments))
   const documents = documentsRead.rows
-  const deletedDocumentsRead = moduleCollection(useDeletedDocuments(orgId, initialDeletedDocuments))
+  const viewerDocument = viewer?.scopeKey === templateScopeKey
+    ? documents.find((document) => String(document.id) === viewer.documentId)
+    : undefined
+  const canReadDiscard = templateScopeReady && templatePermissionsReady === true &&
+    checkPermission("document", "read").allowed && checkPermission("document", "admin").allowed
+  const deletedDocumentsRead = moduleCollection(useDeletedDocuments(orgId, canReadDiscard, templateScopeKey))
   const deletedDocuments = deletedDocumentsRead.rows
   const articlesQuery = useKnowledgeArticles(orgId, initialArticles)
   const articlesRead = moduleCollection(articlesQuery)
@@ -316,7 +324,7 @@ function DocumentsClientLoaded({
   browserActionScope.current = { key: templateScopeKey, upload: canUploadDocument, createFolder: canCreateDocumentFolder }
   const retentionAuthority = useRetentionPurgeAuthority(
     templateScopeKey,
-    browserScopeReady && checkPermission("document", "read").allowed && checkPermission("document", "delete").allowed,
+    browserScopeReady && canReadDiscard,
     browserScopeReady && checkPermission("document", "read").allowed && checkPermission("document", "admin").allowed,
     t("documents.retentionPreview.scopeChanged", { defaultValue: "Your company or document permissions changed. Reopen the purge preview." }),
   )
@@ -542,10 +550,10 @@ function DocumentsClientLoaded({
       title: t("documents.retentionPreview.title", { defaultValue: "Review documents before permanent purge" }),
       confirmLabel: delaySeconds === 0 ? t("documents.retentionPreview.purge", { defaultValue: "Permanently purge" }) : t("documents.retentionPreview.schedule", { defaultValue: "Schedule purge" }),
       description: <span className="block space-y-3">
-        <span className="block">{t("documents.retentionPreview.orgScope", { defaultValue: "This action covers the entire organization, across companies. It permanently removes eligible recycle-bin documents and their versions." })}</span>
+        <span className="block">{t("documents.retentionPreview.orgScope", { defaultValue: "This removes eligible document records across the organization. Stored files require separate verified cleanup." })}</span>
         <span className="block">{t("documents.retentionPreview.held", { defaultValue: "{{count}} documents are excluded by active legal holds.", count: preview.heldCount })}</span>
         {delaySeconds > 0 ? <span className="block">{t("documents.retentionPreview.delayed", { defaultValue: "Scheduled in {{seconds}} seconds. This preview includes documents whose retention expires by that time. Eligibility and legal holds are checked again when the job runs; the final set can change.", seconds: delaySeconds })}</span> : null}
-        <span role="list" className="block max-h-64 space-y-2 overflow-y-auto">{preview.documents.map((document) => <span role="listitem" key={document.id} className="block break-words rounded border p-2">{document.name} · #{document.id}{document.companyId ? ` · ${t("documents.retentionPreview.company", { defaultValue: "Company" })} #${document.companyId}` : ""}</span>)}</span>
+        <span role="list" className="block max-h-64 space-y-2 overflow-y-auto">{preview.documents.map((document) => <span role="listitem" key={document.id} className="block break-words rounded-md border border-divider p-2">{document.name} · #{document.id}{document.companyId ? ` · ${t("documents.retentionPreview.company", { defaultValue: "Company" })} #${document.companyId}` : ""}</span>)}</span>
         <span className="block">{t("documents.retentionPreview.finalCheck", { defaultValue: "The scope is refreshed before requesting the purge. Purged documents cannot be restored." })}</span>
       </span>,
     })
@@ -561,7 +569,7 @@ function DocumentsClientLoaded({
       const values = await askForm({
         title,
         description: t("documents.knowledgeActions.retentionPurgeHint", {
-          defaultValue: "Permanently deletes recycle-bin documents whose retention period has ended, after the delay.",
+          defaultValue: "After the delay, remove discarded records whose retention period has ended. Stored files require separate verified cleanup.",
         }),
         fields: [
           {
@@ -1177,14 +1185,26 @@ function DocumentsClientLoaded({
           }
         }
         if (tab.id === "documents-recycle-bin" && tab.entityConfig) {
+          const view = tab.entityConfig.view
           return {
             ...tab,
+            label: t("documents.archive.discarded"),
             entityConfig: withTableActions(
-              tab.entityConfig,
+              { ...tab.entityConfig, view: view.mode === "table" ? {
+                ...view,
+                columns: [...view.columns, {
+                  key: "archive",
+                  label: t("documents.archive.label"),
+                  render: (_value: unknown, row: EntityRow) => String(row.companyId) === String(operatingCompanyId)
+                    ? <DocumentArchiveDownload documentId={String(row.id)} companyId={operatingCompanyId} kind="discard" />
+                    : null,
+                }],
+              } : view },
               [
                 {
                   id: "restore-document",
-                  label: "Restore",
+                  label: t("common.restore", { defaultValue: "Restore" }),
+                  permission: { resource: "document", action: "write" },
                   requiresSelection: true,
                   selection: "multiple",
                   successMessage: t("common.actionCompleted", { action: "Restore" }),
@@ -1204,7 +1224,7 @@ function DocumentsClientLoaded({
                   id: "purge-expired",
                   label: "Purge expired",
                   requiresSelection: false,
-                  permission: { resource: "document", action: "delete" },
+                  permission: { resource: "document", action: "admin" },
                   successMessage: t("common.actionCompleted", { action: "Purge expired" }),
                   onClick: async () => {
                     setDocumentToolbarError(null)
@@ -1375,6 +1395,7 @@ function DocumentsClientLoaded({
     }),
     [
       liveSections,
+      operatingCompanyId,
       templateScopeKey,
       locationGeneration,
       canWriteFolders,
@@ -1600,7 +1621,10 @@ function DocumentsClientLoaded({
 
   return (
     <>
-      {operatingCompanyId ? <div className="mb-3 flex justify-end"><Link href={guideLibraryHref(String(operatingCompanyId))} className="text-sm text-primary underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link></div> : null}
+      {operatingCompanyId ? <div className="mb-3 flex justify-end gap-4">
+        {templatePermissionsReady && checkPermission("formal_occurrence", "read").allowed && <Link href="/formalities" className="text-sm text-primary underline underline-offset-4">{t("formalities.title", { defaultValue: "Formalities register" })}</Link>}
+        {templatePermissionsReady && checkPermission("sale_order", "read").allowed && <Link href={`/documents/workbooks?companyId=${operatingCompanyId}`} className="text-sm text-primary underline underline-offset-4">{t("workbookActivity.title", { defaultValue: "Connected Sales workbooks" })}</Link>}
+        <Link href={guideLibraryHref(String(operatingCompanyId))} className="text-sm text-primary underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link></div> : null}
       <DocumentUploadReceipts rows={uploadReceipts.rows} error={uploadReceipts.error} onResume={uploadReceipts.resume} />
       {processingToolbarError ? (
         <p className="text-sm text-destructive mb-2" role="alert">
@@ -1640,6 +1664,7 @@ function DocumentsClientLoaded({
       <DocumentViewerDialog
         organizationId={orgId}
         documentId={viewer?.scopeKey === templateScopeKey ? viewer.documentId : null}
+        documentCompanyId={documentViewerCompanyId(viewerDocument)}
         recordHref={viewer?.scopeKey === templateScopeKey ? documentBrowserRecordHref(viewer.documentId, browserViewState, browserQuery) : undefined}
         onOpenChange={(open) => { if (!open) setViewer(null) }}
       />
@@ -1660,7 +1685,24 @@ function DocumentsClientLoaded({
         assistantFormBlocked={quickActionForm !== null || templateDesigner !== null || documentRowAction !== null || viewer !== null || locationDialog !== null || completeModalRows !== null || ackModalRows !== null}
         config={{
           ...config,
-          tabs: [...config.tabs, ...(folderTrashTab ? [folderTrashTab] : [])].map((tab) =>
+          tabs: [
+            ...config.tabs.filter((tab) => tab.id !== "documents-recycle-bin" || canReadDiscard),
+            ...(browserScopeReady && checkPermission("document", "read").allowed ? [{
+              id: "my-files",
+              label: t("documents.library.title", { defaultValue: "My files" }),
+              type: "custom" as const,
+              customContent: documentsRead.state.status === "ready" && foldersRead.state.status === "ready"
+                ? <DocumentLibraryTree key={templateScopeKey} organizationId={orgId} companyId={operatingCompanyId}
+                    documents={data.documents} folders={data["document-folders"]} identityLabels={identityLabels} />
+                : <ModuleDataNotice state={mergeModuleStates([documentsRead.state, foldersRead.state])} />,
+            }, ...(checkPermission("document_version", "read").allowed ? [{
+              id: "document-publications",
+              label: t("documents.archive.publications"),
+              type: "custom" as const,
+              customContent: <DocumentPublicationPanel organizationId={orgId} companyId={operatingCompanyId} />,
+            }] : [])] : []),
+            ...(folderTrashTab ? [folderTrashTab] : []),
+          ].map((tab) =>
             tab.id === "documents" && tab.type === "entity"
               ? {
                   ...tab,

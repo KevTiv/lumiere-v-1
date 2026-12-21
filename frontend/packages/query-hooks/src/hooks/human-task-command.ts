@@ -1,6 +1,7 @@
+import { humanTaskAssignment, humanTaskDecision } from "@lumiere/erp-shared/state-registry"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import type { ClaimHumanTaskInput, DecideHumanTaskInput, ResubmitHumanTaskInput } from "./approvals"
-import { approvalTaskStatus } from "./approval-controls"
+import { approvalSource, approvalTaskStatus, type ApprovalSource } from "./approval-controls"
 import { AmbiguousOperationEffectError, type CanonicalRecordRef } from "./operation-effect"
 import { parseWorkBoardPage, workBoardQueryPath, type WorkBoardScope } from "./work-board-model"
 
@@ -18,6 +19,7 @@ export function newHumanTaskAttempt(kind: "claim" | "decision" | "resubmit"): Hu
 }
 
 interface HumanTaskCommandScope {
+  readonly reviewedSource?: ApprovalSource
   readonly organizationId: string
   readonly companyId: string
   readonly taskId: string
@@ -90,7 +92,7 @@ export async function humanTaskInputHash(fields: readonly string[]): Promise<str
 
 function baseExpectation(
   scope: WorkBoardScope,
-  input: Pick<ClaimHumanTaskInput, "companyId" | "taskId" | "attempt" | "actingFor">,
+  input: Pick<ClaimHumanTaskInput, "companyId" | "taskId" | "attempt" | "actingFor" | "reviewedSource">,
 ) {
   // Validate the full scope before using it for a command or exact readback.
   workBoardQueryPath(scope)
@@ -104,6 +106,7 @@ function baseExpectation(
     actorIdentityHex: identity(scope.actorIdentity),
     actingForIdentityHex: input.actingFor == null ? null : identity(input.actingFor),
     idempotencyKey: commandKey(input.attempt.idempotencyKey),
+    ...(input.reviewedSource && { reviewedSource: Object.freeze({ ...input.reviewedSource }) }),
   }
 }
 
@@ -129,8 +132,8 @@ export async function humanTaskDecisionExpectation(
   const base = baseExpectation(scope, input)
   const priorRevision = positive(input.expectedTaskRevision, "task revision")
   const instanceRevision = positive(input.expectedInstanceRevision, "workflow revision")
-  const tag = approvalTaskStatus({ status: input.decision })
-  if (tag !== "Approve" && tag !== "Reject" && tag !== "Complete") throw new Error("Invalid workflow decision")
+  const tag = humanTaskDecision.id(input.decision)
+  if (!tag) throw new Error("Invalid workflow decision")
   const decision = tag.toLowerCase() as "approve" | "reject" | "complete"
   return Object.freeze({
     ...base, commandKind: "decision", priorRevision, decision,
@@ -227,6 +230,12 @@ export function resolveHumanTaskCommandEffect(
   if (!evidenceObject(raw)) throw new Error("Invalid workflow command evidence")
   const row = page.data[0]
   if (!row || String(row.id) !== expected.taskId) return null
+  if (expected.reviewedSource) {
+    const source = approvalSource(row)
+    const reviewed = expected.reviewedSource
+    if (!source || source.model !== reviewed.model || source.id !== reviewed.id ||
+        source.instanceId !== reviewed.instanceId || source.revisionHash !== reviewed.revisionHash) return null
+  }
   const numericFields = ["organizationId", "companyId", "taskId", "workflowInstanceId", "eventId", "priorRevision", "resultRevision"] as const
   if (numericFields.some((field) => typeof raw[field] !== "string" || !/^[1-9][0-9]*$/.test(raw[field] as string) || parseStrictU64(raw[field]) == null)) return null
   if (raw.organizationId !== expected.organizationId || raw.companyId !== expected.companyId ||
@@ -250,7 +259,7 @@ export function resolveHumanTaskCommandEffect(
   }
   const terminalStatus = { approve: "Approved", reject: "Rejected", complete: "Completed" } as const
   const partial = expected.decision !== "reject" &&
-    approvalTaskStatus({ status: row.assignment }) === "AllCandidates" &&
+    humanTaskAssignment.id(row.assignment) === "AllCandidates" &&
     raw.resultStatus === "Open"
   const validStatus = expected.commandKind === "claim"
     ? raw.resultStatus === "Claimed"

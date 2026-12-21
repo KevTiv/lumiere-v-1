@@ -1,0 +1,1136 @@
+{
+  "sales": {
+    "relatedRecords": {
+      "title": "Related records",
+      "order": "Sales order",
+      "delivery": "Delivery",
+      "backorder": "Backorder",
+      "return": "Return",
+      "returnPicking": "Return transfer",
+      "invoice": "Invoice",
+      "creditNote": "Credit note",
+      "payment": "Payment",
+      "loading": "Loading linked records…",
+      "partial": "Some linked records are unavailable.",
+      "paymentUnavailable": "Some payment links could not be verified.",
+      "openBalance": "Open balance",
+      "pendingBackorder": "backorder pending",
+      "pendingBackorders": "backorders pending",
+      "outstanding": "outstanding",
+      "deliveryPending": "delivery pending",
+      "deliveriesPending": "deliveries pending",
+      "delivered": "delivered",
+      "paidInvoice": "paid invoice",
+      "paidInvoices": "paid invoices"
+    },
+    "order": {
+      "handoffs": "Deliveries & invoices",
+      "attachments": "Attachments",
+      "backToOrders": "Back to orders",
+      "deliveries": "Deliveries",
+      "discussion": "Discussion",
+      "invoices": "Invoices",
+      "moreActions": "More",
+      "notFound": "Order not found",
+      "notFoundHint": "It may have been deleted, or belong to another organization.",
+      "status": {
+        "cancelled": "Cancelled",
+        "locked": "Locked",
+        "quotation": "Quotation",
+        "sale": "Sales order",
+        "sent": "Quotation sent",
+        "toApprove": "To approve"
+      },
+      "optionalProducts": "Optional products",
+      "optionalProductsEmpty": "No optional products offered on this order.",
+      "options": {
+        "added": "Added to order",
+        "description": "Description",
+        "discount": "Discount %",
+        "priceUnit": "Unit price",
+        "product": "Product",
+        "quantity": "Quantity",
+        "subtotal": "Subtotal"
+      },
+      "createReturn": "Create return",
+      "createReturnFailed": "Create return failed",
+      "createReturnHint": "Enter the quantity to return per delivered line; leave a line blank to keep it.",
+      "createReturnInvalid": "Enter a quantity above 0 for at least one line, no more than what was delivered.",
+      "createReturnLine": "{{name}} (delivered {{qty}})",
+      "createReturnReason": "Reason (optional)",
+      "confirmedToast": "Sales order confirmed",
+      "quotationAcceptedToast": "Quotation accepted",
+      "quotationSentToast": "Quotation sent",
+      "summary": "Order summary"
+    },
+    "dashboard": {
+      "ordersByState": "Orders by State",
+      "exceptionQueues": "Exception queues",
+      "queues": {
+        "awaitingApproval": "Awaiting approval",
+        "sentQuotations": "Sent quotations",
+        "creditHolds": "Credit holds",
+        "returnsToReceive": "Returns to receive",
+        "openDeliveries": "Open deliveries",
+        "commissionsToAccrue": "To accrue",
+        "commissionsAccrued": "Commissions accrued",
+        "commissionsSettled": "Commissions settled"
+      },
+      "widgets": {
+        "revenue": "Revenue"
+      }
+    },
+    "ops": {
+      "settleTitle": "Settle commissions",
+      "settleSubmit": "Post settlement",
+      "settleSelected": "Settle selected",
+      "cancelSelected": "Cancel selected",
+      "reverseSelected": "Reverse settlement",
+      "accrueSelected": "Accrue selected",
+      "accrueMissingRate": "Selected orders need a commission rate.",
+      "journal": "Journal",
+      "expenseAccount": "Expense account",
+      "payableAccount": "Payable account",
+      "emptyQueue": "No items in this queue",
+      "drillTitle": "Order drill-down",
+      "selectOrder": "Select a sale order from a queue to inspect.",
+      "lines": "Lines",
+      "pickings": "Pickings",
+      "moves": "AR moves",
+      "commissions": "Commissions",
+      "queues": {
+        "to_approve": "Awaiting approval",
+        "sent_quotes": "Sent quotations",
+        "credit_holds": "Credit holds",
+        "open_deliveries": "Open deliveries",
+        "returns_receive": "Returns to receive",
+        "commissions_to_accrue": "To accrue",
+        "commissions_accrued": "Commissions accrued",
+        "commissions_settled": "Commissions settled"
+      },
+      "advancedHelp": "Create commission plans, contracts, and fiscal/carrier intents (no list subscriptions yet).",
+      "advancedTitle": "Advanced OMS",
+      "approve": "Approve",
+      "approveInWorkflow": "Open in Workflow",
+      "cannotSelfApprove": "Requester cannot approve their own request (SoD)",
+      "createCommissionPlan": "Create commission plan",
+      "createCommissionSplit": "Add plan split",
+      "createContract": "Create contract",
+      "createCpqConstraint": "Create CPQ constraint",
+      "createIntegrationIntent": "Create fiscal/carrier intent",
+      "missingCompany": "Select an operating company first.",
+      "noPendingApproval": "No pending approval request for this order.",
+      "prompt": {
+        "commissionPlanName": "Commission plan name",
+        "commissionPlanRate": "Commission rate",
+        "contractName": "Contract name",
+        "cpqName": "CPQ constraint name",
+        "cpqRuleJson": "Rule JSON",
+        "externalRef": "External reference",
+        "idempotencyKey": "Idempotency key",
+        "intentId": "Intent ID",
+        "intentOrderId": "Sale order ID",
+        "intentProvider": "Provider",
+        "intentStatus": "Status",
+        "intentType": "Intent type",
+        "partnerId": "Partner ID",
+        "planId": "Plan ID",
+        "sharePercent": "Share percent",
+        "slaDelaySecs": "SLA delay (seconds)"
+      },
+      "recordIntegrationResult": "Record integration result",
+      "reject": "Reject",
+      "rejectReasonPrompt": "Reason for rejection",
+      "scheduleSla": "Schedule SLA escalation",
+      "invalidJson": "Not valid JSON",
+      "noOrder": "No sale order",
+      "scheduleSlaEscalation": "Schedule SLA escalation"
+    },
+    "csvImport": {
+      "ordersTitle": "Import sale orders (CSV)",
+      "toolbarOrders": "Import orders (CSV)",
+      "orderLinesTitle": "Import sale order lines (CSV)",
+      "toolbarOrderLines": "Import order lines (CSV)"
+    },
+    "salesOrders": {
+      "title": "Sales Orders",
+      "description": "All sales orders",
+      "searchPlaceholder": "Search by reference or customer ref…",
+      "emptyMessage": "No sales orders found.",
+      "emptyState": {
+        "title": "No sales orders yet",
+        "description": "Create your first sales order to start tracking revenue.",
+        "actionLabel": "New quotation",
+        "hint": "Start with a quotation: confirming it turns it into a sales order, deliveries and an invoice."
+      },
+      "columns": {
+        "reference": "Order #",
+        "clientOrderRef": "Customer Ref",
+        "state": "Status",
+        "amountTotal": "Total",
+        "amountResidual": "Outstanding",
+        "invoiceStatus": "Invoice",
+        "dateOrder": "Order Date",
+        "deliveryCount": "Deliveries",
+        "deliverySummary": "Delivery",
+        "invoiceSummary": "Invoicing",
+        "paymentSummary": "Payment",
+        "outstandingAmount": "Balance due",
+        "partnerName": "Customer",
+        "commitmentDate": "Delivery date",
+        "validityDate": "Valid until"
+      },
+      "cashSummary": {
+        "delivery": {
+          "none": "Not started",
+          "pending": "To deliver",
+          "partial": "Partially delivered",
+          "short": "Delivered short",
+          "complete": "Delivered"
+        },
+        "invoice": {
+          "none": "Not invoiced",
+          "draft": "Draft invoice",
+          "posted": "Invoiced",
+          "credited": "Credited"
+        },
+        "payment": {
+          "none": "—",
+          "unpaid": "Unpaid",
+          "partial": "Partially paid",
+          "paid": "Paid"
+        }
+      },
+      "filters": {
+        "state": {
+          "label": "Status"
+        }
+      },
+      "states": {
+        "Draft": "Draft",
+        "Sent": "Sent",
+        "ToApprove": "To Approve",
+        "Sale": "Confirmed",
+        "Done": "Done",
+        "Cancel": "Cancelled"
+      },
+      "invoiceStates": {
+        "Nothing": "Nothing",
+        "ToInvoice": "To Invoice",
+        "InvoicedPartially": "Partial",
+        "Invoiced": "Invoiced"
+      }
+    },
+    "orderLines": {
+      "title": "Order Lines",
+      "description": "Individual line items across all sales orders",
+      "searchPlaceholder": "Search by product or description…",
+      "emptyMessage": "No order lines found.",
+      "columns": {
+        "orderId": "Order ID",
+        "name": "Product / Description",
+        "productUomQty": "Qty Ordered",
+        "qtyDelivered": "Delivered",
+        "qtyInvoiced": "Invoiced",
+        "priceUnit": "Unit Price",
+        "priceSubtotal": "Subtotal",
+        "discount": "Disc %",
+        "description": "Description"
+      },
+      "add": "Add line",
+      "delete": "Remove line",
+      "update": "Update line",
+      "addLine": "Add line",
+      "addProductPlaceholder": "Add a product…",
+      "discountOf": "Discount of {{product}}",
+      "discountPercent": "Discount %",
+      "empty": "No lines yet",
+      "estimatedTotal": "Total (estimated until saved)",
+      "fromPricelist": "From pricelist",
+      "keep": "Keep",
+      "listPrice": "List {{price}}",
+      "noProductMatches": "No products match",
+      "priceHelp": "Leave the price empty to use the order's pricelist. Taxes are applied when the line is saved.",
+      "product": "Product",
+      "productFallback": "Product {{id}}",
+      "quantity": "Quantity",
+      "quantityOf": "Quantity of {{product}}",
+      "removeDescription": "The order's totals are recalculated without it.",
+      "removeProduct": "Remove {{product}}",
+      "removeTitle": "Remove this line?",
+      "searchProductsPlaceholder": "Search products…",
+      "subtotal": "Subtotal",
+      "taxes": "Taxes",
+      "total": "Total",
+      "unitPrice": "Unit price",
+      "unitPriceOf": "Unit price of {{product}}",
+      "untaxed": "Untaxed",
+      "validation": {
+        "discountRange": "Discount is a percentage from 0 to 100",
+        "missingUom": "This product has no unit of measure",
+        "nonNegativePrice": "Price cannot be negative",
+        "pickProduct": "Pick a product",
+        "quantityAboveZero": "Quantity must be above zero"
+      }
+    },
+    "pricelistItems": {
+      "title": "Pricelist rules",
+      "tabLabel": "Pricelist rules",
+      "description": "Per-pricelist pricing rules (product, category, or global)",
+      "searchPlaceholder": "Search by pricelist or product ID…",
+      "emptyMessage": "No pricelist rules found.",
+      "columns": {
+        "id": "Rule #",
+        "pricelistId": "Pricelist",
+        "sequence": "Seq",
+        "appliedOn": "Applies to",
+        "computePrice": "Price type",
+        "productId": "Product",
+        "minQuantity": "Min qty",
+        "fixedPrice": "Fixed price",
+        "percentPrice": "Percent"
+      }
+    },
+    "pricelists": {
+      "title": "Pricelists",
+      "description": "Product pricelists and pricing rules",
+      "searchPlaceholder": "Search pricelists…",
+      "emptyMessage": "No pricelists found.",
+      "columns": {
+        "name": "Name",
+        "currencyId": "Currency",
+        "discountPolicy": "Discount Policy",
+        "active": "Active"
+      },
+      "states": {
+        "WithoutDiscount": "No Discount",
+        "WithDiscount": "With Discount"
+      }
+    },
+    "deliveries": {
+      "title": "Deliveries",
+      "description": "Stock picking batches and delivery runs",
+      "searchPlaceholder": "Search deliveries…",
+      "emptyMessage": "No deliveries found.",
+      "columns": {
+        "name": "Batch",
+        "state": "Status",
+        "scheduledDate": "Scheduled",
+        "pickingType": "Operation"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "Draft": "Draft",
+            "InProgress": "In Progress",
+            "Done": "Done",
+            "Cancel": "Cancelled"
+          }
+        }
+      },
+      "states": {
+        "Draft": "Draft",
+        "InProgress": "In Progress",
+        "Done": "Done",
+        "Cancel": "Cancelled"
+      }
+    },
+    "fulfillment": {
+      "title": "Order fulfillment",
+      "description": "Outgoing stock pickings linked to sales orders",
+      "searchPlaceholder": "Search by reference or origin…",
+      "emptyMessage": "No fulfillment pickings found.",
+      "columns": {
+        "backorder": "Backorder"
+      },
+      "actions": {
+        "partialValidate": "Partial delivery…",
+        "pack": "Pack"
+      }
+    },
+    "returns": {
+      "title": "Returns / RMA",
+      "description": "Customer return pickings and reverse logistics",
+      "searchPlaceholder": "Search returns…",
+      "emptyMessage": "No return pickings found."
+    },
+    "returnOrders": {
+      "title": "Returns / RMA",
+      "description": "Customer return orders and credit note workflow",
+      "searchPlaceholder": "Search return orders…",
+      "emptyMessage": "No return orders yet.",
+      "columns": {
+        "name": "RMA",
+        "state": "State",
+        "partnerId": "Customer",
+        "saleOrderId": "Source SO",
+        "pickingId": "Picking",
+        "creditMoveId": "Credit note",
+        "returnReason": "Reason"
+      },
+      "states": {
+        "draft": "Draft",
+        "confirmed": "Confirmed",
+        "received": "Received",
+        "refunded": "Refunded",
+        "cancelled": "Cancelled"
+      },
+      "errors": {
+        "notReceivable": "The return picking can no longer be received."
+      },
+      "actions": {
+        "create": "New return",
+        "confirm": "Confirm",
+        "cancel": "Cancel",
+        "receive": "Receive return",
+        "createCreditNote": "Create credit note",
+        "createExchange": "Create exchange order"
+      }
+    },
+    "returnOrderLines": {
+      "title": "Return lines",
+      "description": "Lines for the selected return order",
+      "emptyMessage": "Select a return order to view lines.",
+      "columns": {
+        "productId": "Product",
+        "quantity": "Qty",
+        "priceUnit": "Unit price",
+        "toRefund": "Refund",
+        "saleOrderLineId": "SO line"
+      }
+    },
+    "tabs": {
+      "invoices": "Invoices",
+      "fulfillment": "Fulfillment",
+      "returns": "Returns / RMA",
+      "deliveryPriceRules": "Shipping price rules",
+      "createDeliveryPriceRule": "New price rule",
+      "deliveryCarriers": "Carriers",
+      "createDeliveryCarrier": "New carrier",
+      "shippingMethods": "Shipping methods",
+      "createShippingMethod": "New method",
+      "posPaymentMethods": "POS payments",
+      "createPaymentMethod": "New payment method",
+      "loyaltyPrograms": "Loyalty programs",
+      "createLoyaltyProgram": "New program",
+      "loyaltyCards": "Loyalty cards",
+      "createLoyaltyCard": "New card",
+      "ops": "Needs attention",
+      "commissionPlans": "Commission plans"
+    },
+    "deliveryPriceRules": {
+      "title": "Delivery price rules",
+      "description": "Rules used by delivery carriers (create rules first, then reference IDs on a carrier)",
+      "searchPlaceholder": "Search rules…",
+      "emptyMessage": "No price rules yet.",
+      "columns": {
+        "id": "ID",
+        "carrierId": "Carrier",
+        "variable": "Variable",
+        "operator": "Op",
+        "maxValue": "Max",
+        "listPrice": "List price"
+      }
+    },
+    "deliveryCarriers": {
+      "title": "Delivery carriers",
+      "description": "Shipping carriers and delivery options",
+      "searchPlaceholder": "Search carriers…",
+      "emptyMessage": "No carriers yet.",
+      "columns": {
+        "name": "Name",
+        "deliveryType": "Type",
+        "active": "Active",
+        "currencyId": "Currency",
+        "productId": "Product"
+      }
+    },
+    "shippingMethods": {
+      "title": "Shipping methods",
+      "description": "Named shipping methods for sales and deliveries",
+      "searchPlaceholder": "Search methods…",
+      "emptyMessage": "No shipping methods yet.",
+      "columns": {
+        "name": "Name",
+        "provider": "Provider",
+        "deliveryType": "Type",
+        "active": "Active",
+        "fixedPrice": "Fixed price"
+      }
+    },
+    "posPaymentMethods": {
+      "title": "POS payment methods",
+      "description": "Payment methods available at the point of sale",
+      "searchPlaceholder": "Search methods…",
+      "emptyMessage": "No POS payment methods yet.",
+      "columns": {
+        "name": "Name",
+        "sequence": "Seq",
+        "active": "Active"
+      }
+    },
+    "loyaltyPrograms": {
+      "title": "Loyalty programs",
+      "description": "Reward programs (tenant-wide list per current schema)",
+      "searchPlaceholder": "Search programs…",
+      "emptyMessage": "No loyalty programs yet.",
+      "columns": {
+        "name": "Name",
+        "currencyId": "Currency",
+        "programType": "Type",
+        "isActive": "Active"
+      }
+    },
+    "loyaltyCards": {
+      "title": "Loyalty cards",
+      "description": "Customer loyalty cards and point balances",
+      "searchPlaceholder": "Search by code…",
+      "emptyMessage": "No loyalty cards yet.",
+      "columns": {
+        "code": "Code",
+        "points": "Points",
+        "partnerId": "Partner",
+        "currencyId": "Currency",
+        "isActive": "Active"
+      }
+    },
+    "forms": {
+      "newSaleOrder": {
+        "title": "New quotation",
+        "description": "Save a draft quotation, then add products.",
+        "sections": {
+          "customer": "Customer",
+          "orderDetails": "Order Details",
+          "notes": "Notes"
+        },
+        "fields": {
+          "partnerId": "Customer",
+          "partnerPlaceholder": "Select a customer…",
+          "clientOrderRef": "Customer Reference",
+          "clientOrderRefPlaceholder": "Your PO number",
+          "pricelistId": "Pricelist",
+          "pricelistPlaceholder": "Select pricelist…",
+          "warehouseId": "Warehouse",
+          "warehousePlaceholder": "Select warehouse…",
+          "paymentTermId": "Payment Terms",
+          "paymentTermPlaceholder": "Select payment terms…",
+          "validityDate": "Valid until",
+          "commitmentDate": "Promised delivery date",
+          "note": "Notes",
+          "notePlaceholder": "Internal notes…",
+          "commissionRatePercent": "Commission rate %",
+          "isDropship": "Dropship (vendor ships to customer)",
+          "invoicePolicy": "Invoice policy"
+        }
+      },
+      "newPricelist": {
+        "title": "New price list",
+        "description": "Create a product pricelist",
+        "sections": {
+          "pricelistDetails": "Pricelist Details"
+        },
+        "fields": {
+          "name": "Pricelist Name",
+          "namePlaceholder": "e.g. Retail Prices",
+          "currencyId": "Currency",
+          "currencyPlaceholder": "Select currency…",
+          "discountPolicy": "Discount Policy",
+          "options": {
+            "WithoutDiscount": "No Discount",
+            "WithDiscount": "Include Discount"
+          }
+        }
+      },
+      "newPricelistItem": {
+        "title": "New pricelist rule",
+        "description": "Add a pricing rule to a pricelist.",
+        "sections": {
+          "scope": "Scope",
+          "pricing": "Pricing"
+        },
+        "fields": {
+          "pricelistId": "Pricelist",
+          "appliedOn": "Applies to",
+          "appliedOnAll": "All products",
+          "appliedOnCategory": "Product category",
+          "appliedOnProduct": "Product",
+          "computePrice": "Price type",
+          "computeFixed": "Fixed price",
+          "computePercentage": "Percentage",
+          "computeFormula": "Formula",
+          "productId": "Product ID",
+          "categId": "Category ID",
+          "minQuantity": "Minimum quantity",
+          "fixedPrice": "Fixed price",
+          "percentPrice": "Percent price",
+          "priceDiscount": "Discount %",
+          "sequence": "Sequence"
+        }
+      },
+      "newPickingBatch": {
+        "title": "New delivery batch",
+        "createButton": "New batch",
+        "description": "Group stock pickings into a batch (optional pickings — you can add more later in Inventory).",
+        "sections": {
+          "details": "Batch"
+        },
+        "fields": {
+          "name": "Batch name",
+          "namePlaceholder": "e.g. Morning picks",
+          "pickingIds": "Stock pickings",
+          "pickingIdsPlaceholder": "Add pickings...",
+          "pickingIdsHint": "Search deliveries / pickings by reference. Leave empty to create an empty batch.",
+          "isWave": "Wave picking batch",
+          "isWaveHint": "When enabled, the batch is created as a wave (multi-step picking) instead of a simple batch."
+        }
+      },
+      "newReturnOrder": {
+        "title": "New return order",
+        "description": "Create a customer RMA with at least one return line.",
+        "sections": {
+          "header": "Return details",
+          "line": "Return line"
+        },
+        "fields": {
+          "partnerId": "Customer",
+          "saleOrderId": "Source sale order",
+          "returnReason": "Return reason"
+        }
+      },
+      "addReturnOrderLine": {
+        "title": "Return line",
+        "description": "Product and quantity to return.",
+        "sections": {
+          "product": "Product"
+        },
+        "fields": {
+          "productId": "Product",
+          "uomId": "Unit of measure",
+          "quantity": "Quantity",
+          "priceUnit": "Unit price",
+          "toRefund": "Issue credit note for this line"
+        }
+      },
+      "newDeliveryPriceRule": {
+        "title": "New delivery price rule",
+        "description": "Create a pricing rule (link to a carrier after creation using carrier settings)",
+        "sections": {
+          "main": "Rule"
+        },
+        "fields": {
+          "variable": "Variable",
+          "variablePlaceholder": "e.g. weight, price, quantity",
+          "operator": "Operator",
+          "maxValue": "Maximum value",
+          "listBasePrice": "List base price",
+          "listPrice": "List price",
+          "standardPrice": "Standard price"
+        }
+      },
+      "newDeliveryCarrier": {
+        "title": "New delivery carrier",
+        "description": "Configure a shipping carrier for your company",
+        "sections": {
+          "main": "Carrier"
+        },
+        "fields": {
+          "name": "Name",
+          "productId": "Delivery product ID",
+          "currencyId": "Currency ID",
+          "deliveryType": "Delivery type",
+          "integrationLevel": "Integration level",
+          "invoicePolicy": "Invoice policy",
+          "priceRuleIds": "Price rules",
+          "priceRuleIdsHint": "Search the rules defined on the Shipping price rules tab",
+          "margin": "Margin",
+          "amount": "Amount",
+          "fixedCharge": "Fixed charge",
+          "fixedWeight": "Fixed weight",
+          "shippingInsurance": "Shipping insurance",
+          "freeOver": "Free shipping over threshold",
+          "shippingInsuranceIsPercentage": "Insurance is a percentage",
+          "canGenerateReturn": "Can generate return label",
+          "returnLabelOnDelivery": "Return label on delivery",
+          "getReturnLabelFromPortal": "Return label from portal",
+          "useDetailedDeliveryDescription": "Detailed delivery description",
+          "countryIds": "Country IDs (comma-separated)",
+          "countryIdsHint": "Numeric country record IDs, e.g. 1, 4, 7 (no country list is available to pick from here yet)",
+          "stateIds": "State IDs (comma-separated)",
+          "stateIdsHint": "Numeric state record IDs, e.g. 12, 15 (no state list is available to pick from here yet)",
+          "zipPrefixIds": "ZIP prefixes (comma-separated)"
+        }
+      },
+      "newShippingMethod": {
+        "title": "New shipping method",
+        "description": "Add a shipping method",
+        "sections": {
+          "main": "Method"
+        },
+        "fields": {
+          "name": "Name",
+          "provider": "Provider",
+          "productId": "Product ID",
+          "deliveryType": "Delivery type",
+          "integrationLevel": "Integration level",
+          "invoicePolicy": "Invoice policy",
+          "fixedPrice": "Fixed price",
+          "margin": "Margin",
+          "amount": "Amount",
+          "freeOver": "Free over threshold"
+        }
+      },
+      "newPosPaymentMethod": {
+        "title": "New POS payment method",
+        "description": "Payment method for point-of-sale terminals",
+        "sections": {
+          "main": "Payment method"
+        },
+        "fields": {
+          "name": "Name",
+          "paymentMethodType": "Type",
+          "sequence": "Sequence",
+          "isCashCount": "Cash count",
+          "isCardPayment": "Card payment",
+          "splitTransactions": "Split transactions",
+          "openCashbox": "Open cashbox",
+          "receivableAccountId": "Receivable account ID",
+          "outstandingAccountId": "Outstanding account ID",
+          "journalId": "Journal ID",
+          "cashJournalId": "Cash journal ID",
+          "usePaymentTerminal": "Payment terminal driver"
+        }
+      },
+      "newLoyaltyProgram": {
+        "title": "New loyalty program",
+        "description": "Create a loyalty / rewards program",
+        "sections": {
+          "main": "Program"
+        },
+        "fields": {
+          "name": "Name",
+          "currencyId": "Currency ID",
+          "programType": "Program type",
+          "limitUsage": "Usage limit (0 = none)",
+          "validityDuration": "Validity duration",
+          "validityDurationType": "Duration unit",
+          "durationDays": "Days",
+          "durationWeeks": "Weeks",
+          "durationMonths": "Months",
+          "dateTo": "End date",
+          "isNominative": "Nominative (named participants)",
+          "triggerProductIds": "Trigger products",
+          "triggerProductIdsHint": "Search products whose purchase triggers this program"
+        }
+      },
+      "newLoyaltyCard": {
+        "title": "New loyalty card",
+        "description": "Issue a loyalty card for a program",
+        "sections": {
+          "main": "Card"
+        },
+        "fields": {
+          "programId": "Program",
+          "programPlaceholder": "Select program…",
+          "code": "Card code",
+          "points": "Starting points",
+          "partnerId": "Partner ID (optional)"
+        },
+        "noPrograms": "Create a loyalty program first"
+      },
+      "createInvoiceFromOrder": {
+        "title": "Create invoice from order",
+        "description": "Generate a customer invoice for the selected confirmed sale order.",
+        "submitLabel": "Create invoice",
+        "sections": {
+          "accounting": "Accounting"
+        },
+        "fields": {
+          "journalId": "Sales journal",
+          "defaultIncomeAccountId": "Default income account",
+          "receivableAccountId": "Receivable account",
+          "receivableLineName": "Receivable line label (optional)",
+          "narration": "Invoice notes",
+          "narrationPlaceholder": "Defaults to the sale order's notes if left blank…",
+          "incomeExcludeFromInvoiceTab": "Exclude income lines from invoice tab",
+          "incomeBlocked": "Block income lines",
+          "receivableExcludeFromInvoiceTab": "Exclude receivable line from invoice tab",
+          "receivableBlocked": "Block receivable line"
+        },
+        "noReceivableAccounts": "No receivable accounts — create chart of accounts first",
+        "noJournals": "No sales journals — create one in Accounting",
+        "noAccounts": "No GL accounts — create chart of accounts first"
+      },
+      "addSaleOrderLine": {
+        "title": "Add sale order line",
+        "description": "Add a product line to a draft sale order.",
+        "sections": {
+          "order": "Sale order",
+          "product": "Product & pricing",
+          "details": "Line details"
+        },
+        "fields": {
+          "orderId": "Draft sale order",
+          "orderPlaceholder": "Select a draft SO…",
+          "productId": "Product",
+          "productPlaceholder": "Select product…",
+          "uomId": "Unit of measure",
+          "uomPlaceholder": "Select UoM…",
+          "quantity": "Quantity",
+          "priceUnit": "Unit price",
+          "discount": "Discount %",
+          "sequence": "Sequence",
+          "name": "Description",
+          "namePlaceholder": "Optional line description…",
+          "taxIds": "Taxes",
+          "taxIdsPlaceholder": "Add taxes...",
+          "taxIdsHint": "Sales taxes applied to this line (optional)"
+        }
+      },
+      "editSaleOrderLine": {
+        "title": "Edit sale order line",
+        "description": "Update the selected sale order line.",
+        "sections": {
+          "line": "Order line"
+        },
+        "fields": {
+          "lineId": "Order line",
+          "linePlaceholder": "Select an order line…"
+        }
+      },
+      "partialDelivery": {
+        "title": "Partial delivery",
+        "description": "Set done quantity per move line for {{picking}}, then validate the picking.",
+        "submitLabel": "Validate delivery",
+        "sections": {
+          "moveLines": "Move lines",
+          "backorder": "Backorder"
+        },
+        "fields": {
+          "orderedQty": "Ordered: {{qty}}",
+          "createBackorder": "Create backorder for short quantities",
+          "createBackorderHint": "When short quantities are validated, create a new picking for the remainder. Assign it later to reserve stock again."
+        },
+        "errors": {
+          "noAssignedMoves": "No assigned move lines on this picking.",
+          "invalidQty": "Quantity must be greater than 0 and no more than the ordered amount.",
+          "qtyRequired": "Enter a quantity for each move line."
+        }
+      },
+      "cancelPicking": {
+        "title": "Cancel picking",
+        "description": "This cancels the picking and its open move lines. Completed pickings cannot be cancelled.",
+        "submitLabel": "Cancel picking",
+        "fields": {
+          "pickingReference": "Picking",
+          "confirmCancel": "I understand this picking will be cancelled"
+        }
+      },
+      "editSaleOrder": {
+        "title": "Edit sale order",
+        "description": "Update draft or sent quotation header fields.",
+        "submitLabel": "Save",
+        "sections": {
+          "header": "Header"
+        },
+        "fields": {
+          "note": "Internal note",
+          "incoterm": "Incoterm",
+          "incotermLocation": "Incoterm location",
+          "commissionRatePercent": "Commission rate %"
+        }
+      },
+      "refinement": {
+        "newOrderHelp": "Save a draft quotation, then add products, quantities and prices before confirming the order.",
+        "saveQuotation": "Save draft quotation",
+        "customer": "Customer and reference",
+        "customerHelp": "Choose the customer for this quotation. Invoice and delivery contacts initially use this customer.",
+        "validityHelp": "Last date the quotation remains valid.",
+        "pricing": "Pricing and invoicing",
+        "pricingHelp": "The price list supplies the currency. Review payment terms and the quantities used for invoicing.",
+        "pricelist": "Price list and currency",
+        "pricelistHelp": "Required. Prices and document currency use the selected price list.",
+        "invoicePolicy": "Invoice based on",
+        "invoiceOrdered": "Ordered quantities",
+        "invoiceDelivered": "Delivered quantities",
+        "delivery": "Delivery",
+        "deliveryHelp": "Choose the warehouse and the delivery commitment for this order.",
+        "warehouseHelp": "Required. Select the warehouse used by the order fulfillment workflow.",
+        "commitmentHelp": "Delivery date promised to the customer.",
+        "notes": "Order notes",
+        "commission": "Commission",
+        "commissionHelp": "Optional commission settings for this order. Processing follows the configured commission workflow.",
+        "addLine": "Add item",
+        "order": "Quotation or order",
+        "item": "Item and quantity",
+        "lineNameHelp": "Optional description shown on the order line.",
+        "uom": "Unit of measure",
+        "uomHelp": "Choose the unit used for the quantity, such as units, hours or boxes.",
+        "linePricing": "Discount and taxes",
+        "linePricingHelp": "Prices use the currency of the selected order.",
+        "lineDisplay": "Document line order",
+        "sequence": "Line order",
+        "sequenceHelp": "Controls where the line appears in the document.",
+        "createDraftInvoice": "Create draft invoice",
+        "invoiceAccounts": "Invoice journal and accounts",
+        "invoiceAccountsHelp": "Review the journal, sales account and customer receivable account before creating the draft invoice.",
+        "invoiceDetails": "Invoice notes and ledger description",
+        "ledgerOptions": "Specialist ledger line options",
+        "ledgerOptionsHelp": "These settings affect invoice line visibility and reconciliation. Keep the existing values unless your accountant requests a change.",
+        "reference": "Customer reference",
+        "deliveryTerms": "Delivery terms",
+        "lookupLoading": "Loading choices…",
+        "lookupDenied": "You do not have access to these choices.",
+        "lookupFailed": "Choices could not be loaded. Refresh to try again.",
+        "invalidInput": "Check the required choices and entered values. Your entries have been retained.",
+        "requiredChoicesUnavailable": "Required choices are not available. Wait for loading to finish or refresh to try again. Your entries have been retained.",
+        "requiredOrderContext": "Choose a customer, an available price list with a currency, and a warehouse. Your entries have been retained.",
+        "customFieldsBlocked": "Custom fields cannot be saved together with this quotation yet. No quotation was created. Your entries have been retained.",
+        "requiredLineContext": "Choose the order, product and unit of measure, then check quantity and price. Your entries have been retained.",
+        "requiredInvoiceAccounts": "Choose the invoice journal, sales account and customer receivable account. Your entries have been retained.",
+        "unsupportedAction": "This form action is unavailable. Close and reopen the form before trying again.",
+        "customFieldsCreateReadiness": "This form includes custom fields that cannot be saved with a new quotation yet. Creation is disabled before any quotation is created. Ask an administrator to use a form without custom fields. Your entries are retained."
+      },
+      "setup": {
+        "customerMissing": "Add a customer in a separate tab, then return to this quotation. Your entries stay here.",
+        "customerMissingAsk": "No customers are available. Ask an administrator to add a customer, then return to this quotation.",
+        "openContacts": "Open contacts",
+        "pricelistMissing": "Create a price list with an active currency in a separate tab, then return here and refresh the price lists. Your entries stay here.",
+        "pricelistMissingAsk": "No usable price lists are available. Ask an administrator to create one with an active currency, then refresh the price lists.",
+        "openPricelists": "Open price lists",
+        "refreshPriceLists": "Refresh price lists",
+        "warehouseMissing": "Add a warehouse in a separate tab, then return to this quotation. Your entries stay here.",
+        "warehouseMissingAsk": "No warehouses are available. Ask an administrator to add one in Warehouse setup, then return to this quotation.",
+        "openWarehouses": "Open Warehouse setup"
+      },
+      "actions": {
+        "newPricelist": "Create price list",
+        "newPricelistItem": "Add price rule",
+        "newPickingBatch": "Create delivery batch",
+        "newDeliveryPriceRule": "Create delivery price rule",
+        "newDeliveryCarrier": "Create delivery carrier",
+        "newShippingMethod": "Create shipping method",
+        "newPosPaymentMethod": "Create payment method",
+        "newLoyaltyProgram": "Create loyalty program",
+        "newLoyaltyCard": "Create loyalty card",
+        "editSaleOrderLine": "Save order line",
+        "addReturnOrderLine": "Add return line",
+        "newReturnOrder": "Create return order"
+      }
+    },
+    "actions": {
+      "confirmSelected": "Confirm",
+      "sendQuotation": "Send quotation",
+      "editOrder": "Edit order",
+      "editOrderLine": "Edit order line",
+      "cancelOrders": "Cancel orders",
+      "recalculateTotals": "Recalculate totals",
+      "accrueCommission": "Accrue commission",
+      "createInvoice": "Create invoice…",
+      "viewDeliveries": "View deliveries",
+      "lockOrders": "Lock",
+      "unlockOrders": "Unlock",
+      "newPricelistItem": "New rule",
+      "newSaleOrderLine": "New line",
+      "newReturnOrder": "New return",
+      "togglePricelistActive": "Toggle active",
+      "deletePricelists": "Delete",
+      "deletePricelistsConfirm": "Delete {{count}} pricelist(s)? This cannot be undone.",
+      "startBatches": "Start",
+      "completeBatches": "Complete",
+      "cancelBatches": "Cancel batch",
+      "deletePricelistRules": "Delete rules",
+      "deletePricelistRulesConfirm": "Delete {{count}} pricing rule(s)?",
+      "acceptQuotation": "Accept quotation",
+      "acceptQuotationPrompt": "Accepted by (name)",
+      "applyOmnichannel": "Apply omnichannel allocation",
+      "applyOptions": "Apply CPQ options",
+      "applyPromotion": "Apply promotion",
+      "applyPromotionPrompt": "Promotion code",
+      "deleteOrderLines": "Delete lines",
+      "exportCommercialPacket": "Export commercial packet",
+      "omnichannelChannelPrompt": "Channel (optional, e.g. web, store)",
+      "omnichannelRoutePrompt": "Preferred route id (optional)",
+      "archivePdfToDocuments": "Archive PDF to Documents",
+      "downloadPdf": "Download PDF"
+    },
+    "commissionPlans": {
+      "active": "Active",
+      "defaultRate": "Default rate %",
+      "empty": "No commission plans yet.",
+      "name": "Plan",
+      "partner": "Partner",
+      "share": "Share %",
+      "splitCount": "Splits",
+      "splitsTitle": "Commission splits",
+      "splitTotal": "Total share %"
+    },
+    "kpi": {
+      "quotations": "Quotations",
+      "revenueOrders": "Confirmed orders: {{count}} · Current calendar month",
+      "revenueThisMonth": "Confirmed order value this month",
+      "toInvoice": "Orders to invoice",
+      "missingAmounts": "{{count}} orders have no valid amount",
+      "unresolvedCurrencies": "{{count}} orders excluded because their currency is unavailable",
+      "deliveryRisk": "Delivery at risk",
+      "deliveryRiskHint": "Loaded orders past their delivery deadline with goods outstanding"
+    },
+    "quotationDocument": {
+      "action": "Create quotation PDF",
+      "title": "Quotation document",
+      "description": "Choose a saved layout, review the customer and line items, then save a PDF to this quotation.",
+      "layout": "Document layout",
+      "chooseLayout": "Choose a layout",
+      "noLayouts": "No active quotation layouts are available for this company.",
+      "loading": "Loading layouts…",
+      "loadError": "Document layouts could not be loaded.",
+      "retry": "Try again",
+      "manageTemplates": "Manage templates",
+      "preview": "Preview quotation",
+      "refreshPreview": "Refresh preview",
+      "previewing": "Preparing preview…",
+      "previewTitle": "Quotation document preview",
+      "generate": "Save quotation PDF",
+      "generating": "Saving PDF…",
+      "generateHint": "The saved PDF keeps this quotation and template revision.",
+      "saved": "The PDF is saved in Documents and attached to this quotation.",
+      "download": "Download PDF",
+      "downloading": "Downloading…",
+      "viewDocuments": "Open Documents",
+      "close": "Close",
+      "previewHint": "Choose a layout and preview the quotation before saving.",
+      "unavailable": "This quotation or company is no longer available.",
+      "generationError": "The PDF could not be confirmed. Check Documents before trying again.",
+      "readOnly": "You can preview this quotation. Saving a PDF requires permission to read and create documents."
+    },
+    "workspace": {
+      "deliveryDestination": {
+        "setup": "No customer destination is listed for this company. If confirmation needs one, create a location with Customer usage in Warehouse. Return here and check again.",
+        "ask": "No customer destination is listed for this company. If confirmation needs one, ask a warehouse manager to create a location with Customer usage.",
+        "openLocations": "Open warehouse locations",
+        "refresh": "Check destination again"
+      },
+      "queueDenied": "Your role does not have access to this queue. Choose another queue.",
+      "queueUnavailable": "This queue is unavailable. Wait for loading to finish or try again.",
+      "productsRequired": "Add at least one product before continuing.",
+      "unlockRequired": "Unlock this order before continuing.",
+      "newQuotation": "New quotation",
+      "quotationsAndOrders": "Quotations & orders",
+      "needsAttention": "Needs attention",
+      "attentionHelp": "Choose a queue, select a record, then review the available actions.",
+      "attentionQueues": "Sales attention queues",
+      "specialistTools": "Specialist sales tools",
+      "nextStep": "Next step",
+      "products": "Products",
+      "linkedRecords": "Deliveries, invoices and payments",
+      "orderDetails": "Order details",
+      "orderReadFailed": "The order could not be loaded. Refresh to try again.",
+      "linesReadFailed": "Order lines are unavailable. Wait for loading to finish or refresh to try again.",
+      "handoffsUnavailable": "Linked records are unavailable. Wait for loading to finish or refresh to try again.",
+      "amountUnavailable": "Unavailable",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "total": "Total",
+      "savedAddProducts": "Draft quotation saved. Add products below to continue.",
+      "savedOpenQuotation": "Quotation saved. Open it from Quotations & orders to add products.",
+      "confirmHelp": "Confirming checks stock availability and credit rules, and may request approval. Review the products, prices and delivery details before continuing.",
+      "steps": {
+        "add-products": {
+          "title": "Add products to this quotation",
+          "description": "Choose products and quantities, then review prices and totals before sending.",
+          "action": "Add products"
+        },
+        "send": {
+          "title": "Review and send the quotation",
+          "description": "Check products, prices and delivery details before marking the quotation as sent."
+        },
+        "accept": {
+          "title": "Record the customer’s acceptance",
+          "description": "Record who accepted the quotation, then confirm the order."
+        },
+        "confirm": {
+          "title": "Confirm the sales order",
+          "description": "Confirmation checks availability and credit rules. An approval may be required."
+        },
+        "approval": {
+          "title": "Awaiting approval",
+          "description": "Review the approval request before continuing with this order.",
+          "action": "View approvals"
+        },
+        "invoice": {
+          "title": "Create the customer invoice",
+          "description": "Review the quantities to invoice and the required accounting choices."
+        },
+        "delivery": {
+          "title": "Complete delivery before invoicing",
+          "description": "This order invoices delivered quantities. Open its delivery to continue.",
+          "action": "View deliveries"
+        },
+        "review": {
+          "title": "Review deliveries and invoices",
+          "description": "Follow the linked records for delivery progress, invoice status and payments.",
+          "action": "View linked records"
+        },
+        "cancelled": {
+          "title": "This order is cancelled",
+          "description": "Review its history and linked records for earlier activity."
+        },
+        "locked": {
+          "title": "This order is locked",
+          "description": "Unlock the order before making changes, if your role permits it."
+        },
+        "unavailable": {
+          "title": "Order lines are unavailable",
+          "description": "Wait for loading to finish or refresh before continuing."
+        }
+      }
+    },
+    "allocation": {
+      "allowBackorder": "Allow bounded backorder",
+      "allowSplit": "Allow multi-warehouse split",
+      "backordered": "Backordered",
+      "channelLabel": "Channel",
+      "colBackordered": "Backorder",
+      "colProduct": "Product",
+      "colRationale": "Routing rationale",
+      "colReserved": "Reserved",
+      "colWarehouse": "Warehouse / Split",
+      "conservationError": "Qty mismatch",
+      "conserved": "Qty conserved",
+      "noStorableLines": "Add storable product lines to preview channel and warehouse allocation.",
+      "persistedHint": "Active reservation plan persisted on this order (request {{requestId}}).",
+      "previewHint": "Review the proposed warehouse split, reserved vs backordered quantities, and routing rationale before confirming.",
+      "recalculateReserve": "Re-reserve allocation",
+      "releaseReservation": "Release reservation",
+      "reqQty": "Req: {{qty}}",
+      "requested": "Requested",
+      "reserved": "Reserved",
+      "reserveNow": "Reserve allocation",
+      "shortfallBlocked": "Available stock cannot cover requested quantities while backorders are disabled. Enable bounded backorders or adjust quantities.",
+      "status": {
+        "cancelled": "Cancelled",
+        "fulfilled": "Fulfilled",
+        "preview": "Pre-confirmation preview",
+        "reserved": "Reserved"
+      },
+      "title": "Channel & warehouse allocation plan",
+      "warehouses": "Warehouses"
+    },
+    "escalation": {
+      "colCutoff": "Cutoff (TZ)",
+      "colDispatch": "Notification / History",
+      "colOrder": "Order",
+      "colOwner": "Owner",
+      "colStatus": "Status",
+      "cutoffLocal": "Cutoff (configured zone)",
+      "cutoffUtc": "Cutoff (UTC)",
+      "dedupKey": "Dedup key: {{key}}",
+      "owner": "Escalation owner",
+      "resolutionHistory": "Resolution history",
+      "title": "Deadline & SLA escalation",
+      "watchlistEmpty": "No sales orders currently carry deadline escalation policies.",
+      "watchlistSubtitle": "Tracks explicit owner, cutoff timezone, single-dispatch deduplication, early suppression, and resolution history.",
+      "watchlistTitle": "Sales deadline escalation watchlist"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+[
+  ["Total Shop Sales for \"April 2024 Shop\" in February 2024", {"plan":"period_summary","module":"shop_sales","from":"2024-02-01","through":"2024-02-29","label":"April 2024 Shop"}],
+  ["How much were Customer Sales from 2024-04-01 through 2024-04-09?", {"plan":"period_summary","module":"sales","from":"2024-04-01","through":"2024-04-09"}],
+  ["What were total historical sales in 2024?", {"plan":"clarify","missing":"source"}],
+  ["Total Shop Sales and Customer Sales for April 2024", {"plan":"clarify","missing":"source"}],
+  ["Total Shop Sales for Kicukiro in February 2024", {"plan":"clarify","missing":"label_quotes"}],
+  ["Total Shop Sales from 2024-04-09", {"plan":"clarify","missing":"period"}],
+  ["Total Shop Sales in February 2024 or March 2024", {"plan":"clarify","missing":"period"}],
+  ["Sum Shop Sales on 2024-02-30", {"plan":"clarify","missing":"period"}],
+  ["Total Shop Sales for \"April 2024 Shop\"", {"plan":"clarify","missing":"period"}],
+  ["Import the total Shop Sales for April 2024", {"plan":"semantic"}],
+  ["Compare flocks \"East and West\" and #42 as of 2024-09-30", {"plan":"farm_comparison","selectors":[{"reference":"East and West"},{"id":"42"}],"as_of":"2024-09-30"}],
+  ["Show metrics for flock \"42\"", {"plan":"farm_comparison","selectors":[{"reference":"42"}]}],
+  ["Show headcount for all flocks as of 2024-09-30", {"plan":"farm_portfolio","as_of":"2024-09-30"}],
+  ["Compare flocks #2 and #9999999999999999999", {"plan":"clarify","missing":"farm_selectors"}],
+  ["When does calendar event #18 start?", {"plan":"support_record","target":"calendar_event","id":"18"}],
+  ["What is the status of approval request #9007199254740994?", {"plan":"support_record","target":"workflow_human_task","id":"9007199254740994"}],
+  ["Show me document metadata #9007199254740995.", {"plan":"support_record","target":"document","id":"9007199254740995"}],
+  ["Approve approval request #12", {"plan":"semantic"}],
+  ["Read document #18446744073709551616", {"plan":"semantic"}]
+]

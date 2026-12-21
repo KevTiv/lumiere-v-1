@@ -3,6 +3,7 @@ import test from "node:test"
 
 import {
   accountPeriodStateTag,
+  canEditAccountPeriod,
   manualAccountInvoiceParamsToJson,
   paymentParamsToJson,
   toCreateManualAccountInvoiceParams,
@@ -200,4 +201,11 @@ test("update tax wire params wrap the enum option and the nested description opt
   const bare = updateAccountTaxParamsForWire(toUpdateAccountTaxParams({ name: "VAT" })) as unknown as Record<string, unknown>
   assert.deepEqual(bare.typeTaxUse, { none: [] })
   assert.equal(bare.description, undefined)
+})
+
+test("only known draft or open periods are editable", () => {
+  for (const state of [{ open: [] }, { tag: "Draft" }]) assert.ok(canEditAccountPeriod({ state }))
+  for (const state of ["Closed", "Future", { tag: "Open", Draft: [] }, { Open: [1] }, null]) {
+    assert.equal(canEditAccountPeriod({ state }), false)
+  }
 })

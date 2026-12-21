@@ -100,7 +100,7 @@ async function expectSavedBillSource(
 }
 
 test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, () => {
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 768, 390]) {
     test(`bill draft keeps inputs and document review at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await gotoModule(page, "/accounting?tab=bills", "accounting")
@@ -112,7 +112,7 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
       }).toPass({ timeout: 45_000 })
       const review = modal.getByTestId("finance-review-workspace")
       await expect(review.getByTestId("finance-review-editor")).toBeVisible()
-      await expect(review.getByTestId("finance-review-document")).toBeVisible({ visible: width >= 1280 })
+      await expect(review.getByTestId("finance-review-document")).toBeVisible()
       await modal.getByTestId("create-invoice-line-description").fill("Review workspace draft")
       await modal.getByTestId("create-invoice-line-unit-price").fill("37.50")
       await review.getByRole("tab", { name: "Document preview", exact: true }).click()
@@ -120,15 +120,12 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
       await expect(modal.getByTestId("invoice-document")).toContainText("37.5")
       await review.getByRole("tab", { name: "Edit document", exact: true }).click()
       await expect(modal.getByTestId("create-invoice-line-description")).toHaveValue("Review workspace draft")
-      const compare = review.getByRole("tab", { name: "Side by side", exact: true })
-      if (width >= 1280) await compare.click()
-      else await expect(compare).toHaveCount(0)
+      await review.getByRole("tab", { name: "Compare", exact: true }).click()
       const editorBox = (await review.getByTestId("finance-review-editor").boundingBox())!
-      const previewBox = await review.getByTestId("finance-review-document").boundingBox()
+      const previewBox = (await review.getByTestId("finance-review-document").boundingBox())!
       const tabsBox = (await review.getByRole("tablist").boundingBox())!
       expect(tabsBox.y + tabsBox.height).toBeLessThanOrEqual(editorBox.y + 1)
-      if (width >= 1280) expect(editorBox.x + editorBox.width).toBeLessThanOrEqual(previewBox!.x)
-      else expect(previewBox).toBeNull()
+      if (width >= 1280) expect(editorBox.x + editorBox.width).toBeLessThanOrEqual(previewBox.x)
       expect(await modal.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
       const box = await modal.boundingBox()
       expect(box!.x).toBeGreaterThanOrEqual(0)
@@ -141,7 +138,7 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
   }
 
   for (const kind of ["png", "pdf"] as const) {
-    test(`reviews a saved bill's real source ${kind} after upload and refresh`, async ({ page }) => {
+    test(`reviews a saved bill's real source ${kind} after upload and refresh`, { tag: "@aside-fit" }, async ({ page }) => {
       const companyId = String(await fetchDefaultCompanyId(page))
       const bill = (await queryRows(page, "account-moves")).find((row) => String(row.companyId ?? row.company_id) === companyId
         && String(typeof row.moveType === "object" && row.moveType ? (row.moveType as { tag: string }).tag : row.moveType) === "InInvoice")
@@ -151,7 +148,9 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
       const attachment = page.locator('[data-testid="record-attachments-panel"]:visible')
       const name = `${smokeName("bill-source-review")}.${kind}`
       const bytes = kind === "png" ? png : tinyPdf()
-      await attachment.getByTestId("record-attachments-file").setInputFiles({
+      const fileInput = attachment.getByTestId("record-attachments-file")
+      await expect(fileInput).toBeEnabled()
+      await fileInput.setInputFiles({
         name,
         mimeType: kind === "png" ? "image/png" : "application/pdf",
         buffer: bytes,
@@ -161,6 +160,12 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
       // appears only after registration, when it is safe to leave the upload tab.
       await expect(attachment.getByRole("button", { name, exact: true })).toBeVisible({ timeout: 30_000 })
       await page.goto(`/accounting/invoices/${id}`)
+      const review = workspace(page)
+      await expect(review.getByRole("tab", { name: "Saved details", exact: true })).toHaveAttribute("aria-selected", "true")
+      await review.evaluate((node) => { node.style.maxWidth = "34rem" })
+      const details = review.locator('aside[aria-label="Record details"]')
+      await expect(details).toBeVisible()
+      expect(await details.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
       await expectSavedBillSource(page, name, kind, bytes)
       await page.reload()
       await expectSavedBillSource(page, name, kind, bytes)
@@ -194,10 +199,20 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
     expect(key).toMatch(/^exp-cap-/)
     await expect.poll(async () => (await queryRows(page, "expenses")).filter((row) => (row.clientRequestId ?? row.client_request_id) === key).length).toBe(1)
     const expense = (await queryRows(page, "expenses")).find((row) => (row.clientRequestId ?? row.client_request_id) === key)!
+    await page.setViewportSize({ width: 390, height: 600 })
     await gotoModule(page, `/expenses?tab=expenses&filter=${encodeURIComponent(`id:${String(expense.id)}`)}`, "expenses")
     await activeTabEntityTable(page).getByTestId(`entity-row-${String(expense.id)}`).press("Enter")
     const review = page.getByRole("dialog").filter({ has: page.getByTestId("finance-review-workspace") })
-    await expectPreviewBytes(page, review.getByRole("img", { name: `${name}.png`, exact: true }), "src", png)
+    await expect(review).toHaveAttribute("data-layout", "bounded")
+    const close = review.locator('[data-slot="dialog-footer"]').getByRole("button", { name: "Close" })
+    await expect(close).toBeInViewport({ ratio: 1 })
+    await review.getByRole("tab", { name: "Saved details", exact: true }).click()
+    await expect(review.getByTestId("finance-review-editor")).toContainText(name)
+    await review.getByRole("tab", { name: "Compare", exact: true }).click()
+    const receipt = review.getByRole("img", { name: `${name}.png`, exact: true })
+    await expectPreviewBytes(page, receipt, "src", png)
+    await receipt.scrollIntoViewIfNeeded()
+    await expect(close).toBeInViewport({ ratio: 1 })
     await page.screenshot({ path: test.info().outputPath("saved-expense-source.png") })
   })
 

@@ -13,19 +13,19 @@ The runner starts the fixture on port 3111 and can reuse a local instance. A col
 
 ## Coverage
 
-The suite has 56 regular tests and 41 reference images. The fixture helper checks for horizontal page overflow. Individual tests also check for clipping inside cards, scroll containers and form fields. Some tables and the month grid intentionally scroll inside their own containers.
+The suite has 58 regular tests and 41 reference images. The fixture helper checks for horizontal page overflow. Individual tests also check for clipping inside cards, scroll containers and form fields. Some tables and the month grid intentionally scroll inside their own containers.
 
 | Area | What the tests check |
 | --- | --- |
 | Calendar, Files and Messages | Aligned toolbars, selected day at 320 px, singular file counts, separate touch targets and read-only message history |
-| Invoices and bills | First-line alignment and visible amounts in both densities, currency summaries and switching between editing and preview at 390, 768 and 1440 px |
+| Invoices and bills | First-line alignment and visible amounts in both densities, currency summaries and stacked and side-by-side previews at 390, 768 and 1440 px |
 | Products, Warehouse and Fleet | Search hint, readable words in populated tables, empty results and recovery |
 | Sales and Subscriptions | Form labels and spacing, description lists, aligned card actions with distinct names and destinations |
 | Workspace, widget gallery and Reports | Search label, mobile scrolling and footer actions, inactive tab contrast |
 | Module insights | Trend captions against the actual date buckets in the chart data |
-| POS | First and last product, category visibility, cart and filter state, quantity, totals, checkout, cash tender and change |
+| POS | First and last product, category visibility, session selection, cart and filter state, quantity, totals, cash tender, change and pending payment recovery |
 | Proposals | Product names, aligned amounts, discounts, keyboard focus, reorder targets and checklist states |
-| Forensics | Header, summaries, grid and list views, filter labels, keyboard access to report details and Analytics width |
+| Forensics | Activity history, record and actor identifiers, keyboard access to change details, coverage and refresh controls |
 | Company Setup and Manufacturing | Shared control sizes, history descriptions in both setup modes, adding and removing a component at 320 px |
 | HR and Projects | Queue labels, nested departments, keyboard scrolling, task status labels and progress |
 | Tasks, CRM and Expenses | List filters and recovery, disabled actions and setup links, selecting a named employee |
@@ -40,7 +40,7 @@ The suite has 56 regular tests and 41 reference images. The fixture helper check
 - `modules.spec.ts` exercises production views in the module and navigation fixtures.
 - `module-layout.spec.ts` checks responsive layouts, control geometry and keyboard and touch interactions. Run a specific case with `pnpm test:visual module-layout.spec.ts --grep "register categories"`.
 
-To inspect a module, start the fixture from `frontend/web` with `pnpm exec next dev tests/accounting-ui-fixture --webpack --hostname 127.0.0.1 --port 3111`. Open a path such as `/module-review?view=pos`, `/module-review?view=proposals` or `/module-review?view=forensics` on that server. See [the fixture](../accounting-ui-fixture/app/module-review/page.tsx) for available views.
+To inspect a module, start the fixture from `frontend/web` with `pnpm exec next dev tests/accounting-ui-fixture --turbopack --hostname 127.0.0.1 --port 3111`. Open a path such as `/module-review?view=pos`, `/module-review?view=proposals` or `/module-review?view=forensics` on that server. See [the fixture](../accounting-ui-fixture/app/module-review/page.tsx) for available views.
 
 ## Review a failure
 

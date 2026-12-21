@@ -11,9 +11,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import { useToast } from "@/hooks/use-toast"
+import { toast } from "sonner"
 import { Building, Save, Loader2, Cloud, MessageCircle, ExternalLink, Upload, Trash2 } from "lucide-react"
-import { useUpdateGoogleDriveCredentials, useUpdateWhatsappCredentials, useDelegatedAdminScopes, useGrantDelegatedAdminScope, useRevokeDelegatedAdminScope } from "@lumiere/query-hooks/hooks/auth"
+import { useDelegatedAdminScopes, useGrantDelegatedAdminScope, useRevokeDelegatedAdminScope } from "@lumiere/query-hooks/hooks/auth"
 import { useOrgMasterCsvImportMutations } from "@lumiere/query-hooks/hooks/org-master-csv-imports"
 import {
   useCompanies,
@@ -52,8 +52,8 @@ import {
 import { createCountryForm, createCurrencyForm } from "../lib/settings-platform-form-configs"
 import { useRBAC } from "@/lib/rbac-context"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
-import { isWorkspaceSurfaceVisible } from "../lib/workspace-profile"
 import { cn } from "@/lib/utils"
+import { mergeModuleStates, moduleQueryState } from "../lib/module-data-state"
 import { CountryPackReadinessPanel } from "./country-pack-readiness-panel"
 import { InvoicePersonalizationSettings, type UploadInvoiceLogo } from "./invoice-personalization-settings"
 import {
@@ -86,11 +86,16 @@ function companyIdFromForm(data: Record<string, unknown>): string {
  * Manages organization-level settings via the upsert_organization_settings reducer.
  * This connects to SpacetimeDB for persistent organization configuration.
  */
-export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?: UploadInvoiceLogo } = {}) {
+export function OrganizationSettings({
+  uploadInvoiceLogo,
+  onOpenIntegrations,
+}: {
+  uploadInvoiceLogo?: UploadInvoiceLogo
+  onOpenIntegrations?: () => void
+} = {}) {
   const { t } = useTranslation()
   const workspaceProfile = useWorkspaceProfile()
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
-  const { toast } = useToast()
   const [isLoading, setIsLoading] = useState(false)
   const { organizationId, activeCompanyId, activeCompanyReady } = useErpSession()
   const [csvKind, setCsvKind] = useState<OrgMasterCsvKind | null>(null)
@@ -323,10 +328,6 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
   const canManageReference = isAdmin() || checkPermission("admin:organization", "manage").allowed
   const canManagePrivacyOps = isAdmin() || checkPermission("admin:organization", "manage").allowed
 
-  // Integration hooks
-  const updateGoogleDriveCredentials = useUpdateGoogleDriveCredentials(orgBigInt)
-  const updateWhatsappCredentials = useUpdateWhatsappCredentials(orgBigInt)
-
   const [settings, setSettings] = useState({
     name: "",
     description: "",
@@ -351,10 +352,8 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
 
   const handleSave = async () => {
     if (!orgReady) {
-      toast({
-        title: t("settings.organization.saveError"),
+      toast.error(t("settings.organization.saveError"), {
         description: t("settings.organization.saveErrorDescription"),
-        variant: "destructive",
       })
       return
     }
@@ -362,15 +361,12 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
     try {
       await upsertOrganizationSettings.mutateAsync(settings)
 
-      toast({
-        title: t("settings.organization.saveSuccess"),
+      toast.success(t("settings.organization.saveSuccess"), {
         description: t("settings.organization.saveSuccessDescription"),
       })
     } catch (error) {
-      toast({
-        title: t("settings.organization.saveError"),
+      toast.error(t("settings.organization.saveError"), {
         description: error instanceof Error ? error.message : t("settings.organization.saveErrorDescription"),
-        variant: "destructive",
       })
     } finally {
       setIsLoading(false)
@@ -379,10 +375,8 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
 
   const handleUpdateOrganization = async () => {
     if (!orgReady) {
-      toast({
-        title: t("settings.organization.updateError"),
+      toast.error(t("settings.organization.updateError"), {
         description: t("settings.organization.updateErrorDescription"),
-        variant: "destructive",
       })
       return
     }
@@ -393,15 +387,12 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
         description: settings.description,
       })
 
-      toast({
-        title: t("settings.organization.updateSuccess"),
+      toast.success(t("settings.organization.updateSuccess"), {
         description: t("settings.organization.updateSuccessDescription"),
       })
     } catch (error) {
-      toast({
-        title: t("settings.organization.updateError"),
+      toast.error(t("settings.organization.updateError"), {
         description: error instanceof Error ? error.message : t("settings.organization.updateErrorDescription"),
-        variant: "destructive",
       })
     } finally {
       setIsLoading(false)
@@ -409,7 +400,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-(--group-gap)">
       <div className="flex items-center gap-4">
         <div className="p-3 rounded-lg bg-primary/10">
           <Building className="h-6 w-6 text-primary" />
@@ -457,7 +448,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button onClick={handleUpdateOrganization} disabled={isLoading} variant="outline">
+            <Button onClick={handleUpdateOrganization} disabled={isLoading} variant="outline" size="sm">
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -509,12 +500,12 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                         organizationId: orgId,
                         params: { name },
                       })
-                      toast({ title: t("settings.organization.company.saveNameSuccess") })
+                      toast.success(t("settings.organization.company.saveNameSuccess"))
                     }}
                   />
                 </div>
 
-                <div className="border-t pt-4 space-y-3">
+                <div className="border-t border-divider pt-4 space-y-3">
                   <h4 className="text-sm font-medium">{t("settings.organization.company.hierarchyTitle")}</h4>
                   <div
                     className={cn(
@@ -541,13 +532,13 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                           organizationId: orgId,
                           params,
                         })
-                        toast({ title: t("settings.organization.company.saveHierarchySuccess") })
+                        toast.success(t("settings.organization.company.saveHierarchySuccess"))
                       }}
                     />
                   </div>
                 </div>
 
-                <div className="border-t pt-4 space-y-3">
+                <div className="border-t border-divider pt-4 space-y-3">
                   <h4 className="text-sm font-medium">{t("settings.organization.company.createTitle")}</h4>
                   <p className="text-sm text-muted-foreground">{t("settings.organization.company.createHint")}</p>
                   <div
@@ -559,7 +550,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                       className="max-w-xl"
                       onSubmit={async (data) => {
                         const cid = companyIdFromForm(data)
-                        if (!cid) return
+                        if (!cid) throw new Error(t("common.formSubmit.validationFailed"))
                         const row = companies.find((c) => String(c.id) === cid)
                         if (row?.currencyId == null) {
                           throw new Error("The parent company does not have a currency")
@@ -576,16 +567,16 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                           },
                           { currencyId: cur },
                         )
-                        if (!params) return
+                        if (!params) throw new Error(t("common.formSubmit.validationFailed"))
                         await createCompany.mutateAsync(params)
-                        toast({ title: t("settings.organization.company.createSuccess") })
+                        toast.success(t("settings.organization.company.createSuccess"))
                       }}
                     />
                   </div>
                 </div>
 
                 {companies.length > 1 ? (
-                  <div className="border-t pt-4">
+                  <div className="border-t border-divider pt-4">
                     <Button
                       type="button"
                       variant="destructive"
@@ -600,12 +591,10 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                             companyId: BigInt(selectedCompanyId),
                             organizationId: orgId,
                           })
-                          .then(() => toast({ title: t("settings.organization.company.deleteSuccess") }))
+                          .then(() => toast.success(t("settings.organization.company.deleteSuccess")))
                           .catch((e) =>
-                            toast({
-                              title: t("settings.organization.company.saveError"),
+                            toast.error(t("settings.organization.company.saveError"), {
                               description: e instanceof Error ? e.message : String(e),
-                              variant: "destructive",
                             }),
                           )
                       }}
@@ -665,7 +654,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                       country,
                     },
                   }))
-                  toast({ title: t("settings.organization.company.saveAddressSuccess") })
+                  toast.success(t("settings.organization.company.saveAddressSuccess"))
                 }}
               />
             </div>
@@ -676,7 +665,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                 : t("common.noOrganization.description")}
             </p>
           )}
-          <div className="space-y-2 max-w-xl pt-2 border-t">
+          <div className="space-y-2 max-w-xl pt-2 border-t border-divider">
             <Label htmlFor="org-state">{t("settings.organization.state")}</Label>
             <p className="text-xs text-muted-foreground">{t("settings.organization.stateOrgOnlyHint")}</p>
             <Input
@@ -721,7 +710,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                     taxId,
                     registrationNumber: companyRegistry,
                   }))
-                  toast({ title: t("settings.organization.company.saveBusinessSuccess") })
+                  toast.success(t("settings.organization.company.saveBusinessSuccess"))
                 }}
               />
             </div>
@@ -736,7 +725,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
           definitions={countryPackCatalog.data ?? []}
           activations={companyCountryPacks.data ?? []}
           companyCountryCode={strVal(selectedCompany?.addressCountryCode)}
-          isLoading={countryPackCatalog.isLoading || companyCountryPacks.isLoading}
+          dataState={mergeModuleStates([moduleQueryState(countryPackCatalog), moduleQueryState(companyCountryPacks)])}
           isPending={setCompanyCountryPack.isPending}
           onEnabledChange={async (packKey, enabled) => {
             try {
@@ -746,12 +735,10 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                 packKey,
                 enabled,
               })
-              toast({ title: t("settings.organization.countryPacks.toggleSuccess") })
+              toast.success(t("settings.organization.countryPacks.toggleSuccess"))
             } catch (e) {
-              toast({
-                title: t("settings.organization.countryPacks.toggleError"),
+              toast.error(t("settings.organization.countryPacks.toggleError"), {
                 description: e instanceof Error ? e.message : String(e),
-                variant: "destructive",
               })
             }
           }}
@@ -764,7 +751,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
             <CardTitle>{t("settings.organization.privacy.cardTitle")}</CardTitle>
             <CardDescription>{t("settings.organization.privacy.cardDescription")}</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="space-y-(--group-gap)">
             <ModularForm
               key={`privacy-dc-${privacyDcFormKey}`}
               config={privacyDcFormConfig}
@@ -785,12 +772,10 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                     metadata: undefined,
                   })
                   setPrivacyDcFormKey((k) => k + 1)
-                  toast({ title: t("settings.organization.privacy.classificationSuccess") })
+                  toast.success(t("settings.organization.privacy.classificationSuccess"))
                 } catch (e) {
-                  toast({
-                    title: t("settings.organization.company.saveError"),
+                  toast.error(t("settings.organization.company.saveError"), {
                     description: e instanceof Error ? e.message : String(e),
-                    variant: "destructive",
                   })
                 }
               }}
@@ -812,7 +797,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
               </p>
             )}
 
-            <div className="border-t pt-4 space-y-4">
+            <div className="border-t border-divider pt-4 space-y-4">
               {dataClassifications.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   {t("settings.organization.privacy.noClassificationsForRules")}
@@ -832,12 +817,10 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                         metadata: undefined,
                       })
                       setPrivacyRuleFormKey((k) => k + 1)
-                      toast({ title: t("settings.organization.privacy.ruleSuccess") })
+                      toast.success(t("settings.organization.privacy.ruleSuccess"))
                     } catch (e) {
-                      toast({
-                        title: t("settings.organization.company.saveError"),
+                      toast.error(t("settings.organization.company.saveError"), {
                         description: e instanceof Error ? e.message : String(e),
-                        variant: "destructive",
                       })
                     }
                   }}
@@ -867,7 +850,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
             )}
 
             {canManagePrivacyOps ? (
-              <div className="space-y-4 border-t border-border pt-6">
+              <div className="space-y-4 border-t border-divider pt-6">
                 <div>
                   <p className="font-medium">{t("settings.organization.privacy.delegatedAdminHeading")}</p>
                   <p className="text-sm text-muted-foreground">
@@ -916,7 +899,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                         .then(() => {
                           setDelegatedAdminIdentity("")
                           void refetchDelegatedAdminScopes()
-                          toast({ title: t("settings.organization.privacy.delegatedAdminGrantSuccess") })
+                          toast.success(t("settings.organization.privacy.delegatedAdminGrantSuccess"))
                         })
                         .catch((error) => {
                           setDelegatedAdminError(error instanceof Error ? error.message : String(error))
@@ -962,13 +945,11 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                                   .mutateAsync(scopeId)
                                   .then(() => {
                                     void refetchDelegatedAdminScopes()
-                                    toast({ title: t("settings.organization.privacy.delegatedAdminRevokeSuccess") })
+                                    toast.success(t("settings.organization.privacy.delegatedAdminRevokeSuccess"))
                                   })
                                   .catch((error) => {
-                                    toast({
-                                      title: t("settings.organization.privacy.delegatedAdminRevokeError"),
+                                    toast.error(t("settings.organization.privacy.delegatedAdminRevokeError"), {
                                       description: error instanceof Error ? error.message : String(error),
-                                      variant: "destructive",
                                     })
                                   })
                               }}
@@ -982,7 +963,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                   </ul>
                 )}
 
-                <div className="space-y-2 border-t border-border pt-6">
+                <div className="space-y-2 border-t border-divider pt-6">
                   <p className="font-medium">{t("settings.organization.privacy.retentionPurgeHeading")}</p>
                   <p className="text-sm text-muted-foreground">
                     {t("settings.organization.privacy.retentionPurgeDescription")}
@@ -997,13 +978,11 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                       void executeRetentionPurge
                         .mutateAsync()
                         .then(() => {
-                          toast({ title: t("settings.organization.privacy.retentionPurgeSuccess") })
+                          toast.success(t("settings.organization.privacy.retentionPurgeSuccess"))
                         })
                         .catch((error) => {
-                          toast({
-                            title: t("settings.organization.privacy.retentionPurgeError"),
+                          toast.error(t("settings.organization.privacy.retentionPurgeError"), {
                             description: error instanceof Error ? error.message : String(error),
-                            variant: "destructive",
                           })
                         })
                     }}
@@ -1137,7 +1116,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                 {t("settings.organization.csvImport.toolbarRoles")}
               </Button>
             ) : null}
-            {isWorkspaceSurfaceVisible(workspaceProfile, "ai-skills") && canImportCsv("aiAgent") ? (
+            {workspaceProfile === "full" && canImportCsv("aiAgent") ? (
               <Button type="button" variant="outline" size="sm" onClick={() => setCsvKind("aiAgent")}>
                 {t("settings.organization.csvImport.toolbarAiAgents")}
               </Button>
@@ -1152,134 +1131,82 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
           <CardTitle>{t("settings.organization.integrations.title")}</CardTitle>
           <CardDescription>{t("settings.organization.integrations.description")}</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-(--group-gap)">
           {/* Google Drive Integration */}
-          <div className="flex items-start justify-between p-4 border rounded-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-4 border border-border rounded-lg">
             <div className="flex items-start gap-4">
-              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900">
-                <Cloud className="h-5 w-5 text-blue-600 dark:text-blue-300" />
+              <div className="p-2 rounded-md bg-info/10">
+                <Cloud className="h-5 w-5 text-info" />
               </div>
-              <div>
-                <h4 className="font-medium">{t("settings.organization.integrations.googleDrive.title")}</h4>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <h4 className="font-medium">{t("settings.organization.integrations.googleDrive.title")}</h4>
+                  <Badge variant="secondary">
+                    {t("settings.organization.integrations.vaultManaged", { defaultValue: "Secret reference required" })}
+                  </Badge>
+                </div>
                 <p className="text-sm text-muted-foreground">
                   {t("settings.organization.integrations.googleDrive.description")}
                 </p>
-                <div className="mt-3 space-y-2">
-                  <Label htmlFor="gdrive-token">{t("settings.organization.integrations.accessToken")}</Label>
-                  <Input
-                    id="gdrive-token"
-                    type="password"
-                    placeholder={t("settings.organization.integrations.tokenPlaceholder")}
-                  />
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t("settings.organization.integrations.googleDrive.inlineDisabledNotice", {
+                    defaultValue:
+                      "Inline raw-token storage is disabled because credentials require a server-side secret reference (vault route) and an existing Google Drive connection ID. Create or update connections in Settings → Integrations.",
+                  })}
+                </p>
               </div>
             </div>
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              onClick={async () => {
-                const token = (document.getElementById('gdrive-token') as HTMLInputElement)?.value
-                if (!token) {
-                  toast({
-                    title: t("settings.organization.integrations.error"),
-                    description: t("settings.organization.integrations.tokenRequired"),
-                    variant: "destructive",
-                  })
-                  return
-                }
-                try {
-                  if (!orgReady) return
-                  await updateGoogleDriveCredentials.mutateAsync({
-                    userId: organizationId.toString(),
-                    credentials: { accessToken: token },
-                  })
-                  toast({
-                    title: t("settings.organization.integrations.success"),
-                    description: t("settings.organization.integrations.googleDrive.saved"),
-                  })
-                } catch (error) {
-                  toast({
-                    title: t("settings.organization.integrations.error"),
-                    description: error instanceof Error ? error.message : t("settings.organization.integrations.saveError"),
-                    variant: "destructive",
-                  })
-                }
-              }}
-              disabled={updateGoogleDriveCredentials.isPending}
+              className="shrink-0"
+              onClick={onOpenIntegrations}
+              disabled={!onOpenIntegrations}
             >
-              {updateGoogleDriveCredentials.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <>
-                  <ExternalLink className="h-4 w-4 mr-2" />
-                  {t("settings.organization.integrations.connect")}
-                </>
-              )}
+              <ExternalLink className="h-4 w-4 mr-2" />
+              {onOpenIntegrations
+                ? t("settings.organization.integrations.openIntegrations", { defaultValue: "Open Integrations" })
+                : t("settings.organization.integrations.manageInIntegrations", { defaultValue: "Manage in Integrations" })}
             </Button>
           </div>
 
           {/* WhatsApp Integration */}
-          <div className="flex items-start justify-between p-4 border rounded-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-4 border border-border rounded-lg">
             <div className="flex items-start gap-4">
-              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900">
-                <MessageCircle className="h-5 w-5 text-green-600 dark:text-green-300" />
+              <div className="p-2 rounded-md bg-success/10">
+                <MessageCircle className="h-5 w-5 text-success" />
               </div>
-              <div>
-                <h4 className="font-medium">{t("settings.organization.integrations.whatsapp.title")}</h4>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <h4 className="font-medium">{t("settings.organization.integrations.whatsapp.title")}</h4>
+                  <Badge variant="secondary">
+                    {t("settings.organization.integrations.vaultManaged", { defaultValue: "Secret reference required" })}
+                  </Badge>
+                </div>
                 <p className="text-sm text-muted-foreground">
                   {t("settings.organization.integrations.whatsapp.description")}
                 </p>
-                <div className="mt-3 space-y-2">
-                  <Label htmlFor="wa-api-key">{t("settings.organization.integrations.apiKey")}</Label>
-                  <Input
-                    id="wa-api-key"
-                    type="password"
-                    placeholder={t("settings.organization.integrations.apiKeyPlaceholder")}
-                  />
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t("settings.organization.integrations.whatsapp.inlineDisabledNotice", {
+                    defaultValue:
+                      "Inline raw API key storage is disabled because credentials require server-side secret references (vault route for credentials and webhook secret) and an existing WhatsApp Business account ID. Create or update accounts in Settings → Integrations.",
+                  })}
+                </p>
               </div>
             </div>
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              onClick={async () => {
-                const apiKey = (document.getElementById('wa-api-key') as HTMLInputElement)?.value
-                if (!apiKey) {
-                  toast({
-                    title: t("settings.organization.integrations.error"),
-                    description: t("settings.organization.integrations.apiKeyRequired"),
-                    variant: "destructive",
-                  })
-                  return
-                }
-                try {
-                  if (!orgReady) return
-                  await updateWhatsappCredentials.mutateAsync({
-                    userId: organizationId.toString(),
-                    credentials: { apiKey },
-                  })
-                  toast({
-                    title: t("settings.organization.integrations.success"),
-                    description: t("settings.organization.integrations.whatsapp.saved"),
-                  })
-                } catch (error) {
-                  toast({
-                    title: t("settings.organization.integrations.error"),
-                    description: error instanceof Error ? error.message : t("settings.organization.integrations.saveError"),
-                    variant: "destructive",
-                  })
-                }
-              }}
-              disabled={updateWhatsappCredentials.isPending}
+              className="shrink-0"
+              onClick={onOpenIntegrations}
+              disabled={!onOpenIntegrations}
             >
-              {updateWhatsappCredentials.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <>
-                  <ExternalLink className="h-4 w-4 mr-2" />
-                  {t("settings.organization.integrations.connect")}
-                </>
-              )}
+              <ExternalLink className="h-4 w-4 mr-2" />
+              {onOpenIntegrations
+                ? t("settings.organization.integrations.openIntegrations", { defaultValue: "Open Integrations" })
+                : t("settings.organization.integrations.manageInIntegrations", { defaultValue: "Manage in Integrations" })}
             </Button>
           </div>
         </CardContent>
@@ -1320,8 +1247,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
             else if (csvKind === "company") await csvImports.importCompany.mutateAsync(text)
             else if (csvKind === "role") await csvImports.importRole.mutateAsync(text)
             else await csvImports.importAiAgent.mutateAsync(text)
-            toast({
-              title: t("settings.organization.csvImport.successTitle"),
+            toast.success(t("settings.organization.csvImport.successTitle"), {
               description: t("settings.organization.csvImport.successDescription"),
             })
           }}
@@ -1373,9 +1299,7 @@ export function OrganizationSettings({ uploadInvoiceLogo }: { uploadInvoiceLogo?
                   },
                 })
               }
-              toast({
-                title: t("settings.adminOps.success"),
-              })
+              toast.success(t("settings.adminOps.success"))
               setReferenceModal(null)
             } catch (e) {
               setReferenceError(e instanceof Error ? e.message : String(e))

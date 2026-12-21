@@ -1,3 +1,4 @@
+import type { ChartRecordGroups } from "./stored-dashboard-drill-target"
 import type { ReactNode } from "react"
 import type { ChartDatum, ChartSeriesSpec, ChartValueFormat } from "./chart-format"
 import type { RankedBarItem } from "../charts/ranked-bar-list"
@@ -41,6 +42,7 @@ export interface BaseWidget {
   title: string
   width: GridWidth
   useCard?: boolean
+  sourceRecords?: ChartRecordGroups
 }
 
 export interface KPIWidget extends BaseWidget {
@@ -82,6 +84,7 @@ export interface AreaChartWidget extends BaseWidget {
     series: { name: string; color: string }[]
     values: Array<{ [key: string]: string | number }>
     xAxisKey: string
+    onCategoryClick?: (category: string) => void
     /** False for counts; omitted for continuous monetary measures. */
     allowDecimals?: boolean
   }
@@ -93,6 +96,7 @@ export interface LineChartWidget extends BaseWidget {
     series: { name: string; color: string }[]
     values: Array<{ [key: string]: string | number }>
     xAxisKey: string
+    onCategoryClick?: (category: string) => void
   }
 }
 
@@ -106,7 +110,7 @@ export interface BarChartWidget extends BaseWidget {
     allowDecimals?: boolean
     layout?: "horizontal" | "vertical"
     stacked?: boolean
-    onSegmentClick?: (name: string) => void
+    onSegmentClick?: (name: string, category?: string) => void
     onCategoryClick?: (category: string) => void
   }
 }
@@ -114,13 +118,15 @@ export interface BarChartWidget extends BaseWidget {
 export interface DonutChartWidget extends BaseWidget {
   type: "donut-chart"
   data: {
-    segments: Array<{ name: string; value: number; color?: string }>
+    segments: Array<{ id?: string; name: string; value: number; color?: string }>
     /** Pixels or percentage string (e.g. "62%"). Defaults to "62%". */
     innerRadius?: number | string
     /** Small caption rendered under the total in the donut hole. */
     centerLabel?: string
     /** Message shown when there are no segments. Defaults to "No data". */
     emptyLabel?: string
+    /** Prefer the stable ID when provided. Segments without an ID are then display-only. */
+    onSegmentIdClick?: (id: string) => void
     onSegmentClick?: (name: string) => void
   }
 }
@@ -380,6 +386,9 @@ export type DashboardWidget =
   | TabbedTableWidget
 
 export interface DashboardSection {
+  /** Optional worklist action for a single built-in panel. Never persisted. */
+  shortcut?: string
+  onShortcut?: () => void
   id: string
   title?: string
   /** Keep the catalog label when the section content renders its own heading. */
@@ -396,8 +405,8 @@ export interface DashboardConfig {
 
 export const gridWidthClasses: Record<GridWidth, string> = {
   full: "col-span-12",
-  "2/3": "col-span-12 lg:col-span-8",
-  "1/2": "col-span-12 md:col-span-6",
-  "1/3": "col-span-12 md:col-span-6 lg:col-span-4",
-  "1/4": "col-span-12 md:col-span-6 xl:col-span-3",
+  "2/3": "col-span-12 @min-[56rem]/dashboard:col-span-8",
+  "1/2": "col-span-12 @min-[56rem]/dashboard:col-span-6",
+  "1/3": "col-span-12 @min-[38rem]/dashboard:col-span-6 @min-[56rem]/dashboard:col-span-4",
+  "1/4": "col-span-12 @min-[38rem]/dashboard:col-span-6 @min-[64rem]/dashboard:col-span-3",
 }

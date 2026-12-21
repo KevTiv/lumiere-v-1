@@ -4,7 +4,9 @@ Run these checks with separate identities. Attach a screen recording, trace, or 
 
 | Capability | Alpha power user | Bookkeeper | Read only |
 |---|---:|---:|---:|
-| View chart, journals, documents, import history, and reconciliation | Allow | Allow | Allow |
+| View chart, journals, documents, import history, payment accounts, and reconciliation | Allow | Allow | Allow |
+| Create or manage mobile-money / payment accounts | Allow | Deny | Deny |
+| Configure direct API credentials (MTN MoMo keys) | Deny unless also tenant admin | Deny | Deny |
 | Create draft invoice and bill | Allow | Allow | Deny |
 | Upload and preview migration file | Allow | Allow | Deny |
 | Commit opening balances, journals, or outstanding documents | Allow | Allow only when explicitly assigned | Deny |

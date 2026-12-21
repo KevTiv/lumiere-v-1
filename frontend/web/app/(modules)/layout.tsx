@@ -1,11 +1,13 @@
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
+import { isFirstOrgPathAdmitted } from '@lumiere/ui/lib/product-surface-catalog'
 import { getBrowserStdbSession, hasAuthenticatedIdentity } from '@/lib/browser-session'
+import { sessionAllowsPermission } from '@/lib/session-permissions'
 import {
-  isFirstOrgPathAdmitted,
   isFirstTestOrganization,
   sessionIsOrganizationAdmin,
 } from '@/lib/first-org-exposure'
+import { plannerScope } from '@/lib/chat-planner-scope'
 import ModulesShell from './modules-shell'
 
 function normalizeCallbackPath(value: string | null) {
@@ -41,11 +43,11 @@ export default async function ModulesLayout({
   const firstOrgProfile = isFirstTestOrganization(session.organizationId)
   if (firstOrgProfile) {
     const pathname = headersList.get('x-lumiere-pathname')
-    if (pathname === '/overview') redirect('/accounting')
-    if (!pathname || !isFirstOrgPathAdmitted(pathname, sessionIsOrganizationAdmin(session))) {
+    const canManageTenantPrivacy = sessionAllowsPermission(session, 'organization', 'write')
+    if (!pathname || !isFirstOrgPathAdmitted(pathname, sessionIsOrganizationAdmin(session), canManageTenantPrivacy)) {
       redirect('/first-org-unavailable')
     }
   }
 
-  return <ModulesShell firstOrgProfile={firstOrgProfile}>{children}</ModulesShell>
+  return <ModulesShell planner={plannerScope(session.organizationId)} firstOrgProfile={firstOrgProfile}>{children}</ModulesShell>
 }

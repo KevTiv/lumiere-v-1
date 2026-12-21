@@ -22,9 +22,11 @@ COPY Makefile ./
 COPY scripts ./scripts
 COPY api-server ./api-server
 COPY ai-gateway ./ai-gateway
+COPY sandbox-controller/programs/manifest.json ./sandbox-controller/programs/manifest.json
 COPY iot-gateway ./iot-gateway
 COPY lumiere-codegen ./lumiere-codegen
 COPY crates ./crates
+COPY erp-skills/rag_generation/lexicon ./erp-skills/rag_generation/lexicon
 COPY erp-skills/report_analysis/SKILL.md ./erp-skills/report_analysis/SKILL.md
 COPY erp-skills/finance_report_review/SKILL.md ./erp-skills/finance_report_review/SKILL.md
 COPY erp-skills/bank_reconciliation_review/SKILL.md ./erp-skills/bank_reconciliation_review/SKILL.md
@@ -41,10 +43,11 @@ ENV LUMIERE_IMPORT_PREPARE_SCRIPT=/app/scripts/import-task-prepare.py
 ENV LUMIERE_WORKBOOK_EXTRACT_SCRIPT=/app/scripts/workbook-extract.py
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates python3 libseccomp2 \
+  && if [ "$BIN" = receipt-worker ]; then apt-get install -y --no-install-recommends util-linux poppler-utils tesseract-ocr tesseract-ocr-eng; fi \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=builder "/app/target/release/${BIN}" /usr/local/bin/lumiere-service
 COPY --from=builder /app/erp-skills/ /app/erp-skills/
-COPY scripts/import-task-prepare.py scripts/import_preparation.py scripts/farm-history-preflight.py scripts/farm_history_source.py scripts/workbook-extract.py /app/scripts/
+COPY scripts/import-task-prepare.py scripts/import_preparation.py scripts/farm-history-preflight.py scripts/farm_history_source.py scripts/workbook-extract.py scripts/workbook-writeback.py /app/scripts/
 RUN /usr/bin/python3 -I -S /app/scripts/workbook-extract.py --probe
 COPY --from=doppler /bin/doppler /usr/local/bin/doppler
 COPY infra/doppler/entrypoint.sh /usr/local/bin/lumiere-with-secrets

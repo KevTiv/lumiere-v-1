@@ -8,7 +8,7 @@ import { ThemeProvider } from "@lumiere/ui/components/theme-provider"
 import { FieldGroup } from "@lumiere/ui/components/field"
 import { POSPage } from "@lumiere/ui/pos/pos-page"
 import { posProducts } from "@lumiere/ui/lib/finance-types"
-import { ForensicsView } from "@lumiere/ui/forensics/forensics-view"
+import { RecordChangeHistory } from "@lumiere/ui/entity-views/record-change-history"
 import { TaskBoardView } from "@lumiere/ui/tasks/task-board-view"
 import { ProductLineItems } from "@lumiere/ui/proposal-workspace/product-line-items"
 import { ComplianceChecklist } from "@lumiere/ui/proposal-workspace/compliance-checklist"
@@ -56,12 +56,13 @@ function Materials() {
   )
 }
 
-function Register() {
+function Register({ chooseSession = false, pending = false }) {
+  const [sessionId, setSessionId] = useState(chooseSession ? "" : "1")
   const [gridMode, setGridMode] = useState<"grid" | "list">("grid")
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("All")
   const [payment, setPayment] = useState(false)
-  const [quantities, setQuantities] = useState<Record<string, number>>({ [posProducts[0]!.id]: 1 })
+  const [quantities, setQuantities] = useState<Record<string, number>>(chooseSession ? {} : { [posProducts[0]!.id]: 1 })
   const adjust = (id: string, delta: number) =>
     setQuantities((current) => ({ ...current, [id]: Math.max(0, (current[id] ?? 0) + delta) }))
   const cart = posProducts
@@ -78,11 +79,33 @@ function Register() {
       item.name.toLowerCase().includes(search.toLowerCase())
   )
   return (
-    <div className="flex h-[calc(100dvh-14rem)] min-h-96 min-w-0 flex-col">
+    <div className="flex h-[calc(100dvh-14rem)] min-h-[32rem] min-w-0 flex-col">
       <POSPage
         cart={cart}
         filteredProducts={products}
-        terminals={[]}
+        register={{
+          sessions: [
+            { id: "1", name: "Front counter" },
+            { id: "2", name: "Back counter" },
+          ],
+          sessionId,
+          setSessionId,
+          paymentMethods: [
+            { id: "1", label: "Cash", kind: "cash" },
+            { id: "2", label: "Card", kind: "card" },
+          ],
+          paymentMethodsLoading: false,
+          currency: "USD",
+          canCharge: Boolean(sessionId) && !pending,
+          isCharging: false,
+          checkoutError: null,
+          needsReconciliation: pending,
+          pendingTotal: pending ? subtotal + tax : undefined,
+          amountScale: 100,
+          checkReceipt: async () => {},
+          productsLoading: false,
+          productsError: null,
+        }}
         categories={["All", ...new Set(posProducts.map((p) => p.category))]}
         search={search}
         setSearch={setSearch}
@@ -93,23 +116,14 @@ function Register() {
         showPayment={payment}
         setShowPayment={setPayment}
         lastOrder={null}
-        discountCode=""
-        orderDiscount={0}
-        discountTotal={0}
         subtotal={subtotal}
         taxTotal={tax}
         total={subtotal + tax}
-        posLifecycleError={null}
-        isPosLifecyclePending={false}
-        setLastOrder={noWrite}
-        setDiscountCode={noWrite}
         addToCart={(product) => adjust(product.id, 1)}
         updateQty={adjust}
         removeItem={(id) => setQuantities((current) => ({ ...current, [id]: 0 }))}
         clearCart={() => setQuantities({})}
-        applyDiscount={noWrite}
-        handlePaymentComplete={noWrite}
-        onOpenPosAction={noWrite}
+        handlePaymentComplete={async () => {}}
       />
     </div>
   )
@@ -126,7 +140,7 @@ function Ticket() {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }))
   const { t } = useTranslation()
   const [open, setOpen] = useState(true)
-  const [state, setState] = useState("Open")
+  const [state, setState] = useState("New")
   return (
     <QueryClientProvider client={client}>
       <HelpdeskTicketDialog
@@ -135,7 +149,7 @@ function Ticket() {
         stateTag={state}
         onSave={noWrite}
         onCloseTicket={() => setState("Closed")}
-        onReopenTicket={() => setState("Open")}
+        onReopenTicket={() => setState("InProgress")}
         formConfig={helpdeskTicketDetailForm(t, {
           ticketId: "115",
           name: "Missing delivery receipt",
@@ -189,12 +203,33 @@ function Preview({ view }: { view: string }) {
       return <Materials />
     case "pos":
       return <Register />
+    case "pos-choose":
+      return <Register chooseSession />
+    case "pos-pending":
+      return <Register pending />
     case "helpdesk":
       return <Ticket />
     case "expenses":
       return <AdvanceFields />
     case "forensics":
-      return <ForensicsView />
+      return (
+        <RecordChangeHistory
+          state="ready"
+          variant="activity"
+          entries={[
+            {
+              id: "42",
+              operation: "update_product",
+              changedResource: "product",
+              changedRecordId: "12345678901234567",
+              occurredAt: "2026-10-28T15:00:00Z",
+              actorIdentity: "0123456789abcdef".repeat(4),
+              changes: [{ field: "name", before: "Bearing", after: "Steel bearing assembly" }],
+            },
+          ]}
+          onRefresh={noWrite}
+        />
+      )
     case "compliance":
       return <Requirements />
     case "proposals":

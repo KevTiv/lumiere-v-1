@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import en from "../../../i18n/src/locales/en.json";
+import en from "../../../i18n/src/locales/en";
 
 const controls = vi.hoisted(() => ({
   session: { organizationId: 7, activeCompanyId: 11 as number | null, activeCompanyReady: true, identity: "ab".repeat(32) as string | null },
@@ -183,12 +183,12 @@ describe("shared business history authority and evidence", () => {
   it("opens the authorized saved workflow from a journal's trusted source binding", () => {
     controls.sources.data.pages[0]!.data = [{ ...source(), review: { batchId: "24", itemId: "700", revision: 3,
       taskRequestId: "a".repeat(32), proposalId: "100", proposalDigest: "b".repeat(64),
-      source: { file: "original.csv", row: 7, sha256: "c".repeat(64) }, role: "journal_header" } }];
+      source: { file: "original.xlsx", sheet: "Kicukiro", row: 7, sha256: "c".repeat(64) }, role: "journal_header" } }];
     open();
     const href = screen.getByRole("link", { name: "Open saved import and ERP results" }).getAttribute("href");
     expect(href).toContain("importTask=" + "a".repeat(32));
     expect(href).toContain("importCompany=11");
     expect(href).toContain("sourceReview=24");
-    expect(screen.getByText("original.csv:7")).toBeTruthy();
+    expect(screen.getByText("original.xlsx · Kicukiro:7")).toBeTruthy();
   });
 });

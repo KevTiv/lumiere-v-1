@@ -163,37 +163,84 @@ pub(crate) fn require_workflow_company_access(
     }
 }
 
-/// Resolve the identity's live roles, discarding inactive roles and assignments
-/// whose exclusive expiry has passed.
+/// Resolve the identity's live roles across all active memberships in the
+/// organization, discarding inactive roles and expired assignments.
 pub(crate) fn current_workflow_roles(
     ctx: &ReducerContext,
     organization_id: u64,
     identity: Identity,
     at: Timestamp,
 ) -> Result<Vec<CurrentWorkflowRole>, String> {
-    let membership = ctx
+    current_workflow_roles_in_scope(ctx, organization_id, None, identity, at)
+}
+
+/// Resolve the identity's live roles for a specific company, discarding
+/// memberships pinned to other companies, inactive roles, and expired
+/// assignments.
+pub(crate) fn current_workflow_roles_for_company(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    identity: Identity,
+    at: Timestamp,
+) -> Result<Vec<CurrentWorkflowRole>, String> {
+    current_workflow_roles_in_scope(ctx, organization_id, Some(company_id), identity, at)
+}
+
+fn membership_applies_to_company(
+    membership_company_id: Option<u64>,
+    target_company_id: Option<u64>,
+) -> bool {
+    match target_company_id {
+        None => true,
+        Some(target) => membership_company_id.is_none_or(|member_company| member_company == target),
+    }
+}
+
+fn current_workflow_roles_in_scope(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: Option<u64>,
+    identity: Identity,
+    at: Timestamp,
+) -> Result<Vec<CurrentWorkflowRole>, String> {
+    let memberships: Vec<_> = ctx
         .db
         .user_organization()
         .user_org_by_user()
         .filter(&identity)
-        .find(|membership| membership.organization_id == organization_id && membership.is_active)
-        .ok_or("identity is not an active organization member")?;
+        .filter(|membership| {
+            membership.organization_id == organization_id
+                && membership.is_active
+                && membership_applies_to_company(membership.company_id, company_id)
+        })
+        .collect();
+    if memberships.is_empty() {
+        return Err("identity is not an active organization member".to_string());
+    }
 
     let mut resolved = Vec::new();
-    let base_role = ctx
-        .db
-        .role()
-        .id()
-        .find(&membership.role_id)
-        .ok_or("organization membership role not found")?;
-    if base_role.organization_id == organization_id && base_role.is_active {
-        resolved.push(CurrentWorkflowRole {
-            role_id: base_role.id,
-            role_name: base_role.name,
-            source: WorkflowRoleSource::OrganizationMembership,
-            assignment_id: None,
-            expires_at: None,
-        });
+    for membership in memberships {
+        let base_role = ctx
+            .db
+            .role()
+            .id()
+            .find(&membership.role_id)
+            .ok_or("organization membership role not found")?;
+        if base_role.organization_id == organization_id
+            && base_role.is_active
+            && !resolved
+                .iter()
+                .any(|current: &CurrentWorkflowRole| current.role_id == base_role.id)
+        {
+            resolved.push(CurrentWorkflowRole {
+                role_id: base_role.id,
+                role_name: base_role.name,
+                source: WorkflowRoleSource::OrganizationMembership,
+                assignment_id: None,
+                expires_at: None,
+            });
+        }
     }
 
     for assignment in ctx
@@ -232,7 +279,7 @@ pub(crate) fn current_workflow_roles(
     Ok(resolved)
 }
 
-/// Require the actual actor's current read permission for Finance task sources.
+/// Require the actual actor's current read permission for workflow source records.
 ///
 /// Delegation supplies workflow decision authority, not access to the source
 /// record. Use the shared resource policy so aliases, module grants and explicit
@@ -248,9 +295,22 @@ pub(crate) fn require_workflow_subject_read(
         "sale_order" => "sale-orders",
         "account_move" => "account-moves",
         "account_payment" => "account-payments",
+        "payment_transaction" => "payment-transactions",
         "hr_expense_sheet" => "expense-sheets",
+        "stock_picking" => "stock_picking",
         _ => return Ok(()),
     };
+    require_actor_permission(ctx, organization_id, actor, resource, "read")
+}
+
+/// Use the initiating identity for automatic work resumed by a timer service.
+pub(crate) fn require_actor_permission(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    actor: Identity,
+    resource: &str,
+    action: &str,
+) -> Result<(), String> {
     let profile = find_user_profile_for_organization(ctx, actor, organization_id)
         .ok_or("workflow actor profile not found")?;
     if !profile.is_active {
@@ -264,10 +324,10 @@ pub(crate) fn require_workflow_subject_read(
         &roles,
         profile.is_superuser,
         resource,
-        "read",
+        action,
     ) {
         return Err(format!(
-            "workflow source read permission denied: {resource}"
+            "workflow source {action} permission denied: {resource}"
         ));
     }
     Ok(())
@@ -281,6 +341,26 @@ pub(crate) fn validate_workflow_sod(
     at: Timestamp,
 ) -> Result<(), String> {
     let current_roles = current_workflow_roles(ctx, organization_id, identity, at)?;
+    validate_workflow_sod_for_roles(ctx, organization_id, &current_roles)
+}
+
+fn validate_workflow_sod_for_company(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    identity: Identity,
+    at: Timestamp,
+) -> Result<(), String> {
+    let current_roles =
+        current_workflow_roles_for_company(ctx, organization_id, company_id, identity, at)?;
+    validate_workflow_sod_for_roles(ctx, organization_id, &current_roles)
+}
+
+fn validate_workflow_sod_for_roles(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    current_roles: &[CurrentWorkflowRole],
+) -> Result<(), String> {
     let mut permissions = Vec::new();
     for current in current_roles {
         let Some(role) = ctx.db.role().id().find(&current.role_id) else {
@@ -310,6 +390,17 @@ pub(crate) fn validate_workflow_sod(
     Ok(())
 }
 
+fn reject_self_approval(
+    actor_identity: Identity,
+    acting_for_identity: Option<Identity>,
+    requester_identity: Identity,
+) -> Result<(), String> {
+    if actor_identity == requester_identity || acting_for_identity == Some(requester_identity) {
+        return Err("workflow self-approval is not allowed".to_string());
+    }
+    Ok(())
+}
+
 /// Authorize the connected actor for a workflow decision.
 pub(crate) fn authorize_workflow_decision(
     ctx: &ReducerContext,
@@ -325,11 +416,11 @@ pub(crate) fn authorize_workflow_decision_for_actor(
     actor_identity: Identity,
     request: &WorkflowAuthorizationRequest,
 ) -> Result<WorkflowAuthorizationDecision, String> {
-    if actor_identity == request.requester_identity
-        || request.acting_for_identity == Some(request.requester_identity)
-    {
-        return Err("workflow self-approval is not allowed".to_string());
-    }
+    reject_self_approval(
+        actor_identity,
+        request.acting_for_identity,
+        request.requester_identity,
+    )?;
 
     let superuser_bypass = require_workflow_company_access(
         ctx,
@@ -348,10 +439,18 @@ pub(crate) fn authorize_workflow_decision_for_actor(
         .user_org_by_user()
         .filter(&actor_identity)
         .any(|membership| {
-            membership.organization_id == request.organization_id && membership.is_active
+            membership.organization_id == request.organization_id
+                && membership.is_active
+                && membership_applies_to_company(membership.company_id, Some(request.company_id))
         });
     if actor_has_membership {
-        validate_workflow_sod(ctx, request.organization_id, actor_identity, ctx.timestamp)?;
+        validate_workflow_sod_for_company(
+            ctx,
+            request.organization_id,
+            request.company_id,
+            actor_identity,
+            ctx.timestamp,
+        )?;
     }
 
     let (principal_identity, principal_roles, delegation_id) =
@@ -362,15 +461,17 @@ pub(crate) fn authorize_workflow_decision_for_actor(
                 request.company_id,
                 acting_for_identity,
             )?;
-            validate_workflow_sod(
+            validate_workflow_sod_for_company(
                 ctx,
                 request.organization_id,
+                request.company_id,
                 acting_for_identity,
                 ctx.timestamp,
             )?;
-            let principal_roles = current_workflow_roles(
+            let principal_roles = current_workflow_roles_for_company(
                 ctx,
                 request.organization_id,
+                request.company_id,
                 acting_for_identity,
                 ctx.timestamp,
             )?;
@@ -395,7 +496,13 @@ pub(crate) fn authorize_workflow_decision_for_actor(
             (acting_for_identity, principal_roles, Some(delegation.id))
         } else {
             let roles = if actor_has_membership {
-                current_workflow_roles(ctx, request.organization_id, actor_identity, ctx.timestamp)?
+                current_workflow_roles_for_company(
+                    ctx,
+                    request.organization_id,
+                    request.company_id,
+                    actor_identity,
+                    ctx.timestamp,
+                )?
             } else {
                 Vec::new()
             };
@@ -498,9 +605,10 @@ pub(crate) fn insert_workflow_delegation(
         if role.organization_id != organization_id || !role.is_active {
             return Err("delegated role is outside the organization or inactive".to_string());
         }
-        let delegator_roles = current_workflow_roles(
+        let delegator_roles = current_workflow_roles_for_company(
             ctx,
             organization_id,
+            company_id,
             params.delegator_identity,
             ctx.timestamp,
         )?;
@@ -822,4 +930,54 @@ fn delegation_would_cycle(
         );
     }
     false
+}
+
+#[cfg(test)]
+mod authority_tests {
+    use super::*;
+
+    fn id(byte: u8) -> Identity {
+        Identity::from_byte_array([byte; 32])
+    }
+
+    #[test]
+    fn requester_cannot_self_approve_directly_or_via_delegation() {
+        let requester = id(1);
+        let reviewer = id(2);
+        let other_principal = id(3);
+
+        assert!(reject_self_approval(requester, None, requester).is_err());
+        assert!(reject_self_approval(requester, Some(other_principal), requester).is_err());
+        assert!(reject_self_approval(reviewer, Some(requester), requester).is_err());
+        assert!(reject_self_approval(reviewer, None, requester).is_ok());
+        assert!(reject_self_approval(reviewer, Some(other_principal), requester).is_ok());
+    }
+
+    #[test]
+    fn company_scoped_memberships_do_not_leak_roles_across_companies() {
+        assert!(membership_applies_to_company(None, Some(10)));
+        assert!(membership_applies_to_company(Some(10), Some(10)));
+        assert!(!membership_applies_to_company(Some(11), Some(10)));
+        assert!(membership_applies_to_company(Some(11), None));
+    }
+
+    #[test]
+    fn permission_matching_enforces_exact_resource_and_action_changes() {
+        let approve_perms = vec!["workflow_task:approve".to_string()];
+        let read_only_perms = vec!["workflow_task:read".to_string()];
+        assert!(permission_set_has(&approve_perms, "workflow_task:approve"));
+        assert!(!permission_set_has(
+            &read_only_perms,
+            "workflow_task:approve"
+        ));
+        assert!(permission_set_has(
+            &["workflow_task:*".to_string()],
+            "workflow_task:approve"
+        ));
+        assert!(permission_action_matches(&PermissionAction::All, "approve"));
+        assert!(!permission_action_matches(
+            &PermissionAction::Read,
+            "approve"
+        ));
+    }
 }

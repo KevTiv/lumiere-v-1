@@ -9,6 +9,7 @@ import {
   PRODUCT_SURFACES,
   getProductSurface,
   getProductSurfaceForPathname,
+  isFirstOrgPathAdmitted,
   isFirstOrgNavigationAdmitted,
   isFirstOrgRouteAdmitted,
   isFirstOrgSurfaceAdmitted,
@@ -25,7 +26,7 @@ function currentModuleRouteHrefs(): string[] {
       statSync(resolve(moduleRoutesDirectory, entry)).isDirectory(),
     )
     .filter((entry) =>
-      statSync(resolve(moduleRoutesDirectory, entry, "page.tsx")).isFile(),
+      statSync(resolve(moduleRoutesDirectory, entry, "page.tsx"), { throwIfNoEntry: false })?.isFile(),
     )
     .map((entry) => `/${entry}`)
     .sort()
@@ -46,55 +47,48 @@ describe("first-org product surface census", () => {
     ).toEqual(currentModuleRouteHrefs())
   })
 
-  it("shows Finance and bounded Product/Warehouse/Fleet alpha navigation while Settings stays in REVIEW", () => {
-    const memberGroups = buildNavGroups((key) => key, {
+  it("admits the expanded pages for direct routes and shared discovery", () => {
+    const discover = (isAdmin: boolean) => buildNavGroups((key) => key, {
       firstOrgProfile: true,
-      isAdmin: false,
-    })
-    expect(memberGroups.map((group) => group.label)).toEqual([
-      "nav.groups.finance",
-      "nav.groups.operations",
-    ])
-    expect(memberGroups.flatMap((group) => group.items.map((item) => item.surfaceId))).toEqual([
-      "accounting",
-      "sales",
-      "crm",
-      "purchasing",
-      "reports",
-      "subscriptions",
-      "expenses",
-      "products",
-      "warehouse",
-      "fleet",
-    ])
-
-    const adminIds = buildNavGroups((key) => key, {
-      firstOrgProfile: true,
-      isAdmin: true,
+      workspaceProfile: "finance-alpha",
+      isAdmin,
     }).flatMap((group) => group.items.map((item) => item.surfaceId))
-    expect(adminIds).toEqual([
-      "accounting",
-      "sales",
-      "crm",
-      "purchasing",
-      "reports",
-      "subscriptions",
-      "expenses",
-      "products",
-      "warehouse",
-      "fleet",
-    ])
+
+    for (const id of [
+      "overview", "tasks", "approvals", "documents", "calendar",
+      "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "ai-harness", "ai-skills",
+    ]) {
+      expect(discover(false)).toContain(id)
+      expect(isFirstOrgPathAdmitted(`/${id}`, false, false)).toBe(true)
+      expect(isFirstOrgSurfaceAdmitted(id, true)).toBe(false)
+    }
+    for (const path of ["/manufacturing/orders/42", "/proposals/42", "/pos/sessions/42", "/projects/42"]) {
+      expect(isFirstOrgPathAdmitted(path, false, false)).toBe(true)
+    }
+    expect(discover(false)).not.toContain("settings")
+    expect(discover(true)).toContain("settings")
+
+    for (const id of ["messages", "helpdesk", "iot", "forensics", "map", "ai-action-drafts"]) {
+      expect(discover(true)).not.toContain(id)
+      expect(isFirstOrgRouteAdmitted(id, true)).toBe(id === "messages")
+    }
   })
 
-  it("keeps supporting ERP routes available without adding them to alpha navigation", () => {
-    expect(isFirstOrgSurfaceAdmitted("inventory", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("inventory", true)).toBe(true)
-    expect(isFirstOrgRouteAdmitted("documents", false)).toBe(true)
-    expect(isFirstOrgRouteAdmitted("hr", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("manufacturing", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("forensics", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("map", true)).toBe(false)
-    expect(isFirstOrgRouteAdmitted("ai-harness", true)).toBe(false)
+  it("allows the register from Accounting and Documents without promoting it to navigation", () => {
+    expect(getProductSurfaceForPathname("/formalities")?.requiredCapability).toBe("formal_occurrence")
+    expect(isFirstOrgPathAdmitted("/formalities", false, false)).toBe(true)
+    expect(isFirstOrgNavigationAdmitted("formalities", true)).toBe(false)
+    expect(isFirstOrgSurfaceAdmitted("formalities", true)).toBe(false)
+  })
+
+  it("requires an admin for general settings and organization write for tenant privacy", () => {
+    for (const path of ["/settings", "/settings/import-jobs/4"]) {
+      expect(isFirstOrgPathAdmitted(path, true, false)).toBe(true)
+      expect(isFirstOrgPathAdmitted(path, false, true)).toBe(false)
+    }
+    expect(isFirstOrgPathAdmitted("/settings/tenant-privacy", false, true)).toBe(true)
+    expect(isFirstOrgPathAdmitted("/settings/tenant-privacy", true, false)).toBe(false)
+    expect(isFirstOrgPathAdmitted("/settings/tenant-privacy/other", true, true)).toBe(false)
   })
 
   it("keeps every navigation destination aligned with the product surface authority", () => {
@@ -122,7 +116,7 @@ describe("first-org product surface census", () => {
         surface.firstOrgExposure === "hidden"
       ) {
         expect(isFirstOrgSurfaceAdmitted(surface.id, true)).toBe(false)
-        if (surface.boundedAlpha) {
+        if (isFirstOrgNavigationAdmitted(surface.id, true) && surface.id !== "farm-batches") {
           expect(visibleSurfaceIds).toContain(surface.id)
         } else {
           expect(visibleSurfaceIds).not.toContain(surface.id)
@@ -149,7 +143,7 @@ describe("first-org product surface census", () => {
 
   it("admits only the documented bounded alpha workspaces without awarding U5", () => {
     const alpha = PRODUCT_SURFACES.filter((surface) => surface.boundedAlpha)
-    expect(alpha.map((surface) => surface.id)).toEqual(["products", "warehouse", "fleet"])
+    expect(alpha.map((surface) => surface.id)).toEqual(["products", "warehouse", "inventory", "farm-batches", "fleet"])
 
     for (const surface of alpha) {
       expect(surface).toMatchObject({
@@ -183,13 +177,28 @@ describe("first-org product surface census", () => {
       requiredCapability: "module:inventory",
       canonicalFor: "warehouse-operations",
     })
-    expect(getProductSurface("inventory").boundedAlpha).toBeUndefined()
+    expect(getProductSurface("inventory")).toMatchObject({
+      href: "/inventory",
+      owner: "COV-06",
+      requiredCapability: "module:inventory",
+      boundedAlpha: { scope: "inventory-workspace" },
+    })
     expect(getProductSurfaceForPathname("/products/42")?.id).toBe("products")
+  })
+
+  it("discovers Farm Batches only for an authorized company reader", () => {
+    const flatten = (farmOperationsEnabled: boolean) => buildNavGroups((key) => key, {
+      firstOrgProfile: true, workspaceProfile: "finance-alpha", farmOperationsEnabled,
+    }).flatMap(({ items }) => items)
+    expect(flatten(false).some(({ surfaceId }) => surfaceId === "farm-batches")).toBe(false)
+    expect(flatten(true).find(({ surfaceId }) => surfaceId === "farm-batches")).toMatchObject({
+      href: "/farm-batches", resource: "farm_batch",
+    })
   })
 
   it("rejects unknown and unrelated routes for members and administrators", () => {
     for (const isAdmin of [false, true]) {
-      for (const surfaceId of ["unknown", "manufacturing", "hr", "map", "forensics", "ai-harness"]) {
+      for (const surfaceId of ["unknown", "helpdesk", "iot", "map", "forensics"]) {
         expect(isFirstOrgNavigationAdmitted(surfaceId, isAdmin)).toBe(false)
         expect(isFirstOrgRouteAdmitted(surfaceId, isAdmin)).toBe(false)
       }

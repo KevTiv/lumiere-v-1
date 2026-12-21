@@ -17,19 +17,26 @@ export type ObservationState =
   | { status: "unavailable"; message: string }
   | { status: "success"; data: RunObservationView }
 
-/** Read one saved run without lifecycle authority or another provider request. */
-export function SavedRunObservation({ companyId, runId }: { companyId: number; runId: number }) {
+type SavedObservation =
+  | Extract<ObservationState, { status: "loading" | "success" }>
+  | { status: "unavailable"; error: "transcriptUnauthorized" | "transcriptNotFound" | "transcriptUnavailable" | "transcriptIncomplete" }
+
+/** Read the stored evidence using the current session's independent inspection grant. */
+export function useSavedRunObservation(companyId: number, runId: number, metadataOnly = false): ObservationState {
   const { t } = useTranslation()
-  const [observation, setObservation] = useState<ObservationState>({ status: "loading" })
+  const [result, setResult] = useState<{ companyId: number; runId: number; metadataOnly: boolean; observation: SavedObservation } | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    setObservation({ status: "loading" })
+    const setObservation = (observation: SavedObservation) => {
+      if (!controller.signal.aborted) setResult({ companyId, runId, metadataOnly, observation })
+    }
+    setResult(null)
     void (async () => {
       try {
         const response = await fetch("/api/ai/evidence/runs/inspect", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ companyId, runId }),
+          body: JSON.stringify(metadataOnly ? { companyId, runId, metadataOnly } : { companyId, runId }),
           signal: controller.signal,
         })
         const payload: unknown = await response.json().catch(() => null)
@@ -38,21 +45,30 @@ export function SavedRunObservation({ companyId, runId }: { companyId: number; r
           const key = response.status === 401 || response.status === 403
             ? "transcriptUnauthorized"
             : response.status === 404 ? "transcriptNotFound" : "transcriptUnavailable"
-          setObservation({ status: "unavailable", message: t(`aiHarness.runLifecycle.errors.${key}`) })
+          setObservation({ status: "unavailable", error: key })
           return
         }
         const mapped = mapRunObservation(payload)
         setObservation(mapped && mapped.runId === runId
           ? { status: "success", data: mapped }
-          : { status: "unavailable", message: t("aiHarness.runLifecycle.errors.transcriptIncomplete") })
+          : { status: "unavailable", error: "transcriptIncomplete" })
       } catch {
         if (!controller.signal.aborted) {
-          setObservation({ status: "unavailable", message: t("aiHarness.runLifecycle.errors.transcriptUnavailable") })
+          setObservation({ status: "unavailable", error: "transcriptUnavailable" })
         }
       }
     })()
     return () => controller.abort()
-  }, [companyId, runId, t])
+  }, [companyId, runId, metadataOnly])
+  if (!result || result.companyId !== companyId || result.runId !== runId || result.metadataOnly !== metadataOnly) return { status: "loading" }
+  const { observation } = result
+  return observation.status === "unavailable"
+    ? { status: "unavailable", message: t(`aiHarness.runLifecycle.errors.${observation.error}`) }
+    : observation
+}
+
+export function SavedRunObservation({ companyId, runId }: { companyId: number; runId: number }) {
+  const observation = useSavedRunObservation(companyId, runId)
   return <RunObservation observation={observation} />
 }
 

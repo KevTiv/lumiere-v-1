@@ -1,0 +1,1022 @@
+{
+  "pos": {
+    "searchPlaceholder": "Search products or SKU...",
+    "discountCode": "Discount code",
+    "apply": "Apply",
+    "categories": {
+      "all": "All"
+    },
+    "payment": {
+      "title": "Collect Payment",
+      "amountDue": "Amount Due",
+      "amountTendered": "Amount tendered",
+      "change": "Change",
+      "complete": "Payment Complete!",
+      "charge": "Charge {{amount}}",
+      "methods": {
+        "cash": "Cash",
+        "card": "Card",
+        "split": "Split"
+      },
+      "method": "Payment method",
+      "externalPayment": "Collect payment with the selected method before recording the sale.",
+      "record": "Record payment",
+      "additionalMethods": "Additional payment methods",
+      "split": "Split payment",
+      "remaining": "Outstanding",
+      "invalid": "Check the currency precision and enter any overpayment as cash.",
+      "confirmExternal": "I have already collected the non-cash payments.",
+      "pendingOrder": "Confirm the saved sale of {{amount}} before collecting another payment.",
+      "checkReceipt": "Check receipt",
+      "retry": "Retry same sale",
+      "postReceipts": "Post sales and returns to accounting and inventory at checkout",
+      "integrated": "This register posts stock and journal entries when you record payment.",
+      "standalone": "This register records receipts only. Stock and accounting are handled separately."
+    },
+    "receipt": {
+      "title": "Receipt",
+      "storeName": "Lumiere ERP",
+      "storeAddress": "123 Business Park, SF",
+      "orderNumber": "Order: {{number}}",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "total": "Total",
+      "change": "Change",
+      "thankYou": "Thank you for your purchase!",
+      "close": "Close"
+    },
+    "cart": {
+      "title": "Cart",
+      "empty": "Cart is empty",
+      "emptyHint": "Click a product to add it",
+      "each": "each",
+      "left": "{{count}} left",
+      "inStock": "{{count}} in stock",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "discount": "Discount ({{pct}}%)",
+      "total": "Total",
+      "charge": "Charge {{amount}}",
+      "reprintReceipt": "Reprint Last Receipt ({{number}})",
+      "discountApplied": "Discount applied: {{pct}}% off",
+      "clear": "Clear cart",
+      "remove": "Remove {{product}}",
+      "increase": "Increase quantity of {{product}}",
+      "decrease": "Decrease quantity of {{product}}"
+    },
+    "admin": {
+      "module": {
+        "title": "Point of Sale",
+        "description": "Checkout register and terminal administration"
+      },
+      "tabs": {
+        "register": "Register",
+        "admin": "Admin"
+      },
+      "terminals": {
+        "title": "POS Terminals",
+        "description": "Registered checkout terminals",
+        "searchPlaceholder": "Search terminals…",
+        "emptyMessage": "No terminals yet.",
+        "columns": {
+          "name": "Name",
+          "location": "Location",
+          "status": "Status",
+          "dailyRevenue": "Daily revenue",
+          "openOrders": "Open orders"
+        }
+      },
+      "configs": {
+        "title": "POS Configs",
+        "description": "Point-of-sale configuration profiles",
+        "searchPlaceholder": "Search configs…",
+        "emptyMessage": "No configs yet.",
+        "columns": {
+          "name": "Name",
+          "isActive": "Active",
+          "companyId": "Company"
+        }
+      },
+      "sessions": {
+        "title": "POS Sessions",
+        "description": "Open and closed register sessions",
+        "searchPlaceholder": "Search sessions…",
+        "emptyMessage": "No sessions yet.",
+        "columns": {
+          "name": "Session",
+          "configId": "Config",
+          "state": "State",
+          "orderCount": "Orders"
+        }
+      },
+      "forms": {
+        "fields": {
+          "name": "Name",
+          "locationLabel": "Location label",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "terminal": "Terminal",
+          "status": "Status",
+          "dailyRevenue": "Daily revenue",
+          "openOrders": "Open orders",
+          "config": "Config",
+          "session": "Session",
+          "openingBalance": "Opening balance",
+          "closingBalance": "Closing balance",
+          "activeByDefault": "Active by default",
+          "journal": "Sales journal",
+          "paymentMethod": "Payment method",
+          "pricelist": "Pricelist",
+          "warehouse": "Warehouse"
+        },
+        "createTerminal": {
+          "title": "Create POS Terminal",
+          "submit": "Create terminal"
+        },
+        "updateTerminal": {
+          "title": "Update POS Terminal",
+          "description": "Update status and metrics for a terminal.",
+          "submit": "Update terminal"
+        },
+        "createConfig": {
+          "title": "Create POS Config",
+          "submit": "Create config"
+        },
+        "activateConfig": {
+          "title": "Activate POS Config",
+          "submit": "Activate"
+        },
+        "deactivateConfig": {
+          "title": "Deactivate POS Config",
+          "submit": "Deactivate"
+        },
+        "openSession": {
+          "title": "Open POS Session",
+          "submit": "Open session"
+        },
+        "computeTotals": {
+          "title": "Compute Session Totals",
+          "submit": "Compute totals"
+        },
+        "closeSession": {
+          "title": "Close POS Session",
+          "submit": "Close session"
+        }
+      },
+      "operations": "Operations"
+    },
+    "session": {
+      "backToSessions": "Back to sessions",
+      "cashDifference": "Difference",
+      "cashEnd": "Counted cash",
+      "cashStart": "Opening cash",
+      "discussion": "Discussion",
+      "notFound": "Session not found",
+      "notFoundHint": "It may have been deleted, or belong to another organization.",
+      "startAt": "Opened",
+      "states": {
+        "closed": "Closed",
+        "closingControl": "Closing control",
+        "new": "New",
+        "opened": "Open",
+        "openingControl": "Opening control"
+      },
+      "stopAt": "Closed",
+      "openNew": "Open a new session",
+      "orders": "Orders",
+      "cashMovement": "Closing cash less opening cash",
+      "recordedSales": "Recorded sales total",
+      "unavailable": "Session could not be loaded",
+      "netCash": "Net cash payments",
+      "expectedCash": "Expected drawer cash",
+      "variance": "Cash variance",
+      "legacyDrawer": "This historical session has no verified cash breakdown.",
+      "unverifiedDrawer": "The cash breakdown could not be verified. Review the session audit.",
+      "methodTotals": "Net payments by method",
+      "openingChange": "Change since opening"
+    },
+    "orders": {
+      "columns": {
+        "date": "Date",
+        "partner": "Customer",
+        "reference": "Reference",
+        "state": "State",
+        "total": "Total",
+        "amountPaid": "Tendered",
+        "amountReturn": "Change"
+      },
+      "emptyMessage": "No orders in this session",
+      "error": "Orders could not be loaded",
+      "linesUnavailable": "Order lines and payments are not available here.",
+      "loadMore": "Load more",
+      "loadMoreHint": "No orders for this session in the pages loaded so far.",
+      "searchPlaceholder": "Search orders",
+      "title": "Orders",
+      "denied": "You do not have access to receipts.",
+      "hourlySales": "Hourly sales",
+      "details": "Order details",
+      "states": {
+        "Draft": "Draft",
+        "Paid": "Paid",
+        "Done": "Done",
+        "Invoiced": "Invoiced",
+        "Cancelled": "Cancelled"
+      }
+    },
+    "register": {
+      "allTerminals": "Show all terminals",
+      "checkoutUnavailable": "Checkout unavailable. Confirm your permissions and the session’s currency and payment methods.",
+      "chooseSession": "Choose an open session",
+      "noProducts": "No products match this view.",
+      "openSessionFirst": "Open a session from Administration before charging.",
+      "openSessions": "Open sessions",
+      "reviewSession": "Review session orders",
+      "session": "Session",
+      "terminalUnavailable": "The linked terminal is unavailable in this company.",
+      "getStarted": "Set up your register before taking payment.",
+      "configChanged": "This register is no longer available. Review your sessions before continuing.",
+      "readFailed": "Could not load registers or sessions. Check your access and reload.",
+      "askManager": "Ask your manager to help set up a register or open a session.",
+      "reviewSetup": "Review existing sessions in Administration before opening a new one."
+    },
+    "refund": {
+      "title": "Record a return",
+      "changed": "The return changed. Reopen the receipt to review it.",
+      "unverified": "No matching refund was verified. Check the register before retrying.",
+      "explain": "Receipt #{{id}}. Select whole units. Returned goods go back into available stock. No money is transferred here.",
+      "saved": "Refund recorded on receipt {{ticket}}.",
+      "storage": "Recovery storage is unavailable. Check the session before continuing.",
+      "unavailable": "There are no verified units available to return within 30 days of sale.",
+      "session": "Open one session on the original register to record this return.",
+      "remaining": "{{left}} available to return",
+      "total": "Refund total",
+      "confirm": "I checked the returned items and the amounts already refunded by each method.",
+      "pending": "Check the saved receipt first. Do not refund the customer again.",
+      "retry": "Retry the same return",
+      "record": "Record refund"
+    },
+    "effects": {
+      "unknown": "Unverified",
+      "mismatch": "Link mismatch",
+      "notRequired": "Not required",
+      "posted": "Posted",
+      "notPosted": "Not posted",
+      "noEntry": "Missing entry link",
+      "delivered": "Delivered",
+      "restocked": "Restocked",
+      "pending": "Transfer incomplete",
+      "noTransfer": "Missing transfer link",
+      "checkStock": "No link · check if stock was required",
+      "issued": "Invoiced",
+      "invoicePending": "Invoice unresolved",
+      "invoiceUnknown": "Invoice status unknown",
+      "sale": "Sale",
+      "legacy": "Historical",
+      "refund": "Refund",
+      "receipt": "Receipt",
+      "accounting": "Accounting",
+      "stock": "Inventory",
+      "noIssues": "No loaded receipts need review.",
+      "checking": "Checking receipt links…",
+      "summary": "{{review}} of {{loaded}} loaded receipts need review",
+      "reviewOnly": "Needs review only",
+      "failed": "Some linked records could not be loaded.",
+      "limited": "Some linked records are unavailable with your current access.",
+      "partial": "This report covers only the receipts loaded so far."
+    },
+    "drawer": {
+      "stale": "The drawer changed or is unavailable. Refresh before continuing.",
+      "unconfirmed": "Could not confirm the result. Refresh the session before trying again.",
+      "limit": "Cash variance limit",
+      "aboveLimit": "A different manager must approve this count. Sales will pause until review.",
+      "reason": "Reason for the difference",
+      "reasonHint": "Required whenever counted and expected cash differ.",
+      "submit": "Submit count",
+      "reasonRequired": "Explain the cash difference before submitting.",
+      "pending": "Awaiting manager review",
+      "maximum": "Maximum difference without approval",
+      "limitHint": "Applies to shortages and overages. Zero requires approval for every difference.",
+      "approve": "Approve and close",
+      "reject": "Reject and reopen",
+      "rejected": "Count rejected. Recount the drawer.",
+      "approved": "Manager approved the count",
+      "closed": "Count within the approval limit",
+      "reviewReason": "Review note",
+      "rejectReason": "Explain why the cashier needs to recount.",
+      "locked": "Close active sessions to edit",
+      "editLimit": "Edit limit"
+    },
+    "cash": {
+      "added": "Other cash added",
+      "balanced": "Cash matches",
+      "changed": "The count changed. Return to Cash review to check the revised amount.",
+      "choose": "Choose a currency",
+      "closed": "Cash review requires an open session. See Overview for recorded balances.",
+      "currencyUnavailable": "Register currency unavailable. Check your currency settings and refresh.",
+      "example": "Till 2, counted RWF 485,000",
+      "expected": "Expected cash from your entries",
+      "followUp": "Plan a follow-up",
+      "incomplete": "Expected cash unavailable. Complete and verify the entries. The expected balance must be at least zero.",
+      "invalid": "Check the sign and precision. Use a decimal point without grouping.",
+      "invalidClose": "Enter a valid non-negative counted balance.",
+      "local": "This text stays on your device. Check the reporter, date and till before using a count.",
+      "manual": "Enter settled cash only, after refunds and change. Exclude cards and mobile money. Payment details are unavailable here. Enter 0 for no movement.",
+      "methods": "Cash methods on this register",
+      "noFloat": "Opening cash is unavailable for this register.",
+      "noPost": "This worksheet is temporary. Only the session opener can submit the counted balance in the close form.",
+      "over": "Over by {{amount}}",
+      "paste": "Paste a WhatsApp cash report",
+      "prefill": "Review closing balance",
+      "receipts": "Net cash receipts",
+      "removed": "Cash drops and payouts",
+      "report": "Single cash report",
+      "scope": "Select the company that owns this register and refresh to review cash.",
+      "selectCurrency": "The register currency is hidden. Select the currency shown on this till.",
+      "short": "Short by {{amount}}",
+      "title": "Cash review",
+      "unclear": "No single matching cash count found. Verify the amount and enter it manually.",
+      "useCount": "Use reported count",
+      "verify": "I verified the count, register, currency and all cash movements for this session.",
+      "attached": "Received WhatsApp message linked",
+      "conflict": "The report changed or this message was used for another session. Reload and verify the current revision.",
+      "correct": "Save correction",
+      "corrected": "Corrected",
+      "detach": "Continue without this message",
+      "empty": "No report saved for this session.",
+      "failure": "The register or source message could not be verified. Check your access and reload.",
+      "history": "Report history",
+      "linkSource": "Saving links this message to the report. Verify the sender, date, till and amount.",
+      "manualInput": "Manual entry",
+      "mark": "Mark reviewed",
+      "markCheck": "I checked the saved figures for revision",
+      "noPostSaved": "Saving records the figures in report history. The register stays open and the ledger is unchanged.",
+      "offline": "Report storage unavailable. Only a temporary worksheet is available.",
+      "payments": "Settled POS payments",
+      "reason": "Reason for correction",
+      "recordedBy": "Recorded by",
+      "refresh": "Reload report",
+      "reviewed": "Reviewed",
+      "saved": "Report history updated.",
+      "selectSession": "Select the open session for this WhatsApp report. Check the store and register before saving.",
+      "settled": "Net receipts include settled cash payments and cash refunds only. Enter 0 for no additional movements.",
+      "stale": "The saved report no longer matches this session. Check the entries before saving a correction.",
+      "submit": "Save report",
+      "submitted": "Submitted",
+      "unknownSave": "Save could not be confirmed. Reload history before trying again.",
+      "variance": "Variance",
+      "verifiedSource": "Received via WhatsApp",
+      "attachHistory": "Attach historical count",
+      "closedEvidence": "The session stays closed. Attaching evidence preserves its recorded balances and review decision.",
+      "confirmImport": "I checked this historical count against the closed session.",
+      "importCheck": "Check the original sender, date, store and till. Saving links the approved import to this session.",
+      "importEvidence": "User-supplied historical count · Unverified",
+      "importLinked": "This imported count is linked to this session.",
+      "importUnavailable": "Check import approval, access and currency. An import can only be linked to one session.",
+      "reviewedProposal": "Reviewed count",
+      "selectHistoricalSession": "Choose the matching register session for this user-supplied report. Check the store, date and till. Closed sessions accept historical evidence only.",
+      "unverified": "User-supplied WhatsApp history · Unverified sender"
+    },
+    "productHint": "Product or SKU",
+    "products": "Products"
+  },
+  "helpdesk": {
+    "actions": {
+      "importTicketsCsv": "Import tickets (CSV)",
+      "editTicket": "Edit ticket",
+      "importSlasCsv": "Import SLAs (CSV)",
+      "importStagesCsv": "Import stages (CSV)",
+      "importTeamsCsv": "Import teams (CSV)"
+    },
+    "tabs": {
+      "teams": "Teams",
+      "stages": "Stages",
+      "slas": "SLAs",
+      "newTeam": "New Team",
+      "newStage": "New Stage",
+      "newSla": "New SLA"
+    },
+    "dashboard": {
+      "totalTickets": "Total Tickets",
+      "open": "Active",
+      "solved": "Closed",
+      "urgent": "Urgent",
+      "slaBreached": "SLA breached"
+    },
+    "teams": {
+      "title": "Support teams",
+      "description": "Groups that own tickets and SLAs",
+      "searchPlaceholder": "Search teams…",
+      "emptyMessage": "No teams yet — create one to get started.",
+      "columns": {
+        "name": "Name",
+        "description": "Description",
+        "isActive": "Active",
+        "createdAt": "Created"
+      }
+    },
+    "stages": {
+      "title": "Pipeline stages",
+      "description": "Ticket workflow stages (per team or shared)",
+      "searchPlaceholder": "Search stages…",
+      "emptyMessage": "No stages yet.",
+      "columns": {
+        "name": "Name",
+        "teamId": "Team",
+        "sequence": "Order",
+        "isClosed": "Closing stage",
+        "createdAt": "Created"
+      }
+    },
+    "slas": {
+      "title": "SLA policies",
+      "description": "Targets by team, stage, and priority",
+      "searchPlaceholder": "Search SLAs…",
+      "emptyMessage": "No SLAs defined.",
+      "columns": {
+        "name": "Name",
+        "teamId": "Team",
+        "stageId": "Stage",
+        "priority": "Priority",
+        "timeDays": "Days",
+        "timeHours": "Hours",
+        "isActive": "Active"
+      }
+    },
+    "tickets": {
+      "title": "Helpdesk Tickets",
+      "description": "Customer support and internal IT tickets",
+      "searchPlaceholder": "Search by subject or customer…",
+      "emptyMessage": "No tickets found.",
+      "columns": {
+        "name": "Subject",
+        "partnerName": "Customer",
+        "partnerEmail": "Email",
+        "state": "Status",
+        "priority": "Priority",
+        "slaReached": "SLA met",
+        "slaDeadline": "SLA deadline",
+        "createdAt": "Created"
+      },
+      "filters": {
+        "state": {
+          "label": "Status"
+        },
+        "priority": {
+          "label": "Priority"
+        }
+      },
+      "states": {
+        "New": "New",
+        "InProgress": "In progress",
+        "OnHold": "On hold",
+        "Closed": "Closed",
+        "Cancelled": "Cancelled"
+      },
+      "priority": {
+        "low": "Low",
+        "normal": "Normal",
+        "high": "High",
+        "urgent": "Urgent"
+      },
+      "emptyState": {
+        "description": "Tickets track every customer request from first contact to resolution, so nothing gets lost.",
+        "hint": "Assign tickets to a team and SLAs will time them for you."
+      }
+    },
+    "forms": {
+      "newTicket": {
+        "title": "New Ticket",
+        "description": "Create a support ticket",
+        "sections": {
+          "ticketDetails": "Ticket Details"
+        },
+        "fields": {
+          "name": "Subject",
+          "namePlaceholder": "Brief description of the issue",
+          "partnerName": "Customer Name",
+          "partnerNamePlaceholder": "e.g. Acme Corp",
+          "partnerEmail": "Customer Email",
+          "partnerEmailPlaceholder": "customer@example.com",
+          "partnerId": "Customer",
+          "partnerPlaceholder": "Customer ID",
+          "teamId": "Support Team",
+          "teamPlaceholder": "Select a team",
+          "stageId": "Stage",
+          "stagePlaceholder": "Select a stage",
+          "slaId": "SLA (optional)",
+          "slaPlaceholder": "None",
+          "priority": "Priority",
+          "description": "Description",
+          "descriptionPlaceholder": "Detailed description of the issue…",
+          "options": {
+            "low": "Low",
+            "normal": "Normal",
+            "high": "High",
+            "urgent": "Urgent"
+          }
+        }
+      },
+      "newTeam": {
+        "title": "New team",
+        "description": "Create a support team",
+        "sections": {
+          "details": "Team"
+        },
+        "fields": {
+          "name": "Name",
+          "description": "Description",
+          "isActive": "Active"
+        }
+      },
+      "newStage": {
+        "title": "New stage",
+        "description": "Add a pipeline stage (optionally scoped to one team)",
+        "sections": {
+          "details": "Stage"
+        },
+        "fields": {
+          "name": "Name",
+          "teamId": "Team (optional)",
+          "teamPlaceholder": "Shared — all teams",
+          "sequence": "Sequence",
+          "isClosed": "Closing stage",
+          "description": "Description",
+          "template": "Email template name"
+        }
+      },
+      "newSla": {
+        "title": "New SLA",
+        "description": "Define a resolution target for a team and stage",
+        "sections": {
+          "details": "SLA"
+        },
+        "fields": {
+          "name": "Name",
+          "teamId": "Team",
+          "stageId": "Target stage",
+          "priority": "Priority",
+          "timeDays": "Days",
+          "timeHours": "Hours",
+          "isActive": "Active"
+        }
+      },
+      "ticketDetail": {
+        "title": "Ticket",
+        "description": "Ticket #{{id}}",
+        "save": "Save changes",
+        "sections": {
+          "fields": "Details"
+        },
+        "assignTo": "Assign to",
+        "agentUnassigned": "Unassigned",
+        "noAgents": "No users loaded",
+        "assignDisabledClosed": "Reopen the ticket to change assignment.",
+        "closeTicket": "Close ticket",
+        "reopenTicket": "Reopen ticket",
+        "actions": "Ticket actions",
+        "unsaved": "Save your edits before changing the ticket status."
+      },
+      "csvImport": {
+        "pasteLabel": "CSV contents",
+        "pastePlaceholder": "Paste CSV including header row…",
+        "ticket": {
+          "title": "Import tickets (CSV)",
+          "description": "Headers must match the server import template for tickets."
+        },
+        "team": {
+          "title": "Import teams (CSV)",
+          "description": "Headers must match the server import template for teams."
+        },
+        "stage": {
+          "title": "Import stages (CSV)",
+          "description": "Headers must match the server import template for stages."
+        },
+        "sla": {
+          "title": "Import SLAs (CSV)",
+          "description": "Headers must match the server import template for SLAs."
+        }
+      }
+    },
+    "discussion": "Discussion",
+    "inlineEdit": {
+      "nameRequired": "A ticket needs a subject"
+    },
+    "kpi": {
+      "open": "Open tickets",
+      "slaBreached": "SLA breached"
+    },
+    "liveQueueHint": "Live support ticket queue."
+  },
+  "fleet": {
+    "maintenanceTimeline": "Recent maintenance",
+    "workspace": {
+      "loadingSetup": "Loading service and accounting choices…",
+      "setupTitle": "Set up service cost recording",
+      "recovery": {
+        "serviceType": "No active service type is available for this company.",
+        "journal": "No active journal is available for this company.",
+        "expenseAccount": "No active expense account is available for this company.",
+        "offsetAccount": "No active asset or liability account is available for the offset.",
+        "typeName": "Service type name",
+        "createType": "Create service type",
+        "createTypeFailed": "The service type could not be confirmed. Check the choices or retry with the same name.",
+        "openJournals": "Open journals in a new tab",
+        "openAccounts": "Open chart of accounts in a new tab",
+        "askAdmin": "Ask an administrator with setup access to add this choice.",
+        "refresh": "Refresh setup choices",
+        "choicesChanged": "Choose an available service type, journal, expense account, and offset account before saving."
+      },
+      "driverChoicesUnavailable": "No employee choices are available. You can still unassign the current driver.",
+      "inspectorChoicesUnavailable": "No employee choices are available. You can record the inspection without an inspector.",
+      "savedRequest": "A fleet save is waiting for confirmation.",
+      "retryOriginal": "Retry uses the original values and request identity, including after a reload.",
+      "retrySavedRequest": "Retry saved request",
+      "companyRequired": "Select an operating company to view and manage its vehicles.",
+      "status": {
+        "active": "Active",
+        "idle": "Idle",
+        "maintenance": "Maintenance",
+        "offline": "Offline"
+      }
+    },
+    "title": "Fleet",
+    "subtitle": "Vehicles",
+    "empty": "No vehicles yet.",
+    "create": "Add vehicle",
+    "updatePosition": "Update position",
+    "selectVehicle": "Select vehicle",
+    "companyRequired": "Select an operating company before creating or updating fleet vehicles.",
+    "table": {
+      "name": "Vehicle name",
+      "licensePlate": "License plate",
+      "vehicleType": "Type",
+      "driverName": "Driver",
+      "status": "Status",
+      "lastPosition": "Last position",
+      "odometer": "Odometer (km)",
+      "fuel": "Fuel level"
+    },
+    "status": {
+      "active": "Active",
+      "idle": "Idle",
+      "maintenance": "Maintenance",
+      "inactive": "Inactive"
+    },
+    "forms": {
+      "newVehicle": {
+        "title": "Add vehicle",
+        "description": "Register a new vehicle in the fleet.",
+        "section": "Vehicle details"
+      },
+      "editVehicle": {
+        "title": "Edit vehicle",
+        "description": "Update vehicle driver or service type.",
+        "section": "Vehicle details"
+      },
+      "actions": {
+        "assignFleetDriver": "Save driver assignment",
+        "recordFleetService": "Record service",
+        "recordFleetInspection": "Record inspection"
+      }
+    },
+    "lifecycle": {
+      "vehicle": "Vehicle",
+      "driver": "Driver",
+      "inspector": "Inspector",
+      "serviceType": "Service type",
+      "provider": "Provider",
+      "notes": "Notes",
+      "costAmount": "Service cost",
+      "currency": "Currency",
+      "accountMove": "Journal entry",
+      "journal": "Journal",
+      "expenseAccount": "Expense account",
+      "offsetAccount": "Offset account",
+      "servicedAt": "Serviced at",
+      "inspectedAt": "Inspected at",
+      "outcome": "Outcome",
+      "assignments": {
+        "title": "Driver assignment",
+        "description": "Assign or unassign an active employee as the vehicle driver.",
+        "action": "Change driver",
+        "unassign": "No driver (unassign)"
+      },
+      "service": {
+        "title": "Service history",
+        "description": "Record maintenance performed on a fleet vehicle.",
+        "action": "Record service",
+        "empty": "No service records yet."
+      },
+      "inspections": {
+        "noInspector": "No inspector",
+        "title": "Inspection history",
+        "description": "Record the result of a fleet vehicle inspection.",
+        "action": "Record inspection",
+        "empty": "No inspections yet."
+      },
+      "outcomes": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "attentionRequired": "Attention required"
+      }
+    },
+    "description": "Vehicles, drivers, fuel and maintenance",
+    "page": {
+      "backToVehicles": "Back to vehicles",
+      "discussion": "Discussion",
+      "notFound": "Vehicle not found",
+      "notFoundHint": "It may have been deleted, or belong to another company.",
+      "summary": "Vehicle summary"
+    },
+    "position": {
+      "lastKnown": "Last known position · {{timestamp}}",
+      "recent": "Recent position · {{timestamp}}",
+      "timestampUnavailable": "Position timestamp unavailable"
+    }
+  },
+  "iot": {
+    "title": "IoT",
+    "description": "Hubs, devices, sensor data, and gateway integration",
+    "tabs": {
+      "dashboard": "Dashboard",
+      "pairing": "Pairing tokens",
+      "hubs": "Hubs",
+      "devices": "Devices",
+      "actions": "Actions",
+      "telemetry": "Telemetry"
+    },
+    "dashboard": {
+      "stats": {
+        "devices": "Devices",
+        "hubs": "Hubs",
+        "pendingActions": "Pending actions",
+        "unusedTokens": "Unused pairing tokens"
+      }
+    },
+    "entities": {
+      "pairingTokens": {
+        "title": "Pairing tokens",
+        "description": "One-time tokens for hub self-registration",
+        "searchPlaceholder": "Search by token…",
+        "company": "Company"
+      },
+      "hubs": {
+        "title": "Hubs",
+        "description": "Edge gateways and connectivity",
+        "searchPlaceholder": "Search hubs…",
+        "ip": "IP",
+        "lastHeartbeat": "Last heartbeat",
+        "empty": "No hubs registered."
+      },
+      "devices": {
+        "title": "Devices",
+        "description": "Sensors, printers, and peripherals",
+        "searchPlaceholder": "Search devices…",
+        "identifier": "Identifier",
+        "hub": "Hub",
+        "stockLocation": "Stock location",
+        "posConfig": "POS config",
+        "empty": "No devices yet."
+      },
+      "actions": {
+        "title": "Device actions",
+        "description": "Queued commands for output devices",
+        "searchPlaceholder": "Search actions…",
+        "device": "Device",
+        "created": "Created",
+        "sent": "Sent",
+        "empty": "No actions."
+      },
+      "telemetry": {
+        "title": "Telemetry",
+        "description": "Recent sensor readings",
+        "searchPlaceholder": "Search telemetry…",
+        "device": "Device",
+        "sensor": "Sensor",
+        "value": "Value",
+        "unit": "Unit",
+        "quality": "Quality",
+        "recorded": "Recorded",
+        "empty": "No telemetry yet."
+      }
+    },
+    "forms": {
+      "newHub": {
+        "title": "Register hub",
+        "description": "Create a hub record manually (alternative to token pairing).",
+        "section": "Hub details",
+        "ip": "IP address",
+        "firmware": "Firmware version"
+      },
+      "newDevice": {
+        "title": "Register device",
+        "description": "Attach a device to an existing hub.",
+        "section": "Device",
+        "hubId": "Hub ID",
+        "identifier": "Hardware identifier"
+      },
+      "claimHub": {
+        "title": "Claim hub (developer)",
+        "description": "Simulates gateway pairing — normally called without ERP auth."
+      },
+      "syncDevices": {
+        "title": "Sync hub devices (developer)",
+        "description": "POST the same payload the gateway sends to sync_hub_devices.",
+        "hubId": "Hub ID",
+        "json": "Detected devices (JSON array)",
+        "jsonHint": "Each entry: identifier, name, device_type, capabilities[]"
+      },
+      "deviceRow": {
+        "title": "Device actions",
+        "description": "Device #{{id}}",
+        "section": "Operation",
+        "operation": "What do you want to do?",
+        "sensorType": "Sensor type",
+        "telemetryValue": "Value",
+        "done": "Done.",
+        "ops": {
+          "linkLocation": "Link to stock location",
+          "linkPos": "Link to POS config",
+          "unlink": "Clear integration links",
+          "setStatus": "Set status",
+          "setThreshold": "Set sensor threshold",
+          "telemetry": "Record test telemetry",
+          "test": "Send test action",
+          "delete": "Delete device"
+        }
+      },
+      "errors": {
+        "invalidHubId": "Enter a valid hub ID.",
+        "invalidPosId": "Enter a valid POS config ID.",
+        "pickLocation": "Choose a stock location.",
+        "invalidTelemetryValue": "Enter a numeric value.",
+        "invalidSeverity": "Select an alert severity.",
+        "invalidLimits": "Enter at least one numeric limit. The minimum cannot exceed the maximum.",
+        "invalidJson": "Invalid JSON.",
+        "jsonNotArray": "JSON must be an array.",
+        "badSyncEntry": "Each array item must be an object.",
+        "unknownOperation": "Unknown operation."
+      }
+    },
+    "toolbar": {
+      "selectOneHub": "Select exactly one hub.",
+      "selectOneAction": "Select exactly one action.",
+      "actionNotPending": "Only Pending actions can be marked sent.",
+      "actionNotSent": "Select exactly one Sent action to acknowledge."
+    },
+    "table": {
+      "token": "Token",
+      "used": "Used",
+      "expires": "Expires",
+      "name": "Name",
+      "serial": "Serial",
+      "status": "Status",
+      "type": "Type",
+      "actions": "Actions"
+    },
+    "hubs": {
+      "generatePairing": "Generate pairing token",
+      "pairingGenerated": "Pairing token created. Copy the latest unused token below for your hub.",
+      "registerManual": "Register hub manually",
+      "pairingTokens": "Pairing tokens",
+      "noTokens": "No tokens yet. Generate one to pair a physical hub.",
+      "registeredHubs": "Hubs",
+      "pingHeartbeat": "Simulate heartbeat",
+      "heartbeatOk": "Heartbeat recorded.",
+      "confirmDeleteHub": "Delete this hub and all of its devices?",
+      "hubDeleted": "Hub removed.",
+      "hubRegistered": "Hub registered."
+    },
+    "devices": {
+      "register": "Register device",
+      "manage": "Manage",
+      "test": "Send test action",
+      "unlinkAll": "Unlink integrations",
+      "confirmDelete": "Delete this device permanently?",
+      "deleted": "Device deleted.",
+      "unlinked": "Integration links cleared.",
+      "linkLocation": "Stock location",
+      "pickLocation": "Select location…",
+      "applyLocation": "Link location",
+      "linkedLocation": "Location linked.",
+      "posConfigId": "POS config ID",
+      "applyPos": "Link POS",
+      "linkedPos": "POS linked.",
+      "applyStatus": "Update status",
+      "statusUpdated": "Status updated.",
+      "recordReading": "Record telemetry (test)",
+      "submitTelemetry": "Submit reading",
+      "telemetryRecorded": "Telemetry saved.",
+      "registered": "Device registered."
+    },
+    "actions": {
+      "markSent": "Mark sent",
+      "markedSent": "Action marked as sent."
+    },
+    "developer": {
+      "blurb": "These tools mirror what the IoT gateway calls. Use them for local testing only; production traffic should go through the gateway.",
+      "claimTitle": "Claim hub with pairing token",
+      "claimSubmit": "Claim hub",
+      "claimOk": "Hub claimed (check Hubs tab).",
+      "syncTitle": "Sync hub devices (JSON)",
+      "syncSubmit": "Run sync",
+      "syncOk": "Device list synced."
+    },
+    "liveAlertsHint": "Live IoT alert feed.",
+    "liveQueueHint": "Live IoT action queue.",
+    "liveTelemetryHint": "Live IoT telemetry stream."
+  },
+  "map": {
+    "loading": "Loading map…",
+    "title": "Map Overview",
+    "summary": "Summary",
+    "totalStockValue": "Total Stock Value",
+    "activeVehicles": "Active Vehicles",
+    "openPOS": "Open POS",
+    "warehouseFallback": "Warehouse {{id}}",
+    "liveDataHint": "Live data from SpacetimeDB. Use fleet reducers to update GPS positions.",
+    "emptyDataHint": "No live map pins yet — create fleet vehicles (with position), POS terminals, or warehouse geo to populate coordinates.",
+    "fleet": {
+      "title": "Fleet",
+      "description": "Vehicles, drivers, fuel and maintenance",
+      "subtitle": "Vehicles",
+      "empty": "No vehicles yet.",
+      "create": "Add vehicle",
+      "updatePosition": "Update position",
+      "selectVehicle": "Select vehicle",
+      "companyRequired": "Select an operating company before creating or updating fleet vehicles.",
+      "table": {
+        "name": "Vehicle name",
+        "licensePlate": "License plate",
+        "vehicleType": "Type",
+        "driverName": "Driver",
+        "status": "Status",
+        "lastPosition": "Last position",
+        "odometer": "Odometer (km)",
+        "fuel": "Fuel level"
+      },
+      "status": {
+        "active": "Active",
+        "idle": "Idle",
+        "maintenance": "Maintenance",
+        "inactive": "Inactive"
+      },
+      "forms": {
+        "newVehicle": {
+          "title": "Add vehicle",
+          "description": "Register a new vehicle in the fleet.",
+          "section": "Vehicle details"
+        },
+        "editVehicle": {
+          "title": "Edit vehicle",
+          "description": "Update vehicle driver or service type.",
+          "section": "Vehicle details"
+        }
+      },
+      "lifecycle": {
+        "vehicle": "Vehicle",
+        "driver": "Driver",
+        "inspector": "Inspector",
+        "serviceType": "Service type",
+        "provider": "Provider",
+        "notes": "Notes",
+        "servicedAt": "Serviced at",
+        "inspectedAt": "Inspected at",
+        "outcome": "Outcome",
+        "assignments": {
+          "title": "Driver assignment",
+          "description": "Assign or unassign an active employee as the vehicle driver.",
+          "action": "Change driver",
+          "unassign": "No driver (unassign)"
+        },
+        "service": {
+          "title": "Service history",
+          "description": "Record maintenance performed on a fleet vehicle.",
+          "action": "Record service",
+          "empty": "No service records yet."
+        },
+        "inspections": {
+          "title": "Inspection history",
+          "description": "Record the result of a fleet vehicle inspection.",
+          "action": "Record inspection",
+          "empty": "No inspections yet."
+        },
+        "outcomes": {
+          "passed": "Passed",
+          "failed": "Failed",
+          "attentionRequired": "Attention required"
+        }
+      }
+    },
+    "controls": "Map controls",
+    "accessDenied": "You do not have access to the map.",
+    "emptyRecords": "There are no mappable records in the active company.",
+    "invalidCoordinates": "Enter a valid latitude and longitude.",
+    "layersDenied": "Some map layers are unavailable to your role.",
+    "layersUnavailable": "Some map records could not be loaded.",
+    "loadingResources": "Loading map resources…",
+    "noCoordinates": "No coordinates available",
+    "noVisibleRecords": "Select a map layer to see its records.",
+    "recordList": "Map records"
+  }
+}

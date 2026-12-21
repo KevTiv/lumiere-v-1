@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import type { HrExpense, HrExpenseSheet } from '@lumiere/stdb/types';
 
+import { expensePatterns } from './expense-patterns';
 import { approvalBacklog, monthlySpend, spendByCategory } from './expenses-dashboard-charts';
 
 const now = new Date(2026, 9, 18, 12);
@@ -34,6 +35,8 @@ test('spend by category uses the product name, else the line kind', () => {
       expense({ productId: 5n, totalAmount: 100, date: at(2026, 8, 3) }),
       expense({ lineKind: { tag: 'Mileage' }, totalAmount: 40 }),
       expense({ state: { tag: 'Draft' }, totalAmount: 999 }),
+      expense({ state: { tag: 'Approved', invalid: true } as HrExpense['state'], totalAmount: 900 }),
+      expense({ state: { tag: 'Approuvé' } as unknown as HrExpense['state'], totalAmount: 800 }),
     ],
     products,
     october,
@@ -69,8 +72,29 @@ test('approval backlog lists in-flight reports oldest first', () => {
   ] as unknown as HrExpenseSheet[];
   const rows = approvalBacklog(sheets, new Map([['7', 'Ada']]), new Map([['1', 'USD']]), now.getTime());
   assert.deepEqual(rows.map((row) => row.report), ['Dinner', 'Trip']);
+  assert.deepEqual(rows.map((row) => row.status), ['Submitted', 'Approved']);
   assert.deepEqual(rows[0]!.tabIds, ['all', 'awaiting-approval']);
   assert.equal(rows[0]!.ageDays, 17);
   assert.equal(rows[1]!.employee, 'Ada');
   assert.equal(rows[0]!.employee, 'Employee #8');
+});
+
+test('expense review preserves evidence and separates departments, currencies and companies', () => {
+  const base = { organizationId: 7n, companyId: 8n, employeeId: 9n, currencyId: 10n, merchantKey: 'Market',
+    totalAmount: 125, state: 'Posted', date: '2026-01-14' };
+  const rows = [
+    base, { ...base, date: '2026-02-11' }, { ...base, date: '2026-03-10' },
+    { ...base, date: '2026-03-10' }, { ...base, date: '2026-04-04', totalAmount: 300 },
+    { ...base, state: 'Draft' }, { ...base, companyId: 12n }, { ...base, currencyId: 2n },
+    { ...base, employeeId: 3n }, { ...base, merchantKey: 'Other' },
+  ].map((row, i) => ({ ...row, id: String(i + 1) }));
+  const employees = [{ id: 9n, departmentId: 50n, companyId: 8n, organizationId: 7n },
+    { id: 3n, departmentId: 51n, companyId: 12n, organizationId: 7n }];
+  const groups = expensePatterns(rows, employees, 7n, 8n);
+  assert.deepEqual(groups?.find((g) => g.kind === 'duplicate')?.entries.map((row) => row.id), ['3', '4']);
+  assert.equal(groups?.find((g) => g.kind === 'repeated')?.entries.length, 4);
+  assert.equal(groups?.find((g) => g.kind === 'increase')?.reference, 125);
+  assert.deepEqual(groups?.filter((g) => g.kind === 'department').map((g) => [g.departmentId, g.entries.length]), [['50', 6], ['50', 1]]);
+  assert.equal(expensePatterns([...rows, rows[0]!], employees, 7n, 8n), null);
+  assert.deepEqual(expensePatterns(rows, [], 7n, 8n)?.filter((g) => g.kind === 'department'), []);
 });

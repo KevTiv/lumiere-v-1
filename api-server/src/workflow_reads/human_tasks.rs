@@ -5,7 +5,11 @@ pub(super) fn project_human_task(
     mut row: Value,
     instance_revisions: &std::collections::HashMap<u64, u64>,
 ) -> Value {
+    let payment_posting = super::work_boards::payment_posting_task(&row);
     if let Some(obj) = row.as_object_mut() {
+        if payment_posting {
+            obj.insert("paymentPosting".into(), Value::Bool(true));
+        }
         let model = obj
             .get("subjectModel")
             .or_else(|| obj.get("subject_model"))

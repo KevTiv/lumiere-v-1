@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 use anyhow::{bail, ensure, Context, Result};
+use lumiere_policy_core::symbolic::ManifestV2;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -16,8 +17,11 @@ use super::{
     governed_program::{
         graph_hash, GovernedProgramContext, GovernedProgramExecutor, GovernedProgramOutcome,
     },
-    governed_programs::governed_program_for_skill,
+    governed_programs::{
+        governed_program_for_skill, symbolic_expense_graph, SYMBOLIC_EXPENSE_SKILL,
+    },
 };
+use crate::wire_decode::is_sha256_hex as valid_hash;
 
 pub(crate) const MAX_MANIFEST_BYTES: usize = 65_536;
 pub(crate) const PRODUCTION_WORK_PROGRAMS_ADMITTED: bool = false;
@@ -63,13 +67,6 @@ pub(crate) struct WorkProgramManifest {
     pub output_schema_ref: String,
     pub code_artifacts: Vec<WorkProgramDependency>,
     pub runtime_profiles: Vec<WorkProgramDependency>,
-}
-
-fn valid_hash(hash: &str) -> bool {
-    hash.len() == 64
-        && hash
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn valid_key(value: &str) -> bool {
@@ -195,7 +192,12 @@ pub(crate) struct CompiledWorkProgram {
     reviewed_skill_key: String,
 }
 
-fn admits_read_only_skill(module: AlphaModule, skill: &str) -> bool {
+fn admits_read_only_skill(schema_version: u32, module: AlphaModule, skill: &str) -> bool {
+    if schema_version != 1 {
+        return schema_version == 2
+            && module == AlphaModule::Reports
+            && skill == SYMBOLIC_EXPENSE_SKILL;
+    }
     match module {
         AlphaModule::Reports | AlphaModule::Accounting => {
             skill == "report_analysis" || lumiere_finance_review_core::skill(skill).is_ok()
@@ -203,6 +205,62 @@ fn admits_read_only_skill(module: AlphaModule, skill: &str) -> bool {
         AlphaModule::Expenses => skill == "expense_evidence_review",
         // Module discovery is not evidence of a reviewed dataset adapter.
         _ => false,
+    }
+}
+
+/// A separate compiler result prevents a v2 design from being dispatched to
+/// the v1 model-backed executor. The graph is always application-owned.
+pub(super) struct CompiledSymbolicProgram {
+    graph: DecisionGraph,
+    manifest: ManifestV2,
+    manifest_sha256: String,
+}
+
+impl CompiledSymbolicProgram {
+    pub(super) fn resolve(bytes: &[u8], release: &WorkProgramReleaseBinding<'_>) -> Result<Self> {
+        let manifest = ManifestV2::parse(bytes).map_err(anyhow::Error::msg)?;
+        let manifest_sha256 = manifest.content_hash().map_err(anyhow::Error::msg)?;
+        ensure!(
+            manifest_sha256 == release.manifest_sha256
+                && manifest.application_contract == release.application_contract
+                && manifest.input_schema_ref == release.input_schema_ref
+                && manifest.output_schema_ref == release.output_schema_ref,
+            "symbolic work program release mismatch"
+        );
+        ensure!(
+            manifest.module == "reports"
+                && admits_read_only_skill(
+                    manifest.schema_version,
+                    AlphaModule::Reports,
+                    &manifest.reviewed_skill_key
+                )
+                && manifest.code_artifacts.is_empty()
+                && manifest.runtime_profiles.is_empty(),
+            "symbolic work program adapter unavailable"
+        );
+        let graph = symbolic_expense_graph();
+        validate_graph(&graph)?;
+        ensure!(
+            graph.entry == "pin" && graph_hash(&graph) == manifest.graph_hash,
+            "symbolic work program graph mismatch"
+        );
+        Ok(Self {
+            graph,
+            manifest,
+            manifest_sha256,
+        })
+    }
+
+    pub(super) fn graph(&self) -> &DecisionGraph {
+        &self.graph
+    }
+
+    pub(super) fn manifest(&self) -> &ManifestV2 {
+        &self.manifest
+    }
+
+    pub(super) fn manifest_sha256(&self) -> &str {
+        &self.manifest_sha256
     }
 }
 
@@ -240,7 +298,11 @@ pub(crate) fn compile_work_program(
         "work program sandbox adapter is unavailable pending runtime admission"
     );
     ensure!(
-        admits_read_only_skill(manifest.module, &manifest.reviewed_skill_key),
+        admits_read_only_skill(
+            manifest.schema_version,
+            manifest.module,
+            &manifest.reviewed_skill_key
+        ),
         "work program module has no reviewed read-only source adapter for this skill"
     );
     let entry = governed_program_for_skill(&manifest.reviewed_skill_key)

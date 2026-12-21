@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ReactNode } from "react"
 
@@ -6,7 +7,8 @@ const hooks = vi.hoisted(() => {
   const read = () => ({ data: [] as object[], isLoading: false, isPending: false, isFetching: false, isError: false, error: undefined as unknown, refetch: vi.fn() })
   const mutation = () => ({ mutateAsync: vi.fn().mockResolvedValue(undefined), isPending: false })
   return {
-    conversations: read(), messages: read(), phones: read(), templates: read(), batches: read(), evidence: read(), exclusions: read(), jobs: read(), errors: read(),
+    inboxFetch: vi.fn(), messages: read(), templates: read(), batches: read(), evidence: read(), exclusions: read(), jobs: read(),
+    exactJob: vi.fn(), exactJobErrors: vi.fn(),
     open: mutation(), append: mutation(), update: mutation(), createBatch: mutation(), createReminder: mutation(), createTemplate: mutation(), review: mutation(), rollback: mutation(),
   }
 })
@@ -26,15 +28,16 @@ vi.mock("@lumiere/ui", async () => {
   const { mergeSelectOptionsForFields } = await import("../lib/form-config-merge")
   return {
     ...configs, mergeSelectOptionsForFields, FormModal, ImportJobStatusPanel,
-    RuntimeFormModal: ({ staticConfig, ...props }: { staticConfig: Parameters<typeof FormModal>[0]["config"] }) => <FormModal config={staticConfig} {...props as Parameters<typeof FormModal>[0]} />,
+    RuntimeFormModal: ({ staticConfig, ...props }: { staticConfig: Parameters<typeof FormModal>[0]["config"] }) => <FormModal {...props as Parameters<typeof FormModal>[0]} config={staticConfig} />,
     MissingOrganization: () => <p>Choose organization</p>,
   }
 })
 vi.mock("@lumiere/query-hooks/hooks/crm", () => ({
-  useCrmConversations: () => hooks.conversations, useCrmConversationMessages: () => hooks.messages,
-  useContactPhoneIdentities: () => hooks.phones, useOpenCrmConversation: () => hooks.open,
+  useCrmConversationMessages: () => hooks.messages,
+  useOpenCrmConversation: () => hooks.open,
   useAppendCrmConversationMessage: () => hooks.append, useUpdateCrmConversation: () => hooks.update,
 }))
+vi.mock("../../../../web/lib/api-fetch", () => ({ apiFetch: hooks.inboxFetch }))
 vi.mock("@lumiere/query-hooks/hooks/messages", () => ({
   useMessageTemplates: () => hooks.templates, useMessageBatches: () => hooks.batches, useOperationalMessages: () => hooks.evidence,
   useMessageBatchExclusions: () => hooks.exclusions,
@@ -43,7 +46,9 @@ vi.mock("@lumiere/query-hooks/hooks/messages", () => ({
 }))
 vi.mock("@lumiere/query-hooks/hooks/import-jobs", async (original) => ({
   ...await original<typeof import("@lumiere/query-hooks/hooks/import-jobs")>(),
-  useImportJobs: () => hooks.jobs, useImportJobErrors: () => hooks.errors, useRollbackImportJob: () => hooks.rollback,
+  useExactImportJob: hooks.exactJob,
+  useExactImportJobErrors: hooks.exactJobErrors,
+  useRollbackImportJob: () => hooks.rollback,
 }))
 import { CrmInboxPanel } from "../../../../web/app/(modules)/crm/crm-inbox-panel"
 import { MessageBatchesPanel } from "../../../../web/app/(modules)/messages/message-batches-panel"
@@ -55,16 +60,26 @@ beforeAll(() => {
 })
 beforeEach(() => {
   vi.clearAllMocks()
-  for (const query of [hooks.conversations, hooks.messages, hooks.phones, hooks.templates, hooks.batches, hooks.evidence, hooks.exclusions, hooks.jobs, hooks.errors]) {
+  hooks.inboxFetch.mockReset().mockImplementation(async () => Response.json({ data: [] }))
+  for (const query of [hooks.messages, hooks.templates, hooks.batches, hooks.evidence, hooks.exclusions, hooks.jobs]) {
     query.data = []; query.isLoading = false; query.isPending = false; query.isFetching = false; query.isError = false; query.error = undefined
     query.refetch.mockResolvedValue({ data: [], isError: false })
   }
+  hooks.exactJob.mockReturnValue(hooks.jobs)
+  hooks.exactJobErrors.mockReturnValue({
+    data: { pages: [{ data: [], nextCursor: null }], pageParams: [undefined] },
+    hasNextPage: false,
+  })
   for (const mutation of [hooks.open, hooks.append, hooks.update, hooks.createBatch, hooks.createReminder, hooks.createTemplate, hooks.review, hooks.rollback]) {
     mutation.isPending = false; mutation.mutateAsync.mockResolvedValue(undefined)
   }
   window.localStorage.clear()
 })
 afterEach(cleanup)
+function renderInbox() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={client}><CrmInboxPanel organizationId={1} companyId={2n} contactId={7n} /></QueryClientProvider>)
+}
 const batches = () => <MessageBatchesPanel organizationId={1} companyId={2n} contacts={[{ id: "7", name: "Ada", phone: "+250 123" }]} invoices={[]} />
 function savedBatch() {
   hooks.batches.data = [{ id: "9007199254740993", organizationId: "1", companyId: "2", templateId: "5", recipientCount: "1", excludedCount: "2", channel: "WhatsApp", status: "PendingApproval", subjectModel: "account_move" }]
@@ -77,22 +92,52 @@ function savedBatch() {
 }
 
 describe("Supporting workspace source and recovery states", () => {
-  it("shows CRM failure with retry instead of an empty conversation and disables stale commands", () => {
-    hooks.conversations.data = [{ id: "3", contactId: "7", status: "open" }]
-    hooks.conversations.isError = true; hooks.conversations.error = { status: 500 }
-    render(<CrmInboxPanel organizationId={1} contactId={7n} />)
-    expect(screen.getByRole("alert").textContent).toContain("could not be loaded")
+  it("shows CRM failure with retry instead of an empty conversation and disables stale commands", async () => {
+    const conversations = "/api/query/crm-conversations?companyId=2"
+    hooks.inboxFetch.mockImplementation(async (url: string) => url === conversations
+      ? Response.json({ error: "Unavailable" }, { status: 500 })
+      : Response.json({ data: [] }))
+    renderInbox()
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be loaded")
     expect(screen.queryByText("No open conversation")).toBeNull()
     expect(screen.getByRole("button", { name: "Open thread" }).hasAttribute("disabled")).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: "Retry" }))
-    expect(hooks.conversations.refetch).toHaveBeenCalledOnce()
+    await waitFor(() => expect(hooks.inboxFetch.mock.calls.filter(([url]) => url === conversations)).toHaveLength(2))
     expect(hooks.open.mutateAsync).not.toHaveBeenCalled()
   })
+  it.each([
+    [{ verified: [] }, true],
+    [{ tag: "Verified", OptedOut: [] }, false],
+    [{ OptedOut: [] }, false],
+    [undefined, false],
+  ] as const)("checks phone identity before enabling a thread for %j", async (verificationState, eligible) => {
+    hooks.inboxFetch.mockImplementation(async (url: string) => Response.json({
+      data: url.includes("contact-phone-identities")
+        ? [{ id: "4", organizationId: "1", companyId: "2", contactId: "7", kind: { whats_app: [] }, verificationState }]
+        : [],
+    }))
+    renderInbox()
+    await screen.findByText("No open conversation")
+    expect(screen.getByRole("button", { name: "Open thread" }).hasAttribute("disabled")).toBe(!eligible)
+  })
+
+  it("never presents a malformed batch as draft or actionable", () => {
+    savedBatch()
+    hooks.batches.data = [{ ...hooks.batches.data[0], status: { tag: "PendingApproval", Approved: [] } }]
+    render(batches())
+    expect(screen.queryByText("Draft")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Review & approve" })).toBeNull()
+  })
+
   it("keeps an outbound CRM draft after rejection and describes queueing rather than delivery", async () => {
-    hooks.conversations.data = [{ id: "3", contactId: "7", status: "open", channel: "WhatsApp" }]
+    hooks.inboxFetch.mockImplementation(async (url: string) => Response.json({ data:
+      url === "/api/query/crm-conversations?companyId=2"
+        ? [{ id: "3", organizationId: "1", companyId: "2", contactId: "7", status: "open", channel: "WhatsApp" }]
+        : [],
+    }))
     hooks.append.mutateAsync.mockRejectedValue(new Error("Provider setup unavailable"))
-    render(<CrmInboxPanel organizationId={1} contactId={7n} />)
-    fireEvent.change(screen.getByRole("textbox", { name: "Outbound message" }), { target: { value: "Please check invoice 42" } })
+    renderInbox()
+    fireEvent.change(await screen.findByRole("textbox", { name: "Outbound message" }), { target: { value: "Please check invoice 42" } })
     fireEvent.click(screen.getByRole("button", { name: "Queue message" }))
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Provider setup unavailable")
     expect((screen.getByRole("textbox", { name: "Outbound message" }) as HTMLInputElement).value).toBe("Please check invoice 42")
@@ -184,6 +229,7 @@ describe("Supporting workspace source and recovery states", () => {
     hooks.jobs.isError = true; hooks.jobs.error = { status: 500 }
     render(<ImportJobPageClient organizationId={1} jobId="42" />)
     expect(screen.getByRole("alert").textContent).toContain("could not be loaded")
+    expect(hooks.exactJobErrors).toHaveBeenCalledWith(1n, 2, "42", false)
     expect(screen.queryByText("common.importAssistant.jobNotFound")).toBeNull()
     expect(hooks.rollback.mutateAsync).not.toHaveBeenCalled()
   })
@@ -199,17 +245,27 @@ describe("Supporting workspace source and recovery states", () => {
     expect(screen.getByText("Back to Data import").closest("a")?.getAttribute("href")).toBe("/settings?section=imports")
   })
 
-  it("confirms the import scope and refreshes before dispatching exact rollback", async () => {
+  it("confirms the import scope and verifies the exact job before and after one rollback", async () => {
     const job = { id: "9007199254740993", tableName: "contact", fileName: "customers.csv", status: "success", importedRows: 3 }
-    hooks.jobs.data = [job]; hooks.jobs.refetch.mockResolvedValue({ data: [job], isError: false })
+    hooks.jobs.data = [job]
+    hooks.jobs.refetch
+      .mockResolvedValueOnce({ data: [job], isError: false })
+      .mockResolvedValueOnce({ data: [{ ...job, status: "rolled_back" }], isError: false })
     render(<ImportJobPageClient organizationId={1} jobId={job.id} />)
+    expect(hooks.exactJob).toHaveBeenCalledWith(1n, 2, job.id)
+    expect(hooks.exactJobErrors).toHaveBeenCalledWith(1n, 2, job.id, true)
     fireEvent.click(screen.getByRole("button", { name: "common.importAssistant.rollbackImport" }))
     const dialog = await screen.findByRole("alertdialog")
     expect(dialog.textContent).toContain("customers.csv (contact)")
     expect(hooks.rollback.mutateAsync).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm rollback" }))
-    await waitFor(() => expect(hooks.rollback.mutateAsync).toHaveBeenCalledWith(9007199254740993n))
-    expect(hooks.jobs.refetch).toHaveBeenCalledOnce()
+    await waitFor(() => expect(hooks.jobs.refetch).toHaveBeenCalledTimes(2))
+    expect(hooks.rollback.mutateAsync).toHaveBeenCalledExactlyOnceWith(9007199254740993n)
+    const [before, after] = hooks.jobs.refetch.mock.invocationCallOrder
+    const [mutation] = hooks.rollback.mutateAsync.mock.invocationCallOrder
+    expect(before).toBeLessThan(mutation)
+    expect(after).toBeGreaterThan(mutation)
+    expect(screen.queryByText(/Rollback could not be verified/)).toBeNull()
   })
   it("does not roll back an import that becomes ineligible during review", async () => {
     const job = { id: "42", tableName: "contact", fileName: "customers.csv", status: "success" }

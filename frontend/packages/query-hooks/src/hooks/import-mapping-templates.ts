@@ -71,10 +71,11 @@ export function parseImportMappingTemplateJson(
 }
 
 export function mappingJsonForTemplate(mapping: Record<string, string>, headers?: readonly string[]): string {
+  const saveLayout = headers?.length && !headers.includes(layoutKey)
   const filtered = Object.fromEntries(
-    Object.entries(mapping).filter(([, value]) => value.trim() && value !== "__skip__"),
+    Object.entries(mapping).filter(([, value]) => value.trim() && (saveLayout || value !== "__skip__")),
   )
-  if (headers?.length && !headers.includes(layoutKey)) {
+  if (saveLayout) {
     return JSON.stringify({ ...filtered, [layoutKey]: { version: 1, headers } })
   }
   return JSON.stringify(filtered)

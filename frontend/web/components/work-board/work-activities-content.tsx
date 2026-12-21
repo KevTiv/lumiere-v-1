@@ -1,14 +1,18 @@
 "use client"
 
+import { WorkLoadedCount } from "./work-loaded-count"
+
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { KanbanBoard } from "@lumiere/ui/kanban/kanban-board"
 import { KanbanCardContent } from "@lumiere/ui/kanban/kanban-card"
 import { Badge } from "@lumiere/ui/components/badge"
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -199,9 +203,7 @@ export function WorkActivitiesContent({
           </Select>
         </label>
         <div className="flex items-center gap-3">
-          <p role="status" className="text-xs text-muted-foreground">
-            {t("workBoard.loaded", { count: rows.length })}
-          </p>
+          <WorkLoadedCount count={rows.length} isError={query.isError} isPending={query.isPending} />
           <Button
             variant="outline"
             size="sm"
@@ -239,7 +241,7 @@ export function WorkActivitiesContent({
       ) : (
         <>
           {rows.length === 0 && (
-            <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
+            <p className={workspaceStyles.emptyNotice}>
               {query.hasNextPage
                 ? t("workBoard.moreToSearch")
                 : t("workBoard.emptyFollowUps")}
@@ -359,7 +361,7 @@ export function WorkActivitiesContent({
           if (!open && !complete.isPending) setReview(null)
         }}
       >
-        <SheetContent size="record">
+        <SheetContent size="record" layout="bounded">
           <SheetHeader>
             <SheetTitle>
               {current ? title(current) : t("workBoard.followUp")}
@@ -367,7 +369,7 @@ export function WorkActivitiesContent({
             <SheetDescription>{t("workBoard.followUpReview")}</SheetDescription>
           </SheetHeader>
           {review && current && (
-            <div className="space-y-4 p-4 [overflow-wrap:anywhere]">
+            <SheetBody className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <span>{ownership(current)}</span>
                 <span aria-hidden="true">·</span>
@@ -414,7 +416,7 @@ export function WorkActivitiesContent({
                 </p>
               )}
               {!online && <p role="alert">{t("workBoard.offline")}</p>}
-            </div>
+            </SheetBody>
           )}
         </SheetContent>
       </Sheet>

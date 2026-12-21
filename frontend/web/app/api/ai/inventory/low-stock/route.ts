@@ -10,6 +10,8 @@ import {
   requireAiRouteContext,
   validateCompanyScope,
 } from "../../_lib/route-helpers"
+import { canReadAssistantSurface } from "@/lib/assistant-draft-permissions"
+import { sessionPermissionCheck } from "@/lib/session-permissions"
 import { resolveAiPrivacyPolicy } from "../../_lib/ai-privacy-policy"
 
 /**
@@ -25,6 +27,9 @@ export async function POST(request: NextRequest) {
   if (!bodyResult.ok) return bodyResult.response
 
   const { session, orgId } = contextResult.context
+  if (!canReadAssistantSurface("inventory", sessionPermissionCheck(session))) {
+    return NextResponse.json({ error: "Inventory access required" }, { status: 403 })
+  }
   const body = bodyResult.body
 
   const companyId = positiveInteger(body.companyId ?? body.company_id)
@@ -59,13 +64,13 @@ export async function POST(request: NextRequest) {
     const gw = await fetchAiGateway("/v1/skills/inventory/low-stock", {
       method: "POST",
       body: JSON.stringify({
-        org_id: orgId,
-        company_id: companyId,
+        orgId,
+        companyId,
         threshold,
-        location_id: locationId ?? null,
-        stdb_token: session.stdbToken,
-        identity_hex: session.identityHex,
-        org_privacy_policy: orgPrivacyPolicy,
+        locationId: locationId ?? null,
+        stdbToken: session.stdbToken,
+        identityHex: session.identityHex,
+        orgPrivacyPolicy,
       }),
     })
     const payload = gw.text

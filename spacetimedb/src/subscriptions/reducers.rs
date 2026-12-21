@@ -9,8 +9,8 @@
 //! - `recognize_deferred_revenue` – post revenue recognition entry
 //! - `create_revenue_recognition_rule` – configure auto-deferral rules
 
-use crate::core::business_changes::write_business_audit;
 use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
+use crate::core::business_changes::{history_fields, write_business_audit};
 use spacetimedb::{ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::fiscal_periods::ensure_accounting_period_open_for_date;
@@ -23,6 +23,7 @@ use crate::accounting::relations::{
 };
 use crate::core::organization::{company_id_from_scope, require_company_in_organization};
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
+use crate::core::reference::require_active_currency_for_organization;
 use crate::helpers::{check_permission, next_doc_number, AuditLogParams};
 use crate::inventory::stock::require_product_in_org;
 use crate::sales::sales_core::{sale_order, sale_order_line};
@@ -768,6 +769,8 @@ pub fn activate_subscription(
         return Err("Subscription must have at least one line to activate".to_string());
     }
 
+    let history = |source: &Subscription| history_fields!(source, state, is_active, health);
+    let history_before = history(&subscription);
     let activated = Subscription {
         state: "active".to_string(),
         is_active: true,
@@ -798,7 +801,8 @@ pub fn activate_subscription(
             ),
             changed_fields: vec!["state".to_string(), "is_active".to_string()],
             metadata: None,
-        },
+        }
+        .with_private_changes(history_before, history(&activated)),
     )?;
 
     log::info!("Activated subscription {}", subscription_id);
@@ -853,7 +857,11 @@ pub fn close_subscription(
         subscription_id,
     );
 
-    ctx.db.subscription().id().update(Subscription {
+    let history = |source: &Subscription| {
+        history_fields!(source, state, is_active, close_date, close_reason_id)
+    };
+    let history_before = history(&subscription);
+    let saved = ctx.db.subscription().id().update(Subscription {
         state: "closed".to_string(),
         is_active: false,
         close_reason_id: params.close_reason_id,
@@ -888,7 +896,8 @@ pub fn close_subscription(
                 })
                 .to_string(),
             ),
-        },
+        }
+        .with_private_changes(history_before, history(&saved)),
     )?;
 
     log::info!("Closed subscription {}", subscription_id);
@@ -964,6 +973,9 @@ pub fn generate_subscription_invoice(
         );
     }
 
+    let history =
+        |source: &Subscription| history_fields!(source, invoice_count, recurring_next_date);
+    let history_before = history(&subscription);
     let old_invoice_count = subscription.invoice_count;
     let result = create_subscription_ar_invoice(
         ctx,
@@ -1048,7 +1060,8 @@ pub fn generate_subscription_invoice(
                 })
                 .to_string(),
             ),
-        },
+        }
+        .with_private_changes(history_before, history(&refreshed)),
     )?;
 
     log::info!(
@@ -1222,9 +1235,95 @@ pub fn create_deferred_revenue_schedule(
     params: CreateDeferredRevenueScheduleParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "deferred_revenue_schedule", "create")?;
+    require_company_in_organization(ctx, organization_id, company_id)?;
 
-    if params.total_amount <= 0.0 {
+    require_active_journal(
+        ctx,
+        organization_id,
+        company_id,
+        params.journal_id,
+        "Deferred revenue",
+    )?;
+    require_active_account(
+        ctx,
+        organization_id,
+        company_id,
+        params.account_id,
+        "Deferred revenue",
+    )?;
+    require_active_account(
+        ctx,
+        organization_id,
+        company_id,
+        params.deferred_account_id,
+        "Deferred revenue income",
+    )?;
+    require_active_currency_for_organization(ctx, organization_id, params.currency_id)?;
+
+    if let Some(move_id) = params.origin_move_id {
+        if move_id == 0 {
+            return Err("origin_move_id must be a positive integer ID".to_string());
+        }
+        let origin_move = ctx
+            .db
+            .account_move()
+            .id()
+            .find(&move_id)
+            .ok_or("Origin journal entry not found")?;
+        if origin_move.organization_id != organization_id {
+            return Err("Origin journal entry does not belong to this organization".to_string());
+        }
+    }
+    if let Some(move_line_id) = params.origin_move_line_id {
+        if move_line_id == 0 {
+            return Err("origin_move_line_id must be a positive integer ID".to_string());
+        }
+        let origin_line = ctx
+            .db
+            .account_move_line()
+            .id()
+            .find(&move_line_id)
+            .ok_or("Origin journal entry line not found")?;
+        if origin_line.organization_id != organization_id {
+            return Err(
+                "Origin journal entry line does not belong to this organization".to_string(),
+            );
+        }
+        if let Some(move_id) = params.origin_move_id {
+            if origin_line.move_id != move_id {
+                return Err(
+                    "Origin journal entry line does not belong to origin_move_id".to_string(),
+                );
+            }
+        }
+    }
+
+    if params.start_date > params.end_date {
+        return Err("start_date must be on or before end_date".to_string());
+    }
+    if !matches!(
+        params.state.as_str(),
+        "draft" | "running" | "finished" | "cancelled"
+    ) {
+        return Err("Invalid schedule state".to_string());
+    }
+    if !params.total_amount.is_finite() || params.total_amount <= 0.0 {
         return Err("Total amount must be positive".to_string());
+    }
+    if !params.recognized_amount.is_finite()
+        || params.recognized_amount < 0.0
+        || params.recognized_amount > params.total_amount
+    {
+        return Err("Recognized amount must be finite and between 0 and total amount".to_string());
+    }
+    if !params.deferred_amount.is_finite()
+        || params.deferred_amount < 0.0
+        || params.deferred_amount > params.total_amount
+    {
+        return Err("Deferred amount must be finite and between 0 and total amount".to_string());
+    }
+    if (params.recognized_amount + params.deferred_amount - params.total_amount).abs() > 0.01 {
+        return Err("Recognized amount plus deferred amount must equal total amount".to_string());
     }
     if !matches!(
         params.recognition_method.as_str(),

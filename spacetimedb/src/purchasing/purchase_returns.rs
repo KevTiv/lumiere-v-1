@@ -1,13 +1,16 @@
-/// Purchase returns (vendor RMA) — create → confirm (OUT picking) → AP credit stub.
+/// Purchase returns (vendor RMA) — create → confirm (OUT picking) → bill-linked proportional AP vendor credit.
+use std::collections::BTreeMap;
+
 use crate::core::business_changes::write_business_audit;
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::accounting::journal_entries::{
-    account_move, insert_draft_account_move_line, AccountMove,
+    account_move, account_move_line, insert_draft_account_move_line, AccountMove, AccountMoveLine,
 };
 use crate::accounting::line_params::blank_journal_line;
 use crate::accounting::relations::{
-    require_active_account, require_active_journal, require_contact_in_scope,
+    require_active_account, require_active_currency_id, require_active_journal,
+    require_contact_in_scope,
 };
 use crate::core::organization::{company, require_company_in_organization};
 use crate::core::reference::uom;
@@ -20,6 +23,13 @@ use crate::inventory::stock::{
 };
 use crate::inventory::warehouse::warehouse;
 use crate::purchasing::purchase_orders::{purchase_order, purchase_order_line};
+use crate::purchasing::vendor_return_credit::{
+    extract_posted_bill_source, merge_credit_move_metadata, parse_credit_move_metadata,
+    parse_legacy_credit_source_bill_id, parse_request_metadata, plan_vendor_credit_from_bills,
+    BillMoveLineInput, PostedBillSnapshot, PostedBillSource, PriorCreditState, ReturnLineInput,
+    SourcePoLineInput, VendorCreditBlockReason, VendorCreditMoveLineMetadata, VendorCreditPlan,
+    VendorCreditRequestMetadata, VendorCreditTaxLineMetadata,
+};
 use crate::types::{
     AccountInternalGroup, AccountMoveState, AccountTypeInternal, JournalType, MoveType,
     PaymentState, PoState,
@@ -448,6 +458,7 @@ pub fn create_purchase_return(
     };
 
     let mut validated_lines = Vec::with_capacity(params.lines.len());
+    let mut pending_returned_by_po_line: BTreeMap<u64, f64> = BTreeMap::new();
     for line in &params.lines {
         if !line.product_uom_qty.is_finite() || line.product_uom_qty <= 0.0 {
             return Err("Return quantity must be a positive finite number".to_string());
@@ -477,10 +488,16 @@ pub fn create_purchase_return(
             {
                 return Err("Sourced return product, UoM, and price must match the PO line".into());
             }
-            let eligible = source.qty_received - already_returned_quantity(ctx, source.id);
+            let pending = pending_returned_by_po_line
+                .get(&source.id)
+                .copied()
+                .unwrap_or(0.0);
+            let eligible =
+                source.qty_received - already_returned_quantity(ctx, source.id) - pending;
             if line.product_uom_qty > eligible + 0.000_001 {
                 return Err("Return quantity exceeds the eligible received quantity".into());
             }
+            *pending_returned_by_po_line.entry(source.id).or_insert(0.0) += line.product_uom_qty;
             CreatePurchaseReturnLineParams {
                 purchase_order_line_id: Some(source.id),
                 product_id: source.product_id,
@@ -633,7 +650,263 @@ pub fn confirm_purchase_return(
     Ok(())
 }
 
-/// Stub AP vendor credit (InRefund draft) linked to a confirmed purchase return.
+fn is_payable_move_line(line: &AccountMoveLine) -> bool {
+    line.account_internal_type
+        .as_deref()
+        .is_some_and(|kind| kind.eq_ignore_ascii_case("payable"))
+}
+
+fn load_posted_bills_for_po(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    partner_id: u64,
+    invoice_ids: &[u64],
+) -> Result<Vec<PostedBillSource>, VendorCreditBlockReason> {
+    let mut posted_bills = Vec::new();
+    let mut seen_bill_ids = std::collections::BTreeSet::new();
+
+    for &bill_id in invoice_ids {
+        if !seen_bill_ids.insert(bill_id) {
+            continue;
+        }
+        let Some(bill) = ctx.db.account_move().id().find(&bill_id) else {
+            continue;
+        };
+        if bill.organization_id != organization_id
+            || bill.company_id != company_id
+            || bill.move_type != MoveType::InInvoice
+            || bill.state != AccountMoveState::Posted
+            || bill.partner_id != Some(partner_id)
+        {
+            continue;
+        }
+        let doc_currency =
+            require_active_currency_id(ctx, bill.currency_id, "vendor bill document currency")
+                .map_err(|detail| VendorCreditBlockReason::InvalidNumericEvidence { detail })?;
+        let company_currency = require_active_currency_id(
+            ctx,
+            bill.company_currency_id,
+            "vendor bill company currency",
+        )
+        .map_err(|detail| VendorCreditBlockReason::InvalidNumericEvidence { detail })?;
+
+        let raw_lines: Vec<AccountMoveLine> = ctx
+            .db
+            .account_move_line()
+            .move_line_by_move()
+            .filter(&bill.id)
+            .collect();
+        let line_inputs: Vec<BillMoveLineInput> = raw_lines
+            .into_iter()
+            .map(|ml| BillMoveLineInput {
+                id: ml.id,
+                account_id: ml.account_id,
+                is_payable: is_payable_move_line(&ml),
+                name: ml.name,
+                quantity: ml.quantity,
+                price_unit: ml.price_unit,
+                discount: ml.discount,
+                price_subtotal: ml.price_subtotal,
+                price_total: ml.price_total,
+                debit: ml.debit,
+                credit: ml.credit,
+                tax_base_amount: ml.tax_base_amount,
+                tax_line_id: ml.tax_line_id,
+                tax_group_id: ml.tax_group_id,
+                tax_ids: ml.tax_ids,
+                exclude_from_invoice_tab: ml.exclude_from_invoice_tab,
+                product_id: ml.product_id,
+                product_uom_id: ml.product_uom_id,
+                analytic_account_id: ml.analytic_account_id,
+                analytic_tag_ids: ml.analytic_tag_ids,
+            })
+            .collect();
+
+        let snapshot = PostedBillSnapshot {
+            bill_id: bill.id,
+            bill_name: bill.name,
+            bill_ref: bill.ref_,
+            journal_id: bill.journal_id,
+            partner_id,
+            currency_id: bill.currency_id,
+            company_currency_id: bill.company_currency_id,
+            currency_decimals: doc_currency.decimal_places,
+            company_currency_decimals: company_currency.decimal_places,
+            amount_tax: bill.amount_tax,
+            lines: line_inputs,
+        };
+        posted_bills.push(extract_posted_bill_source(&snapshot)?);
+    }
+
+    Ok(posted_bills)
+}
+
+fn load_prior_credits_for_bills(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    purchase_order_id: u64,
+    posted_bill_ids: &[u64],
+) -> Result<PriorCreditState, VendorCreditBlockReason> {
+    let mut state = PriorCreditState::default();
+    let posted_bill_set: std::collections::BTreeSet<u64> =
+        posted_bill_ids.iter().copied().collect();
+
+    // Collect credit moves linked via PurchaseReturn rows on the same PO so even legacy
+    // pre-FIN-03 credits (which lacked `source_bill_id` / `line_allocations`) block safely.
+    let po_return_credit_moves: std::collections::BTreeSet<u64> = ctx
+        .db
+        .purchase_return()
+        .purchase_return_by_company()
+        .filter(&company_id)
+        .filter(|ret| {
+            ret.organization_id == organization_id
+                && ret.purchase_order_id == Some(purchase_order_id)
+                && ret.state != "cancelled"
+        })
+        .filter_map(|ret| ret.credit_move_id)
+        .collect();
+
+    for mv in ctx
+        .db
+        .account_move()
+        .move_by_company()
+        .filter(&company_id)
+        .filter(|mv| {
+            mv.organization_id == organization_id
+                && mv.move_type == MoveType::InRefund
+                && mv.state != AccountMoveState::Cancelled
+        })
+    {
+        if let Some(meta) = parse_credit_move_metadata(mv.metadata.as_deref()) {
+            if posted_bill_set.contains(&meta.source_bill_id) {
+                state
+                    .record_allocations(&meta.line_allocations)
+                    .map_err(|detail| VendorCreditBlockReason::InvalidNumericEvidence { detail })?;
+            }
+            continue;
+        }
+
+        if let Some(legacy_bill_id) = parse_legacy_credit_source_bill_id(mv.metadata.as_deref()) {
+            if posted_bill_set.contains(&legacy_bill_id) {
+                state.mark_ambiguous_bill(legacy_bill_id, mv.id);
+            }
+            continue;
+        }
+
+        if po_return_credit_moves.contains(&mv.id) {
+            for &bill_id in &posted_bill_set {
+                state.mark_ambiguous_bill(bill_id, mv.id);
+            }
+        }
+    }
+
+    Ok(state)
+}
+
+fn set_credit_line_amounts(
+    line: &mut AccountMoveLine,
+    document_amount: f64,
+    ledger_amount: f64,
+    is_debit: bool,
+) {
+    let sign = if is_debit { 1.0 } else { -1.0 };
+    line.price = document_amount;
+    line.price_subtotal = document_amount;
+    line.price_total = document_amount;
+    line.debit = if is_debit { ledger_amount } else { 0.0 };
+    line.credit = if is_debit { 0.0 } else { ledger_amount };
+    line.balance = sign * ledger_amount;
+    line.amount_currency = sign * document_amount;
+    line.amount_residual = sign * ledger_amount;
+    line.amount_residual_currency = sign * document_amount;
+    line.debit_currency = if is_debit { document_amount } else { 0.0 };
+    line.credit_currency = if is_debit { 0.0 } else { document_amount };
+}
+
+/// Preview the exact proportional vendor credit for a confirmed purchase return.
+///
+/// Fails closed with a structured [`VendorCreditBlockReason`] whenever bill-line linkage,
+/// posted tax splits, account identities, or prior-credit capacity cannot be uniquely resolved.
+pub fn preview_vendor_credit_for_purchase_return(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    purchase_return: &PurchaseReturn,
+    refund_lines: &[PurchaseReturnLine],
+    request_metadata: &VendorCreditRequestMetadata,
+) -> Result<VendorCreditPlan, VendorCreditBlockReason> {
+    let Some(po_id) = purchase_return.purchase_order_id else {
+        return Err(VendorCreditBlockReason::MissingSourcePurchaseOrder);
+    };
+    let source_order = ctx.db.purchase_order().id().find(&po_id).ok_or_else(|| {
+        VendorCreditBlockReason::MissingBillLineProvenance {
+            purchase_return_line_id: refund_lines.first().map_or(0, |line| line.id),
+            detail: format!("source purchase order {po_id} not found"),
+        }
+    })?;
+    if source_order.organization_id != organization_id
+        || source_order.company_id != company_id
+        || source_order.partner_id != purchase_return.partner_id
+    {
+        return Err(VendorCreditBlockReason::MissingBillLineProvenance {
+            purchase_return_line_id: refund_lines.first().map_or(0, |line| line.id),
+            detail: "source purchase order scope or partner disagrees with purchase return".into(),
+        });
+    }
+
+    let po_lines: Vec<SourcePoLineInput> = ctx
+        .db
+        .purchase_order_line()
+        .purchase_order_line_by_order()
+        .filter(&po_id)
+        .filter(|line| line.organization_id == organization_id && line.company_id == company_id)
+        .map(|line| SourcePoLineInput {
+            id: line.id,
+            product_id: line.product_id,
+            product_uom: line.product_uom,
+            price_unit: line.price_unit,
+            invoice_lines: line.invoice_lines,
+        })
+        .collect();
+
+    let posted_bills = load_posted_bills_for_po(
+        ctx,
+        organization_id,
+        company_id,
+        purchase_return.partner_id,
+        &source_order.invoice_ids,
+    )?;
+
+    let posted_bill_ids: Vec<u64> = posted_bills.iter().map(|bill| bill.bill_id).collect();
+    let prior_credits =
+        load_prior_credits_for_bills(ctx, organization_id, company_id, po_id, &posted_bill_ids)?;
+
+    let return_inputs: Vec<ReturnLineInput> = refund_lines
+        .iter()
+        .map(|line| ReturnLineInput {
+            id: line.id,
+            purchase_order_line_id: line.purchase_order_line_id,
+            product_id: line.product_id,
+            product_uom: line.product_uom,
+            product_uom_qty: line.product_uom_qty,
+            price_unit: line.price_unit,
+        })
+        .collect();
+
+    plan_vendor_credit_from_bills(
+        Some(po_id),
+        &return_inputs,
+        &po_lines,
+        &posted_bills,
+        &prior_credits,
+        request_metadata,
+    )
+}
+
+/// Create a balanced bill-linked proportional AP vendor credit (`InRefund` draft)
+/// from a confirmed purchase return using posted bill amounts, tax splits, and accounts.
 #[reducer]
 pub fn create_vendor_credit_from_purchase_return(
     ctx: &ReducerContext,
@@ -664,42 +937,112 @@ pub fn create_vendor_credit_from_purchase_return(
         return Err("No purchase return lines marked for refund".to_string());
     }
 
-    let journal = require_active_journal(
+    // Validate caller-supplied account/journal params in scope (prevents cross-tenant injection).
+    let param_journal = require_active_journal(
         ctx,
         organization_id,
         company_id,
         params.journal_id,
         "vendor credit",
     )?;
-    if journal.type_ != JournalType::Purchase {
+    if param_journal.type_ != JournalType::Purchase {
         return Err("Vendor credit requires an active purchase journal".to_string());
     }
-    let expense_account = require_active_account(
+    let param_expense_account = require_active_account(
         ctx,
         organization_id,
         company_id,
         params.expense_account_id,
         "vendor credit expense",
     )?;
-    if expense_account.internal_group != Some(AccountInternalGroup::Expense) {
+    if param_expense_account.internal_group != Some(AccountInternalGroup::Expense) {
         return Err("Vendor credit expense account must have the expense role".to_string());
     }
-    let payable_account = require_active_account(
+    let param_payable_account = require_active_account(
         ctx,
         organization_id,
         company_id,
         params.payable_account_id,
         "vendor credit payable",
     )?;
-    if payable_account.internal_type != Some(AccountTypeInternal::Payable) {
+    if param_payable_account.internal_type != Some(AccountTypeInternal::Payable) {
         return Err("Vendor credit payable account must have the payable role".to_string());
     }
-    let company_row = ctx
+
+    let _company_row = ctx
         .db
         .company()
         .id()
         .find(&company_id)
         .ok_or("Company not found")?;
+
+    let request_metadata =
+        parse_request_metadata(params.metadata.as_deref()).map_err(|err| err.to_string())?;
+    let plan = preview_vendor_credit_for_purchase_return(
+        ctx,
+        organization_id,
+        company_id,
+        &purchase_return,
+        &refund_lines,
+        &request_metadata,
+    )
+    .map_err(|err| err.to_string())?;
+
+    // Verify all resolved posted-bill accounts and journal are still active in scope.
+    let bill_journal = require_active_journal(
+        ctx,
+        organization_id,
+        company_id,
+        plan.journal_id,
+        "posted vendor bill journal",
+    )?;
+    if bill_journal.type_ != JournalType::Purchase {
+        return Err("Posted vendor bill journal must be a purchase journal".to_string());
+    }
+    let bill_payable_account = require_active_account(
+        ctx,
+        organization_id,
+        company_id,
+        plan.payable_account_id,
+        "posted vendor bill payable",
+    )?;
+    if bill_payable_account.internal_type != Some(AccountTypeInternal::Payable) {
+        return Err("Posted vendor bill payable account must have the payable role".to_string());
+    }
+    for exp in &plan.expense_lines {
+        let acct = require_active_account(
+            ctx,
+            organization_id,
+            company_id,
+            exp.expense_account_id,
+            "posted vendor bill expense",
+        )?;
+        if matches!(
+            acct.internal_type,
+            Some(AccountTypeInternal::Receivable | AccountTypeInternal::Payable)
+        ) {
+            return Err(
+                "Posted vendor bill expense account cannot be receivable or payable".to_string(),
+            );
+        }
+    }
+    for tax in &plan.tax_lines {
+        let acct = require_active_account(
+            ctx,
+            organization_id,
+            company_id,
+            tax.tax_account_id,
+            "posted vendor bill tax",
+        )?;
+        if matches!(
+            acct.internal_type,
+            Some(AccountTypeInternal::Receivable | AccountTypeInternal::Payable)
+        ) {
+            return Err(
+                "Posted vendor bill tax account cannot be receivable or payable".to_string(),
+            );
+        }
+    }
 
     let partner_display_name = ctx
         .db
@@ -708,17 +1051,19 @@ pub fn create_vendor_credit_from_purchase_return(
         .find(&purchase_return.partner_id)
         .map(|c| c.display_name.clone());
 
-    let currency_id = purchase_return
-        .purchase_order_id
-        .and_then(|po_id| ctx.db.purchase_order().id().find(&po_id))
-        .map(|po| po.currency_id)
-        .unwrap_or_else(|| journal.currency_id.unwrap_or(company_row.currency_id));
+    let canonical_metadata =
+        plan.build_move_metadata(purchase_return_id, purchase_return.purchase_order_id);
+    let merged_metadata =
+        merge_credit_move_metadata(params.metadata.as_deref(), &canonical_metadata)?;
 
     let move_record = ctx.db.account_move().insert(AccountMove {
         id: 0,
         organization_id,
         name: String::new(),
-        ref_: None,
+        ref_: plan
+            .source_bill_ref
+            .clone()
+            .or_else(|| Some(plan.source_bill_name.clone())),
         move_type: MoveType::InRefund,
         auto_post: false,
         state: AccountMoveState::Draft,
@@ -743,9 +1088,9 @@ pub fn create_vendor_credit_from_purchase_return(
         source_id: None,
         medium_id: None,
         company_id,
-        journal_id: params.journal_id,
-        currency_id,
-        company_currency_id: company_row.currency_id,
+        journal_id: plan.journal_id,
+        currency_id: plan.currency_id,
+        company_currency_id: plan.company_currency_id,
         amount_untaxed: 0.0,
         amount_tax: 0.0,
         amount_total: 0.0,
@@ -762,67 +1107,126 @@ pub fn create_vendor_credit_from_purchase_return(
         secure_sequence_number: None,
         invoice_has_outstanding: false,
         payment_state: PaymentState::NotPaid,
-        restrict_mode_hash_table: journal.restrict_mode_hash_table,
+        restrict_mode_hash_table: bill_journal.restrict_mode_hash_table,
         create_uid: Some(ctx.sender()),
         create_date: Some(ctx.timestamp),
         write_uid: Some(ctx.sender()),
         write_date: Some(ctx.timestamp),
-        metadata: params
-            .metadata
-            .clone()
-            .or_else(|| Some(format!(r#"{{"purchase_return_id":{purchase_return_id}}}"#))),
+        metadata: Some(merged_metadata),
     });
 
-    let mut amount_untaxed = 0.0f64;
-    for (seq, line) in refund_lines.iter().enumerate() {
-        let qty = line.product_uom_qty;
-        let subtotal = qty * line.price_unit;
+    let mut sequence = 0_u32;
+    for planned_expense in &plan.expense_lines {
         let product = ctx
             .db
             .product()
             .id()
-            .find(&line.product_id)
+            .find(&planned_expense.product_id)
             .ok_or("Product not found")?;
 
-        let mut expense = blank_journal_line(params.expense_account_id, product.name.clone());
-        // Vendor credit (InRefund): credit expense, debit payable.
-        expense.credit = subtotal;
+        let line_meta = serde_json::to_string(&VendorCreditMoveLineMetadata {
+            purchase_return_id,
+            purchase_return_line_id: planned_expense.purchase_return_line_id,
+            purchase_order_line_id: planned_expense.purchase_order_line_id,
+            source_bill_id: plan.source_bill_id,
+            source_bill_line_id: planned_expense.source_bill_line_id,
+        })
+        .map_err(|err| format!("failed to serialize credit expense line metadata: {err}"))?;
+
+        let mut expense =
+            blank_journal_line(planned_expense.expense_account_id, product.name.clone());
+        // Vendor credit (InRefund): credit expense, credit input tax, debit payable.
+        expense.credit = planned_expense.subtotal_ledger;
         expense.debit = 0.0;
-        expense.sequence = seq as u32;
-        expense.quantity = qty;
-        expense.price_unit = line.price_unit;
+        expense.sequence = sequence;
+        expense.quantity = planned_expense.quantity;
+        expense.price_unit = planned_expense.price_unit;
+        expense.discount = planned_expense.discount;
+        expense.tax_ids = planned_expense.tax_ids.clone();
         expense.partner_id = Some(purchase_return.partner_id);
-        expense.product_id = Some(line.product_id);
-        expense.product_uom_id = Some(line.product_uom);
-        insert_draft_account_move_line(ctx, &move_record, expense)?;
-        amount_untaxed += subtotal;
+        expense.product_id = Some(planned_expense.product_id);
+        expense.product_uom_id = Some(planned_expense.product_uom_id);
+        expense.analytic_account_id = planned_expense.analytic_account_id;
+        expense.analytic_tag_ids = planned_expense.analytic_tag_ids.clone();
+        expense.metadata = Some(line_meta);
+
+        let mut created = insert_draft_account_move_line(ctx, &move_record, expense)?;
+        set_credit_line_amounts(
+            &mut created,
+            planned_expense.subtotal_doc,
+            planned_expense.subtotal_ledger,
+            false,
+        );
+        created.price_total = planned_expense.total_doc;
+        ctx.db.account_move_line().id().update(created);
+        sequence += 1;
     }
 
-    let amount_total = amount_untaxed;
+    for planned_tax in &plan.tax_lines {
+        let tax_meta = serde_json::to_string(&VendorCreditTaxLineMetadata {
+            purchase_return_id,
+            source_bill_id: plan.source_bill_id,
+            source_tax_line_id: planned_tax.source_tax_line_id,
+            tax_id: planned_tax.tax_id,
+        })
+        .map_err(|err| format!("failed to serialize credit tax line metadata: {err}"))?;
+
+        let mut tax_line = blank_journal_line(planned_tax.tax_account_id, planned_tax.name.clone());
+        tax_line.credit = planned_tax.amount_ledger;
+        tax_line.debit = 0.0;
+        tax_line.sequence = sequence;
+        tax_line.quantity = 1.0;
+        tax_line.price_unit = planned_tax.amount_doc;
+        tax_line.partner_id = Some(purchase_return.partner_id);
+        tax_line.tax_line_id = Some(planned_tax.tax_id);
+        tax_line.tax_group_id = planned_tax.tax_group_id;
+        tax_line.exclude_from_invoice_tab = true;
+        tax_line.metadata = Some(tax_meta);
+
+        let mut created = insert_draft_account_move_line(ctx, &move_record, tax_line)?;
+        set_credit_line_amounts(
+            &mut created,
+            planned_tax.amount_doc,
+            planned_tax.amount_ledger,
+            false,
+        );
+        created.tax_base_amount = planned_tax.base_doc;
+        ctx.db.account_move_line().id().update(created);
+        sequence += 1;
+    }
+
     let mut payable = blank_journal_line(
-        params.payable_account_id,
+        plan.payable_account_id,
         partner_display_name
             .clone()
             .unwrap_or_else(|| "Accounts Payable".to_string()),
     );
-    payable.debit = amount_total;
+    payable.debit = plan.amount_total_ledger;
     payable.credit = 0.0;
-    payable.sequence = refund_lines.len() as u32;
+    payable.sequence = sequence;
     payable.quantity = 1.0;
-    payable.price_unit = amount_total;
+    payable.price_unit = plan.amount_total_doc;
     payable.partner_id = Some(purchase_return.partner_id);
-    insert_draft_account_move_line(ctx, &move_record, payable)?;
+    payable.exclude_from_invoice_tab = true;
+    let mut created_payable = insert_draft_account_move_line(ctx, &move_record, payable)?;
+    set_credit_line_amounts(
+        &mut created_payable,
+        plan.amount_total_doc,
+        plan.amount_total_ledger,
+        true,
+    );
+    ctx.db.account_move_line().id().update(created_payable);
 
     ctx.db.account_move().id().update(AccountMove {
-        amount_untaxed,
-        amount_tax: 0.0,
-        amount_total,
-        amount_residual: amount_total,
-        amount_untaxed_signed: amount_untaxed,
-        amount_tax_signed: 0.0,
-        amount_total_signed: amount_total,
-        amount_total_in_currency_signed: amount_total,
-        amount_residual_signed: amount_total,
+        amount_untaxed: plan.amount_untaxed_doc,
+        amount_tax: plan.amount_tax_doc,
+        amount_total: plan.amount_total_doc,
+        amount_residual: plan.amount_total_doc,
+        amount_untaxed_signed: plan.amount_untaxed_ledger,
+        amount_tax_signed: plan.amount_tax_ledger,
+        amount_total_signed: plan.amount_total_ledger,
+        amount_total_in_currency_signed: plan.amount_total_doc,
+        amount_residual_signed: plan.amount_total_ledger,
         write_uid: Some(ctx.sender()),
         write_date: Some(ctx.timestamp),
         ..move_record.clone()
@@ -851,6 +1255,10 @@ pub fn create_vendor_credit_from_purchase_return(
                 serde_json::json!({
                     "state": "refunded",
                     "credit_move_id": move_record.id,
+                    "source_bill_id": plan.source_bill_id,
+                    "amount_untaxed": plan.amount_untaxed_doc,
+                    "amount_tax": plan.amount_tax_doc,
+                    "amount_total": plan.amount_total_doc,
                 })
                 .to_string(),
             ),

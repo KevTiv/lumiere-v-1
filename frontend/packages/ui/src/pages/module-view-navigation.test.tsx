@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ModuleConfig } from "../lib/module-types"
-import { chooseSelectValue } from "../components/select-test-utils"
+import { chooseSelectValue, installSelectDomShims } from "../components/select-test-utils"
 
 const route = vi.hoisted(() => ({ query: "tab=fixed-assets&filter=id%3A7", push: vi.fn(), replace: vi.fn() }))
 vi.mock("next/navigation", () => ({
@@ -23,7 +23,10 @@ vi.mock("@lumiere/i18n", () => ({
     t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
   }),
 }))
-vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => ({ companyIds: [1] }) }))
+const sessionState = vi.hoisted(() => ({
+  value: { companyIds: [1] } as Record<string, unknown>,
+}))
+vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => sessionState.value }))
 vi.mock("@lumiere/query-hooks/ai-ui-context", () => ({
   buildEntitySelection: vi.fn(),
   resolveAiEntityType: vi.fn(),
@@ -90,10 +93,20 @@ beforeEach(() => {
   route.query = "tab=fixed-assets&filter=id%3A7"
   route.push.mockReset()
   route.replace.mockReset()
+  sessionState.value = { companyIds: [1] }
 })
 afterEach(cleanup)
 
 describe("module task-area navigation", () => {
+  it("links the task area trigger to the portaled listbox with a stable module ID", () => {
+    installSelectDomShims()
+    render(<ModuleView config={config} />)
+    const trigger = screen.getByRole("combobox", { name: "Task area" })
+    expect(trigger.getAttribute("aria-controls")).toBe("module-area-accounting-options")
+    fireEvent.keyDown(trigger, { key: "Enter" })
+    expect(screen.getByRole("listbox").id).toBe(trigger.getAttribute("aria-controls"))
+  })
+
   it("keeps a singleton area's panel named without repeating its tab", () => {
     route.query = ""
     render(<ModuleView config={config} />)
@@ -206,5 +219,19 @@ describe("record click presentation ownership", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open test record" }))
     expect(legacyDialog).toHaveBeenCalledExactlyOnceWith("orders", row)
     expect(screen.queryByTestId("configured-record-sheet")).toBeNull()
+  })
+
+  it("reports data-owner-ready only once workspace identity, organization and active company resolve", () => {
+    const { rerender } = render(<ModuleView config={rowConfig(true)} activeTab="orders" data={{ orders: [row] }} />)
+    expect(screen.getByTestId("module-view-sales").getAttribute("data-owner-ready")).toBe("false")
+    sessionState.value = {
+      identity: "0xabc",
+      organizationId: 10,
+      companyIds: [1],
+      activeCompanyId: 1,
+      activeCompanyReady: true,
+    }
+    rerender(<ModuleView config={rowConfig(true)} activeTab="orders" data={{ orders: [row] }} />)
+    expect(screen.getByTestId("module-view-sales").getAttribute("data-owner-ready")).toBe("true")
   })
 })

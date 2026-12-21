@@ -395,6 +395,242 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("import_native_requests_expand.sql"),
     },
+    Migration {
+        version: 41,
+        name: "assistant_chat_decisions",
+        change_set: 30,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("assistant_chat_decisions_expand.sql"),
+    },
+    Migration {
+        version: 42,
+        name: "assistant_chat_context",
+        change_set: 31,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("ai_chat_context_expand.sql"),
+    },
+    Migration {
+        version: 43,
+        name: "assistant_chat_turn_identity",
+        change_set: 32,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0043_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 44,
+        name: "assistant_widget_receipts",
+        change_set: 33,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("assistant_widget_receipts_expand.sql"),
+    },
+    Migration {
+        version: 45,
+        name: "module_backfill_records",
+        change_set: 34,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("module_backfill_expand.sql"),
+    },
+    Migration {
+        version: 46,
+        name: "farm_batches",
+        change_set: 35,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("farm_batches_expand.sql"),
+    },
+    Migration {
+        version: 47,
+        name: "farm_native_links",
+        change_set: 36,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("farm_native_links_expand.sql"),
+    },
+    Migration {
+        version: 48,
+        name: "farm_import_events",
+        change_set: 37,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("farm_import_events_expand.sql"),
+    },
+    Migration {
+        version: 49,
+        name: "import_task_inspection",
+        change_set: 38,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_task_inspection_expand.sql"),
+    },
+    Migration {
+        version: 50,
+        name: "module_backfill_matches",
+        change_set: 39,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("module_backfill_matches_expand.sql"),
+    },
+    Migration {
+        version: 51,
+        name: "module_backfill_provenance",
+        change_set: 40,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("module_backfill_provenance_expand.sql"),
+    },
+    Migration {
+        version: 52,
+        name: "ai_index_job",
+        change_set: 41,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("ai_index_job_expand.sql"),
+    },
+    Migration {
+        version: 53,
+        name: "import_task_handoff",
+        change_set: 42,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_task_handoff_expand.sql"),
+    },
+    Migration {
+        version: 54,
+        name: "import_workflow_actors",
+        change_set: 43,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_workflow_actors_expand.sql"),
+    },
+    Migration {
+        version: 55,
+        name: "import_durable_runs",
+        change_set: 44,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_durable_runs_expand.sql"),
+    },
+    Migration {
+        version: 56,
+        name: "import_review_checkpoint",
+        change_set: 45,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_review_checkpoint_expand.sql"),
+    },
+    Migration {
+        version: 57,
+        name: "record_source_links",
+        change_set: 46,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("record_source_links_expand.sql"),
+    },
+    Migration {
+        version: 58,
+        name: "import_assessment",
+        change_set: 47,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_assessment_expand.sql"),
+    },
+    Migration {
+        version: 59,
+        name: "sales_workbooks",
+        change_set: 48,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("sales_workbooks_expand.sql"),
+    },
+    Migration {
+        version: 60,
+        name: "sales_workbook_automation",
+        change_set: 49,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("sales_workbook_automation_expand.sql"),
+    },
+    Migration {
+        version: 61,
+        name: "import_native_destinations",
+        change_set: 50,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_native_destinations_expand.sql"),
+    },
+    Migration {
+        version: 62,
+        name: "import_product_vocabulary",
+        change_set: 51,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_product_vocabulary_expand.sql"),
+    },
+    Migration {
+        version: 63,
+        name: "chat_session_activity",
+        change_set: 52,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("chat_session_activity_expand.sql"),
+    },
+    Migration {
+        version: 64,
+        name: "batch_workflows",
+        change_set: 53,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("batch_workflows_expand.sql"),
+    },
+    Migration {
+        version: 65,
+        name: "job_automation",
+        change_set: 54,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("job_automation_expand.sql"),
+    },
+    Migration {
+        version: 66,
+        name: "document_publications",
+        change_set: 55,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("document_publications_expand.sql"),
+    },
+    Migration {
+        version: 67,
+        name: "document_reviewers",
+        change_set: 56,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("document_reviewers_expand.sql"),
+    },
+    Migration {
+        version: 68,
+        name: "workflow_schedule_control",
+        change_set: 57,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0068_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 69,
+        name: "ai_draft_review_job",
+        change_set: 58,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0069_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 70,
+        name: "formalities_register_and_scheduling",
+        change_set: 59,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0070_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 71,
+        name: "ai_symbolic_expense_continuation",
+        change_set: 60,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0071_durable_projection_delta.sql"
+        ),
+    },
+    Migration {
+        version: 72,
+        name: "mobile_money_payment_providers",
+        change_set: 61,
+        phase: MigrationPhase::Expand,
+        sql: include_str!(
+            "../../../lumiere-codegen/pg-migration-ledger/0072_durable_projection_delta.sql"
+        ),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.
@@ -1252,499 +1488,8 @@ pub async fn check_schema_ready(pool: &Pool) -> Result<i64> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn applied(migration: Migration, checksum: String) -> AppliedMigration {
-        AppliedMigration {
-            version: migration.version,
-            name: migration.name.to_string(),
-            change_set: migration.change_set,
-            phase: migration.phase.as_str().to_string(),
-            checksum,
-        }
-    }
-
-    #[test]
-    fn shipped_migrations_are_ordered_and_have_unique_names() {
-        assert!(!MIGRATIONS.is_empty());
-        for (index, migration) in MIGRATIONS.iter().enumerate() {
-            assert_eq!(migration.version, index as i64 + 1);
-            assert!(!migration.name.is_empty());
-            assert_eq!(migration_checksum(migration.sql).len(), 71);
-            assert!(migration_checksum(migration.sql).starts_with("sha256:"));
-            assert!(MIGRATIONS[..index]
-                .iter()
-                .all(|previous| previous.name != migration.name));
-        }
-    }
-
-    #[test]
-    fn organization_commit_protocol_upgrade_is_additive_and_idempotent() {
-        let migration = MIGRATIONS
-            .iter()
-            .find(|migration| migration.name == "organization_commit_protocol_upgrade")
-            .expect("protocol upgrade migration is shipped");
-        assert_eq!(migration.version, 9);
-        assert_eq!(migration.change_set, 2);
-        assert_eq!(migration.phase, MigrationPhase::Expand);
-        assert!(migration.sql.contains("to_regclass('organization_commit')"));
-        assert!(migration
-            .sql
-            .contains("to_regclass('organization_row_change')"));
-        for column in ["row_identity_json", "row_json"] {
-            assert!(
-                migration
-                    .sql
-                    .contains(&format!("alter column \"{column}\" type jsonb")),
-                "missing JSONB adoption for {column}"
-            );
-        }
-        for constraint in [
-            "organization_commit_org_sequence_key",
-            "organization_row_change_commit_fk",
-            "organization_row_change_commit_ordinal_key",
-            "organization_row_change_kind_check",
-            "organization_row_change_payload_check",
-        ] {
-            assert!(migration.sql.contains(constraint), "missing {constraint}");
-        }
-        assert_eq!(migration.sql.matches("and not exists (").count(), 5);
-        assert_eq!(migration.sql.matches("and exists (").count(), 2);
-        assert!(migration
-            .sql
-            .contains("tax_deadline_status_job_organization_id_legacy"));
-        assert!(migration.sql.contains(
-            "create unique index if not exists \"tax_deadline_status_job_organization_id\""
-        ));
-        assert!(!migration.sql.contains("drop table"));
-        assert!(!migration.sql.contains("create table"));
-        assert!(
-            migration
-                .sql
-                .find("organization_commit_org_sequence_key")
-                .expect("parent key")
-                < migration
-                    .sql
-                    .find("organization_row_change_commit_fk")
-                    .expect("child foreign key")
-        );
-    }
-
-    #[test]
-    fn organization_commit_cursor_backfill_is_derived_and_idempotent() {
-        let migration = MIGRATIONS
-            .iter()
-            .find(|migration| migration.name == "organization_commit_cursor_backfill")
-            .expect("cursor backfill migration is shipped");
-        assert_eq!(migration.version, 10);
-        assert_eq!(migration.change_set, 2);
-        assert_eq!(migration.phase, MigrationPhase::ProjectBackfill);
-        assert!(migration.sql.contains("applied_sequence + 1"));
-        assert!(migration
-            .sql
-            .contains("on conflict (organization_id) do update"));
-        assert!(!migration.sql.contains("delete"));
-    }
-
-    #[test]
-    fn country_pack_versioning_is_additive_and_backfills_legacy_rows() {
-        let migration = MIGRATIONS
-            .iter()
-            .find(|migration| migration.name == "country_pack_versioning")
-            .expect("country-pack versioning migration is shipped");
-
-        assert_eq!(migration.version, 16);
-        assert_eq!(migration.change_set, 8);
-        assert_eq!(migration.phase, MigrationPhase::Expand);
-        assert!(migration
-            .sql
-            .contains("alter table \"country_pack_definition\""));
-        assert!(migration.sql.contains(
-            "add column if not exists \"acceptance_status\" text not null default 'legacy_enabled'"
-        ));
-        assert!(migration
-            .sql
-            .contains("add column if not exists \"effective_from\" bigint"));
-        assert!(migration
-            .sql
-            .contains("add column if not exists \"effective_to\" bigint"));
-        assert!(migration
-            .sql
-            .contains("alter table \"country_pack_tax_rule\""));
-        assert!(migration
-            .sql
-            .contains("add column if not exists \"pack_version\" text not null default '1.0.0'"));
-        assert!(migration
-            .sql
-            .contains("alter table \"company_country_pack\""));
-        assert!(migration.sql.contains(
-            "add column if not exists \"pinned_pack_version\" text not null default '1.0.0'"
-        ));
-        assert!(!migration.sql.contains("drop "));
-    }
-
-    #[test]
-    fn account_payment_reversal_identity_is_nullable_additive_and_unique() {
-        let migration = MIGRATIONS
-            .iter()
-            .find(|migration| migration.name == "account_payment_reversal_identity")
-            .expect("account payment reversal identity migration is shipped");
-        assert_eq!(migration.version, 15);
-        assert_eq!(migration.change_set, 7);
-        assert_eq!(migration.phase, MigrationPhase::Expand);
-        assert!(migration
-            .sql
-            .contains("ADD COLUMN IF NOT EXISTS \"reversal_move_id\" NUMERIC(20,0);"));
-        assert!(!migration
-            .sql
-            .contains("reversal_move_id\" NUMERIC(20,0) NOT NULL"));
-        assert!(!migration
-            .sql
-            .contains("reversal_move_id\" NUMERIC(20,0) DEFAULT"));
-        assert!(migration
-            .sql
-            .contains("CREATE UNIQUE INDEX IF NOT EXISTS \"account_payment_reversal_move_id\""));
-        assert!(migration
-            .sql
-            .contains("WHERE \"reversal_move_id\" IS NOT NULL;"));
-        assert!(!migration.sql.contains("drop "));
-    }
-
-    #[test]
-    fn migration_checksum_changes_when_sql_changes() {
-        assert_ne!(
-            migration_checksum("create table one (id bigint)"),
-            migration_checksum("create table one (id bigint, value text)")
-        );
-    }
-
-    #[test]
-    fn release_manifest_binds_complete_application_migration_catalog() {
-        let manifest: Value =
-            serde_json::from_str(include_str!("../../../release-compatibility-manifest.json"))
-                .expect("release compatibility manifest is valid JSON");
-        assert_eq!(
-            manifest["durable_postgres"]["application_catalog_version"],
-            MIGRATIONS
-                .last()
-                .expect("migration catalog is non-empty")
-                .version
-        );
-        assert_eq!(
-            manifest["durable_postgres"]["application_catalog_checksum"],
-            migration_catalog_checksum(MIGRATIONS)
-        );
-    }
-
-    #[test]
-    fn receipt_expand_preserves_deployed_import_review_catalog() {
-        assert_eq!(
-            migration_catalog_checksum(&MIGRATIONS[..30]),
-            "sha256:fc641a339afc1d796936fad7d2c692d279ac6bbf245f1b7512e6beb07ad2d130"
-        );
-        let receipt = MIGRATIONS[30];
-        assert_eq!(receipt.version, 31);
-        assert_eq!(receipt.name, "record_creation_receipts");
-        assert_eq!(receipt.change_set, 20);
-        assert_eq!(receipt.phase, MigrationPhase::Expand);
-        assert_eq!(
-            migration_checksum(receipt.sql),
-            "sha256:c41a2d2cb7449cdc24f8b8162c6d6fa18c7162b1c939f9cacf4504672cb0499a"
-        );
-    }
-
-    #[test]
-    fn chat_import_tasks_preserve_released_owner_funding_catalog() {
-        assert_eq!(
-            migration_catalog_checksum(&MIGRATIONS[..33]),
-            "sha256:488b5e004dadaf81a5891c5e9c408053855ba884be62dd59bda2c1d62682b843"
-        );
-        let task_migration = MIGRATIONS[33];
-        assert_eq!(task_migration.version, 34);
-        assert_eq!(task_migration.name, "chat_import_tasks");
-        assert_eq!(task_migration.change_set, 23);
-        assert_eq!(task_migration.phase, MigrationPhase::Expand);
-        assert_eq!(task_migration.sql, include_str!("import_tasks_expand.sql"));
-    }
-
-    #[test]
-    fn reusable_work_expand_preserves_released_chat_import_catalog() {
-        assert_eq!(
-            migration_catalog_checksum(&MIGRATIONS[..34]),
-            "sha256:7a056996c109c8453172d0f6d81bfe57eeb608a29569f013e71de3f57ccd1200"
-        );
-        let migration = MIGRATIONS[34];
-        assert_eq!(migration.version, 35);
-        assert_eq!(migration.name, "alpha_reusable_work");
-        assert_eq!(migration.change_set, 24);
-        assert_eq!(migration.phase, MigrationPhase::Expand);
-        assert_eq!(
-            migration_checksum(migration.sql),
-            "sha256:24a6a12283d50415869f0ee83830297a43b9264b63fe389edf4835b5f2ed4e20"
-        );
-        for table in [
-            "ai_work_program",
-            "ai_work_program_version",
-            "ai_work_program_output_nomination",
-            "ai_work_program_recipe",
-            "ai_work_program_recipe_revocation",
-        ] {
-            assert!(migration
-                .sql
-                .contains(&format!("CREATE TABLE IF NOT EXISTS \"{table}\"")));
-        }
-        assert!(!migration.sql.to_ascii_lowercase().contains("drop table"));
-    }
-
-    #[test]
-    fn metered_spend_expand_preserves_released_reusable_work_catalog() {
-        assert_eq!(
-            migration_catalog_checksum(&MIGRATIONS[..35]),
-            "sha256:4667c1999cf9d1098aee11d7eafc258941b8e2552458a04ec1e807fc0dcffabc"
-        );
-        let migration = MIGRATIONS[35];
-        assert_eq!(migration.version, 36);
-        assert_eq!(migration.name, "alpha_mistral_metered_spend");
-        assert_eq!(migration.change_set, 25);
-        assert_eq!(migration.phase, MigrationPhase::Expand);
-        assert_eq!(
-            migration_checksum(migration.sql),
-            "sha256:eef4538410f2054d9e2597c3013de912f7a97f3aa9d47c8a3b08969e869e406f"
-        );
-        for table in ["ai_metered_price", "ai_metered_usage"] {
-            assert!(migration
-                .sql
-                .contains(&format!("CREATE TABLE IF NOT EXISTS \"{table}\"")));
-        }
-        assert_eq!(
-            migration.sql.matches("CREATE TABLE IF NOT EXISTS").count(),
-            2
-        );
-        let lower_sql = migration.sql.to_ascii_lowercase();
-        assert!(!lower_sql.contains("alter table"));
-        assert!(!lower_sql.contains("drop table"));
-        let applied_prefix: Vec<_> = MIGRATIONS[..35]
-            .iter()
-            .map(|migration| applied(*migration, migration_checksum(migration.sql)))
-            .collect();
-        assert_eq!(
-            first_pending_migration(&applied_prefix, MIGRATIONS).expect("released prefix is valid"),
-            35
-        );
-    }
-
-    #[test]
-    fn owner_prepaid_expand_preserves_deployed_catalog() {
-        assert_eq!(
-            migration_catalog_checksum(&MIGRATIONS[..32]),
-            "sha256:806eab58bc10fc980c8f31997a73fadfdf5683d65131fe293126f0e381dfdb4d"
-        );
-        let migration = MIGRATIONS[32];
-        assert_eq!(migration.version, 33);
-        assert_eq!(migration.name, "owner_ai_prepaid_funding");
-        assert_eq!(migration.change_set, 22);
-        assert_eq!(migration.phase, MigrationPhase::Expand);
-        assert_eq!(
-            migration_checksum(migration.sql),
-            "sha256:d11af0da114e9bb496cd6a29c42e80034765e4dfbcdfee760d183e9ee7ea2f2f"
-        );
-    }
-
-    #[test]
-    fn postgres_identifier_matches_server_truncation() {
-        assert_eq!(postgres_identifier("short_index"), "short_index");
-        assert_eq!(
-            postgres_identifier(
-                "contact_identity_verification_authority_organization_authority_key"
-            ),
-            "contact_identity_verification_authority_organization_authority_"
-        );
-        assert!(postgres_identifier(&format!("{}é", "x".repeat(62))).len() <= 63);
-    }
-
-    #[test]
-    fn empty_history_starts_at_first_migration() {
-        assert_eq!(
-            first_pending_migration(&[], MIGRATIONS).expect("valid catalog"),
-            0
-        );
-    }
-
-    #[test]
-    fn matching_history_starts_after_applied_prefix() {
-        let applied = MIGRATIONS[..2]
-            .iter()
-            .map(|migration| applied(*migration, migration_checksum(migration.sql)))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            first_pending_migration(&applied, MIGRATIONS).expect("valid history"),
-            2
-        );
-    }
-
-    #[test]
-    fn edited_sql_fails_checksum_validation() {
-        let migration = MIGRATIONS[0];
-        let applied = vec![applied(migration, migration_checksum("edited sql"))];
-        let error = first_pending_migration(&applied, MIGRATIONS).expect_err("drift must fail");
-        assert!(error.to_string().contains("checksum mismatch"));
-    }
-
-    #[test]
-    fn out_of_order_history_fails_closed() {
-        let migration = MIGRATIONS[1];
-        let applied = vec![applied(migration, migration_checksum(migration.sql))];
-        let error = first_pending_migration(&applied, MIGRATIONS).expect_err("gap must fail");
-        assert!(error.to_string().contains("not contiguous"));
-    }
-
-    #[test]
-    fn bootstrap_is_idempotent_and_has_history_columns() {
-        assert_eq!(MIGRATION_TABLE, "lumiere_platform.schema_migration");
-        assert!(MIGRATION_TABLE_DDL.contains("create table if not exists"));
-        assert!(MIGRATION_TABLE_DDL.contains("create schema if not exists lumiere_platform"));
-        assert!(MIGRATION_TABLE_DDL.contains("lumiere_schema_migrations set schema"));
-        assert!(MIGRATION_TABLE_DDL.contains("version bigint primary key"));
-        assert!(MIGRATION_TABLE_DDL.contains("checksum text not null"));
-        assert!(MIGRATION_TABLE_DDL.contains("change_set bigint not null"));
-        assert!(MIGRATION_TABLE_DDL.contains("project_backfill"));
-        assert!(MIGRATION_TABLE_DDL.contains("applied_at timestamptz"));
-    }
-
-    #[test]
-    fn rollout_phases_are_ordered_within_each_change_set() {
-        const SQL: &str = "select 1";
-        let valid = [
-            Migration {
-                version: 1,
-                name: "expand",
-                change_set: 1,
-                phase: MigrationPhase::Expand,
-                sql: SQL,
-            },
-            Migration {
-                version: 2,
-                name: "backfill",
-                change_set: 1,
-                phase: MigrationPhase::ProjectBackfill,
-                sql: SQL,
-            },
-            Migration {
-                version: 3,
-                name: "verify",
-                change_set: 1,
-                phase: MigrationPhase::Verify,
-                sql: SQL,
-            },
-            Migration {
-                version: 4,
-                name: "contract",
-                change_set: 1,
-                phase: MigrationPhase::Contract,
-                sql: SQL,
-            },
-            Migration {
-                version: 5,
-                name: "next_expand",
-                change_set: 2,
-                phase: MigrationPhase::Expand,
-                sql: SQL,
-            },
-        ];
-        assert_eq!(first_pending_migration(&[], &valid).unwrap(), 0);
-
-        let invalid = [
-            Migration {
-                version: 1,
-                name: "verify",
-                change_set: 1,
-                phase: MigrationPhase::Verify,
-                sql: SQL,
-            },
-            Migration {
-                version: 2,
-                name: "expand",
-                change_set: 1,
-                phase: MigrationPhase::Expand,
-                sql: SQL,
-            },
-        ];
-        assert!(first_pending_migration(&[], &invalid)
-            .unwrap_err()
-            .to_string()
-            .contains("phases are out of order"));
-    }
-
-    #[test]
-    fn organization_history_expand_preserves_released_metering_catalog() {
-        assert_eq!(
-            migration_catalog_checksum(&MIGRATIONS[..36]),
-            "sha256:b6cbf01ce1c022cf428f646e9b472258e9bedc8e291dd5391fa856d1a7406427"
-        );
-        let migration = MIGRATIONS[36];
-        assert_eq!(migration.version, 37);
-        assert_eq!(migration.name, "alpha_organization_business_history");
-        assert_eq!(migration.change_set, 26);
-        assert_eq!(migration.phase, MigrationPhase::Expand);
-        assert_eq!(
-            migration_checksum(migration.sql),
-            "sha256:bdc1f484e7e48ff1876e603c65c659494d4dfcbe8b186dc02d5a888a0a23ee8e"
-        );
-        assert!(migration
-            .sql
-            .contains("PRIMARY KEY (\"organization_id\", \"id\")"));
-        assert!(!migration.sql.contains("\"company_id\""));
-    }
-
-    #[test]
-    fn application_rollback_accepts_future_additive_migrations() {
-        let mut history = MIGRATIONS
-            .iter()
-            .map(|migration| applied(*migration, migration_checksum(migration.sql)))
-            .collect::<Vec<_>>();
-        // The next release opens a new change set after the current catalog's last one.
-        let next_change_set = MIGRATIONS
-            .last()
-            .expect("migration catalog is non-empty")
-            .change_set
-            + 1;
-        history.push(AppliedMigration {
-            version: MIGRATIONS.len() as i64 + 1,
-            name: "next_release_expand".into(),
-            change_set: next_change_set,
-            phase: "expand".into(),
-            checksum: migration_checksum("alter table example add column additive bigint"),
-        });
-        assert_eq!(
-            first_pending_migration(&history, MIGRATIONS).expect("additive future schema is safe"),
-            MIGRATIONS.len()
-        );
-    }
-
-    #[test]
-    fn application_rollback_rejects_future_contract_migrations() {
-        let mut history = MIGRATIONS
-            .iter()
-            .map(|migration| applied(*migration, migration_checksum(migration.sql)))
-            .collect::<Vec<_>>();
-        history.push(AppliedMigration {
-            version: MIGRATIONS.len() as i64 + 1,
-            name: "next_release_contract".into(),
-            change_set: MIGRATIONS
-                .last()
-                .expect("migration catalog is non-empty")
-                .change_set
-                + 1,
-            phase: "contract".into(),
-            checksum: migration_checksum("alter table example drop column removed"),
-        });
-        assert!(first_pending_migration(&history, MIGRATIONS)
-            .unwrap_err()
-            .to_string()
-            .contains("future contract migration"));
-    }
-}
+#[path = "migrate_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 mod postgres_compatibility_tests;

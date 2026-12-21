@@ -1,14 +1,24 @@
 # Railway releases from main
 
-`Release main to Railway` starts after a successful push CI run on `main`.
-It selects that CI run's exact commit, skips superseded commits, and builds the
+`Release main to Railway` starts after a successful push run of **both** `CI`
+and `E2E smoke` on `main`. Because those workflows run in parallel, either
+completion triggers `Release main to Railway`, and `scripts/verify-release-gates.py`
+confirms that the latest `push` run of **both** `ci.yml` and `e2e-smoke.yml` on
+`main` completed with `conclusion == "success"` for the exact candidate commit.
+If the other workflow is still running, or if a browser E2E run failed, was
+cancelled, is missing, or belongs to an older commit, the release does not
+proceed.
+
+It selects that tested commit, skips superseded commits, and builds the
 shared Rust runtime, production SpacetimeDB publisher, Chromium worker, web,
 and API gateway from that revision. Existing immutable commit images are reused
 on retries. Pull requests validate images without publishing or deploying them.
 
-Before any production writes, the release resolves commit tags to digests,
-checks anonymous pulls, and verifies every OCI revision against the selected
-commit. The existing ordered stack release then:
+Before any production writes (after image resolution, preflight, and Phase 1
+infrastructure gating), `Release Railway stack` re-fetches `origin/main` to
+confirm no newer commit superseded the automatic release and re-enforces
+`scripts/verify-release-gates.py --mode enforce` for the exact `RELEASE_SHA`.
+The ordered stack release then:
 
 1. Gates PostgreSQL, SpacetimeDB, Kong PostgreSQL, and the AI vector store.
 2. Publishes the module with data deletion disabled and verifies completion.
@@ -109,6 +119,71 @@ in its dashboard; an API or MCP token cannot perform that verification.
 
 `Release Railway stack` remains available for explicit releases or recovery.
 It accepts a main commit (or ancestor), resolves the complete image set for that
-commit, and follows the same order. It fails before writes if any image is
+commit, verifies its exact-commit CI and E2E gates (`require_release_gates=true`
+by default), and follows the same order. It fails before writes if any image is
 missing, private, or from another revision. A rollback needs the complete
 compatible image set and must preserve schema compatibility with live data.
+
+## Partial-rollout recovery procedure
+
+Because phases execute sequentially (`spacetimedb-publisher` → `storage-migrate` →
+`chromium-worker` → `api-server` → `ai-gateway` → `projection-worker` →
+`workflow-worker` → optional workers → `web` → `api-gateway`), a failure in a
+mid-stack phase (for example, `workflow-worker` failing its `/health/ready`
+check in Phase 8) leaves earlier services on the candidate digest while later
+services remain on the previous serving digest.
+
+Follow these steps to inspect and restore a coherent, compatible release without
+losing data:
+
+1. **Preserve live data and additive schemas.** Never run `spacetime publish
+   --delete-data` or attempt destructive PostgreSQL down-migrations. Additive
+   SpacetimeDB tables/columns and PostgreSQL migrations remain backward-compatible
+   with the prior compatible application image set.
+2. **Inspect active serving digests and check import pause state.**
+   Resolve the target release's immutable digests (`scripts/railway-release-images.sh`)
+   and run:
+   ```bash
+   bash scripts/railway-stack-release.sh verify-revisions \
+     "api-server=$RUST_RUNTIME_IMAGE" \
+     "ai-gateway=$RUST_RUNTIME_IMAGE" \
+     "projection-worker=$RUST_RUNTIME_IMAGE" \
+     "workflow-worker=$RUST_RUNTIME_IMAGE" \
+     "chromium-worker=$CHROMIUM_IMAGE" \
+     "web=$WEB_IMAGE" \
+     "api-gateway=$API_GATEWAY_IMAGE"
+   ```
+   If the failure occurred between Phase 2b and Phase 5 resume, `LUMIERE_IMPORTS_PAUSED`
+   on `api-server` will remain `true` until recovery completes and the served
+   migration catalog is verified.
+3. **Decide roll-forward vs. compatible rollback:**
+   - **Roll-forward (preferred when a small fix restores the failing worker):**
+     merge the fix to `main`, wait for both `CI` and `E2E smoke` to pass on the
+     exact fix SHA, and let `Release main to Railway` bring all services to the
+     new coherent digest.
+   - **Restore last compatible service set (when the failing candidate must be
+     evicted immediately):** resolve the last known-good ancestor `GOOD_SHA`
+     whose images are backward-compatible with the applied additive schema and
+     restore the skewed application services sequentially without touching
+     `spacetimedb`, `spacetimedb-publisher`, or `storage-migrate`:
+     ```bash
+     bash scripts/railway-stack-release.sh recover-services \
+       "api-gateway=$GOOD_API_GATEWAY_IMAGE" \
+       "web=$GOOD_WEB_IMAGE" \
+       "workflow-worker=$GOOD_RUST_RUNTIME_IMAGE" \
+       "projection-worker=$GOOD_RUST_RUNTIME_IMAGE" \
+       "ai-gateway=$GOOD_RUST_RUNTIME_IMAGE" \
+       "api-server=$GOOD_RUST_RUNTIME_IMAGE" \
+       "chromium-worker=$GOOD_CHROMIUM_IMAGE"
+     ```
+     `recover-services` refuses database/migration services (`spacetimedb`,
+     `spacetimedb-publisher`, `storage-migrate`), promotes each application
+     service to its exact immutable digest, and runs `verify-revisions` at the end.
+4. **Verify readiness, migration catalog, and import pause:**
+   - Probe readiness (`scripts/railway-stack-release.sh probe ...`) for API,
+     workers, web, and public edge (`api-gateway`).
+   - Confirm `api-server` reports the expected migration catalog (`verify-catalog`)
+     and lift `LUMIERE_IMPORTS_PAUSED` (`set-import-pause api-server off`) only
+     after readiness and catalog checks pass.
+   - Record the incident revision, failing deployment ID, restored digests, and
+     post-recovery readiness checks in the release evidence log.

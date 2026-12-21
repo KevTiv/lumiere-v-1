@@ -211,8 +211,7 @@ pub struct TaxDeadlineReminder {
 
 /// Scheduled job for updating tax deadline statuses
 ///
-/// This scheduled reducer runs daily to flip `upcoming → overdue` for deadlines
-/// that have passed their due date.
+/// Refreshes all open deadlines daily for one organization.
 #[spacetimedb::table(
     accessor = tax_deadline_status_job,
     scheduled(update_tax_deadlines),
@@ -1105,96 +1104,87 @@ pub fn update_tax_schedule(
 
 // ── Tax Deadline Reducers ────────────────────────────────────────────────────
 
-/// Scheduled reducer: Updates tax deadline statuses automatically
-///
-/// This reducer is called by the SpacetimeDB scheduler. It:
-/// 1. Finds all deadlines with status "upcoming" that are past due
-/// 2. Updates them to "overdue"
-/// 3. Reschedules itself for the next day
+const DUE_SOON_MICROS: i64 = 7 * 24 * 60 * 60 * 1_000_000;
+
+pub(crate) fn open_deadline_status(now: Timestamp, due: Timestamp) -> TaxDeadlineStatus {
+    let remaining = due
+        .to_micros_since_unix_epoch()
+        .saturating_sub(now.to_micros_since_unix_epoch());
+    if remaining < 0 {
+        TaxDeadlineStatus::Overdue
+    } else if remaining <= DUE_SOON_MICROS {
+        TaxDeadlineStatus::DueSoon
+    } else {
+        TaxDeadlineStatus::Upcoming
+    }
+}
+
+fn refresh_open_deadlines(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    actor: Option<Identity>,
+) -> (u64, u64) {
+    let mut overdue = 0;
+    let mut due_soon = 0;
+    let deadlines = ctx.db.tax_deadline();
+    for mut row in deadlines.deadline_by_org().filter(&organization_id) {
+        if row.deleted_at.is_some()
+            || matches!(
+                row.status,
+                TaxDeadlineStatus::Completed | TaxDeadlineStatus::Waived
+            )
+        {
+            continue;
+        }
+        let status = open_deadline_status(ctx.timestamp, row.due_date);
+        if status != row.status {
+            overdue += u64::from(status == TaxDeadlineStatus::Overdue);
+            due_soon += u64::from(status == TaxDeadlineStatus::DueSoon);
+            row.status = status;
+            row.updated_at = ctx.timestamp;
+            row.updated_by = actor;
+            deadlines.id().update(row);
+        }
+    }
+    (overdue, due_soon)
+}
+
 #[spacetimedb::reducer]
 pub fn update_tax_deadlines(ctx: &ReducerContext, job: TaxDeadlineStatusJob) {
-    log::info!("Running scheduled tax deadline status update");
+    if ctx.sender() == ctx.database_identity() {
+        run_tax_deadline_job(ctx, job);
+    } else {
+        log::warn!("Rejected update_tax_deadlines invocation from non-scheduler sender");
+    }
+}
 
-    let Some(organization) = ctx.db.organization().id().find(&job.organization_id) else {
-        log::error!(
-            "Skipping tax deadline status update for unknown organization {}",
-            job.organization_id
-        );
+pub(crate) fn run_tax_deadline_job(ctx: &ReducerContext, job: TaxDeadlineStatusJob) {
+    let jobs = ctx.db.tax_deadline_status_job();
+    if !jobs
+        .organization_id()
+        .find(&job.organization_id)
+        .is_some_and(|active| active.scheduled_id == job.scheduled_id)
+        || !ctx
+            .db
+            .organization()
+            .id()
+            .find(&job.organization_id)
+            .is_some_and(|org| org.organization_id == org.id)
+    {
+        log::warn!("Ignoring stale or invalid tax deadline job");
         return;
-    };
-    if organization.organization_id != organization.id {
-        log::error!(
-            "Skipping tax deadline status update for invalid organization root {}",
-            organization.id
-        );
-        return;
     }
+    let (overdue, due_soon) = refresh_open_deadlines(ctx, job.organization_id, None);
+    log::info!("Tax deadline update complete: {overdue} overdue, {due_soon} due soon");
 
-    let now = ctx.timestamp;
-    let mut updated_count: u64 = 0;
-
-    let deadlines_to_update: Vec<TaxDeadline> = ctx
-        .db
-        .tax_deadline()
-        .deadline_by_org()
-        .filter(&job.organization_id)
-        .filter(|d| {
-            d.status == TaxDeadlineStatus::Upcoming && d.due_date < now && d.deleted_at.is_none()
-        })
-        .collect();
-
-    for deadline in deadlines_to_update {
-        ctx.db.tax_deadline().id().update(TaxDeadline {
-            status: TaxDeadlineStatus::Overdue,
-            updated_at: now,
-            updated_by: None, // System update
-            ..deadline
-        });
-        updated_count += 1;
-    }
-
-    // Also update "due_soon" status for deadlines within 7 days
-    let due_soon_threshold = now + std::time::Duration::from_secs(7 * 24 * 60 * 60);
-    let mut due_soon_count: u64 = 0;
-
-    let deadlines_for_due_soon: Vec<TaxDeadline> = ctx
-        .db
-        .tax_deadline()
-        .deadline_by_org()
-        .filter(&job.organization_id)
-        .filter(|d| {
-            d.status == TaxDeadlineStatus::Upcoming
-                && d.due_date <= due_soon_threshold
-                && d.due_date > now
-                && d.deleted_at.is_none()
-        })
-        .collect();
-
-    for deadline in deadlines_for_due_soon {
-        ctx.db.tax_deadline().id().update(TaxDeadline {
-            status: TaxDeadlineStatus::DueSoon,
-            updated_at: now,
-            updated_by: None,
-            ..deadline
-        });
-        due_soon_count += 1;
-    }
-
-    log::info!(
-        "Tax deadline update complete: {} overdue, {} due_soon",
-        updated_count,
-        due_soon_count
-    );
-
-    // Reschedule for next day (24 hours)
-    let next_run = now + std::time::Duration::from_secs(24 * 60 * 60);
-    ctx.db
-        .tax_deadline_status_job()
-        .scheduled_id()
-        .update(TaxDeadlineStatusJob {
-            scheduled_at: ScheduleAt::Time(next_run),
-            ..job
-        });
+    // A one-shot schedule is consumed after it fires. Give its successor
+    // a distinct primary key while preserving one job per organization.
+    jobs.scheduled_id().delete(&job.scheduled_id);
+    jobs.insert(TaxDeadlineStatusJob {
+        scheduled_id: 0,
+        scheduled_at: ScheduleAt::Time(ctx.timestamp + std::time::Duration::from_secs(86_400)),
+        organization_id: job.organization_id,
+    });
 }
 
 /// Manually trigger tax deadline status update for an organization
@@ -1208,56 +1198,8 @@ pub fn refresh_tax_deadline_statuses(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "write")?;
 
-    let now = ctx.timestamp;
-    let mut updated_count: u64 = 0;
-
-    // Update overdue deadlines
-    let deadlines_to_update: Vec<TaxDeadline> = ctx
-        .db
-        .tax_deadline()
-        .deadline_by_org()
-        .filter(&organization_id)
-        .filter(|d| {
-            d.status == TaxDeadlineStatus::Upcoming && d.due_date < now && d.deleted_at.is_none()
-        })
-        .collect();
-
-    for deadline in deadlines_to_update {
-        ctx.db.tax_deadline().id().update(TaxDeadline {
-            status: TaxDeadlineStatus::Overdue,
-            updated_at: now,
-            updated_by: Some(ctx.sender()),
-            ..deadline
-        });
-        updated_count += 1;
-    }
-
-    // Update due_soon deadlines (within 7 days)
-    let due_soon_threshold = now + std::time::Duration::from_secs(7 * 24 * 60 * 60);
-    let mut due_soon_count: u64 = 0;
-
-    let deadlines_for_due_soon: Vec<TaxDeadline> = ctx
-        .db
-        .tax_deadline()
-        .deadline_by_org()
-        .filter(&organization_id)
-        .filter(|d| {
-            d.status == TaxDeadlineStatus::Upcoming
-                && d.due_date <= due_soon_threshold
-                && d.due_date > now
-                && d.deleted_at.is_none()
-        })
-        .collect();
-
-    for deadline in deadlines_for_due_soon {
-        ctx.db.tax_deadline().id().update(TaxDeadline {
-            status: TaxDeadlineStatus::DueSoon,
-            updated_at: now,
-            updated_by: Some(ctx.sender()),
-            ..deadline
-        });
-        due_soon_count += 1;
-    }
+    let (updated_count, due_soon_count) =
+        refresh_open_deadlines(ctx, organization_id, Some(ctx.sender()));
 
     write_business_audit(
         ctx,
@@ -1295,6 +1237,9 @@ pub fn schedule_tax_deadline_updates(
     ctx: &ReducerContext,
     organization_id: u64,
 ) -> Result<(), String> {
+    // Permission check - only admins can schedule system jobs.
+    check_permission(ctx, organization_id, "tax_deadline", "admin")?;
+
     let organization = ctx
         .db
         .organization()
@@ -1304,9 +1249,6 @@ pub fn schedule_tax_deadline_updates(
     if organization.organization_id != organization.id {
         return Err("Organization root ownership is invalid".to_string());
     }
-
-    // Permission check - only admins can schedule system jobs.
-    check_permission(ctx, organization_id, "tax_deadline", "admin")?;
 
     // Schedule the first run for 1 minute from now
     let first_run = ctx.timestamp + std::time::Duration::from_secs(60);
@@ -1347,28 +1289,14 @@ pub fn create_tax_deadline(
         require_company_in_organization(ctx, organization_id, company_id)?;
     }
     if params.tax_obligation_id.is_some() {
-        return Err(
-            "tax obligation IDs are unsupported until a typed obligation relation exists"
-                .to_string(),
-        );
+        return Err("Link an existing deadline through the formalities register".to_string());
     }
 
     if params.title.trim().is_empty() {
         return Err("Title cannot be empty".to_string());
     }
 
-    // Derive initial status from due date
-    let now = ctx.timestamp;
-    let status = if params.due_date < now {
-        TaxDeadlineStatus::Overdue
-    } else {
-        let due_soon_threshold = now + std::time::Duration::from_secs(7 * 24 * 60 * 60);
-        if params.due_date <= due_soon_threshold {
-            TaxDeadlineStatus::DueSoon
-        } else {
-            TaxDeadlineStatus::Upcoming
-        }
-    };
+    let status = open_deadline_status(ctx.timestamp, params.due_date);
 
     let row = ctx.db.tax_deadline().insert(TaxDeadline {
         id: 0,
@@ -1415,6 +1343,26 @@ pub fn create_tax_deadline(
     Ok(())
 }
 
+// Keep the legacy commands available for standalone deadlines. A linked
+// deadline is a projection. Only its occurrence can change the underlying duty.
+fn standalone_deadline(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    deadline_id: u64,
+) -> Result<TaxDeadline, String> {
+    let deadline = ctx
+        .db
+        .tax_deadline()
+        .id()
+        .find(&deadline_id)
+        .filter(|row| row.organization_id == organization_id)
+        .ok_or("Tax deadline not found")?;
+    if deadline.tax_obligation_id.is_some() {
+        return Err("Manage this deadline through its linked obligation".into());
+    }
+    Ok(deadline)
+}
+
 /// Update an existing tax deadline
 #[spacetimedb::reducer]
 pub fn update_tax_deadline(
@@ -1425,16 +1373,7 @@ pub fn update_tax_deadline(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "write")?;
 
-    let deadline = ctx
-        .db
-        .tax_deadline()
-        .id()
-        .find(&deadline_id)
-        .ok_or("Tax deadline not found")?;
-
-    if deadline.organization_id != organization_id {
-        return Err("Tax deadline does not belong to this organization".to_string());
-    }
+    let deadline = standalone_deadline(ctx, organization_id, deadline_id)?;
 
     if deadline.deleted_at.is_some() {
         return Err("Cannot update a deleted tax deadline".to_string());
@@ -1451,22 +1390,9 @@ pub fn update_tax_deadline(
     }
 
     let new_due_date = params.due_date.unwrap_or(deadline.due_date);
-    let now = ctx.timestamp;
-
-    // Recalculate status if due_date changed and not in terminal state
-    let new_status = if deadline.status == TaxDeadlineStatus::Completed
-        || deadline.status == TaxDeadlineStatus::Waived
-    {
-        deadline.status.clone()
-    } else if new_due_date < now {
-        TaxDeadlineStatus::Overdue
-    } else {
-        let due_soon_threshold = now + std::time::Duration::from_secs(7 * 24 * 60 * 60);
-        if new_due_date <= due_soon_threshold {
-            TaxDeadlineStatus::DueSoon
-        } else {
-            TaxDeadlineStatus::Upcoming
-        }
+    let new_status = match deadline.status {
+        TaxDeadlineStatus::Completed | TaxDeadlineStatus::Waived => deadline.status.clone(),
+        _ => open_deadline_status(ctx.timestamp, new_due_date),
     };
 
     let old_values = serde_json::json!({
@@ -1490,7 +1416,7 @@ pub fn update_tax_deadline(
             .reminder_days_before
             .unwrap_or(deadline.reminder_days_before),
         status: new_status,
-        updated_at: now,
+        updated_at: ctx.timestamp,
         updated_by: Some(ctx.sender()),
         ..deadline
     });
@@ -1533,16 +1459,7 @@ pub fn complete_tax_deadline(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "write")?;
 
-    let deadline = ctx
-        .db
-        .tax_deadline()
-        .id()
-        .find(&deadline_id)
-        .ok_or("Tax deadline not found")?;
-
-    if deadline.organization_id != organization_id {
-        return Err("Tax deadline does not belong to this organization".to_string());
-    }
+    let deadline = standalone_deadline(ctx, organization_id, deadline_id)?;
 
     if deadline.deleted_at.is_some() {
         return Err("Cannot complete a deleted tax deadline".to_string());
@@ -1591,16 +1508,7 @@ pub fn waive_tax_deadline(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "admin")?;
 
-    let deadline = ctx
-        .db
-        .tax_deadline()
-        .id()
-        .find(&deadline_id)
-        .ok_or("Tax deadline not found")?;
-
-    if deadline.organization_id != organization_id {
-        return Err("Tax deadline does not belong to this organization".to_string());
-    }
+    let deadline = standalone_deadline(ctx, organization_id, deadline_id)?;
 
     if deadline.deleted_at.is_some() {
         return Err("Cannot waive a deleted tax deadline".to_string());
@@ -1643,16 +1551,7 @@ pub fn delete_tax_deadline(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "tax_deadline", "delete")?;
 
-    let deadline = ctx
-        .db
-        .tax_deadline()
-        .id()
-        .find(&deadline_id)
-        .ok_or("Tax deadline not found")?;
-
-    if deadline.organization_id != organization_id {
-        return Err("Tax deadline does not belong to this organization".to_string());
-    }
+    let deadline = standalone_deadline(ctx, organization_id, deadline_id)?;
 
     // Already deleted — idempotent
     if deadline.deleted_at.is_some() {

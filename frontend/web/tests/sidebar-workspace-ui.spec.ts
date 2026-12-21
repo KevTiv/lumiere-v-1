@@ -22,28 +22,81 @@ async function dragEdge(page: Page, delta: number) {
 
 const container = (page: Page) => page.locator('[data-slot="sidebar-container"]')
 
+for (const width of [768, 1440]) {
+  test(`desktop panels keep a shared gutter and radius at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto("/")
+    await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+    const sidebar = container(page)
+    const main = page.getByRole("main")
+    const edge = page.getByTestId("sidebar-resize-handle")
+    await expect(sidebar).toHaveCSS("border-radius", "16px")
+    await expect(main).toHaveCSS("border-radius", "16px")
+    async function expectAlignedPanels() {
+      await expect.poll(async () => {
+        const [nav, content, handle] = await Promise.all([sidebar.boundingBox(), main.boundingBox(), edge.boundingBox()])
+        if (!nav || !content || !handle) return null
+        return {
+          workspaceInset: nav.x,
+          gutter: content.x - nav.x - nav.width,
+          top: content.y,
+          topDifference: content.y - nav.y,
+          heightDifference: content.height - nav.height,
+          resizeInset: handle.x - nav.x - nav.width,
+          resizeWidth: handle.width,
+        }
+      }).toEqual({ workspaceInset: 12, gutter: 12, top: 12, topDifference: 0, heightDifference: 0, resizeInset: 0, resizeWidth: 12 })
+    }
+
+    await expectAlignedPanels()
+    if (width === 768) {
+      await edge.press("End")
+      await expect(sidebar).toHaveCSS("width", "212px")
+      const header = page.getByTestId("workspace-header")
+      await expect(page.getByTestId("workspace-search").locator("kbd")).toBeHidden()
+      expect(await header.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    }
+    await page.getByTestId("workspace-navigation-toggle").click()
+    await expect(sidebar).toHaveCSS("width", "48px")
+    await expectAlignedPanels()
+  })
+}
+
 test("sidebar edge resizes, snaps both ways, and restores saved width", async ({ page }) => {
   await openWorkspace(page)
   await expect(container(page)).toHaveCSS("width", "256px")
   await dragEdge(page, 64)
   await expect(container(page)).toHaveCSS("width", "320px")
-  await page.reload()
+  expect(await page.evaluate(() => localStorage.getItem("lumiere-sidebar-width"))).toBe("320")
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
   await expect(container(page)).toHaveCSS("width", "320px")
   // Crossing the threshold snaps to the icon rail; pointer capture survives it.
   await dragEdge(page, -180)
   await expect(container(page)).toHaveCSS("width", "48px")
-  await page.reload()
+  // Park the pointer outside the sidebar before reload so layout changes don't
+  // open a preview before the explicit hover.
+  await page.mouse.move(600, 300)
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
   await expect(container(page)).toHaveCSS("width", "48px")
+  const preview = page.getByTestId("sidebar-page-preview").filter({ visible: true })
+  await expect(preview).toBeHidden()
+  await page.getByTestId("sidebar-link-overview").hover()
+  await expect(preview).toHaveCSS("pointer-events", "none")
   await dragEdge(page, 200)
   await expect(container(page)).toHaveCSS("width", "248px")
   await dragEdge(page, 250)
   await expect(container(page)).toHaveCSS("width", "400px")
   const edge = page.getByTestId("sidebar-resize-handle")
+  await expect(edge).toHaveAttribute("aria-valuemin", "48")
   await edge.focus()
   await page.keyboard.press("Home")
   await expect(container(page)).toHaveCSS("width", "48px")
+  await expect(edge).toHaveAttribute("aria-valuenow", "48")
   await page.keyboard.press("ArrowRight")
   await expect(container(page)).toHaveCSS("width", "208px")
+  await expect(edge).toHaveAttribute("aria-valuenow", "208")
   await expect(page.getByTestId("workspace-header")).toBeVisible()
 })
 
@@ -68,6 +121,29 @@ test("sidebar categories persist and every destination remains accessible in ico
   await expect(accounting).toBeVisible()
 })
 
+test("sidebar preserves the preferred width while the ERP workspace is narrow", { tag: "@aside-fit" }, async ({ page }) => {
+  await openWorkspace(page)
+  const edge = page.getByTestId("sidebar-resize-handle")
+  await edge.press("End")
+  await expect(container(page)).toHaveCSS("width", "400px")
+
+  // The shell reserves 32.5rem for the workspace in addition to its outer padding and panel gutter.
+  await page.setViewportSize({ width: 800, height: 950 })
+  await expect(edge).toHaveAttribute("aria-valuemax", "244")
+  await expect(container(page)).toHaveCSS("width", "244px")
+  await edge.press("End")
+  expect(await page.evaluate(() => localStorage.getItem("lumiere-sidebar-width"))).toBe("400")
+
+  await page.evaluate(() => { document.documentElement.style.fontSize = "20px" })
+  await page.setViewportSize({ width: 980, height: 950 })
+  await expect(edge).toHaveAttribute("aria-valuemax", "285")
+  await expect(container(page)).toHaveCSS("width", "285px")
+
+  await page.evaluate(() => { document.documentElement.style.fontSize = "" })
+  await page.setViewportSize({ width: 1440, height: 950 })
+  await expect(container(page)).toHaveCSS("width", "400px")
+})
+
 test("sidebar highlights the active module for a nested record and leaves AI neutral", async ({ page }) => {
   await openWorkspace(page)
   const ai = page.getByTestId("sidebar-open-ai-chat")
@@ -83,7 +159,8 @@ test("sidebar categories and account sign-out stay usable on mobile", async ({ p
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto("/")
   await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
-  await page.getByTestId("workspace-navigation-toggle").click()
+  const toggle = page.getByTestId("workspace-navigation-toggle")
+  await toggle.click()
   const finance = page.getByRole("button", { name: "Finance", exact: true })
   await finance.click()
   await expect(page.getByTestId("sidebar-link-accounting")).toBeHidden()
@@ -91,6 +168,7 @@ test("sidebar categories and account sign-out stay usable on mobile", async ({ p
   await expect(page.getByTestId("sidebar-link-accounting")).toBeVisible()
   await expect(page.getByTestId("sidebar-resize-handle")).toHaveCount(0)
   await page.keyboard.press("Escape")
+  await expect(toggle).toBeFocused()
   await page.getByTestId("workspace-account-menu").click()
   await expect(page.getByTestId("workspace-user")).toContainText("Alpha Accountant")
   await page.getByTestId("workspace-sign-out").click()

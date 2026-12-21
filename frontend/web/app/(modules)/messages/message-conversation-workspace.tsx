@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import {
   ArrowLeft,
@@ -46,6 +46,7 @@ export interface MessageConversationWorkspaceProps {
   onSearchChange: (value: string) => void
   onSelectMessage: (id: string | null) => void
   onNewMessage?: () => void
+  tools?: ReactNode
   onReply?: (input: MessageReplyInput) => Promise<{ id: string }>
   onCheckOutcome?: (input: MessageReplyInput) => Promise<{ id: string } | null>
   sourceLabels?: ReadonlyMap<string, string>
@@ -66,6 +67,7 @@ export function MessageConversationWorkspace({
   onSearchChange,
   onSelectMessage,
   onNewMessage,
+  tools,
   onReply,
   onCheckOutcome,
   sourceLabels,
@@ -90,6 +92,25 @@ export function MessageConversationWorkspace({
   const [errors, setErrors] = useState<{ [thread: string]: string }>({})
   const [busy, setBusy] = useState(false)
   const [isHydrated, setIsHydrated] = useState(false)
+  const searchInput = useRef<HTMLInputElement>(null)
+  const backButton = useRef<HTMLButtonElement>(null)
+  const threadOpener = useRef<HTMLButtonElement | null>(null)
+  const focusAfterSelection = useRef<"detail" | "list" | null>(null)
+  useEffect(() => {
+    if (focusAfterSelection.current === "detail" && selectedMessageId) {
+      focusAfterSelection.current = null
+      backButton.current?.focus()
+    } else if (focusAfterSelection.current === "list" && !selectedMessageId) {
+      focusAfterSelection.current = null
+      const opener = threadOpener.current
+      if (opener?.isConnected) opener.focus()
+      else searchInput.current?.focus()
+    }
+  }, [selectedMessageId])
+  const backToConversations = () => {
+    focusAfterSelection.current = "list"
+    onSelectMessage(null)
+  }
   const busyRef = useRef(false)
   const active = useRef(true)
   useEffect(() => {
@@ -214,7 +235,7 @@ export function MessageConversationWorkspace({
 
   return (
     <section
-      className="min-w-0 space-y-4"
+      className="@container/conversations min-w-0 space-y-4"
       data-testid="message-conversation-workspace"
       aria-label={t("messages.workspace.title", {
         defaultValue: "Conversations",
@@ -232,26 +253,30 @@ export function MessageConversationWorkspace({
             })}
           </p>
         </div>
-        {onNewMessage && (
-          <Button className="min-h-11 sm:min-h-8" onClick={onNewMessage}>
-            <Plus />
-            {t("messages.workspace.newMessage", {
-              defaultValue: "New message",
-            })}
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {tools}
+          {onNewMessage && (
+            <Button className="min-h-11 sm:min-h-8" onClick={onNewMessage}>
+              <Plus />
+              {t("messages.workspace.newMessage", {
+                defaultValue: "New message",
+              })}
+            </Button>
+          )}
+        </div>
       </header>
-      <div className="grid min-w-0 overflow-hidden rounded-xl border lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+      <div className="grid min-w-0 overflow-hidden rounded-xl border @min-[56rem]/conversations:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
         <aside
           className={cn(
-            "min-w-0 space-y-3 border-border p-3 lg:border-r",
-            selectedMessageId && "hidden lg:block",
+            "min-w-0 space-y-3 border-border p-3 @min-[56rem]/conversations:border-r",
+            selectedMessageId && "hidden @min-[56rem]/conversations:block",
           )}
           aria-label={t("messages.workspace.list", {
             defaultValue: "Conversation list",
           })}
         >
           <Input
+            ref={searchInput}
             aria-label={t("messages.workspace.search", {
               defaultValue: "Search loaded conversations",
             })}
@@ -286,7 +311,13 @@ export function MessageConversationWorkspace({
                     aria-current={
                       selected?.id === thread.id ? "true" : undefined
                     }
-                    onClick={() => onSelectMessage(thread.id)}
+                    onClick={(event) => {
+                      if (selected?.id !== thread.id) {
+                        threadOpener.current = event.currentTarget
+                        focusAfterSelection.current = "detail"
+                      }
+                      onSelectMessage(thread.id)
+                    }}
                   >
                     <span className="block truncate text-sm font-medium">
                       {messageTitle(thread.root)}
@@ -307,7 +338,7 @@ export function MessageConversationWorkspace({
           )}
         </aside>
         <div
-          className={cn("min-w-0 p-4", !selectedMessageId && "hidden lg:block")}
+          className={cn("min-w-0 p-4", !selectedMessageId && "hidden @min-[56rem]/conversations:block")}
         >
           {!selected ? (
             <div className="flex min-h-80 flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
@@ -323,7 +354,7 @@ export function MessageConversationWorkspace({
                     })}
               </p>
               {selectedMessageId && (
-                <Button className="min-h-11 sm:min-h-8" variant="outline" onClick={() => onSelectMessage(null)}>
+                <Button className="min-h-11 sm:min-h-8" variant="outline" ref={backButton} onClick={backToConversations}>
                   {t("messages.workspace.back", {
                     defaultValue: "Back to conversations",
                   })}
@@ -335,8 +366,9 @@ export function MessageConversationWorkspace({
               <header className="space-y-3 border-b pb-4">
                 <Button
                   variant="ghost"
-                  className="min-h-11 sm:min-h-8 lg:hidden"
-                  onClick={() => onSelectMessage(null)}
+                  className="min-h-11 sm:min-h-8 @min-[56rem]/conversations:hidden"
+                  ref={backButton}
+                  onClick={backToConversations}
                 >
                   <ArrowLeft />
                   {t("messages.workspace.back", {

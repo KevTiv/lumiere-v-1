@@ -1,0 +1,1161 @@
+{
+  "crm": {
+    "attribution": {
+      "tabLabel": "Attribution",
+      "title": "UTM attribution",
+      "subtitle": "Manage campaign, medium, and source values used for marketing attribution.",
+      "nameLabel": "Name",
+      "activeByDefault": "Active when created",
+      "add": "Add",
+      "empty": "No values yet.",
+      "toggleActive": "Toggle active",
+      "needOrg": "Select an organization to manage attribution.",
+      "needConnection": "Connect to the database to load attribution values.",
+      "campaigns": "Campaigns",
+      "campaignsHint": "Named campaigns (e.g. spring_launch).",
+      "campaignPlaceholder": "Campaign name",
+      "media": "Media",
+      "mediaHint": "Channels such as email, social, or paid search.",
+      "mediumPlaceholder": "Medium name",
+      "sources": "Sources",
+      "sourcesHint": "Referral sources or publishers.",
+      "sourcePlaceholder": "Source name"
+    },
+    "chatter": {
+      "dialogTitle": "Notes, activities & followers",
+      "needOrg": "Select an organization to use chatter.",
+      "needConnection": "Connect to the database to use chatter.",
+      "follow": "Follow",
+      "unfollow": "Unfollow",
+      "notePlaceholder": "Write an internal note…",
+      "postNote": "Post note",
+      "attachmentIdsPlaceholder": "Attachment document IDs (comma-separated, optional)",
+      "attachmentIdsInvalid": "Attachment IDs must be numeric document IDs.",
+      "logActivity": "Schedule activity",
+      "activitySummary": "Summary",
+      "activitySummaryPlaceholder": "Call with client…",
+      "activityType": "Type",
+      "activityDeadline": "Due date",
+      "activityNote": "Notes",
+      "activityNotePlaceholder": "Additional details…",
+      "scheduleActivity": "Schedule activity",
+      "timeline": "Timeline",
+      "noTimeline": "No notes or activities on this record yet.",
+      "noMessages": "No messages on this record yet.",
+      "activityDone": "Done",
+      "activityPlanned": "Planned",
+      "markDone": "Mark done",
+      "activityTypes": {
+        "call": "Call",
+        "email": "Email",
+        "meeting": "Meeting",
+        "todo": "To-do"
+      },
+      "attachFiles": "Attach files",
+      "attachmentsFailed": "Some files failed to upload. Remove them or retry.",
+      "removeAttachment": "Remove",
+      "chooseFiles": "Choose files",
+      "removeNamedAttachment": "Remove {{name}}"
+    },
+    "csvImport": {
+      "contactsTitle": "Import contacts (CSV)",
+      "toolbarContacts": "Import contacts (CSV)",
+      "leadsTitle": "Import leads (CSV)",
+      "toolbarLeads": "Import leads (CSV)",
+      "opportunitiesTitle": "Import opportunities (CSV)",
+      "toolbarOpportunities": "Import opportunities (CSV)"
+    },
+    "dashboard": {
+      "activeLeads": "Active Leads",
+      "pipelineValue": "Pipeline Value",
+      "openOpportunities": "Open Opportunities",
+      "totalContacts": "Total Contacts",
+      "opportunityFunnel": "Opportunity Funnel",
+      "weightedPipeline": "Weighted pipeline",
+      "forecastSnapshot": "Last forecast",
+      "forecastCaptured": "Captured",
+      "forecastEmpty": "No forecast snapshots for this company.",
+      "forecastPeriod": "Snapshot period",
+      "forecastSaved": "Forecast snapshot saved",
+      "forecastSaving": "Saving forecast snapshot…",
+      "forecastStoredWeight": "Weighted pipeline (currency unspecified)",
+      "pipelineHealthAttribution": "Pipeline & attribution"
+    },
+    "leads": {
+      "title": "Leads",
+      "description": "Incoming leads and prospects",
+      "searchPlaceholder": "Search by name, email, or company…",
+      "emptyMessage": "No leads found.",
+      "columns": {
+        "contactName": "Name",
+        "partnerName": "Company",
+        "emailFrom": "Email",
+        "phone": "Phone",
+        "state": "Status",
+        "expectedRevenue": "Expected Revenue",
+        "createDate": "Created"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "New": "New",
+            "Qualified": "Qualified",
+            "Won": "Won",
+            "Lost": "Lost",
+            "Converted": "Converted"
+          }
+        }
+      },
+      "states": {
+        "New": "New",
+        "Qualified": "Qualified",
+        "Won": "Won",
+        "Lost": "Lost",
+        "Converted": "Converted"
+      },
+      "emptyState": {
+        "hint": "Leads are unqualified enquiries; qualify the good ones into opportunities."
+      }
+    },
+    "opportunities": {
+      "title": "Opportunities",
+      "description": "Active pipeline and deals in progress",
+      "searchPlaceholder": "Search opportunities…",
+      "emptyMessage": "No opportunities found.",
+      "board": {
+        "viewToggleLabel": "Opportunity view",
+        "viewTable": "Table",
+        "viewKanban": "Kanban",
+        "emptyColumn": "Drop opportunities here",
+        "moveFailed": "Failed to move opportunity",
+        "newOpportunity": "New Opportunity"
+      },
+      "columns": {
+        "name": "Opportunity",
+        "stageName": "Stage",
+        "priority": "Priority",
+        "expectedRevenue": "Expected Revenue",
+        "probability": "Win %",
+        "dateDeadline": "Close Date"
+      },
+      "states": {
+        "Low": "Low",
+        "Medium": "Medium",
+        "High": "High"
+      },
+      "emptyState": {
+        "hint": "Opportunities move through your pipeline stages and feed the sales forecast."
+      }
+    },
+    "opportunityLines": {
+      "tabLabel": "Opportunity Lines",
+      "title": "Opportunity Lines",
+      "description": "Products and quantities attached to pipeline opportunities",
+      "searchPlaceholder": "Search by product or description…",
+      "emptyMessage": "No opportunity lines found.",
+      "columns": {
+        "opportunityId": "Opportunity",
+        "name": "Product / Description",
+        "quantity": "Qty",
+        "priceUnit": "Unit Price",
+        "priceSubtotal": "Subtotal",
+        "discount": "Disc %"
+      }
+    },
+    "contacts": {
+      "title": "Contacts",
+      "description": "Customers, vendors, and partners",
+      "searchPlaceholder": "Search by name or email…",
+      "emptyMessage": "No contacts found.",
+      "columns": {
+        "name": "Name",
+        "companyName": "Company",
+        "email": "Email",
+        "phone": "Phone",
+        "isCompany": "Type",
+        "city": "City",
+        "countryId": "Country"
+      },
+      "emptyState": {
+        "hint": "Contacts are the people and companies you sell to; leads, orders and invoices link back to them."
+      },
+      "types": {
+        "company": "Company",
+        "person": "Person"
+      }
+    },
+    "activities": {
+      "title": "Activities",
+      "description": "Scheduled calls, meetings, tasks, and follow-ups",
+      "searchPlaceholder": "Search activities…",
+      "emptyMessage": "No activities found.",
+      "columns": {
+        "summary": "Summary",
+        "activityType": "Type",
+        "activityTypeId": "Type",
+        "state": "Status",
+        "dateDeadline": "Due Date",
+        "userId": "Assigned To",
+        "resName": "Related To",
+        "isDone": "Done"
+      },
+      "states": {
+        "planned": "Planned",
+        "done": "Done"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "planned": "Planned",
+            "done": "Done"
+          }
+        }
+      }
+    },
+    "actions": {
+      "convertToCustomer": "Convert lead",
+      "convertToSaleOrder": "Convert to sale order",
+      "newOpportunityLine": "New line",
+      "convertLeadQualifiedOnly": "Only leads in Qualified status can be converted.",
+      "convertOppNeedsPartner": "Set a customer (partner) on the opportunity before converting to a sale order.",
+      "deleteContact": "Archive contact",
+      "deleteContactConfirm": "Archive this contact? It will be hidden from default lists.",
+      "deleteLead": "Delete lead",
+      "deleteLeadConfirm": "Delete this lead permanently?",
+      "assignTag": "Assign tag",
+      "assignCategory": "Assign category",
+      "addToSegment": "Add to segment",
+      "markComplete": "Mark complete",
+      "alreadyComplete": "This activity is already complete.",
+      "changeStage": "Change stage",
+      "markWon": "Mark won",
+      "markLost": "Mark lost",
+      "editOpportunity": "Edit",
+      "editLeadDetails": "Edit details",
+      "editLeadAddress": "Edit address",
+      "editLeadRevenue": "Edit revenue",
+      "editContact": "Edit contact",
+      "editContactAddress": "Edit address",
+      "editContactBusiness": "Edit business info",
+      "editContactDetails": "Edit details",
+      "alreadyClosed": "This opportunity is already won or lost.",
+      "archiveContactCategory": "Archive category",
+      "archiveContactCategoryConfirm": "Archive this category? Contacts already assigned to it keep it.",
+      "clearContactCategories": "Clear categories",
+      "clearContactCategoriesConfirm": "Remove every category from this contact?",
+      "editContactCategory": "Edit category",
+      "removeContactCategory": "Remove category",
+      "replaceContactCategories": "Replace categories",
+      "replaceContactCategoriesHint": "The contact keeps only the categories ticked here. Leave all unticked to clear them."
+    },
+    "duplicates": {
+      "tabLabel": "Duplicates",
+      "title": "Duplicate contacts",
+      "description": "Review contacts that may be the same person or company (matched by email or name + phone).",
+      "scan": "Scan on server",
+      "scanning": "Scanning…",
+      "empty": "No duplicate pairs found in the current company.",
+      "matchReason": "Matched by {{reason}}",
+      "merge": "Merge"
+    },
+    "contactTags": {
+      "tabLabel": "Contact tags",
+      "createLabel": "New tag",
+      "title": "Contact tags",
+      "description": "Labels for segmenting and filtering contacts",
+      "searchPlaceholder": "Search tags…",
+      "emptyMessage": "No contact tags yet.",
+      "columns": {
+        "name": "Name",
+        "color": "Color",
+        "description": "Description"
+      }
+    },
+    "contactCategories": {
+      "tabLabel": "Contact categories",
+      "createLabel": "New category",
+      "title": "Contact categories",
+      "description": "Hierarchical classification for organizing contacts",
+      "searchPlaceholder": "Search categories…",
+      "emptyMessage": "No contact categories yet.",
+      "columns": {
+        "name": "Name",
+        "color": "Color",
+        "parentId": "Parent",
+        "isActive": "Active"
+      }
+    },
+    "contactSegments": {
+      "tabLabel": "Contact segments",
+      "createLabel": "New segment",
+      "title": "Contact segments",
+      "description": "Static or dynamic groups of contacts",
+      "searchPlaceholder": "Search segments…",
+      "emptyMessage": "No contact segments yet.",
+      "columns": {
+        "name": "Name",
+        "isDynamic": "Dynamic",
+        "isActive": "Active",
+        "memberCount": "Members",
+        "description": "Description"
+      }
+    },
+    "forms": {
+      "newLead": {
+        "title": "New Lead",
+        "description": "Capture an enquiry first. Qualify it when it is ready, then convert it into a contact and opportunity.",
+        "sections": {
+          "contact": "Contact and company",
+          "details": "Qualification and value",
+          "notes": "Notes"
+        },
+        "fields": {
+          "contactName": "Contact Name",
+          "contactNamePlaceholder": "Jane Smith",
+          "partnerName": "Company",
+          "partnerNamePlaceholder": "Acme Corp",
+          "emailFrom": "Email",
+          "emailFromPlaceholder": "jane@acme.com",
+          "phone": "Phone",
+          "phonePlaceholder": "+1 555 0100",
+          "expectedRevenue": "Expected Revenue",
+          "probability": "Probability %",
+          "probabilityPlaceholder": "10",
+          "state": "Status",
+          "description": "Notes",
+          "descriptionPlaceholder": "Lead context and background…"
+        },
+        "qualificationHint": "Use the current qualification state and your estimate of the potential sale.",
+        "save": "Save lead"
+      },
+      "newOpportunity": {
+        "title": "New Opportunity",
+        "description": "Create a new sales opportunity",
+        "sections": {
+          "opportunity": "Opportunity",
+          "value": "Value and expected close",
+          "followUp": "Follow-up and notes"
+        },
+        "fields": {
+          "name": "Opportunity Name",
+          "namePlaceholder": "Enterprise deal — Acme Corp",
+          "stage": "Pipeline stage",
+          "stageId": "Stage ID",
+          "stageIdPlaceholder": "e.g. 1",
+          "expectedRevenue": "Expected Revenue",
+          "probability": "Win Probability %",
+          "probabilityPlaceholder": "20",
+          "dateDeadline": "Expected Close Date",
+          "priority": "Priority",
+          "options": {
+            "Low": "Low",
+            "Medium": "Medium",
+            "High": "High"
+          },
+          "color": "Color",
+          "colorPlaceholder": "e.g. blue",
+          "description": "Notes",
+          "descriptionPlaceholder": "Deal context and next steps…"
+        },
+        "save": "Save opportunity"
+      },
+      "changeStage": {
+        "title": "Change pipeline stage",
+        "description": "Move the selected opportunity to another stage.",
+        "submit": "Update stage",
+        "sections": {
+          "stage": "Stage"
+        },
+        "fields": {
+          "stage": "Pipeline stage",
+          "stageId": "Stage ID",
+          "stageIdPlaceholder": "e.g. 1"
+        },
+        "validation": {
+          "stageRequired": "Choose a pipeline stage."
+        }
+      },
+      "markLost": {
+        "title": "Mark opportunity as lost",
+        "description": "Record why this opportunity was lost before closing it out.",
+        "submit": "Mark lost",
+        "sections": {
+          "reason": "Lost reason"
+        },
+        "fields": {
+          "lostReasonId": "Lost reason"
+        },
+        "noReasonsConfigured": "No lost reasons are configured for this organization yet. Add one in CRM pipeline settings before marking opportunities lost.",
+        "validation": {
+          "reasonRequired": "Choose a lost reason."
+        }
+      },
+      "editOpportunity": {
+        "title": "Edit opportunity",
+        "description": "Update deal details and pipeline stage.",
+        "submit": "Save changes",
+        "sections": {
+          "opportunity": "Opportunity"
+        },
+        "fields": {
+          "partner": "Customer / partner",
+          "expectedRevenue": "Expected revenue",
+          "dateDeadline": "Expected close date",
+          "stage": "Pipeline stage",
+          "description": "Notes",
+          "descriptionPlaceholder": "Deal context and next steps…"
+        },
+        "validation": {
+          "noChanges": "Update at least one field before saving."
+        }
+      },
+      "newContact": {
+        "title": "New Contact",
+        "description": "Add a customer, vendor, or partner",
+        "sections": {
+          "identity": "Contact identity",
+          "details": "Email and phone",
+          "address": "Address",
+          "notes": "Notes and appearance"
+        },
+        "fields": {
+          "name": "Full Name / Company Name",
+          "namePlaceholder": "Acme Corp",
+          "isCompany": "Is a Company",
+          "email": "Email",
+          "emailPlaceholder": "contact@example.com",
+          "phone": "Phone",
+          "phonePlaceholder": "+1 555 0100",
+          "city": "City",
+          "zip": "ZIP / Postal Code",
+          "color": "Color",
+          "colorPlaceholder": "e.g. blue",
+          "description": "Notes",
+          "descriptionPlaceholder": "Internal notes about this contact…"
+        },
+        "save": "Save contact"
+      },
+      "newContactCategory": {
+        "title": "New contact category",
+        "description": "Create a category for organizing contacts.",
+        "sections": {
+          "category": "Category"
+        },
+        "fields": {
+          "name": "Name",
+          "color": "Color",
+          "colorPlaceholder": "e.g. blue",
+          "parentId": "Parent category",
+          "parentIdNone": "No parent",
+          "isActive": "Active"
+        }
+      },
+      "editContactCategory": {
+        "title": "Edit contact category",
+        "description": "Update the selected contact category.",
+        "submit": "Save changes",
+        "sections": {
+          "category": "Category"
+        },
+        "fields": {
+          "name": "Name",
+          "color": "Color",
+          "colorPlaceholder": "e.g. blue",
+          "parentId": "Parent category",
+          "parentIdNone": "No parent",
+          "isActive": "Active"
+        }
+      },
+      "contactIdentity": {
+        "createTitle": "Add phone identity",
+        "editTitle": "Edit phone identity",
+        "description": "Phone numbers are normalized and shown masked by default.",
+        "add": "Add phone",
+        "save": "Save changes",
+        "sections": {
+          "phone": "Phone identity"
+        },
+        "fields": {
+          "phone": "Phone number",
+          "phonePlaceholder": "+1 202 555 0101",
+          "phoneEditPlaceholder": "Leave blank to keep the current number",
+          "phoneDescription": "Use an international number. Normalization happens when you save.",
+          "kind": "Type",
+          "verification": "Verification",
+          "preferred": "Preferred for this type"
+        },
+        "kinds": {
+          "primary": "Primary phone",
+          "whatsApp": "WhatsApp",
+          "mobileMoney": "Mobile money"
+        },
+        "states": {
+          "unverified": "Unverified",
+          "pending": "Pending",
+          "verified": "Verified",
+          "failed": "Failed",
+          "optedOut": "Opted out"
+        }
+      },
+      "assignContactRole": {
+        "title": "Assign contact role",
+        "description": "Give this contact a commercial or operational role without duplicating the party record.",
+        "submit": "Assign role",
+        "sections": {
+          "role": "Role"
+        },
+        "fields": {
+          "role": "Role",
+          "rolePlaceholder": "customer, supplier, distributor…",
+          "roleDescription": "Common roles include customer, supplier, employee, member, distributor, and agent."
+        }
+      },
+      "endContactRole": {
+        "title": "End contact role",
+        "description": "This records a correction and preserves the assignment history.",
+        "submit": "End role",
+        "sections": {
+          "correction": "Correction"
+        },
+        "fields": {
+          "reason": "Reason",
+          "reasonPlaceholder": "Optional reason"
+        }
+      },
+      "newActivity": {
+        "title": "New Activity",
+        "description": "Choose an activity type, add a summary, and set a follow-up date.",
+        "sections": {
+          "activityDetails": "Activity Details"
+        },
+        "fields": {
+          "summary": "Summary",
+          "summaryPlaceholder": "Call with client…",
+          "activityType": "Activity type",
+          "dateDeadline": "Due Date",
+          "note": "Notes",
+          "notePlaceholder": "Additional details…"
+        },
+        "submit": "Schedule activity"
+      },
+      "convertLead": {
+        "title": "Convert qualified lead",
+        "description": "Choose what to create from this enquiry. The lead will be marked Converted. Creating a sales order is a separate step on the opportunity.",
+        "sections": {
+          "options": "Conversion"
+        },
+        "fields": {
+          "createContact": "Create contact",
+          "createOpportunity": "Create opportunity",
+          "opportunityStage": "Opportunity stage",
+          "opportunityStageId": "Opportunity stage ID",
+          "opportunityStageIdPlaceholder": "Stage row id from pipeline"
+        },
+        "validation": {
+          "stageRequired": "When creating an opportunity, choose a pipeline stage (or enter a valid stage ID)."
+        },
+        "submit": "Convert lead"
+      },
+      "convertToSaleOrder": {
+        "title": "Convert to sale order",
+        "description": "Create a draft sales order from this opportunity and mark the opportunity as Won. Review the order before confirming it.",
+        "sections": {
+          "fulfillment": "Pricing & warehouse"
+        },
+        "fields": {
+          "pricelist": "Pricelist",
+          "warehouse": "Warehouse"
+        },
+        "validation": {
+          "pricelistWarehouse": "Select both a pricelist and a warehouse."
+        },
+        "submit": "Create sales order"
+      },
+      "addOpportunityLine": {
+        "title": "Add opportunity line",
+        "description": "Add a product line to an open pipeline opportunity.",
+        "sections": {
+          "opportunity": "Opportunity",
+          "product": "Product & pricing",
+          "details": "Line details"
+        },
+        "fields": {
+          "opportunityId": "Open opportunity",
+          "opportunityPlaceholder": "Select an opportunity…",
+          "productId": "Product",
+          "productPlaceholder": "Select product…",
+          "uomId": "Unit of measure",
+          "uomPlaceholder": "Select UoM…",
+          "quantity": "Quantity",
+          "priceUnit": "Unit price",
+          "discount": "Discount %",
+          "sequence": "Sequence",
+          "name": "Description",
+          "namePlaceholder": "Optional line description…",
+          "taxIds": "Taxes",
+          "taxIdsPlaceholder": "Add taxes...",
+          "taxIdsHint": "Sales taxes applied to this line (optional)"
+        },
+        "validation": {
+          "requiredFields": "Select an opportunity, product, UoM, quantity, and unit price."
+        }
+      },
+      "assignTag": {
+        "title": "Assign tag",
+        "description": "Link an existing tag to the selected contact.",
+        "sections": {
+          "tag": "Tag"
+        },
+        "fields": {
+          "tagId": "Tag ID",
+          "tagIdPlaceholder": "Contact tag row id"
+        },
+        "validation": {
+          "tagId": "Enter a valid tag ID."
+        }
+      },
+      "assignCategory": {
+        "title": "Assign category",
+        "description": "Add a category to the selected contact.",
+        "sections": {
+          "category": "Category"
+        },
+        "fields": {
+          "categoryId": "Category",
+          "categoryIdPlaceholder": "Contact category row id"
+        },
+        "validation": {
+          "categoryId": "Enter a valid category ID."
+        }
+      },
+      "addToSegment": {
+        "title": "Add to segment",
+        "description": "Add this contact to a static segment.",
+        "sections": {
+          "segment": "Segment"
+        },
+        "fields": {
+          "segmentId": "Segment ID",
+          "segmentIdPlaceholder": "Contact segment row id"
+        },
+        "validation": {
+          "segmentId": "Enter a valid segment ID."
+        }
+      },
+      "mergeContacts": {
+        "title": "Merge contacts",
+        "description": "Choose which contact record to keep. The other will be archived and related records repointed.",
+        "sections": {
+          "survivor": "Contact to keep"
+        },
+        "fields": {
+          "targetContactId": "Keep this contact"
+        },
+        "chooseContact": "Choose a contact from this pair to keep."
+      },
+      "newContactTag": {
+        "title": "New contact tag",
+        "description": "Create a tag for labeling contacts.",
+        "sections": {
+          "tag": "Tag"
+        },
+        "fields": {
+          "name": "Name",
+          "color": "Color",
+          "colorPlaceholder": "e.g. #3b82f6",
+          "description": "Description"
+        }
+      },
+      "newContactSegment": {
+        "title": "New contact segment",
+        "description": "Define a static or dynamic contact group.",
+        "sections": {
+          "segment": "Segment"
+        },
+        "fields": {
+          "name": "Name",
+          "isDynamic": "Dynamic segment",
+          "isActive": "Active",
+          "description": "Description",
+          "domain": "Domain filter",
+          "domainPlaceholder": "Optional filter expression"
+        }
+      },
+      "editContact": {
+        "title": "Edit contact",
+        "description": "Update core contact fields.",
+        "submit": "Save changes",
+        "sections": {
+          "core": "Contact"
+        },
+        "fields": {
+          "name": "Name",
+          "email": "Email",
+          "phone": "Phone",
+          "mobile": "Mobile",
+          "isCustomer": "Customer",
+          "isVendor": "Vendor",
+          "isProspect": "Prospect"
+        },
+        "validation": {
+          "noChanges": "Update at least one field before saving."
+        }
+      },
+      "editContactAddress": {
+        "title": "Edit address",
+        "submit": "Save address",
+        "sections": {
+          "address": "Address"
+        },
+        "fields": {
+          "street": "Street",
+          "street2": "Street 2",
+          "city": "City",
+          "stateCode": "State / province",
+          "zip": "ZIP / postal code",
+          "countryCode": "Country code"
+        },
+        "validation": {
+          "noChanges": "Update at least one field before saving."
+        }
+      },
+      "editContactBusiness": {
+        "title": "Edit business info",
+        "submit": "Save changes",
+        "sections": {
+          "business": "Business"
+        },
+        "fields": {
+          "taxId": "Tax ID",
+          "industry": "Industry",
+          "companyRegistry": "Company registry",
+          "employeesCount": "Employees",
+          "annualRevenue": "Annual revenue"
+        },
+        "validation": {
+          "noChanges": "Update at least one field before saving."
+        }
+      },
+      "editContactDetails": {
+        "title": "Edit contact details",
+        "submit": "Save changes",
+        "sections": {
+          "details": "Details"
+        },
+        "fields": {
+          "firstName": "First name",
+          "lastName": "Last name",
+          "title": "Job title",
+          "website": "Website",
+          "emailSecondary": "Secondary email",
+          "fax": "Fax",
+          "color": "Color",
+          "description": "Notes"
+        },
+        "validation": {
+          "noChanges": "Update at least one field before saving."
+        }
+      },
+      "editLeadDetails": {
+        "title": "Edit lead details",
+        "submit": "Save changes",
+        "sections": {
+          "details": "Details"
+        },
+        "fields": {
+          "contactName": "Contact name",
+          "title": "Job title",
+          "website": "Website",
+          "industry": "Industry",
+          "referredBy": "Referred by",
+          "description": "Notes"
+        },
+        "validation": {
+          "noChanges": "Update at least one field before saving."
+        }
+      },
+      "editLeadAddress": {
+        "title": "Edit lead address",
+        "submit": "Save address",
+        "sections": {
+          "address": "Address"
+        },
+        "fields": {
+          "street": "Street",
+          "city": "City",
+          "zip": "ZIP / postal code",
+          "countryCode": "Country code"
+        },
+        "validation": {
+          "noChanges": "Update at least one field before saving."
+        }
+      },
+      "editLeadRevenue": {
+        "title": "Edit lead revenue",
+        "submit": "Save changes",
+        "sections": {
+          "revenue": "Revenue"
+        },
+        "fields": {
+          "expectedRevenue": "Expected revenue",
+          "probability": "Win probability %"
+        },
+        "validation": {
+          "noChanges": "Update at least one field before saving."
+        }
+      },
+      "stagePlaceholder": "Choose a pipeline stage",
+      "noStages": "No pipeline stages available",
+      "stageSetupHint": "If the list is empty, open Pipeline setup to create a stage. If stages could not load, refresh and try again.",
+      "sourceUnavailable": "Required records could not be verified. Retry the source list before saving. Your entries are retained.",
+      "validation": {
+        "createLead": "Enter the lead contact name before saving.",
+        "createOpportunity": "Enter an opportunity name and select a pipeline stage.",
+        "createContact": "Enter a contact name before saving.",
+        "createActivity": "Enter an activity summary and a valid due date.",
+        "createContactCategory": "Enter a category name before saving.",
+        "createContactTag": "Enter a tag name before saving.",
+        "createContactSegment": "Enter a segment name before saving."
+      },
+      "pipelineSourceUnavailable": "Pipeline stages could not be verified. Retry Pipeline setup before saving. Your entries are retained.",
+      "unsupportedAction": "This form action is unavailable. Close and reopen the form before trying again.",
+      "openPipelineSetup": "Open Pipeline setup",
+      "customFieldsCreateUnavailable": "Saving custom fields during creation is not available yet. Your entries are retained and no record was created.",
+      "customFieldsCreateReadiness": "This form includes custom fields that cannot be saved during creation yet. Creation is disabled before any record is created. Ask an administrator to use a form without custom fields. Your entries are retained.",
+      "actions": {
+        "assignTagToContact": "Assign tag",
+        "addContactToSegment": "Add to segment",
+        "newContactTag": "Create contact tag",
+        "newContactCategory": "Create contact category",
+        "assignCategoryToContact": "Assign category",
+        "newContactSegment": "Create contact segment",
+        "addOpportunityLine": "Add opportunity line",
+        "mergeContacts": "Merge contacts"
+      }
+    },
+    "consent": {
+      "tabLabel": "Consent",
+      "title": "Consent history",
+      "description": "Grant and revocation decisions for this contact.",
+      "record": "Record consent",
+      "type": "Consent type",
+      "decision": "Decision",
+      "granted": "Granted",
+      "revoked": "Revoked",
+      "save": "Save",
+      "loading": "Loading…",
+      "emptyTitle": "No consent recorded",
+      "emptyDescription": "Record a grant or revocation before outbound messaging."
+    },
+    "relationships": {
+      "tabLabel": "Relationships",
+      "title": "Relationships",
+      "description": "Explicit links between contacts (partner, subsidiary, spouse, …).",
+      "hierarchyTitle": "Account hierarchy",
+      "hierarchyDescription": "Optional parent contact for multi-entity accounts.",
+      "currentParent": "Current parent",
+      "parent": "Parent contact",
+      "noParent": "None",
+      "saveParent": "Save parent",
+      "needCompany": "Company scope required to set parent",
+      "add": "Add",
+      "otherContact": "Other contact",
+      "pickContact": "Pick another contact",
+      "type": "Type",
+      "save": "Save",
+      "loading": "Loading…",
+      "emptyTitle": "No relationships",
+      "emptyDescription": "Link related contacts for hierarchy and partner channels.",
+      "active": "Active",
+      "end": "End"
+    },
+    "presence": {
+      "viewing": "Also viewing",
+      "you": "You"
+    },
+    "admin": {
+      "tabLabel": "Pipeline admin",
+      "stagesTitle": "Opportunity stages",
+      "stagesDescription": "Create stages and toggle active status for the pipeline board.",
+      "stageName": "Name",
+      "stageProbability": "Probability %",
+      "createStage": "Create stage",
+      "sourcesTitle": "Lead sources",
+      "sourcesDescription": "Named sources for inbound qualification tracking.",
+      "sourceName": "Name",
+      "createSource": "Create source",
+      "lostReasonsTitle": "Lost reasons",
+      "lostReasonsDescription": "Reasons recorded when a lead or opportunity is lost.",
+      "lostReasonName": "Name",
+      "createLostReason": "Create lost reason",
+      "rulesTitle": "Assignment rules",
+      "rulesDescription": "Route leads and opportunities (territories foundation).",
+      "ruleName": "Name",
+      "createRule": "Create rule",
+      "active": "Active",
+      "inactive": "Off"
+    },
+    "countryPacks": {
+      "title": "Country packs",
+      "description": "Enable locale packs so contact tax IDs and addresses validate for this company.",
+      "needCompany": "Select an operating company to enable party-data validators (ABN, CNPJ, …).",
+      "empty": "No country packs available.",
+      "enabled": "On",
+      "disabled": "Off"
+    },
+    "scoring": {
+      "tabLabel": "Score",
+      "title": "Lead score",
+      "description": "Explainable fit factors (deterministic baseline).",
+      "recompute": "Recompute",
+      "emptyTitle": "No score yet",
+      "emptyDescription": "Recompute to generate explainable factors.",
+      "stale": "Stale",
+      "staleSince": "Stale since {{date}}",
+      "scoredAt": "Scored {{date}}"
+    },
+    "paymentHistory": {
+      "title": "Payments and reconciliation",
+      "description": "Review this contact's payments, invoice allocations, and provider fees.",
+      "payment": "Payment {{id}}",
+      "amountUnavailable": "Amount or currency unavailable",
+      "statusUnavailable": "Status unavailable",
+      "allocated": "{{count}} allocations · {{amount}} allocated",
+      "allocated_one": "{{count}} allocation · {{amount}} allocated",
+      "allocated_other": "{{count}} allocations · {{amount}} allocated",
+      "fees": "{{count}} fees · {{amount}}",
+      "fees_one": "{{count}} fee · {{amount}}",
+      "fees_other": "{{count}} fees · {{amount}}",
+      "matched": "{{count}} matched",
+      "unmatched": "Not yet matched to an invoice or bill line.",
+      "empty": "No payment activity",
+      "emptyHint": "Payments recorded for this contact will appear here with their reconciliation status.",
+      "messagesTitle": "Invoice reminders and messages",
+      "messagesDescription": "Review this contact's messages and the approval status of each message batch.",
+      "message": "Message",
+      "batch": "Batch #{{id}} · {{status}}",
+      "approvalUnavailable": "Approval status unavailable",
+      "messagesEmpty": "No messages",
+      "messagesEmptyHint": "Invoice reminders and message batches addressed to this contact will appear here."
+    },
+    "inbox": {
+      "tabLabel": "Inbox",
+      "title": "WhatsApp inbox",
+      "description": "Review this contact's WhatsApp conversation. Queued messages have not yet been confirmed delivered.",
+      "open": "Open thread",
+      "close": "Close conversation",
+      "emptyTitle": "No open conversation",
+      "emptyDescription": "Open a WhatsApp thread for this contact.",
+      "compose": "Outbound message",
+      "placeholder": "Type a message…",
+      "actionFailed": "The request failed. Your message has been retained.",
+      "phoneRequired": "Add an eligible WhatsApp number for this contact before opening a conversation.",
+      "queueMessage": "Queue message",
+      "delivery": {
+        "queued": "Saved to the local queue",
+        "draft": "Local draft",
+        "accepted": "Provider accepted; delivery is unconfirmed",
+        "delivered": "Provider confirmed delivery",
+        "failed": "Provider reported delivery failure",
+        "inconclusive": "No verified delivery status is available",
+        "reference": "Provider reference {{reference}}",
+        "reason": "Provider reason {{reason}}",
+        "reasonUnavailable": "The provider failure reason is unavailable.",
+        "refresh": "Refresh delivery status"
+      }
+    },
+    "relIntel": {
+      "title": "Relationship intelligence",
+      "description": "Strength from active relationships and hierarchy depth.",
+      "recompute": "Recompute",
+      "empty": "No insight yet — recompute to generate.",
+      "relationships": "Relationships",
+      "depth": "Depth",
+      "stale": "Stale",
+      "staleSince": "Stale since {{date}}",
+      "computedAt": "Computed {{date}}"
+    },
+    "segments": {
+      "rulesTitle": "Dynamic segment rules",
+      "rulesDescription": "Contacts must match every rule. Evaluate to refresh membership.",
+      "select": "Dynamic segment",
+      "selectPlaceholder": "Choose segment",
+      "noRules": "No rules yet.",
+      "evaluate": "Evaluate",
+      "addRule": "Add rule",
+      "evaluated": "Membership refreshed.",
+      "existingMembers": "Current membership: {{count}}",
+      "removeAllImpact": "This removes every rule. Current membership stays in place, and evaluation requires at least one rule.",
+      "removeRule": "Remove rule",
+      "replacementImpact": "These rules replace the current rules. Existing membership changes when you evaluate the new rules.",
+      "replacementTitle": "Rules after saving",
+      "resetRules": "Reload saved rules",
+      "reviewRules": "Review changes",
+      "ruleField": "Rule field {{number}}",
+      "ruleOperator": "Rule operator {{number}}",
+      "rulesCannotEdit": "These saved rules include settings that this editor cannot preserve.",
+      "rulesChanged": "The saved rules changed while you were editing.",
+      "rulesRefreshConflict": "Saved rules could not be verified. Reload the saved rules before replacing them.",
+      "rulesSaved": "Rules saved. Evaluate to update membership.",
+      "ruleValue": "Rule value {{number}}",
+      "saveRules": "Save replacement rules",
+      "fields": {
+        "CountryCode": "Country code",
+        "City": "City",
+        "Industry": "Industry",
+        "IsCustomer": "Customer",
+        "IsProspect": "Prospect",
+        "IsVendor": "Vendor",
+        "TagId": "Contact tag"
+      },
+      "operators": {
+        "Eq": "Equals",
+        "Neq": "Does not equal",
+        "Contains": "Contains",
+        "IsTrue": "Yes",
+        "IsFalse": "No"
+      }
+    },
+    "inlineEdit": {
+      "emailInvalid": "Enter a valid email address",
+      "leadNameRequired": "A lead needs a contact name",
+      "nameRequired": "A contact needs a name",
+      "opportunityNameRequired": "An opportunity needs a name",
+      "phoneRequired": "Enter a phone number",
+      "revenueInvalid": "Enter a revenue of 0 or more"
+    },
+    "myActivities": {
+      "empty": "You have no open activities.",
+      "noDeadline": "No deadline",
+      "overdue": "Overdue",
+      "tabLabel": "My activities"
+    },
+    "kpi": {
+      "expectedRevenue": "Expected revenue",
+      "expectedRevenueLoading": "Revenue or currency data is loading.",
+      "expectedRevenueUnavailable": "Required revenue or currency data is unavailable.",
+      "deadlineUnavailable": "Required opportunity deadlines are unavailable.",
+      "open": "Open opportunities",
+      "overdue": "Past deadline"
+    },
+    "workflow": {
+      "nextActions": "Next actions",
+      "newLead": "New lead",
+      "lifecycle": "New enquiry → Qualified lead → Opportunity → Won or Lost. Contacts hold relationship details; sales orders are created from opportunities.",
+      "stage": "Stage: {{stage}}",
+      "chooseConversionResult": "Choose a contact, an opportunity, or both before converting.",
+      "openOpportunities": "View opportunities",
+      "openContacts": "View contacts",
+      "viewLeads": "View leads",
+      "viewActivities": "View activities",
+      "recordKinds": {
+        "lead": "Lead",
+        "opportunity": "Opportunity",
+        "contact": "Contact"
+      },
+      "status": {
+        "open": "Open opportunity",
+        "won": "Won",
+        "lost": "Lost"
+      },
+      "actions": {
+        "qualify": "Qualify lead",
+        "convertLead": "Convert lead",
+        "changeStage": "Move stage",
+        "won": "Mark won",
+        "lost": "Mark lost",
+        "createOrder": "Create sales order",
+        "followUp": "Schedule follow-up",
+        "edit": "Edit details"
+      },
+      "reasons": {
+        "sourceUnavailable": "Records are not ready. Refresh or retry the list before making changes.",
+        "permissionRequired": "Your role does not allow this action. Ask an administrator for access.",
+        "conversionPermissionRequired": "Creating a contact and opportunity requires access to create both records.",
+        "saving": "Saving changes. Wait for confirmation before taking another action.",
+        "companyRequired": "Select an operating company to work with deals.",
+        "stagesRequired": "Pipeline stages must load and include an active stage. Retry or open Pipeline setup.",
+        "wonStageRequired": "Configure exactly one Won stage and make sure it is active in Pipeline setup.",
+        "lostReasonRequired": "Load or configure a loss reason in Pipeline setup before marking a deal lost.",
+        "customerRequired": "Use Edit details to link a customer before creating a sales order.",
+        "orderSetupRequired": "Sales order creation needs loaded price lists, warehouses, and a Won pipeline stage. Check Sales, Inventory, and Pipeline setup.",
+        "activityTypeRequired": "An active activity type must be available before scheduling. Ask an administrator to configure one or retry loading the list."
+      },
+      "feedback": {
+        "qualified": "Lead qualified. You can now convert it.",
+        "won": "Opportunity marked won.",
+        "lost": "Opportunity marked lost.",
+        "stageChanged": "Pipeline stage updated.",
+        "scheduled": "Follow-up scheduled.",
+        "converted": "Lead converted. Your selected records are ready.",
+        "saved": "Changes saved.",
+        "failed": "Could not complete the action",
+        "activityCompleted": "Activity completed.",
+        "activityFailed": "Could not complete the activity",
+        "leadCreated": "Lead saved. Qualify it or schedule a follow-up next.",
+        "opportunityCreated": "Opportunity saved. Schedule a follow-up to keep it moving.",
+        "contactCreated": "Contact saved.",
+        "created": "Record saved."
+      }
+    },
+    "myWork": {
+      "title": "My Work",
+      "description": "Start with overdue follow-ups, then today’s activities and your deals needing attention.",
+      "overdue": "Overdue",
+      "today": "Today",
+      "upcoming": "Upcoming",
+      "deals": "My deals needing attention",
+      "dealsHint": "Your open deals in the selected company with an overdue close date or no open follow-up.",
+      "recordUnavailable": "The linked record is unavailable. Check access or retry its list.",
+      "empty": {
+        "overdue": "No overdue follow-ups.",
+        "today": "Nothing scheduled for today. Open a lead or deal to schedule a follow-up.",
+        "upcoming": "No upcoming follow-ups.",
+        "deals": "Your deals have no outstanding follow-up gaps."
+      },
+      "source": {
+        "loading": "Loading your work…",
+        "denied": "You do not have access to this list.",
+        "error": "This list could not load. Retry to see your work.",
+        "partial": "This list is out of date. Retry before taking action."
+      }
+    },
+    "whatsapp": {
+      "description": "Queue a message, review its exact recipient and content, then confirm provider sending.",
+      "reopen": "Reopen thread",
+      "reviewChanged": "The message or recipient changed. Refresh the conversation and review again.",
+      "reviewExpired": "This review expired. Preview the message again before sending.",
+      "queueReminder": "Queue WhatsApp review reminder",
+      "reminderUnavailable": "The reminder could not be confirmed. Check the assignment, staff connection and WhatsApp permissions.",
+      "queueForReview": "Queue for review",
+      "queueNotice": "Queueing does not send a WhatsApp message. A connected sender, recorded consent and a separate confirmation are required.",
+      "reviewAndSend": "Review and send via WhatsApp",
+      "review": "WhatsApp send review",
+      "queuedNotSent": "Queued does not mean sent. Confirm the exact message below.",
+      "stopped": "This recipient has opted out. Sending is blocked.",
+      "quietHours": "Sending is blocked during the recipient’s quiet hours.",
+      "existingAttempt": "This message already has an attempt. Check its status; do not resend.",
+      "mode": "Message type",
+      "reply": "Reply within the customer service window",
+      "windowClosed": "The reply window is closed. Use an approved utility template.",
+      "parameter": "Template parameter",
+      "templateMismatch": "This template differs from the queued message. Copy its text to the composer and queue a new message; this one remains unsent.",
+      "useTemplate": "Use this text in the composer",
+      "preview": "Preview exact message",
+      "expires": "This review expires after 10 minutes. Permission, consent and template approval are checked again when sending.",
+      "confirm": "Confirm and send once",
+      "transport": "Provider request",
+      "delivery": "Recipient delivery",
+      "noRetry": "Acceptance is not delivery. Unknown outcomes are not resent automatically.",
+      "refreshStatus": "Refresh status without resending",
+      "triage": "Review incoming WhatsApp exceptions",
+      "exceptions": "Incoming exceptions",
+      "triageNotice": "Administration only. Match an unknown sender in CRM or resolve the processing issue before retrying. Conflicting provider events cannot be replayed.",
+      "retryReason": "What did you resolve?",
+      "retryProcessing": "Retry incoming processing",
+      "noExceptions": "No incoming exceptions in this sender’s queue."
+    }
+  }
+}

@@ -445,3 +445,14 @@ pub(crate) fn prepaid_enabled(ctx: &ReducerContext, org: u64, agent: u64) -> boo
         .collect::<Vec<_>>();
     matches!(pools.as_slice(), [pool] if pool.agent_id == agent && pool.currency == "USD")
 }
+
+/// Whether the organization has any explicitly enabled prepaid pool.
+/// Sponsored auto-rollover must never mint a new sponsored period once an
+/// organization has opted into prepaid funding.
+pub(crate) fn has_enabled_prepaid_account(ctx: &ReducerContext, org: u64) -> bool {
+    ctx.db
+        .ai_prepaid_account()
+        .ai_prepaid_account_by_org()
+        .filter(&org)
+        .any(|row| row.is_enabled)
+}

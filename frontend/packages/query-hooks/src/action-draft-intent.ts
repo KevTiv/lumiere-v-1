@@ -20,10 +20,15 @@ export type ActionDraftChatAction = {
   }
 }
 
-/** Legacy draft opt-in. Native explicit requests are resolved by assistant-actions first. */
+/** Only an explicit order command can opt into a governed draft. */
+export function requestedOrderReducer(text: string) {
+  const match = /^@create\s+(sales?|purchase)\s+order\b/i.exec(text.trim())
+  if (!match) return undefined
+  return match[1]?.toLowerCase() === "purchase" ? "create_purchase_order" : "create_sale_order"
+}
+
 export function looksLikeActionDraftRequest(text: string): boolean {
-  const trimmed = text.trim()
-  return /^@create\s+(?:sales? order|purchase order)\b/i.test(trimmed)
+  return requestedOrderReducer(text) != null
 }
 
 export function persistedDraftsToChatActions(
@@ -80,14 +85,4 @@ export function parseStoredChatRunId(metadata?: string | null): number | undefin
   } catch {
     return undefined
   }
-}
-
-export function chatActionsToMetadata(
-  actions: ActionDraftChatAction[],
-  runId?: number,
-): string {
-  return JSON.stringify({
-    ...(actions.length > 0 ? { actions } : {}),
-    ...(runId != null && Number.isSafeInteger(runId) && runId > 0 ? { runId } : {}),
-  })
 }

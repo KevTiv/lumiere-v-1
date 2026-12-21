@@ -96,9 +96,12 @@ pub(crate) fn apply_generated_reconstruction_row(
     table_name: &str,
     row_json: &str,
 ) -> Result<GeneratedApplyOutcome, String> {{
-    match table_name {{
-{arms}        _ => Err("table is not in the generated reconstruction allowlist".to_string()),
-    }}
+    // Keep each table's row temporaries in a separate stack frame. A single
+    // unoptimized match body over the full manifest exhausts the Wasm stack.
+    let apply: fn(&ReducerContext, u64, &str) -> Result<GeneratedApplyOutcome, String> = match table_name {{
+{arms}        _ => return Err("table is not in the generated reconstruction allowlist".to_string()),
+    }};
+    apply(ctx, organization_id, row_json)
 }}
 "#,
         orders = manifest
@@ -166,7 +169,7 @@ fn emit_arm(table: &Table, source: &SourceTable) -> String {
             .to_string()
     };
     format!(
-        r#"        {table_name:?} => {{
+        r#"        {table_name:?} => |ctx, organization_id, row_json| {{
             use crate::{rust_path}::{{{accessor} as _, {rust_type}}};
 {compatibility_normalization}            let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<{rust_type}>>(row_json)
@@ -361,6 +364,11 @@ mod tests {
         assert!(output.contains("row.organization_id != organization_id"));
         assert!(output.contains("rows.id().find(&row.id)"));
         assert!(output.contains("\"pos_order\" => Some(7)"));
+        assert!(output.contains("let apply: fn(&ReducerContext, u64, &str)"));
+        assert!(output.contains("\"pos_order\" => |ctx, organization_id, row_json|"));
+        assert!(output
+            .contains("_ => return Err(\"table is not in the generated reconstruction allowlist"));
+        assert!(output.contains("apply(ctx, organization_id, row_json)"));
         let _ = fs::remove_dir_all(root);
     }
 

@@ -48,6 +48,11 @@ pub(super) fn router() -> Router<Arc<AppState>> {
             "/presentation/pages/:module_id/:page_id",
             get(personal_pages::get_layout).put(personal_pages::save_layout),
         )
+        .route(
+            "/ai/chat/widget-receipts",
+            get(personal_pages::list_assistant_widget_receipts)
+                .post(personal_pages::save_assistant_widget_receipt),
+        )
         .layer(DefaultBodyLimit::max(96 * 1024))
 }
 
@@ -144,7 +149,7 @@ async fn validate(
 ) -> Result<Json<Value>, ApiError> {
     let context = context(&state, &headers, &cookies).await?;
     let catalog = catalog(&context)?;
-    let diagnostics = validate_module_draft(&draft, &catalog, &limits())
+    let diagnostics = validate_module_draft(&draft, &catalog, &ValidationLimits::DRAFT)
         .err()
         .unwrap_or_default();
     Ok(Json(
@@ -164,18 +169,6 @@ fn catalog(context: &TrustedOperationContext) -> Result<ValidationCatalog, ApiEr
             fields: capability.fields,
         }],
     })
-}
-
-fn limits() -> ValidationLimits {
-    ValidationLimits {
-        max_pages: 8,
-        max_nodes_per_page: 16,
-        max_fields_per_node: 32,
-        max_page_size: 100,
-        max_read_bindings: 16,
-        max_id_length: 64,
-        max_title_length: 160,
-    }
 }
 
 async fn preview_options(
@@ -200,9 +193,8 @@ async fn preview(
 ) -> Result<Json<PreviewResponse>, ApiError> {
     let context = context(&state, &headers, &cookies).await?;
     let catalog = catalog(&context)?;
-    let mut preview_limits = limits();
-    preview_limits.max_read_bindings = 4;
-    if let Err(diagnostics) = validate_module_draft(&request.definition, &catalog, &preview_limits)
+    if let Err(diagnostics) =
+        validate_module_draft(&request.definition, &catalog, &ValidationLimits::PREVIEW)
     {
         return Err(ApiError::Unprocessable(
             serde_json::to_string(&diagnostics).map_err(ApiError::internal)?,

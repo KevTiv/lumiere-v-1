@@ -15,7 +15,8 @@ export interface PaymentLookupRow {
   amountResidual?: unknown; paymentTransactionId?: unknown; allocatedMoveLineId?: unknown
   allocatedAmount?: unknown; isReversal?: unknown; reversedReconciliationId?: unknown
   residualBefore?: unknown; residualAfter?: unknown; writeOffAmount?: unknown; writeOffAccountId?: unknown
-  externalReference?: unknown
+  externalReference?: unknown; grossExternalAmount?: unknown; netAccountAmount?: unknown
+  occurredAt?: unknown; metadata?: unknown
 }
 
 export function paymentId(value: unknown): bigint | null {
@@ -136,11 +137,12 @@ export async function prepareStatementImport(values: FormValues, companyId: bigi
   const openingBalance = paymentInputAmount(values.openingBalance)
   if (!file || companyId <= 0n || !journalId || !currencyId || openingBalance == null) throw new Error(setupError)
   const csvData = await file.text()
+  const preset = values.csvPreset === "mtn_momo_rw" ? "mtn_momo_rw" : "generic"
   return { file, companyId, journalId, currencyId, params: {
     fileName: String(values.fileName ?? "").trim() || file.name,
     idempotencyKey: await statementImportIdempotencyKey(companyId, journalId, currencyId, csvData),
     openingBalance,
-    rows: statementImportRows(csvData),
+    rows: statementImportRows(csvData, { preset }),
   } }
 }
 

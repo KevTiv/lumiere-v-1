@@ -64,6 +64,7 @@ import type {
   UpdateAccountTaxParams,
   UpdateCrossoveredBudgetLineParams,
   UpdateCrossoveredBudgetParams,
+  UpdatePaymentAccountParams,
 } from "@lumiere/stdb/types"
 import {
   invalidateStdbQueryResources,
@@ -222,6 +223,34 @@ export function useCreatePaymentAccount(organizationId: bigint) {
   })
 }
 
+export function useUpdatePaymentAccount(organizationId: bigint) {
+  const qc = useQueryClient()
+  return useMutation<void, Error, { accountId: bigint; params: UpdatePaymentAccountParams }>({
+    mutationFn: async ({ accountId, params }) => {
+      await dispatchNamedOperation(
+        "update_payment_account",
+        { accountId, params: stdbParamsToJson(params, "UpdatePaymentAccountParams") },
+        "Unable to update the payment account",
+      )
+    },
+    onSuccess: () => invalidateOperationalPaymentQueries(qc, organizationId),
+  })
+}
+
+export function useArchivePaymentAccount(organizationId: bigint) {
+  const qc = useQueryClient()
+  return useMutation<void, Error, bigint>({
+    mutationFn: async (accountId) => {
+      await dispatchNamedOperation(
+        "archive_payment_account",
+        { accountId },
+        "Unable to archive the payment account",
+      )
+    },
+    onSuccess: () => invalidateOperationalPaymentQueries(qc, organizationId),
+  })
+}
+
 export function useCreatePaymentTransaction(organizationId: bigint) {
   const qc = useQueryClient()
   return useMutation<void, Error, CreatePaymentTransactionParams>({
@@ -310,14 +339,16 @@ export function useReconcilePaymentWithInvoice(organizationId: number, companyId
   })
 }
 
+export async function createAccountPaymentCommand(params: CreatePaymentParams) {
+  const { urlPath, init } = stdbBffCommandPost("create_payment", { params: paymentParamsToJson(params) })
+  const r = await apiFetch(urlPath, init)
+  if (!r.ok) throw new Error(await parseCallError(r))
+}
+
 export function useCreateAccountPayment(organizationId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (params: CreatePaymentParams) => {
-      const { urlPath, init } = stdbBffCommandPost("create_payment", { params: paymentParamsToJson(params) })
-      const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error(await parseCallError(r))
-    },
+    mutationFn: createAccountPaymentCommand,
     onSuccess: () => invalidateAccountPaymentQueries(qc, organizationId),
   })
 }

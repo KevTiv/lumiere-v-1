@@ -132,6 +132,8 @@ pub struct ProviderCapabilityDescriptor {
     pub driver: String,
     pub status: ProviderStatus,
     pub capabilities: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -146,11 +148,23 @@ pub struct HarnessDescriptor {
     pub providers: Vec<ProviderCapabilityDescriptor>,
 }
 
+const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434";
+
 fn provider(
     kind: ProviderKind,
     driver: &str,
     status: ProviderStatus,
     capabilities: &[&str],
+) -> ProviderCapabilityDescriptor {
+    provider_with_reason(kind, driver, status, capabilities, None)
+}
+
+fn provider_with_reason(
+    kind: ProviderKind,
+    driver: &str,
+    status: ProviderStatus,
+    capabilities: &[&str],
+    reason: Option<&str>,
 ) -> ProviderCapabilityDescriptor {
     ProviderCapabilityDescriptor {
         kind,
@@ -165,11 +179,34 @@ fn provider(
         } else {
             Vec::new()
         },
+        reason: reason.map(str::to_string),
     }
 }
 
 fn present(value: Option<&str>) -> bool {
     value.is_some_and(|value| !value.trim().is_empty())
+}
+
+fn is_valid_http_url(value: &str) -> bool {
+    reqwest::Url::parse(value)
+        .is_ok_and(|parsed| matches!(parsed.scheme(), "http" | "https") && parsed.host().is_some())
+}
+
+fn ollama_llm_configured_with_env(config: &Config, env_ollama_url: Option<&str>) -> bool {
+    let url = config.ollama_url.trim();
+    if url.is_empty() || !is_valid_http_url(url) {
+        return false;
+    }
+    if url.trim_end_matches('/') != DEFAULT_OLLAMA_URL {
+        return true;
+    }
+    // `Config::from_env` defaults `ollama_url` to `http://localhost:11434`, and
+    // `providers::check_readiness` only probes Ollama when embedding or vision
+    // uses it. Do not mark Ollama LLM available from that fallback alone.
+    present(env_ollama_url)
+        || config.embedding_provider == "ollama"
+        || config.vision_provider == "ollama"
+        || config.ollama_supports_tool_calling
 }
 
 /// Provider list from the existing flat `Providers` surface plus config.
@@ -208,22 +245,28 @@ pub fn provider_descriptors(
                 &["chat", "tool_calling"],
             ));
         }
-        let ollama_status = if present(Some(&config.ollama_url)) {
-            ProviderStatus::Available
-        } else {
-            ProviderStatus::Unconfigured
-        };
+        let env_ollama_url = std::env::var("OLLAMA_URL").ok();
+        let (ollama_status, ollama_reason) =
+            if ollama_llm_configured_with_env(config, env_ollama_url.as_deref()) {
+                (ProviderStatus::Available, None)
+            } else {
+                (
+                    ProviderStatus::Unconfigured,
+                    Some("Ollama is not explicitly configured"),
+                )
+            };
         // Ollama tool calling is an explicit opt-in (see `Config`).
         let ollama_caps: &[&str] = if config.ollama_supports_tool_calling {
             &["chat", "tool_calling"]
         } else {
             &["chat"]
         };
-        out.push(provider(
+        out.push(provider_with_reason(
             ProviderKind::Llm,
             "ollama",
             ollama_status,
             ollama_caps,
+            ollama_reason,
         ));
     }
 
@@ -240,17 +283,27 @@ pub fn provider_descriptors(
         status_of(providers.embedder.name()),
         &["embeddings"],
     ));
-    out.push(provider(
+    let (vision_status, vision_reason) = match providers.vision.name() {
+        "disabled" => (ProviderStatus::Disabled, None),
+        "mistral-ocr" if config.vision_provider == "mistral" => (ProviderStatus::Available, None),
+        _ => (
+            ProviderStatus::Disabled,
+            Some("Mistral OCR is required by /v1/ocr"),
+        ),
+    };
+    out.push(provider_with_reason(
         ProviderKind::Vision,
         providers.vision.name(),
-        status_of(providers.vision.name()),
+        vision_status,
         &["ocr"],
+        vision_reason,
     ));
-    out.push(provider(
+    out.push(provider_with_reason(
         ProviderKind::DocumentParser,
         providers.parser.name(),
-        ProviderStatus::Available,
-        &["document_parsing"],
+        ProviderStatus::Disabled,
+        &[],
+        Some("document parsing is not wired in this gateway build"),
     ));
     out.push(provider(
         ProviderKind::WebSearch,
@@ -419,10 +472,6 @@ pub(crate) mod test_support {
             ai_certification_timeout_secs: 30,
             worker_poll_secs: 10,
             worker_batch_size: 20,
-            kaggle_username: None,
-            kaggle_api_key: None,
-            dataset_cache_dir: "/tmp".into(),
-            kaggle_cache_ttl_secs: 60,
             embedding_provider: "disabled".into(),
             ollama_url: "http://ollama.internal.example:11434".into(),
             ollama_embed_model: "embed-model".into(),
@@ -455,7 +504,7 @@ pub(crate) mod test_support {
 
     pub(crate) async fn state(config: Config) -> AppState {
         let http = reqwest::Client::new();
-        let providers = providers::build(&config, http.clone()).expect("test providers");
+        let providers = providers::build(&config).expect("test providers");
         let vector_store = Arc::new(
             VectorStore::new(
                 &config.qdrant_url,
@@ -484,8 +533,6 @@ pub(crate) mod test_support {
             spend_read_stdb: None,
             http: Arc::new(http),
             activity_watermarks: Arc::new(dashmap::DashMap::new()),
-            download_jobs: Arc::new(dashmap::DashMap::new()),
-            kaggle_search_cache: Arc::new(dashmap::DashMap::new()),
             agent_rate_limiter: Arc::new(AgentRateLimiter::new()),
         }
     }
@@ -650,6 +697,14 @@ mod tests {
         assert_eq!(vision[0].status, ProviderStatus::Disabled);
         assert!(vision[0].capabilities.is_empty());
         assert_eq!(
+            find(ProviderKind::DocumentParser)[0].status,
+            ProviderStatus::Disabled
+        );
+        assert!(find(ProviderKind::DocumentParser)[0]
+            .capabilities
+            .is_empty());
+        assert!(find(ProviderKind::DocumentParser)[0].reason.is_some());
+        assert_eq!(
             find(ProviderKind::WebSearch)[0].status,
             ProviderStatus::Disabled
         );
@@ -667,6 +722,46 @@ mod tests {
         assert!(!descriptor.features.evidence_gate);
         assert!(!descriptor.features.proposal_workspaces);
         assert!(!descriptor.features.specialist_delegation);
+    }
+
+    #[tokio::test]
+    async fn ollama_vision_and_default_ollama_url_are_not_advertised_available() {
+        let mut config = test_support::config();
+        config.ollama_url = DEFAULT_OLLAMA_URL.into();
+        config.embedding_provider = "disabled".into();
+        config.vision_provider = "disabled".into();
+        config.ollama_supports_tool_calling = false;
+        assert!(!ollama_llm_configured_with_env(&config, None));
+        assert!(!ollama_llm_configured_with_env(&config, Some("   ")));
+        assert!(ollama_llm_configured_with_env(
+            &config,
+            Some(DEFAULT_OLLAMA_URL)
+        ));
+
+        let mut custom = config.clone();
+        custom.ollama_url = "http://ollama.internal.example:11434".into();
+        assert!(ollama_llm_configured_with_env(&custom, None));
+
+        let mut invalid = config.clone();
+        invalid.ollama_url = "not-a-url".into();
+        assert!(!ollama_llm_configured_with_env(&invalid, Some("not-a-url")));
+
+        config.vision_provider = "ollama".into();
+        assert!(ollama_llm_configured_with_env(&config, None));
+        let state = test_support::state(config.clone()).await;
+        let descriptor = describe(&config, &state, &BuildAdmission::CURRENT);
+        let vision = descriptor
+            .providers
+            .iter()
+            .find(|entry| entry.kind == ProviderKind::Vision)
+            .expect("vision entry");
+        assert_eq!(vision.driver, "ollama-llava");
+        assert_eq!(vision.status, ProviderStatus::Disabled);
+        assert!(vision.capabilities.is_empty());
+        assert_eq!(
+            vision.reason.as_deref(),
+            Some("Mistral OCR is required by /v1/ocr")
+        );
     }
 
     #[tokio::test]

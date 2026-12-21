@@ -352,7 +352,9 @@
     "metadata"
   ],
   "AddDocumentVersionParams": [
-    "changes_description"
+    "changes_description",
+    "restore_from_version_id",
+    "restore_base_version_id"
   ],
   "AddLandedCostLineParams": [
     "metadata"
@@ -741,6 +743,16 @@
   "AiSpendReservation": [
     "settled_by",
     "settled_at"
+  ],
+  "AiSymbolicProposal": [
+    "program_version_id"
+  ],
+  "AiSymbolicRun": [
+    "proposal_id",
+    "parent_run_id",
+    "observation_sha_256",
+    "report_id",
+    "artifact_sha_256"
   ],
   "AiTeamMember": [
     "avatar_url",
@@ -2178,6 +2190,12 @@
     "clearing_account_id",
     "metadata"
   ],
+  "CreatePaymentCollectionIntentParams": [
+    "source_move_id",
+    "payer_message",
+    "payee_note",
+    "metadata"
+  ],
   "CreatePaymentFeeParams": [
     "fee_account_id",
     "tax_account_id",
@@ -3369,6 +3387,15 @@
   "FleetVehicleServiceType": [
     "company_id"
   ],
+  "FormalJob": [
+    "lease_owner"
+  ],
+  "FormalObligation": [
+    "tax_deadline_id",
+    "original_status",
+    "original_completed_at",
+    "original_completed_by"
+  ],
   "FxRevaluationRun": [
     "reference",
     "create_uid",
@@ -4147,11 +4174,37 @@
     "archived_at",
     "metadata"
   ],
+  "PaymentCollectionIntent": [
+    "source_move_id",
+    "payer_message",
+    "payee_note",
+    "provider_status",
+    "financial_transaction_id",
+    "failure_reason",
+    "payment_transaction_id",
+    "verified_at",
+    "materialized_at",
+    "metadata"
+  ],
   "PaymentFee": [
     "fee_account_id",
     "tax_account_id",
     "provider_reference",
     "metadata"
+  ],
+  "PaymentProviderConnection": [
+    "account_holder_name",
+    "webhook_url",
+    "last_health_check",
+    "last_error",
+    "deleted_at",
+    "metadata"
+  ],
+  "PaymentProviderEventReceipt": [
+    "financial_transaction_id"
+  ],
+  "PaymentProviderPrincipal": [
+    "retired_at"
   ],
   "PaymentReconciliation": [
     "write_off_account_id",
@@ -4959,6 +5012,17 @@
     "cost",
     "metadata"
   ],
+  "RecordPaymentIntentSubmissionParams": [
+    "provider_status",
+    "failure_reason"
+  ],
+  "RecordPaymentProviderHealthParams": [
+    "error_message"
+  ],
+  "RecordPaymentProviderVerificationParams": [
+    "financial_transaction_id",
+    "failure_reason"
+  ],
   "RecordPayrollExportResultParams": [
     "external_ref",
     "payload_hash",
@@ -5089,6 +5153,10 @@
     "company_id",
     "journal_id",
     "metadata"
+  ],
+  "ReserveAiSymbolicRunParams": [
+    "proposal_id",
+    "parent_run_id"
   ],
   "ResourceAllocation": [
     "employee_id",
@@ -7329,6 +7397,11 @@
     "notes",
     "metadata"
   ],
+  "UpsertPaymentProviderConnectionParams": [
+    "account_holder_name",
+    "webhook_url",
+    "metadata"
+  ],
   "UpsertProposalComplianceRequirementParams": [
     "description",
     "waiver_rationale",
@@ -7526,6 +7599,10 @@
     "runtime_revision",
     "queue_job_id",
     "queue_effect_receipt_key"
+  ],
+  "WorkflowDesign": [
+    "schedule",
+    "purchase_gate"
   ],
   "WorkflowEdge": [
     "company_id",

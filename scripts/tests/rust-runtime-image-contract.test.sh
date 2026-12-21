@@ -21,10 +21,12 @@ expected = {
     "gateway",
     "hr-integration-worker",
     "owner-report-worker",
+    "payment-integration-worker",
     "projection-worker",
     "project-integration-worker",
     "storage-migrate",
     "workflow-worker",
+    "whatsapp-inbox-worker",
 }
 
 for binary in expected - {"gateway"}:

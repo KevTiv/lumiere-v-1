@@ -1,11 +1,14 @@
 'use client';
 
+import { RelatedProductionJobs } from '../../../../../components/related-production-jobs';
+import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { BillSourcePreview } from '../../../../../components/finance-source-preview';
 import { FinanceReviewWorkspace } from '@lumiere/ui/composed/finance-review-workspace';
 import { useResetAccountMoveToDraft } from '@lumiere/query-hooks/hooks/pass9-record-actions';
+import { linkedOrderHref } from '@/lib/record-list-route';
 import { useRBAC } from '@/lib/rbac-context';
 import { useUnsavedChangesGuard } from '@lumiere/ui';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
@@ -30,6 +33,7 @@ import {
   RecordAuditTab,
   AccountMoveChanges,
   RecordChatter,
+  RecordNextStepCard,
   RecordPage,
   RecordWorkflowActions,
   SmartButtons,
@@ -64,13 +68,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton, Skeleton } from '@lumiere/ui/components/skeleton';
 import { InvoiceDocument, formatInvoiceMoney, readInvoiceDocumentContent, resolveDraftInvoiceDocument } from '../../../../../../packages/ui/src/accounting-components/invoice-document';
 import { ModuleDataNotice } from '../../../../../../packages/ui/src/pages/module-data-notice';
 import { mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
-import { WorkflowError, variantTag, type AnyWorkflowAction, type RowValueMap } from '@lumiere/erp-workflows';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
+import { WorkflowError, variantTag, type AnyWorkflowAction, type RowValueMap, type TransitionNotice } from '@lumiere/erp-workflows';
 import { buildAccountLabelMap, buildSourceDocumentLabelMap } from '@lumiere/stdb/read-models';
 import {
   useAccountAccounts,
@@ -122,6 +127,8 @@ import {
 import { invoiceKind, invoiceStatus } from '../../invoice-status';
 import { InvoiceWorkflowGuide } from '@lumiere/ui/accounting-components/invoice-workflow-guide';
 import { RegisterPaymentOnInvoiceDialog } from '../../register-payment-on-invoice-dialog';
+import { MomoInvoiceInstructions, MomoRequestDialog, readIntentOpt } from '../../momo-request-dialog';
+import { Smartphone } from 'lucide-react';
 import { invoiceDocumentLines, invoiceRecordAmount, invoiceRecordCurrency, invoiceRecordLines, resolveInvoiceRecord, sameCompany } from './invoice-record';
 import { InvoiceEmailReviewDialog } from '../../../../../../packages/ui/src/accounting-components/invoice-email-review-dialog';
 import { invoiceEmailDocumentKey, invoiceEmailRecordRevision, invoiceEmailScope, type InvoiceEmailDocument } from '../../../../../../packages/ui/src/accounting-components/invoice-email-review';
@@ -160,7 +167,7 @@ function InvoicePageCompany(props: InvoicePageClientProps & { organizationId: nu
   if (operatingCompanyId != null) retainedCompany.current = operatingCompanyId;
   if (retainedCompany.current == null) {
     return (
-      <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">
+      <div className="rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
         Select an active company to open this document.
       </div>
     );
@@ -192,7 +199,8 @@ function InvoicePageLoaded({
   const resetPendingGuard = useUnsavedChangesGuard(false, resetMove.isPending);
   const { confirm: confirmReset, dialog: resetDialog } = useConfirmDialog();
 
-  const movesRead = moduleCollection(useAccountMoves(orgId, { enabled: true }));
+  const movesQuery = useAccountMoves(orgId, { enabled: true });
+  const movesRead = moduleCollection(movesQuery);
   const paymentsRead = moduleCollection(useAccountPayments(orgId, { enabled: true }));
   const linesRead = moduleCollection(useAccountMoveLines(orgId, { enabled: true }));
   const accountsRead = moduleCollection(useAccountAccounts(orgId, { enabled: true }));
@@ -217,6 +225,21 @@ function InvoicePageLoaded({
   const updateLine = useUpdateAccountMoveLine(organizationId, operatingCompanyId);
   const deleteLine = useDeleteAccountMoveLine(organizationId);
 
+  const handoffRef = useRef<{
+    label: string;
+    kind: string;
+    isCommercialDocument: boolean;
+    paymentAllowed: boolean;
+    canQueueEmail: boolean;
+    openEmailReview: () => void;
+  }>({
+    label: `#${moveId}`,
+    kind: 'entry',
+    isCommercialDocument: false,
+    paymentAllowed: false,
+    canQueueEmail: false,
+    openEmailReview: () => undefined,
+  });
   const workflowSurface = useWorkflowSurface({ organizationId });
   const resolvePostingAccounts = useCallback(() => {
     const resolved = resolveDefaultCogsInventoryAccountIds(accounts as readonly Row[]);
@@ -234,13 +257,50 @@ function InvoicePageLoaded({
       resolvePostingAccounts,
       missingAccountsMessage: t('accounting.invoices.postMissingCogsAccounts'),
     },
-    { navigate: workflowSurface.navigate, record: workflowSurface.record, notify: workflowSurface.notify },
+    {
+      navigate: workflowSurface.navigate,
+      record: workflowSurface.record,
+      notify: (notice: TransitionNotice) => {
+        if (notice.kind === 'success' && notice.transitionId === 'accounting.invoice.post') {
+          const ctx = handoffRef.current;
+          if (ctx.isCommercialDocument && ctx.paymentAllowed) {
+            showWorkflowToast({
+              kind: 'success',
+              title:
+                ctx.kind === 'bill'
+                  ? t('accounting.invoices.billPostedToast', { defaultValue: 'Vendor bill posted' })
+                  : t('accounting.invoices.invoicePostedToast', { defaultValue: 'Invoice posted' }),
+              description: ctx.label,
+              action: {
+                label: t('accounting.invoices.invoiceActions.registerPayment', { defaultValue: 'Register payment' }),
+                onClick: () => setRegisterOpen(true),
+              },
+            });
+            return;
+          }
+          if ((ctx.kind === 'invoice' || ctx.kind === 'creditNote') && ctx.canQueueEmail) {
+            showWorkflowToast({
+              kind: 'success',
+              title: t('accounting.invoices.invoicePostedToast', { defaultValue: 'Invoice posted' }),
+              description: ctx.label,
+              action: {
+                label: t('accounting.invoices.invoiceActions.reviewEmail', { defaultValue: 'Review email' }),
+                onClick: ctx.openEmailReview,
+              },
+            });
+            return;
+          }
+        }
+        workflowSurface.notify(notice);
+      },
+    },
   );
 
   const [nextStepUnconfirmed, setNextStepUnconfirmed] = useState(false);
   const [nextStepError, setNextStepError] = useState<string | null>(null);
   const [creditNoteOpen, setCreditNoteOpen] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [momoRequestOpen, setMomoRequestOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [docBusy, setDocBusy] = useState<'download' | 'archive' | null>(null);
 
@@ -331,7 +391,7 @@ function InvoicePageLoaded({
     } : undefined}
     onClose={() => setEmailOpen(false)}
   /> : null;
-  const emailRecoveryButton = emailReview && !emailOpen ? <Button variant="outline" className="min-h-11" onClick={() => setEmailOpen(true)}>Review original email request</Button> : null;
+  const emailRecoveryButton = emailReview && !emailOpen ? <Button variant="outline" size="sm" onClick={() => setEmailOpen(true)}>Review original email request</Button> : null;
   const accountLabelMap = useMemo(() => buildAccountLabelMap(accounts as Row[]), [accounts]);
   const sourceDocumentLabelMap = useMemo(
     () => buildSourceDocumentLabelMap([...(moves as unknown as Row[]), ...(saleOrders as unknown as Row[])]),
@@ -385,19 +445,35 @@ function InvoicePageLoaded({
     basePath: '/accounting/invoices',
     labelOf: (row) => String(row.name || row.id),
   });
+  const pager = useMemo(
+    () =>
+      navigation && navigation.total > 1
+        ? {
+            current: navigation.position,
+            total: navigation.total,
+            onPrev: navigation.previous ? () => router.push(navigation.previous!.href) : undefined,
+            onNext: navigation.next ? () => router.push(navigation.next!.href) : undefined,
+          }
+        : undefined,
+    [navigation, router],
+  );
 
-  if (!companyAvailable) return <>{emailDialog}{emailRecoveryButton}<div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground" role="status">Select an active company to open this document. Any original email queue review has been retained.</div></>;
+  if (!companyAvailable) return <>{emailDialog}{emailRecoveryButton}<div className="rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">Select an active company to open this document. Any original email queue review has been retained.</div></>;
   if (!move) {
     if (movesRead.state.status !== 'ready' && movesRead.state.status !== 'loading') {
       return <>{emailDialog}{emailRecoveryButton}<ModuleDataNotice state={movesRead.state} /></>;
     }
     if (movesRead.state.status === 'loading') {
       return (
-        <>{emailDialog}{emailRecoveryButton}<div className="space-y-4" data-testid="invoice-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-full max-w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div></>
+        <>
+          {emailDialog}
+          {emailRecoveryButton}
+          <PageSkeleton
+            kind="record"
+            aria-label={t('common.loading')}
+            data-testid="invoice-page-loading"
+          />
+        </>
       );
     }
     return (
@@ -736,10 +812,75 @@ function InvoicePageLoaded({
     },
   };
 
+  handoffRef.current = {
+    label,
+    kind,
+    isCommercialDocument,
+    paymentAllowed,
+    canQueueEmail,
+    openEmailReview,
+  };
+
+  const runPostMove = () => {
+    if (!postAction || postBlockedReason || workflow.isPending) return;
+    setNextStepError(null);
+    void postAction.execute(postAction.prepare?.(record)).catch((error: unknown) => {
+      setNextStepError(error instanceof Error ? error.message : String(error));
+      if (error instanceof WorkflowError && error.needsReadback) setNextStepUnconfirmed(true);
+    });
+  };
+
+  const railNextStep =
+    documentReady && isDraft && postAction && !postBlockedReason
+      ? {
+          title:
+            kind === 'bill'
+              ? t('accounting.workflowGuide.postBill', { defaultValue: 'Post bill' })
+              : kind === 'invoice'
+                ? t('accounting.workflowGuide.postInvoice', { defaultValue: 'Post invoice' })
+                : t('accounting.invoices.invoiceActions.postDraft', { defaultValue: 'Post draft' }),
+          description:
+            kind === 'bill'
+              ? t('accounting.invoices.nextStep.postBillDesc', { defaultValue: 'Finalize this draft vendor bill to post journal items and unlock payment.' })
+              : t('accounting.invoices.nextStep.postInvoiceDesc', { defaultValue: 'Finalize this draft document to post journal items and track payment.' }),
+          actionLabel:
+            kind === 'bill'
+              ? t('accounting.workflowGuide.postBill', { defaultValue: 'Post bill' })
+              : kind === 'invoice'
+                ? t('accounting.workflowGuide.postInvoice', { defaultValue: 'Post invoice' })
+                : postAction.label,
+          onAction: runPostMove,
+          variant: 'default' as const,
+          disabled: workflow.isPending,
+        }
+      : documentReady && isCommercialDocument && canRegisterPayment(move, kind) && paymentAllowed
+        ? {
+            title: t('accounting.invoices.invoiceActions.registerPayment', { defaultValue: 'Register payment' }),
+            description: t('accounting.invoices.nextStep.registerPaymentDesc', {
+              defaultValue: '{{amount}} remains open on this posted document.',
+              amount: money(residual),
+            }),
+            actionLabel: t('accounting.invoices.invoiceActions.registerPayment', { defaultValue: 'Register payment' }),
+            onAction: () => setRegisterOpen(true),
+            variant: 'default' as const,
+            disabled: workflow.isPending,
+          }
+        : documentReady && state === 'Posted' && (kind === 'invoice' || kind === 'creditNote') && (Boolean(emailReview) || canQueueEmail)
+          ? {
+              title: t('accounting.invoices.nextStep.reviewEmailTitle', { defaultValue: 'Review customer email' }),
+              description: t('accounting.invoices.nextStep.reviewEmailDesc', { defaultValue: 'Review and send the posted document email to the customer.' }),
+              actionLabel: t('accounting.invoices.invoiceActions.reviewEmail', { defaultValue: 'Review email' }),
+              onAction: openEmailReview,
+              variant: 'outline' as const,
+              disabled: false,
+            }
+          : null;
+
   return (
     <>
       {emailDialog}
       <ModuleDataNotice state={movesRead.state} />
+      {isCommercialDocument && <RelatedProductionJobs source="invoice" recordId={String(moveId)} companyId={operatingCompanyId} />}
       <RecordPage
         testIdPrefix="invoice"
         breadcrumbs={[
@@ -751,7 +892,7 @@ function InvoicePageLoaded({
         subtitle={partner || undefined}
         badge={<Badge variant={status.badge.variant}>{status.badge.label}</Badge>}
         statusBar={<StatusBar steps={status.steps} current={status.current} terminal={status.terminal} />}
-        navigation={navigation}
+        pager={pager}
         smartButtons={
           <SmartButtons
             testIdPrefix="invoice"
@@ -770,7 +911,7 @@ function InvoicePageLoaded({
                       label: t('accounting.invoices.saleOrder', { defaultValue: 'Sales order' }),
                       count: 1,
                       icon: <ShoppingCart className="h-4 w-4" />,
-                      href: `/sales/orders/${String(saleOrderId)}`,
+                      href: linkedOrderHref('sales', String(saleOrderId), moveId, searchParams),
                     },
                   ]
                 : []),
@@ -781,7 +922,7 @@ function InvoicePageLoaded({
                       label: t('accounting.invoices.purchaseOrder', { defaultValue: 'Purchase order' }),
                       count: 1,
                       icon: <ShoppingCart className="h-4 w-4" />,
-                      href: `/purchasing/orders/${String(purchaseOrder.id)}`,
+                      href: linkedOrderHref('purchasing', String(purchaseOrder.id), moveId, searchParams),
                     },
                   ]
                 : []),
@@ -790,14 +931,8 @@ function InvoicePageLoaded({
         }
         actions={
           <>
-            {kind !== 'invoice' && kind !== 'bill' ? <RecordWorkflowActions
-              actions={postingActions}
-              record={record}
-              onRun={(action, row) => { if (outgoingDraft && !draftReady) return; void action.execute(action.prepare?.(row)).catch(() => undefined); }}
-              primaryActionIds={new Set(['accounting.invoice.post'])}
-              pendingActionIds={workflow.isPending ? new Set(headerActions.map((action) => action.id)) : undefined}
-            /> : null}
-            {kind === 'invoice' || kind === 'creditNote' ? <Button variant="outline" className="min-h-11" onClick={openEmailReview} disabled={!emailReview && !canQueueEmail} data-testid="invoice-action-send-email"><Mail className="mr-2 size-4" />Review email</Button> : null}
+            <AskAboutRecordButton entityType="account_move" recordId={moveId} label={label} activeTab={activeTab} />
+            {kind === 'invoice' || kind === 'creditNote' ? <Button variant="outline" size="sm" onClick={openEmailReview} disabled={!emailReview && !canQueueEmail} data-testid="invoice-action-send-email"><Mail className="mr-1 h-4 w-4" />Review email</Button> : null}
             <Button
               variant="outline"
               size="sm"
@@ -813,6 +948,13 @@ function InvoicePageLoaded({
                 {t('accounting.forms.createCreditNote.title')}
               </Button>
             ) : null}
+            {kind !== 'invoice' && kind !== 'bill' ? <RecordWorkflowActions
+              actions={postingActions}
+              record={record}
+              onRun={(action, row) => { if (outgoingDraft && !draftReady) return; void action.execute(action.prepare?.(row)).catch(() => undefined); }}
+              primaryActionIds={new Set(['accounting.invoice.post'])}
+              pendingActionIds={workflow.isPending ? new Set(headerActions.map((action) => action.id)) : undefined}
+            /> : null}
             {moreActions.length > 0 ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -836,6 +978,129 @@ function InvoicePageLoaded({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
+          </>
+        }
+        rail={
+          <>
+            {railNextStep ? (
+              <RecordNextStepCard
+                testId="invoice-rail-next-step"
+                title={railNextStep.title}
+                description={railNextStep.description}
+                actionLabel={railNextStep.actionLabel}
+                onAction={railNextStep.onAction}
+                variant={railNextStep.variant}
+                disabled={railNextStep.disabled}
+              />
+            ) : null}
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('accounting.invoices.summary', { defaultValue: 'Document summary' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('accounting.invoices.summary', { defaultValue: 'Document summary' })}
+                </h2>
+              </div>
+              <dl className="divide-y divide-divider px-4 text-[13px]">
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.journalEntries.type', { defaultValue: 'Type' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{documentTitle}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">
+                    {kind === 'bill' || kind === 'vendorCredit'
+                      ? t('accounting.invoices.vendor', { defaultValue: 'Vendor' })
+                      : t('accounting.invoices.customer', { defaultValue: 'Customer' })}
+                  </dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{partner || '—'}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.journalEntries.state', { defaultValue: 'Status' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{status.badge.label}</dd>
+                </div>
+                {String(move.ref ?? '').trim() ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('accounting.journalEntries.ref', { defaultValue: 'Reference' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium text-foreground">{String(move.ref).trim()}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.invoices.issueDate', { defaultValue: 'Issue date' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {dateLabel(move.invoiceDate ?? move.invoice_date ?? move.date)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.invoices.dueDate', { defaultValue: 'Due date' })}</dt>
+                  <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
+                    {dateLabel(move.invoiceDateDue ?? move.invoice_date_due)}
+                  </dd>
+                </div>
+                {currency.code ? (
+                  <div className="flex items-baseline justify-between gap-3 py-2.5">
+                    <dt className="shrink-0 text-muted-foreground">{t('common.currency', { defaultValue: 'Currency' })}</dt>
+                    <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{currency.code}</dd>
+                  </div>
+                ) : null}
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.invoices.total', { defaultValue: 'Document total' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">{money(total)}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 py-2.5">
+                  <dt className="shrink-0 text-muted-foreground">{t('accounting.invoices.amountDue', { defaultValue: 'Amount due' })}</dt>
+                  <dd className="min-w-0 truncate text-right font-semibold tabular-nums text-foreground">{money(residual)}</dd>
+                </div>
+              </dl>
+            </section>
+            <section
+              className={workspaceStyles.surface}
+              aria-label={t('common.related', { defaultValue: 'Related' })}
+            >
+              <div className="border-b border-divider px-4 py-3">
+                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                  {t('common.related', { defaultValue: 'Related' })}
+                </h2>
+              </div>
+              <div className="divide-y divide-divider text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('lines')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('accounting.tabs.moveLines')}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{lines.length}</span>
+                </button>
+                {isCommercialDocument ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('payments')}
+                    className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('accounting.workflowGuide.linkedPayments', { defaultValue: 'Linked payments' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-foreground">{linkedPayments.length}</span>
+                  </button>
+                ) : null}
+                {saleOrderId != null ? (
+                  <Link
+                    href={`/sales/orders/${String(saleOrderId)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('accounting.invoices.saleOrder', { defaultValue: 'Sales order' })}</span>
+                    <span className="shrink-0 font-medium tabular-nums text-primary">#{String(saleOrderId)}</span>
+                  </Link>
+                ) : null}
+                {purchaseOrder ? (
+                  <Link
+                    href={`/purchasing/orders/${String(purchaseOrder.id)}`}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                  >
+                    <span className="truncate text-muted-foreground">{t('accounting.invoices.purchaseOrder', { defaultValue: 'Purchase order' })}</span>
+                    <span className="shrink-0 font-medium text-primary">{String(purchaseOrder.name ?? `#${String(purchaseOrder.id)}`)}</span>
+                  </Link>
+                ) : null}
+              </div>
+            </section>
           </>
         }
         guidance={isCommercialDocument ? <InvoiceWorkflowGuide
@@ -871,7 +1136,20 @@ function InvoicePageLoaded({
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
             content: (
-              <div className="space-y-6" data-testid="invoice-financial-overview">
+              <div className="space-y-(--group-gap)" data-testid="invoice-financial-overview">
+                {kind === 'invoice' ? (
+                  <div className="space-y-2">
+                    <MomoInvoiceInstructions companyId={operatingCompanyId ? Number(operatingCompanyId) : null} />
+                    {documentReady && state === 'Posted' && Number(residual) > 0 && paymentAllowed ? (
+                      <div>
+                        <Button size="sm" variant="outline" onClick={() => setMomoRequestOpen(true)}>
+                          <Smartphone className="mr-1.5 h-4 w-4" />
+                          {t('accounting.invoices.requestMomo', { defaultValue: 'Request MTN MoMo payment' })}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div className="grid gap-3 sm:grid-cols-3">
                   {[
                     { label: t('accounting.invoices.total', { defaultValue: 'Document total' }), value: money(total) },
@@ -891,7 +1169,7 @@ function InvoicePageLoaded({
                   initialView="edit"
                   editorLabel={t('financeReview.savedDetails', { defaultValue: 'Saved details' })}
                   previewLabel={t('financeReview.sourceTitle', { defaultValue: 'Source document' })}
-                  editor={<div className="min-w-0 space-y-6">
+                  editor={<div className="min-w-0 space-y-(--group-gap)">
                   <div className="min-w-0 space-y-4 rounded-xl bg-muted/40 p-3 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                       <h2 className="text-sm font-medium">{t('accounting.invoices.documentPreview', { defaultValue: 'Document preview' })}</h2>
@@ -958,7 +1236,7 @@ function InvoicePageLoaded({
             id: 'discussion',
             label: t('accounting.invoices.discussion', { defaultValue: 'Discussion' }),
             content: (
-              <div className="grid gap-6 lg:grid-cols-2" data-testid="invoice-discussion">
+              <div className="grid gap-(--group-gap) lg:grid-cols-2" data-testid="invoice-discussion">
                 <RecordChatter
                   organizationId={organizationId}
                   resModel="account_move"
@@ -1021,6 +1299,27 @@ function InvoicePageLoaded({
           onClose={() => setRegisterOpen(false)}
         />
       ) : null}
+      {kind === 'invoice' && operatingCompanyId ? (() => {
+        const rawPartnerId = readIntentOpt((move as Row).partnerId ?? (move as Row).partner_id);
+        const parsedPartnerId = rawPartnerId ? Number(rawPartnerId) : undefined;
+        return (
+          <MomoRequestDialog
+            open={momoRequestOpen}
+            onOpenChange={setMomoRequestOpen}
+            companyId={Number(operatingCompanyId)}
+            partnerOptions={
+              parsedPartnerId && Number.isFinite(parsedPartnerId)
+                ? [{ value: String(parsedPartnerId), label: partner || `Customer #${parsedPartnerId}` }]
+                : []
+            }
+            defaultPartnerId={parsedPartnerId && Number.isFinite(parsedPartnerId) ? parsedPartnerId : undefined}
+            defaultAmount={Number(residual) > 0 ? String(residual) : undefined}
+            sourceMoveId={Number((move as Row).id ?? moveId)}
+            defaultMessage={label ? `Payment for ${label}` : undefined}
+            onMaterialized={() => { void movesQuery.refetch(); }}
+          />
+        );
+      })() : null}
       <AlertDialog open={cancelOpen} onOpenChange={setCancelOpen}>
         <AlertDialogContent data-testid="invoice-cancel-confirm">
           <AlertDialogHeader>

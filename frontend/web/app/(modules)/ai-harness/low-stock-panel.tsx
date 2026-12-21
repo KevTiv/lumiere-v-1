@@ -30,7 +30,7 @@ import {
 import { Badge } from "@lumiere/ui/components/badge"
 import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/alert"
 import { Separator } from "@lumiere/ui/components/separator"
-import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { HarnessPanelSkeleton } from "./harness-panel-skeleton"
 import {
   AlertCircle,
   Building2,
@@ -40,7 +40,7 @@ import {
 } from "lucide-react"
 
 import { useAiLowStockScan } from "@lumiere/query-hooks/hooks/ai-low-stock"
-import type { DecisionOutcome } from "@lumiere/erp-shared/ai-policy-schemas"
+import { decisionBadgeVariant } from "./harness-values"
 import type { LowStockScanResult } from "@lumiere/erp-shared/ai-low-stock-schemas"
 import { companyRowsToSelectOptions } from "@/lib/form-lookup"
 
@@ -53,19 +53,6 @@ interface LowStockPanelProps {
   organizationId: bigint
   companies: Record<string, unknown>[]
   defaultCompanyId?: number
-}
-
-function decisionBadgeVariant(outcome: DecisionOutcome): "default" | "secondary" | "destructive" {
-  switch (outcome) {
-    case "allow":
-      return "default"
-    case "draft_only":
-      return "secondary"
-    case "deny":
-      return "destructive"
-    default:
-      return "secondary"
-  }
 }
 
 export function LowStockPanel({
@@ -99,7 +86,7 @@ export function LowStockPanel({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-semibold tracking-tight">
@@ -122,7 +109,7 @@ export function LowStockPanel({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <FieldGroup className="grid grid-cols-1 gap-(--section-gap) sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="low-stock-company">{t("aiHarness.lowStock.companyLabel")}</FieldLabel>
               <Select
@@ -176,7 +163,7 @@ export function LowStockPanel({
         </CardContent>
       </Card>
 
-      {scan.isPending && <LowStockPanelSkeleton />}
+      {scan.isPending && <HarnessPanelSkeleton />}
 
       {scan.error && !scan.isPending && (
         <Alert variant="destructive">
@@ -203,7 +190,7 @@ function LowStockResultView({ result }: { result: LowStockScanResult }) {
   const itemsPager = usePagedRows(result.items)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-(--section-gap)">
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
@@ -213,7 +200,7 @@ function LowStockResultView({ result }: { result: LowStockScanResult }) {
             </CardTitle>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent className="flex flex-col gap-(--section-gap)">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={decisionBadgeVariant(decision.outcome)}>
               {policyOutcomeLabel(t, decision.outcome)}
@@ -294,16 +281,6 @@ function LowStockResultView({ result }: { result: LowStockScanResult }) {
         {decision.reasons.map((reason) => <p key={reason.code} className="text-sm"><code>{reason.code}</code>{" "}{reason.message}</p>)}
       </HarnessInspector>
       <HarnessAuditTrailCard audit={result.audit} />
-    </div>
-  )
-}
-
-function LowStockPanelSkeleton() {
-  return (
-    <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-64" />
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-48 w-full" />
     </div>
   )
 }

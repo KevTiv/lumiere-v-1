@@ -23,7 +23,9 @@ use crate::accounting::payment_management::{
     CreatePaymentAccountParams, CreatePaymentTransactionParams, ReversePaymentTransactionParams,
 };
 use crate::accounting::payments::account_payment;
-use crate::accounting_tests::helpers::{create_balanced_customer_invoice_on_account, seed_bank_journal};
+use crate::accounting_tests::helpers::{
+    create_balanced_customer_invoice_on_account, seed_bank_journal,
+};
 use crate::core::audit::audit_log;
 use crate::core::organization::company;
 use crate::test_harness::{chart_keys, ensure_test_superuser, OrgFixture};
@@ -32,17 +34,26 @@ use crate::types::{PartnerType, PaymentDirection, PaymentProviderCode, PaymentTr
 const CENTS: u32 = 2;
 
 pub const CASES: &[CertCase] = &[
-    ("PAY-01", pay_01_interleaved_allocations_never_exceed_payment),
+    (
+        "PAY-01",
+        pay_01_interleaved_allocations_never_exceed_payment,
+    ),
     ("PAY-02", pay_02_post_retry_has_single_ledger_effect),
     ("PAY-03", pay_03_post_retry_is_idempotent_success),
     ("PAY-04", pay_04_reversal_retry_is_single_compensation),
     ("PAY-05", pay_05_reversal_retry_is_idempotent_success),
-    ("PAY-06", pay_06_overpayment_and_partial_multi_invoice_are_explicit),
+    (
+        "PAY-06",
+        pay_06_overpayment_and_partial_multi_invoice_are_explicit,
+    ),
     ("PAY-07", pay_07_reference_duplicate_scope),
     ("PAY-08", pay_08_many_small_allocations_reconcile_exactly),
     ("PAY-09", pay_09_pilot_money_boundary_is_enforced),
     ("PAY-10", pay_10_statement_staging_fixture_matrix),
-    ("PAY-11A", pay_11a_conflicting_statement_replay_does_not_mutate),
+    (
+        "PAY-11A",
+        pay_11a_conflicting_statement_replay_does_not_mutate,
+    ),
     ("PAY-11B", pay_11b_conflicting_statement_replay_fails_closed),
 ];
 
@@ -140,7 +151,9 @@ pub(super) fn create_receipt(
     ctx.db
         .payment_transaction()
         .iter()
-        .find(|t| t.organization_id == w.org() && t.external_reference.as_deref() == Some(reference))
+        .find(|t| {
+            t.organization_id == w.org() && t.external_reference.as_deref() == Some(reference)
+        })
         .map(|t| t.id)
         .ok_or_else(|| format!("payment transaction {reference} missing"))
 }
@@ -296,13 +309,33 @@ fn pay_01_interleaved_allocations_never_exceed_payment(ctx: &ReducerContext) -> 
     if allocate(ctx, &w, payment, line_b, 50.0, "pay01-cashier-b").is_ok() {
         return Err("second cashier allocation exceeded the available payment".to_string());
     }
-    require_minor_eq("net allocated", from_minor(net_allocated_minor(ctx, payment), CENTS), 8_000, CENTS)?;
-    require_minor_eq("invoice A residual", invoice_residual(ctx, invoice_a)?, 0, CENTS)?;
-    require_minor_eq("invoice B residual", invoice_residual(ctx, invoice_b)?, 5_000, CENTS)?;
+    require_minor_eq(
+        "net allocated",
+        from_minor(net_allocated_minor(ctx, payment), CENTS),
+        8_000,
+        CENTS,
+    )?;
+    require_minor_eq(
+        "invoice A residual",
+        invoice_residual(ctx, invoice_a)?,
+        0,
+        CENTS,
+    )?;
+    require_minor_eq(
+        "invoice B residual",
+        invoice_residual(ctx, invoice_b)?,
+        5_000,
+        CENTS,
+    )?;
     require_minor_eq("unapplied", unapplied(ctx, payment)?, 2_000, CENTS)?;
 
     allocate(ctx, &w, payment, line_b, 20.0, "pay01-cashier-b-retry")?;
-    require_minor_eq("invoice B residual after 20", invoice_residual(ctx, invoice_b)?, 3_000, CENTS)?;
+    require_minor_eq(
+        "invoice B residual after 20",
+        invoice_residual(ctx, invoice_b)?,
+        3_000,
+        CENTS,
+    )?;
     require_minor_eq("unapplied after 20", unapplied(ctx, payment)?, 0, CENTS)?;
     if allocate(ctx, &w, payment, line_c, 0.01, "pay01-exhausted").is_ok() {
         return Err("allocation accepted after the payment was fully applied".to_string());
@@ -310,10 +343,19 @@ fn pay_01_interleaved_allocations_never_exceed_payment(ctx: &ReducerContext) -> 
     Ok(())
 }
 
-fn post_twice(ctx: &ReducerContext, tag: &str) -> Result<(Wallet, u64, Result<(), String>), String> {
+fn post_twice(
+    ctx: &ReducerContext,
+    tag: &str,
+) -> Result<(Wallet, u64, Result<(), String>), String> {
     let w = setup("wallet", wallet(ctx, tag))?;
-    let payment = setup("receipt", create_receipt(ctx, &w, &format!("{tag}-REF"), 42.0))?;
-    setup("first post", post_payment_transaction(ctx, w.org(), payment))?;
+    let payment = setup(
+        "receipt",
+        create_receipt(ctx, &w, &format!("{tag}-REF"), 42.0),
+    )?;
+    setup(
+        "first post",
+        post_payment_transaction(ctx, w.org(), payment),
+    )?;
     let retry = post_payment_transaction(ctx, w.org(), payment);
     Ok((w, payment, retry))
 }
@@ -358,8 +400,14 @@ fn settle_and_reverse_twice(
 ) -> Result<(Wallet, u64, u64, Result<(), String>), String> {
     let w = setup("wallet", wallet(ctx, tag))?;
     let (invoice_id, line_id) = setup("invoice", invoice(ctx, &w, 100.0))?;
-    let payment = setup("receipt", posted_receipt(ctx, &w, &format!("{tag}-REF"), 100.0))?;
-    setup("full allocation", allocate(ctx, &w, payment, line_id, 100.0, &format!("{tag}-alloc")))?;
+    let payment = setup(
+        "receipt",
+        posted_receipt(ctx, &w, &format!("{tag}-REF"), 100.0),
+    )?;
+    setup(
+        "full allocation",
+        allocate(ctx, &w, payment, line_id, 100.0, &format!("{tag}-alloc")),
+    )?;
     let reverse = |ctx: &ReducerContext| {
         reverse_payment_transaction_impl(
             ctx,
@@ -389,7 +437,9 @@ fn pay_04_reversal_retry_is_single_compensation(ctx: &ReducerContext) -> Result<
         .filter(|r| r.original_transaction_id == payment)
         .count();
     if reversals != 1 {
-        return Err(format!("reversal retry produced {reversals} reversal records"));
+        return Err(format!(
+            "reversal retry produced {reversals} reversal records"
+        ));
     }
     let corrections = ctx
         .db
@@ -402,7 +452,9 @@ fn pay_04_reversal_retry_is_single_compensation(ctx: &ReducerContext) -> Result<
         })
         .count();
     if corrections != 1 {
-        return Err(format!("reversal retry produced {corrections} compensating transactions"));
+        return Err(format!(
+            "reversal retry produced {corrections} compensating transactions"
+        ));
     }
     let original = ctx
         .db
@@ -423,8 +475,18 @@ fn pay_04_reversal_retry_is_single_compensation(ctx: &ReducerContext) -> Result<
     if original_ledger.is_none() {
         return Err("original ledger payment is no longer traceable".to_string());
     }
-    require_minor_eq("invoice residual after reversal", invoice_residual(ctx, invoice_id)?, 10_000, CENTS)?;
-    require_minor_eq("net allocation after reversal", from_minor(net_allocated_minor(ctx, payment), CENTS), 0, CENTS)?;
+    require_minor_eq(
+        "invoice residual after reversal",
+        invoice_residual(ctx, invoice_id)?,
+        10_000,
+        CENTS,
+    )?;
+    require_minor_eq(
+        "net allocation after reversal",
+        from_minor(net_allocated_minor(ctx, payment), CENTS),
+        0,
+        CENTS,
+    )?;
     let reversal_id = ctx
         .db
         .payment_reversal()
@@ -455,7 +517,9 @@ fn pay_05_reversal_retry_is_idempotent_success(ctx: &ReducerContext) -> Result<(
     );
     match conflicting {
         Err(error) if error.contains("payload differs") => Ok(()),
-        Err(error) => Err(format!("unexpected conflicting reversal replay error: {error}")),
+        Err(error) => Err(format!(
+            "unexpected conflicting reversal replay error: {error}"
+        )),
         Ok(()) => Err("conflicting reversal retry was accepted".to_string()),
     }
 }
@@ -484,7 +548,12 @@ fn pay_06_overpayment_and_partial_multi_invoice_are_explicit(
     }
 
     allocate(ctx, &w, payment, line_a, 100.0, "pay06-invoice-a")?;
-    require_minor_eq("invoice A residual", invoice_residual(ctx, invoice_a)?, 0, CENTS)?;
+    require_minor_eq(
+        "invoice A residual",
+        invoice_residual(ctx, invoice_a)?,
+        0,
+        CENTS,
+    )?;
     require_minor_eq(
         "unapplied customer credit after invoice A",
         unapplied(ctx, payment)?,
@@ -499,9 +568,9 @@ fn pay_06_overpayment_and_partial_multi_invoice_are_explicit(
         .filter(|row| row.payment_transaction_id == payment)
         .collect();
     if after_invoice_a.len() != 1
-        || after_invoice_a
-            .iter()
-            .any(|row| to_minor(row.write_off_amount, CENTS) != 0 || row.write_off_move_id.is_some())
+        || after_invoice_a.iter().any(|row| {
+            to_minor(row.write_off_amount, CENTS) != 0 || row.write_off_move_id.is_some()
+        })
     {
         return Err("invoice A allocation produced an implicit write-off".to_string());
     }
@@ -514,16 +583,19 @@ fn pay_06_overpayment_and_partial_multi_invoice_are_explicit(
         .filter(|row| row.payment_transaction_id == payment)
         .collect();
     if rows.len() != 2
-        || rows
-            .iter()
-            .any(|row| to_minor(row.write_off_amount, CENTS) != 0 || row.write_off_move_id.is_some())
+        || rows.iter().any(|row| {
+            to_minor(row.write_off_amount, CENTS) != 0 || row.write_off_move_id.is_some()
+        })
     {
         return Err(
-            "multi-invoice allocation produced an implicit write-off or wrong row count".to_string(),
+            "multi-invoice allocation produced an implicit write-off or wrong row count"
+                .to_string(),
         );
     }
     if net_allocated_minor(ctx, payment) != 12_000 {
-        return Err("multi-invoice allocations did not consume the exact payment amount".to_string());
+        return Err(
+            "multi-invoice allocations did not consume the exact payment amount".to_string(),
+        );
     }
 
     require_minor_eq(
@@ -556,7 +628,9 @@ fn pay_07_reference_duplicate_scope(ctx: &ReducerContext) -> Result<(), String> 
     let foreign = setup("foreign wallet", wallet(ctx, "pay07-foreign"))?;
     setup("original", create_receipt(ctx, &w, "MP-2026 0912_AB", 5.0))?;
     if create_receipt(ctx, &w, "mp20260912ab", 5.0).is_ok() {
-        return Err("formatting variant of an existing provider reference was accepted".to_string());
+        return Err(
+            "formatting variant of an existing provider reference was accepted".to_string(),
+        );
     }
     let same_account = ctx
         .db
@@ -565,10 +639,13 @@ fn pay_07_reference_duplicate_scope(ctx: &ReducerContext) -> Result<(), String> 
         .filter(|t| t.payment_account_id == w.account_id)
         .count();
     if same_account != 1 {
-        return Err(format!("duplicate reference persisted {same_account} transactions"));
+        return Err(format!(
+            "duplicate reference persisted {same_account} transactions"
+        ));
     }
-    create_receipt(ctx, &foreign, "MP-2026 0912_AB", 5.0)
-        .map_err(|error| format!("identical reference in another organization was rejected: {error}"))?;
+    create_receipt(ctx, &foreign, "MP-2026 0912_AB", 5.0).map_err(|error| {
+        format!("identical reference in another organization was rejected: {error}")
+    })?;
     Ok(())
 }
 
@@ -581,26 +658,62 @@ fn pay_08_many_small_allocations_reconcile_exactly(ctx: &ReducerContext) -> Resu
         invoices.push(setup("cent invoice", invoice(ctx, &w, 0.01))?);
     }
     for (index, (_, line_id)) in invoices.iter().take(20).enumerate() {
-        allocate(ctx, &w, cents_payment, *line_id, 0.01, &format!("pay08-cent-{index}"))
-            .map_err(|error| format!("cent allocation {index} rejected: {error}"))?;
+        allocate(
+            ctx,
+            &w,
+            cents_payment,
+            *line_id,
+            0.01,
+            &format!("pay08-cent-{index}"),
+        )
+        .map_err(|error| format!("cent allocation {index} rejected: {error}"))?;
     }
-    if allocate(ctx, &w, cents_payment, invoices[20].1, 0.01, "pay08-cent-overflow").is_ok() {
+    if allocate(
+        ctx,
+        &w,
+        cents_payment,
+        invoices[20].1,
+        0.01,
+        "pay08-cent-overflow",
+    )
+    .is_ok()
+    {
         return Err("21st cent allocation exceeded a 0.20 payment".to_string());
     }
     if net_allocated_minor(ctx, cents_payment) != 20 {
         return Err("cent allocations do not sum to 20 minor units".to_string());
     }
     for (invoice_id, _) in invoices.iter().take(20) {
-        require_minor_eq("cent invoice residual", invoice_residual(ctx, *invoice_id)?, 0, CENTS)?;
+        require_minor_eq(
+            "cent invoice residual",
+            invoice_residual(ctx, *invoice_id)?,
+            0,
+            CENTS,
+        )?;
     }
     require_minor_eq("cent unapplied", unapplied(ctx, cents_payment)?, 0, CENTS)?;
 
-    let split_payment = setup("split receipt", posted_receipt(ctx, &w, "PAY08-SPLIT", 0.60))?;
+    let split_payment = setup(
+        "split receipt",
+        posted_receipt(ctx, &w, "PAY08-SPLIT", 0.60),
+    )?;
     for (index, amount) in [0.10, 0.20, 0.30].into_iter().enumerate() {
         let (invoice_id, line_id) = setup("split invoice", invoice(ctx, &w, amount))?;
-        allocate(ctx, &w, split_payment, line_id, amount, &format!("pay08-split-{index}"))
-            .map_err(|error| format!("split allocation {amount} rejected: {error}"))?;
-        require_minor_eq("split invoice residual", invoice_residual(ctx, invoice_id)?, 0, CENTS)?;
+        allocate(
+            ctx,
+            &w,
+            split_payment,
+            line_id,
+            amount,
+            &format!("pay08-split-{index}"),
+        )
+        .map_err(|error| format!("split allocation {amount} rejected: {error}"))?;
+        require_minor_eq(
+            "split invoice residual",
+            invoice_residual(ctx, invoice_id)?,
+            0,
+            CENTS,
+        )?;
     }
     require_minor_eq("split unapplied", unapplied(ctx, split_payment)?, 0, CENTS)
 }
@@ -610,16 +723,25 @@ fn pay_08_many_small_allocations_reconcile_exactly(ctx: &ReducerContext) -> Resu
 fn pay_09_pilot_money_boundary_is_enforced(ctx: &ReducerContext) -> Result<(), String> {
     let w = setup("wallet", wallet(ctx, "pay09"))?;
     let cap = PILOT_MAX_MAJOR_UNITS;
-    let (large_invoice, large_line) =
-        setup("large invoice", invoice(ctx, &w, cap - 0.01))?;
+    let (large_invoice, large_line) = setup("large invoice", invoice(ctx, &w, cap - 0.01))?;
     let (cent_invoice, cent_line) = setup("cent invoice", invoice(ctx, &w, 0.01))?;
     let payment = setup("cap receipt", posted_receipt(ctx, &w, "PAY09-CAP", cap))?;
     allocate(ctx, &w, payment, large_line, cap - 0.01, "pay09-large")
         .map_err(|error| format!("cap allocation rejected: {error}"))?;
     allocate(ctx, &w, payment, cent_line, 0.01, "pay09-final-cent")
         .map_err(|error| format!("final cent at cap rejected: {error}"))?;
-    require_minor_eq("cap invoice residual", invoice_residual(ctx, large_invoice)?, 0, CENTS)?;
-    require_minor_eq("cent invoice residual", invoice_residual(ctx, cent_invoice)?, 0, CENTS)?;
+    require_minor_eq(
+        "cap invoice residual",
+        invoice_residual(ctx, large_invoice)?,
+        0,
+        CENTS,
+    )?;
+    require_minor_eq(
+        "cent invoice residual",
+        invoice_residual(ctx, cent_invoice)?,
+        0,
+        CENTS,
+    )?;
     require_minor_eq("cap unapplied", unapplied(ctx, payment)?, 0, CENTS)?;
 
     for (reference, amount) in [
@@ -641,8 +763,10 @@ fn pay_09_pilot_money_boundary_is_enforced(ctx: &ReducerContext) -> Result<(), S
     }
 
     let (_, invalid_line) = setup("invalid allocation invoice", invoice(ctx, &w, 100.0))?;
-    let invalid_payment =
-        setup("invalid allocation receipt", posted_receipt(ctx, &w, "PAY09-ALLOC", 100.0))?;
+    let invalid_payment = setup(
+        "invalid allocation receipt",
+        posted_receipt(ctx, &w, "PAY09-ALLOC", 100.0),
+    )?;
     for (key, allocated_amount, write_off_amount) in [
         ("pay09-alloc-nan", f64::NAN, 0.0),
         ("pay09-writeoff-inf", 1.0, f64::INFINITY),
@@ -741,11 +865,19 @@ fn statement_row(
     }
 }
 
-fn staged_imports(ctx: &ReducerContext, scope: &StatementScope, key: &str) -> Vec<(u64, u32, u32, String)> {
+fn staged_imports(
+    ctx: &ReducerContext,
+    scope: &StatementScope,
+    key: &str,
+) -> Vec<(u64, u32, u32, String)> {
     ctx.db
         .bank_statement_import()
         .iter()
-        .filter(|i| i.organization_id == scope.org && i.company_id == scope.company && i.idempotency_key == key)
+        .filter(|i| {
+            i.organization_id == scope.org
+                && i.company_id == scope.company
+                && i.idempotency_key == key
+        })
         .map(|i| (i.id, i.total_rows, i.invalid_rows, i.state))
         .collect()
 }
@@ -756,7 +888,13 @@ fn staged_lines(ctx: &ReducerContext, import_id: u64) -> Vec<(u32, Option<i128>,
         .bank_statement_import_line()
         .iter()
         .filter(|l| l.import_id == import_id)
-        .map(|l| (l.row_number, l.amount.map(|a| to_minor(a, CENTS)), l.validation_error.is_some()))
+        .map(|l| {
+            (
+                l.row_number,
+                l.amount.map(|a| to_minor(a, CENTS)),
+                l.validation_error.is_some(),
+            )
+        })
         .collect();
     lines.sort_unstable();
     lines
@@ -791,17 +929,41 @@ fn pay_10_statement_staging_fixture_matrix(ctx: &ReducerContext) -> Result<(), S
     let [(import_id, total, invalid, state)] = imports.as_slice() else {
         return Err(format!("expected one staged import, got {}", imports.len()));
     };
-    if (*total, *invalid, state.as_str()) != (11, 6, "needs_review") {
-        return Err(format!("staging summary mismatch: total={total} invalid={invalid} state={state}"));
+    if (*total, *invalid, state.as_str()) != (11, 8, "needs_review") {
+        return Err(format!(
+            "staging summary mismatch: total={total} invalid={invalid} state={state}"
+        ));
     }
     let lines = staged_lines(ctx, *import_id);
     let invalid_rows: Vec<u32> = lines.iter().filter(|l| l.2).map(|l| l.0).collect();
-    if invalid_rows != vec![6, 8, 9, 10, 11, 12] {
+    if invalid_rows != vec![3, 4, 6, 8, 9, 10, 11, 12] {
         return Err(format!("unexpected invalid rows {invalid_rows:?}"));
+    }
+    // Row 2 owns REF-1. Neither an exact replay nor a changed amount can reuse it.
+    let mut duplicates: Vec<_> = ctx
+        .db
+        .bank_statement_import_line()
+        .iter()
+        .filter(|line| {
+            line.import_id == *import_id
+                && line
+                    .validation_error
+                    .as_deref()
+                    .is_some_and(|reason| reason.starts_with("duplicate provider reference"))
+        })
+        .map(|line| line.row_number)
+        .collect();
+    duplicates.sort_unstable();
+    if duplicates != [3, 4] {
+        return Err(format!(
+            "unexpected duplicate references on rows {duplicates:?}"
+        ));
     }
     let negative = lines.iter().find(|l| l.0 == 7).and_then(|l| l.1);
     if negative != Some(-4_510) {
-        return Err(format!("negative amount not preserved exactly: {negative:?}"));
+        return Err(format!(
+            "negative amount not preserved exactly: {negative:?}"
+        ));
     }
 
     let oversized_opening_key = "pay10-opening-over-limit";
@@ -815,13 +977,7 @@ fn pay_10_statement_staging_fixture_matrix(ctx: &ReducerContext) -> Result<(), S
             file_name: Some(format!("{oversized_opening_key}.csv")),
             idempotency_key: oversized_opening_key.to_string(),
             opening_balance: PILOT_MAX_MAJOR_UNITS + 0.01,
-            rows: vec![statement_row(
-                ctx,
-                2,
-                true,
-                Some(1.0),
-                Some("REF-OPENING"),
-            )],
+            rows: vec![statement_row(ctx, 2, true, Some(1.0), Some("REF-OPENING"))],
         },
     );
     if oversized_opening.is_ok() {
@@ -883,7 +1039,15 @@ fn pay_10_statement_staging_fixture_matrix(ctx: &ReducerContext) -> Result<(), S
     }
 
     let huge: Vec<_> = (1..=2_000)
-        .map(|n| statement_row(ctx, n, true, Some(0.01 * f64::from(n)), Some("REF-HUGE")))
+        .map(|n| {
+            statement_row(
+                ctx,
+                n,
+                true,
+                Some(0.01 * f64::from(n)),
+                Some(&format!("REF-HUGE-{n}")),
+            )
+        })
         .collect();
     stage(ctx, &scope, "pay10-huge", huge)?;
     let huge_imports = staged_imports(ctx, &scope, "pay10-huge");
@@ -959,7 +1123,9 @@ fn replay_with_different_payload(
     Ok((scope, replay))
 }
 
-fn pay_11a_conflicting_statement_replay_does_not_mutate(ctx: &ReducerContext) -> Result<(), String> {
+fn pay_11a_conflicting_statement_replay_does_not_mutate(
+    ctx: &ReducerContext,
+) -> Result<(), String> {
     let (scope, _) = replay_with_different_payload(ctx)?;
     let imports = staged_imports(ctx, &scope, "pay11-replay");
     let [(import_id, ..)] = imports.as_slice() else {

@@ -8,9 +8,9 @@ The [layout checks](module-layout.spec.ts) and [workflow checks](modules.spec.ts
 
 **1. Products and checkout were clipped.** At 390 px the fixed cart left 36 px for products. Only 18 of 48 px of Charge were visible. At 320 px the product pane collapsed. On desktop the category strip and final product were clipped. Document width alone missed the problem.
 
-[POSPage](../../../packages/ui/src/pos/pos-page.tsx) now switches between Products and Cart when the available width cannot fit both. The cart switch shows quantity and total. Operations can expand inside the scrolling cart while totals and Charge stay in place. The catalog scrolls below search and categories.
+[POSPage](../../../packages/ui/src/pos/pos-page.tsx) now switches between Products and Cart when the available width cannot fit both. The cart switch shows quantity and total. The session selector and any pending receipt actions appear inside the scrolling cart while totals and Charge stay in place. On phones the cart opens automatically when a session choice or receipt check is required. The catalog scrolls below search and categories.
 
-The tests measure visibility before a click or screenshot can scroll a hidden ancestor. They check the first and last products, an order change and checkout at 320, 390 and 768 px. They also check desktop categories and cart placement, preservation of search and view state, insufficient cash and change due.
+The tests measure visibility before a click or screenshot can scroll a hidden ancestor. They check the first and last products, an order change and checkout at 320, 390 and 768 px. They also check desktop categories and cart placement, preservation of search and view state, session selection, insufficient cash, change due and the locked cart during payment recovery.
 
 ## Record identity and accessible controls
 
@@ -19,8 +19,8 @@ The tests measure visibility before a click or screenshot can scroll a hidden an
 | 2. All three proposal names had zero width at 390 px. The page overflowed by 47 px at 320 px. | [Proposal lines](../../../packages/ui/src/proposal-workspace/product-line-items.tsx) give product identity and subtotal their own row when space runs short. Check every name, quantity and unit price, then expand the discount and change quantity to recalculate the subtotal. |
 | 3. Delete was invisible on focus. Adjacent reorder targets were 12 px square. Numeric inputs lacked names. | Shared buttons and fields include product names. Tab to Delete, check disabled first and last moves and run axe checks for names, labels and target size. |
 | 4. Checklist completion was visual only. | [Compliance checks](../../../packages/ui/src/proposal-workspace/compliance-checklist.tsx) expose the pressed state. Toggle twice with Space, verify the open count and check that a waived item is labelled and disabled. |
-| 5. Forensics overflowed by 76 px at 320 px. Only 54% of a report number was visible at 768 px. | [Forensics](../../../packages/ui/src/forensics/forensics-view.tsx) and [report cards](../../../packages/ui/src/forensics/report-card.tsx) reflow the header, summary, filters, badges, identifier and owner. Check grid, list and Analytics views, then open a report by keyboard. |
-| 6. Register and report controls lacked names. | Check icon buttons with axe, locate the three filters by accessible name and check the selected view. Register quantity and removal actions name the product. |
+| 5. Forensics overflowed by 76 px at 320 px. Only 54% of a report number was visible at 768 px. | Forensics now shows [record change history](../../../packages/ui/src/entity-views/record-change-history.tsx). Check long record and actor IDs at 320 px and open a recorded change by keyboard at 768 px. |
+| 6. Register and report controls lacked names. | Check icon buttons with axe, find the history refresh action by name and expand the coverage description. Register quantity and removal actions name the product. |
 | 7. The timeline had no explicit keyboard stop. | [Projects](../../app/%28modules%29/projects/projects-panels.tsx) gives the scrolling region a name and a focus ring. Tab to it, then use the arrow keys to reach Progress. |
 
 ## Shared sizing, labels and actions
@@ -35,6 +35,6 @@ The tests measure visibility before a click or screenshot can scroll a hidden an
 
 ## Limits and further coverage
 
-The checks use English, light mode, Linux Chromium and synthetic data. They exercise selected axe rules and emulated touch. Signed-in shells, production writes, screen readers, physical devices, Safari, dark mode and longer translations still need separate validation.
+The checks use English, light mode, Linux Chromium and synthetic data. They exercise selected axe rules and emulated touch. The Forensics fixture renders the activity component in isolation. Signed-in shells, access checks, production writes, screen readers, physical devices, Safari, dark mode and longer translations still need separate validation.
 
 The review also sampled navigation, document viewing, import review and forms. A local scroll area or an ellipsis alone does not establish a defect. For a future pass, sample Approvals, Distributor, IoT, Map, Trackers and AI workflows with populated, empty, loading and restricted states. Include landscape and 200% zoom.

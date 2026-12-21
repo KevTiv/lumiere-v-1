@@ -8,6 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { HistoryBounds } from "@lumiere/erp-shared/history-period";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ModulePageCompositionProvider,
@@ -25,16 +27,19 @@ import type {
 } from "@lumiere/presentation-core/personal-page-layout";
 
 const fixture = vi.hoisted(() => ({
+  actor: "actor-a",
   company: 1,
+  push: vi.fn(),
   denied: new Set<string>(),
   rows: [] as Record<string, unknown>[],
   apiFetch: vi.fn(),
   fetchQueryList: vi.fn(),
   sources: {
-    dataSources: { sale_order: [{ amount_total: 120, state: "sale" }] },
+    dataSources: { sale_order: [{ id: "25", companyId: "1", amount_total: 120, state: "sale" }] },
     sourceStates: { sale_order: { status: "ready", rowCount: 1 } },
   },
   requestResult: "",
+  editorHistoryBounds: undefined as HistoryBounds | null | undefined,
 }));
 vi.mock("@lumiere/erp-session", () => ({
   useErpSession: () => ({ identity: "actor-a", organizationId: 1 }),
@@ -55,6 +60,7 @@ vi.mock("@lumiere/query-hooks/http", () => ({
 }));
 vi.mock("@lumiere/ui/lib/rbac-context", () => ({
   useRBAC: () => ({
+    currentUser: { id: fixture.actor, status: "active" },
     permissionsReady: true,
     checkPermission: (resource: string, action: string) => ({
       allowed:
@@ -65,6 +71,7 @@ vi.mock("@lumiere/ui/lib/rbac-context", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: fixture.push }),
 }));
 vi.mock("@lumiere/i18n", () => ({
   useTranslation: () => ({
@@ -84,16 +91,21 @@ vi.mock("./dashboard-widget-renderer", () => ({
     widget.type === "custom" ? (
       <widget.component data={widget.data} />
     ) : (
-      <h3 data-testid="fixture-rendered-widget">{widget.title}</h3>
+      widget.type === "bar-chart" && widget.data.onCategoryClick ? (
+        <button onClick={() => widget.data.onCategoryClick?.("sale")}>{widget.title}</button>
+      ) : <h3 data-testid="fixture-rendered-widget">{widget.title}</h3>
     ),
 }));
 vi.mock("@/app/(modules)/reports/query-builder", () => ({
   QueryBuilder: ({
     onCreated,
+    historyBounds,
   }: {
     onCreated: (id: string) => Promise<void>;
+    historyBounds?: HistoryBounds | null;
   }) => (
     <button
+      data-history-bounds={JSON.stringify(historyBounds)}
       onClick={() => {
         fixture.rows.push({
           id: "9007199254740993",
@@ -135,6 +147,7 @@ const clients: QueryClient[] = [];
 
 function Assistant() {
   const composer = useModulePageComposition()!;
+  const [outcome, setOutcome] = useState<string>();
   return (
     <>
       <button
@@ -146,6 +159,7 @@ function Assistant() {
             pageId: "dashboard",
             kind: "add_widget",
             widgetKey: "saved:42",
+            onPresentationOutcome: setOutcome,
           });
         }}
       >
@@ -154,6 +168,7 @@ function Assistant() {
       <output data-testid="registered-page">
         {composer.page?.moduleId}:{composer.page?.pageId}
       </output>
+      <output data-testid="page-presentation-outcome">{outcome}</output>
     </>
   );
 }
@@ -167,6 +182,7 @@ function App({ client }: { client: QueryClient }) {
           moduleId="sales"
           pageId="dashboard"
           title="Sales"
+          historyBounds={fixture.editorHistoryBounds}
           sections={sections}
         >
           <p>Native sales content</p>
@@ -272,6 +288,7 @@ async function ready() {
 }
 
 beforeEach(() => {
+  fixture.actor = "actor-a";
   fixture.company = 1;
   fixture.denied.clear();
   fixture.rows = [
@@ -288,6 +305,7 @@ beforeEach(() => {
     },
   ];
   fixture.requestResult = "";
+  fixture.editorHistoryBounds = undefined;
   pages.clear();
   writes.length = 0;
   fixture.fetchQueryList
@@ -328,6 +346,23 @@ afterEach(() => {
 });
 
 describe("module page production host", () => {
+  it("uses the Reports drill link from a saved page and withdraws it when access is revoked", async () => {
+    fixture.rows[0] = {
+      ...fixture.rows[0], widgetType: "Chart", groupBy: "state", chartType: "bar", name: "Orders by status",
+    };
+    pages.set("1", {
+      companyId: "1", moduleId: "sales", pageId: "dashboard", revision: "2",
+      layout: { schemaVersion: 1, moduleId: "sales", pageId: "dashboard",
+        widgets: [{ id: "existing", source: "saved", widgetId: "42", width: 6 }] },
+    });
+    const view = mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Orders by status" }));
+    expect(fixture.push).toHaveBeenCalledWith("/sales?tab=orders&filter=state%3Asale&companyId=1");
+    fixture.denied.add("module:sales");
+    view.rerender(<App client={view.client} />);
+    expect(screen.queryByRole("button", { name: "Orders by status" })).toBeNull();
+  });
+
   it("moves native collections alongside widgets and saves insertion below the table at the existing revision", async () => {
     pages.set("1", {
       companyId: "1",
@@ -451,6 +486,7 @@ describe("module page production host", () => {
     details.open = false;
     click("Add from chat");
     await screen.findByRole("button", { name: "Done" });
+    expect(screen.getByTestId("page-presentation-outcome").textContent).toBe("editor_opened");
     expect(details.open).toBe(true);
     expect(writes).toHaveLength(0);
   });
@@ -475,6 +511,33 @@ describe("module page production host", () => {
     expect(screen.getByText("Current orders")).toBeTruthy();
     expect(screen.queryByTestId("fixture-rendered-widget")).toBeNull();
     expect(writes).toHaveLength(0);
+  });
+
+  it("passes the active page date range to the widget builder preview", async () => {
+    fixture.editorHistoryBounds = { startMs: Date.UTC(2026, 10, 1), endMs: Date.UTC(2026, 11, 1) };
+    mount();
+    await ready();
+    click("Edit page");
+    click("Add widget");
+    await screen.findByRole("button", { name: "Create new widget" });
+    click("Create new widget");
+    const editor = await screen.findByRole("button", { name: "Save configured metric" });
+    expect(editor.getAttribute("data-history-bounds")).toBe(JSON.stringify(fixture.editorHistoryBounds));
+  });
+
+  it("recovers the saved-widget catalog without hiding built-in editing", async () => {
+    fixture.fetchQueryList.mockRejectedValueOnce(new Error("Catalog offline"));
+    mount();
+    await ready();
+    click("Edit page");
+    click("Add widget");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByText("Records could not be loaded.")).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Create new widget" })).toBeNull();
+    expect(dialog.getByRole("button", { name: /Revenue/ })).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
+    expect(await dialog.findByRole("button", { name: /Order count/ })).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Create new widget" })).toBeTruthy();
   });
 
   it("offers only active widget definitions with a verified current or shared company scope", async () => {
@@ -624,6 +687,22 @@ describe("module page production host", () => {
     click("Done");
     await ready();
     expect(writes.at(-1)?.body.expectedRevision).toBe("9");
+  });
+
+  it("withholds the editor and its saved data while the role belongs to another actor", async () => {
+    fixture.actor = "actor-b";
+    const app = mount();
+    expect(screen.getByText("Native sales content")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit page" })).toBeNull();
+    expect(fixture.fetchQueryList).not.toHaveBeenCalled();
+    expect(fixture.apiFetch).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fixture.actor = "actor-a";
+      app.rerender(<App client={app.client} />);
+    });
+    await ready();
+    expect(writes).toHaveLength(0);
   });
 
   it("discards another company's unsaved view and hides editing after module permission is removed", async () => {

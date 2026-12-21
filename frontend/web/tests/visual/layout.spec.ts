@@ -41,8 +41,12 @@ for (const kind of ["invoice", "bill"]) {
   test(`${kind} numbers align with the amount in both densities`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 720 })
     for (const density of ["comfortable", "compact"]) {
-      if (density === "compact") {
-        await page.evaluate(key => localStorage.setItem(key, "compact"), `accounting-${kind}s-list:density`)
+      if (density === "comfortable") {
+        await page.addInitScript((key) => {
+          if (!localStorage.getItem(key)) localStorage.setItem(key, "comfortable")
+        }, `accounting-${kind}s-list:density`)
+      } else {
+        await page.evaluate((key) => localStorage.setItem(key, "compact"), `accounting-${kind}s-list:density`)
       }
       await open(page, "/list-refinement?view=" + kind + "s", "list-refinement-disclosure")
       const worklist = page.getByTestId(`accounting-${kind}-worklist`)
@@ -182,10 +186,13 @@ test("subscription cards align links with distinct destinations", async ({ page 
   await expect(group).toHaveScreenshot("subscription-cards.png")
 })
 
-test("workspace search shows its full scope alongside the shortcut", async ({ page }) => {
+test("workspace search names its scope and shows the shortcut", async ({ page }) => {
   await open(page, "/list-refinement", "list-refinement-disclosure")
   const search = page.getByTestId("workspace-search")
-  const label = search.getByText("Search modules and records", { exact: true })
+  await expect(search).toHaveAccessibleName("Search modules and records")
+  await expect(search.locator("kbd")).toBeVisible()
+  const label = search.getByText("Search…", { exact: true })
+  await expect(label).toBeVisible()
   expect(await label.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await expect(search).toHaveScreenshot("workspace-search.png")
 })
@@ -219,12 +226,14 @@ test.describe("phone dialogs and charts", () => {
     await page.getByRole("button", { name: "Compose synthetic invoice" }).click()
     const dialog = page.getByTestId("create-invoice-modal")
     const tabs = dialog.getByRole("tablist", { name: "Review view" })
-    const compare = tabs.getByRole("tab", { name: "Side by side" })
+    const compare = tabs.getByRole("tab", { name: "Compare" })
     const editor = dialog.getByTestId("finance-review-editor")
     const preview = dialog.getByTestId("finance-review-document")
     await expect(editor).toBeVisible()
-    await expect(preview).toBeHidden()
-    await expect(compare).toHaveCount(0)
+    await expect(compare).toHaveAttribute("aria-selected", "true")
+    await expect(preview).toBeVisible()
+    const editorBox = (await editor.boundingBox())!
+    expect((await preview.boundingBox())!.y).toBeGreaterThanOrEqual(editorBox.y + editorBox.height)
     await checkAccessibility(tabs)
     await expect(dialog).toHaveScreenshot("invoice-editor-390.png")
     const description = dialog.getByTestId("create-invoice-line-description")
@@ -234,7 +243,8 @@ test.describe("phone dialogs and charts", () => {
     await tabs.getByRole("tab", { name: "Edit document" }).click()
     await expect(description).toHaveValue("Consulting")
     await page.setViewportSize({ width: 768, height: 950 })
-    await expect(compare).toHaveCount(0)
+    await expect(compare).toBeVisible()
+    await expect(preview).toBeHidden()
     await page.setViewportSize({ width: 1440, height: 950 })
     await compare.click()
     const a = (await editor.boundingBox())!

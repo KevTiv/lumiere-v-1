@@ -12,9 +12,9 @@ use crate::data_ops::import_tracker::import_job;
 use crate::helpdesk::tickets::{
     add_helpdesk_team_member, assign_ticket, close_ticket, create_helpdesk_sla,
     create_helpdesk_stage, create_helpdesk_team, create_ticket, helpdesk_sla, helpdesk_stage,
-    helpdesk_team, helpdesk_ticket, reopen_ticket, run_helpdesk_sla_check,
-    CreateHelpdeskSLAParams, CreateHelpdeskStageParams,
-    CreateHelpdeskTeamParams, CreateTicketParams, HelpdeskSlaCheckJob,
+    helpdesk_team, helpdesk_ticket, reopen_ticket, run_helpdesk_sla_check_inner,
+    CreateHelpdeskSLAParams, CreateHelpdeskStageParams, CreateHelpdeskTeamParams,
+    CreateTicketParams, HelpdeskSlaCheckJob,
 };
 use crate::test_harness::{ensure_test_superuser, OrgFixture};
 use crate::types::{HelpdeskTicketState, TicketPriority};
@@ -290,9 +290,7 @@ pub fn test_cross_team_assignment_rejected(ctx: &ReducerContext) -> Result<(), S
     Ok(())
 }
 
-pub fn test_ticket_lifecycle_is_exact_and_replay_safe(
-    ctx: &ReducerContext,
-) -> Result<(), String> {
+pub fn test_ticket_lifecycle_is_exact_and_replay_safe(ctx: &ReducerContext) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     let fixture = OrgFixture::seed_minimal(ctx)?;
     let foreign = OrgFixture::seed_minimal(ctx)?;
@@ -372,6 +370,9 @@ pub fn test_ticket_lifecycle_is_exact_and_replay_safe(
         return Err("close changed assignee or failed to persist Closed state".to_string());
     }
 
+    if assign_ticket(ctx, fixture.organization_id, ticket_id, agent).is_ok() {
+        return Err("stale assignment reopened a closed ticket".to_string());
+    }
     match close_ticket(ctx, fixture.organization_id, ticket_id) {
         Err(error) if error.contains("already closed") => {}
         Err(error) => return Err(format!("unexpected close replay error: {error}")),
@@ -498,8 +499,10 @@ pub fn test_sla_reached_is_system_only(ctx: &ReducerContext) -> Result<(), Strin
     let deadline = ticket
         .sla_deadline
         .ok_or("sla_deadline was not derived from the SLA policy")?;
-    if deadline <= ctx.timestamp {
-        return Err("derived sla_deadline is not in the future".to_string());
+    if ticket.sla_id != Some(sla_id)
+        || deadline != ctx.timestamp + std::time::Duration::from_secs(3_600)
+    {
+        return Err("ticket did not retain the selected one-hour SLA".to_string());
     }
 
     let commits: Vec<_> = ctx
@@ -539,7 +542,7 @@ pub fn test_sla_reached_is_system_only(ctx: &ReducerContext) -> Result<(), Strin
     }
 
     // The system job must be a no-op before the deadline...
-    run_helpdesk_sla_check(
+    run_helpdesk_sla_check_inner(
         ctx,
         HelpdeskSlaCheckJob {
             scheduled_id: 0,
@@ -567,7 +570,7 @@ pub fn test_sla_reached_is_system_only(ctx: &ReducerContext) -> Result<(), Strin
             sla_deadline: Some(ctx.timestamp - std::time::Duration::from_secs(60)),
             ..still_open
         });
-    run_helpdesk_sla_check(
+    run_helpdesk_sla_check_inner(
         ctx,
         HelpdeskSlaCheckJob {
             scheduled_id: 0,

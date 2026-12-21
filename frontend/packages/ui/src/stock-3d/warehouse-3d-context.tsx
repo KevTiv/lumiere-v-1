@@ -8,7 +8,7 @@ import {
   useReducer,
   type ReactNode,
 } from 'react'
-import type { Zone, StorageSlot, StockItem, StockCategory } from './types'
+import { isLowStockItem, type Zone, type StorageSlot, type StockItem, type StockCategory } from './types'
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -25,7 +25,7 @@ interface UIState {
 }
 
 type Action =
-  | { type: 'SET_SELECTED_ITEM'; id: string | null }
+  | { type: 'SET_SELECTED_ITEM'; id: string | null; slotId?: string }
   | { type: 'SET_SELECTED_SLOT'; id: string | null }
   | { type: 'SET_HOVERED_ITEM'; id: string | null }
   | { type: 'SET_SEARCH_QUERY'; query: string; matchIds: string[] }
@@ -35,9 +35,17 @@ type Action =
 function uiReducer(state: UIState, action: Action): UIState {
   switch (action.type) {
     case 'SET_SELECTED_ITEM':
-      return { ...state, selectedItemId: action.id }
+      return {
+        ...state,
+        selectedItemId: action.id,
+        selectedSlotId: action.slotId ?? state.selectedSlotId,
+      }
     case 'SET_SELECTED_SLOT':
-      return { ...state, selectedSlotId: action.id }
+      return {
+        ...state,
+        selectedSlotId: action.id,
+        selectedItemId: action.id === state.selectedSlotId ? state.selectedItemId : null,
+      }
     case 'SET_HOVERED_ITEM':
       return { ...state, hoveredItemId: action.id }
     case 'SET_SEARCH_QUERY':
@@ -87,7 +95,7 @@ interface Warehouse3DContextValue extends UIState {
   setFilterCategory: (category: StockCategory | null) => void
 
   // External callbacks (wired to SpacetimeDB reducers by parent)
-  onMoveItem?: (itemId: string, targetSlotId: string) => void
+  onMoveItem?: (itemId: string) => void
   onUpdateQuantity?: (itemId: string, quantity: number) => void
   onRemoveItem?: (itemId: string) => void
 
@@ -105,7 +113,8 @@ interface Warehouse3DProviderProps {
   zones: Zone[]
   slots: StorageSlot[]
   items: StockItem[]
-  onMoveItem?: (itemId: string, targetSlotId: string) => void
+  initialSlotId?: string
+  onMoveItem?: (itemId: string) => void
   onUpdateQuantity?: (itemId: string, quantity: number) => void
   onRemoveItem?: (itemId: string) => void
 }
@@ -115,15 +124,17 @@ export function Warehouse3DProvider({
   zones,
   slots,
   items,
+  initialSlotId,
   onMoveItem,
   onUpdateQuantity,
   onRemoveItem,
 }: Warehouse3DProviderProps) {
-  const [uiState, dispatch] = useReducer(uiReducer, initialUIState)
+  const [uiState, dispatch] = useReducer(uiReducer, { ...initialUIState, selectedSlotId: initialSlotId ?? null })
 
   const setSelectedItem = useCallback((id: string | null) => {
-    dispatch({ type: 'SET_SELECTED_ITEM', id })
-  }, [])
+    const item = id === null ? undefined : items.find((item) => item.id === id)
+    dispatch({ type: 'SET_SELECTED_ITEM', id: item?.id ?? null, slotId: item?.slotId })
+  }, [items])
 
   const setSelectedSlot = useCallback((id: string | null) => {
     dispatch({ type: 'SET_SELECTED_SLOT', id })
@@ -160,9 +171,9 @@ export function Warehouse3DProvider({
   const filteredItems = useMemo(() => {
     switch (uiState.viewMode) {
       case 'low-stock':
-        return items.filter((item) => item.minStock && item.quantity <= item.minStock)
+        return items.filter(isLowStockItem)
       case 'category':
-        return uiState.filterCategory
+        return uiState.filterCategory != null
           ? items.filter((item) => item.category === uiState.filterCategory)
           : items
       default:

@@ -56,15 +56,14 @@ test("the register can scroll to the last product", async ({ page }) => {
   await checkCatalog(await openModule(page, "pos"))
 })
 
-test("Forensics report identifiers fit their cards at tablet width", async ({ page }) => {
+test("Forensics opens a recorded change by keyboard at tablet width", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 950 })
   const panel = await openModule(page, "forensics")
-  await expect(panel.getByText("INC-2024-0042", { exact: true })).toBeInViewport({ ratio: 0.99 })
-  await expect(panel.getByText("Mike Chen", { exact: true })).toBeInViewport({ ratio: 0.99 })
-  await expect(panel).toHaveScreenshot("forensics-768.png")
-  const title = "Inventory Count Discrepancy - Warehouse A"
-  await panel.getByRole("button", { name: title }).press("Enter")
-  await expect(page.getByRole("dialog", { name: title })).toBeVisible()
+  const event = panel.getByTestId("record-change-42")
+  await expect(event.getByText(/12345678901234567/)).toBeInViewport({ ratio: 0.99 })
+  await event.locator("summary").first().press("Enter")
+  await expect(event.getByText("Steel bearing assembly", { exact: true })).toBeVisible()
+  await expect(panel).toHaveScreenshot("forensics-history-768.png")
 })
 
 test("proposal checklist exposes completion to assistive technology", async ({ page }) => {
@@ -133,13 +132,33 @@ test.describe("touch layouts", () => {
       if (width === 320) await expect(register).toHaveScreenshot("pos-cart-320.png")
       await register.getByRole("button", { name: /Remove Sticky Notes Pack/ }).tap()
       await expect(charge).toHaveAccessibleName("Charge $86.39")
-      await register.locator("summary").filter({ hasText: "Operations" }).tap()
-      await expect(register.getByRole("button", { name: "Create terminal" })).toBeVisible()
+      const session = register.getByRole("combobox", { name: "Session" })
+      await expect(session).toContainText("Front counter")
+      await expect(session).toBeDisabled()
       await expect(charge).toBeInViewport({ ratio: 0.99 })
       await charge.tap()
       await expect(page.getByRole("dialog", { name: "Collect Payment" })).toBeVisible()
     })
   }
+
+  test("the register offers session selection before showing products", async ({ page }) => {
+    const register = await openModule(page, "pos-choose")
+    const session = register.getByRole("combobox", { name: "Session" })
+    await expect(session).toBeInViewport({ ratio: 0.99 })
+    await session.tap()
+    await page.getByRole("option", { name: "Back counter" }).tap()
+    await expect(register.getByTestId("pos-catalog")).toBeVisible()
+    await register.getByRole("button", { name: /Cart \(0\)/ }).tap()
+    await expect(session).toContainText("Back counter")
+  })
+
+  test("a pending payment keeps receipt recovery visible and locks the cart", async ({ page }) => {
+    const register = await openModule(page, "pos-pending")
+    await expect(register.getByRole("button", { name: "Check receipt" })).toBeInViewport({ ratio: 0.99 })
+    await expect(register.getByRole("button", { name: "Products", exact: true })).toBeDisabled()
+    await expect(register.getByRole("button", { name: /Increase quantity/ })).toBeDisabled()
+    await expect(register.getByRole("button", { name: /Charge/ })).toBeDisabled()
+  })
 
   test("switching between catalog and cart retains filters, view and quantity", async ({ page }) => {
     const register = await openModule(page, "pos")
@@ -226,32 +245,25 @@ test.describe("touch layouts", () => {
     expect(await accessibilityViolations(panel, ["scrollable-region-focusable"])).toEqual([])
   })
 
-  test("the Forensics header and filters fit at 320px", async ({ page }) => {
+  test("Forensics keeps record identifiers and details readable at 320px", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 844 })
     const panel = await openModule(page, "forensics")
-    const create = panel.getByRole("button", { name: "New Report" })
-    await expect(create).toBeInViewport({ ratio: 0.99 })
-    await sameRow(create, panel.getByRole("button", { name: "Export as CSV" }))
-    for (const name of ["Status", "Severity", "Category"]) {
-      await expectReadable(panel.getByRole("combobox", { name }))
-    }
-    await panel.getByRole("button", { name: "List view" }).tap()
-    await expect(panel.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true")
-    // Keep the entire report panel in a touch viewport during capture.
-    await page.setViewportSize({ width: 320, height: 1300 })
-    await expect(panel.getByRole("textbox")).toHaveCSS("height", "44px")
-    await expect(panel).toHaveScreenshot("forensics-list-320.png")
+    const event = panel.getByTestId("record-change-42")
+    await expectReadable(event.getByText(/12345678901234567/))
+    await event.locator("summary").first().tap()
+    await expect(event.getByText("Steel bearing assembly", { exact: true })).toBeVisible()
+    await event.locator("summary").last().tap()
+    await expectReadable(event.locator("code"))
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await expect(panel).toHaveScreenshot("forensics-identity-320.png")
   })
 
-  test("Forensics summary labels are fully visible", async ({ page }) => {
+  test("Forensics coverage and refresh controls fit on a phone", async ({ page }) => {
     const panel = await openModule(page, "forensics")
-    await expect(panel.getByText("Avg Resolution", { exact: true })).toBeInViewport({ ratio: 0.99 })
-    await page.setViewportSize({ width: 390, height: 1700 })
-    await expect(panel.getByRole("textbox")).toHaveCSS("height", "44px")
-    await expect(panel).toHaveScreenshot("forensics-390.png")
-    await page.setViewportSize(phone.viewport)
-    await panel.getByRole("tab", { name: "Analytics" }).tap()
-    await expect(panel.getByText("Reports by Department")).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    const coverage = panel.getByTestId("record-changes-coverage")
+    await coverage.locator("summary").tap()
+    await expectReadable(coverage.locator("details p"))
+    await expect(panel.getByRole("button", { name: /Refresh/ })).toBeInViewport({ ratio: 0.99 })
+    await expect(panel).toHaveScreenshot("forensics-coverage-390.png")
   })
 })

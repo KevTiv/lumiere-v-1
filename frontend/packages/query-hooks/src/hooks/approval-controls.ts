@@ -1,3 +1,6 @@
+import { parseRecordId } from "@lumiere/erp-shared/u64"
+import type { HumanTaskRow } from "./approvals"
+import { humanTaskStatus } from "@lumiere/erp-shared/state-registry"
 export type ApprovalControlRow = {
   id: number | string
   companyId?: number
@@ -37,16 +40,8 @@ function positiveInteger(value: unknown, label: string): number {
 export type ApprovalActorOption = { identityHex: string; label: string }
 
 /** Accept canonical string, tagged SDK, and single-variant HTTP SQL enums. */
-export function approvalTaskStatus(row: { status?: unknown }): string | undefined {
-  const raw = row.status
-  if (typeof raw === "string") return raw
-  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return undefined
-  const value = raw as { tag?: unknown; value?: unknown }
-  const keys = Object.keys(value)
-  if (typeof value.tag === "string") {
-    return keys.every((key) => key === "tag" || key === "value") ? value.tag : undefined
-  }
-  return keys.length === 1 ? keys[0] : undefined
+export function approvalTaskStatus(row: { status?: unknown }) {
+  return humanTaskStatus.id(row.status)
 }
 
 function normalizedDelegates(row: ApprovalControlRow): ApprovalActorOption[] {
@@ -134,3 +129,29 @@ export function requireUnchangedApprovalResubmission(
     throw new Error("Approval changed since it was reviewed; refresh the task")
   }
 }
+
+/** Identity aliases from the board, inbox and summary must describe the same record. */
+export function approvalRecordId(...values: unknown[]): bigint | undefined {
+  const present = values.filter(value => value != null)
+  const id = parseRecordId(present[0])
+  return id && present.every(value => parseRecordId(value) === id) ? id : undefined
+}
+
+export function approvalSubject(row: HumanTaskRow) {
+  const models = [row.subjectModel, row.subject_model, row.summary?.subjectModel, row.model].filter(value => value != null)
+  const model = models[0]
+  const id = approvalRecordId(row.subjectId, row.subject_id, row.summary?.subjectId, row.resId, row.res_id)
+  if (!id || typeof model !== "string" || !model || models.some(value => value !== model)) return null
+  return { model, id: String(id) }
+}
+
+export function approvalSource(row: HumanTaskRow) {
+  const subject = approvalSubject(row)
+  const instance = approvalRecordId(row.workflowInstanceId, row.workflow_instance_id)
+  const hash = row.subjectRevisionHash ?? row.subject_revision_hash
+  if (!subject || !instance || typeof hash !== "string" || !/^sha256:[0-9a-f]{64}$/.test(hash) ||
+      (row.subject_revision_hash != null && row.subject_revision_hash !== hash)) return null
+  return { ...subject, instanceId: String(instance), revisionHash: hash }
+}
+
+export type ApprovalSource = NonNullable<ReturnType<typeof approvalSource>>

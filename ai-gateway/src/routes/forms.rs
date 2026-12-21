@@ -3,12 +3,14 @@ use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::wire_decode::clean_json_response;
 use crate::{
     ai_agent::{
         enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed,
         resolve_surface_agent,
     },
     error::{AppError, AppResult},
+    orchestrator::skill_access::ActorSkillAccess,
     orchestrator::{
         intelligence_router::run_catalogued_generation_surface,
         model_configuration::StdbModelConfigurationStore,
@@ -73,6 +75,7 @@ pub struct FormSuggestRequest {
     pub agent_id: Option<u64>,
     pub team_member_id: Option<u64>,
     pub identity_hex: String,
+    pub stdb_token: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -208,6 +211,29 @@ fn validate_value(field: &FormField, value: Option<&Value>) -> Option<String> {
                         return Some(format!("Value must be at most {} characters", max));
                     }
                 }
+                if let Some(pattern) = field
+                    .validation
+                    .as_ref()
+                    .and_then(|v| v.pattern.as_deref())
+                    .filter(|pat| !pat.is_empty())
+                {
+                    match regex::RegexBuilder::new(pattern)
+                        .size_limit(1 << 16)
+                        .dfa_size_limit(1 << 16)
+                        .build()
+                    {
+                        Ok(re) => {
+                            if !re.is_match(text) {
+                                return Some(
+                                    "Value does not match the required pattern".to_string(),
+                                );
+                            }
+                        }
+                        Err(_) => {
+                            return Some("Field validation pattern is invalid".to_string());
+                        }
+                    }
+                }
             }
         }
     }
@@ -250,14 +276,6 @@ fn coerce_suggestion_value(field: &FormField, value: Value) -> Option<Value> {
     }
 }
 
-fn clean_json_response(text: &str) -> &str {
-    text.trim()
-        .trim_start_matches("```json")
-        .trim_start_matches("```")
-        .trim_end_matches("```")
-        .trim()
-}
-
 fn build_suggestion_prompt(req: &FormSuggestRequest) -> String {
     let schema = serde_json::to_string_pretty(&req.fields).unwrap_or_else(|_| "[]".to_string());
     let raw_text = req.raw_text.as_deref().unwrap_or("");
@@ -279,7 +297,7 @@ fn build_suggestion_prompt(req: &FormSuggestRequest) -> String {
     )
 }
 
-fn sanitize_suggestions(fields: &[FormField], raw: &Value) -> Map<String, Value> {
+pub(crate) fn sanitize_suggestions(fields: &[FormField], raw: &Value) -> Map<String, Value> {
     let mut out = Map::new();
     let Some(raw_suggestions) = raw.get("suggestions").and_then(Value::as_object) else {
         return out;
@@ -381,6 +399,28 @@ fn parse_sources(raw: &Value) -> Vec<FormSuggestionSource> {
         .collect()
 }
 
+fn validate_suggest_source(
+    raw_text: Option<&str>,
+    document_job_id: Option<&Value>,
+) -> AppResult<()> {
+    let has_document_job_id = document_job_id
+        .is_some_and(|value| !value.is_null() && value.as_str().map_or(true, non_empty));
+    if !raw_text.is_some_and(non_empty) {
+        if has_document_job_id {
+            return Err(AppError::BadRequest(
+                "document_job_id extraction is not supported yet; provide raw_text".into(),
+            ));
+        }
+        return Err(AppError::BadRequest("raw_text is required".into()));
+    }
+    if has_document_job_id {
+        tracing::warn!(
+            "document_job_id extraction is not supported in /v1/forms/suggest; using raw_text only"
+        );
+    }
+    Ok(())
+}
+
 pub async fn post_suggest(
     State(state): State<AppState>,
     Json(req): Json<FormSuggestRequest>,
@@ -401,12 +441,29 @@ pub async fn post_suggest(
     if req.fields.is_empty() {
         return Err(AppError::BadRequest("fields must not be empty".into()));
     }
-    if req.raw_text.as_deref().unwrap_or("").trim().is_empty() && req.document_job_id.is_none() {
-        return Err(AppError::BadRequest(
-            "raw_text or document_job_id is required".into(),
-        ));
-    }
+    validate_suggest_source(req.raw_text.as_deref(), req.document_job_id.as_ref())?;
 
+    let skill_access = ActorSkillAccess::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &req.stdb_token,
+        &req.identity_hex,
+    )?;
+    skill_access.require("form_suggestion").await?;
+    let actor =
+        crate::harness::ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
+            .map_err(|error| AppError::Forbidden(error.to_string()))?;
+    let transport = crate::providers::privacy::PrivacyCheckedLlm::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &actor,
+    );
+    transport
+        .require_generation()
+        .await
+        .map_err(AppError::from_generation)?;
     let prompt = build_suggestion_prompt(&req);
 
     let agent = resolve_surface_agent(
@@ -452,7 +509,7 @@ pub async fn post_suggest(
         &req.identity_hex,
     )
     .await
-    .map_err(|e| AppError::Internal(e.to_string()))?;
+    .map_err(AppError::from_generation)?;
     let model_store = StdbModelConfigurationStore {
         reader: state.stdb.as_ref(),
     };
@@ -469,7 +526,7 @@ pub async fn post_suggest(
         req.company_id,
         &run,
         &agent,
-        state.providers.llm.as_ref(),
+        &transport,
         "form_suggestion",
         prompt,
         json!({
@@ -479,6 +536,7 @@ pub async fn post_suggest(
         }),
         Some(system),
         Some(agent.max_tokens.min(FORM_SUGGEST_MAX_TOKENS)),
+        &skill_access,
     )
     .await;
     let program = match program {
@@ -498,7 +556,7 @@ pub async fn post_suggest(
                 Some(error.to_string()),
             )
             .await;
-            return Err(AppError::Internal(format!("LLM request failed: {error}")));
+            return Err(AppError::from_generation(error));
         }
     };
     let total_tokens = program
@@ -518,6 +576,23 @@ pub async fn post_suggest(
             "generated form suggestions require review before release".into(),
         ));
     };
+    if let Err(error) = skill_access.require("form_suggestion").await {
+        let _ = complete_run(
+            state.stdb.as_ref(),
+            req.org_id,
+            req.company_id,
+            run.run_id,
+            "failed",
+            None,
+            None,
+            None,
+            program.trace.len() as u32,
+            total_tokens,
+            Some(error.to_string()),
+        )
+        .await;
+        return Err(error.into());
+    }
     let text = generated;
     let model_json: Value = match serde_json::from_str(clean_json_response(text)) {
         Ok(value) => value,
@@ -542,22 +617,7 @@ pub async fn post_suggest(
         }
     };
 
-    let suggestions = sanitize_suggestions(&req.fields, &model_json);
-    let validation_notes = parse_validation_notes(&model_json);
-    let mut sources = parse_sources(&model_json);
-    if sources.is_empty()
-        && req
-            .raw_text
-            .as_deref()
-            .is_some_and(|text| !text.trim().is_empty())
-    {
-        sources.push(FormSuggestionSource {
-            source_type: "text".to_string(),
-            label: Some("Prompt text".to_string()),
-            value: None,
-            field: None,
-        });
-    }
+    let parsed = parse_generated_suggestions(&req.fields, req.raw_text.as_deref(), &model_json);
 
     complete_run(
         state.stdb.as_ref(),
@@ -565,7 +625,10 @@ pub async fn post_suggest(
         req.company_id,
         run.run_id,
         "completed",
-        Some(format!("generated {} form suggestions", suggestions.len())),
+        Some(format!(
+            "generated {} form suggestions",
+            parsed.suggestions.len()
+        )),
         None,
         None,
         program.trace.len() as u32,
@@ -575,11 +638,31 @@ pub async fn post_suggest(
     .await
     .map_err(|e| AppError::Internal(e.to_string()))?;
 
-    Ok(Json(FormSuggestResponse {
+    Ok(Json(parsed))
+}
+
+/// The route's deterministic publication shape, shared with source certification.
+pub(crate) fn parse_generated_suggestions(
+    fields: &[FormField],
+    raw_text: Option<&str>,
+    model_json: &Value,
+) -> FormSuggestResponse {
+    let suggestions = sanitize_suggestions(fields, model_json);
+    let validation_notes = parse_validation_notes(model_json);
+    let mut sources = parse_sources(model_json);
+    if sources.is_empty() && raw_text.is_some_and(|text| !text.trim().is_empty()) {
+        sources.push(FormSuggestionSource {
+            source_type: "text".to_string(),
+            label: Some("Prompt text".to_string()),
+            value: None,
+            field: None,
+        });
+    }
+    FormSuggestResponse {
         suggestions,
         validation_notes,
         sources,
-    }))
+    }
 }
 
 pub async fn post_validate(
@@ -665,5 +748,57 @@ mod tests {
 
         assert!(suggestions.contains_key("name"));
         assert!(!suggestions.contains_key("admin"));
+    }
+
+    #[test]
+    fn validate_values_enforces_regex_pattern() {
+        let field = |pattern: &str| FormField {
+            name: "code".to_string(),
+            label: None,
+            field_type: "text".to_string(),
+            required: false,
+            options: None,
+            validation: Some(FormValidation {
+                pattern: Some(pattern.to_string()),
+                ..Default::default()
+            }),
+        };
+
+        assert_eq!(
+            validate_value(&field("^[A-Z]{2}-[0-9]{3}$"), Some(&json!("AB-123"))),
+            None
+        );
+        assert_eq!(
+            validate_value(&field("^[A-Z]{2}-[0-9]{3}$"), Some(&json!("invalid"))),
+            Some("Value does not match the required pattern".to_string())
+        );
+        assert_eq!(
+            validate_value(&field("[unclosed"), Some(&json!("AB-123"))),
+            Some("Field validation pattern is invalid".to_string())
+        );
+    }
+
+    #[test]
+    fn validate_suggest_source_rejects_document_job_without_raw_text() {
+        let job_id = json!(42);
+        let err = validate_suggest_source(None, Some(&job_id)).expect_err("must reject");
+        assert!(matches!(
+            err,
+            AppError::BadRequest(ref msg)
+                if msg == "document_job_id extraction is not supported yet; provide raw_text"
+        ));
+
+        let err = validate_suggest_source(Some("   "), Some(&job_id)).expect_err("must reject");
+        assert!(matches!(
+            err,
+            AppError::BadRequest(ref msg)
+                if msg == "document_job_id extraction is not supported yet; provide raw_text"
+        ));
+
+        let err = validate_suggest_source(None, None).expect_err("must reject");
+        assert!(matches!(err, AppError::BadRequest(ref msg) if msg == "raw_text is required"));
+
+        assert!(validate_suggest_source(Some("Invoice #100"), None).is_ok());
+        assert!(validate_suggest_source(Some("Invoice #100"), Some(&job_id)).is_ok());
     }
 }

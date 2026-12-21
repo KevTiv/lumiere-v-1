@@ -626,6 +626,16 @@ pub fn run_helpdesk_sla_check(
     ctx: &ReducerContext,
     job: HelpdeskSlaCheckJob,
 ) -> Result<(), String> {
+    if ctx.sender() != ctx.database_identity() {
+        return Err("Helpdesk SLA check can only be invoked by the database scheduler".to_string());
+    }
+    run_helpdesk_sla_check_inner(ctx, job)
+}
+
+pub(crate) fn run_helpdesk_sla_check_inner(
+    ctx: &ReducerContext,
+    job: HelpdeskSlaCheckJob,
+) -> Result<(), String> {
     let Some(ticket) = ctx.db.helpdesk_ticket().id().find(&job.ticket_id) else {
         return Ok(());
     };
@@ -727,6 +737,12 @@ pub fn assign_ticket(
     if ticket.organization_id != organization_id {
         return Err("Ticket belongs to a different organization".to_string());
     }
+    if matches!(
+        ticket.state,
+        HelpdeskTicketState::Closed | HelpdeskTicketState::Cancelled
+    ) {
+        return Err("Reopen the ticket before assigning an agent".to_string());
+    }
     // HLP-003: validate agent_id is a known contact (user_id) in this org
     let agent_known = ctx
         .db
@@ -820,8 +836,7 @@ pub fn reopen_ticket(
     if ticket.organization_id != organization_id {
         return Err("Ticket belongs to a different organization".to_string());
     }
-    if ticket.state != HelpdeskTicketState::Closed
-        && ticket.state != HelpdeskTicketState::Cancelled
+    if ticket.state != HelpdeskTicketState::Closed && ticket.state != HelpdeskTicketState::Cancelled
     {
         return Err("Only closed or cancelled tickets can be reopened".to_string());
     }

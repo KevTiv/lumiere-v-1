@@ -255,9 +255,8 @@ pub(super) async fn retrieve_related_guides(
             references,
             degraded: false,
         },
-        Err(error) => {
-            // Never include a guide title/body or credentials in the diagnostic.
-            tracing::warn!(org_id, company_id, error = %error, "saved guide discovery unavailable");
+        Err(_) => {
+            tracing::warn!(org_id, company_id, "saved guide discovery unavailable");
             GuideRetrieval {
                 references: Vec::new(),
                 degraded: true,

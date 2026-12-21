@@ -1,5 +1,6 @@
 "use client"
 
+import { reportState } from "@lumiere/erp-shared/state-registry"
 
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
@@ -13,6 +14,7 @@ import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from "react"
+import { useErpSession } from "@lumiere/erp-session"
 
 import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../http"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
@@ -126,30 +128,40 @@ export function useAnalyticsMetrics(
 export function useSavedReports(
   organizationId: bigint,
   initialData?: QueryRows,
+  options?: { companyId?: bigint; enabled?: boolean },
 ) {
+  const companyId = options?.companyId?.toString()
+  const scope = companyId ? `?companyId=${encodeURIComponent(companyId)}` : ""
   return useQuery<QueryRows>({
-    queryKey: ['saved-reports', rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList('/api/query/saved-reports', 'Failed to fetch saved reports'),
+    queryKey: ['saved-reports', rqBigIntKey(organizationId), companyId],
+    enabled: options?.enabled,
+    queryFn: () => fetchQueryList(`/api/query/saved-reports${scope}`, 'Failed to fetch saved reports'),
     staleTime: 30_000,
     initialData,
   })
 }
 
 export function useDashboards(organizationId: bigint, initialData?: Dashboard[]) {
+  const { identity } = useErpSession()
+  const initialActor = useRef(identity)
   return useQuery<Dashboard[]>({
-    queryKey: ['dashboards', rqBigIntKey(organizationId)],
+    queryKey: ['dashboards', rqBigIntKey(organizationId), identity ?? null],
+    enabled: Boolean(identity && organizationId > 0n),
     queryFn: () => fetchQueryList('/api/query/dashboards', 'Failed to fetch dashboards'),
     staleTime: 30_000,
-    initialData,
+    initialData: identity && initialActor.current === identity ? initialData : undefined,
   })
 }
 
 export function useDashboardWidgets(organizationId: bigint, initialData?: DashboardWidget[]) {
+  const { identity } = useErpSession()
+  const initialActor = useRef(identity)
   return useQuery<DashboardWidget[]>({
-    queryKey: ['dashboard-widgets', rqBigIntKey(organizationId)],
+    queryKey: ['dashboard-widgets', rqBigIntKey(organizationId), identity ?? null],
+    enabled: Boolean(identity && organizationId > 0n),
     queryFn: () => fetchQueryList('/api/query/dashboard-widgets', 'Failed to fetch dashboard widgets'),
     staleTime: 30_000,
-    initialData,
+    initialData: identity && initialActor.current === identity ? initialData : undefined,
   })
 }
 
@@ -282,11 +294,11 @@ export function useExportFinancialReport(organizationId: bigint, companyId?: big
       const matches = rows.filter((row) => parseStrictU64(row.id) === id)
       const report = matches.length === 1 ? matches[0] : null
       if (!report || parseStrictU64(report.organizationId ?? report.organization_id) !== organizationId || parseStrictU64(report.companyId ?? report.company_id) !== company) throw new Error("This report is unavailable in the selected company")
-      const state = financialReportState(report.state)
-      if (state !== "generated" && state !== "exported") throw new Error("Generate this report before downloading it")
+      const state = reportState.id(report.state)
+      if (state !== "Generated" && state !== "Exported") throw new Error("Generate this report before downloading it")
       // Export registration is a lifecycle operation. Already-exported reports
       // download through the existing read endpoint without replaying that write.
-      if (state === "generated") {
+      if (state === "Generated") {
         const { urlPath, init } = stdbBffCommandPost("export_financial_report", {
           companyId: company,
           reportId,
@@ -318,18 +330,6 @@ export interface FinancialReportArchiveProjection {
   readonly state?: unknown
 }
 
-function financialReportState(value: unknown): string {
-  if (typeof value === "string") return value.toLowerCase()
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    if ("tag" in value) {
-      return String((value as { tag?: unknown }).tag ?? "").toLowerCase()
-    }
-    const keys = Object.keys(value)
-    if (keys.length === 1) return keys[0]!.toLowerCase()
-  }
-  return ""
-}
-
 /** COV-08e: resolve only the same scoped report after Exported → Archived. */
 export function resolveArchivedFinancialReportEffect(
   rows: readonly FinancialReportArchiveProjection[],
@@ -349,7 +349,7 @@ export function resolveArchivedFinancialReportEffect(
     !row ||
     parseStrictU64(row.organizationId ?? row.organization_id) !== organizationId ||
     parseStrictU64(row.companyId ?? row.company_id) !== companyId ||
-    financialReportState(row.state) !== "archived"
+    reportState.id(row.state) !== "Archived"
   ) {
     return null
   }
@@ -897,6 +897,39 @@ export function useUpdateWidgetLayout(
     },
     onSuccess: async () => {
       await invalidateReportsModule(qc, organizationId)
+    },
+  })
+}
+
+export function usePublishDashboard(organizationId: bigint, companyId?: bigint) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (input: {
+      dashboardId: string
+      expectedRevision: number
+      publication: {
+        expectedUsers: string[]
+        expectedGroups: string[]
+        placements: { widgetId: string; width: number }[]
+      }
+    }) => {
+      const company = requireOperatingCompany(companyId)
+      const dashboard = parseStrictU64(input.dashboardId)
+      if (!dashboard || dashboard.toString() !== input.dashboardId || !Number.isSafeInteger(input.expectedRevision)
+          || input.expectedRevision < 0) throw new Error("Invalid dashboard revision")
+      const response = await apiFetch(`/api/reports/dashboards/${company}/${dashboard}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          organizationId: organizationId.toString(),
+          expectedRevision: input.expectedRevision,
+          publication: input.publication,
+        }),
+      })
+      if (!response.ok) throw new Error(await responseErrorMessage(response))
+    },
+    onSettled: async () => {
+      await qc.invalidateQueries({ queryKey: ['dashboards', rqBigIntKey(organizationId)] })
     },
   })
 }

@@ -212,6 +212,7 @@ impl OrgFixture {
                 currency_id: None,
                 metadata: Some(r#"{"harness":"minimal"}"#.to_string()),
             },
+            Default::default(),
         )?;
         let organization_id = org.id;
         // Organization creation establishes the caller's membership and
@@ -824,6 +825,76 @@ impl PurchasingIntegrityFixture {
         Ok(fixture)
     }
 
+    /// Seeds a purchasing company with an open period covering the test bills and credits.
+    pub fn seed_for_posting(ctx: &ReducerContext) -> Result<Self, String> {
+        let fixture = Self::seed(ctx)?;
+        let primary = &fixture.primary;
+        // Primary purchasing company is distinct from the harness baseline company.
+        let date_from = ctx.timestamp - Duration::from_secs(86400);
+        let date_to = ctx.timestamp + Duration::from_secs(86400);
+        create_fiscal_year(
+            ctx,
+            primary.organization_id,
+            primary.company_id,
+            CreateFiscalYearParams {
+                name: "Purchasing FY".into(),
+                date_from,
+                date_to,
+                type_: "standard".into(),
+                is_adjustment: false,
+                notes: None,
+                metadata: None,
+            },
+        )?;
+        let years: Vec<_> = ctx
+            .db
+            .account_fiscal_year()
+            .fiscal_year_by_company()
+            .filter(&primary.company_id)
+            .collect();
+        if years.len() != 1 {
+            return Err("purchasing fixture expected exactly one fiscal year".into());
+        }
+        let fiscal_year_id = years[0].id;
+        create_account_period(
+            ctx,
+            primary.organization_id,
+            primary.company_id,
+            CreateAccountPeriodParams {
+                name: "Purchasing period".into(),
+                code: "PURCH".into(),
+                date_from,
+                date_to,
+                fiscal_year_id,
+                is_adjustment: false,
+                notes: None,
+                metadata: None,
+            },
+        )?;
+        let periods: Vec<_> = ctx
+            .db
+            .account_period()
+            .period_by_fiscal_year()
+            .filter(&fiscal_year_id)
+            .collect();
+        if periods.len() != 1 {
+            return Err("purchasing fixture expected exactly one accounting period".into());
+        }
+        open_fiscal_year(
+            ctx,
+            primary.organization_id,
+            primary.company_id,
+            fiscal_year_id,
+        )?;
+        open_account_period(
+            ctx,
+            primary.organization_id,
+            primary.company_id,
+            periods[0].id,
+        )?;
+        Ok(fixture)
+    }
+
     /// Confirms the fixture is useful evidence: every relation exists in its
     /// expected scope, and the two diagnostic boundaries are genuinely distinct.
     pub fn assert_persisted(&self, ctx: &ReducerContext) -> Result<(), String> {
@@ -1214,10 +1285,6 @@ fn seed_purchasing_integrity_scope(
     // company unless the org has opted in via the crm_multi_company flag.
     // Enable that flag here so the vendor contact can be company-scoped
     // for cross-company boundary assertions without hitting the guard.
-    //
-    // Note: seed_minimal uses insert_organization_with_owner which does NOT
-    // create an OrganizationSettings row (only bootstrap_new_tenant does),
-    // so we must handle both the insert and update paths.
     match ctx
         .db
         .organization_settings()
@@ -1656,7 +1723,7 @@ fn unique_suffix(ctx: &ReducerContext) -> u64 {
         .wrapping_add(nonce)
 }
 
-fn seed_account_type(
+pub(crate) fn seed_account_type(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -1685,7 +1752,7 @@ fn seed_account_type(
         .ok_or_else(|| format!("Harness: account type {name} not found"))
 }
 
-fn find_account_id(
+pub(crate) fn find_account_id(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,

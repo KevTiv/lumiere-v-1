@@ -363,9 +363,15 @@ pub(crate) fn guard_article_access(
 
 /// A guide's canonical text and review state can only change through its
 /// revision owner, never through the legacy article editor/publish operation.
-pub(crate) fn guard_article_content(ctx: &ReducerContext, article_id: u64) -> Result<(), String> {
-    if ctx.db.knowledge_guide().id().find(&article_id).is_some() {
-        return Err("managed guide content must be saved through guide revisions".to_string());
+pub(crate) fn guard_article_content(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    article_id: u64,
+) -> Result<(), String> {
+    if let Some(guide) = ctx.db.knowledge_guide().id().find(&article_id) {
+        if guide.organization_id == organization_id {
+            return Err("managed guide content must be saved through guide revisions".to_string());
+        }
     }
     Ok(())
 }

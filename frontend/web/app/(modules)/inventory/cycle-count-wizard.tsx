@@ -2,10 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '@lumiere/i18n';
-import { Button, EntityView, cn, useRBAC } from '@lumiere/ui';
+import { Button, cn, useRBAC } from '@lumiere/ui';
+import type { EntitySurfacePermission } from '@lumiere/ui';
+import { EmptyStateCard } from '@lumiere/ui/components/empty-state-card';
+import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { getRowField } from '@lumiere/ui/lib/entity-row-values';
-import { CYCLE_COUNT_PERMISSIONS, assertCycleCountScope, cycleCountId as requireCountId, cycleCountQuantity, prepareCycleCountLine, type CycleCountAction } from './cycle-count-input';
+import { CYCLE_COUNT_PERMISSIONS, assertCycleCountScope, cycleCountId as requireCountId, prepareCycleCountLine, type CycleCountAction } from './cycle-count-input';
+import { CycleCountPlanner } from './cycle-count-planner';
+import { countAssignees, countDay, countFilter, countOwner, countProducts, inCountCompany } from './cycle-count-plan';
 import { Input } from '@lumiere/ui';
 import { Label } from '@lumiere/ui';
 import {
@@ -17,13 +22,10 @@ import {
 } from '@/components/ui/select';
 import { qualityAlertsTableConfig } from '@lumiere/ui';
 import {
-  useCreateCycleCountPlan,
   useStartCycleCountSession,
   useRecordCycleCountLine,
   useValidateCycleCount,
   useOpenQualityAlert,
-  useQualityAlerts,
-  useSolveQualityAlert,
   useCancelQualityAlert,
 } from '@lumiere/query-hooks/hooks/inventory';
 import { useCycleCountAdjustmentWorkflow } from '@lumiere/query-hooks/hooks/cycle-count-adjustment-workflow';
@@ -31,9 +33,10 @@ import { variantTag } from '@lumiere/erp-workflows';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useWorkflowSurface } from '@/hooks/use-workflow-surface';
 import type { QueryRows } from '@/lib/query-fetch';
-import { ChevronRight, MapPin, Package } from 'lucide-react';
+import { ChevronRight, MapPin } from 'lucide-react';
 
 type ScalarId = bigint | number | string;
+const qualityAlertWrite: EntitySurfacePermission = { resource: 'quality_alert', action: 'write' };
 
 function strId(v: unknown): string {
   return v == null ? '' : String(v);
@@ -71,6 +74,7 @@ export function CycleCountWizard({
   operatingCompanyId,
   locations,
   cycleCounts: allCycleCounts,
+  categories, users, teams, lots,
   products,
   uoms,
   initialCycleCountId,
@@ -79,6 +83,10 @@ export function CycleCountWizard({
   operatingCompanyId?: bigint;
   locations: QueryRows;
   cycleCounts: QueryRows;
+  categories: Readonly<QueryRows>;
+  users: QueryRows;
+  teams: QueryRows;
+  lots: QueryRows;
   products: QueryRows;
   uoms: QueryRows;
   initialCycleCountId?: ScalarId | '';
@@ -106,7 +114,6 @@ export function CycleCountWizard({
     parseStrictU64(getRowField(row, 'organizationId')) === orgId &&
     operatingCompanyId != null && parseStrictU64(getRowField(row, 'companyId')) === operatingCompanyId,
   ), [allCycleCounts, orgId, operatingCompanyId]);
-  const createPlan = useCreateCycleCountPlan(orgId, operatingCompanyId);
   const startSession = useStartCycleCountSession(orgId, operatingCompanyId);
   const recordLine = useRecordCycleCountLine(orgId, operatingCompanyId);
   const validate = useValidateCycleCount(orgId, operatingCompanyId);
@@ -121,12 +128,9 @@ export function CycleCountWizard({
   const [cycleCountId, setCycleCountId] = useState<ScalarId | ''>(
     initialCycleCountId ?? '',
   );
-  const [locationId, setLocationId] = useState('');
-  const [planName, setPlanName] = useState('');
-  const [countBy, setCountBy] = useState('product');
-  const [frequency, setFrequency] = useState('monthly');
-  const [tolPct, setTolPct] = useState('0');
-  const [tolVal, setTolVal] = useState('0');
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [recLotId, setRecLotId] = useState('');
+  const [savingPlan, setSavingPlan] = useState(false);
   const [recProductId, setRecProductId] = useState('');
   const [recLocId, setRecLocId] = useState('');
   const [recQty, setRecQty] = useState('');
@@ -136,6 +140,8 @@ export function CycleCountWizard({
   useEffect(() => {
     setCycleCountId(initialCycleCountId ?? '');
     setRecordedLine(null);
+    setSavedIds([]);
+    setRecLotId('');
     setRecProductId('');
     setRecLocId('');
     setRecQty('');
@@ -148,14 +154,20 @@ export function CycleCountWizard({
     [cycleCounts, cycleCountId],
   );
 
-  const locOpts = locations.map((l) => {
-    const id = strId(l.id);
-    return (
-      <SelectItem key={id} value={id}>
-        {String(l.completeName ?? l.name ?? id)}
-      </SelectItem>
-    );
-  });
+  const countScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId ?? 0n }), [orgId, operatingCompanyId]);
+  const countLocations = useMemo(() => locations.filter(row =>
+    inCountCompany(row, countScope) && row.active === true && row.usage === 'internal' && parseStrictU64(row.id),
+  ).map(row => ({ value: strId(row.id), label: String(getRowField(row, 'completeName') ?? row.name ?? row.id) })), [locations, countScope]);
+  const catalogue = useMemo(() => countProducts(products, uoms, countScope), [products, uoms, countScope]);
+  const categoryOptions = useMemo(() => categories.filter(row =>
+    inCountCompany(row, countScope) && getRowField(row, 'deletedAt') == null && parseStrictU64(row.id),
+  ).map(row => ({ value: strId(row.id), label: String(row.name ?? row.id) })), [categories, countScope]);
+  const owners = useMemo(() => countAssignees(users, teams, countScope), [users, teams, countScope]);
+  const selectedOwner = selectedCount && countOwner(selectedCount);
+  const selectedScope = selectedCount && countFilter(selectedCount);
+  const selectedLocation = countLocations.find(row => row.value === strId(selectedCount && getRowField(selectedCount, 'locationId')));
+  const selectedDue = selectedCount && countDay(getRowField(selectedCount, 'nextCountDate'));
+  const selectedProducts = catalogue.filter(row => selectedScope?.includes(row));
 
   const countOpts = cycleCounts.map((c) => {
     const id = strId(c.id);
@@ -166,17 +178,19 @@ export function CycleCountWizard({
     );
   });
 
-  const productOpts = products.map((p) => {
-    const id = strId(p.id);
-    return (
-      <SelectItem key={id} value={id}>
-        {String(p.name ?? p.defaultCode ?? id)}
-      </SelectItem>
-    );
-  });
-
-  const selectedProduct = products.find((row) => strId(row.id) === recProductId);
-  const stockUomId = selectedProduct ? parseStrictU64(getRowField(selectedProduct, 'uomId')) : undefined;
+  const productOpts = selectedProducts.map(row => (
+    <SelectItem key={row.value} value={row.value}>{row.label}</SelectItem>
+  ));
+  const selectedProduct = selectedProducts.find(row => row.value === recProductId);
+  const stockUomId = parseStrictU64(selectedProduct?.uomId);
+  const needsLot = selectedProduct?.tracking === 'lot';
+  const availableLots = lots.filter(row =>
+    parseStrictU64(getRowField(row, 'organizationId')) === orgId &&
+    parseStrictU64(getRowField(row, 'companyId')) === operatingCompanyId &&
+    strId(getRowField(row, 'productId')) === recProductId &&
+    getRowField(row, 'isScrap') === false && getRowField(row, 'isLocked') === false &&
+    getRowField(row, 'ownerId') == null && parseStrictU64(row.id)
+  );
   const uomOpts = uoms.filter((unit) => stockUomId != null && parseStrictU64(unit.id) === stockUomId).map((u) => {
     const id = strId(u.id);
     return (
@@ -188,8 +202,9 @@ export function CycleCountWizard({
 
   let preparedLine: ReturnType<typeof prepareCycleCountLine> | null = null;
   try {
-    if (selectedCount && selectedProduct && locations.some((row) => strId(row.id) === recLocId) && uoms.some((row) => strId(row.id) === recUom)) {
-      preparedLine = prepareCycleCountLine({ cycleCountId, productId: recProductId, locationId: recLocId, uomId: recUom, stockUomId, quantity: recQty }, inputMessage);
+    if (selectedCount && selectedProduct && selectedLocation?.value === recLocId &&
+      (!needsLot || availableLots.some(row => strId(row.id) === recLotId)) && uoms.some((row) => strId(row.id) === recUom)) {
+      preparedLine = prepareCycleCountLine({ cycleCountId, productId: recProductId, locationId: recLocId, lotId: needsLot ? recLotId : undefined, uomId: recUom, stockUomId, quantity: recQty }, inputMessage);
     }
   } catch { /* The form remains editable until all count values are valid. */ }
 
@@ -206,13 +221,6 @@ export function CycleCountWizard({
     5: t('inventory.cycleCountWizard.stepPost'),
   };
 
-  const canAdvance =
-    (step === 1 && Boolean(locationId)) ||
-    (step === 2 && cycleCountId !== '') ||
-    (step === 3 && recProductId && recLocId && recQty && recUom) ||
-    step === 4 ||
-    step === 5;
-
   const goNext = useCallback(() => {
     setStep((s) => (s < 5 ? ((s + 1) as WizardStep) : s));
   }, []);
@@ -222,12 +230,12 @@ export function CycleCountWizard({
   }, []);
 
   return (
-    <div className="space-y-6 max-w-[800px] text-sm">
+    <div className="min-w-0 max-w-3xl space-y-(--group-gap) text-sm">
       <div>
-        <h2 className="text-lg font-semibold">
+        <h2 className={workspaceStyles.sectionTitle}>
           {t('inventory.cycleCountWizard.title')}
         </h2>
-        <p className="text-muted-foreground">
+        <p className={workspaceStyles.sectionDescription}>
           {t('inventory.cycleCountWizard.subtitle')}
         </p>
       </div>
@@ -235,20 +243,16 @@ export function CycleCountWizard({
       <ol className="flex flex-wrap gap-2">
         {WIZARD_STEPS.map((s) => (
           <li key={s}>
-            <button
+            <Button
               type="button"
-              className={cn(
-                'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                step === s
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : step > s
-                    ? 'border-primary/40 text-primary'
-                    : 'border-border text-muted-foreground',
-              )}
+              size="sm"
+              variant={step === s ? 'default' : 'outline'}
+              disabled={savingPlan}
+              aria-current={step === s ? 'step' : undefined}
               onClick={() => setStep(s)}
             >
               {stepLabels[s]}
-            </button>
+            </Button>
           </li>
         ))}
       </ol>
@@ -259,126 +263,33 @@ export function CycleCountWizard({
             id: strId(selectedCount.id),
             state: String(selectedCount.state ?? '—'),
           })}
+          <p>{[selectedLocation?.label, selectedDue, owners.find(option => option.value === selectedOwner)?.label ?? selectedOwner].filter(Boolean).join(' · ')}</p>
+          {selectedScope && <p className="max-h-24 overflow-y-auto">
+            {selectedScope.products.length ? selectedScope.products.map(id => catalogue.find(row => row.value === id)?.label ?? '#' + id).join(', ') :
+              selectedScope.categories.length ? selectedScope.categories.map(id => categoryOptions.find(row => row.value === id)?.label ?? '#' + id).join(', ') :
+                t('inventory.countPlan.location')}
+          </p>}
         </div>
       ) : null}
 
       {step === 1 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
-          <h3 className="font-medium">{stepLabels[1]}</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="cc-loc">
-                {t('inventory.cycleCountWizard.locationId')}
-              </Label>
-              <Select value={locationId} onValueChange={setLocationId}>
-                <SelectTrigger id="cc-loc">
-                  <SelectValue placeholder="—" />
-                </SelectTrigger>
-                <SelectContent>{locOpts}</SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="cc-name">
-                {t('inventory.cycleCountWizard.planName')}
-              </Label>
-              <Input
-                id="cc-name"
-                value={planName}
-                onChange={(e) => setPlanName(e.target.value)}
-                placeholder={t(
-                  'inventory.cycleCountWizard.planNamePlaceholder',
-                )}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="cc-by">
-                {t('inventory.cycleCountWizard.countBy')}
-              </Label>
-              <Input
-                id="cc-by"
-                value={countBy}
-                onChange={(e) => setCountBy(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="cc-freq">
-                {t('inventory.cycleCountWizard.frequency')}
-              </Label>
-              <Input
-                id="cc-freq"
-                value={frequency}
-                onChange={(e) => setFrequency(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="cc-tp">
-                {t('inventory.cycleCountWizard.tolerancePct')}
-              </Label>
-              <Input
-                id="cc-tp"
-                type="number"
-                min={0}
-                step="any"
-                value={tolPct}
-                onChange={(e) => setTolPct(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="cc-tv">
-                {t('inventory.cycleCountWizard.toleranceVal')}
-              </Label>
-              <Input
-                id="cc-tv"
-                type="number"
-                min={0}
-                step="any"
-                value={tolVal}
-                onChange={(e) => setTolVal(e.target.value)}
-              />
-            </div>
-          </div>
-          <Button
-            type="button"
-            data-testid="cycle-wizard-create-plan"
-            disabled={createPlan.isPending || !locationId || !allowed('plan')}
-            onClick={() => {
-              void runStep(
-                async () => {
-                  assertCurrent('plan');
-                  if (!locations.some((row) => strId(row.id) === locationId)) throw new Error(inputMessage);
-                  await createPlan.mutateAsync({
-                    locationId: requireCountId(locationId, inputMessage),
-                    params: {
-                      name: planName.trim() || undefined,
-                      countBy,
-                      frequency,
-                      tolerancePercentage: cycleCountQuantity(tolPct, inputMessage),
-                      toleranceValue: cycleCountQuantity(tolVal, inputMessage),
-                      nextCountDate: undefined,
-                      userId: undefined,
-                      teamId: undefined,
-                      productIds: [],
-                      productCategoryIds: [],
-                      reason: undefined,
-                      notes: undefined,
-                      metadata: undefined,
-                    },
-                  });
-                  assertCurrent('plan');
-                },
-                t('inventory.cycleCountWizard.createPlan'),
-                () => { setCycleCountId(''); setRecordedLine(null); setStep(2); },
-              );
-            }}
-          >
-            {t('inventory.cycleCountWizard.createPlan')}
-          </Button>
-        </section>
+        <CycleCountPlanner
+          scope={countScope}
+          locations={countLocations}
+          products={catalogue}
+          categories={categoryOptions}
+          owners={owners}
+          allowed={allowed('plan')}
+          onSaving={setSavingPlan}
+          assertCurrent={() => assertCurrent('plan')}
+          onSaved={(ids) => { setSavedIds(ids); setCycleCountId(''); setRecordedLine(null); setStep(2); }}
+        />
       ) : null}
 
       {step === 2 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[2]}</h3>
+          {savedIds.length > 0 && <p role="status" className="break-words text-xs">{t('inventory.countPlan.saved', { ids: savedIds.join(', ') })}</p>}
           <p className="text-muted-foreground text-xs">{t('inventory.warehouseWorkspace.selectCount', { defaultValue: 'Choose the count plan to continue. New plans are never selected automatically.' })}</p>
           <div className="space-y-1">
             <Label htmlFor="cc-id">
@@ -386,7 +297,7 @@ export function CycleCountWizard({
             </Label>
             <Select
               value={cycleCountId === '' ? '' : strId(cycleCountId)}
-              onValueChange={(value) => { setCycleCountId(value); setRecordedLine(null); }}
+              onValueChange={(value) => { setCycleCountId(value); setRecordedLine(null); setRecProductId(''); setRecLocId(''); setRecUom(''); setRecLotId(''); setRecQty(''); }}
             >
               <SelectTrigger id="cc-id">
                 <SelectValue placeholder="—" />
@@ -397,7 +308,7 @@ export function CycleCountWizard({
           <Button
             type="button"
             data-testid="cycle-wizard-start-session"
-            disabled={startSession.isPending || !selectedCount || !allowed('start')}
+            disabled={startSession.isPending || !selectedScope || !selectedLocation || !selectedCount || !['draft','validated'].includes(rowState(selectedCount)) || !allowed('start')}
             onClick={() =>
               void runStep(
                 async () => { assertCurrent('start'); await startSession.mutateAsync(selectedCountId()); assertCurrent('start'); },
@@ -412,14 +323,14 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 3 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[3]}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="cc-prod">
                 {t('inventory.cycleCountWizard.productId')}
               </Label>
-              <Select value={recProductId} onValueChange={(value) => { setRecProductId(value); setRecUom(''); }}>
+              <Select value={recProductId} onValueChange={(value) => { setRecProductId(value); setRecUom(''); setRecLotId(''); }}>
                 <SelectTrigger id="cc-prod">
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
@@ -434,9 +345,16 @@ export function CycleCountWizard({
                 <SelectTrigger id="cc-rec-loc">
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
-                <SelectContent>{locOpts}</SelectContent>
+                <SelectContent>{selectedLocation && <SelectItem value={selectedLocation.value}>{selectedLocation.label}</SelectItem>}</SelectContent>
               </Select>
             </div>
+            {needsLot && <div className="space-y-1">
+              <Label htmlFor="cc-lot">{t('inventory.countPlan.lot')}</Label>
+              <Select value={recLotId} onValueChange={setRecLotId}>
+                <SelectTrigger id="cc-lot"><SelectValue placeholder="—" /></SelectTrigger>
+                <SelectContent>{availableLots.map(lot => <SelectItem key={strId(lot.id)} value={strId(lot.id)}>{String(lot.name ?? lot.id)}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>}
             <div className="space-y-1">
               <Label htmlFor="cc-qty">
                 {t('inventory.cycleCountWizard.qtyCounted')}
@@ -466,7 +384,7 @@ export function CycleCountWizard({
           <Button
             type="button"
             data-testid="cycle-wizard-record-line"
-            disabled={recordLine.isPending || preparedLine == null || !allowed('line')}
+            disabled={recordLine.isPending || !selectedCount || rowState(selectedCount) !== 'in_progress' || preparedLine == null || !allowed('line')}
             onClick={() =>
               void runStep(
                 async () => {
@@ -475,6 +393,7 @@ export function CycleCountWizard({
                   await recordLine.mutateAsync(preparedLine);
                   assertCurrent('line');
                   setRecordedLine(preparedLine);
+                  setRecProductId(''); setRecUom(''); setRecLotId(''); setRecQty('');
                 },
                 t('inventory.cycleCountWizard.recordLine'),
                 goNext,
@@ -487,16 +406,17 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 4 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[4]}</h3>
           <p className="text-muted-foreground text-xs">
             {t('inventory.cycleCountWizard.validateHint')}
           </p>
+          <Button type="button" variant="outline" className="me-2" onClick={goBack}>{t('inventory.countPlan.addLine')}</Button>
           <Button
             type="button"
             variant="secondary"
             data-testid="cycle-wizard-validate"
-            disabled={validate.isPending || !selectedCount || !allowed('validate')}
+            disabled={validate.isPending || !selectedCount || rowState(selectedCount) !== 'in_progress' || !allowed('validate')}
             onClick={() =>
               void runStep(
                 async () => { assertCurrent('validate'); await validate.mutateAsync(selectedCountId()); assertCurrent('validate'); },
@@ -511,7 +431,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 5 ? (
-        <section className="space-y-3 rounded-lg border border-border p-4">
+        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[5]}</h3>
           <p className="text-muted-foreground text-xs">
             {t('inventory.cycleCountWizard.postHint')}
@@ -520,7 +440,7 @@ export function CycleCountWizard({
           <Button
             type="button"
             data-testid="cycle-wizard-post"
-            disabled={postAdj.isPending || !selectedCount || !recordedLine || recordedLine.cycleCountId !== parseStrictU64(cycleCountId) || !allowed('post')}
+            disabled={postAdj.isPending || !selectedCount || rowState(selectedCount) !== 'validated' || !recordedLine || recordedLine.cycleCountId !== parseStrictU64(cycleCountId) || !allowed('post')}
             onClick={() =>
               void runStep(async () => {
                 assertCurrent('post');
@@ -529,6 +449,7 @@ export function CycleCountWizard({
                   {
                     cycleCountId: String(recordedLine.cycleCountId),
                     productId: String(recordedLine.params.productId),
+                    lotId: recordedLine.params.lotId?.toString(),
                     locationId: String(recordedLine.params.locationId),
                     companyId: String(requireCountId(operatingCompanyId, inputMessage)),
                     countedQty: recordedLine.params.qtyCounted,
@@ -552,8 +473,8 @@ export function CycleCountWizard({
         >
           {t('common.back')}
         </Button>
-        {step < 5 && step !== 2 && step !== 3 && step !== 4 ? (
-          <Button type="button" disabled={!canAdvance} onClick={goNext}>
+        {step === 1 ? (
+          <Button type="button" disabled={!cycleCounts.length || savingPlan} onClick={goNext}>
             {t('common.next')}
           </Button>
         ) : null}
@@ -566,12 +487,12 @@ type LocationTreeNode = {
   id: string;
   row: Record<string, unknown>;
   children: LocationTreeNode[];
-  quantCount: number;
+  quantCount?: number;
 };
 
 function buildLocationTree(
   locations: QueryRows,
-  quants: QueryRows,
+  quants?: QueryRows,
 ): LocationTreeNode[] {
   const byParent = new Map<string, LocationTreeNode[]>();
   const nodes = new Map<string, LocationTreeNode>();
@@ -579,7 +500,7 @@ function buildLocationTree(
   for (const loc of locations) {
     const id = strId(loc.id);
     if (!id) continue;
-    const quantCount = quants.filter((q) => strId(q.locationId) === id).length;
+    const quantCount = quants?.filter((q) => strId(q.locationId) === id).length;
     nodes.set(id, {
       id,
       row: loc as Record<string, unknown>,
@@ -635,14 +556,17 @@ function LocationTreeRow({
   return (
     <li>
       <div
-        className="flex items-center gap-2 rounded-md py-1.5 pr-2 hover:bg-muted/50"
-        style={{ paddingLeft: `${depth * 16 + 8}px` }}
+        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md py-1.5 pe-2 hover:bg-muted/50"
+        style={{ paddingInlineStart: `${Math.min(depth, 4) * 16 + 8}px` }}
       >
         {node.children.length > 0 ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             className="text-muted-foreground"
-            aria-label={open ? 'Collapse' : 'Expand'}
+            aria-label={label}
+            aria-expanded={open}
             onClick={() => setOpen((v) => !v)}
           >
             <ChevronRight
@@ -651,20 +575,22 @@ function LocationTreeRow({
                 open && 'rotate-90',
               )}
             />
-          </button>
+          </Button>
         ) : (
-          <span className="w-4" />
+          <span className="w-8 shrink-0" />
         )}
         <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-        <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{label}</span>
+        <span className="min-w-24 flex-1 font-medium [overflow-wrap:anywhere]">{label}</span>
         {usage ? (
           <span className="text-xs text-muted-foreground capitalize">
             {usage}
           </span>
         ) : null}
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {t('inventory.locationTree.quantCount', { count: node.quantCount })}
-        </span>
+        {node.quantCount != null && (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {t('inventory.locationTree.quantCount', { count: node.quantCount })}
+          </span>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -697,7 +623,7 @@ export function LocationHierarchyPanel({
   onViewQuants,
 }: {
   locations: QueryRows;
-  quants: QueryRows;
+  quants?: QueryRows;
   onViewQuants: (locationId: string) => void;
 }) {
   const { t } = useTranslation();
@@ -707,19 +633,17 @@ export function LocationHierarchyPanel({
   );
 
   return (
-    <div className="space-y-4 p-1">
+    <div className="min-w-0 space-y-(--section-gap)">
       <div>
-        <h2 className="text-lg font-semibold">
+        <h2 className={workspaceStyles.sectionTitle}>
           {t('inventory.locationTree.title')}
         </h2>
-        <p className="text-sm text-muted-foreground">
+        <p className={workspaceStyles.sectionDescription}>
           {t('inventory.locationTree.description')}
         </p>
       </div>
       {tree.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t('inventory.stockLocations.emptyMessage')}
-        </p>
+        <EmptyStateCard compact title={t('inventory.stockLocations.emptyMessage')} />
       ) : (
         <ul className="rounded-lg border border-border p-2">
           {tree.map((node) => (
@@ -737,7 +661,7 @@ export function LocationHierarchyPanel({
   );
 }
 
-export function QualityAlertsPanel({
+export function useQualityAlertTableConfig({
   organizationId,
   operatingCompanyId,
   selectedCompanyId,
@@ -753,22 +677,24 @@ export function QualityAlertsPanel({
   const { t } = useTranslation();
   const orgId = BigInt(organizationId);
   const openAlert = useOpenQualityAlert(orgId, selectedCompanyId);
-  const solveAlert = useSolveQualityAlert(orgId, selectedCompanyId);
   const cancelAlert = useCancelQualityAlert(orgId, operatingCompanyId);
 
-  const { data: alerts = [], isLoading } = useQualityAlerts(orgId);
-
-  const tableConfig = useMemo(() => {
+  return useMemo(() => {
     const base = qualityAlertsTableConfig(t);
     if (base.view.mode !== 'table') return base;
     return {
       ...base,
       view: {
         ...base.view,
+        emptyState: {
+          title: base.view.emptyMessage,
+          description: t('inventory.qualityAlerts.emptyHint'),
+        },
         actions: [
           {
             id: 'open-alert',
             label: t('inventory.qualityAlerts.actions.open'),
+            permission: qualityAlertWrite,
             requiresSelection: true,
             isApplicable: (rows) =>
               rows.every((row) => ['draft'].includes(rowState(row, 'state'))),
@@ -783,6 +709,7 @@ export function QualityAlertsPanel({
           {
             id: 'assign-alert',
             label: t('inventory.qualityAlerts.actions.assign'),
+            permission: qualityAlertWrite,
             requiresSelection: true,
             onClick: (rows: Record<string, unknown>[]) => {
               const id = rows[0]?.id as ScalarId | undefined;
@@ -792,6 +719,7 @@ export function QualityAlertsPanel({
           {
             id: 'solve-alert',
             label: t('inventory.qualityAlerts.actions.solve'),
+            permission: qualityAlertWrite,
             requiresSelection: true,
             isApplicable: (rows) =>
               rows.every(
@@ -806,6 +734,7 @@ export function QualityAlertsPanel({
           {
             id: 'cancel-alert',
             label: t('inventory.qualityAlerts.actions.cancel'),
+            permission: qualityAlertWrite,
             variant: 'destructive' as const,
             requiresSelection: true,
             isApplicable: (rows) =>
@@ -825,29 +754,4 @@ export function QualityAlertsPanel({
       },
     };
   }, [t, openAlert, cancelAlert, onAssignAlert, onSolveAlert]);
-
-  return (
-    <div className="space-y-4 p-1 min-h-[320px]">
-      <div className="flex items-start gap-3">
-        <Package className="h-5 w-5 text-muted-foreground mt-0.5" />
-        <div>
-          <h2 className="text-lg font-semibold">
-            {t('inventory.qualityAlerts.title')}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {t('inventory.qualityAlerts.description')}
-          </p>
-        </div>
-      </div>
-      {alerts.length === 0 && !isLoading ? (
-        <p className="text-sm text-muted-foreground rounded-md border border-dashed p-4">
-          {t('inventory.qualityAlerts.emptyHint')}
-        </p>
-      ) : null}
-      <EntityView
-        config={tableConfig}
-        data={alerts as Record<string, unknown>[]}
-      />
-    </div>
-  );
 }

@@ -1,26 +1,47 @@
 import { z } from "zod"
+import { CHAT_IMPORT_DECISION_MODES, CHAT_IMPORT_INITIAL_MODES, type ChatImportInitialMode } from "@lumiere/ui/lib/chat-import-files"
 import { importCoverageSchema, importPreparationIdentity, importPreparationReceiptSchema, importPreparationSchema, type ImportPreparation } from "./import-preparation"
+
+export function asksToContinueSavedImport(question: string): boolean {
+  const text = question.trim()
+  return /^(?:please\s+)?(?:continue|resume|reopen|pick up)\b/i.test(text)
+    && /\b(?:import|csv|xlsx)\b/i.test(text)
+}
 
 const requestId = z.string().regex(/^[0-9a-f]{32}$/)
 const positiveId = z.string().regex(/^[1-9]\d*$/)
+const taskConversationKey = /^(?:[a-zA-Z0-9_-]{1,150}|managed-document-v1:[1-9]\d{0,19}:[1-9]\d{0,19})$/
 const sourceSchema = z.object({
   fileName: z.string().min(1).max(255),
   size: z.number().int().positive().max(5_000_000),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
 })
-const decisionOption = z.enum(["prepare_import", "inspect_only", "other"])
+const initialModeSchema = z.enum(CHAT_IMPORT_INITIAL_MODES)
+const decisionMode = z.enum(CHAT_IMPORT_DECISION_MODES)
+const decisionOption = z.enum([...CHAT_IMPORT_DECISION_MODES, "other"])
+export const IMPORT_PREPARATION_REFRESH_MS = 2_000
 const decisionReceiptSchema = z.object({
   decisionId: requestId, optionId: decisionOption, otherText: z.string().nullable(),
-  revision: z.number().int().positive(), createdAt: z.string(),
+  revision: z.number().int().positive(), createdAt: z.string(), actor: z.string().optional(),
 })
 const taskSchema = z.object({
   requestId,
   companyId: positiveId,
   conversationKey: z.string().min(1).max(150),
+  managedDocument: z.object({ documentId: positiveId, versionId: positiveId }).optional(),
+  handoff: z.object({
+    creator: z.string().min(1),
+    recipient: z.string().min(1).nullable(),
+    revision: z.number().int().nonnegative(),
+    canManage: z.boolean(),
+    canReview: z.boolean(),
+  }).optional(),
   status: z.enum(["awaiting_decision", "saved", "needs_review", "inspection_ready", "failed"]),
+  initialMode: z.literal("assess_import").optional(),
+  backgroundPreparation: z.boolean().optional(),
   decision: z.object({
     id: z.string().min(1).max(200), revision: z.number().int().positive(), status: z.enum(["pending", "approved"]),
-    question: z.string().min(1), options: z.array(z.object({ id: z.enum(["prepare_import", "inspect_only"]), label: z.string().min(1) })).min(1).max(2),
+    question: z.string().min(1), options: z.array(z.object({ id: decisionMode, label: z.string().min(1) })).min(1).max(2),
     allowOther: z.literal(true), selectedOptionId: decisionOption.nullable(), otherText: z.string().nullable(), decisionId: requestId.nullable(),
   }),
   decisionReceipt: decisionReceiptSchema.nullable(),
@@ -52,7 +73,11 @@ export interface ChatImportScope {
   companyId: number
   conversationKey: string
 }
-const pointerSchema = z.object({ requestId, files: z.array(sourceSchema).min(1).max(20), preparationSha256: z.string().regex(/^[0-9a-f]{64}$/).optional() }).strict()
+const pointerSchema = z.object({
+  requestId, files: z.array(sourceSchema).min(1).max(20),
+  preparationSha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  initialMode: initialModeSchema.optional(),
+}).strict()
 export type ChatImportPointer = z.infer<typeof pointerSchema>
 const decisionPointerSchema = z.object({
   taskRequestId: requestId, questionId: z.string().min(1).max(200), decisionId: requestId,
@@ -63,16 +88,52 @@ export type ChatImportDecisionAnswer = Pick<ChatImportDecisionPointer, "expected
 type ReceiptStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">
 export type ImportTaskFetch = (url: string, init?: RequestInit) => Promise<Response>
 
+export function chatImportReceiptKey(
+  scope: Pick<ChatImportScope, "identity" | "organizationId" | "companyId">,
+  taskId?: string,
+) {
+  const scopeKey = [
+    "assistant-import-receipt",
+    scope.identity,
+    scope.organizationId,
+    scope.companyId,
+  ]
+  return taskId ? [...scopeKey, taskId] : scopeKey
+}
+
 export function chatImportScopeKey(scope: ChatImportScope): string {
   if (!scope.identity || !Number.isSafeInteger(scope.organizationId) || scope.organizationId < 1
     || !Number.isSafeInteger(scope.companyId) || scope.companyId < 1
-    || !/^[a-zA-Z0-9_-]{1,150}$/.test(scope.conversationKey)) throw new Error("Select a company and conversation before importing files.")
+    || !taskConversationKey.test(scope.conversationKey)) throw new Error("Select a company and conversation before importing files.")
   return `lumiere:chat-import:v1:${JSON.stringify([scope.identity, scope.organizationId, scope.companyId, scope.conversationKey])}`
 }
 
 export function readChatImportPointer(storage: ReceiptStorage, scope: ChatImportScope): ChatImportPointer | null {
   const raw = storage.getItem(chatImportScopeKey(scope))
   return raw ? pointerSchema.parse(JSON.parse(raw)) : null
+}
+
+function coverageMatchesFiles(task: ChatImportTask): boolean {
+  if (!task.coverage) return true
+  const sources = new Map(task.files.map((file) => [file.fileName, file]))
+  const worksheetsByFile = new Map<string, Set<string | null>>()
+  for (const entry of task.coverage.files) {
+    const source = sources.get(entry.fileName)
+    if (!source || source.sha256 !== entry.sourceSha256 || source.size !== entry.byteCount)
+      return false
+    const seen = worksheetsByFile.get(entry.fileName) ?? new Set<string | null>()
+    if (
+      seen.has(entry.worksheet) ||
+      (seen.size > 0 && (seen.has(null) || entry.worksheet === null)) ||
+      (entry.worksheet !== null &&
+        entry.availableWorksheets !== undefined &&
+        !entry.availableWorksheets.includes(entry.worksheet))
+    )
+      return false
+    seen.add(entry.worksheet)
+    worksheetsByFile.set(entry.fileName, seen)
+  }
+  return sources.size === task.files.length && worksheetsByFile.size === sources.size
 }
 
 /** Saved tasks may be reopened outside their original conversation, in the same authorized company. */
@@ -86,7 +147,7 @@ export function parseSavedImportTask(value: unknown, companyId: number, expected
     || (task.status === "awaiting_decision") !== (task.decision.status === "pending")
     || (task.decision.status === "pending" && task.reviews.length > 0)) throw new Error("The saved file decision is inconsistent. Check the original task before continuing.")
   if (task.preparation?.files.some(rule => task.files.filter(file => file.fileName === rule.fileName && file.sha256 === rule.sourceSha256).length !== 1)
-    || (task.coverage && (task.coverage.files.length !== task.files.length || task.coverage.files.some((file, index) => file.fileName !== task.files[index]?.fileName || file.sourceSha256 !== task.files[index]?.sha256)))) {
+    || !coverageMatchesFiles(task)) {
     throw new Error("The preparation rules or coverage do not match the saved source files.")
   }
   return task
@@ -144,10 +205,16 @@ async function preparationHash(preparation?: ImportPreparation | null): Promise<
 }
 
 export async function verifyImportSources(task: ChatImportTask, pointer: ChatImportPointer): Promise<void> {
+  const expectedOption = pointer.initialMode === "assess_import" ? "prepare_import" : pointer.initialMode
   if (task.requestId !== pointer.requestId || task.files.length !== pointer.files.length
     || task.files.some((source, i) => source.fileName !== pointer.files[i].fileName
       || source.size !== pointer.files[i].size || source.sha256 !== pointer.files[i].sha256)
-    || await preparationHash(task.preparation) !== pointer.preparationSha256) {
+    || await preparationHash(task.preparation) !== pointer.preparationSha256
+    || (pointer.initialMode !== undefined
+      && (pointer.initialMode === "assess_import") !== (task.initialMode === "assess_import"))
+    || (expectedOption && !task.decisionHistory.some(
+      receipt => receipt.revision === 2 && receipt.optionId === expectedOption,
+    ))) {
     throw new Error("The saved import does not match the original files. Your submission receipt is retained.")
   }
 }
@@ -158,11 +225,14 @@ function base64(bytes: Uint8Array): string {
   return btoa(encoded)
 }
 
+export class ChatImportFileSelectionError extends Error {}
+
 /** Save only receipt fingerprints locally. Original bytes belong to the authorized server task. */
 export async function submitChatImportFiles(args: {
   files: File[]; scope: ChatImportScope; storage: ReceiptStorage; fetcher: ImportTaskFetch;
   isCurrent: () => boolean; createRequestId?: () => string; knownTasks?: ChatImportTask[];
   preparation?: ImportPreparation;
+  initialMode?: ChatImportInitialMode;
 }): Promise<ChatImportTask> {
   const assertCurrent = () => { if (!args.isCurrent()) throw new Error("The active company or conversation changed. Reopen the import in its original company.") }
   assertCurrent()
@@ -170,14 +240,14 @@ export async function submitChatImportFiles(args: {
   if (!args.files.length || args.files.length > 20 || args.files.reduce((sum, file) => sum + file.size, 0) > 20_000_000
     || args.files.some(file => !/\.(csv|xlsx)$/i.test(file.name) || !file.size || file.size > 5_000_000
       || new TextEncoder().encode(file.name).length > 255 || /[\u0000-\u001f\u007f-\u009f/\\]/.test(file.name))) {
-    throw new Error("Choose up to 20 CSV or XLSX files, at most 5 MB each and 20 MB in total.")
+    throw new ChatImportFileSelectionError("Choose up to 20 CSV or XLSX files, at most 5 MB each and 20 MB in total.")
   }
   const encoded: Array<{ fileName: string; contentBase64: string }> = []
   const fingerprints: ChatImportPointer["files"] = []
   for (const file of args.files) {
     const bytes = await file.arrayBuffer()
     assertCurrent()
-    if (bytes.byteLength !== file.size) throw new Error("The selected file changed while being read. Select the original files again.")
+    if (bytes.byteLength !== file.size) throw new ChatImportFileSelectionError("The selected file changed while being read. Select the original files again.")
     const digest = await crypto.subtle.digest("SHA-256", bytes)
     fingerprints.push({ fileName: file.name, size: file.size, sha256: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") })
     encoded.push({ fileName: file.name, contentBase64: base64(new Uint8Array(bytes)) })
@@ -185,28 +255,46 @@ export async function submitChatImportFiles(args: {
   assertCurrent()
   const preparation = args.preparation === undefined ? undefined : importPreparationSchema.parse(args.preparation)
   if (preparation?.files.some(rule => fingerprints.filter(file => file.fileName === rule.fileName && file.sha256 === rule.sourceSha256).length !== 1)) {
-    throw new Error("Preparation rules must match the exact selected source files.")
+    throw new ChatImportFileSelectionError("Preparation rules must match the exact selected source files.")
   }
   const preparationSha256 = await preparationHash(preparation)
   assertCurrent()
   const previous = readChatImportPointer(args.storage, args.scope)
   if (!previous) {
+    const sameMode = (task: ChatImportTask) => {
+      if (!args.initialMode) return true
+      if (args.initialMode === "assess_import") return task.initialMode === args.initialMode
+      return !task.initialMode && task.decision.selectedOptionId === args.initialMode
+    }
     const existing = args.knownTasks?.find(task => importPreparationIdentity(task.preparation) === importPreparationIdentity(preparation)
+      && sameMode(task)
       && JSON.stringify(task.files.map(({ fileName, size, sha256 }) => ({ fileName, size, sha256 }))) === JSON.stringify(fingerprints))
     if (existing) {
       const saved = await readChatImportTask(args.fetcher, args.scope, existing.requestId)
       assertCurrent()
-      if (!saved) throw new Error("The matching saved import is unavailable. Check saved imports before starting another submission.")
+      if (!saved || !sameMode(saved)) throw new Error("The matching saved import changed or is unavailable. Check saved imports before starting another submission.")
       await verifyImportSources(saved, { requestId: existing.requestId, files: fingerprints, preparationSha256 })
       assertCurrent()
       return saved
     }
   }
-  if (previous && (JSON.stringify(previous.files) !== JSON.stringify(fingerprints) || previous.preparationSha256 !== preparationSha256)) throw new Error("Check the previous submission before changing files or preparation rules. To retry it, select the same original files in the same order with the same rules.")
-  const pointer = pointerSchema.parse({ requestId: previous?.requestId ?? (args.createRequestId?.() ?? crypto.randomUUID().replaceAll("-", "")), files: fingerprints, ...(preparationSha256 ? { preparationSha256 } : {}) })
+  if (previous && (JSON.stringify(previous.files) !== JSON.stringify(fingerprints) || previous.preparationSha256 !== preparationSha256)) throw new ChatImportFileSelectionError("Check the previous submission before changing files or preparation rules. To retry it, select the same original files in the same order with the same rules.")
+  const pointer = previous ?? pointerSchema.parse({
+    requestId: args.createRequestId?.() ?? crypto.randomUUID().replaceAll("-", ""),
+    files: fingerprints,
+    preparationSha256,
+    initialMode: args.initialMode,
+  })
   args.storage.setItem(key, JSON.stringify(pointer))
   assertCurrent()
-  const body = JSON.stringify({ companyId: args.scope.companyId, requestId: pointer.requestId, conversationKey: args.scope.conversationKey, files: encoded, ...(preparation ? { preparation } : {}) })
+  const body = JSON.stringify({
+    companyId: args.scope.companyId,
+    requestId: pointer.requestId,
+    conversationKey: args.scope.conversationKey,
+    files: encoded,
+    preparation,
+    initialMode: pointer.initialMode,
+  })
   let task: ChatImportTask
   let rejected: string | null = null
   try {
@@ -229,7 +317,7 @@ export async function submitChatImportFiles(args: {
     assertCurrent()
     if (!saved) {
       // A definitive input rejection plus exact absence establishes that a new selection is safe.
-      if (rejected) { args.storage.removeItem(key); throw new Error(rejected) }
+      if (rejected) { args.storage.removeItem(key); throw new ChatImportFileSelectionError(rejected) }
       throw new Error("The upload result is uncertain. Check its saved result, or select the same files to retry this submission.", { cause: error })
     }
     task = saved
@@ -330,6 +418,12 @@ async function dispatchDecision(args: {
   return task
 }
 
+export function canPrepareInspectedImport(task: ChatImportTask): boolean {
+  return task.status === "inspection_ready"
+    && task.decision.status === "approved"
+    && task.decision.selectedOptionId === "inspect_only"
+}
+
 /** Selection is local; only an explicit card submission creates this immutable approval request. */
 export async function submitChatImportDecision(args: {
   task: ChatImportTask; answer: ChatImportDecisionAnswer; scope: ChatImportScope; storage: ReceiptStorage;
@@ -337,7 +431,9 @@ export async function submitChatImportDecision(args: {
 }): Promise<ChatImportTask> {
   if (!args.isCurrent()) throw new Error("The active company or conversation changed.")
   const task = parseChatImportTask(args.task, args.scope, args.task.requestId)
-  if (task.status !== "awaiting_decision" || task.decision.status !== "pending"
+  const canAnswer = task.status === "awaiting_decision" && task.decision.status === "pending"
+  const canPromoteInspection = args.answer.optionId === "prepare_import" && canPrepareInspectedImport(task)
+  if ((!canAnswer && !canPromoteInspection)
     || args.answer.requestId !== task.decision.id || args.answer.expectedRevision !== task.decision.revision
     || (args.answer.optionId !== "other" && !task.decision.options.some(option => option.id === args.answer.optionId))) {
     throw new Error("This file question changed. Check its saved task before answering.")

@@ -17,7 +17,7 @@ vi.mock("@lumiere/query-hooks/hooks/messages", () => ({
 }))
 vi.mock("@lumiere/i18n", async () => {
   const { createInstance } = await import("i18next")
-  const { default: en } = await import("../../../i18n/src/locales/en.json")
+  const { default: en } = await import("../../../i18n/src/locales/en")
   const i18n = createInstance()
   await i18n.init({ lng: "en", resources: { en: { translation: en } }, interpolation: { escapeValue: false } })
   return { useTranslation: () => ({ t: i18n.t, i18n }) }

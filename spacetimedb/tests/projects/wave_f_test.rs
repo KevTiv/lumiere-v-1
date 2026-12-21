@@ -32,7 +32,7 @@ fn seed_analytic_account(
             name: name.to_string(),
             code: None,
             active: true,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             partner_id: None,
             plan_id: None,
             root_id: None,
@@ -112,7 +112,7 @@ fn project_params(
         description: None,
         active: true,
         sequence: 1,
-        currency_id: 1,
+        currency_id: fixture.currency_id,
         partner_id: Some(fixture.partner_id),
         partner_email: None,
         partner_phone: None,
@@ -218,8 +218,12 @@ pub fn test_task_stage_fk_project_scoped(ctx: &ReducerContext) -> Result<(), Str
                 && commit.correlation_id == format!("project-task:{}", saved_task.id)
         })
         .collect();
-    if commits.len() != 1 || commits[0].row_change_count != 2 {
-        return Err(format!("task commit mismatch: {}", commits.len()));
+    if commits.len() != 1 || commits[0].row_change_count != 4 {
+        return Err(format!(
+            "task commit mismatch: {} / {:?}",
+            commits.len(),
+            commits.first().map(|commit| commit.row_change_count)
+        ));
     }
     let mut changes: Vec<_> = ctx
         .db
@@ -235,7 +239,13 @@ pub fn test_task_stage_fk_project_scoped(ctx: &ReducerContext) -> Result<(), Str
         .iter()
         .map(|change| change.table_name.as_str())
         .collect();
-    if tables != ["project_project", "project_task"]
+    if tables
+        != [
+            "project_project",
+            "project_task",
+            "audit_log",
+            "business_change",
+        ]
         || changes
             .iter()
             .any(|change| change.organization_id != fixture.organization_id)
@@ -278,7 +288,7 @@ pub fn test_log_timesheet_rejects_cross_project_task(ctx: &ReducerContext) -> Re
             name: "cross-project attempt".to_string(),
             date: ctx.timestamp,
             unit_amount: 1.0,
-            currency_id: 1,
+            currency_id: fixture.currency_id,
             employee_cost: Some(10.0),
             sell_rate: Some(20.0),
             timesheet_invoice_type: None,

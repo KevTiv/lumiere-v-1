@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { proposalOrderLinks, purchaseOrderLinks, subscriptionRecordLinks } from "./cross-record-links"
+import {
+  expenseJournalLinks,
+  expenseSheetJournalLinks,
+  proposalOrderLinks,
+  purchaseOrderLinks,
+  subscriptionRecordLinks,
+} from "./cross-record-links"
 
 const scope = { organizationId: 1n, companyId: 2n }
 const row = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -124,4 +130,89 @@ test("subscription independently scopes runs, invoice targets, payments and pare
   assert.deepEqual(result.links.map(link => link.id), [invoiceId, "9007199254740994"])
   assert.equal(subscriptionRecordLinks(row("10", { companyId: "3" }), scope, [run], [row(invoiceId)], []).status, "unavailable")
   assert.equal(subscriptionRecordLinks(row("10"), scope, [run], [row(invoiceId, { organizationId: "3" })], []).status, "unavailable")
+})
+
+test("expense and expense report open exact canonical journal entries after reload within org/company scope", () => {
+  const moveId = "9007199254740995"
+  const reimbId = "9007199254740996"
+  const rebillId = "9007199254740997"
+  const sheet = row("40", {
+    state: "Done",
+    accountMoveId: moveId,
+    reimbursement_move_id: { some: reimbId },
+    rebillMoveId: rebillId,
+  })
+  const expense = row("50", { state: "Done", sheet_id: { some: "40" } })
+  const moves = [
+    row(moveId, { name: "EXP/2026/0001" }),
+    row(reimbId, { name: "REIMB/2026/0001" }),
+    row(rebillId, { name: "INV/2026/0009" }),
+  ]
+
+  const fromSheet = expenseSheetJournalLinks(sheet, scope, moves, { moves: "ready" })
+  assert.equal(fromSheet.status, "ready")
+  assert.deepEqual(
+    fromSheet.links.map((link) => [link.kind, link.id, link.href, link.label]),
+    [
+      ["journal", moveId, `/accounting?tab=journal-entries&filter=id%3A${moveId}`, "EXP/2026/0001"],
+      ["reimbursement", reimbId, `/accounting?tab=journal-entries&filter=id%3A${reimbId}`, "REIMB/2026/0001"],
+      ["rebill", rebillId, `/accounting?tab=journal-entries&filter=id%3A${rebillId}`, "INV/2026/0009"],
+    ],
+  )
+
+  const fromExpense = expenseJournalLinks(expense, scope, [sheet], moves, { sheets: "ready", moves: "ready" })
+  assert.deepEqual(fromExpense, fromSheet)
+
+  assert.deepEqual(
+    expenseJournalLinks(row("51", { state: "Draft", sheetId: null }), scope, [sheet], moves),
+    { status: "ready", links: [] },
+  )
+  assert.deepEqual(
+    expenseSheetJournalLinks(row("41", { state: "Approved", accountMoveId: null }), scope, moves),
+    { status: "ready", links: [] },
+  )
+})
+
+test("expense journal links reject unauthorized readers, cross-scope rows, missing projections and duplicates", () => {
+  const sheet = row("40", { state: "Posted", accountMoveId: "88" })
+  const expense = row("50", { state: "Posted", sheetId: "40" })
+  const validMove = row("88", { name: "EXP/2026/0088" })
+
+  const denied = expenseJournalLinks(expense, scope, [sheet], [validMove], { sheets: "ready", moves: "denied" })
+  assert.equal(denied.status, "unavailable")
+  assert.deepEqual(denied.links, [])
+  assert.match(denied.reason, /denied/i)
+
+  const unauthenticated = expenseSheetJournalLinks(sheet, scope, undefined)
+  assert.equal(unauthenticated.status, "unavailable")
+  assert.deepEqual(unauthenticated.links, [])
+
+  assert.equal(
+    expenseJournalLinks(expense, scope, [sheet], [row("88", { organizationId: "99" })]).status,
+    "unavailable",
+  )
+  assert.equal(
+    expenseJournalLinks(expense, scope, [sheet], [row("88", { companyId: "99" })]).status,
+    "unavailable",
+  )
+  assert.equal(
+    expenseJournalLinks(expense, scope, [row("40", { companyId: "99", accountMoveId: "88" })], [validMove]).status,
+    "unavailable",
+  )
+  assert.equal(
+    expenseJournalLinks(row("50", { state: "Posted" }), scope, [sheet], [validMove]).status,
+    "unavailable",
+  )
+  assert.equal(
+    expenseJournalLinks(expense, scope, [sheet, sheet], [validMove]).status,
+    "invariant_failure",
+  )
+  assert.equal(
+    expenseSheetJournalLinks(sheet, scope, [validMove, validMove]).status,
+    "invariant_failure",
+  )
+  assert.equal(
+    expenseSheetJournalLinks(row("40", { state: "Posted", accountMoveId: "not-an-id" }), scope, [validMove]).status,
+    "invariant_failure",
+  )
 })

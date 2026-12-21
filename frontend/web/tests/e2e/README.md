@@ -45,6 +45,22 @@ These Playwright tests exercise the current high-value ERP web flows:
 | `expenses-wave-lifecycle.spec.ts` | Expenses capture/ops panels, allocations form, conflict outbox, card statement create (`@expenses` `@p0`) |
 | `phase-5-workforce-smoke.spec.ts` | HR/Projects/Expenses/Calendar shell smoke (`@phase-5`) |
 
+## Native first-sale rehearsal
+
+The disposable PR browser job also runs the cold-start case when it selects the order-to-cash spec. It verifies the new tenant has no sales, invoices, or payments, then prepares physical stock, one customer, and the minimum accounting references. The browser creates the price list and customer destination through their setup links, delivers the order, posts the linked invoice, and settles it with one customer receipt. After reload it checks the exact delivery, balanced invoice and payment moves, and zero invoice residual.
+
+The disposable PR browser job runs this case when it selects the order-to-cash spec. For a remote rehearsal, opt in on a dedicated, already-running stack with a single seeded fixture company. It needs the seeded Acme customer, an in-stock Wireless Ergonomic Mouse, active sales and bank journals, an open accounting period, and provisioned native Sales, Warehouse and Accounting actions. Each invocation uses a new reference and consumes one fixture stock unit. Use the operator login for the expected organization and company, and inject the password through your secret manager.
+
+```bash
+export PLAYWRIGHT_BASE_URL=https://your-isolated-fixture-host
+export E2E_TEST_EMAIL=your-fixture-operator@example.test
+export E2E_ALPHA_FIRST_SALE=1 E2E_ALPHA_FIRST_SALE_ISOLATED_ACK=1
+export E2E_ALPHA_FIRST_SALE_ORG_ID="fixture-org-id" E2E_ALPHA_FIRST_SALE_COMPANY_ID="fixture-company-id"
+make e2e-single-remote E2E_SPEC=o2c-certification.spec.ts E2E_GREP="Alpha native first-sale rehearsal" E2E_WORKERS=1
+```
+
+The scenario saves a native quotation, validates its delivery in Warehouse, posts the order's invoice and settles it after simulating a lost response. It verifies the exact linked records, the payment replay, nonzero balanced invoice and payment ledger moves, zero residual and the owner views after reload. The report attaches the canonical record IDs. If a run stops after a write, inspect the Playwright steps and the fixture's records before starting a fresh run. The rehearsal covers the native entry path.
+
 ## Local Setup
 
 E2E uses a **dedicated local module** (`lumiere-v1-local-e2e` by default), not the maincloud module name in `spacetime.local.json`. Override with `E2E_STDB_MODULE=my-local-db`.
@@ -158,6 +174,26 @@ E2E_CLEAR_DB=1 make e2e-single E2E_SPEC=parity-phase5-chatter-mutations.spec.ts 
 # Full suite filtered by phase tag
 pnpm --dir frontend/web exec playwright test --grep @parity-phase-3
 ```
+
+### Sales provider qualification
+
+This opt-in check uses the [disposable Sales rehearsal](../../../../docs/guides/harness-sales-review.md#rehearse-with-disposable-users) and its synthetic metering. It leaves pending quotation drafts in the demo database. It never approves them. Only run this spec against the isolated stack.
+
+From `frontend/web`, run the budget and endpoint checks offline with `node --import tsx --test tests/e2e/sales-provider-qualification.unit.ts`.
+
+Start the disposable gateway with `OLLAMA_URL=http://127.0.0.1:3975` and no Kong proxy. Set the same loopback addresses in the test shell. Adjust the example ports to match the stack.
+
+```sh
+export LUMIERE_E2E=1 STDB_HOST=http://127.0.0.1:3000
+export LUMIERE_API_SERVER_URL=http://127.0.0.1:3972 LUMIERE_AI_GATEWAY_URL=http://127.0.0.1:3973
+export PLAYWRIGHT_BASE_URL=http://127.0.0.1:3974
+export E2E_SALES_OLLAMA_PORT=3975 OLLAMA_URL=http://127.0.0.1:3975
+E2E_SALES_QUALIFICATION=fixture pnpm exec playwright test tests/e2e/sales-provider-qualification.spec.ts --workers=1
+```
+
+With approval to use a local Ollama endpoint and a token budget, repeat that command with `E2E_SALES_QUALIFICATION=local`, `E2E_SALES_LIVE_OLLAMA_URL` set to the dedicated loopback origin, and `E2E_SALES_MAX_TOKENS` set to the approved total between 4608 and 6144. The seeded model `gemma4:e2b-mlx` must be installed locally. The check reserves 4096 context tokens and limits output to the remaining allowance. CI, redirects, repeat runs and automatic retries are disabled for the live probe.
+
+The `sales-provider-qualification` JSON attachment reports per-case latency and success. Missing warehouse and restricted contact checks exercise gateway preflight. The fixture and optional local model both use the same synthetic quotation and check that recovery returns the original pending draft. The last check compares the Sales order IDs before and after the test. Local mode allows one model request and records token counts and estimated units at the synthetic fixture rate. These units do not measure cash charges.
 
 ## Notes
 

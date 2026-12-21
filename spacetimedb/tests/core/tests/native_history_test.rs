@@ -2,12 +2,12 @@
 
 use spacetimedb::ReducerContext;
 
-use crate::core::audit::{log_audit_event, LogAuditEventParams};
+use crate::core::audit::{audit_log, log_audit_event, LogAuditEventParams};
 use crate::core::business_changes::{business_change, organization_business_change};
 use crate::core::persistence::{organization_commit, organization_row_change};
 use crate::fleet::fleet::{
-    create_fleet_vehicle, fleet_vehicle, upsert_warehouse_geo, warehouse_geo,
-    CreateFleetVehicleParams,
+    create_fleet_vehicle, fleet_vehicle, update_fleet_vehicle_details, upsert_warehouse_geo,
+    warehouse_geo, CreateFleetVehicleParams, UpdateFleetVehicleDetailsParams,
 };
 use crate::fleet::lifecycle::{
     fleet_inspection, record_fleet_inspection, RecordFleetInspectionParams,
@@ -123,6 +123,57 @@ pub(super) fn test_native_audit_capture(ctx: &ReducerContext) -> Result<(), Stri
         || !event.changes_json.contains("History company vehicle")
     {
         return Err("company-owned native history lost scope or creation values".into());
+    }
+
+    update_fleet_vehicle_details(
+        ctx,
+        org,
+        fixture.company_id,
+        vehicle.id,
+        UpdateFleetVehicleDetailsParams {
+            name: Some("  Renamed truck  ".into()),
+            vehicle_type: None,
+            odometer_km: Some(Some(25.5)),
+            fuel_level: None,
+            license_plate: None,
+            driver_name: None,
+            metadata: Some(Some("private maintenance details".into())),
+        },
+    )?;
+    let edits = ctx
+        .db
+        .business_change()
+        .business_change_by_record()
+        .filter((&org, &"fleet_vehicle".to_string(), &vehicle.id))
+        .filter(|row| row.operation == "update_fleet_vehicle_details")
+        .collect::<Vec<_>>();
+    let [edit] = edits.as_slice() else {
+        return Err("expected one private vehicle edit".into());
+    };
+    let changes: serde_json::Value =
+        serde_json::from_str(&edit.changes_json).map_err(|e| e.to_string())?;
+    if edit.company_id != fixture.company_id
+        || changes
+            != serde_json::json!([
+                {"field":"name","before":"History company vehicle","after":"Renamed truck"},
+                {"field":"odometer_km","before":null,"after":"25.5"}
+            ])
+    {
+        return Err("vehicle history must use the stored row and exclude private metadata".into());
+    }
+    let audit = ctx
+        .db
+        .audit_log()
+        .id()
+        .find(&edit.audit_log_id)
+        .ok_or("missing vehicle audit")?;
+    if audit.old_values.is_some()
+        || !audit
+            .new_values
+            .as_deref()
+            .is_some_and(|s| s.contains("Renamed truck"))
+    {
+        return Err("vehicle comparison must preserve the legacy audit projection".into());
     }
 
     let before = ctx

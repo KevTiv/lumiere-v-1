@@ -84,18 +84,23 @@ export function createPageContentSection({
   title,
   hideTitle,
   content,
+  shortcut,
+  onShortcut,
   width = "full",
 }: {
   id: string
   title: string
   hideTitle?: boolean
   content: ReactNode
+  shortcut?: string
+  onShortcut?: () => void
   width?: GridWidth
 }): DashboardSection {
   return {
     id: `${id}-section`,
     title,
     hideTitle,
+    ...(shortcut ? { shortcut, onShortcut } : {}),
     widgets: [
       {
         id,

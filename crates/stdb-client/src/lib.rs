@@ -6,7 +6,13 @@
 use anyhow::{Context, Result};
 use serde_json::Value;
 
+mod chat_history;
 mod contract;
+mod id_window;
+pub use chat_history::session_order::{
+    valid_chat_pins, ChatSessionCursor, ChatSessionFilter, ChatSessionOrder, OrderedChatPage,
+};
+pub use chat_history::{chat_row_id, reclassify_withheld_message, valid_chat_key, ChatMessagePage};
 pub use contract::{
     company_scope_paths, reducer_contract, reducer_contract_by_operation_id, reducer_names,
     CompanyScopePath, Exposure, IntoReducerCall, ReducerCall, ReducerContract,
@@ -24,6 +30,8 @@ pub enum StdbClientError {
     Http(String, String),
     #[error("failed to parse SQL response: {0}")]
     Parse(String),
+    #[error("query response exceeds byte bound")]
+    QueryByteLimit,
 }
 
 impl StdbClientError {
@@ -40,7 +48,7 @@ impl StdbClientError {
     pub fn response_body(&self) -> Option<&str> {
         match self {
             Self::Http(_, body) => Some(body),
-            Self::Parse(_) => None,
+            Self::Parse(_) | Self::QueryByteLimit => None,
         }
     }
 }
@@ -64,6 +72,12 @@ impl StdbClient {
             token,
             query_limits: None,
         }
+    }
+
+    /// Use caller-owned transport policy without changing ordinary clients.
+    pub fn with_http_client(mut self, http: reqwest::Client) -> Self {
+        self.http = std::sync::Arc::new(http);
+        self
     }
 
     /// Same connection settings with a different bearer token (for a service call).
@@ -183,18 +197,17 @@ impl StdbClient {
         if let Some((max_rows, max_bytes)) = self.query_limits {
             let sql = bounded_read_sql(sql, max_rows)?;
             let mut response = self.post_sql(&sql).await?;
-            anyhow::ensure!(
-                response
-                    .content_length()
-                    .is_none_or(|n| n <= max_bytes as u64),
-                "query response exceeds byte bound"
-            );
+            if response
+                .content_length()
+                .is_some_and(|n| n > max_bytes as u64)
+            {
+                return Err(StdbClientError::QueryByteLimit.into());
+            }
             let mut bytes = Vec::new();
             while let Some(chunk) = response.chunk().await? {
-                anyhow::ensure!(
-                    bytes.len() + chunk.len() <= max_bytes,
-                    "query response exceeds byte bound"
-                );
+                if bytes.len() + chunk.len() > max_bytes {
+                    return Err(StdbClientError::QueryByteLimit.into());
+                }
                 bytes.extend_from_slice(&chunk);
             }
             return String::from_utf8(bytes).context("SQL body is not UTF-8");

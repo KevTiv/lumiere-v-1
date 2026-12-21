@@ -64,6 +64,7 @@ pub mod data_ops; // Phase 15 — CSV Import/Export
 pub mod documents; // Phase 12 — Docs & Knowledge Base
 pub mod expenses; // Phase 19 — Employee Expenses
 pub mod fleet; // Phase 22 — Fleet Vehicles, POS Terminals & Warehouse Geo
+pub mod formalities;
 pub mod forms; // Unified form configuration system
 pub mod helpdesk; // Phase 18 — Helpdesk & Support Tickets
 pub mod hr; // Phase 17 — HR, Leaves, Contracts, Payroll
@@ -215,8 +216,7 @@ pub fn run_all_domain_tests(ctx: &ReducerContext) -> Result<(), String> {
     inventory_tests::run_all_inventory_tests(ctx).map_err(|e| format!("inventory: {e}"))?;
     sales_tests::run_all_sales_tests(ctx).map_err(|e| format!("sales: {e}"))?;
     crm_tests::run_all_crm_tests(ctx).map_err(|e| format!("crm: {e}"))?;
-    purchasing_tests::run_purchasing_bill_balanced_test(ctx)
-        .map_err(|e| format!("purchasing: {e}"))?;
+    purchasing_tests::run_all_purchasing_tests(ctx).map_err(|e| format!("purchasing: {e}"))?;
     expenses_tests::run_all_expenses_tests(ctx).map_err(|e| format!("expenses: {e}"))?;
     hr_tests::run_all_hr_tests(ctx).map_err(|e| format!("hr: {e}"))?;
     subscriptions_tests::run_all_subscriptions_tests(ctx)
@@ -250,6 +250,8 @@ pub fn run_all_domain_tests(ctx: &ReducerContext) -> Result<(), String> {
 /// Use this to seed system roles, default currencies, etc.
 #[spacetimedb::reducer(init)]
 pub fn init(ctx: &ReducerContext) {
+    crate::ai::platform_defaults::ensure_builtin_skill_catalog(ctx)
+        .expect("compiled AI skill catalog must be valid");
     if let Err(error) = apply_pending_global_migrations(ctx) {
         log::warn!("Global migrations skipped during init: {error}");
     }

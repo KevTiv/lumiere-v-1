@@ -17,15 +17,15 @@ interface DashboardGridProps {
 export const DashboardGrid = forwardRef<HTMLDivElement, DashboardGridProps>(
   function DashboardGrid({ sections, testId, widgetTestIdPrefix, isLoading, exportProvenanceByWidget }, ref) {
     return (
-      <div ref={ref} className="space-y-10" data-testid={testId}>
+      <div ref={ref} className="@container/dashboard min-w-0 space-y-(--group-gap)" data-testid={testId}>
         {sections.map((section) => (
-          <section key={section.id} className="space-y-4">
+          <section key={section.id} className="space-y-(--section-gap)">
             {section.title && !section.hideTitle && (
-              <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <h2 className="text-[13px] font-semibold tracking-tight text-muted-foreground">
                 {section.title}
               </h2>
             )}
-            <div className="grid grid-cols-12 gap-4">
+            <div className="grid grid-cols-12 gap-(--section-gap)">
               {section.widgets.map((widget) => (
                 <DashboardWidgetRenderer
                   key={widget.id}

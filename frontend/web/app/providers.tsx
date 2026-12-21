@@ -13,7 +13,6 @@ import {
   ThemeProvider,
   type User,
   type Role,
-  type PolicyRule,
   mapBackendRolesToRoles,
 } from "@lumiere/ui"
 import { ErpSessionProvider, useErpSession } from "@lumiere/erp-session"
@@ -31,6 +30,7 @@ import { useWorkOsAuthMode } from '@/lib/auth-mode-context'
 import { webApi } from "@/lib/lumiere-web-http"
 import { PostHogPageView } from "@/lib/posthog-pageview"
 import { apiFetch } from "@/lib/api-fetch"
+import { sessionFieldAccess, sessionOverrides } from "@/lib/session-permissions"
 import { EFFECTIVE_ACCESS_ROLE_ID } from "@lumiere/ui/lib/runtime-form-role"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { canReadWorkflowWork } from "../components/work-board/work-board-permissions"
@@ -71,11 +71,12 @@ function RBACBridge({
     queryFn: async () => {
       const response = await apiFetch('/api/session/field-access')
       if (!response.ok) throw new Error('Unable to resolve current permissions')
-      const result = await response.json() as { identityHex: string; organizationId?: number; fieldAccess?: FieldAccessContext }
-      if (result.identityHex !== serverIdentity || result.organizationId !== organizationId || !result.fieldAccess) {
+      const result = await response.json() as { identityHex: string; organizationId: number | undefined; fieldAccess?: FieldAccessContext }
+      const access = sessionFieldAccess(result)
+      if (result.identityHex !== serverIdentity || result.organizationId !== organizationId || !access) {
         throw new Error('Session identity or organization changed')
       }
-      return result.fieldAccess
+      return access
     },
     staleTime: 0,
     refetchInterval: 15_000,
@@ -92,11 +93,8 @@ function RBACBridge({
     status: 'active', department: '', isSuperuser: access.isSuperuser,
     lastLogin: '', createdAt: '', updatedAt: '',
   } : null, [access, serverIdentity])
-  const policies = useMemo<PolicyRule[]>(() => (access?.orgPermissions ?? []).map((grant, index) => ({
-    id: `effective-grant-${index}`, subject: serverIdentity ?? '', resource: grant.resource,
-    action: (grant.action === 'all' ? '*' : grant.action) as PolicyRule['action'],
-    effect: grant.allow ? 'allow' : 'deny',
-  })), [access, serverIdentity])
+  const policies = useMemo(() => access && serverIdentity ? sessionOverrides(access, serverIdentity) : [],
+    [access, serverIdentity])
   return (
     <RBACProvider initialUser={rbacUser} initialRoles={rbacRoles} initialPolicies={policies}
       permissionsReady={!hasIdentity || Boolean(access)}>
@@ -143,21 +141,20 @@ function LumiereRealtimeBridge({
 }) {
   const queryClient = useQueryClient()
   const workOsEnabled = useWorkOsAuthMode()
-  const { activeCompanyId, activeCompanyReady, companyIds } = useErpSession()
+  const { activeCompanyId, activeCompanyReady, identity } = useErpSession()
   const { currentUser, permissionsReady, checkPermission } = useRBAC()
   const workflowRead = permissionsReady !== false && currentUser != null && canReadWorkflowWork(checkPermission)
   const resources = useMemo(() => withAuthorizedWorkRealtimeResources(FULL_CLIENT_SUBSCRIPTION_RESOURCES, workflowRead), [workflowRead])
   useLumiereRealtime({
     queryClient,
     organizationId,
-    companyIds,
     activeCompanyId: activeCompanyReady ? activeCompanyId : null,
-    actorIdentity: currentUser?.id,
+    actorIdentity: identity === "unknown" ? null : identity,
     resources,
-    enabled: organizationId != null && organizationId > 0,
+    enabled: permissionsReady !== false && currentUser?.id === identity,
     sameOrigin: workOsEnabled,
-    beforeConnect: workOsEnabled ? async () => {
-      const response = await fetch('/api/auth/realtime-session', { method: 'POST', credentials: 'same-origin' })
+    beforeConnect: workOsEnabled ? async (signal) => {
+      const response = await fetch('/api/auth/realtime-session', { method: 'POST', credentials: 'same-origin', signal })
       if (!response.ok) throw new Error('Realtime session unavailable')
     } : undefined,
   })

@@ -1,4 +1,23 @@
 {
+  "formalities": {
+    "aliases": [
+      "formalities",
+      "formal_occurrence"
+    ],
+    "default_restricted": [
+      "snapshot_json",
+      "owner",
+      "reviewer",
+      "created_by",
+      "company_id",
+      "revision"
+    ],
+    "mandatory": [
+      "id",
+      "organization_id"
+    ],
+    "table": "formal_occurrence"
+  },
   "account-account-types": {
     "aliases": [
       "account-account-types",
@@ -1943,6 +1962,9 @@
     ],
     "default_restricted": [
       "version_number",
+      "changes_description",
+      "created_at",
+      "created_by",
       "file_name",
       "file_size",
       "mimetype",
@@ -1965,6 +1987,7 @@
     ],
     "default_restricted": [
       "name",
+      "description",
       "company_id",
       "res_model",
       "res_id",
@@ -1985,6 +2008,8 @@
       "retention_days",
       "is_favorite",
       "is_shared",
+      "is_deleted",
+      "current_version_id",
       "version_count",
       "create_date"
     ],
@@ -2002,6 +2027,8 @@
     "default_restricted": [
       "name",
       "company_id",
+      "is_deleted",
+      "version_count",
       "deleted_at",
       "deleted_by",
       "file_name",

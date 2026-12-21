@@ -330,6 +330,48 @@ struct CapabilityExecutionRow {
 }
 
 impl StdbExecutionRecovery<'_> {
+    /// A resumed private run must never create a new execution claim.
+    /// None means an existing, exactly matching claim needs reconciliation
+    /// against an independently verified receipt at the report owner.
+    pub(super) async fn existing_private_observation(
+        &self,
+        run_id: u64,
+        proposal: &CapabilityProposal,
+        key: &str,
+    ) -> Result<Option<ToolOutput>> {
+        if proposal.capability != super::governed_programs::SYMBOLIC_EXPENSE_READ {
+            bail!("unsupported private observation");
+        }
+        let row = self
+            .load(key)
+            .await?
+            .context("missing private observation claim")?;
+        if row.status == "claimed"
+            && row.output_json.is_none()
+            && row.output_hash.is_none()
+            && row.failure_reason.is_none()
+        {
+            validate_execution_binding(
+                &row,
+                self.organization_id,
+                self.company_id,
+                run_id,
+                proposal,
+                key,
+            )?;
+            return Ok(None);
+        }
+        replay_capability_output(
+            &row,
+            self.organization_id,
+            self.company_id,
+            run_id,
+            proposal,
+            key,
+        )
+        .map(Some)
+    }
+
     async fn load(&self, key: &str) -> Result<Option<CapabilityExecutionRow>> {
         let key = key.replace('\'', "''");
         let rows = self
@@ -482,15 +524,14 @@ fn decode_capability_execution_row(row: &Value) -> Result<CapabilityExecutionRow
     })
 }
 
-/// A restored row is evidence only for its exact server-derived binding.
-fn replay_capability_output(
+fn validate_execution_binding(
     row: &CapabilityExecutionRow,
     organization_id: u64,
     company_id: u64,
     run_id: u64,
     proposal: &CapabilityProposal,
     key: &str,
-) -> Result<ToolOutput> {
+) -> Result<()> {
     if row.organization_id != organization_id
         || row.company_id != company_id
         || row.run_id != run_id
@@ -500,6 +541,19 @@ fn replay_capability_output(
     {
         bail!("capability recovery row has a conflicting scope or request binding");
     }
+    Ok(())
+}
+
+/// A restored row is evidence only for its exact server-derived binding.
+fn replay_capability_output(
+    row: &CapabilityExecutionRow,
+    organization_id: u64,
+    company_id: u64,
+    run_id: u64,
+    proposal: &CapabilityProposal,
+    key: &str,
+) -> Result<ToolOutput> {
+    validate_execution_binding(row, organization_id, company_id, run_id, proposal, key)?;
     match row.status.as_str() {
         "succeeded" => {
             if row.failure_reason.is_some() {

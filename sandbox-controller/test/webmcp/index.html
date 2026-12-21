@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lumière · WebMCP test</title>
+  <script type="module" src="/demo.mjs"></script>
+</head>
+<body>
+  <main>
+    <h1>Monthly expense review demo</h1>
+    <p>Enable one tool to try a layout with placeholder fields. This page cannot
+      identify the calling agent. Nothing is sent to Lumière, saved or run.</p>
+    <button id="toggle" disabled>Enable demo tool</button>
+    <p id="status" role="status">WebMCP unavailable.</p>
+    <dialog aria-labelledby="heading">
+      <h2 id="heading">Try this layout locally?</h2>
+      <ol></ol>
+      <p>This test returns only a fixed response. No report will be submitted.</p>
+      <button id="cancel" autofocus>Cancel</button>
+      <button id="confirm">Confirm demo</button>
+    </dialog>
+  </main>
+</body>
+</html>

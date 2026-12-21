@@ -15,7 +15,7 @@ export function createControllerServer({ secret, maxBodyBytes = 1_310_720, creat
     response.setHeader('cache-control', 'no-store');
     const send = (status, body) => { response.writeHead(status); response.end(JSON.stringify(body)); };
     if (request.url === '/health/ready' && request.method === 'GET') {
-      return send(200, { ready: false, productionExecution: BUILD_ADMISSION.productionExecution,
+      return send(503, { ready: false, productionExecution: BUILD_ADMISSION.productionExecution,
         reason: 'sandbox_production_uncertified' });
     }
     const provided = request.headers['x-lumiere-sandbox-secret'];

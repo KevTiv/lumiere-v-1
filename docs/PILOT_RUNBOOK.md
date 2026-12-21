@@ -114,7 +114,7 @@ Kong listens on `:8000` ([`infra/kong/kong.yml`](../infra/kong/kong.yml)). api-s
 | 4. Bootstrap API | [`frontend/web/app/api/bootstrap/tenant/route.ts`](../frontend/web/app/api/bootstrap/tenant/route.ts) → [`api-server/src/routes/bootstrap.rs`](../api-server/src/routes/bootstrap.rs) `/v1/bootstrap/tenant` | Calls `bootstrap_new_tenant` reducer with session token. Fails with **409** if user already belongs to an org. |
 | 5. App entry | `/overview` | User has org membership, default company, seeded form configs (when `seedFormConfigs: true`). |
 
-**Production note:** `bootstrap_new_tenant` is **blocked** on generic `POST /api/call/bootstrap_new_tenant` in strict allowlist mode (`api-server/src/reducer_allowlist.rs`). Onboarding uses the **dedicated** `/v1/bootstrap/tenant` route instead — do not remove or bypass this route in production.
+**Production note:** `bootstrap_new_tenant` is **blocked** on generic `POST /api/call/bootstrap_new_tenant` by the generated `Exposure` contracts (`crates/stdb-client/src/generated_reducer_contract.rs` / `lumiere-codegen/reducer-exposure.json`). Onboarding uses the **dedicated** `/v1/bootstrap/tenant` route instead — do not remove or bypass this route in production.
 
 ### 2.2 Invite additional users
 
@@ -122,8 +122,8 @@ Admin with `admin:users` create permission:
 
 1. Open **Settings** → **Users** ([`/settings`](../frontend/web/app/(modules)/settings/page.tsx) → [`frontend/packages/ui/src/settings/user-management.tsx`](../frontend/packages/ui/src/settings/user-management.tsx)).
 2. Click **Invite user** (plus icon). Enter email and assign at least one role.
-3. UI calls `POST /api/auth/invite` ([`api-server/src/routes/auth.rs`](../api-server/src/routes/auth.rs)) → `create_user_invite` reducer.
-4. If `RESEND_API_KEY` is configured, invitee receives email with link to `/accept-invite?token=…`.
+3. UI calls `POST /api/auth/invite` ([`api-server/src/routes/auth/invitations.rs`](../api-server/src/routes/auth/invitations.rs)) → `create_user_invite` reducer.
+4. `RESEND_API_KEY` must be configured so the invitee receives an email with the invite link; `POST /v1/auth/invite` fails closed with `503` when `RESEND_API_KEY` is unset because only `token_hash` is persisted.
 5. Invitee completes [`frontend/web/app/(auth)/accept-invite/page.tsx`](../frontend/web/app/(auth)/accept-invite/page.tsx) → `POST /api/auth/accept-invite` → account created, org membership + role assigned, `mark_invite_accepted`.
 
 **Do not use** Settings → superuser **Invite (direct reducer)** (`createUserInviteDirect` in [`settings-client.tsx`](../frontend/web/app/(modules)/settings/settings-client.tsx)) for production onboarding — that path bypasses email delivery and is superuser-only.
@@ -280,10 +280,10 @@ Kong (`:8000`) does not expose a dedicated `/health` route in [`infra/kong/kong.
 |---------|--------|
 | 401 on `/api/query/*` or `/api/call/*` | User session missing or expired: check `stdb_token` cookie / `Authorization: Bearer` from sign-in. **Do not** use `STDB_SERVER_TOKEN` in the browser — it is server-side only and will not establish a user session. Re-sign-in at `/sign-in`. |
 | 403 cross-org | api-server rejects `organizationId` override mismatch (`api-server/src/http_app.rs` `get_query`) |
-| 403 on reducer call | `LUMIERE_REDUCER_ALLOWLIST=strict` blocking bootstrap/test/import reducers |
+| 403 on reducer call | Generated `Exposure` contract blocking non-public/bootstrap/test/import reducers on generic `/v1/call/{reducer}` — use the dedicated route (e.g. `/v1/bootstrap/tenant`, `/v1/import/{entity}`) |
 | AI features down | `AI_GATEWAY_URL`, `LUMIERE_AI_GATEWAY_INTERNAL_SECRET`, Qdrant (`docker compose logs qdrant`), `OLLAMA_URL` / provider API keys |
 | Realtime stale | WebSocket `/v1/realtime/ws` via Kong or `NEXT_PUBLIC_REALTIME_WS_URL` |
-| Invite email missing | `RESEND_API_KEY` unset — invite row still created; share `/accept-invite?token=…` manually |
+| Invite email missing / `503` on invite | `RESEND_API_KEY` unset — `POST /v1/auth/invite` now fails closed with `503` when `RESEND_API_KEY` is unset because only `token_hash` is persisted (do not attempt to share `/accept-invite?token=…` manually); configure `RESEND_API_KEY` and retry |
 
 ---
 
@@ -306,7 +306,7 @@ Workarounds:
 | **Audit log** | Settings → Platform → **Audit** → Export CSV ([`frontend/packages/ui/src/settings/audit-log.tsx`](../frontend/packages/ui/src/settings/audit-log.tsx)); API: `GET /api/query/audit-log` |
 | **Partial tenant JSON** | Superuser `POST /v1/admin/organizations/{id}/export` — 13 tables, no restore (§3.4) |
 | **Full tenant dump** | **Not implemented** — export omits most module tables; no bulk UI |
-| **Per-module CSV import (reverse)** | UI can import CSV in several modules; production `strict` allowlist blocks `import_*_csv` on generic `/api/call` (see §6) |
+| **Per-module CSV import (reverse)** | UI can import CSV in several modules; generated `Exposure` contracts block `import_*_csv` on generic `/api/call` (see §6) |
 
 ### 5.3 Admin-only paths (not for routine support)
 
@@ -323,9 +323,9 @@ Workarounds:
 
 Document these with pilot customers before go-live.
 
-### 6.1 CSV import and production allowlist
+### 6.1 CSV import and reducer exposure
 
-Bulk CSV reducers (`import_*_csv`) are **blocked** on `POST /api/call/{reducer}` when `LUMIERE_REDUCER_ALLOWLIST=strict` (production default). Use the dedicated import endpoint instead:
+Bulk CSV reducers (`import_*_csv`) are **blocked** on `POST /api/call/{reducer}` by the generated `Exposure` contracts (`crates/stdb-client/src/generated_reducer_contract.rs` / `lumiere-codegen/reducer-exposure.json`). Use the dedicated import endpoint instead:
 
 - `POST /api/import/{entity}` (BFF → `POST /v1/import/{entity}` on api-server)
 - Settings → **Guided data import** wizard (AI analyze + import)
@@ -357,7 +357,7 @@ Other modules are reachable in UI but may lack E2E proof, incomplete audit cover
 
 ### 6.4 Other production guards
 
-- Generic `/api/call` cannot invoke `seed_dev_data`, domain test reducers, or `delete_organization` in strict mode.
+- Generic `/api/call` cannot invoke `seed_dev_data`, domain test reducers, or `delete_organization` (blocked by generated `Exposure` contracts).
 - Cross-org data access is rejected at api-server.
 - E2E and local dev use `seed_dev_data` + `seed-test-user` instead of live bootstrap ([`Makefile`](../Makefile) `e2e-smoke-setup`).
 - Purchasing Phase 0 containment blocks landed-cost application and all advanced

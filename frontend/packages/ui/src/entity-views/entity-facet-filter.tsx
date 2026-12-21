@@ -53,7 +53,7 @@ export function EntityFacetFilter({ filter, value, rows, disabled, onChange }: E
           <Button
             variant="outline"
             size="sm"
-            className="h-auto min-h-11 min-w-0 w-full max-w-full justify-start whitespace-normal"
+            className="min-w-0 w-full max-w-full justify-start"
             aria-label={filter.label}
             data-testid={`entity-facet-${filter.key}`}
           />

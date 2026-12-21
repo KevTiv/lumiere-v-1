@@ -96,10 +96,40 @@
       "version": 37,
       "name": "0037_durable_projection_delta",
       "file": "0037_durable_projection_delta.sql"
+    },
+    {
+      "version": 43,
+      "name": "0043_durable_projection_delta",
+      "file": "0043_durable_projection_delta.sql"
+    },
+    {
+      "version": 68,
+      "name": "0068_durable_projection_delta",
+      "file": "0068_durable_projection_delta.sql"
+    },
+    {
+      "version": 69,
+      "name": "0069_durable_projection_delta",
+      "file": "0069_durable_projection_delta.sql"
+    },
+    {
+      "version": 70,
+      "name": "0070_durable_projection_delta",
+      "file": "0070_durable_projection_delta.sql"
+    },
+    {
+      "version": 71,
+      "name": "0071_durable_projection_delta",
+      "file": "0071_durable_projection_delta.sql"
+    },
+    {
+      "version": 72,
+      "name": "0072_durable_projection_delta",
+      "file": "0072_durable_projection_delta.sql"
     }
   ],
   "pending": {
-    "version": 38,
-    "name": "0038_durable_projection_delta"
+    "version": 73,
+    "name": "0073_durable_projection_delta"
   }
 }

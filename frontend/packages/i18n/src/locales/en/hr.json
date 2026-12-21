@@ -1,0 +1,719 @@
+{
+  "hr": {
+    "dashboard": {
+      "totalHeadcount": "Total Headcount",
+      "openPositions": "Open Positions",
+      "pendingLeaveRequests": "Pending Leave Requests",
+      "runningContracts": "Running Contracts",
+      "headcountTrend": "Reconstructed Headcount",
+      "headcount": "Headcount",
+      "requestedLeaveDays": "Requested Leave Days in Selected Period",
+      "unspecifiedLeaveType": "Unspecified leave type",
+      "historyBasisTitle": "Historical chart basis",
+      "historyBasis": "Headcount is reconstructed from known hire and termination dates at each bucket end, not a complete historical staffing snapshot. Employees without hire dates and inactive employees without termination dates are excluded. Leave usage counts full requested days by request start date in the selected period, not prorated overlap. Dates use UTC. Current headcount and work queues remain current.",
+      "payslipsToExport": "Payslips to export"
+    },
+    "employees": {
+      "title": "Employees",
+      "description": "All employees and their details",
+      "searchPlaceholder": "Search by name, email, or employee number…",
+      "emptyMessage": "No employees found.",
+      "emptyState": {
+        "title": "No employees yet",
+        "description": "Add your first employee to start managing your workforce.",
+        "actionLabel": "New Employee",
+        "hint": "Employees anchor leave, contracts, payslips and expenses."
+      },
+      "columns": {
+        "employeeNumber": "#",
+        "name": "Name",
+        "jobTitle": "Job Title",
+        "departmentId": "Department",
+        "employmentType": "Type",
+        "workEmail": "Email",
+        "dateHired": "Hire Date",
+        "isActive": "Active"
+      },
+      "filters": {
+        "employmentType": {
+          "label": "Type",
+          "options": {
+            "FullTime": "Full-Time",
+            "PartTime": "Part-Time",
+            "Contract": "Contract",
+            "Intern": "Intern"
+          }
+        }
+      },
+      "states": {
+        "FullTime": "Full-Time",
+        "PartTime": "Part-Time",
+        "Contract": "Contract",
+        "Intern": "Intern"
+      }
+    },
+    "departments": {
+      "title": "Departments",
+      "description": "Company departments and structure",
+      "searchPlaceholder": "Search departments…",
+      "emptyMessage": "No departments found.",
+      "columns": {
+        "name": "Name",
+        "completeName": "Full Path",
+        "managerId": "Manager",
+        "parentId": "Parent Dept.",
+        "isActive": "Active"
+      }
+    },
+    "leaveRequests": {
+      "title": "Leave Requests",
+      "description": "Employee time-off requests",
+      "searchPlaceholder": "Search leave requests…",
+      "emptyMessage": "No leave requests found.",
+      "emptyState": {
+        "title": "No leave requests yet",
+        "description": "Submit a time-off request to track employee absences.",
+        "actionLabel": "New Leave Request"
+      },
+      "columns": {
+        "employeeId": "Employee",
+        "leaveTypeId": "Leave Type",
+        "state": "Status",
+        "dateFrom": "From",
+        "dateTo": "To",
+        "numberOfDays": "Days"
+      },
+      "filters": {
+        "state": {
+          "label": "Status"
+        }
+      },
+      "states": {
+        "Draft": "Draft",
+        "Confirm": "To Approve",
+        "ValidatedOne": "Second Approval",
+        "Validated": "Approved",
+        "Refused": "Refused"
+      },
+      "reviewDescription": "Submitted leave requests awaiting a decision.",
+      "reviewEmpty": "No leave requests are awaiting approval.",
+      "reviewTab": "Review leave"
+    },
+    "contracts": {
+      "title": "Contracts",
+      "description": "Employee employment contracts",
+      "searchPlaceholder": "Search contracts…",
+      "emptyMessage": "No contracts found.",
+      "emptyState": {
+        "title": "No contracts yet",
+        "description": "Create an employment contract to record salary and terms.",
+        "actionLabel": "New Contract"
+      },
+      "columns": {
+        "name": "Contract",
+        "employeeId": "Employee",
+        "state": "Status",
+        "dateStart": "Start",
+        "dateEnd": "End",
+        "wage": "Wage"
+      },
+      "compensationTimeline": "Compensation history",
+      "filters": {
+        "state": {
+          "label": "Status"
+        }
+      },
+      "states": {
+        "New": "New",
+        "Open": "Running",
+        "Expired": "Expired",
+        "Cancelled": "Cancelled"
+      }
+    },
+    "attendance": {
+      "title": "Attendance",
+      "description": "Time punches with leave conflict checks",
+      "searchPlaceholder": "Search punches…",
+      "emptyMessage": "No attendance punches recorded.",
+      "columns": {
+        "employeeId": "Employee",
+        "checkIn": "Check in",
+        "checkOut": "Check out",
+        "source": "Source"
+      }
+    },
+    "payslips": {
+      "title": "Payslips",
+      "description": "Employee payroll records",
+      "searchPlaceholder": "Search payslips…",
+      "emptyMessage": "No payslips found.",
+      "columns": {
+        "name": "Reference",
+        "employeeId": "Employee",
+        "state": "Status",
+        "dateFrom": "Period Start",
+        "dateTo": "Period End",
+        "basicWage": "Basic Wage",
+        "grossWage": "Gross",
+        "netWage": "Net"
+      },
+      "filters": {
+        "state": {
+          "label": "Status"
+        }
+      },
+      "states": {
+        "Draft": "Draft",
+        "Verify": "Waiting",
+        "Done": "Done",
+        "Cancelled": "Cancelled"
+      }
+    },
+    "jobPositions": {
+      "title": "Job Positions",
+      "description": "Open positions and recruitment pipeline",
+      "searchPlaceholder": "Search job positions…",
+      "emptyMessage": "No job positions found.",
+      "columns": {
+        "name": "Job Position",
+        "departmentId": "Department",
+        "state": "Status",
+        "noOfEmployee": "Employees",
+        "expectedEmployees": "Expected",
+        "isActive": "Active"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "recruit": "Recruiting",
+            "open": "Open"
+          }
+        }
+      },
+      "states": {
+        "recruit": "Recruiting",
+        "open": "Open"
+      }
+    },
+    "leaveTypes": {
+      "title": "Leave Types",
+      "description": "Time-off categories and allocation rules",
+      "searchPlaceholder": "Search leave types…",
+      "emptyMessage": "No leave types found.",
+      "columns": {
+        "name": "Name",
+        "code": "Code",
+        "allocationType": "Allocation",
+        "maxLeaves": "Max Days",
+        "isActive": "Active"
+      }
+    },
+    "payrollStructures": {
+      "title": "Payroll Structures",
+      "description": "Salary structure templates for payslip generation",
+      "searchPlaceholder": "Search payroll structures…",
+      "emptyMessage": "No payroll structures found.",
+      "columns": {
+        "name": "Name",
+        "type": "Type",
+        "isActive": "Active"
+      }
+    },
+    "salaryRules": {
+      "title": "Salary Rules",
+      "description": "Computation rules within payroll structures",
+      "searchPlaceholder": "Search salary rules…",
+      "emptyMessage": "No salary rules found.",
+      "columns": {
+        "name": "Name",
+        "code": "Code",
+        "structureId": "Structure",
+        "category": "Category",
+        "amountType": "Amount Type",
+        "sequence": "Seq.",
+        "isActive": "Active"
+      }
+    },
+    "orgChart": {
+      "title": "Organization Chart",
+      "description": "Department hierarchy and reporting lines",
+      "emptyMessage": "No departments found. Add departments to build the org chart.",
+      "employees": "employees",
+      "employeeCount_one": "{{count}} employee",
+      "employeeCount_other": "{{count}} employees",
+      "manager": "Manager",
+      "employeeCount": "{{count}} employees"
+    },
+    "recruitment": {
+      "title": "Recruitment Pipeline",
+      "description": "Open positions actively recruiting",
+      "stages": {
+        "applied": "Applied",
+        "screening": "Screening",
+        "interview": "Interview",
+        "offer": "Offer",
+        "hired": "Hired",
+        "rejected": "Rejected"
+      },
+      "actionFailed": "Action failed",
+      "openPositions": "Open positions (recruit)",
+      "noOpenPositions": "No positions in recruit state.",
+      "addApplicant": "Add applicant",
+      "namePlaceholder": "Name",
+      "emailPlaceholder": "Email",
+      "jobPlaceholder": "Job position",
+      "add": "Add",
+      "applicantCount": "Applicants ({{count}})",
+      "applicantCount_one": "Applicant ({{count}})",
+      "applicantCount_other": "Applicants ({{count}})",
+      "noApplicants": "No applicants yet.",
+      "jobReference": "job #{{id}}"
+    },
+    "csvImport": {
+      "description": "Choose a UTF-8 CSV file. Headers must match the template expected by SpacetimeDB.",
+      "submit": "Import",
+      "fileLabel": "CSV file",
+      "resourceTitle": "Import HR resources (CSV)",
+      "departmentTitle": "Import departments (CSV)",
+      "job_positionTitle": "Import job positions (CSV)",
+      "employeeTitle": "Import employees (CSV)",
+      "contractTitle": "Import contracts (CSV)",
+      "leave_typeTitle": "Import leave types (CSV)",
+      "leaveTitle": "Import leave requests (CSV)",
+      "payroll_structureTitle": "Import payroll structures (CSV)",
+      "salary_ruleTitle": "Import salary rules (CSV)",
+      "payslipTitle": "Import payslips (CSV)"
+    },
+    "toolbar": {
+      "importResourceCsv": "Import resources (CSV)",
+      "importDepartmentCsv": "Import departments (CSV)",
+      "importJobPositionCsv": "Import job positions (CSV)",
+      "importEmployeeCsv": "Import employees (CSV)",
+      "importContractCsv": "Import contracts (CSV)",
+      "importLeaveTypeCsv": "Import leave types (CSV)",
+      "importLeaveCsv": "Import leave requests (CSV)",
+      "importPayrollStructureCsv": "Import payroll structures (CSV)",
+      "importSalaryRuleCsv": "Import salary rules (CSV)",
+      "importPayslipCsv": "Import payslips (CSV)"
+    },
+    "forms": {
+      "newEmployee": {
+        "title": "New Employee",
+        "description": "Add a new employee to the company",
+        "sections": {
+          "personalInformation": "Personal Information",
+          "contact": "Contact"
+        },
+        "fields": {
+          "name": "Full Name",
+          "namePlaceholder": "e.g. Jane Doe",
+          "employmentType": "Employment Type",
+          "jobTitle": "Job Title",
+          "jobTitlePlaceholder": "e.g. Software Engineer",
+          "departmentId": "Department",
+          "departmentPlaceholder": "Select department",
+          "workEmail": "Work Email",
+          "workEmailPlaceholder": "jane@company.com",
+          "workPhone": "Work Phone",
+          "workPhonePlaceholder": "+1 555 000 0000",
+          "workLocation": "Work Location",
+          "workLocationPlaceholder": "e.g. Office, Remote",
+          "dateHired": "Hire Date",
+          "options": {
+            "FullTime": "Full-Time",
+            "PartTime": "Part-Time",
+            "Contract": "Contract",
+            "Intern": "Intern"
+          }
+        }
+      },
+      "newLeaveRequest": {
+        "title": "New Leave Request",
+        "description": "Submit a time-off request",
+        "sections": {
+          "leaveDetails": "Leave Details"
+        },
+        "fields": {
+          "employeeId": "Employee",
+          "employeePlaceholder": "Select employee",
+          "leaveTypeId": "Leave Type",
+          "leaveTypePlaceholder": "Select leave type",
+          "dateFrom": "From",
+          "dateTo": "To",
+          "numberOfDays": "Number of Days",
+          "notes": "Reason",
+          "notesPlaceholder": "Reason for leave…"
+        }
+      },
+      "newContract": {
+        "title": "New Contract",
+        "description": "Create an employment contract",
+        "sections": {
+          "contractDetails": "Contract Details"
+        },
+        "fields": {
+          "name": "Contract Reference",
+          "namePlaceholder": "e.g. EMP-001-2024",
+          "employeeId": "Employee",
+          "employeePlaceholder": "Select employee",
+          "wage": "Monthly Wage",
+          "pricelistId": "Pricelist",
+          "pricelistPlaceholder": "Select a pricelist",
+          "dateStart": "Start Date",
+          "dateEnd": "End Date"
+        }
+      },
+      "newPayslip": {
+        "title": "New Payslip",
+        "description": "Generate an employee payslip",
+        "sections": {
+          "payslipDetails": "Payslip Details"
+        },
+        "fields": {
+          "employeeId": "Employee",
+          "employeePlaceholder": "Employee ID",
+          "structId": "Payroll Structure",
+          "structPlaceholder": "Structure ID",
+          "dateFrom": "Period Start",
+          "dateTo": "Period End",
+          "basicWage": "Basic Wage",
+          "contractId": "Contract",
+          "contractPlaceholder": "Contract ID"
+        }
+      },
+      "newJobPosition": {
+        "title": "New Job Position",
+        "description": "Create a new position for recruitment",
+        "sections": {
+          "positionDetails": "Position Details"
+        },
+        "fields": {
+          "name": "Job Title",
+          "namePlaceholder": "e.g. Senior Software Engineer",
+          "departmentId": "Department",
+          "departmentPlaceholder": "Select department",
+          "expectedEmployees": "Expected Headcount",
+          "expectedEmployeesPlaceholder": "1",
+          "state": "Status",
+          "options": {
+            "recruit": "Recruiting",
+            "open": "Open"
+          }
+        }
+      },
+      "newDepartment": {
+        "title": "New Department",
+        "description": "Create a new department or team",
+        "sections": {
+          "departmentDetails": "Department Details"
+        },
+        "fields": {
+          "name": "Department Name",
+          "namePlaceholder": "e.g. Engineering",
+          "parentId": "Parent Department",
+          "parentPlaceholder": "Select parent (optional)",
+          "managerId": "Department Manager",
+          "managerPlaceholder": "Select manager (optional)",
+          "note": "Notes",
+          "notePlaceholder": "Additional information..."
+        }
+      },
+      "newLeaveType": {
+        "title": "New Leave Type",
+        "description": "Define a time-off category",
+        "sections": {
+          "details": "Leave Type Details"
+        },
+        "fields": {
+          "name": "Name",
+          "code": "Code",
+          "allocationType": "Allocation Type",
+          "maxLeaves": "Max Days",
+          "isActive": "Active",
+          "options": {
+            "fixed": "Fixed allocation",
+            "accrual": "Accrual"
+          }
+        }
+      },
+      "newPayrollStructure": {
+        "title": "New Payroll Structure",
+        "description": "Create a salary structure template",
+        "sections": {
+          "details": "Structure Details"
+        },
+        "fields": {
+          "name": "Name",
+          "type": "Type",
+          "isActive": "Active",
+          "options": {
+            "regular": "Regular pay",
+            "bonus": "Bonus"
+          }
+        }
+      },
+      "newSalaryRule": {
+        "title": "New Salary Rule",
+        "description": "Add a computation rule to a payroll structure",
+        "sections": {
+          "details": "Rule Details"
+        },
+        "fields": {
+          "name": "Name",
+          "code": "Code",
+          "structureId": "Payroll Structure",
+          "category": "Category",
+          "conditionType": "Condition",
+          "amountType": "Amount Type",
+          "sequence": "Sequence",
+          "amountFix": "Fixed Amount",
+          "amountPercentage": "Percentage",
+          "isActive": "Active",
+          "options": {
+            "none": "Always apply",
+            "range": "Range",
+            "fixed": "Fixed",
+            "percent": "Percentage"
+          }
+        }
+      },
+      "editEmployee": {
+        "title": "Edit Employee",
+        "submitLabel": "Update employee",
+        "sections": {
+          "details": "Employee Details"
+        }
+      },
+      "editDepartment": {
+        "title": "Edit Department",
+        "submitLabel": "Update department",
+        "sections": {
+          "details": "Department Details"
+        },
+        "fields": {
+          "isActive": "Active"
+        }
+      },
+      "editJobPosition": {
+        "title": "Edit Job Position",
+        "submitLabel": "Update job position",
+        "sections": {
+          "details": "Position Details"
+        },
+        "fields": {
+          "isActive": "Active"
+        }
+      },
+      "editContract": {
+        "title": "Edit Contract",
+        "submitLabel": "Update contract",
+        "sections": {
+          "details": "Contract Details"
+        },
+        "fields": {
+          "notes": "Notes",
+          "wageEffectiveFrom": "Wage effective from",
+          "wageChangeReason": "Reason for wage change"
+        }
+      },
+      "newAttendancePunch": {
+        "title": "Record attendance punch",
+        "description": "Rejected if punch overlaps approved leave.",
+        "submitLabel": "Record punch",
+        "sections": {
+          "punch": "Punch details"
+        },
+        "fields": {
+          "employeeId": "Employee",
+          "checkIn": "Check in",
+          "checkOut": "Check out",
+          "source": "Source",
+          "sourceManual": "Manual",
+          "sourceKiosk": "Kiosk",
+          "sourceImport": "Import"
+        }
+      },
+      "editLeaveType": {
+        "title": "Edit Leave Type",
+        "submitLabel": "Update leave type",
+        "sections": {
+          "details": "Leave Type Details"
+        }
+      }
+    },
+    "workflow": {
+      "approvalTimeline": "Approval timeline"
+    },
+    "operationsTab": "Operations",
+    "operationsTabDescription": "Approval and export queues, workforce planning",
+    "inlineEdit": {
+      "jobTitleRequired": "Enter a job title",
+      "nameRequired": "An employee needs a name"
+    },
+    "leaveAllocations": {
+      "columns": {
+        "allocated": "Allocated",
+        "employee": "Employee",
+        "leaveType": "Leave type",
+        "period": "Year",
+        "remaining": "Remaining",
+        "state": "State",
+        "used": "Used",
+        "validFrom": "Valid from",
+        "validTo": "Valid to"
+      },
+      "description": "Days allocated to each employee per leave type, with usage and remaining balance.",
+      "emptyMessage": "No leave allocations yet.",
+      "filters": {
+        "employee": "Employee",
+        "leaveType": "Leave type"
+      },
+      "loadError": "Could not load leave allocations.",
+      "searchPlaceholder": "Search by employee or leave type",
+      "tab": "Allocations",
+      "title": "Leave Allocations"
+    },
+    "offboarding": {
+      "complete": "Offboarding complete",
+      "done": "Done",
+      "empty": "No offboarding checklist for this employee.",
+      "loadError": "Could not load the offboarding checklist.",
+      "pending": "Pending",
+      "progress": "{{done}} of {{total}} steps done",
+      "tab": "Offboarding",
+      "items": {
+        "assetsReturned": "Assets returned",
+        "accessRevoked": "Access revoked",
+        "docsCollected": "Documents collected"
+      }
+    },
+    "statutoryIds": {
+      "country": "Country",
+      "empty": "No statutory IDs on record.",
+      "expires": "Expires",
+      "issued": "Issued",
+      "loadError": "Could not load statutory IDs.",
+      "tab": "Statutory IDs"
+    },
+    "performance": {
+      "status": {
+        "active": "Active",
+        "draft": "Draft",
+        "closed": "Closed"
+      },
+      "actionFailed": "Action failed",
+      "cycles": {
+        "title": "Performance cycles",
+        "namePlaceholder": "Cycle name",
+        "create": "Create cycle",
+        "fallbackName": "Cycle {{id}}",
+        "empty": "No active cycles yet.",
+        "selectPlaceholder": "Cycle"
+      },
+      "goals": {
+        "addTitle": "Add goal",
+        "titlePlaceholder": "Goal title",
+        "add": "Add goal",
+        "count": "{{count}} goals",
+        "count_one": "{{count}} goal",
+        "count_other": "{{count}} goals"
+      },
+      "employeePlaceholder": "Employee",
+      "reviews": {
+        "count": "{{count}} reviews",
+        "count_one": "{{count}} review",
+        "count_other": "{{count}} reviews",
+        "submitSelfTitle": "Submit review (self)",
+        "draftPlaceholder": "Draft review",
+        "option": "Employee {{employeeId}} / cycle {{cycleId}}",
+        "submit": "Submit",
+        "completeManagerTitle": "Complete review (manager)",
+        "submittedPlaceholder": "Submitted review",
+        "complete": "Complete"
+      }
+    },
+    "onboarding": {
+      "actionFailed": "Action failed",
+      "unassigned": "No onboarding checklist assigned. Choose a template to start hire onboarding.",
+      "selectTemplate": "Select template",
+      "templateFallback": "Template {{id}}",
+      "assignTemplate": "Assign template",
+      "statusLabel": "Status:",
+      "status": {
+        "complete": "Complete",
+        "inProgress": "In progress"
+      },
+      "markDone": "Mark onboarding done",
+      "itemFallback": "Item {{id}}",
+      "itemDone": "Done",
+      "completeItem": "Complete"
+    },
+    "benefits": {
+      "planTypes": {
+        "health": "Health",
+        "dental": "Dental",
+        "retirement": "Retirement",
+        "other": "Other"
+      },
+      "actionFailed": "Action failed",
+      "plans": {
+        "title": "Benefit plans",
+        "namePlaceholder": "Plan name",
+        "create": "Create plan",
+        "empty": "No benefit plans yet."
+      },
+      "enroll": {
+        "title": "Enroll employee",
+        "assign": "Assign",
+        "activeTitle": "Active enrollments",
+        "summary": "Employee {{employeeId}} → plan {{planId}}",
+        "unenroll": "Unenroll",
+        "empty": "No active enrollments."
+      },
+      "planPlaceholder": "Plan",
+      "employeePlaceholder": "Employee"
+    },
+    "documents": {
+      "purposes": {
+        "general": "General",
+        "taxId": "Tax ID",
+        "identity": "Identity",
+        "payroll": "Payroll"
+      },
+      "actionFailed": "Action failed",
+      "attachTitle": "Attach document reference",
+      "attachDescription": "Store attachment ID only — upload files via DMS separately.",
+      "typeLabel": "Document type",
+      "typePlaceholder": "passport, contract, …",
+      "attachmentIdLabel": "Attachment ID",
+      "attachmentIdPlaceholder": "DMS attachment ID",
+      "purposeLabel": "Purpose",
+      "titleOptionalLabel": "Title (optional)",
+      "attach": "Attach",
+      "empty": "No documents on file.",
+      "fallbackTitle": "Document",
+      "metadata": "{{type}} · purpose: {{purpose}} · attachment: {{attachmentId}}",
+      "remove": "Remove"
+    },
+    "leaveCancellation": {
+      "action": "Cancel approved leave",
+      "submit": "Confirm cancellation",
+      "reason": "Reason for cancellation",
+      "description": "Cancel leave #{{id}}. This restores the reserved balance and updates capacity. Prior approvals stay in the audit history.",
+      "reasonRequired": "Enter a reason of 1 to 500 characters.",
+      "changed": "This request is no longer eligible for cancellation. Refresh the leave list.",
+      "unverified": "Cancellation could not be verified. Refresh the leave list before retrying.",
+      "cancelled": "Cancelled",
+      "cancelledNote": "This leave was cancelled. Its original approvals are retained.",
+      "approvedNote": "A manager can cancel approved leave from the leave list while payroll is open. Leave requiring additional approval must follow the approval policy."
+    },
+    "history": {
+      "absence": "This report describes an absence. Review leave records instead of creating a punch.",
+      "confirm": "Select the employee and verify local times. Saving records an attendance punch linked to the approved report.",
+      "invalid": "Select an employee and check the punch times before saving.",
+      "unlinked": "Attendance saved. The link to the report could not be verified. Check the existing punch before adding another.",
+      "use": "Review attendance punch"
+    }
+  }
+}

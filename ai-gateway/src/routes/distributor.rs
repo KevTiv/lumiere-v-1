@@ -3,6 +3,7 @@
 use axum::{extract::State, Json};
 use serde::Deserialize;
 
+use super::validate_harness_scope;
 use crate::{
     error::{AppError, AppResult},
     harness::{
@@ -14,9 +15,10 @@ use crate::{
         },
         manifest::OrgPrivacyPolicy,
         policy_engine::PolicyEngine,
-        release_registry::load_active_manifest,
+        release_registry::load_builtin_execution_manifest,
         skill_registry::SkillRegistry,
     },
+    orchestrator::skill_access::ActorSkillAccess,
     state::AppState,
 };
 
@@ -49,16 +51,27 @@ pub async fn post_credit_hold_summary(
     State(state): State<AppState>,
     Json(req): Json<GatewayCreditHoldSummaryRequest>,
 ) -> AppResult<Json<CreditHoldSummaryResult>> {
-    validate_context(req.org_id, req.company_id, &req.stdb_token)?;
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
     let minimum_outstanding = req.minimum_outstanding.unwrap_or(0.01);
     if !minimum_outstanding.is_finite() || minimum_outstanding < 0.0 {
         return Err(AppError::BadRequest(
             "minimum_outstanding must be a finite non-negative number".into(),
         ));
     }
-    let manifest = load_active_manifest(
+    let identity_hex = req.identity_hex.unwrap_or_default();
+    ActorSkillAccess::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &req.stdb_token,
+        &identity_hex,
+    )?
+    .require(CREDIT_HOLD_SKILL_KEY)
+    .await?;
+    let manifest = load_builtin_execution_manifest(
         &state.stdb,
         req.org_id,
+        req.company_id,
         CREDIT_HOLD_SKILL_KEY,
         DISTRIBUTOR_CONTROL_SKILL_VERSION,
     )
@@ -70,8 +83,7 @@ pub async fn post_credit_hold_summary(
     let result = summarize_credit_exposure(
         &stdb,
         req.org_id,
-        &req.identity_hex
-            .unwrap_or_else(|| "credit-hold-summary".to_string()),
+        &identity_hex,
         CreditHoldInput {
             minimum_outstanding,
         },
@@ -87,10 +99,21 @@ pub async fn post_delivery_run_summary(
     State(state): State<AppState>,
     Json(req): Json<GatewayDeliveryRunSummaryRequest>,
 ) -> AppResult<Json<DeliveryRunSummaryResult>> {
-    validate_context(req.org_id, req.company_id, &req.stdb_token)?;
-    let manifest = load_active_manifest(
+    validate_harness_scope(req.org_id, req.company_id, &req.stdb_token)?;
+    let identity_hex = req.identity_hex.unwrap_or_default();
+    ActorSkillAccess::new(
+        &state,
+        req.org_id,
+        req.company_id,
+        &req.stdb_token,
+        &identity_hex,
+    )?
+    .require(DELIVERY_RUN_SKILL_KEY)
+    .await?;
+    let manifest = load_builtin_execution_manifest(
         &state.stdb,
         req.org_id,
+        req.company_id,
         DELIVERY_RUN_SKILL_KEY,
         DISTRIBUTOR_CONTROL_SKILL_VERSION,
     )
@@ -102,8 +125,7 @@ pub async fn post_delivery_run_summary(
     let result = summarize_delivery_run(
         &stdb,
         req.org_id,
-        &req.identity_hex
-            .unwrap_or_else(|| "delivery-run-summary".to_string()),
+        &identity_hex,
         DeliveryRunInput {
             include_done: req.include_done,
         },
@@ -113,17 +135,4 @@ pub async fn post_delivery_run_summary(
     .await
     .map_err(AppError::Internal)?;
     Ok(Json(result))
-}
-
-fn validate_context(org_id: u64, company_id: u64, stdb_token: &str) -> AppResult<()> {
-    if org_id == 0 {
-        return Err(AppError::BadRequest("org_id is required".into()));
-    }
-    if company_id == 0 {
-        return Err(AppError::BadRequest("company_id is required".into()));
-    }
-    if stdb_token.trim().is_empty() {
-        return Err(AppError::BadRequest("stdb_token is required".into()));
-    }
-    Ok(())
 }

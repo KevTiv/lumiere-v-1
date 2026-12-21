@@ -10,6 +10,7 @@ import {
   fillField,
   gotoModule,
   isoDate,
+  reloadSettled,
   scalarQueryId,
   selectEntityRowById,
   selectModuleTab,
@@ -132,10 +133,19 @@ async function invoiceSnapshot(page: Page, moveId: number) {
 }
 
 
+async function expectSettledModuleOwner(page: Page, moduleId: string) {
+  const moduleView = page.getByTestId(`module-view-${moduleId}`)
+  await expect(moduleView).toHaveCount(1, { timeout: 30_000 })
+  await expect(moduleView).toBeVisible()
+  await expect(moduleView).toHaveAttribute("data-hydrated", "true")
+  await expect(moduleView).toHaveAttribute("data-owner-ready", "true", { timeout: 30_000 })
+  return moduleView
+}
+
 async function openSubscriptionHandoffs(page: Page, subscriptionId: number) {
   await gotoModule(page, `/subscriptions?tab=subscriptions&filter=${encodeURIComponent(`id:${subscriptionId}`)}`, "subscriptions")
   await expectSubscriptionFocus(page, subscriptionId)
-  await page.reload()
+  await reloadSettled(page)
   await expectSubscriptionFocus(page, subscriptionId)
   return openMountedSubscriptionHandoffs(page, subscriptionId)
 }
@@ -145,20 +155,20 @@ async function expectSubscriptionFocus(page: Page, subscriptionId: number) {
     && url.searchParams.get("tab") === "subscriptions"
     && url.searchParams.getAll("filter").length === 1
     && url.searchParams.get("filter") === `id:${subscriptionId}`)
-  await expect(page.getByTestId("module-tab-subscriptions-subscriptions")).toHaveCount(1, { timeout: 30_000 })
-  await expect(page.getByTestId("module-tab-subscriptions-subscriptions")).toHaveCount(1, { timeout: 30_000 })
-  await expect(page.getByTestId("module-tab-subscriptions-subscriptions"))
-    .toHaveAttribute("aria-selected", "true")
+  const moduleView = await expectSettledModuleOwner(page, "subscriptions")
+  const tab = moduleView.getByTestId("module-tab-subscriptions-subscriptions")
+  await expect(tab).toHaveCount(1, { timeout: 30_000 })
+  await expect(tab).toHaveAttribute("aria-selected", "true")
   const table = activeTabEntityTable(page)
   await expect(table.getByTestId(`entity-row-${subscriptionId}`)).toBeVisible()
   await expect(table.locator('[data-testid^="entity-row-"]')).toHaveCount(1)
 }
 
 async function openMountedSubscriptionHandoffs(page: Page, subscriptionId: number) {
-  await expect(page.getByTestId("module-tab-subscriptions-subscriptions")).toHaveCount(1, { timeout: 30_000 })
-  await expect(page.getByTestId("module-tab-subscriptions-subscriptions")).toHaveCount(1, { timeout: 30_000 })
-  await expect(page.getByTestId("module-tab-subscriptions-subscriptions"))
-    .toHaveAttribute("aria-selected", "true")
+  const moduleView = await expectSettledModuleOwner(page, "subscriptions")
+  const tab = moduleView.getByTestId("module-tab-subscriptions-subscriptions")
+  await expect(tab).toHaveCount(1, { timeout: 30_000 })
+  await expect(tab).toHaveAttribute("aria-selected", "true")
   const row = activeTabEntityTable(page).getByTestId(`entity-row-${subscriptionId}`)
   await expect(row).toBeVisible({ timeout: 30_000 })
   await row.click()
@@ -167,8 +177,11 @@ async function openMountedSubscriptionHandoffs(page: Page, subscriptionId: numbe
   await expect(sheet.getByRole("tab", { name: "Overview", exact: true }))
     .toHaveAttribute("aria-selected", "true")
   await expect(sheet.locator("dd").filter({ hasText: "SUB-ACME-001" })).toHaveCount(1)
-  await sheet.getByTestId("entity-record-sheet-tab-handoffs").click()
-  await expect(sheet.getByTestId("subscription-handoff-list")).toBeVisible()
+  const handoffsTab = sheet.getByTestId("entity-record-sheet-tab-handoffs")
+  await expect(handoffsTab).toBeVisible()
+  await handoffsTab.click()
+  await expect(handoffsTab).toHaveAttribute("aria-selected", "true")
+  await expect(sheet.getByTestId("subscription-handoff-list")).toBeVisible({ timeout: 30_000 })
   return sheet
 }
 
@@ -177,10 +190,11 @@ async function expectAccountingFocus(page: Page, tab: string, id: number) {
     && url.searchParams.get("tab") === tab
     && url.searchParams.getAll("filter").length === 1
     && url.searchParams.get("filter") === `id:${id}`)
-  // Wait for the streamed page to settle on a single tab strip before asserting.
-  await expect(page.getByTestId(`module-tab-accounting-${tab}`)).toHaveCount(1, { timeout: 30_000 })
-  await expect(page.getByTestId(`module-tab-accounting-${tab}`)).toHaveCount(1, { timeout: 30_000 })
-  await expect(page.getByTestId(`module-tab-accounting-${tab}`)).toHaveAttribute("aria-selected", "true")
+  // Wait for the streamed page and workspace owner to settle before asserting.
+  const moduleView = await expectSettledModuleOwner(page, "accounting")
+  const accountingTab = moduleView.getByTestId(`module-tab-accounting-${tab}`)
+  await expect(accountingTab).toHaveCount(1, { timeout: 30_000 })
+  await expect(accountingTab).toHaveAttribute("aria-selected", "true")
   const table = activeTabEntityTable(page)
   await expect(table.getByTestId(`entity-row-${id}`)).toBeVisible()
   await expect(table.locator('[data-testid^="entity-row-"]')).toHaveCount(1)
@@ -427,13 +441,13 @@ test.describe(
 
       await invoiceLink.click()
       await expectAccountingFocus(page, "journal-entries", invoiceMoveId)
-      await page.reload()
+      await reloadSettled(page)
       await expectAccountingFocus(page, "journal-entries", invoiceMoveId)
 
       const reopened = await openSubscriptionHandoffs(page, subscriptionId)
       await reopened.getByTestId(`subscription-handoff-payment-${paymentId}`).click()
       await expectAccountingFocus(page, "payments", paymentId)
-      await page.reload()
+      await reloadSettled(page)
       await expectAccountingFocus(page, "payments", paymentId)
       expect(pageErrors, "The billing and handoff workflow must not raise client errors").toEqual([])
     })

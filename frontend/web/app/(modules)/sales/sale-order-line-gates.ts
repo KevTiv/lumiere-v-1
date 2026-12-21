@@ -1,9 +1,6 @@
-type Row = Record<string, unknown>;
+import { isSaleOrderEditable } from '@lumiere/erp-workflows';
 
-function stateTag(value: unknown): string {
-  if (value != null && typeof value === 'object' && 'tag' in value) return String((value as { tag: unknown }).tag);
-  return String(value ?? '');
-}
+type Row = Record<string, unknown>;
 
 /**
  * `delete_sale_order_line` needs the parent order unlocked and Draft or Sent. A line whose order is
@@ -14,7 +11,5 @@ export function saleOrderLineCanBeDeleted(line: Row, orders: readonly Row[]): bo
   if (orderId == null) return true;
   const order = orders.find((candidate) => String(candidate.id) === String(orderId));
   if (order == null) return true;
-  if (order.isLocked === true || order.is_locked === true) return false;
-  const state = stateTag(order.state);
-  return state === 'Draft' || state === 'Sent';
+  return isSaleOrderEditable(order);
 }

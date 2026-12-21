@@ -58,6 +58,8 @@ services:
       NODE_ENV: production
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:8000}
       LUMIERE_API_SERVER_URL: http://api-server:8082
+      LUMIERE_WORK_BRIDGE_SECRET: ${LUMIERE_WORK_BRIDGE_SECRET:-}
+      LUMIERE_CALENDAR_CONNECTIONS: ${LUMIERE_CALENDAR_CONNECTIONS:-}
       LUMIERE_AI_GATEWAY_URL: http://ai-gateway:8080
       LUMIERE_AI_GATEWAY_INTERNAL_SECRET: ${LUMIERE_AI_GATEWAY_INTERNAL_SECRET:?set LUMIERE_AI_GATEWAY_INTERNAL_SECRET}
       STDB_HOST: ${STDB_HOST:-https://maincloud.spacetimedb.com}
@@ -70,7 +72,7 @@ services:
       NEXT_PUBLIC_WORKOS_REDIRECT_URI: ${NEXT_PUBLIC_WORKOS_REDIRECT_URI:-}
       WORKOS_REDIRECT_URI: ${WORKOS_REDIRECT_URI:-}
       POSTHOG_KEY: ${POSTHOG_KEY:-}
-      NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY:-}
+      NEXT_PUBLIC_POSTHOG_TOKEN: ${NEXT_PUBLIC_POSTHOG_TOKEN:-}
     expose:
       - "3000"
     restart: unless-stopped
@@ -79,14 +81,16 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.rust
-      ssh:
-        - default
       args:
         BIN: api-server
     depends_on:
       - chromium-worker
     environment:
       PORT: 8082
+      LUMIERE_WORK_DATABASE_URL: ${LUMIERE_WORK_DATABASE_URL:-}
+      LUMIERE_WORK_BRIDGE_SECRET: ${LUMIERE_WORK_BRIDGE_SECRET:-}
+      LUMIERE_CALENDAR_WORKER_SECRET: ${LUMIERE_CALENDAR_WORKER_SECRET:-}
+      LUMIERE_CALENDAR_DELEGATION_KEY: ${LUMIERE_CALENDAR_DELEGATION_KEY:-}
       NODE_ENV: production
       STDB_HOST: ${STDB_HOST:-https://maincloud.spacetimedb.com}
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE}
@@ -108,7 +112,14 @@ services:
       WORKOS_ISSUER: ${WORKOS_ISSUER:-}
       LUMIERE_WORKOS_ALPHA_ADMISSIONS: ${LUMIERE_WORKOS_ALPHA_ADMISSIONS:-}
       LUMIERE_REPORT_RENDERER_URL: http://chromium-worker:8090
-      LUMIERE_REPORT_ARTIFACT_DIR: /var/lib/lumiere/owner-reports
+      # Shared S3 storage is required for owner-report artifacts in production (local disk is rejected).
+      LUMIERE_REPORT_ARTIFACT_BACKEND: ${LUMIERE_REPORT_ARTIFACT_BACKEND:-s3}
+      LUMIERE_REPORT_S3_ENDPOINT: ${LUMIERE_REPORT_S3_ENDPOINT:?set LUMIERE_REPORT_S3_ENDPOINT}
+      LUMIERE_REPORT_S3_BUCKET: ${LUMIERE_REPORT_S3_BUCKET:?set LUMIERE_REPORT_S3_BUCKET}
+      LUMIERE_REPORT_S3_REGION: ${LUMIERE_REPORT_S3_REGION:?set LUMIERE_REPORT_S3_REGION}
+      LUMIERE_REPORT_S3_ACCESS_KEY_ID: ${LUMIERE_REPORT_S3_ACCESS_KEY_ID:?set LUMIERE_REPORT_S3_ACCESS_KEY_ID}
+      LUMIERE_REPORT_S3_SECRET_ACCESS_KEY: ${LUMIERE_REPORT_S3_SECRET_ACCESS_KEY:?set LUMIERE_REPORT_S3_SECRET_ACCESS_KEY}
+      LUMIERE_REPORT_S3_PREFIX: ${LUMIERE_REPORT_S3_PREFIX:-}
       LUMIERE_DOCUMENT_BLOB_DIR: /var/lib/lumiere/document-blobs
       # Cold-tier storage (docs/plans/sliding-window-cold-tier.md). Readiness and
       # PG-backed reads fail closed when this durable store is unavailable.
@@ -122,7 +133,6 @@ services:
       PG_PASSWORD: ${PG_PASSWORD:-}
       PG_TLS_MODE: ${PG_TLS_MODE:-require}
     volumes:
-      - owner-report-artifacts:/var/lib/lumiere/owner-reports
       - document-blobs:/var/lib/lumiere/document-blobs
     expose:
       - "8082"
@@ -142,8 +152,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.rust
-      ssh:
-        - default
       args:
         BIN: owner-report-worker
     depends_on:
@@ -153,27 +161,71 @@ services:
       STDB_HOST: ${STDB_HOST:-https://maincloud.spacetimedb.com}
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE}
       STDB_SERVER_TOKEN: ${STDB_SERVER_TOKEN:?set STDB_SERVER_TOKEN}
+      STDB_OWNER_REPORT_WORKER_TOKEN: ${STDB_OWNER_REPORT_WORKER_TOKEN:?set STDB_OWNER_REPORT_WORKER_TOKEN}
       LUMIERE_CELL_ID: ${LUMIERE_CELL_ID:?set LUMIERE_CELL_ID}
       LUMIERE_PLACEMENT_GENERATION: ${LUMIERE_PLACEMENT_GENERATION:?set LUMIERE_PLACEMENT_GENERATION}
       LUMIERE_DURABLE_STORE_ID: ${LUMIERE_DURABLE_STORE_ID:?set LUMIERE_DURABLE_STORE_ID}
       AI_GATEWAY_URL: http://ai-gateway:8080
       LUMIERE_REPORT_RENDERER_URL: http://chromium-worker:8090
-      LUMIERE_REPORT_ARTIFACT_DIR: /var/lib/lumiere/owner-reports
+      # Shared S3 storage is required for owner-report artifacts in production (local disk is rejected).
+      LUMIERE_REPORT_ARTIFACT_BACKEND: ${LUMIERE_REPORT_ARTIFACT_BACKEND:-s3}
+      LUMIERE_REPORT_S3_ENDPOINT: ${LUMIERE_REPORT_S3_ENDPOINT:?set LUMIERE_REPORT_S3_ENDPOINT}
+      LUMIERE_REPORT_S3_BUCKET: ${LUMIERE_REPORT_S3_BUCKET:?set LUMIERE_REPORT_S3_BUCKET}
+      LUMIERE_REPORT_S3_REGION: ${LUMIERE_REPORT_S3_REGION:?set LUMIERE_REPORT_S3_REGION}
+      LUMIERE_REPORT_S3_ACCESS_KEY_ID: ${LUMIERE_REPORT_S3_ACCESS_KEY_ID:?set LUMIERE_REPORT_S3_ACCESS_KEY_ID}
+      LUMIERE_REPORT_S3_SECRET_ACCESS_KEY: ${LUMIERE_REPORT_S3_SECRET_ACCESS_KEY:?set LUMIERE_REPORT_S3_SECRET_ACCESS_KEY}
+      LUMIERE_REPORT_S3_PREFIX: ${LUMIERE_REPORT_S3_PREFIX:-}
       LUMIERE_OWNER_REPORT_WORKER_POLL_SECS: ${LUMIERE_OWNER_REPORT_WORKER_POLL_SECS:-15}
       LUMIERE_OWNER_REPORT_WORKER_NAME: ${LUMIERE_OWNER_REPORT_WORKER_NAME:-owner-report-worker-v1}
       LUMIERE_OWNER_REPORT_WORKER_PORT: 8091
-    volumes:
-      - owner-report-artifacts:/var/lib/lumiere/owner-reports
     expose:
       - "8091"
+    restart: unless-stopped
+
+  # Optional processes. Run work-migrate before activating these profiles.
+  calendar-worker:
+    profiles: [calendar]
+    build:
+      context: ./frontend
+      dockerfile: web/Dockerfile
+      target: calendar-worker
+    depends_on:
+      - api-server
+    environment:
+      LUMIERE_API_SERVER_URL: http://api-server:8082
+      LUMIERE_WORK_BRIDGE_SECRET: ${LUMIERE_WORK_BRIDGE_SECRET:-}
+      LUMIERE_CALENDAR_WORKER_SECRET: ${LUMIERE_CALENDAR_WORKER_SECRET:-}
+      LUMIERE_CALENDAR_CONNECTIONS: ${LUMIERE_CALENDAR_CONNECTIONS:-}
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  receipt-worker:
+    profiles: [receipts]
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+      args:
+        BIN: receipt-worker
+    environment:
+      LUMIERE_WORK_DATABASE_URL: ${LUMIERE_RECEIPT_DATABASE_URL:-}
+      LUMIERE_RECEIPT_CLAMD_ADDR: ${LUMIERE_RECEIPT_CLAMD_ADDR:-}
+      LUMIERE_RECEIPT_LANGUAGES: ${LUMIERE_RECEIPT_LANGUAGES:-eng}
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 1g
     restart: unless-stopped
 
   workflow-worker:
     build:
       context: .
       dockerfile: Dockerfile.rust
-      ssh:
-        - default
       args:
         BIN: workflow-worker
     environment:
@@ -181,9 +233,11 @@ services:
       STDB_HOST: ${STDB_HOST:-https://maincloud.spacetimedb.com}
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE}
       STDB_SERVER_TOKEN: ${STDB_SERVER_TOKEN:?set STDB_SERVER_TOKEN}
+      STDB_WORKFLOW_WORKER_TOKEN: ${STDB_WORKFLOW_WORKER_TOKEN:?set STDB_WORKFLOW_WORKER_TOKEN}
       LUMIERE_CELL_ID: ${LUMIERE_CELL_ID:?set LUMIERE_CELL_ID}
       LUMIERE_PLACEMENT_GENERATION: ${LUMIERE_PLACEMENT_GENERATION:?set LUMIERE_PLACEMENT_GENERATION}
       LUMIERE_DURABLE_STORE_ID: ${LUMIERE_DURABLE_STORE_ID:?set LUMIERE_DURABLE_STORE_ID}
+      AI_GATEWAY_URL: http://ai-gateway:8080
       LUMIERE_WORKFLOW_WORKER_POLL_SECS: ${LUMIERE_WORKFLOW_WORKER_POLL_SECS:-15}
       LUMIERE_WORKFLOW_WORKER_NAME: ${LUMIERE_WORKFLOW_WORKER_NAME:-workflow-worker-v1}
       LUMIERE_WORKFLOW_WORKER_PORT: 8093
@@ -200,8 +254,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.rust
-      ssh:
-        - default
       args:
         BIN: projection-worker
     environment:
@@ -212,7 +264,9 @@ services:
       LUMIERE_CELL_ID: ${LUMIERE_CELL_ID:?set LUMIERE_CELL_ID}
       LUMIERE_PLACEMENT_GENERATION: ${LUMIERE_PLACEMENT_GENERATION:?set LUMIERE_PLACEMENT_GENERATION}
       LUMIERE_DURABLE_STORE_ID: ${LUMIERE_DURABLE_STORE_ID:?set LUMIERE_DURABLE_STORE_ID}
+      AI_GATEWAY_URL: http://ai-gateway:8080
       STDB_FINALIZATION_TOKEN: ${STDB_FINALIZATION_TOKEN:?set STDB_FINALIZATION_TOKEN}
+      # Requires an external Postgres instance separate from kong-postgres.
       PG_HOST: ${PG_HOST:?set PG_HOST}
       PG_PORT: ${PG_PORT:-5432}
       PG_DATABASE: ${PG_DATABASE:-lumiere}
@@ -236,8 +290,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.rust
-      ssh:
-        - default
       args:
         BIN: gateway
     depends_on:
@@ -252,8 +304,8 @@ services:
       LUMIERE_API_SERVER_URL: http://api-server:8082
       STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE}
       STDB_TOKEN: ${STDB_TOKEN:?set STDB_TOKEN}
-      AI_CERTIFICATION_STDB_TOKEN: ${AI_CERTIFICATION_STDB_TOKEN:?set dedicated AI_CERTIFICATION_STDB_TOKEN}
-      AI_CERTIFICATION_RUNTIME_HASH: ${AI_CERTIFICATION_RUNTIME_HASH:?set AI_CERTIFICATION_RUNTIME_HASH}
+      AI_CERTIFICATION_STDB_TOKEN: ${AI_CERTIFICATION_STDB_TOKEN:-}
+      AI_CERTIFICATION_RUNTIME_HASH: ${AI_CERTIFICATION_RUNTIME_HASH:-}
       AI_SPEND_READ_STDB_TOKEN: ${AI_SPEND_READ_STDB_TOKEN:-}
       AI_CERTIFICATION_POLL_SECS: ${AI_CERTIFICATION_POLL_SECS:-5}
       AI_CERTIFICATION_BATCH_SIZE: ${AI_CERTIFICATION_BATCH_SIZE:-10}
@@ -262,7 +314,7 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-gemma4:e2b-mlx}
       OLLAMA_SUPPORTS_TOOL_CALLING: ${OLLAMA_SUPPORTS_TOOL_CALLING:-false}
-      UNSTRUCTURED_URL: ${UNSTRUCTURED_URL:-http://host.docker.internal:8000}
+      UNSTRUCTURED_URL: ${UNSTRUCTURED_URL:-http://host.docker.internal:8085}
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       MISTRAL_REASONING_EFFORT: ${MISTRAL_REASONING_EFFORT:-}
       MISTRAL_REASONING_MODELS: ${MISTRAL_REASONING_MODELS:-}
@@ -275,7 +327,9 @@ services:
     restart: unless-stopped
 
   qdrant:
-    image: qdrant/qdrant:v1.12.6
+    # Match the gateway client and Dockerfile.qdrant-health. Existing older
+    # volumes require a backed-up, staged upstream upgrade before using this image.
+    image: qdrant/qdrant:v1.17.0
     ports:
       - "127.0.0.1:6333:6333"
       - "127.0.0.1:6334:6334"
@@ -286,5 +340,4 @@ services:
 volumes:
   kong-postgres-data:
   qdrant-data:
-  owner-report-artifacts:
   document-blobs:

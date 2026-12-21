@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next"
+import { inspectionLabels } from "./fleet-state"
 import type { FormConfig } from "./form-types"
 
 export interface FleetFormOption {
@@ -91,7 +92,8 @@ export const recordFleetServiceForm = (
   vehicles: FleetFormOption[],
   serviceTypes: FleetFormOption[],
   journals: FleetFormOption[],
-  accounts: FleetFormOption[],
+  expenseAccounts: FleetFormOption[],
+  offsetAccounts: FleetFormOption[],
 ): FormConfig => ({
   id: "record-fleet-service",
   submitLabel: t("fleet.forms.actions.recordFleetService", { defaultValue: "Record service" }),
@@ -107,8 +109,8 @@ export const recordFleetServiceForm = (
       { id: "provider", name: "provider", type: "text", label: t("fleet.lifecycle.provider"), width: "full" },
       { id: "cost_amount", name: "cost_amount", type: "money", validation: { min: 0.01 }, label: t("fleet.lifecycle.costAmount"), required: true, width: "1/2" },
       { id: "journal_id", name: "journal_id", type: "select", label: t("fleet.lifecycle.journal"), required: true, options: journals, width: "1/2" },
-      { id: "expense_account_id", name: "expense_account_id", type: "select", label: t("fleet.lifecycle.expenseAccount"), required: true, options: accounts, width: "1/2" },
-      { id: "offset_account_id", name: "offset_account_id", type: "select", label: t("fleet.lifecycle.offsetAccount"), required: true, options: accounts, width: "1/2" },
+      { id: "expense_account_id", name: "expense_account_id", type: "select", label: t("fleet.lifecycle.expenseAccount"), required: true, options: expenseAccounts, width: "1/2" },
+      { id: "offset_account_id", name: "offset_account_id", type: "select", label: t("fleet.lifecycle.offsetAccount"), required: true, options: offsetAccounts, width: "1/2" },
       notesField(t),
     ],
   }],
@@ -129,11 +131,7 @@ export const recordFleetInspectionForm = (
       { id: "vehicle_id", name: "vehicle_id", type: "select", label: t("fleet.lifecycle.vehicle"), required: true, options: vehicles, width: "1/2" },
       { id: "inspector_id", name: "inspector_id", type: "select", label: t("fleet.lifecycle.inspector"), defaultValue: "none", options: [{ value: "none", label: t("fleet.lifecycle.inspections.noInspector", { defaultValue: "No inspector" }) }, ...employees], description: employees.length ? undefined : t("fleet.workspace.inspectorChoicesUnavailable", { defaultValue: "No employee choices are available. You can record the inspection without an inspector." }), width: "1/2" },
       optionalDate("inspected_at", t("fleet.lifecycle.inspectedAt")),
-      { id: "outcome", name: "outcome", type: "select", label: t("fleet.lifecycle.outcome"), required: true, defaultValue: "passed", options: [
-        { value: "passed", label: t("fleet.lifecycle.outcomes.passed") },
-        { value: "failed", label: t("fleet.lifecycle.outcomes.failed") },
-        { value: "attention_required", label: t("fleet.lifecycle.outcomes.attentionRequired") },
-      ], width: "1/2" },
+      { id: "outcome", name: "outcome", type: "select", label: t("fleet.lifecycle.outcome"), required: true, defaultValue: "passed", options: Object.entries(inspectionLabels(t)).map(([value, label]) => ({ value, label })), width: "1/2" },
       { id: "odometer_km", name: "odometer_km", type: "number", label: t("fleet.table.odometer"), min: 0, width: "1/2" },
       notesField(t),
     ],

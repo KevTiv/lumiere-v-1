@@ -1,3 +1,4 @@
+import { bankSettlementAttempt, type BankSettlementAttempt } from "@lumiere/erp-shared/bank-settlement-lifecycle"
 import type { ModuleDataState } from "../lib/module-data-state"
 import { formatTimestampLike } from "../lib/entity-row-values"
 
@@ -11,7 +12,7 @@ export interface ReconciliationBankLineSource {
   date?: unknown; amount?: unknown; amountCurrency?: unknown; currencyId?: unknown
   journalCurrencyId?: unknown; foreignCurrencyId?: unknown; isReconciled?: unknown
   partnerId?: unknown; accountNumber?: unknown; transactionType?: unknown; moveIds?: readonly unknown[]
-  paymentIds?: readonly unknown[]; metadata?: unknown
+  paymentIds?: readonly unknown[]; metadata?: unknown; amountResidual?: unknown
 }
 export interface ReconciliationMoveLineSource extends ScopedRow {
   moveId?: unknown; accountId?: unknown; name?: unknown; ref?: unknown; ref_?: unknown
@@ -52,6 +53,11 @@ export interface ReconciliationContext {
   key: string; organizationId: string; companyId: string; statementId: string; lineId: string
   statementLabel: string; lineLabel: string; amount: number; currencyId: string; currencyCode?: string; decimalPlaces: number
   dateLabel?: string; partnerLabel?: string
+}
+export interface ReconciliationAllocationItem {
+  id: string
+  documentLabel: string
+  amount: number
 }
 export type ReconciliationProjection =
   | { status: "unavailable"; state: ModuleDataState }
@@ -126,6 +132,52 @@ export function reconciliationLifecycleContext(source: ReconciliationSource): Re
   return { key: [organizationId, companyId, statementId, lineId].join(":"), organizationId, companyId, statementId, lineId,
     statementLabel: text(statement.name) || text(statement.reference) || `Statement #${statementId}`, lineLabel: text(line.transactionType) || `Bank line #${lineId}`,
     amount: bankAmount, currencyId, decimalPlaces, ...(/^[A-Z]{3}$/.test(code) ? { currencyCode: code } : {}) }
+}
+
+/** Display booked amounts only after lifecycle readback verifies the settlement. */
+export function reconciliationBookedAllocations(
+  source: ReconciliationSource,
+  verified: BankSettlementAttempt | undefined,
+  request: ReconciliationRequest,
+): { context: ReconciliationContext; items: ReconciliationAllocationItem[]; residual: number } | null {
+  if (verified?.status !== "settled" || verified.allocationApplied !== true || !verified.selectedResiduals) return null
+  const context = reconciliationLifecycleContext(source)
+  if (!context || context.lineId !== request.lineId || context.statementId !== request.statementId
+    || context.organizationId !== request.organizationId || context.companyId !== request.companyId) return null
+  const line = uniqueRows(source.bankLines).get(context.lineId)
+  const current = bankSettlementAttempt(line?.metadata)
+  const residual = amount(line?.amountResidual)
+  if (!line || current?.attemptId !== verified.attemptId || current.generation !== verified.generation
+    || current.paymentId !== verified.paymentId || current.status !== "settled" || current.allocationApplied !== true
+    || line.isReconciled !== true || residual !== 0 || !Array.isArray(line.paymentIds)
+    || line.paymentIds.length !== 1 || reconciliationId(line.paymentIds[0]) !== verified.paymentId
+    || !Array.isArray(line.moveIds) || line.moveIds.length !== request.moveLineIds.length
+    || verified.selectedResiduals.length !== request.moveLineIds.length) return null
+
+  const linked = new Set(line.moveIds.map(reconciliationId))
+  const requested = new Set(request.moveLineIds)
+  if (linked.size !== requested.size || linked.has(null) || !request.moveLineIds.every((id) => linked.has(id))) return null
+  const moveLines = uniqueRows(source.moveLines)
+  const moves = uniqueRows(source.moves)
+  const items: ReconciliationAllocationItem[] = []
+  let totalMinor = 0n
+  for (const snapshot of verified.selectedResiduals) {
+    if (!requested.delete(snapshot.lineId)) return null
+    const journalItem = moveLines.get(snapshot.lineId)
+    const move = snapshot.moveId ? moves.get(snapshot.moveId) : undefined
+    const allocated = minorUnits(snapshot.residual, context.decimalPlaces)
+    if (!journalItem || !move || !snapshot.moveId || reconciliationId(journalItem.moveId) !== snapshot.moveId
+      || !inScope(journalItem, context.organizationId, context.companyId)
+      || !inScope(move, context.organizationId, context.companyId)
+      || tag(journalItem.parentState) !== "Posted" || tag(move.state) !== "Posted"
+      || reconciliationId(journalItem.currencyId) !== context.currencyId || amount(journalItem.amountResidual) !== 0
+      || allocated === null || Math.sign(allocated) !== Math.sign(context.amount)) return null
+    totalMinor += BigInt(allocated)
+    const { documentLabel } = documentItem(snapshot.lineId, snapshot.moveId, move)
+    items.push({ id: snapshot.lineId, documentLabel, amount: snapshot.residual })
+  }
+  if (totalMinor !== BigInt(minorUnits(context.amount, context.decimalPlaces)!) || requested.size) return null
+  return { context, items, residual }
 }
 
 /**
@@ -271,4 +323,327 @@ export function reconciliationSelection(projection: ReconciliationProjection, se
     ? { organizationId, companyId, statementId, lineId, moveLineIds: selected.map((row) => row.id), amountResidual: 0 }
     : null
   return { selected, total, difference, request, issue }
+}
+
+export type ReconciliationSettlementMode = "exact_match" | "partial_settlement" | "overpayment_with_unapplied"
+
+export interface ReconciliationLineAllocationInput {
+  readonly lineId: string
+  readonly appliedAmount: number
+}
+
+export interface ReconciliationExplicitLineAllocation {
+  readonly moveLineId: string
+  readonly invoiceId: string
+  readonly documentLabel: string
+  readonly residualBefore: number
+  readonly appliedAmount: number
+  readonly residualAfter: number
+}
+
+export interface ReconciliationExplicitRequest {
+  readonly organizationId: string
+  readonly companyId: string
+  readonly statementId: string
+  readonly lineId: string
+  readonly moveLineIds: readonly string[]
+  readonly amountResidual: number
+}
+
+export interface ReconciliationExplicitPlan {
+  readonly mode: ReconciliationSettlementMode
+  readonly bankAmount: number
+  readonly totalApplied: number
+  readonly unappliedAmount: number
+  readonly lines: readonly ReconciliationExplicitLineAllocation[]
+  readonly metadataPayload: {
+    readonly bankSettlementPlan: {
+      readonly allocations: readonly { readonly moveLineId: number; readonly invoiceId: number; readonly appliedAmount: number }[]
+      readonly unappliedAmount: number
+    }
+  }
+  readonly request: ReconciliationExplicitRequest
+}
+
+export type ReconciliationExplicitPlanResult =
+  | { readonly ok: true; readonly plan: ReconciliationExplicitPlan }
+  | { readonly ok: false; readonly issue: ReconciliationIssue | "invalid_amount" | "unapplied_with_open_invoice"; readonly message: string }
+
+/**
+ * Evaluate explicit per-invoice/per-line settlement amounts for partial settlements
+ * (e.g., 60 against 100 leaving 40 open) and overpayments (e.g., 110 against 100
+ * leaving 10 identifiable and unapplied), preserving exact currency precision.
+ */
+export function evaluateExplicitReconciliationPlan(
+  projection: ReconciliationProjection,
+  allocations: readonly ReconciliationLineAllocationInput[],
+  unappliedAmount = 0,
+): ReconciliationExplicitPlanResult {
+  if (projection.status !== "ready") {
+    return { ok: false, issue: "stale_selection", message: "Refresh the current bank line and open items before reviewing amounts." }
+  }
+  if (allocations.length === 0) {
+    return { ok: false, issue: "invalid_amount", message: "Select at least one open invoice or bill line to allocate." }
+  }
+  const decimals = projection.context.decimalPlaces
+  const scale = 10 ** decimals
+  const bankMinor = minorUnits(projection.context.amount, decimals)
+  const unappliedMinor = minorUnits(unappliedAmount, decimals)
+  if (bankMinor === null || bankMinor === 0 || unappliedMinor === null || unappliedMinor < 0) {
+    return { ok: false, issue: "unavailable_amount", message: "Bank or unapplied amount is invalid at this currency’s precision." }
+  }
+
+  const bankSign = Math.sign(bankMinor)
+  const bankAbs = Math.abs(bankMinor)
+  const candidateById = new Map(projection.candidates.map((row) => [row.id, row]))
+  const seen = new Set<string>()
+  const partners = new Set<string>()
+  const accounts = new Set<string>()
+  const documents = new Set<string>()
+  const plannedLines: ReconciliationExplicitLineAllocation[] = []
+  let totalAppliedMinor = 0
+  let anyPartial = false
+
+  for (const entry of allocations) {
+    if (seen.has(entry.lineId)) {
+      return { ok: false, issue: "stale_selection", message: "Duplicate invoice lines cannot be allocated twice." }
+    }
+    seen.add(entry.lineId)
+    const candidate = candidateById.get(entry.lineId)
+    if (!candidate) {
+      return { ok: false, issue: "stale_selection", message: "A selected item is no longer eligible." }
+    }
+    documents.add(candidate.moveId)
+    partners.add(candidate.partnerId)
+    accounts.add(candidate.accountId)
+
+    const openMinor = minorUnits(candidate.amount, decimals)
+    const appliedMinor = minorUnits(entry.appliedAmount, decimals)
+    if (openMinor === null || appliedMinor === null || appliedMinor <= 0) {
+      return { ok: false, issue: "invalid_amount", message: "Each per-invoice allocation must be positive at currency precision." }
+    }
+    const openAbs = Math.abs(openMinor)
+    if (appliedMinor > openAbs) {
+      return { ok: false, issue: "invalid_amount", message: `${candidate.documentLabel}: applied amount exceeds the current open residual.` }
+    }
+    const residualAfterAbs = openAbs - appliedMinor
+    if (residualAfterAbs > 0) anyPartial = true
+    totalAppliedMinor += appliedMinor
+    plannedLines.push({
+      moveLineId: candidate.id,
+      invoiceId: candidate.moveId,
+      documentLabel: candidate.documentLabel,
+      residualBefore: candidate.amount,
+      appliedAmount: appliedMinor / scale,
+      residualAfter: (residualAfterAbs * bankSign) / scale,
+    })
+  }
+
+  if (projection.foreignItems.some((row) => documents.has(row.moveId) || seen.has(row.id))) {
+    return { ok: false, issue: "foreign_document", message: "Foreign-currency documents require FX review." }
+  }
+  if (partners.size !== 1) {
+    return { ok: false, issue: "mixed_partners", message: "Select documents for a single partner." }
+  }
+  if (accounts.size !== 1) {
+    return { ok: false, issue: "mixed_accounts", message: "Select documents on a single receivable or payable account." }
+  }
+  if (unappliedMinor > 0 && anyPartial) {
+    return { ok: false, issue: "unapplied_with_open_invoice", message: "Apply full open invoice balances before leaving an unapplied overpayment residual." }
+  }
+  if (totalAppliedMinor + unappliedMinor !== bankAbs) {
+    const issue: ReconciliationIssue = totalAppliedMinor + unappliedMinor > bankAbs ? "short_payment" : "excess_payment"
+    return { ok: false, issue, message: "Applied invoice amounts plus unapplied residual must exactly equal the bank amount." }
+  }
+
+  const mode: ReconciliationSettlementMode =
+    unappliedMinor > 0 ? "overpayment_with_unapplied" : anyPartial ? "partial_settlement" : "exact_match"
+  const signedUnapplied = (unappliedMinor * bankSign) / scale
+  const { organizationId, companyId, statementId, lineId } = projection.context
+  return {
+    ok: true,
+    plan: {
+      mode,
+      bankAmount: projection.context.amount,
+      totalApplied: totalAppliedMinor / scale,
+      unappliedAmount: unappliedMinor / scale,
+      lines: plannedLines,
+      metadataPayload: {
+        bankSettlementPlan: {
+          allocations: plannedLines.map((row) => ({
+            moveLineId: Number(row.moveLineId),
+            invoiceId: Number(row.invoiceId),
+            appliedAmount: row.appliedAmount,
+          })),
+          unappliedAmount: unappliedMinor / scale,
+        },
+      },
+      request: {
+        organizationId,
+        companyId,
+        statementId,
+        lineId,
+        moveLineIds: plannedLines.map((row) => row.moveLineId),
+        amountResidual: signedUnapplied,
+      },
+    },
+  }
+}
+
+export type BankExceptionCategory = "short" | "excess" | "unmatched" | "conflicting"
+
+export interface BankExceptionQueueItem {
+  readonly lineId: string
+  readonly statementId: string
+  readonly lineLabel: string
+  readonly category: BankExceptionCategory
+  readonly bankAmount: number
+  readonly candidateOpenTotal: number
+  readonly difference: number
+  readonly unappliedAmount: number
+  readonly reason: string
+  readonly currencyId: string
+  readonly currencyCode?: string
+  readonly decimalPlaces: number
+}
+
+/**
+ * Project a statement-level exception queue classifying open and overpaid bank
+ * statement lines into `short`, `excess`, `unmatched`, and `conflicting`.
+ */
+export function projectBankExceptionQueue(source: ReconciliationSource): readonly BankExceptionQueueItem[] {
+  if (source.state.status !== "ready" || !source.statement) return []
+  const statementId = reconciliationId(source.statement.id)
+  const currencyId = reconciliationId(source.companyCurrencyId)
+  if (!statementId || !currencyId) return []
+  const currency = uniqueRows(source.currencies).get(currencyId)
+  const decimalPlacesRaw = amount(currency?.decimalPlaces)
+  const decimalPlaces = decimalPlacesRaw !== null && Number.isInteger(decimalPlacesRaw) && decimalPlacesRaw >= 0 && decimalPlacesRaw <= 6 ? decimalPlacesRaw : 2
+  const code = currencyCode(currency)
+  const scale = 10 ** decimalPlaces
+
+  const items: BankExceptionQueueItem[] = []
+  for (const line of uniqueRows(source.bankLines).values()) {
+    if (reconciliationId(line.statementId) !== statementId) continue
+    const lineId = reconciliationId(line.id)
+    if (!lineId) continue
+    const bankAmount = amount(line.amount) ?? 0
+    const lineLabel = text(line.transactionType) || text(line.accountNumber) || `Bank line #${lineId}`
+
+    if (line.isReconciled === true) {
+      const residual = amount(line.amountResidual) ?? 0
+      const residualMinor = minorUnits(residual, decimalPlaces) ?? 0
+      if (residualMinor !== 0) {
+        const unappliedAmount = Math.abs(residualMinor) / scale
+        items.push({
+          lineId,
+          statementId,
+          lineLabel,
+          category: "excess",
+          bankAmount,
+          candidateOpenTotal: Math.abs(bankAmount) - unappliedAmount,
+          difference: residual,
+          unappliedAmount,
+          reason: "Settled receipt retains identifiable unapplied overpayment credit.",
+          currencyId,
+          ...(code ? { currencyCode: code } : {}),
+          decimalPlaces,
+        })
+      }
+      continue
+    }
+
+    const projection = projectReconciliation({ ...source, line })
+    if (projection.status === "unavailable") continue
+    if (projection.status === "blocked") {
+      items.push({
+        lineId,
+        statementId,
+        lineLabel,
+        category: "conflicting",
+        bankAmount,
+        candidateOpenTotal: 0,
+        difference: bankAmount,
+        unappliedAmount: 0,
+        reason: projection.message,
+        currencyId,
+        ...(code ? { currencyCode: code } : {}),
+        decimalPlaces,
+      })
+      continue
+    }
+
+    const bankMinor = minorUnits(projection.context.amount, projection.context.decimalPlaces) ?? 0
+    const suggested = projection.candidates.filter((c) => c.suggested)
+    const pool = suggested.length > 0 ? suggested : projection.candidates
+    if (pool.length === 0) {
+      items.push({
+        lineId,
+        statementId,
+        lineLabel,
+        category: "unmatched",
+        bankAmount: projection.context.amount,
+        candidateOpenTotal: 0,
+        difference: projection.context.amount,
+        unappliedAmount: 0,
+        reason: projection.foreignItems.length > 0
+          ? "Only foreign-currency open items exist for this bank line."
+          : "No eligible open invoices or bills match this bank line.",
+        currencyId: projection.context.currencyId,
+        ...(projection.context.currencyCode ? { currencyCode: projection.context.currencyCode } : {}),
+        decimalPlaces: projection.context.decimalPlaces,
+      })
+      continue
+    }
+
+    // Check if an exact single-item match exists; if so, not an exception.
+    if (pool.some((row) => minorUnits(row.amount, projection.context.decimalPlaces) === bankMinor)) {
+      continue
+    }
+
+    const uniquePartners = new Set(pool.map((row) => row.partnerId))
+    const uniqueAccounts = new Set(pool.map((row) => row.accountId))
+    if (uniquePartners.size > 1 || uniqueAccounts.size > 1) {
+      const totalMinor = pool.reduce((sum, row) => sum + (minorUnits(row.amount, projection.context.decimalPlaces) ?? 0), 0)
+      items.push({
+        lineId,
+        statementId,
+        lineLabel,
+        category: "conflicting",
+        bankAmount: projection.context.amount,
+        candidateOpenTotal: totalMinor / scale,
+        difference: (bankMinor - totalMinor) / scale,
+        unappliedAmount: 0,
+        reason: uniquePartners.size > 1
+          ? "Open candidates span multiple partners; review and assign manually."
+          : "Open candidates span multiple receivable/payable accounts.",
+        currencyId: projection.context.currencyId,
+        ...(projection.context.currencyCode ? { currencyCode: projection.context.currencyCode } : {}),
+        decimalPlaces: projection.context.decimalPlaces,
+      })
+      continue
+    }
+
+    const totalMinor = pool.reduce((sum, row) => sum + (minorUnits(row.amount, projection.context.decimalPlaces) ?? 0), 0)
+    if (totalMinor === bankMinor) continue
+    const isShort = Math.abs(totalMinor) > Math.abs(bankMinor)
+    const diffMinor = bankMinor - totalMinor
+    items.push({
+      lineId,
+      statementId,
+      lineLabel,
+      category: isShort ? "short" : "excess",
+      bankAmount: projection.context.amount,
+      candidateOpenTotal: totalMinor / scale,
+      difference: diffMinor / scale,
+      unappliedAmount: isShort ? 0 : Math.abs(diffMinor) / scale,
+      reason: isShort
+        ? "Bank amount is below open invoice balance (partial settlement review)."
+        : "Bank amount exceeds open invoice balance (unapplied overpayment review).",
+      currencyId: projection.context.currencyId,
+      ...(projection.context.currencyCode ? { currencyCode: projection.context.currencyCode } : {}),
+      decimalPlaces: projection.context.decimalPlaces,
+    })
+  }
+  return items
 }

@@ -13,6 +13,11 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::document_blob_store::{self as storage, DocumentBlobStoreConfig};
+use crate::wire_format::sha256_hex;
+
+pub mod archive;
+pub mod backup;
+pub mod purge;
 
 const MAX_OBJECT_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
@@ -66,13 +71,6 @@ pub struct MigrationVerification {
 
 fn checksum(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
-}
-
-fn valid_checksum(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn limit(key: &str) -> u64 {
@@ -155,7 +153,7 @@ fn validate_manifest(manifest: &MigrationManifest) -> Result<()> {
     let mut objects = BTreeMap::new();
     for object in &manifest.objects {
         storage::validate_key(&object.key).map_err(anyhow::Error::new)?;
-        if !valid_checksum(&object.sha256) || object.bytes > limit(&object.key) {
+        if !sha256_hex(&object.sha256) || object.bytes > limit(&object.key) {
             bail!("invalid object identity for {}", object.key);
         }
         if objects.insert(&object.key, object).is_some() {
@@ -167,13 +165,20 @@ fn validate_manifest(manifest: &MigrationManifest) -> Result<()> {
         if !matches!(
             reference.kind.as_str(),
             "document"
+                | "discarded_document"
                 | "document_version"
                 | "import_original"
                 | "import_preparation"
                 | "import_review_binding"
         ) || reference.record_id.trim().is_empty()
-            || !references.insert((&reference.kind, &reference.record_id))
-            || !valid_checksum(&reference.sha256)
+            || !references.insert((
+                match reference.kind.as_str() {
+                    "discarded_document" => "document",
+                    kind => kind,
+                },
+                &reference.record_id,
+            ))
+            || !sha256_hex(&reference.sha256)
         {
             bail!("invalid or duplicate source reference");
         }
@@ -412,6 +417,116 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[tokio::test]
+    async fn backup_restores_pinned_history_after_losing_the_original_volume() {
+        let source = Fixture::new();
+        let backup = Fixture::new();
+        tokio::fs::create_dir(&backup.0).await.unwrap();
+        let restore = Fixture::new();
+        let old = source.document(1, b"historical terms").await;
+        let current = source.document(2, b"current terms").await;
+        let references = vec![old.clone(), current.clone()];
+        let report = backup::capture(
+            source.0.clone(),
+            references.clone(),
+            &backup.store(),
+            "db-1",
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.verification.verified_objects, 4);
+        assert_eq!(report.verification.verified_references, 2);
+        assert!(
+            backup::capture(source.0.clone(), references, &backup.store(), "db-1")
+                .await
+                .is_err()
+        );
+        drop(source);
+        let pin = &report.snapshot_sha256;
+        backup::check_or_restore(&backup.store(), "db-1", pin, None)
+            .await
+            .unwrap();
+        assert!(backup::check_or_restore(
+            &backup.store(),
+            "db-1",
+            &"f".repeat(64),
+            Some(restore.0.clone())
+        )
+        .await
+        .is_err());
+        assert!(!restore.0.exists());
+        assert!(backup::check_or_restore(
+            &backup.store(),
+            "db-1",
+            pin,
+            Some(backup.0.join("db-1/extra"))
+        )
+        .await
+        .is_err());
+        let restored =
+            backup::check_or_restore(&backup.store(), "db-1", pin, Some(restore.0.clone()))
+                .await
+                .unwrap();
+        assert_eq!(
+            restored.verification.manifest_sha256,
+            report.verification.manifest_sha256
+        );
+        assert_eq!(
+            read_object(&restore.store(), &old.key).await.unwrap(),
+            b"historical terms"
+        );
+        assert_eq!(
+            read_object(&restore.store(), &current.key).await.unwrap(),
+            b"current terms"
+        );
+        assert!(
+            backup::check_or_restore(&backup.store(), "db-1", pin, Some(restore.0.clone()))
+                .await
+                .is_err()
+        );
+        tokio::fs::write(backup.0.join("db-1/objects").join(&old.key), b"corrupt")
+            .await
+            .unwrap();
+        assert!(backup::check_or_restore(&backup.store(), "db-1", pin, None)
+            .await
+            .is_err());
+        tokio::fs::remove_file(backup.0.join("db-1/manifest.json"))
+            .await
+            .unwrap();
+        assert!(backup::check_or_restore(&backup.store(), "db-1", pin, None)
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn backup_rejects_bad_inputs_before_creating_a_recovery_point() {
+        let source = Fixture::new();
+        let backup = Fixture::new();
+        tokio::fs::create_dir(&backup.0).await.unwrap();
+        let old = source.document(1, b"historical terms").await;
+        let mut wrong_type = old.clone();
+        wrong_type.kind = "import_original".into();
+        for (id, references) in [
+            ("db-1", vec![]),
+            ("db-1", vec![wrong_type]),
+            ("../invalid", vec![old.clone()]),
+            ("", vec![old.clone()]),
+        ] {
+            assert!(
+                backup::capture(source.0.clone(), references, &backup.store(), id)
+                    .await
+                    .is_err()
+            );
+        }
+        assert!(
+            backup::capture(source.0.clone(), vec![old], &source.store(), "db-1")
+                .await
+                .is_err()
+        );
+        assert!(!source.0.join("db-1").exists());
+        assert_eq!(std::fs::read_dir(&backup.0).unwrap().count(), 0);
     }
 
     #[tokio::test]

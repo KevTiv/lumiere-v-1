@@ -5,11 +5,7 @@
  * Recurses into the whole JSON tree.
  */
 import { readFileSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
-
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const EN = join(__dirname, "../packages/i18n/src/locales/en.json")
+import { listEnLocaleFiles } from "./load-en-locale.mjs"
 
 function fixDotOptions(obj) {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) return
@@ -30,8 +26,10 @@ function fixDotOptions(obj) {
   for (const k of Object.keys(obj)) fixDotOptions(obj[k])
 }
 
-const raw = readFileSync(EN, "utf8")
-const data = JSON.parse(raw)
-fixDotOptions(data)
-writeFileSync(EN, `${JSON.stringify(data, null, 2)}\n`, "utf8")
-console.log("Updated", EN)
+for (const file of listEnLocaleFiles()) {
+  const raw = readFileSync(file, "utf8")
+  const data = JSON.parse(raw)
+  fixDotOptions(data)
+  writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, "utf8")
+  console.log("Updated", file)
+}

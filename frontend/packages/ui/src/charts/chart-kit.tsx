@@ -14,6 +14,17 @@ export function seriesChartConfig(series: readonly ChartSeriesSpec[]): ChartConf
   return config
 }
 
+/** Recharts reports the active x-axis label for both line and area series. */
+export function categoryClickProps(onClick?: (category: string) => void) {
+  if (!onClick) return {}
+  return {
+    style: { cursor: "pointer" },
+    onClick: (point: { activeLabel?: string }) => {
+      if (point?.activeLabel != null) onClick(String(point.activeLabel))
+    },
+  }
+}
+
 /** The series colour, falling back to the theme token for its position. */
 export function seriesColor(series: ChartSeriesSpec, index: number): string {
   return series.color ?? chartColor(index)

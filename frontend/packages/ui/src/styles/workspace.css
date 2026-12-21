@@ -1,32 +1,209 @@
 /* Quiet precision: a small renderer vocabulary, never per-module brand CSS. */
 /* Custom and shared tables use the same cell-content alignment. */
 td {
-  vertical-align: top;
+  vertical-align: var(--table-cell-align, top);
 }
 
 .ui-page-header {
-  border-inline-start: 2px solid hsl(var(--primary) / 0.45);
-  padding-inline-start: 1rem;
+  min-height: var(--control-height, 2rem);
+  container-type: inline-size;
+  container-name: page-header;
+}
+
+/* The title shares the module gutter. Keep its accent in the gutter. */
+[data-ui="page-header"] {
+  position: relative;
+  container: page-header / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(55%);
+  align-items: start;
+  gap: 0.75rem;
+  padding-inline-start: 0;
+  padding-block-end: var(--page-header-inset, 1.25rem);
+  border-inline-start: 0;
+}
+[data-ui="page-header"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -0.5rem;
+  inset-block: 0 var(--page-header-inset, 1.25rem);
+  width: 2px;
+  background: hsl(var(--primary) / 0.45);
+}
+[data-ui="page-header"] > * {
+  grid-column: 1 / -1;
+}
+@container page-header (min-width: 42rem) {
+  [data-ui="page-header"] > [data-ui="page-header-copy"] {
+    grid-column: 1;
+  }
+  [data-ui="page-header"] > [data-ui="page-header-actions"] {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+}
+
+[data-ui="page-header-actions"]:is(:empty, :has(> [data-ui="page-composition-action-slot"]:only-child:empty)) {
+  display: none;
 }
 
 .ui-page-title {
   min-width: 0;
-  font-size: clamp(1.5rem, 1.2rem + 0.6vw, 1.875rem);
+  font-size: clamp(1.25rem, 1.15rem + 0.25vw, 1.375rem);
   font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.025em;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
   overflow-wrap: anywhere;
+}
+
+/* Keep the shorter layout on touch even when automatic density uses larger controls. */
+@media screen {
+  :root:is([data-density="compact"], [data-density-auto]) {
+    --page-header-inset: 0.5rem;
+    --module-panel-inset: 0.25rem;
+  }
+  :root:is([data-density="compact"], [data-density-auto]) .ui-workspace-content {
+    padding-block: 1rem;
+    padding-inline: clamp(1rem, 2%, 1.5rem);
+  }
+  :root:is([data-density="compact"], [data-density-auto]) .ui-page-title {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+  }
+  /* Let the actual title and action widths determine when to wrap, including in a docked pane. */
+  :root:is([data-density="compact"], [data-density-auto]) [data-ui="page-header"][data-layout="primary"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+}
+
+.ui-surface {
+  border-color: hsl(var(--border));
+}
+
+:root:not(.dark) .ui-surface {
+  box-shadow: 0 1px 2px hsl(220 30% 10% / 0.04), 0 1px 1px hsl(220 30% 10% / 0.02);
 }
 
 .ui-document {
   border-block-start: 3px solid hsl(var(--primary));
 }
 
+/* Hide native scrollbars on horizontal scroll strips while keeping keyboard/trackpad scroll. */
+.ui-no-scrollbar {
+  scrollbar-width: none;
+}
+.ui-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Container-query collapse for narrow list toolbars:
+ * - Search narrows cleanly on medium widths so status segments & filters stay single-row.
+ * - On very narrow widths, filter/toolbar button text labels visually collapse (keeping icons & count badges).
+ */
+@container list-toolbar (min-width: 40rem) and (max-width: 52rem) {
+  [data-slot="list-toolbar-search"] {
+    min-width: 8.5rem;
+    max-width: 13rem;
+  }
+}
+
+@container page-header (max-width: 44rem) {
+  [data-ui="page-header-actions"] [data-slot="header-action-label"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  [data-ui="page-header-actions"] [data-slot="header-primary-action"] [data-slot="header-action-label"] {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: nowrap;
+  }
+  [data-ui="page-header-actions"] button:has([data-slot="header-action-label"]):not([data-slot="header-primary-action"] button) {
+    padding-inline: 0.5rem;
+    gap: 0;
+  }
+}
+
+@container list-toolbar (max-width: 34rem) {
+  [data-slot="toolbar-filter-label"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@container list-toolbar (max-width: 28rem) {
+  [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) {
+    width: 2rem;
+    min-width: 2rem;
+    max-width: 2rem;
+    flex: 0 0 2rem;
+  }
+  [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) input {
+    padding-inline: 0;
+    color: transparent;
+    caret-color: transparent;
+    cursor: pointer;
+  }
+  [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) input::placeholder {
+    color: transparent;
+  }
+  [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) svg {
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) kbd {
+    display: none;
+  }
+  [data-slot="list-toolbar-search"]:focus-within,
+  [data-slot="list-toolbar-search"][data-has-value="true"] {
+    min-width: 11rem;
+    flex: 1 1 11rem;
+  }
+  @media (pointer: coarse) {
+    [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) {
+      width: 2.75rem;
+      min-width: 2.75rem;
+      max-width: 2.75rem;
+      flex: 0 0 2.75rem;
+    }
+  }
+}
+
 /* Wrapped translated/configured labels grow the row; icon controls stay square. */
 .ui-actions > :is(button, a):not([data-size*="icon"]) {
   height: auto;
-  padding-block: 0.375rem;
+  padding-block: var(--control-padding-y);
   overflow-wrap: anywhere;
+}
+@media screen and (pointer: fine) {
+  :root[data-density="compact"] .ui-actions > [data-slot="button"][data-size="default"] {
+    min-height: var(--control-height);
+  }
+  :root[data-density="compact"] .ui-actions > [data-slot="button"][data-size="sm"] {
+    line-height: 1.125rem;
+  }
 }
 
 /* Density changes data whitespace, not the size of touch interaction targets. */
@@ -49,7 +226,18 @@ td {
   [data-slot="dialog-close"] {
     min-width: 2.75rem;
   }
-  [data-slot="dialog-header"] {
+  [data-slot="dialog-header"]:not([data-modal-region="header"]) {
     padding-inline-end: 3.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -20,10 +20,10 @@ import { Button } from "@lumiere/ui/components/button"
 import { Checkbox } from "@lumiere/ui/components/checkbox"
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@lumiere/ui/components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import {
   DocumentTemplateDesigner,
   createQuotationTemplateStarter,
@@ -550,9 +550,10 @@ export function DocumentTemplateDesignerDialog({
           if (!open) void requestClose()
         }}
       >
-        <DialogContent
+        <ErpModalContent
           size="document"
-          className="document-template-dialog"
+          viewport="fullscreen-on-mobile"
+          className="bg-card sm:h-[94dvh]"
           showCloseButton={false}
         >
           <DialogTitle className="sr-only">
@@ -574,7 +575,7 @@ export function DocumentTemplateDesignerDialog({
                 "Design reusable page layouts or text for editor fields.",
             })}
           </DialogDescription>
-          <header className="document-template-dialog__header">
+          <ErpModalHeader className="document-template-dialog__header">
             <Button
               variant="ghost"
               size="icon"
@@ -663,7 +664,7 @@ export function DocumentTemplateDesignerDialog({
                         })}
               </Button>
             </div>
-          </header>
+          </ErpModalHeader>
           <div className="document-template-dialog__metadata">
             <div className="document-template-dialog__kind">
               <Label htmlFor="document-designer-kind">
@@ -846,7 +847,7 @@ export function DocumentTemplateDesignerDialog({
               {logoError ? <p role="alert">{logoError}</p> : null}
             </div>
           ) : null}
-          <div className="document-template-dialog__workspace">
+          <ErpModalBody padding="none" scroll="contained" className="document-template-dialog__workspace">
             <DocumentTemplateDesigner
               key={`${template?.row.id ?? "new"}:${kind}:${starter}:${documentStarter}`}
               kind={kind}
@@ -866,13 +867,13 @@ export function DocumentTemplateDesignerDialog({
                 setDesignError(message)
               }}
             />
-          </div>
+          </ErpModalBody>
           {designError || saveError ? (
-            <p role="alert" className="document-template-dialog__error">
-              {designError ?? saveError}
-            </p>
+            <ErpModalFooter className="border-destructive/20 bg-destructive/5 sm:justify-start">
+              <p role="alert" className="text-xs text-destructive">{designError ?? saveError}</p>
+            </ErpModalFooter>
           ) : null}
-        </DialogContent>
+        </ErpModalContent>
       </Dialog>
     </>
   )

@@ -317,6 +317,7 @@ pub enum IntegrationType {
     Slack,
     MicrosoftTeams,
     Zoom,
+    MobileMoney,
     Other,
 }
 
@@ -952,6 +953,43 @@ impl PaymentProviderCode {
     }
 }
 
+/// Operating mode for a payment provider connection.
+#[derive(SpacetimeType, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaymentProviderMode {
+    Manual,
+    DirectApi,
+}
+
+/// Execution environment for a direct payment provider connection.
+#[derive(SpacetimeType, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaymentProviderEnvironment {
+    Sandbox,
+    Live,
+}
+
+/// Canonical lifecycle state of a mobile-money collection intent in SpacetimeDB.
+#[derive(SpacetimeType, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaymentIntentState {
+    Prepared,
+    Submitted,
+    Pending,
+    Confirmed,
+    Failed,
+    Expired,
+    Unknown,
+    Materialized,
+}
+
+impl PaymentIntentState {
+    #[must_use]
+    pub const fn is_terminal_before_materialization(self) -> bool {
+        matches!(
+            self,
+            Self::Confirmed | Self::Failed | Self::Expired | Self::Materialized
+        )
+    }
+}
+
 /// Direction of an operational payment transaction.
 #[derive(SpacetimeType, Clone, Debug, PartialEq)]
 pub enum PaymentDirection {
@@ -1067,6 +1105,7 @@ pub enum HrLeaveState {
     Refused,
     Validated,
     ValidatedOne,
+    Cancelled,
 }
 
 #[derive(SpacetimeType, Clone, Debug, PartialEq)]

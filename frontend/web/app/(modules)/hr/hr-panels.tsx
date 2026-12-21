@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import type { QueryRows } from "@lumiere/query-hooks/http"
+import { hrLeaveStateTag } from "@lumiere/query-hooks/hooks/hr-leave-approval"
 import { StatCard, StatCardGrid } from "@lumiere/ui/components/stat-card"
 import { CalendarClock, CalendarRange, Coins, FileOutput, Globe2, Plug, TrendingUp } from "lucide-react"
 
@@ -211,7 +212,8 @@ export function LeaveApprovalTimelinePanel({
 }: {
   record: Record<string, unknown>
 }) {
-  const state = fieldOrDash(record, "state", "State")
+  const { t } = useTranslation()
+  const state = hrLeaveStateTag(record.state ?? record.State) || "—"
   const steps = [
     { label: "Created", detail: fieldOrDash(record, "createdAt", "created_at") },
     { label: "Manager", detail: fieldOrDash(record, "managerId", "manager_id") },
@@ -222,6 +224,15 @@ export function LeaveApprovalTimelinePanel({
 
   return (
     <div className="space-y-3" data-testid="hr-leave-approval-timeline">
+      {(state === "Validated" || state === "Cancelled") && (
+        <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm" role="note">
+          {state === "Cancelled"
+            ? t("hr.leaveCancellation.cancelledNote", { defaultValue: "This leave was cancelled. Its original approvals are retained." })
+            : t("hr.leaveCancellation.approvedNote", {
+                defaultValue: "A manager can cancel approved leave from the leave list while payroll is open. Leave requiring additional approval must follow the approval policy.",
+              })}
+        </p>
+      )}
       {steps.map((step) => (
         <div key={step.label} className="rounded-md border border-border px-3 py-2 text-sm">
           <div className="font-medium">{step.label}</div>
@@ -229,7 +240,7 @@ export function LeaveApprovalTimelinePanel({
         </div>
       ))}
       <p className="text-xs text-muted-foreground">
-        Full mutation history is on the Audit tab.
+        The Audit tab shows the full history of changes.
       </p>
     </div>
   )
@@ -240,15 +251,15 @@ export function HrOpsQueuePanel({
   payslipsToExport,
   hrIntegrationIntentsPending,
 }: {
-  leavesToApprove: number
+  leavesToApprove: number | null
   payslipsToExport: number
   hrIntegrationIntentsPending?: number
 }) {
   return (
     <section className="space-y-3" data-testid="hr-ops-queue-panel">
       <h3 className="text-sm font-semibold text-foreground">Work queues</h3>
-      <StatCardGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-        <StatCard label="Leave requests to approve" value={leavesToApprove} icon={CalendarClock} tone="warning" />
+      <StatCardGrid className="flex-col divide-x-0 divide-y sm:flex-row sm:divide-x sm:divide-y-0">
+        {leavesToApprove !== null && <StatCard label="Leave requests to approve" value={leavesToApprove} icon={CalendarClock} tone="warning" />}
         <StatCard label="Payslips to export" value={payslipsToExport} icon={FileOutput} tone="info" />
         <StatCard label="Pending payroll integrations" value={hrIntegrationIntentsPending ?? 0} icon={Plug} />
       </StatCardGrid>

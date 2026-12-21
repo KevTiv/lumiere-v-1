@@ -1,5 +1,6 @@
 "use client"
 
+import { manufacturingOrderState } from "@lumiere/erp-shared/state-registry"
 import { useMemo, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { decodeOperationDispatch, getLumiereApiClientOrThrow } from "@lumiere/api-client"
@@ -11,7 +12,7 @@ import { invalidateResourceQueries } from "@lumiere/query-hooks/subscription-que
 import {
   buildManufacturingScrapIntent, buildTrackedCloseIntent, materialScrapOptions,
   outputIdentityOptions, outputTrackingRequirements, resolveTrackingCloseEffect,
-  resolveTrackingScrapEffect, scrapLocationOptions, trackedOutputOptions, trackingId, trackingState,
+  resolveTrackingScrapEffect, scrapLocationOptions, trackedOutputOptions, trackingId,
   type ManufacturingTrackingSnapshot, type TrackingRow, type TrackingSelection,
 } from "@/lib/manufacturing-tracking-intent"
 import { manufacturingResultLinks, type ManufacturingResultLink } from "@/lib/manufacturing-result-links"
@@ -46,8 +47,8 @@ export function ManufacturingTrackingPanel({ order, organizationId, companyId }:
   const [pendingUnknown, setPendingUnknown] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [links, setLinks] = useState<ManufacturingResultLink[]>([])
-  const state = trackingState(order)
-  const mode = state === "toclose" ? "close" : state === "done" ? "output" : "material"
+  const state = manufacturingOrderState.id(order.state)
+  const mode = state === "ToClose" ? "close" : state === "Done" ? "output" : "material"
   const title = mode === "close" ? "Close with lot or serial attribution"
     : mode === "output" ? "Scrap tracked output" : "Record material wastage"
   const queryKey = ["manufacturing-tracking-refs", organizationId.toString(), companyId.toString(), trackingId(order.id)]
@@ -69,7 +70,7 @@ export function ManufacturingTrackingPanel({ order, organizationId, companyId }:
       return { requirements: [], sources: [], locations: [], error: error instanceof Error ? error.message : String(error) }
     }
   }, [references.data, mode, order, organizationId, companyId])
-  if (!["toclose", "done", "progress"].includes(state) || companyId === 0n
+  if ((state !== "ToClose" && state !== "Done" && state !== "Progress") || companyId === 0n
     || trackingId(valueOf(order, "companyId", "company_id")) !== companyId.toString()) return null
 
   const sourceLabel = (row: TrackingRow) => {

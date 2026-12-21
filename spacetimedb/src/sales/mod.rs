@@ -18,6 +18,8 @@
 /// ├── pos_transactions.rs ← 5.3 POS Transactions
 /// └── delivery_shipping.rs ← 5.4 Delivery & Shipping
 /// ```
+pub mod channel_allocation;
+pub mod deadline_escalation;
 pub mod delivery_shipping;
 pub mod oms_advanced;
 pub mod oms_extensions;

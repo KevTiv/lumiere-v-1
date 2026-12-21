@@ -61,7 +61,7 @@ export function ComplianceChecklist({
           {t("proposalWorkspace.compliance.title", { defaultValue: "Compliance" })}
         </span>
         {incompleteCount > 0 && (
-          <span className="text-[10px] text-destructive font-medium">
+          <span className="text-xs text-destructive font-medium">
             {t("proposalWorkspace.compliance.open", { count: incompleteCount })}
           </span>
         )}

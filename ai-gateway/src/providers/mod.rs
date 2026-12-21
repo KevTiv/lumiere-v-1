@@ -8,6 +8,7 @@ pub mod handoff;
 pub mod instance;
 pub mod llm;
 pub mod parser;
+pub(crate) mod privacy;
 pub mod vision;
 pub mod web_search;
 
@@ -59,6 +60,9 @@ fn validate_configuration(config: &Config) -> Result<()> {
     }
     if !["disabled", "mistral", "ollama"].contains(&config.vision_provider.as_str()) {
         return Err(anyhow!("unsupported vision provider"));
+    }
+    if !["plaintext", "unstructured"].contains(&config.document_parser.as_str()) {
+        return Err(anyhow!("unsupported document parser"));
     }
     match config.embedding_provider.as_str() {
         "mistral" if missing(config.mistral_api_key.as_deref()) => {
@@ -168,6 +172,10 @@ pub(super) mod readiness_tests {
 
         config.document_parser = "plaintext".into();
         assert!(validate_configuration(&config).is_ok());
+
+        config.document_parser = "unknown-parser".into();
+        assert!(validate_configuration(&config).is_err());
+        assert!(factory::build(&config).is_err());
     }
 
     #[test]
@@ -213,7 +221,7 @@ pub(super) mod readiness_tests {
         check_readiness(&config, &http)
             .await
             .expect("chat-only readiness");
-        let providers = factory::build(&config, http).expect("disabled provider instances");
+        let providers = factory::build(&config).expect("disabled provider instances");
         assert!(!config.embedding_enabled());
         assert_eq!(config.embedding_model_name(), "disabled");
         assert_eq!(providers.embedder.name(), "disabled");
@@ -240,7 +248,7 @@ pub(super) mod readiness_tests {
             .is_err());
     }
 
-    pub(super) fn test_config() -> Config {
+    pub(crate) fn test_config() -> Config {
         Config {
             port: 8080,
             internal_secret: None,
@@ -259,10 +267,6 @@ pub(super) mod readiness_tests {
             ai_certification_timeout_secs: 30,
             worker_poll_secs: 10,
             worker_batch_size: 20,
-            kaggle_username: None,
-            kaggle_api_key: None,
-            dataset_cache_dir: "/tmp".into(),
-            kaggle_cache_ttl_secs: 3600,
             embedding_provider: "ollama".into(),
             ollama_url: "http://ollama".into(),
             ollama_embed_model: "embed".into(),

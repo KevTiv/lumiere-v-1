@@ -226,7 +226,8 @@ export function productCatalogTable(
         },
         {
           key: "unitName",
-          label: t("inventory.products.columns.unit"),
+          label: t("inventory.forms.newProduct.fields.uomId"),
+          shortLabel: t("inventory.products.unitLabel"),
           sortable: true,
           layout: layout.unit,
         },
