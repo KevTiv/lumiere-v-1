@@ -25,7 +25,7 @@ const SOURCE = readFileSync(
  * the shared query client, so a resource invalidated from `crm/contacts.ts` may legally
  * be *read* by a hook in another file (e.g. `sale-orders` lives in `sales/queries.ts`).
  */
-const ALL_HOOK_SOURCES = readdirSync(fileURLToPath(new URL(".", import.meta.url)), { recursive: true })
+const ALL_HOOK_SOURCES = readdirSync(fileURLToPath(new URL(".", import.meta.url)), { recursive: true, encoding: "utf8" })
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
   .map((f) => readFileSync(fileURLToPath(new URL(`./${f}`, import.meta.url)), "utf8"))
   .join("\n")
