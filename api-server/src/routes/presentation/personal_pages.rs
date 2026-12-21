@@ -64,7 +64,7 @@ fn require_page_write(access: &FieldAccessContext) -> Result<(), ApiError> {
     }
 }
 
-async fn page_context(
+pub(super) async fn page_context(
     state: &AppState,
     session: &ApiSession,
     company_id: u64,

@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import { useTableDensity } from "../hooks/use-table-density"
+import { ListViewBoundary, useListViews } from "../lib/list-view-sync"
 import { useWorkspaceView } from "../lib/power-view"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
 import { useTranslation } from "@lumiere/i18n"
@@ -38,7 +39,15 @@ import { EntityTableConfirmDialog, EntityTableFooter } from "./entity-table/enti
 export { ENTITY_TABLE_PAGE_SIZES, allFilterLabel }
 export type { EntityTableProps }
 
-export function EntityTable({
+export function EntityTable(props: EntityTableProps) {
+  return (
+    <ListViewBoundary listId={props.listId}>
+      <EntityTableContent {...props} />
+    </ListViewBoundary>
+  )
+}
+
+function EntityTableContent({
   config: baseConfig,
   densityKey,
   data,
@@ -54,13 +63,18 @@ export function EntityTable({
   emptyAssistantAction,
 }: EntityTableProps) {
   const { power, listScope } = useWorkspaceView()
-  const config = useMemo(() => listScope && densityKey && !baseConfig.listViewKey
-    ? { ...baseConfig, listViewKey: `${listScope}:${densityKey}` } : baseConfig, [baseConfig, densityKey, listScope])
+  const synced = useListViews()
+  const legacyKey = listScope && densityKey && !baseConfig.listViewKey ? `${listScope}:${densityKey}` : null
+  const listViewKey = synced?.key ?? legacyKey
+  const config = useMemo(
+    () => listViewKey ? { ...baseConfig, listViewKey } : baseConfig,
+    [baseConfig, listViewKey],
+  )
   const { t } = useTranslation()
   const currencyFormat = useCurrencyFormat()
   const { checkPermission } = useRBAC()
   const [anchor] = useState(() => listLocation ? readListAnchor(listLocation) : undefined)
-  const [search, setSearch] = useState(config.searchable ? anchor?.search ?? "" : "")
+  const [search, setSearch] = useState(config.searchable ? anchor?.search ?? (Object.keys(initialFilters ?? {}).length ? "" : synced?.initial?.search ?? "") : "")
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const [pageSize, setPageSize] = useState<number>(() =>
     ENTITY_TABLE_PAGE_SIZES.find((size) => size === anchor?.pageSize) ?? PAGE_SIZE,
@@ -89,6 +103,10 @@ export function EntityTable({
     initialFilters,
     checkPermission,
     searchInputRef,
+    defaultList: synced?.initial,
+    // Legacy workspace storage was scoped to the signed-in user and company.
+    // Earlier unscoped module keys may belong to another person on this device.
+    legacyKey: synced ? legacyKey : undefined,
   })
 
   const rowKey = config.rowKey ?? "id"
@@ -289,7 +307,7 @@ export function EntityTable({
     filteredRows: sorted,
     listViewKey: config.listViewKey,
   })
-  const financeProfile = useWorkspaceProfile() === "finance-alpha" || power
+  const financeProfile = useWorkspaceProfile() === "finance-alpha" || power || Boolean(synced)
   const [density, setDensity, densityOverride] = useTableDensity(financeProfile ? (config.listViewKey ?? densityKey) : undefined)
   const canExport = (allowExport ?? config.allowExport ?? false) && columns.some((col) => !col.sensitive)
   const hasViewSettings = financeProfile || Boolean(config.listViewKey && ((config.filters?.length ?? 0) > 0 || config.searchable)) || groupableFilters.length > 0 || permittedColumns.length > 1

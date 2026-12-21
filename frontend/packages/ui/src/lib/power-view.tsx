@@ -5,6 +5,8 @@ import type { ColumnPreset } from "./workspace-access"
 
 export interface WorkspaceView {
   power: boolean
+  moduleId?: string
+  tabId?: string
   listScope?: string
   presets?: readonly ColumnPreset[]
 }

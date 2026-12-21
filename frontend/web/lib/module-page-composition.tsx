@@ -12,6 +12,8 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ListViewStoreContext } from "@lumiere/ui/lib/list-view-sync";
+import { listViewStore } from "./list-view-store";
 import { useErpSession } from "@lumiere/erp-session";
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company";
 import { stdbQueryKey } from "@lumiere/query-hooks/hooks/stdb";
@@ -132,6 +134,12 @@ export function ModulePageCompositionProvider({
   const { identity, organizationId } = useErpSession();
   const companyId = useOperatingCompanyId(organizationId);
   const scopeKey = assistantHistoryScope(identity, organizationId, companyId);
+  const listStore = useMemo(
+    () => scopeKey && identity && organizationId && companyId
+      ? listViewStore(scopeKey, identity, String(organizationId), String(companyId))
+      : null,
+    [scopeKey, identity, organizationId, companyId],
+  );
   const currentScope = useRef(scopeKey);
   currentScope.current = scopeKey;
   const [pending, setPending] =
@@ -219,7 +227,7 @@ export function ModulePageCompositionProvider({
   return (
     <CompositionContext.Provider value={value}>
       <PageCompositionHostProvider component={ModulePageHost}>
-        {children}
+        <ListViewStoreContext.Provider value={listStore}>{children}</ListViewStoreContext.Provider>
       </PageCompositionHostProvider>
     </CompositionContext.Provider>
   );

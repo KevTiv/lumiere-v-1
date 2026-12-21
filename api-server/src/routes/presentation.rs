@@ -27,6 +27,7 @@ use crate::{
     web_session::stdb_identity_hex_hint,
 };
 
+mod list_views;
 mod personal_pages;
 mod saved_drafts;
 
@@ -43,6 +44,10 @@ pub(super) fn router() -> Router<Arc<AppState>> {
         .route(
             "/presentation/drafts/:module_key",
             get(saved_drafts::get_draft),
+        )
+        .route(
+            "/presentation/list-views/:module_id/:list_id",
+            get(list_views::load).put(list_views::save),
         )
         .route(
             "/presentation/pages/:module_id/:page_id",

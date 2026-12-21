@@ -28,6 +28,8 @@ import {
 type CheckPermission = (resource: Resource, action: Action) => PermissionCheckResult
 
 interface UseEntityTablePersistenceOptions {
+  legacyKey?: string | null
+  defaultList?: SavedTableFilter
   config: EntityTableConfig
   initialFilters?: Record<string, string>
   checkPermission: CheckPermission
@@ -36,11 +38,20 @@ interface UseEntityTablePersistenceOptions {
 
 export function useEntityTablePersistence({
   config,
+  defaultList,
+  legacyKey,
   initialFilters,
   checkPermission,
   searchInputRef,
 }: UseEntityTablePersistenceOptions) {
-  const [persistedFilters, setPersistedFilters] = useState<Record<string, string>>({})
+  const [localFilters, setLocalFilters] = useState<Record<string, string>>({})
+  // A published starting view belongs to this visit. Never write it into
+  // personal storage or reapply it when a column or filter is edited.
+  const [overriddenFilters, setOverriddenFilters] = useState(() =>
+    initialFilters && Object.keys(initialFilters).length ? {} : readPersistedFilters(defaultList?.filters, new Set(config.filters?.map(({key}) => key))),
+  )
+  const persistedFilters = defaultList ? overriddenFilters : localFilters
+  const setPersistedFilters = defaultList ? setOverriddenFilters : setLocalFilters
   const [loadedListViewKey, setLoadedListViewKey] = useState<string | null>(null)
 
   useEffect(() => {
@@ -75,7 +86,7 @@ export function useEntityTablePersistence({
   useEffect(() => {
     const key = config.listViewKey
     if (!key || typeof window === "undefined") {
-      setPersistedFilters({})
+      setLocalFilters({})
       setLoadedListViewKey(key ?? "")
       return
     }
@@ -89,7 +100,7 @@ export function useEntityTablePersistence({
     } catch {
       // ignore corrupt saved filters
     }
-    setPersistedFilters(savedFilters)
+    setLocalFilters(savedFilters)
     setLoadedListViewKey(key)
   }, [config.listViewKey, persistedFilterKeys])
 
@@ -97,18 +108,18 @@ export function useEntityTablePersistence({
     const key = config.listViewKey
     if (!key || loadedListViewKey !== key || typeof window === "undefined") return
     try {
-      window.localStorage.setItem(key, JSON.stringify(persistedFilters))
+      window.localStorage.setItem(key, JSON.stringify(localFilters))
     } catch {
       // ignore quota errors
     }
-  }, [config.listViewKey, loadedListViewKey, persistedFilters])
+  }, [config.listViewKey, loadedListViewKey, localFilters])
 
   const [savedFilters, setSavedFilters] = useState<SavedTableFilter[]>([])
   const [loadedSavedKey, setLoadedSavedKey] = useState<string | null>(null)
   const [newFilterName, setNewFilterName] = useState("")
 
   useEffect(() => {
-    const key = config.listViewKey
+    const key = legacyKey === undefined ? config.listViewKey : legacyKey
     if (!key || typeof window === "undefined") {
       setSavedFilters([])
       setLoadedSavedKey(key ?? "")
@@ -123,17 +134,17 @@ export function useEntityTablePersistence({
     }
     setSavedFilters(saved)
     setLoadedSavedKey(key)
-  }, [config.listViewKey, persistedFilterKeys])
+  }, [config.listViewKey, persistedFilterKeys, legacyKey])
 
   useEffect(() => {
     const key = config.listViewKey
-    if (!key || loadedSavedKey !== key || typeof window === "undefined") return
+    if (legacyKey !== undefined || !key || loadedSavedKey !== key || typeof window === "undefined") return
     try {
       window.localStorage.setItem(savedFiltersStorageKey(key), JSON.stringify(savedFilters))
     } catch {
       // ignore quota errors
     }
-  }, [config.listViewKey, loadedSavedKey, savedFilters])
+  }, [config.listViewKey, loadedSavedKey, savedFilters, legacyKey])
 
   const filters = useMemo(() => {
     const active = { ...persistedFilters, ...initialFilters }
@@ -159,15 +170,21 @@ export function useEntityTablePersistence({
       : EMPTY_TABLE_VIEW
   }, [permittedColumns])
 
-  const [view, setView] = useState<EntityTableViewState>(defaultView)
+  const [localView, setLocalView] = useState<EntityTableViewState>(defaultView)
+  const [overriddenView, setOverriddenView] = useState<EntityTableViewState>(() =>
+    defaultList?.hiddenColumns ? readTableView(defaultList, permittedColumns.map(col => col.key), []) : defaultView,
+  )
   const [loadedViewKey, setLoadedViewKey] = useState<string | null>(null)
   const permittedColumnKeys = useMemo(() => permittedColumns.map((col) => col.key), [permittedColumns])
   const groupKeys = useMemo(() => groupableFilters.map((filter) => filter.key), [groupableFilters])
+  const view = useMemo(() => defaultList ? readTableView(overriddenView, permittedColumnKeys, groupKeys) : localView,
+    [defaultList, overriddenView, permittedColumnKeys, groupKeys, localView])
+  const setView = defaultList ? setOverriddenView : setLocalView
 
   useEffect(() => {
     const key = config.listViewKey
     if (!key || typeof window === "undefined") {
-      setView(defaultView)
+      setLocalView(defaultView)
       setLoadedViewKey(key ?? "")
       return
     }
@@ -178,7 +195,7 @@ export function useEntityTablePersistence({
     } catch {
       // ignore corrupt saved view
     }
-    setView(saved)
+    setLocalView(saved)
     setLoadedViewKey(key)
   }, [config.listViewKey, defaultView, permittedColumnKeys, groupKeys])
 
@@ -186,11 +203,11 @@ export function useEntityTablePersistence({
     const key = config.listViewKey
     if (!key || loadedViewKey !== key || typeof window === "undefined") return
     try {
-      window.localStorage.setItem(tableViewStorageKey(key), JSON.stringify(view))
+      window.localStorage.setItem(tableViewStorageKey(key), JSON.stringify(localView))
     } catch {
       // ignore quota errors
     }
-  }, [config.listViewKey, loadedViewKey, view])
+  }, [config.listViewKey, loadedViewKey, localView])
 
   const columns = useMemo(
     () => permittedColumns.filter((col) => !view.hiddenColumns.includes(col.key)),

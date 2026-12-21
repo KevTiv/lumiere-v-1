@@ -115,3 +115,104 @@ test("saved invoice views restore filters and columns, and stay scoped to the cu
   await expect(button("Collections")).toHaveCount(0)
   await expect(page.getByText("INV-0187")).toBeVisible()
 })
+
+test("syncs a personal invoice view to a fresh browser and publishes a role default", async ({ browser }) => {
+  test.setTimeout(120_000)
+  // The backend test exercises SQL and RBAC. Here both isolated browsers share only the HTTP contract.
+  type View = { name: string; filters: Record<string, string>; hiddenColumns: string[]; search: string }
+  let views: View[] = []
+  let revision = 0
+  let role: View | null = null
+  let roleRevision = 0
+  let conflict = false
+  const visit = async (admin: boolean) => {
+    const page = await browser.newPage()
+    await page.route("**/api/presentation/list-views/**", async route => {
+      const url = new URL(route.request().url())
+      expect(url.pathname).toBe("/api/presentation/list-views/accounting/invoices")
+      expect(url.searchParams.get("companyId")).toBe("7")
+      expect(url.searchParams.get("organizationId")).toBe("1")
+      if (route.request().method() === "PUT") {
+        const input = route.request().postDataJSON()
+        expect(input.expectedActor).toBe("alex")
+        if (input.audience === "personal") {
+          if (conflict || input.expectedRevision !== String(revision)) {
+            conflict = false
+            await route.fulfill({ status: 409, json: {} })
+            return
+          }
+          views = input.views
+          revision++
+        } else {
+          expect(admin).toBe(true)
+          expect(input.audience).toBe("role:8")
+          expect(input.expectedRevision).toBe(String(roleRevision))
+          role = input.views[0] ?? null
+          roleRevision++
+        }
+      }
+      const target = { audience: "role:8", label: "Accountants", revision: String(roleRevision), view: role }
+      await route.fulfill({ json: {
+        actor: "alex", revision: String(revision), canSave: true, views,
+        effective: role ? target : null,
+        targets: admin ? [{ audience: "company", label: "", revision: "0", view: null }, target] : [],
+      } })
+    })
+    await page.goto("/power-view?module=accounting&sync=1")
+    await expect(page.getByText("INV-0183")).toBeVisible({ timeout: 30000 })
+    return page
+  }
+  const first = await visit(true)
+  const button = (name: string) => first.getByRole("button", { name, exact: true })
+  await button("Filters").click()
+  await first.getByRole("combobox", { name: "Balance queue" }).click()
+  await first.getByRole("option", { name: "Overdue", exact: true }).click()
+  await button("Columns").click()
+  await button("Outstanding balances").click()
+  await button("Saved views").click()
+  await first.getByPlaceholder("View name").fill("My collection queue")
+  await button("Save").click()
+  await expect(button("Saved views")).toHaveAttribute("aria-expanded", "false")
+  expect(views[0]).toMatchObject({ filters: { queue: "overdue" }, hiddenColumns: ["issueDate", "amountTotal"] })
+
+  const second = await visit(false)
+  const action = (name: string) => second.getByRole("button", { name, exact: true })
+  await action("Saved views").click()
+  await expect(second.getByRole("combobox", { name: "Audience" })).toHaveCount(0)
+  await action("My collection queue").click()
+  await expect(second.getByText("INV-0187")).toHaveCount(0)
+  await expect(second.getByRole("columnheader", { name: "Issue Date" })).toHaveCount(0)
+  await action("Saved views").click()
+  conflict = true
+  await second.getByPlaceholder("View name").fill("Keep this draft")
+  await action("Save").click()
+  await expect(second.getByText(/Another device changed/)).toBeVisible()
+  await action("Refresh").click()
+  await expect(second.getByPlaceholder("View name")).toHaveValue("Keep this draft")
+  await expect(action("Save")).toBeEnabled()
+  await second.close()
+
+  await button("Saved views").click()
+  await first.getByRole("combobox", { name: "Audience" }).click()
+  await first.getByRole("option", { name: "Accountants" }).click()
+  await first.getByLabel("Default name").fill("Collections")
+  await button("Use current view").click()
+  expect(roleRevision).toBe(0)
+  await button("Confirm").click()
+  await expect(first.getByText(/Default updated/)).toBeVisible()
+  const fresh = await visit(false)
+  await expect(fresh.getByText("INV-0187")).toHaveCount(0)
+  await expect(fresh.getByRole("columnheader", { name: "Issue Date" })).toHaveCount(0)
+  await fresh.getByRole("button", { name: "Clear filters" }).click()
+  await expect(fresh.getByText("INV-0187")).toBeVisible()
+  await fresh.getByRole("button", { name: "Saved views", exact: true }).click()
+  await fresh.getByRole("button", { name: "Apply default" }).click()
+  await expect(fresh.getByText("INV-0187")).toHaveCount(0)
+  await fresh.close()
+  await button("Remove default").click()
+  await button("Confirm").click()
+  await expect(button("Remove default")).toHaveCount(0)
+  expect(roleRevision).toBe(2)
+  expect(views).toHaveLength(1)
+  await first.close()
+})

@@ -1,3 +1,4 @@
+import { ListViewStoreContext, type ListViewStore, type ListSnapshot, type ListChange } from "../lib/list-view-sync"
 import { WorkspaceViewContext } from "../lib/power-view"
 import { ThemeProvider } from "../components/theme-provider"
 import { chooseSelectValue } from "../components/select-test-utils"
@@ -78,6 +79,43 @@ afterEach(() => {
 })
 
 describe("scoped accounting worklists", () => {
+  it("publishes the company starting view only after confirmation and excludes linked filters", async () => {
+    const snapshot: ListSnapshot = {
+      actor:"alpha",revision:"0",canSave:false,views:[],effective:null,
+      targets:[{label:"",audience:"company",revision:"13",view:null}],
+    }
+    const changes: ListChange[]=[]
+    const store: ListViewStore = {scope:"alpha:1:2",companyId:"2",organizationId:"1",supports:()=>true,
+      request:async (_module,_list,_signal,change)=>{
+        if (change) changes.push(change)
+        return snapshot
+      },
+    }
+    render(
+      <ListViewStoreContext.Provider value={store}>
+        <WorkspaceViewContext.Provider value={{power:true,moduleId:"accounting",tabId:"invoices"}}>
+          <InvoiceListView worklistScope={scope} invoices={rows} currencyOptions={currencies}
+            initialFilters={{id:"9007199254740992",search:"Acme",status:"sent"}}/>
+        </WorkspaceViewContext.Provider>
+      </ListViewStoreContext.Provider>
+    )
+    const button = (name:string)=>screen.getByRole("button",{name,exact:true})
+    await screen.findByText("INV-old")
+    fireEvent.click(button("Columns"))
+    fireEvent.click(button("Outstanding balances"))
+    fireEvent.click(button("Saved views"))
+    expect(screen.queryByPlaceholderText("View name")).toBeNull()
+    chooseSelectValue(screen.getByRole("combobox",{name:"Audience"}),"company")
+    fireEvent.change(screen.getByLabelText("Default name"),{target:{value:"  Balances  "}})
+    fireEvent.click(button("Use current view"))
+    expect(changes).toEqual([])
+    fireEvent.click(button("Confirm"))
+    await waitFor(()=>expect(changes).toEqual([{
+      expectedActor:"alpha",expectedRevision:"13",audience:"company",
+      views:[{name:"Balances",filters:{},search:"",hiddenColumns:["issueDate","amountTotal"]}],
+    }]))
+  })
+
   it("keeps Power tools closed by default, restores saved columns and preserves linked filters", async () => {
     const clear = vi.fn()
     const worklist = (userId: string) => (

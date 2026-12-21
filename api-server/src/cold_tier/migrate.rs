@@ -631,6 +631,13 @@ pub const MIGRATIONS: &[Migration] = &[
             "../../../lumiere-codegen/pg-migration-ledger/0072_durable_projection_delta.sql"
         ),
     },
+    Migration {
+        version: 73,
+        name: "list_view_preferences",
+        change_set: 62,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("list_views_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.

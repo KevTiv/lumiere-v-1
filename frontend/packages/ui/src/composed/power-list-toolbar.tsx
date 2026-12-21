@@ -6,11 +6,20 @@ import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Checkbox } from "../components/checkbox"
 import { Input } from "../components/input"
-import { toggleHiddenColumn } from "../lib/entity-table-view"
+import { useListViews } from "../lib/list-view-sync"
+import { ListDefaults, SyncNotice, type ListDraft } from "./list-defaults"
+import {
+  activeFilterEntries,
+  MAX_SAVED_FILTERS,
+  removeSavedFilter,
+  upsertSavedFilter,
+  toggleHiddenColumn,
+} from "../lib/entity-table-view"
 import type { ColumnPreset } from "../lib/workspace-access"
 import { cn } from "../lib/utils"
 
 interface SavedViews {
+  draft?: ListDraft
   label: string
   entries: readonly { name: string; summary: string; matches: boolean }[]
   description: ReactNode
@@ -69,6 +78,23 @@ export function PowerListToolbar({
   const matching =
     saved?.entries.find((entry) => entry.matches && entry.name === lastApplied) ??
     saved?.entries.find((entry) => entry.matches)
+  const effective = useListViews()?.snapshot?.effective
+  const draft = saved?.draft?.current
+  const defaultView = effective?.view
+  const activeDefault =
+    defaultView &&
+    draft &&
+    defaultView.search === draft.search &&
+    Object.keys(activeFilterEntries(defaultView.filters)).length === Object.keys(draft.filters).length &&
+    Object.entries(draft.filters).every(([key, value]) => defaultView.filters[key] === value) &&
+    columns?.items.every(
+      ({ key }) => !!defaultView.hiddenColumns?.includes(key) === !!draft.hiddenColumns?.includes(key),
+    )
+  const defaultLabel =
+    effective?.audience === "company"
+      ? t("common.listToolbar.companyDefault", { defaultValue: "Company default" })
+      : t("common.listToolbar.roleDefault", { defaultValue: "Role default" })
+  const activeName = matching?.name ?? (activeDefault ? defaultLabel + " · " + defaultView.name : undefined)
   const buttons = [
     filters && {
       key: "filters" as const,
@@ -161,12 +187,12 @@ export function PowerListToolbar({
         </div>
         {actions && <div className="ml-auto min-w-0 max-w-full">{actions}</div>}
       </div>
-      {(matching || activeFilters || onClearFilters) && (
+      {(activeName || activeFilters || onClearFilters) && (
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          {matching && (
+          {activeName && (
             <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
               <Bookmark aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate">{matching.name}</span>
+              <span className="truncate">{activeName}</span>
             </span>
           )}
           {activeFilters}
@@ -242,9 +268,24 @@ function SavedViewsPanel({
 }) {
   const { t } = useTranslation()
   const inputId = useId()
+  const sync = useListViews()
+  const remote = sync?.snapshot
+  const writable = !sync || !!remote?.canSave
+  const disabled = !!sync?.busy || !!sync?.error
   const [removing, setRemoving] = useState<string>()
   const trimmed = name.trim()
   const duplicate = saved.entries.some((entry) => entry.name.toLowerCase() === trimmed.toLowerCase())
+  const full = !!remote && !duplicate && remote.views.length >= MAX_SAVED_FILTERS
+  const submit = async () => {
+    if (!trimmed || disabled || full || !writable) return
+    if (sync) {
+      if (!remote || !saved.draft) return
+      const views = upsertSavedFilter(remote.views, { name: trimmed, ...saved.draft.current })
+      if (!(await sync.save("personal", views))) return
+    } else saved.onSave(trimmed)
+    setName("")
+    onDone(trimmed)
+  }
   return (
     <div className="grid min-w-0 gap-3 @min-[40rem]/tools:grid-cols-2 @min-[40rem]/tools:gap-6">
       <div className="min-w-0">
@@ -267,8 +308,15 @@ function SavedViewsPanel({
                       type="button"
                       size="sm"
                       variant="destructive"
-                      onClick={() => {
-                        saved.onRemove(entry.name)
+                      disabled={disabled || !writable}
+                      onClick={async () => {
+                        if (sync) {
+                          if (
+                            !remote ||
+                            !(await sync.save("personal", removeSavedFilter(remote.views, entry.name)))
+                          )
+                            return
+                        } else saved.onRemove(entry.name)
                         setRemoving(undefined)
                       }}
                     >
@@ -301,19 +349,22 @@ function SavedViewsPanel({
                       </span>
                       {entry.name === matching && <Check className="text-primary" aria-hidden />}
                     </Button>
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      variant="ghost"
-                      className="text-muted-foreground"
-                      aria-label={t("common.listToolbar.deleteSaved", {
-                        defaultValue: "Delete {{name}}",
-                        name: entry.name,
-                      })}
-                      onClick={() => setRemoving(entry.name)}
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
+                    {writable && (
+                      <Button
+                        type="button"
+                        disabled={disabled}
+                        size="icon-sm"
+                        variant="ghost"
+                        className="text-muted-foreground"
+                        aria-label={t("common.listToolbar.deleteSaved", {
+                          defaultValue: "Delete {{name}}",
+                          name: entry.name,
+                        })}
+                        onClick={() => setRemoving(entry.name)}
+                      >
+                        <Trash2 aria-hidden />
+                      </Button>
+                    )}
                   </>
                 )}
               </li>
@@ -325,32 +376,43 @@ function SavedViewsPanel({
         className="min-w-0 space-y-2 @min-[40rem]/tools:pr-9"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!trimmed) return
-          saved.onSave(trimmed)
-          setName("")
-          onDone(trimmed)
+          void submit()
         }}
       >
-        <label className="block text-sm font-medium" htmlFor={inputId}>
-          {t("common.listToolbar.saveCurrent", { defaultValue: "Save current view" })}
-        </label>
-        <div className="flex items-center gap-2">
-          <Input
-            id={inputId}
-            className="min-w-0 flex-1 bg-background"
-            value={name}
-            maxLength={60}
-            placeholder={t("common.listToolbar.viewName", { defaultValue: "View name" })}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Button size="sm" type="submit" disabled={!trimmed}>
-            {duplicate
-              ? t("common.listToolbar.replace", { defaultValue: "Replace" })
-              : t("common.save", { defaultValue: "Save" })}
-          </Button>
-        </div>
-        <div className="text-xs leading-relaxed text-muted-foreground">{saved.description}</div>
+        {writable && (
+          <>
+            <label className="block text-sm font-medium" htmlFor={inputId}>
+              {t("common.listToolbar.saveCurrent", { defaultValue: "Save current view" })}
+            </label>
+            <div className="flex items-center gap-2">
+              <Input
+                id={inputId}
+                className="min-w-0 flex-1 bg-background"
+                value={name}
+                disabled={!!sync?.busy}
+                maxLength={60}
+                placeholder={t("common.listToolbar.viewName", { defaultValue: "View name" })}
+                onChange={(event) => setName(event.target.value)}
+              />
+              <Button size="sm" type="submit" disabled={!trimmed || disabled || full}>
+                {duplicate
+                  ? t("common.listToolbar.replace", { defaultValue: "Replace" })
+                  : t("common.save", { defaultValue: "Save" })}
+              </Button>
+            </div>
+            {full && (
+              <p className="text-xs text-muted-foreground">
+                {t("common.listToolbar.limit", {
+                  defaultValue: "You have 20 views. Replace or delete a view to save another.",
+                })}
+              </p>
+            )}
+            <div className="text-xs leading-relaxed text-muted-foreground">{saved.description}</div>
+          </>
+        )}
+        <SyncNotice />
       </form>
+      {sync && saved.draft && <ListDefaults draft={saved.draft} close={() => onDone("")} />}
     </div>
   )
 }

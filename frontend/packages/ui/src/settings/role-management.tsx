@@ -458,6 +458,7 @@ export function RoleManagement() {
                 {[
                   { label: "Finance viewer", grants: ["module:accounting:read", "module:reports:read", "financial_report:read"] },
                   { label: "Personal layouts", grants: ["personal_page:write"] },
+                  { label: t("common.listToolbar.publishGrant", { defaultValue: "List defaults" }), grants: ["list_view_default:write", "admin:roles:read"] },
                   { label: "Prepare invoices and bills", grants: ["module:accounting:read", "account_move:read", "account_move:create"] },
                   { label: "Financial reporting", grants: ["module:reports:read", "financial_report:read", "financial_report:create", "financial_report:write"] },
                   { label: "Widget design", grants: ["module:reports:read", "dashboard_widget:read", "dashboard_widget:create"] },

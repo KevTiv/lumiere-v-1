@@ -1,6 +1,7 @@
 "use client"
 
 import type { Dispatch, SetStateAction } from "react"
+import { useListViews } from "../../lib/list-view-sync"
 import { useWorkspaceView } from "../../lib/power-view"
 import { useTranslation } from "@lumiere/i18n"
 import { Bookmark, Columns3, Trash2 } from "lucide-react"
@@ -23,6 +24,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../components/popove
 import {
   activeFilterEntries,
   readTableView,
+  readSavedFilters,
   removeSavedFilter,
   toggleHiddenColumn,
   upsertSavedFilter,
@@ -257,7 +259,10 @@ export function useEntityPowerTools(
 ): PowerListTools | undefined {
   const { power, presets } = useWorkspaceView()
   const { t } = useTranslation()
-  if (!power) return undefined
+  const sync = useListViews()
+  if (!power && !sync) return undefined
+  const allowed = new Set((config.filters ?? []).map((f) => f.key))
+  const entries = sync ? readSavedFilters(sync.snapshot?.views, allowed) : savedFilters
 
   // Exclude route constraints and IDs from saved preferences. Link filters still take priority on apply.
   const local = activeFilterEntries(
@@ -268,20 +273,49 @@ export function useEntityPowerTools(
     ),
   )
   const hidden = (entry: SavedTableFilter) => readTableView(entry, permittedColumnKeys, []).hiddenColumns
+  const apply = (entry: SavedTableFilter) => {
+    const clean = readSavedFilters([entry], allowed)[0]
+    if (!clean) return
+    if (config.searchable) setSearch(clean.search)
+    setPersistedFilters((prev) => ({
+      ...Object.fromEntries(Object.keys(prev).map((key) => [key, "__all__"])),
+      ...clean.filters,
+    }))
+    if (clean.hiddenColumns) setView((prev) => ({ ...prev, hiddenColumns: hidden(clean) }))
+  }
+  const detail = (key: string, value: string) => {
+    const field = config.filters?.find((f) => f.key === key)
+    return field?.options?.find((option) => option.value === value)?.label ?? value
+  }
   const saved = config.listViewKey
     ? {
         label: t("common.listToolbar.savedViews", { defaultValue: "Saved views" }),
-        entries: savedFilters.map((entry) => {
+        draft: {
+          current: { search, filters: local, hiddenColumns: view.hiddenColumns },
+          legacy: savedFilters,
+          apply,
+          summary: [
+            search,
+            ...Object.entries(local).map(
+              ([key, value]) =>
+                (config.filters?.find((f) => f.key === key)?.label ?? key) + " · " + detail(key, value),
+            ),
+            permittedColumns
+              .filter((col) => !view.hiddenColumns.includes(col.key))
+              .map((col) => col.label)
+              .join(", "),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        },
+        entries: entries.map((entry) => {
           const active = Object.entries(activeFilterEntries(entry.filters))
           const columns = entry.hiddenColumns && hidden(entry)
           return {
             name: entry.name,
             summary: [
               entry.search,
-              ...active.map(([key, value]) => {
-                const field = config.filters?.find((f) => f.key === key)
-                return field?.options?.find((option) => option.value === value)?.label ?? value
-              }),
+              ...active.map(([key, value]) => detail(key, value)),
               columns &&
                 t("common.listToolbar.visibleColumns", {
                   defaultValue: "{{visible}} of {{total}} columns",
@@ -305,14 +339,8 @@ export function useEntityPowerTools(
           defaultValue: "Includes your search, filters and visible columns.",
         }),
         onApply: (name: string) => {
-          const entry = savedFilters.find((item) => item.name === name)
-          if (!entry) return
-          setSearch(entry.search)
-          setPersistedFilters((prev) => ({
-            ...Object.fromEntries(Object.keys(prev).map((key) => [key, "__all__"])),
-            ...entry.filters,
-          }))
-          if (entry.hiddenColumns) setView((prev) => ({ ...prev, hiddenColumns: hidden(entry) }))
+          const entry = entries.find((item) => item.name === name)
+          if (entry) apply(entry)
         },
         onSave: (name: string) =>
           setSavedFilters((prev) =>

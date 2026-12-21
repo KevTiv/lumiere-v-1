@@ -492,6 +492,7 @@ export const resourceGroups: ResourceGroup[] = [
     label: "Personal pages and widgets",
     resources: [
       { resource: "personal_page", label: "Edit and reset own pages", actions: ["write"] },
+      { resource: "list_view_default", label: "Publish company and role list defaults", actions: ["write"] },
       { resource: "dashboard_widget", label: "Reusable widgets", actions: ["read", "create", "write"] },
       { resource: "dashboard", label: "Shared dashboards", actions: ["read", "create", "write"] },
     ],

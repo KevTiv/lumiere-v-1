@@ -1,5 +1,7 @@
 "use client"
 import type { PowerListTools } from "../composed/power-list-toolbar"
+import { useListViews } from "../lib/list-view-sync"
+import { activeFilterEntries } from "../lib/entity-table-view"
 import { useWorkspaceView } from "../lib/power-view"
 
 import { Search, X } from "lucide-react"
@@ -28,6 +30,7 @@ import type { EntityColumn } from "../lib/entity-view-types"
 import type { AccountingListDisplayProps } from "./accounting-list-display"
 import {
   WORKLIST_COLUMNS,
+  readAccountingWorklistPreferences,
   type AccountingWorklistView,
   type NamedAccountingWorklist,
 } from "./accounting-worklist-model"
@@ -64,7 +67,7 @@ interface AccountingWorklistToolbarProps extends Pick<
 export function AccountingWorklistToolbar({
   value,
   onChange,
-  saved,
+  saved: localSaved,
   onSave,
   onRemove,
   columns,
@@ -80,7 +83,9 @@ export function AccountingWorklistToolbar({
   onExport,
   onClearSelection,
 }: AccountingWorklistToolbarProps) {
-  const { power } = useWorkspaceView()
+  const sync = useListViews()
+  const power = useWorkspaceView().power || !!sync
+  const saved = sync ? readAccountingWorklistPreferences({version:1,saved:sync.snapshot?.views}).saved : localSaved
   const { t } = useTranslation()
   const [name, setName] = useState("")
   const [chosenView, setChosenView] = useState("")
@@ -152,6 +157,11 @@ export function AccountingWorklistToolbar({
   const statusHint = t("accounting.worklists.statusHint", {
     defaultValue: "Open describes the balance only. CSV exports include the currency.",
   })
+  const current = {
+    search: initialFilters.search === undefined ? value.search : "",
+    filters: activeFilterEntries(Object.fromEntries(localFilters.map(key=>[key,value.filters[key]]))),
+    hiddenColumns: value.hiddenColumns,
+  }
   const powerTools: PowerListTools | undefined = power
     ? {
         filterHint:
@@ -183,6 +193,16 @@ export function AccountingWorklistToolbar({
           )),
         saved: {
           label: t("accounting.worklists.savedViews", { defaultValue: "Saved views" }),
+          draft: {
+            current,
+            apply: entry => onChange(readAccountingWorklistPreferences({version:1,current:entry}).current),
+            legacy: localSaved.map(item=>({...item, filters:{...item.filters}})),
+            summary: [
+              current.search,
+              ...Object.entries(current.filters).map(([key,v]) => filterLabel(key) + " · " + filterValueLabel(key,v)),
+              columns.filter(col=>!current.hiddenColumns.includes(col.key)).map(col=>col.label).join(", "),
+            ].filter(Boolean).join(" · "),
+          },
           entries: saved.map((view) => ({
             name: view.name,
             matches:
@@ -212,7 +232,7 @@ export function AccountingWorklistToolbar({
               {t("common.listToolbar.savesLayout", {
                 defaultValue: "Includes your search, filters and visible columns.",
               })}{" "}
-              {storageHint}
+              {!sync && storageHint}
               {hasLinked && <p className="mt-1">{linkedHint}</p>}
             </>
           ),

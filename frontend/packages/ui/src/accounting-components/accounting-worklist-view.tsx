@@ -29,6 +29,7 @@ import { KpiStrip } from "../components/kpi-strip"
 import { EmptyStateCard } from "../components/empty-state-card"
 import { useEntityTable } from "../entity-views/use-entity-table"
 import { useEntityTableExport } from "../entity-views/use-entity-table-export"
+import { ListViewBoundary, useListViews } from "../lib/list-view-sync"
 import { useRBAC } from "../lib/rbac-context"
 import type { AccountMove } from "../lib/accounting-types"
 import type { ModuleDataState } from "../lib/module-data-state"
@@ -145,7 +146,12 @@ export function AccountingWorklistView(props: AccountingWorklistViewProps) {
       />
     )
   const key = `${props.kind}:${props.worklistScope?.organizationId}:${props.worklistScope?.companyId}:${props.worklistScope?.userId ?? "session"}`
-  return <ReadyAccountingWorklist key={key} {...props} />
+  return (
+    <ListViewBoundary key={key} listId={props.kind === "bill" ? "bills" : "invoices"}
+      company={String(props.worklistScope?.companyId)} organization={String(props.worklistScope?.organizationId)}>
+      <ReadyAccountingWorklist {...props} />
+    </ListViewBoundary>
+  )
 }
 
 function useWorklistPreferences(key: string | null) {
@@ -187,10 +193,18 @@ function ReadyAccountingWorklist(props: AccountingWorklistViewProps) {
   const { t } = useTranslation()
   const storageKey = accountingWorklistKey(props.worklistScope, props.kind)
   const preferenceKey = storageKey && props.preferenceContext ? `${storageKey}:${props.preferenceContext}` : storageKey
+  const sync = useListViews()
   const { preferences, update, persistent } = useWorklistPreferences(preferenceKey)
+  const [startingView, setStartingView] = useState(() => {
+    if (!sync?.initial) return null
+    const { current } = readAccountingWorklistPreferences({version: 1, current: sync.initial})
+    return props.preferenceContext || Object.keys(props.initialFilters ?? {}).length
+      ? { ...EMPTY_WORKLIST, hiddenColumns: current.hiddenColumns } : current
+  })
   // Mount the table owner only after its effective saved filters are known.
   if (!preferences) return <p role="status" className="p-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
-  return <AccountingWorklistTable {...props} preferences={preferences} update={update} persistent={persistent} storageKey={storageKey} />
+  return <AccountingWorklistTable {...props} preferences={startingView ? {...preferences, current: startingView} : preferences}
+    update={startingView ? (next) => setStartingView(next.current) : update} persistent={persistent} storageKey={storageKey} />
 }
 
 function AccountingWorklistTable({

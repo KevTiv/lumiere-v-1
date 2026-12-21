@@ -1,6 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { listViewStore } from "../../../../lib/list-view-store"
+import { ListViewStoreContext } from "../../../../../packages/ui/src/lib/list-view-sync"
+import { useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ErpSessionProvider } from "@lumiere/erp-session"
@@ -45,6 +47,10 @@ function Preview() {
   const [limited, setLimited] = useState(false)
   const [userId, setUserId] = useState("alex")
   const [companyId, setCompanyId] = useState(7n)
+  const synced = params.get("sync") === "1"
+  const store = useMemo(() => synced
+    ? listViewStore(userId + ":" + companyId, userId, "1", companyId.toString(), fetch)
+    : null, [userId, companyId, synced])
   const scope = { organizationId: 1n, companyId }
   const roles = mapBackendRolesToRoles([
     {
@@ -142,6 +148,7 @@ function Preview() {
             : []
         }
       >
+        <ListViewStoreContext.Provider value={store}>
         <ModuleView
           key={config.id}
           config={config}
@@ -173,6 +180,7 @@ function Preview() {
             ],
           }}
         />
+        </ListViewStoreContext.Provider>
       </RBACProvider>
       <output data-testid="fixture-queue">{params.get("ownerQueue")}</output>
     </main>

@@ -584,3 +584,16 @@ fn application_rollback_rejects_future_contract_migrations() {
         .to_string()
         .contains("future contract migration"));
 }
+
+#[test]
+fn list_views_preserve_the_existing_migration_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..72]),
+        "sha256:b580d199e34ef9fc0b51c840eba52eaece4f1b3cd8f18330d8496093d37f994e"
+    );
+    let migration = MIGRATIONS[72];
+    assert_eq!(migration.phase, MigrationPhase::Expand);
+    assert!(migration
+        .sql
+        .contains("primary key (organization_id, company_id, module_id, list_id, audience)"));
+}

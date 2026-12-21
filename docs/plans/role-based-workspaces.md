@@ -1,18 +1,33 @@
 # Role-based workspaces and configuration
 
-**Status** · The first implementation covers role editing, personal layouts across all 29 hosts, and an opt-in Power view for Accounting and Reports. The rest of this document describes the longer-term design.
+**Status** · The implementation covers role editing, personal layouts across all 29 hosts, an opt-in Power view for Accounting and Reports, and synced list views with company and role defaults. The rest of this document describes the longer-term design.
 
-**TODO · Consultants** remain outside this release. There is no consultant role, engagement, setup workspace or new access path. Shared publishing and default assignments are also future work.
+**TODO · Consultants** remain outside this release. There is no consultant role, engagement, setup workspace or new access path. Publishing entire page layouts and assigning full workspaces remain future work.
 
 ## Using the accountant pilot
 
 1. In **Settings → Roles**, create a responsibility or edit a non-system role. Add only the suggested grants needed for that job. Review the exact additions and removals, preserved grants and affected modules. A personal layout grant applies across every page the member can read. A finance viewer does not receive posting, export or personal layout rights from that preset.
 2. In **Settings → Users**, edit a member and expand **Preview finance access**. Compare active primary and additional roles with the draft. Current temporary assignments display an end time and cannot become the primary role. The preview includes organization overrides when readable and identifies a role-only estimate otherwise. It cannot certify field access, record state, separation of duties or platform superuser access. The server validates changes.
-3. In **Accounting** or **Reports**, open **My access** to inspect the signed-in actor's prerequisites. Toggle **Power view** to expand view settings and use compact rows. Choose **Edit pins** to set up to five shortcuts. Alt + 1 through Alt + 5 open them in order. Turning the toggle off restores everyday density and hides shortcuts. Explicit column and filter changes remain list preferences.
+3. In **Accounting** or **Reports**, open **My access** to inspect the signed-in actor's prerequisites. Toggle **Power view** for compact rows and pinned shortcuts. Open **Filters**, **Saved views** or **Columns** as needed. Choose **Edit pins** to set up to five shortcuts. Alt + 1 through Alt + 5 open them in order. Turning the toggle off restores everyday density and hides shortcuts. Explicit column and filter changes remain list preferences.
 4. In Accounting, start with overdue invoices or draft bills. Choose **Outstanding balances** to review unpaid amounts or **Document totals** to compare invoices. Bank statements move first for members with the full settlement grants. Opening a queue never posts a payment.
 5. In Reports, choose generated or draft reports. Drafts move first for report authors. In Trial balance, switch between **Closing balances** and **Period movement**. Regeneration, archiving and deletion show the eligible count before confirmation. Export, regeneration and archiving currently share `financial_report:write`.
 
+### Personal list views and defaults
+
+1. Select the operating company and open a list. Choose filters and visible columns. Under **Saved views**, give the view a name and choose **Save**. Applying it on another device restores the search, filters and column choices. Sorting, density, selection and pins stay separate.
+2. In **Settings → Roles**, use **Personal layouts** to grant `personal_page:write` to members who may save, replace and delete their own views. This existing grant also allows personal page edits. Reading the host module is required for every request. Readers can use existing views and adjust the current list.
+3. For an administrator, **List defaults** adds `list_view_default:write` and role read access. Review these grants before saving the role. The API checks both permissions, role field visibility, company membership and any delegated company restriction. It offers only active roles in the organization. No business or administrative grant is created by a list default.
+4. In the desired company, open the target list and configure it or apply a personal view. Under **Saved views**, choose **Everyone in this company** or a role in **Audience**. Enter a default name, choose **Use current view** and check the audience, search terms, filters and columns before confirming. Avoid private information in shared names and search terms. **Remove default** restores the next applicable choice.
+5. On opening a list, the server selects the primary role first, followed by active additional roles in ascending numeric ID order, then the company. With no applicable default the list uses its ordinary preferences. A linked queue or filter retains its own search and filters. **Apply default** restores the shared settings explicitly. Only currently permitted columns can render.
+6. Saved views refresh on open, window focus or **Refresh**. A conflicting save requires a refresh and review. An open list keeps in-progress edits when someone publishes a new default. The next visit uses the new default.
+
+The API stores up to 20 personal views per member, organization, company, module and list. Each company and role has a separate revision for its single default, including after removal. Only the server determines the personal owner and the user's active roles. Previously saved browser views with identifiable user and company scope can be applied and saved explicitly. Older unscoped keys stay on their original device and are never uploaded automatically.
+
+**Module integration.** The module page host supplies the module and page. Entity views use their stable configuration ID. A custom `EntityTable` can set `listId` to a stable identifier within that page. Accounting uses the same boundary and toolbar with its own invoice and bill validators. Keep record identifiers and URL state out of list IDs. Exclude linked filters from saved drafts, filter incoming preferences against the current schema and keep ordinary record authorization in the module.
+
 ### Deployment checklist
+
+- Apply additive PostgreSQL migration 73 through the application migration runner before deploying the list view API and web client. Confirm that the API uses the matching catalog checksum from the release manifest. Check that the selected roles have appropriate grants in the intended company. Test a new browser session, a changed role and a different company before rollout.
 
 - Before enabling the stricter save path, inventory roles using the personal page impact preview. Grant `personal_page:write` through existing role administration only to reviewed editors. No role data is automatically changed. A wildcard can already cover the grant. Explicit denials continue to apply.
 - Deploy the matching native and API checks together at the reviewed cutover, then the UI. A reader without the additional grant retains saved layouts and loses the ability to save or reset. An older client can receive a denial on save. No rewrite of stored layouts is required.

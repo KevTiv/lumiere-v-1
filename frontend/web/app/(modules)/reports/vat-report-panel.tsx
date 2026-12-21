@@ -254,7 +254,7 @@ export function VatReportPanel({ organizationId, companyId, companyCurrencyId, f
         {t("reports.vat.generate")}
       </Button>
 
-      <EntityTable config={tableConfig} data={vatReports} />
+      <EntityTable listId="vat-reports" config={tableConfig} data={vatReports} />
     </div>
   )
 }
