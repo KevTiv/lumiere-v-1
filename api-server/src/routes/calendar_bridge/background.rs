@@ -80,6 +80,7 @@ pub(super) async fn settings(
                 "INSERT INTO work.calendar_bindings AS b (organization_id,company_id,actor_id,connection_key,enabled) VALUES ($1,$2,$3,$4,$5)
                  ON CONFLICT (organization_id,company_id,actor_id,connection_key) DO UPDATE SET
                  enabled=EXCLUDED.enabled,
+                 revoked_at=CASE WHEN $5 THEN NULL ELSE COALESCE(b.revoked_at, now()) END,
                  background_grant=CASE WHEN $5 THEN b.background_grant END,
                  job_token=CASE WHEN $5 THEN b.job_token END,
                  job_until=CASE WHEN $5 THEN b.job_until END,
@@ -124,7 +125,15 @@ async fn claim(db: &Client, req: &Request, job: &str) -> Result<Option<String>, 
     let [o, c, a, k] = req.params();
     let row = db.query_opt(&format!(
         "UPDATE work.calendar_bindings SET job_token=$5, job_until=now()+interval '180 seconds'
-         WHERE {PREDICATE} AND enabled AND background_grant IS NOT NULL
+         WHERE {PREDICATE} AND enabled AND revoked_at IS NULL AND background_grant IS NOT NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM work.calendar_connections cc
+               WHERE cc.organization_id = work.calendar_bindings.organization_id
+                 AND cc.company_id = work.calendar_bindings.company_id
+                 AND cc.actor_id = work.calendar_bindings.actor_id
+                 AND cc.connection_key = work.calendar_bindings.connection_key
+                 AND cc.status = 'revoked'
+           )
            AND (job_until IS NULL OR job_until<=now()) AND (lease_until IS NULL OR lease_until<=now())
            AND (last_run IS NULL OR last_run<=now()-interval '5 minutes')
          RETURNING background_grant"),

@@ -79,11 +79,11 @@ export async function reconcileCalendar({ scope, provider, signal, refetch, upda
   const steps = choice ? [resolveConflict(plan, choice)] : plan
   for (const step of steps) {
     if (step.action === "conflict") continue
-    if (step.action === "receive") {
+    if (step.action === "receive" || step.action === "merge") {
       // A previous step or an edit in another tab may have changed availability.
       const current = await loadPlan()
       const stillCurrent = choice ? resolveConflict(current, choice) : current.find(row => row.localId === step.localId)
-      if (stillCurrent?.action !== "receive") throw new Error("Reservation changed")
+      if (stillCurrent?.action !== step.action) throw new Error("Reservation changed")
     }
     check?.()
     await applySyncStep(scope, provider, step, signal, update)

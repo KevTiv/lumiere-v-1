@@ -1,13 +1,17 @@
 import {
-  asSpan, planBlocks, providerNames, sameRange, timeRange, type Change, type Provider, type Snapshot, type Span, type SyncStep as PlannedStep,
+  asSpan, planBlocks, providerNames, sameRange, suggestMergeSpan, timeRange, type Change, type Provider, type Snapshot, type Span, type SyncStep as PlannedStep,
 } from "../../../lib/calendar-plan"
-export { asSpan, providerNames, syncWindow, type Binding, type Provider, type Snapshot, type Span } from "../../../lib/calendar-plan"
+export { asSpan, providerNames, suggestMergeSpan, syncWindow, type Binding, type Provider, type Snapshot, type Span } from "../../../lib/calendar-plan"
 import { zonedCalendarDayStart } from "@lumiere/erp-shared/calendar-timezone"
 import { identityKey } from "../crm/my-activities"
 import { blockActivityId, busyRanges, overlapsBusyTime } from "./activity-block"
 import { eventDate, eventStateTag, eventText, type CalendarEventCells } from "./calendar-event"
 
-export type SyncStep = PlannedStep & { activityId?: string }
+export type SyncStep = Omit<PlannedStep, "action"> & {
+  action: PlannedStep["action"] | "merge"
+  merged?: Span
+  activityId?: string
+}
 export type SyncScope = { actor: string; organizationId: string; companyId: string }
 export type SyncStatus = {
   connected: boolean
@@ -101,7 +105,7 @@ export function planCalendarSync(rows: readonly CalendarEventCells[], actor: str
     : step)
 }
 
-export type Resolution = { step: SyncStep; use: "local" | "remote" }
+export type Resolution = { step: SyncStep; use: "local" | "remote" | "merge"; merged?: Span }
 
 export function resolveConflict(steps: SyncStep[], choice: Resolution): SyncStep {
   const original = choice.step
@@ -110,6 +114,12 @@ export function resolveConflict(steps: SyncStep[], choice: Resolution): SyncStep
   if (!match) throw new Error("Calendar changed since review")
   if (choice.use === "remote" && match.local) return { ...match, action: "receive" }
   if (choice.use === "local" && match.remote) return { ...match, action: match.local ? "push" : "remove" }
+  if (choice.use === "merge" && match.local && match.remote) {
+    const merged = choice.merged ?? suggestMergeSpan(match.local, match.remote)
+    if (!merged) throw new Error("Cannot merge cancelled time")
+    timeRange(merged)
+    return { ...match, action: "merge", merged }
+  }
   throw new Error("Cannot recreate cancelled time")
 }
 
@@ -119,23 +129,88 @@ export async function applySyncStep(scope: SyncScope, provider: Provider, step: 
   signal.throwIfAborted()
   const { localId, version, remote } = step
   if (step.action === "conflict") throw new Error("Review required")
-  if (step.action === "receive") {
+  if (step.action === "receive" || step.action === "merge") {
     if (!step.activityId || !step.local) throw new Error("Missing activity block")
     // The ERP consumes this precondition without changing the saved reference.
     // A worker or another tab may have moved the block since the last read.
     const micros = (value: string) => BigInt(Date.parse(value)) * 1000n
     const description = `lumiere:activity-block:v1:${step.activityId}:if-confirmed:${micros(step.local.start)}:${micros(step.local.stop)}`
     const timestamp = (value: string) => ({ microsSinceUnixEpoch: micros(value) })
-    await update({ eventId: localId, params: remote
-      ? { description, start: timestamp(remote.start), stop: timestamp(remote.stop) }
+    const targetSpan = step.action === "merge" ? step.merged : remote
+    if (step.action === "merge" && !targetSpan) throw new Error("Missing merged span")
+    await update({ eventId: localId, params: targetSpan
+      ? { description, start: timestamp(targetSpan.start), stop: timestamp(targetSpan.stop) }
       : { description, state: "cancelled" } })
     signal.throwIfAborted()
   }
   // The server re-reads both sides before advancing the baseline. Pushes send
   // only the verified local ID and remote version, never client-supplied event contents.
   const result = await request<{ ok: boolean }>(scope, {
-    action: step.action === "receive" ? "accept" : step.action,
+    action: step.action === "receive" ? "accept" : step.action === "merge" ? "push" : step.action,
     provider, localId, version,
   }, signal)
   if (result.ok !== true) throw new Error("Calendar write unconfirmed")
+}
+
+export type OAuthStartResult = {
+  provider: "google" | "microsoft"
+  authorizationUrl: string
+  state: string
+  expiresAt: string
+}
+
+export type ConnectorActionResult = {
+  connected?: boolean
+  disconnected?: boolean
+  provider: Provider
+  status?: "active" | "revoked"
+  connectionKey?: string
+}
+
+async function connectorRequest<T>(body: object, signal?: AbortSignal): Promise<T> {
+  const response = await fetch("/api/calendar/connectors", {
+    method: "POST",
+    cache: "no-store",
+    credentials: "same-origin",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error("Calendar connector request failed")
+  return response.json()
+}
+
+export function startOAuthConnector(
+  scope: SyncScope,
+  provider: "google" | "microsoft",
+  redirectUri: string,
+  signal?: AbortSignal,
+): Promise<OAuthStartResult> {
+  return connectorRequest<OAuthStartResult>(
+    { ...scope, action: "oauth_start", provider, redirectUri },
+    signal,
+  )
+}
+
+export function connectIcloudCalendar(
+  scope: SyncScope,
+  input: { appleId: string; appPassword: string; calendarUrl?: string; timeZone?: string },
+  signal?: AbortSignal,
+): Promise<ConnectorActionResult> {
+  return connectorRequest<ConnectorActionResult>(
+    { ...scope, action: "icloud_connect", ...input },
+    signal,
+  )
+}
+
+export function disconnectCalendarConnector(
+  scope: SyncScope,
+  provider: Provider,
+  reason = "user_disconnected",
+  signal?: AbortSignal,
+): Promise<ConnectorActionResult> {
+  return connectorRequest<ConnectorActionResult>(
+    { ...scope, action: "disconnect", provider, reason },
+    signal,
+  )
 }

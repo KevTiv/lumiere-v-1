@@ -23,13 +23,19 @@ use stdb_auth::{
 use tower_cookies::Cookies;
 
 mod background;
+pub(crate) mod conflict_review;
+pub(crate) mod connectors;
+pub(crate) mod icloud_caldav;
+pub(crate) mod oauth_pkce;
 mod receive;
 
 const PREDICATE: &str =
     "organization_id=$1 AND company_id=$2 AND actor_id=$3 AND connection_key=$4";
 
 pub(super) fn router() -> Router<Arc<AppState>> {
-    Router::new().route("/calendar/bridge", post(bridge))
+    Router::new()
+        .route("/calendar/bridge", post(bridge))
+        .merge(connectors::router())
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]

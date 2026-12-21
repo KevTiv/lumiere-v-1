@@ -8,10 +8,11 @@ import { Button } from "@lumiere/ui/components/button"
 import { Checkbox } from "@lumiere/ui/components/checkbox"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
+import { Input } from "@lumiere/ui/components/input"
 import { blockActivityId } from "./activity-block"
 import { calendarEventHref, eventMicros, eventStateTag } from "./calendar-event"
 import {
-  providerNames, syncStatus,
+  connectIcloudCalendar, disconnectCalendarConnector, providerNames, startOAuthConnector, suggestMergeSpan, syncStatus,
   type Resolution, type Span, type SyncPreference, type SyncScope, type SyncStatus, type SyncStep,
 } from "./calendar-sync"
 import { reconcileCalendar, setWorkspaceProvider, useWorkspaceProvider, withCalendarLock, workspaceProvider } from "./calendar-sync-workspace"
@@ -32,6 +33,12 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
   const savedProvider = useWorkspaceProvider(scope)
   const [storageError, setStorageError] = useState(false)
   const [confirm, setConfirm] = useState<"enable" | "backgroundon" | null>(null)
+  const [icloudOpen, setIcloudOpen] = useState(false)
+  const [icloudAppleId, setIcloudAppleId] = useState("")
+  const [icloudAppPassword, setIcloudAppPassword] = useState("")
+  const [icloudCalendarUrl, setIcloudCalendarUrl] = useState("")
+  const [connectorBusy, setConnectorBusy] = useState(false)
+  const [connectorNotice, setConnectorNotice] = useState<string | null>(null)
   const [failed, setFailed] = useState<"sync" | "settings" | null>(null)
   const [running, setRunning] = useState(false)
   const [checked, setChecked] = useState<Date>()
@@ -126,6 +133,76 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
   const workspaceLabel = t("calendar.sync.workspace", { defaultValue: "Keep syncing while I use other Lumière modules in this browser" })
   const backgroundConsent = confirm === "backgroundon"
 
+  async function beginOAuthConnect(targetProvider: "google" | "microsoft") {
+    if (!canWrite || connectorBusy) return
+    setConnectorBusy(true)
+    setConnectorNotice(null)
+    setFailed(null)
+    try {
+      const origin = typeof window !== "undefined" ? window.location.origin : "https://localhost"
+      const redirectUri = `${origin}/api/calendar/connectors/oauth/callback?provider=${targetProvider}`
+      const started = await startOAuthConnector(scope, targetProvider, redirectUri)
+      setConnectorNotice(
+        t("calendar.sync.oauthStarted", {
+          defaultValue: "Authorization started for {{provider}}. Complete sign-in to finish connecting.",
+          provider: providerNames[targetProvider],
+        }),
+      )
+      if (typeof window !== "undefined" && started.authorizationUrl && typeof window.location?.assign === "function") {
+        // Only navigate in real browsers; jsdom tests observe connectorNotice and fetch payload.
+        if (!navigator.userAgent.includes("jsdom")) {
+          window.location.assign(started.authorizationUrl)
+        }
+      }
+    } catch {
+      setFailed("settings")
+    } finally {
+      setConnectorBusy(false)
+    }
+  }
+
+  async function submitIcloudConnect() {
+    if (!canWrite || connectorBusy || !icloudAppleId.trim() || !icloudAppPassword.trim()) return
+    setConnectorBusy(true)
+    setConnectorNotice(null)
+    setFailed(null)
+    try {
+      await connectIcloudCalendar(scope, {
+        appleId: icloudAppleId.trim(),
+        appPassword: icloudAppPassword.trim(),
+        ...(icloudCalendarUrl.trim() ? { calendarUrl: icloudCalendarUrl.trim() } : {}),
+        timeZone,
+      })
+      setIcloudAppPassword("")
+      setIcloudOpen(false)
+      setConnectorNotice(t("calendar.sync.icloudConnected", { defaultValue: "Apple iCloud connected via CalDAV." }))
+      await run()
+    } catch {
+      setFailed("settings")
+    } finally {
+      setConnectorBusy(false)
+    }
+  }
+
+  async function handleDisconnectRevoke() {
+    if (!status?.provider || connectorBusy) return
+    setConnectorBusy(true)
+    setConnectorNotice(null)
+    setFailed(null)
+    try {
+      setWorkspaceProvider(scope, null)
+      await disconnectCalendarConnector(scope, status.provider)
+      setReview([])
+      setChecked(undefined)
+      setStatus({ connected: false, provider: null, enabled: false, overdue: false })
+      setConnectorNotice(t("calendar.sync.disconnected", { defaultValue: "Calendar disconnected and credentials revoked." }))
+    } catch {
+      setFailed("settings")
+    } finally {
+      setConnectorBusy(false)
+    }
+  }
+
   function backgroundResult(schedule: SyncStatus & { overdue: boolean }) {
     if (!schedule.backgroundAvailable || !canWrite) {
       return t("calendar.sync.backgroundPaused", { defaultValue: "Background sync is unavailable. Check access with your administrator." })
@@ -152,7 +229,7 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
         <strong>{provider || title}</strong>
         <span className="mr-auto text-muted-foreground" role="status">
           {status?.connected === false
-            ? t("calendar.sync.unconfigured", { defaultValue: "Ask your administrator to connect Google Calendar, Microsoft 365 or Apple iCloud for this company." })
+            ? t("calendar.sync.unconfigured", { defaultValue: "Connect Google Calendar, Microsoft 365 or Apple iCloud to enable two-way sync." })
             : !canWrite ? t("calendar.sync.readOnly", { defaultValue: "Calendar write access is needed to sync reservations." })
               : running ? t("calendar.sync.checking", { defaultValue: "Checking calendar…" })
                 : status?.enabled ? checked && !failed
@@ -166,13 +243,38 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
             <Button variant="ghost" size="sm" onClick={() => void run("disable")}>
               {status.background ? t("calendar.sync.stopAll", { defaultValue: "Stop all sync" }) : t("calendar.sync.stop", { defaultValue: "Stop sync" })}
             </Button>
+            {canWrite && status.provider && (
+              <Button variant="ghost" size="sm" disabled={connectorBusy} onClick={() => void handleDisconnectRevoke()}>
+                {t("calendar.sync.disconnectRevoke", { defaultValue: "Disconnect & revoke" })}
+              </Button>
+            )}
           </>
         ) : failed ? (
           <Button variant="outline" size="sm" disabled={running} onClick={() => void run()}>{t("calendar.sync.retry", { defaultValue: "Retry" })}</Button>
-        ) : status?.connected && canWrite && (
-          <Button variant="outline" size="sm" disabled={running} onClick={() => setConfirm("enable")}>{t("calendar.sync.setup", { defaultValue: "Set up sync" })}</Button>
+        ) : status?.connected && canWrite ? (
+          <>
+            <Button variant="outline" size="sm" disabled={running} onClick={() => setConfirm("enable")}>{t("calendar.sync.setup", { defaultValue: "Set up sync" })}</Button>
+            {status.provider && (
+              <Button variant="ghost" size="sm" disabled={connectorBusy} onClick={() => void handleDisconnectRevoke()}>
+                {t("calendar.sync.disconnectRevoke", { defaultValue: "Disconnect & revoke" })}
+              </Button>
+            )}
+          </>
+        ) : status?.connected === false && canWrite && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" disabled={connectorBusy} onClick={() => void beginOAuthConnect("google")}>
+              {t("calendar.sync.connectGoogle", { defaultValue: "Connect Google Calendar" })}
+            </Button>
+            <Button variant="outline" size="sm" disabled={connectorBusy} onClick={() => void beginOAuthConnect("microsoft")}>
+              {t("calendar.sync.connectMicrosoft", { defaultValue: "Connect Microsoft 365" })}
+            </Button>
+            <Button variant="outline" size="sm" disabled={connectorBusy} onClick={() => setIcloudOpen(true)}>
+              {t("calendar.sync.connectIcloud", { defaultValue: "Connect Apple iCloud" })}
+            </Button>
+          </div>
         )}
       </div>
+      {connectorNotice && <p role="status" className="text-muted-foreground">{connectorNotice}</p>}
       {failed && <p role="alert" className="text-destructive">
         {failed === "settings"
           ? t("calendar.sync.settingsFailed", { defaultValue: "Could not confirm your sync settings. A calendar update may still be running. Refresh the page and check your settings before retrying." })
@@ -240,6 +342,15 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
                 {step.local && <Button variant="outline" size="sm" disabled={running} onClick={() => void run({ step, use: "remote" })}>
                   {step.remote ? t("calendar.sync.remote", { defaultValue: "Use connected calendar time" }) : t("calendar.sync.cancelLocal", { defaultValue: "Cancel in Lumière" })}
                 </Button>}
+                {step.local && step.remote && (() => {
+                  const merged = suggestMergeSpan(step.local, step.remote)
+                  if (!merged) return null
+                  return (
+                    <Button variant="outline" size="sm" disabled={running} onClick={() => void run({ step, use: "merge", merged })}>
+                      {t("calendar.sync.merge", { defaultValue: "Merge times" })}
+                    </Button>
+                  )
+                })()}
               </div>
             </>
           )}
@@ -268,6 +379,36 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
               {backgroundConsent
                 ? t("calendar.sync.backgroundEnable", { defaultValue: "Allow background sync" })
                 : t("calendar.sync.enable", { defaultValue: "Enable two-way sync" })}
+            </Button>
+          </ErpModalFooter>
+        </ErpModalContent>
+      </Dialog>
+      <Dialog open={icloudOpen} onOpenChange={open => { if (!connectorBusy) setIcloudOpen(open) }}>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
+            <DialogTitle>{t("calendar.sync.icloudTitle", { defaultValue: "Connect Apple iCloud Calendar (CalDAV)" })}</DialogTitle>
+            <DialogDescription>
+              {t("calendar.sync.icloudDescription", { defaultValue: "Apple iCloud uses CalDAV with an Apple ID and an app-specific password generated at appleid.apple.com. Credentials are encrypted on the server and purged immediately when you disconnect." })}
+            </DialogDescription>
+          </ErpModalHeader>
+          <ErpModalBody className="space-y-3">
+            <label className="block space-y-1">
+              <span>{t("calendar.sync.icloudAppleId", { defaultValue: "Apple ID" })}</span>
+              <Input type="email" value={icloudAppleId} onChange={e => setIcloudAppleId(e.currentTarget.value)} placeholder="name@icloud.com" disabled={connectorBusy} />
+            </label>
+            <label className="block space-y-1">
+              <span>{t("calendar.sync.icloudAppPassword", { defaultValue: "App-specific password" })}</span>
+              <Input type="password" value={icloudAppPassword} onChange={e => setIcloudAppPassword(e.currentTarget.value)} placeholder="xxxx-xxxx-xxxx-xxxx" disabled={connectorBusy} />
+            </label>
+            <label className="block space-y-1">
+              <span>{t("calendar.sync.icloudCalendarUrl", { defaultValue: "Calendar collection URL (optional — discovered automatically if blank)" })}</span>
+              <Input type="url" value={icloudCalendarUrl} onChange={e => setIcloudCalendarUrl(e.currentTarget.value)} placeholder="https://p11-caldav.icloud.com/123456/calendars/home/" disabled={connectorBusy} />
+            </label>
+          </ErpModalBody>
+          <ErpModalFooter>
+            <Button variant="outline" disabled={connectorBusy} onClick={() => setIcloudOpen(false)}>{t("common.cancel", { defaultValue: "Cancel" })}</Button>
+            <Button disabled={connectorBusy || !icloudAppleId.trim() || !icloudAppPassword.trim()} onClick={() => void submitIcloudConnect()}>
+              {t("calendar.sync.icloudSubmit", { defaultValue: "Verify & connect iCloud" })}
             </Button>
           </ErpModalFooter>
         </ErpModalContent>

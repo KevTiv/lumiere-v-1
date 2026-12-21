@@ -358,3 +358,83 @@ it("stops a pending refresh before a local mutation when the scope unmounts", as
   expect(actions.update).not.toHaveBeenCalled()
   expect(calls()).toEqual(["status", "pull"])
 })
+
+it("resolves simultaneous edit conflicts using the Merge times strategy", async () => {
+  api(true, [binding])
+  actions.refetch.mockResolvedValue({ isSuccess: true, data: [{ ...block, start: at(4), stop: at(5) }] })
+  render(<CalendarSyncPanel {...props} />)
+  const mergeBtn = await screen.findByText("Merge times")
+  expect(calls()).toEqual(["status", "pull"])
+  expect(actions.update).not.toHaveBeenCalled()
+  fireEvent.click(mergeBtn)
+  await waitFor(() => expect(calls()).toEqual(["status", "pull", "status", "pull", "push"]))
+  expect(actions.update).toHaveBeenCalledWith({
+    eventId: "72",
+    params: {
+      description: `${block.description}:if-confirmed:${BigInt(Date.parse(at(4))) * 1000n}:${BigInt(Date.parse(at(5))) * 1000n}`,
+      start: { microsSinceUnixEpoch: BigInt(Date.parse(at(2))) * 1000n },
+      stop: { microsSinceUnixEpoch: BigInt(Date.parse(at(5))) * 1000n },
+    },
+  })
+  expect(requests.at(-1)).toEqual({ ...scope, provider: "microsoft", action: "push", version: "v2", localId: "72" })
+})
+
+it("supports self-service OAuth start for Google and Microsoft, iCloud CalDAV connect, and disconnect/revoke", async () => {
+  vi.stubGlobal("PointerEvent", MouseEvent)
+  const connectorCalls: Array<{ url: string; body: Record<string, string> }> = []
+  let connected = false
+  let activeProvider: "google" | "microsoft" | "icloud" | null = null
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    connectorCalls.push({ url, body })
+    if (url === "/api/calendar/sync") {
+      return Response.json({ connected, enabled: false, provider: activeProvider })
+    }
+    expect(url).toBe("/api/calendar/connectors")
+    if (body.action === "oauth_start") {
+      return Response.json({
+        provider: body.provider,
+        authorizationUrl: `https://auth.example.test/${body.provider}?state=nonce-1`,
+        state: "nonce-1",
+        expiresAt: new Date(Date.now() + 600_000).toISOString(),
+      })
+    }
+    if (body.action === "icloud_connect") {
+      connected = true
+      activeProvider = "icloud"
+      return Response.json({ connected: true, provider: "icloud", status: "active" })
+    }
+    if (body.action === "disconnect") {
+      connected = false
+      activeProvider = null
+      return Response.json({ disconnected: true, provider: body.provider, status: "revoked" })
+    }
+    return Response.json({ ok: true })
+  }))
+
+  render(<CalendarSyncPanel {...props} />)
+  // Google OAuth PKCE start
+  fireEvent.click(await screen.findByText("Connect Google Calendar"))
+  await screen.findByText(/Authorization started/)
+  expect(connectorCalls.at(-1)?.body).toMatchObject({ ...scope, action: "oauth_start", provider: "google" })
+
+  // Microsoft OAuth PKCE start
+  fireEvent.click(screen.getByText("Connect Microsoft 365"))
+  await waitFor(() =>
+    expect(connectorCalls.at(-1)?.body).toMatchObject({ ...scope, action: "oauth_start", provider: "microsoft" }),
+  )
+
+  // iCloud CalDAV connect via Apple ID + app-specific password
+  fireEvent.click(screen.getByText("Connect Apple iCloud"))
+  fireEvent.change(await screen.findByLabelText("Apple ID"), { target: { value: "ops@icloud.com" } })
+  fireEvent.change(screen.getByLabelText("App-specific password"), { target: { value: "abcd-efgh-ijkl-mnop" } })
+  fireEvent.click(screen.getByText("Verify & connect iCloud"))
+  await screen.findByText("Disconnect & revoke")
+  expect(connectorCalls.some(c => c.body.action === "icloud_connect" && c.body.appleId === "ops@icloud.com")).toBe(true)
+
+  // Disconnect & revoke returns to self-service connect buttons cleanly
+  fireEvent.click(screen.getByText("Disconnect & revoke"))
+  await screen.findByText(/disconnected and credentials revoked/i)
+  expect(await screen.findByText("Connect Google Calendar")).toBeTruthy()
+  expect(connectorCalls.at(-1)?.body).toMatchObject({ ...scope, action: "disconnect", provider: "icloud" })
+})

@@ -146,6 +146,35 @@ impl Scope<'_> {
             field_access: Some(field_access),
         })
     }
+
+    /// Verifies that a sealed consent token matches this exact scope and has not
+    /// been invalidated by a connection key rotation/revocation.
+    pub(crate) fn verify_consent_scope(
+        &self,
+        consent: &str,
+        key: &[u8; 32],
+        connection_active: bool,
+    ) -> Result<(), ApiError> {
+        if !connection_active {
+            return Err(ApiError::Forbidden(
+                "Calendar connection has been revoked".into(),
+            ));
+        }
+        let record = decrypt_token(key, consent).map_err(|_| ApiError::Unauthorized)?;
+        let parsed: serde_json::Value =
+            serde_json::from_str(&record).map_err(|_| ApiError::Unauthorized)?;
+        let items = parsed.as_array().ok_or(ApiError::Unauthorized)?;
+        if items.len() != 7
+            || items[0].as_str() != Some("calendar-consent-v1")
+            || items[1].as_u64() != Some(self.organization)
+            || items[2].as_u64() != Some(self.company)
+            || items[3].as_str() != Some(self.actor)
+            || items[4].as_str() != Some(self.connection)
+        {
+            return Err(ApiError::Unauthorized);
+        }
+        Ok(())
+    }
 }
 
 fn check_user_token(state: &AppState, token: &str) -> Result<(), ApiError> {
@@ -231,5 +260,33 @@ mod tests {
             assert!(check_user_token(&state, bad).is_err());
         }
         assert!(check_user_token(&state, "user").is_ok());
+    }
+
+    #[test]
+    fn revoked_or_rotated_connection_rejects_previous_consent_token() {
+        let binding = Binding {
+            platform_id: "platform-id".into(),
+            workos_identity: None,
+            token: "private-token".into(),
+        };
+        let key = [5u8; 32];
+        let old_scope = Scope {
+            organization: 1,
+            company: 2,
+            actor: "alice",
+            connection: "old-connection-key",
+        };
+        let grant = encrypt_token(&key, &old_scope.record(&binding)).unwrap();
+        assert!(old_scope.verify_consent_scope(&grant, &key, true).is_ok());
+        // Revoked connection immediately blocks reuse of the old consent token.
+        assert!(old_scope.verify_consent_scope(&grant, &key, false).is_err());
+        // Reconnected fresh connection key cannot accept the revoked connection's consent.
+        let reconnected_scope = Scope {
+            connection: "fresh-reconnected-key",
+            ..old_scope
+        };
+        assert!(reconnected_scope
+            .verify_consent_scope(&grant, &key, true)
+            .is_err());
     }
 }
