@@ -24,10 +24,39 @@ pub(super) struct QueueJobRow {
     pub(super) available_at: serde_json::Value,
     #[serde(alias = "leaseExpiresAt")]
     pub(super) lease_expires_at: Option<serde_json::Value>,
+    #[serde(alias = "lastRetriedAt", default)]
+    pub(super) last_retried_at: Option<serde_json::Value>,
     #[serde(alias = "attemptCount")]
     pub(super) attempt_count: u32,
     #[serde(alias = "maxAttempts")]
     pub(super) max_attempts: u32,
+}
+
+pub(super) fn has_operator_retry(job: &QueueJobRow) -> bool {
+    job.last_retried_at.as_ref().is_some_and(|value| {
+        !value.is_null()
+            && value
+                .as_object()
+                .is_none_or(|obj| !obj.contains_key("none"))
+    })
+}
+
+pub(super) fn outbox_allows_dispatch(
+    status: &str,
+    delivery_guarantee: &str,
+    attempt_count: u32,
+    max_attempts: u32,
+    operator_retried: bool,
+) -> bool {
+    match (status, delivery_guarantee) {
+        ("AwaitingDelivery", "ExternallyIdempotent") => true,
+        ("AwaitingDelivery", "NonIdempotent") => max_attempts == 1,
+        ("DeadLettered", "ExternallyIdempotent") => {
+            operator_retried && attempt_count < max_attempts
+        }
+        // Never blindly replay non-idempotent or reconciliation-required effects.
+        _ => false,
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -45,22 +74,25 @@ struct Delivery {
 
 impl Delivery {
     fn authorize(&self, job: &QueueJobRow, envelope: &mut OutboxPayload) -> bool {
-        let authorized = self.status == "AwaitingDelivery"
-            && self.company_id == envelope.company_id
+        let operator_retried = has_operator_retry(job);
+        let authorized = outbox_allows_dispatch(
+            &self.status,
+            &self.delivery_guarantee,
+            job.attempt_count,
+            job.max_attempts,
+            operator_retried,
+        ) && self.company_id == envelope.company_id
             && envelope.action_key.as_deref() == Some(self.action_key.as_str())
-            && envelope.outbox_id.is_none_or(|id| id == self.id)
-            && matches!(
-                self.delivery_guarantee.as_str(),
-                "ExternallyIdempotent" | "NonIdempotent"
-            )
-            && (self.delivery_guarantee != "NonIdempotent" || job.max_attempts == 1);
+            && envelope.outbox_id.is_none_or(|id| id == self.id);
         if !authorized {
             return false;
         }
         if self.action_key != RECORD_REFERENCE {
             return self.payload == job.payload;
         }
-        if self.delivery_guarantee != "ExternallyIdempotent" || job.max_attempts != 3 {
+        let valid_reference_attempts = (self.status == "AwaitingDelivery" && job.max_attempts == 3)
+            || (self.status == "DeadLettered" && operator_retried && job.max_attempts > 3);
+        if self.delivery_guarantee != "ExternallyIdempotent" || !valid_reference_attempts {
             return false;
         }
         let Some(body) = projection(&self.payload, &job.payload, self.instance_id) else {
@@ -81,7 +113,7 @@ pub(super) async fn dispatch_external_jobs(
     let organization_id = service.organization_id();
     let rows = source_stdb
         .query_sql(&format!(
-            "SELECT id, organization_id, revision, payload, status, available_at, lease_expires_at, attempt_count, max_attempts FROM queue_job \
+            "SELECT id, organization_id, revision, payload, status, available_at, lease_expires_at, last_retried_at, attempt_count, max_attempts FROM queue_job \
              WHERE organization_id = {organization_id} \
              AND queue_name = '{QUEUE_NAME}' AND job_type = '{JOB_TYPE}'"
         ))
@@ -295,6 +327,7 @@ mod tests {
             status: "Pending".into(),
             available_at: json!(0),
             lease_expires_at: None,
+            last_retried_at: None,
             attempt_count: 0,
             max_attempts: 1,
         };
@@ -352,6 +385,7 @@ mod tests {
             status: "Pending".into(),
             available_at: json!(0),
             lease_expires_at: None,
+            last_retried_at: None,
             attempt_count: 0,
             max_attempts: 3,
         };
@@ -369,5 +403,19 @@ mod tests {
         delivery.status = "DeadLettered".into();
         assert!(!delivery.authorize(&job, &mut preview));
         assert!(preview.payload.is_none());
+
+        // Explicit operator retry on an externally-idempotent dead-lettered job is allowed.
+        job.attempt_count = 3;
+        job.max_attempts = 4;
+        job.last_retried_at = Some(json!({"some": {"microsSinceUnixEpoch": 5000}}));
+        let mut retry_preview: OutboxPayload = serde_json::from_str(&job.payload).unwrap();
+        assert!(delivery.authorize(&job, &mut retry_preview));
+        assert_eq!(retry_preview.payload.as_ref(), Some(&body));
+
+        // ReconciliationRequired is NEVER dispatched even if last_retried_at is set.
+        delivery.status = "ReconciliationRequired".into();
+        let mut reconcile_preview: OutboxPayload = serde_json::from_str(&job.payload).unwrap();
+        assert!(!delivery.authorize(&job, &mut reconcile_preview));
+        assert!(reconcile_preview.payload.is_none());
     }
 }

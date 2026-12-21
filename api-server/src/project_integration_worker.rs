@@ -15,6 +15,8 @@ use serde_json::{json, Value};
 
 use crate::integration_worker::{self, IntegrationWorkerSpec, ScheduledService};
 use crate::service_identity::PROJECT_WORKER_SERVICE;
+use crate::state::AppState;
+use crate::worker_provisioning::{now_micros, sha256_hex, ExecutionTrigger, WorkerKind};
 
 mod export_bridge;
 mod google_calendar;
@@ -30,6 +32,7 @@ pub async fn serve() -> anyhow::Result<()> {
         default_port: 8095,
         reducer_name: "apply_pending_project_integration_intents",
         service_name: crate::service_identity::PROJECT_WORKER_SERVICE,
+        worker_kind: WorkerKind::ProjectIntegration,
         log_label: "project integration worker",
     })
     .await
@@ -103,7 +106,12 @@ impl Provider {
         }
     }
 
-    async fn dispatch_one(&self, service: &ScheduledService, row: Candidate) -> Result<Next> {
+    async fn dispatch_one(
+        &self,
+        state: &AppState,
+        service: &ScheduledService,
+        row: Candidate,
+    ) -> Result<Next> {
         let scope = self.scope();
         let intent = &row.intent;
         let key = self.delivery_id(intent);
@@ -111,42 +119,77 @@ impl Provider {
         if next == Next::Wait {
             return Ok(next);
         }
-        if next == Next::Claim {
-            // An error or lost acknowledgement is never permission to send.
-            service
-                .call(
-                    "claim_project_delivery",
-                    json!([scope.org, scope.company, intent.id, scope.provider, key]),
-                )
-                .await
-                .map_err(|_| anyhow!("project delivery claim unavailable"))?;
-        }
-        service.revalidate().await?;
-        let recovery = next == Next::Lookup;
-        let delivered = match self {
-            Self::Calendar(adapter) => adapter.deliver(intent, &key, recovery).await,
-            Self::Export(adapter) => adapter.deliver(intent, &key, recovery).await,
+        let trigger = if next == Next::Lookup {
+            ExecutionTrigger::DowntimeRecovery
+        } else {
+            ExecutionTrigger::Scheduled
         };
-        let (status, receipt) = match delivered {
-            Ok(reference) if !reference.trim().is_empty() => ("verified", reference),
-            _ => ("review_required", String::new()),
-        };
-        service
-            .call(
-                "record_project_delivery",
-                json!([
-                    scope.org,
-                    scope.company,
-                    intent.id,
-                    scope.provider,
-                    key,
-                    status,
-                    receipt
-                ]),
+        let job_key = format!(
+            "project-delivery:{}:{}:{}:{key}",
+            scope.org, scope.company, intent.id
+        );
+        let payload_hash = sha256_hex(intent.payload.as_bytes());
+        let delivery_result = state
+            .worker_provisioning
+            .execute_once(
+                scope.org,
+                scope.company,
+                WorkerKind::ProjectIntegration,
+                trigger,
+                &job_key,
+                &payload_hash,
+                now_micros(),
+                |_grant| async {
+                    if next == Next::Claim {
+                        // An error or lost acknowledgement is never permission to send.
+                        service
+                            .call(
+                                "claim_project_delivery",
+                                json!([scope.org, scope.company, intent.id, scope.provider, key]),
+                            )
+                            .await
+                            .map_err(|_| "project delivery claim unavailable".to_owned())?;
+                    }
+                    service
+                        .revalidate()
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    let recovery = next == Next::Lookup;
+                    let delivered = match self {
+                        Self::Calendar(adapter) => adapter.deliver(intent, &key, recovery).await,
+                        Self::Export(adapter) => adapter.deliver(intent, &key, recovery).await,
+                    };
+                    let (status, receipt) = match delivered {
+                        Ok(reference) if !reference.trim().is_empty() => ("verified", reference),
+                        _ => ("review_required", String::new()),
+                    };
+                    service
+                        .call(
+                            "record_project_delivery",
+                            json!([
+                                scope.org,
+                                scope.company,
+                                intent.id,
+                                scope.provider,
+                                key,
+                                status,
+                                receipt
+                            ]),
+                        )
+                        .await
+                        .map_err(|_| "project delivery recording unavailable".to_owned())?;
+                    Ok(if receipt.is_empty() {
+                        format!("{status}:{key}")
+                    } else {
+                        receipt
+                    })
+                },
             )
-            .await
-            .map_err(|_| anyhow!("project delivery recording unavailable"))?;
-        Ok(next)
+            .await;
+        match delivery_result {
+            Ok(_) => Ok(next),
+            Err(error) => Err(anyhow!("{error}")),
+        }
     }
 }
 
@@ -207,7 +250,12 @@ impl ProjectDeliveries {
         Ok(Self(calendars.chain(exports).collect()))
     }
 
-    pub(crate) async fn dispatch(&self, service: &ScheduledService, batch: u32) -> Result<()> {
+    pub(crate) async fn dispatch(
+        &self,
+        state: &AppState,
+        service: &ScheduledService,
+        batch: u32,
+    ) -> Result<()> {
         ensure!(
             service.service_name() == PROJECT_WORKER_SERVICE,
             "wrong project service identity"
@@ -217,6 +265,27 @@ impl ProjectDeliveries {
         for provider in &self.0 {
             let scope = provider.scope();
             if service.organization_id() != scope.org {
+                continue;
+            }
+            let scope_key = format!(
+                "project-scope:{}:{}:{}",
+                scope.org, scope.company, scope.operation
+            );
+            if let Err(error) = state.worker_provisioning.authorize_execution(
+                scope.org,
+                scope.company,
+                WorkerKind::ProjectIntegration,
+                ExecutionTrigger::Scheduled,
+                &scope_key,
+                now_micros(),
+            ) {
+                tracing::warn!(
+                    organization_id = scope.org,
+                    company_id = scope.company,
+                    provider = scope.provider,
+                    %error,
+                    "project integration company provisioning denied; skipping dispatch"
+                );
                 continue;
             }
             // Only numeric scope IDs and fixed adapter/status constants enter SQL.
@@ -239,7 +308,7 @@ impl ProjectDeliveries {
                     );
                     let intent_id = row.intent.id;
                     let project_id = row.intent.project_id;
-                    match provider.dispatch_one(service, row).await {
+                    match provider.dispatch_one(state, service, row).await {
                         Ok(Next::Wait) => continue,
                         Ok(_) => (),
                         Err(error) => {

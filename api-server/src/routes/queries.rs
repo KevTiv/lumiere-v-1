@@ -360,6 +360,13 @@ pub(crate) async fn get_query(
         return Ok(Json(response));
     }
 
+    if resource == "workflow-worker-provisioning" {
+        let rows =
+            crate::workflow_reads::read_worker_provisioning(&state, &context, q.company_id).await?;
+        context.require_current_placement(&state.organization_placements)?;
+        return Ok(Json(json!({ "data": rows })));
+    }
+
     if matches!(
         resource.as_str(),
         "workflow-simulation-trace" | "workflow-draft-detail"

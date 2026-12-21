@@ -25,6 +25,7 @@ use crate::{
         ConfiguredPlacementResolver, OrganizationPlacementResolver, PlacementGeneration,
     },
     state::AppState,
+    worker_provisioning::{WorkerKind, WorkerProvisioningRuntime},
 };
 
 /// Configuration for a domain integration worker.
@@ -37,6 +38,8 @@ pub struct IntegrationWorkerSpec {
     pub reducer_name: &'static str,
     /// Organization-scoped service binding required by this worker token.
     pub service_name: &'static str,
+    /// Per-company worker provisioning kind enforced before any dispatch.
+    pub worker_kind: WorkerKind,
     /// Human-readable label used in tracing output.
     pub log_label: &'static str,
 }
@@ -185,9 +188,10 @@ fn service_permits(service_name: &str, reducer: &str) -> bool {
         crate::service_identity::EXPENSE_WORKER_SERVICE => {
             reducer == "apply_pending_expense_integration_intents"
         }
-        crate::service_identity::HR_WORKER_SERVICE => {
-            reducer == "apply_pending_hr_integration_intents"
-        }
+        crate::service_identity::HR_WORKER_SERVICE => matches!(
+            reducer,
+            "apply_pending_hr_integration_intents" | "apply_hr_integration_intent"
+        ),
         crate::service_identity::PROJECT_WORKER_SERVICE => matches!(
             reducer,
             "apply_pending_project_integration_intents"
@@ -259,7 +263,8 @@ pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
             .as_deref(),
     )?;
 
-    let mut app_state = AppState::new(config);
+    let worker_provisioning = Arc::new(WorkerProvisioningRuntime::from_env()?);
+    let mut app_state = AppState::new(config).with_worker_provisioning(worker_provisioning);
     app_state.stdb = app_state.stdb.with_token(worker_token);
     let state = Arc::new(app_state);
     // Readiness requires authenticated discovery and a successful batch for
@@ -270,6 +275,7 @@ pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
     let worker_ready = ready.clone();
     let reducer_name = spec.reducer_name;
     let service_name = spec.service_name;
+    let worker_kind = spec.worker_kind;
     let log_label = spec.log_label;
     tokio::spawn(async move {
         loop {
@@ -286,6 +292,7 @@ pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
                     batch,
                     reducer_name,
                     service_name,
+                    worker_kind,
                     deliveries.as_ref(),
                 )
                 .await
@@ -331,6 +338,7 @@ async fn process_batch(
     batch: u32,
     reducer_name: &str,
     service_name: &'static str,
+    worker_kind: WorkerKind,
     deliveries: Option<&crate::project_integration_worker::ProjectDeliveries>,
 ) -> anyhow::Result<()> {
     let mut failures = 0;
@@ -338,11 +346,31 @@ async fn process_batch(
         let result = async {
             let service =
                 ScheduledService::authorize(state, *organization_id, service_name).await?;
-            service
-                .call(reducer_name, json!([organization_id, batch]))
-                .await?;
-            if let Some(deliveries) = deliveries {
-                deliveries.dispatch(&service, batch).await?;
+            match worker_kind {
+                WorkerKind::HrPayrollHandoff => {
+                    crate::hr_integration_worker::process_org_batch(state, &service, batch).await?;
+                }
+                WorkerKind::ExpenseIntegration => {
+                    crate::expense_integration_worker::process_org_batch(state, &service, batch)
+                        .await?;
+                }
+                WorkerKind::ProjectIntegration => {
+                    let enabled_companies = state.worker_provisioning.enabled_companies_for_org(
+                        *organization_id,
+                        WorkerKind::ProjectIntegration,
+                    );
+                    if !enabled_companies.is_empty() {
+                        service
+                            .call(reducer_name, json!([organization_id, batch]))
+                            .await?;
+                    }
+                    if let Some(deliveries) = deliveries {
+                        deliveries.dispatch(state, &service, batch).await?;
+                    }
+                }
+                WorkerKind::OwnerReports => {
+                    anyhow::bail!("owner_reports worker uses its dedicated queue runtime");
+                }
             }
             Ok::<_, anyhow::Error>(())
         }

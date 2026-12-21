@@ -46,6 +46,7 @@ import {
   useMigrateWorkflowInstance,
   useFireWorkflowTimer,
   useCancelWorkflowTimer,
+  useCancelWorkflowOutbox,
 } from "@lumiere/query-hooks/hooks/workflows"
 import type { Workflow, WorkflowInstance } from "@lumiere/query-hooks/hooks/workflows"
 import { toCreateWorkflowParams } from "@lumiere/erp-shared/workflows-create-params"
@@ -282,6 +283,7 @@ function WorkflowsClientLoaded({
   const migrateInstance = useMigrateWorkflowInstance(orgId)
   const fireTimer = useFireWorkflowTimer(orgId)
   const cancelTimer = useCancelWorkflowTimer(orgId)
+  const cancelOutbox = useCancelWorkflowOutbox(orgId)
 
   const builderReady = permissionsSettled && !!identity && operatingCompanyId != null &&
     checkPermission("workflow", "read").allowed && workflowsRead.state.status === "ready" && versionsRead.state.status === "ready"
@@ -634,6 +636,7 @@ function WorkflowsClientLoaded({
           migrateInstance,
           fireTimer,
           cancelTimer,
+          cancelOutbox,
         }}
       />
     </>

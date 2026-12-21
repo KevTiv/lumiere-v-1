@@ -47,6 +47,7 @@ mod tenant_services;
 pub(crate) mod trusted_context;
 pub mod web_session;
 mod wire_format;
+pub mod worker_provisioning;
 pub mod workflow_reads;
 pub mod workflow_worker;
 

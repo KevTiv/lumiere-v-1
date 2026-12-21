@@ -35,6 +35,7 @@ use crate::{
         generation::{generate_owner_report, ReportExecutionContext},
     },
     state::AppState,
+    worker_provisioning::{sha256_hex, ExecutionTrigger, WorkerKind, WorkerProvisioningRuntime},
 };
 
 const BATCH_SIZE: usize = 20;
@@ -116,6 +117,8 @@ struct ScheduledReportRow {
 struct DueScheduledReportRow {
     #[serde(alias = "organizationId")]
     organization_id: u64,
+    #[serde(alias = "companyId")]
+    company_id: Option<u64>,
     #[serde(alias = "isActive")]
     is_active: bool,
     #[serde(alias = "ownerReportKey")]
@@ -154,8 +157,9 @@ struct DocumentRow {
 pub async fn serve() -> anyhow::Result<()> {
     let config = Config::from_owner_report_worker_env()?;
     let worker_token = config.require_dedicated_worker_token("STDB_OWNER_REPORT_WORKER_TOKEN")?;
+    let worker_provisioning = Arc::new(WorkerProvisioningRuntime::from_env()?);
     let port = config.owner_report_worker_port;
-    let mut app_state = AppState::new(config);
+    let mut app_state = AppState::new(config).with_worker_provisioning(worker_provisioning);
     app_state.stdb = app_state.stdb.with_token(worker_token);
     let state = Arc::new(app_state);
     let ready = Arc::new(AtomicBool::new(false));
@@ -248,6 +252,35 @@ async fn process_batch(state: &AppState) -> anyhow::Result<usize> {
     jobs.extend(select_expired_leased(recovery_jobs, now_micros()));
 
     for job in &jobs {
+        let Some((company_id, job_key)) = owner_report_job_scope(job) else {
+            tracing::warn!(
+                job_id = job.id,
+                "owner-report job missing company scope; skipping"
+            );
+            continue;
+        };
+        let trigger = if job.status == "Leased" {
+            ExecutionTrigger::DowntimeRecovery
+        } else {
+            ExecutionTrigger::Scheduled
+        };
+        if let Err(error) = state.worker_provisioning.authorize_execution(
+            job.organization_id,
+            company_id,
+            WorkerKind::OwnerReports,
+            trigger,
+            &job_key,
+            now_micros(),
+        ) {
+            tracing::warn!(
+                job_id = job.id,
+                organization_id = job.organization_id,
+                company_id,
+                %error,
+                "owner-report job blocked by per-company worker provisioning"
+            );
+            continue;
+        }
         let service = match services.get(&job.organization_id).cloned() {
             Some(service) => service,
             None => match ScheduledService::authorize(
@@ -306,18 +339,35 @@ async fn process_batch(state: &AppState) -> anyhow::Result<usize> {
             tracing::debug!(job_id = job.id, %error, "owner-report job was claimed elsewhere");
             continue;
         }
-        match process_job(
-            state,
-            &service,
-            job,
-            worker_id,
-            &lease_token,
-            lease_expires_at_micros,
-            claimed_revision,
-        )
-        .await
-        {
-            Ok(response_fingerprint) => {
+        let payload_hash = sha256_hex(job.payload.as_bytes());
+        let outcome = state
+            .worker_provisioning
+            .execute_once(
+                job.organization_id,
+                company_id,
+                WorkerKind::OwnerReports,
+                trigger,
+                &job_key,
+                &payload_hash,
+                now_micros(),
+                |_grant| async {
+                    process_job(
+                        state,
+                        &service,
+                        job,
+                        worker_id,
+                        &lease_token,
+                        lease_expires_at_micros,
+                        claimed_revision,
+                    )
+                    .await
+                    .map_err(|error| error.to_string())
+                },
+            )
+            .await;
+        match outcome {
+            Ok(execution) => {
+                let response_fingerprint = execution.receipt().reference.clone();
                 if let Err(error) = service
                     .call(
                         "complete_queue_job",
@@ -398,16 +448,46 @@ async fn process_batch(state: &AppState) -> anyhow::Result<usize> {
 async fn due_schedule_organizations(state: &AppState) -> anyhow::Result<Vec<u64>> {
     let rows = state
         .stdb
-        .query_sql("SELECT organization_id, is_active, owner_report_key FROM scheduled_report")
+        .query_sql(
+            "SELECT organization_id, company_id, is_active, owner_report_key FROM scheduled_report",
+        )
         .await?;
     let mut organizations = HashSet::new();
     for row in rows {
         let row: DueScheduledReportRow = serde_json::from_value(row)?;
-        if row.is_active && row.owner_report_key.is_some() {
+        if !row.is_active || row.owner_report_key.is_none() {
+            continue;
+        }
+        let Some(company_id) = row.company_id.filter(|id| *id > 0) else {
+            continue;
+        };
+        let enabled = state
+            .worker_provisioning
+            .enabled_companies_for_org(row.organization_id, WorkerKind::OwnerReports);
+        if enabled.contains(&company_id) {
             organizations.insert(row.organization_id);
         }
     }
     Ok(organizations.into_iter().collect())
+}
+
+fn owner_report_job_scope(job: &QueueRow) -> Option<(u64, String)> {
+    let parsed = serde_json::from_str::<OwnerReportJob>(&job.payload).ok();
+    let company_id = job
+        .company_id
+        .or_else(|| parsed.as_ref().map(|payload| payload.company_id))
+        .filter(|id| *id > 0)?;
+    let job_key = match parsed {
+        Some(payload) => format!(
+            "owner-report:{}:{company_id}:run:{}",
+            job.organization_id, payload.scheduled_report_run_id
+        ),
+        None => format!(
+            "owner-report:{}:{company_id}:job:{}",
+            job.organization_id, job.id
+        ),
+    };
+    Some((company_id, job_key))
 }
 
 async fn ensure_worker_registration(

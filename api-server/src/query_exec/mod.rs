@@ -320,6 +320,7 @@ async fn read_resource_query_for_company(
         | "workflow-migration-results"
         | "workflow-subject-snapshots"
         | "workflow-module-schedules"
+        | "workflow-worker-provisioning"
         | "workflow-activities"
         | "workflow-transitions"
         | "workflow-workitems" => {

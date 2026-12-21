@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   activeRunTarget,
+  deliveryCancelTarget,
   deliveryProblem,
   inRunScope,
   pendingTimerTarget,
@@ -91,19 +92,82 @@ test("run cancellation requires an active exact revision and active company", ()
   assert.equal(activeRunTarget(run, 13), null)
 })
 
-test("ambiguous and final deliveries expose evidence only, never provider data or a replay command", () => {
+test("ambiguous and final deliveries expose step/attempt/receipt evidence and enforce revision + non-idempotent guards", () => {
   const ambiguous = deliveryProblem({
     ...detail,
     status: "ReconciliationRequired",
+    deliveryGuarantee: "NonIdempotent",
     errorSummary: "webhook request failed: secret",
     queueJobId: 51,
+    queueStatus: "DeadLettered",
+    queueRevision: 2,
+    revision: 1,
+    attemptCount: 1,
+    maxAttempts: 1,
+    stepName: "Wire Transfer",
+    nodeKey: "wire_transfer",
+    attempts: [
+      {
+        id: 10,
+        attemptKind: "OutboxReconciliationRequired",
+        objectRevision: 1,
+        queueJobId: 51,
+        errorCategory: "Final lease expired without delivery confirmation",
+        hasResponseFingerprint: false,
+        recordedAt: { microsSinceUnixEpoch: 1_700_000_000_000_000 },
+      },
+    ],
+    receipts: [
+      {
+        kind: "OutboxResult",
+        objectRevision: 1,
+        queueJobId: 51,
+        hasQueueEffectReceipt: false,
+        createdAt: { microsSinceUnixEpoch: 1_700_000_000_000_000 },
+      },
+    ],
   })
   assert.equal(ambiguous?.reconciliation, true)
+  assert.equal(ambiguous?.nonIdempotent, true)
+  assert.equal(ambiguous?.canRetry, false)
+  assert.equal(ambiguous?.canCancel, true)
   assert.equal(ambiguous?.job, "51")
-  assert.equal(JSON.stringify(ambiguous).includes("secret"), false)
-  const dead = deliveryProblem({ ...detail, status: { DeadLettered: [] }, errorSummary: "Webhook HTTP 503" })
+  assert.equal(ambiguous?.step, "Wire Transfer")
+  assert.equal(ambiguous?.attempts.length, 1)
+  assert.equal(ambiguous?.attempts[0]?.attemptKind, "OutboxReconciliationRequired")
+  assert.equal(ambiguous?.receipts.length, 1)
+  assert.equal(ambiguous?.receipts[0]?.kind, "OutboxResult")
+  assert.equal(
+    JSON.stringify(ambiguous, (_, v) => (typeof v === "bigint" ? String(v) : v)).includes("secret"),
+    false,
+  )
+
+  const deadRow = {
+    ...detail,
+    status: { DeadLettered: [] },
+    deliveryGuarantee: { ExternallyIdempotent: [] },
+    errorSummary: "Webhook HTTP 503",
+    queueJobId: 77,
+    queueStatus: "DeadLettered",
+    queueRevision: 4,
+    revision: 3,
+    attemptCount: 3,
+    maxAttempts: 3,
+  }
+  const dead = deliveryProblem(deadRow)
   assert.equal(dead?.http, "503")
   assert.equal(dead?.reconciliation, false)
+  assert.equal(dead?.canRetry, true)
+  assert.equal(dead?.canCancel, true)
+  assert.deepEqual(deliveryCancelTarget(deadRow, 12), {
+    companyId: 12n,
+    outboxId: 1n,
+    expectedOutboxRevision: 3n,
+    expectedQueueRevision: 4n,
+  })
+  assert.equal(deliveryCancelTarget(deadRow, 13), null)
+  assert.equal(deliveryCancelTarget({ ...deadRow, queueStatus: "Cancelled" }, 12), null)
+  assert.equal(deliveryCancelTarget({ ...deadRow, queueRevision: undefined }, 12), null)
   assert.equal(deliveryProblem({ ...detail, status: "Completed" }), null)
   assert.equal(deliveryProblem({ ...detail, status: "AwaitingDelivery" }), null)
 })

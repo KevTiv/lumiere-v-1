@@ -20,8 +20,8 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Disposition | Count |
 | --- | ---: |
-| `future-disabled` | 73 |
-| `horizontal` | 163 |
+| `future-disabled` | 72 |
+| `horizontal` | 164 |
 | `internal-support` | 605 |
 | `primary-workflow` | 741 |
 
@@ -237,7 +237,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `cancel_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `cancel_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
 | `cancel_workflow` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/runtime.rs` |
-| `cancel_workflow_outbox` | yes | `COV-21` | `future-disabled` | `hook-only` | `workflow/delivery.rs` |
+| `cancel_workflow_outbox` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/delivery.rs` |
 | `cancel_workflow_timer` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/delivery.rs` |
 | `change_formality` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `formalities/mod.rs` |
 | `change_formality_rule` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `formalities/schedule.rs` |

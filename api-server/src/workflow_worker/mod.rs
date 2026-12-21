@@ -100,6 +100,7 @@ pub(super) async fn scan_enum_table_windows(
 struct DiscoveryCursors {
     timers_after_id: u64,
     outbox_after_id: u64,
+    queue_jobs_after_id: u64,
     schedules_after_id: u64,
 }
 
@@ -112,6 +113,17 @@ struct WorkerRow {
 struct WorkOrganizationRow {
     #[serde(alias = "organizationId")]
     organization_id: u64,
+    status: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct QueueJobDiscoveryRow {
+    #[serde(alias = "organizationId")]
+    organization_id: u64,
+    #[serde(alias = "queueName")]
+    queue_name: String,
+    #[serde(alias = "jobType")]
+    job_type: String,
     status: String,
 }
 
@@ -325,21 +337,29 @@ async fn resolve_org_ids(
     .await?;
     let now = now_micros();
     timers.extend(source_stdb.query_sql(&format!("SELECT organization_id, status FROM formal_job WHERE next_micros <= {now} LIMIT 1000")).await?);
-    let outboxes = if state.config.workflow_external_dispatch_enabled
+    let (outboxes, queue_jobs) = if state.config.workflow_external_dispatch_enabled
         && state.config.workflow_external_webhook_url.is_some()
     {
-        scan_enum_table_windows(
+        let outboxes = scan_enum_table_windows(
             source_stdb,
             "workflow_outbox",
             "organization_id, status",
             &mut cursors.outbox_after_id,
         )
-        .await?
+        .await?;
+        let queue_jobs = scan_enum_table_windows(
+            source_stdb,
+            "queue_job",
+            "organization_id, queue_name, job_type, status",
+            &mut cursors.queue_jobs_after_id,
+        )
+        .await?;
+        (outboxes, queue_jobs)
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     let decode = |row| serde_json::from_value::<WorkOrganizationRow>(row);
-    Ok(pending_organization_ids(
+    let mut org_ids = pending_organization_ids(
         timers
             .into_iter()
             .map(decode)
@@ -348,7 +368,34 @@ async fn resolve_org_ids(
             .into_iter()
             .map(decode)
             .collect::<Result<Vec<_>, _>>()?,
-    ))
+    );
+    let retried_orgs = pending_external_queue_organization_ids(
+        queue_jobs
+            .into_iter()
+            .map(serde_json::from_value::<QueueJobDiscoveryRow>)
+            .collect::<Result<Vec<_>, _>>()?,
+    );
+    org_ids.extend(retried_orgs);
+    Ok(org_ids
+        .into_iter()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(ORGANIZATION_SCAN_LIMIT)
+        .collect())
+}
+
+fn pending_external_queue_organization_ids(rows: Vec<QueueJobDiscoveryRow>) -> Vec<u64> {
+    rows.into_iter()
+        .filter(|row| {
+            row.queue_name == QUEUE_NAME
+                && row.job_type == JOB_TYPE
+                && matches!(row.status.as_str(), "Pending" | "Leased")
+        })
+        .map(|row| row.organization_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .take(ORGANIZATION_SCAN_LIMIT)
+        .collect()
 }
 
 fn pending_organization_ids(

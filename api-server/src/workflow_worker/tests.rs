@@ -1,6 +1,8 @@
 //! Timer and crash/replay behavior; simulation support is test-only.
 use super::adapter::{dispatch_allowlisted, outbox_record_idempotency_key, OutboxPayload};
-use super::outbox::{fresh_lease_token_at, select_pending_jobs, QueueJobRow};
+use super::outbox::{
+    fresh_lease_token_at, outbox_allows_dispatch, select_pending_jobs, QueueJobRow,
+};
 use super::timers::{select_due_timers, timer_fire_idempotency_key, timer_is_due, TimerRow};
 use super::*;
 
@@ -200,6 +202,7 @@ fn pending_outbox_selection_preserves_tenant_status_order_and_bound() {
         status: "Pending".into(),
         available_at: json!(20),
         lease_expires_at: None,
+        last_retried_at: None,
         max_attempts: 3,
         attempt_count: 0,
     };
@@ -555,4 +558,217 @@ async fn live_formality_pollers() {
         timers::dispatch_formalities(&service, &a),
         timers::dispatch_formalities(&service, &b)
     );
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SimulatedTimerStatus {
+    Pending,
+    Fired,
+    Cancelled,
+}
+
+#[derive(Debug)]
+struct SimulatedTimerCoordinator {
+    status: SimulatedTimerStatus,
+    revision: u64,
+    fire_receipt: Option<(u64, String)>,
+    cancel_receipt: Option<(u64, String)>,
+    executed_actions: u64,
+}
+
+impl SimulatedTimerCoordinator {
+    fn new() -> Self {
+        Self {
+            status: SimulatedTimerStatus::Pending,
+            revision: 0,
+            fire_receipt: None,
+            cancel_receipt: None,
+            executed_actions: 0,
+        }
+    }
+
+    fn fire(
+        &mut self,
+        expected_revision: u64,
+        key: &str,
+    ) -> Result<SimulatedTimerStatus, &'static str> {
+        if let Some((rev, stored_key)) = &self.fire_receipt {
+            return if *rev == expected_revision && stored_key == key {
+                Ok(SimulatedTimerStatus::Fired)
+            } else {
+                Err("delivery semantic key was already used with different input")
+            };
+        }
+        if self.status != SimulatedTimerStatus::Pending {
+            return Err("workflow timer is not pending");
+        }
+        if self.revision != expected_revision {
+            return Err("stale workflow timer revision");
+        }
+        self.status = SimulatedTimerStatus::Fired;
+        self.revision += 1;
+        self.executed_actions += 1;
+        self.fire_receipt = Some((expected_revision, key.to_string()));
+        Ok(self.status)
+    }
+
+    fn cancel(
+        &mut self,
+        expected_revision: u64,
+        key: &str,
+    ) -> Result<SimulatedTimerStatus, &'static str> {
+        if let Some((rev, stored_key)) = &self.cancel_receipt {
+            return if *rev == expected_revision && stored_key == key {
+                Ok(SimulatedTimerStatus::Cancelled)
+            } else {
+                Err("delivery semantic key was already used with different input")
+            };
+        }
+        if self.status != SimulatedTimerStatus::Pending {
+            return Err("workflow timer is not pending");
+        }
+        if self.revision != expected_revision {
+            return Err("stale workflow timer revision");
+        }
+        self.status = SimulatedTimerStatus::Cancelled;
+        self.revision += 1;
+        self.cancel_receipt = Some((expected_revision, key.to_string()));
+        Ok(self.status)
+    }
+}
+
+#[test]
+fn wf01_concurrent_timer_fire_and_cancel_yields_single_winner() {
+    // Race order 1: worker fire commits before operator cancel.
+    let mut fire_first = SimulatedTimerCoordinator::new();
+    let fire_key = timer_fire_idempotency_key(55, 0);
+    assert_eq!(
+        fire_first.fire(0, &fire_key),
+        Ok(SimulatedTimerStatus::Fired)
+    );
+    assert_eq!(
+        fire_first.cancel(0, "cancel:55:0"),
+        Err("workflow timer is not pending")
+    );
+    assert_eq!(fire_first.revision, 1);
+    assert_eq!(fire_first.executed_actions, 1);
+    // Worker restart after commit replaying the exact same fire command does not duplicate the action.
+    assert_eq!(
+        fire_first.fire(0, &fire_key),
+        Ok(SimulatedTimerStatus::Fired)
+    );
+    assert_eq!(fire_first.executed_actions, 1);
+
+    // Race order 2: operator cancel commits before worker fire.
+    let mut cancel_first = SimulatedTimerCoordinator::new();
+    assert_eq!(
+        cancel_first.cancel(0, "cancel:55:0"),
+        Ok(SimulatedTimerStatus::Cancelled)
+    );
+    assert_eq!(
+        cancel_first.fire(0, &fire_key),
+        Err("workflow timer is not pending")
+    );
+    assert_eq!(cancel_first.revision, 1);
+    assert_eq!(cancel_first.executed_actions, 0);
+    // Cancel replay is idempotent and never triggers the timer action.
+    assert_eq!(
+        cancel_first.cancel(0, "cancel:55:0"),
+        Ok(SimulatedTimerStatus::Cancelled)
+    );
+    assert_eq!(cancel_first.executed_actions, 0);
+}
+
+#[test]
+fn wf01_worker_restart_after_commit_skips_completed_timer_and_outbox_jobs() {
+    let fired_timer = TimerRow {
+        id: 10,
+        organization_id: 7,
+        company_id: 11,
+        revision: 1,
+        instance_id: 100,
+        status: "Fired".into(),
+        due_at: json!({"microsSinceUnixEpoch": 1}),
+    };
+    let cancelled_timer = TimerRow {
+        id: 11,
+        status: "Cancelled".into(),
+        ..fired_timer.clone()
+    };
+    assert!(select_due_timers(vec![fired_timer, cancelled_timer], 7, 10_000).is_empty());
+
+    let completed_job = QueueJobRow {
+        id: 20,
+        organization_id: 7,
+        revision: 2,
+        payload: "{}".into(),
+        status: "Completed".into(),
+        available_at: json!(0),
+        lease_expires_at: None,
+        last_retried_at: None,
+        attempt_count: 1,
+        max_attempts: 3,
+    };
+    assert!(select_pending_jobs(vec![completed_job], 7, 10_000, |_| Some(())).is_empty());
+}
+
+#[test]
+fn wf01_retried_dead_letter_discovery_and_non_idempotent_guard() {
+    assert!(outbox_allows_dispatch(
+        "DeadLettered",
+        "ExternallyIdempotent",
+        3,
+        4,
+        true
+    ));
+    assert!(!outbox_allows_dispatch(
+        "DeadLettered",
+        "ExternallyIdempotent",
+        3,
+        3,
+        false
+    ));
+    assert!(!outbox_allows_dispatch(
+        "DeadLettered",
+        "NonIdempotent",
+        1,
+        2,
+        true
+    ));
+    assert!(!outbox_allows_dispatch(
+        "ReconciliationRequired",
+        "NonIdempotent",
+        1,
+        2,
+        true
+    ));
+    assert!(!outbox_allows_dispatch(
+        "ReconciliationRequired",
+        "ExternallyIdempotent",
+        3,
+        4,
+        true
+    ));
+
+    let retried_orgs = pending_external_queue_organization_ids(vec![
+        QueueJobDiscoveryRow {
+            organization_id: 9,
+            queue_name: QUEUE_NAME.into(),
+            job_type: JOB_TYPE.into(),
+            status: "Pending".into(),
+        },
+        QueueJobDiscoveryRow {
+            organization_id: 10,
+            queue_name: QUEUE_NAME.into(),
+            job_type: JOB_TYPE.into(),
+            status: "DeadLettered".into(),
+        },
+        QueueJobDiscoveryRow {
+            organization_id: 11,
+            queue_name: "other-queue".into(),
+            job_type: JOB_TYPE.into(),
+            status: "Pending".into(),
+        },
+    ]);
+    assert_eq!(retried_orgs, vec![9]);
 }
