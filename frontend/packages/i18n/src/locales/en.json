@@ -11667,7 +11667,21 @@
       "backgroundConsent": "Allow Lumière to act on your behalf after you close your browser or sign out. Lumière will check busy times and sync your private activity blocks across this organization with {{provider}}.",
       "backgroundImpact": "Moving or cancelling a linked block on either calendar automatically updates the other if there is no conflict. Deleting a linked block on {{provider}} cancels it in Lumière. Conflicts wait for your review here. Stopping background sync withdraws this permission and keeps existing reservations.",
       "backgroundEnable": "Allow background sync",
-      "backgroundOverdue": "No background check in the last 15 minutes. Use Sync now and ask your administrator to check the worker."
+      "backgroundOverdue": "No background check in the last 15 minutes. Use Sync now and ask your administrator to check the worker.",
+      "connectGoogle": "Connect Google Calendar",
+      "connectIcloud": "Connect Apple iCloud",
+      "connectMicrosoft": "Connect Microsoft 365",
+      "disconnected": "Calendar disconnected and credentials revoked.",
+      "disconnectRevoke": "Disconnect & revoke",
+      "icloudAppleId": "Apple ID",
+      "icloudAppPassword": "App-specific password",
+      "icloudCalendarUrl": "Calendar collection URL (optional — discovered automatically if blank)",
+      "icloudConnected": "Apple iCloud connected via CalDAV.",
+      "icloudDescription": "Apple iCloud uses CalDAV with an Apple ID and an app-specific password generated at appleid.apple.com. Credentials are encrypted on the server and purged immediately when you disconnect.",
+      "icloudSubmit": "Verify & connect iCloud",
+      "icloudTitle": "Connect Apple iCloud Calendar (CalDAV)",
+      "merge": "Merge times",
+      "oauthStarted": "Authorization started for {{provider}}. Complete sign-in to finish connecting."
     },
     "history": {
       "unavailable": "This draft is unavailable. Check your company, permissions and activity types.",
