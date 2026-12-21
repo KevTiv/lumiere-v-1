@@ -5,14 +5,17 @@
 //! event receipts. Private PostgreSQL (`lumiere_payments`) stores only encrypted
 //! secrets and ephemeral webhook/polling queues.
 
+pub mod airtel_money;
 pub mod crypto;
+pub mod mpesa;
 pub mod msisdn;
 pub mod mtn_momo;
+pub mod payouts;
+pub mod providers;
 pub mod reconciliation;
 pub mod store;
 pub mod token_cache;
-
-use std::time::Duration;
+pub mod worker;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -22,12 +25,16 @@ use crate::commands::{dispatch_internal_reducer, InternalRouteAuthority};
 use crate::config::Config;
 use crate::error::ApiError;
 use crate::mobile_money::crypto::{
-    decrypt_secrets, is_momo_enabled, new_uuid_v4, require_encryption_key, sha256_hex,
+    decrypt_secrets, new_uuid_v4, require_encryption_key, sha256_hex,
 };
 use crate::mobile_money::mtn_momo::{
     extract_webhook_reference_hint, MtnMomoClient, MtnMomoContext,
 };
 use crate::mobile_money::store::{InboxOutcome, PollLease, WebhookLease};
+use crate::mobile_money::worker::{
+    bounded_poll_backoff_secs, parse_worker_args, spawn_probe_server, PaymentWorkerCommand,
+    PaymentWorkerConfig, WorkerReadinessTracker, PAYMENT_WORKER_TOKEN_ENV,
+};
 use crate::sats::{sats_option, to_unit_enum};
 use crate::state::AppState;
 
@@ -43,6 +50,12 @@ pub enum MobileMoneyError {
     Upstream(String),
     #[error("invalid provider response: {0}")]
     InvalidResponse(String),
+    #[error("unsupported provider operation or market/currency: {0}")]
+    UnsupportedOperation(String),
+    #[error("live provider execution blocked: {0}")]
+    LiveExecutionBlocked(String),
+    #[error("callback verification failed: {0}")]
+    CallbackVerificationFailed(String),
 }
 
 #[derive(Clone, Debug)]
@@ -353,83 +366,165 @@ async fn process_webhook(
 }
 
 /// Standalone restart-safe worker for mobile-money webhooks and status polling.
-/// `--migrate` installs/verifies the private `lumiere_payments` schema and exits.
+///
+/// - `--migrate`: installs/verifies the private `lumiere_payments` schema and exits
+///   (requires `LUMIERE_PAYMENT_WORKER_OPT_IN_MIGRATION=1`).
+/// - `--check-readiness`: prints JSON release-readiness diagnostics and exits.
+/// - default: requires `LUMIERE_PAYMENT_WORKER_ENABLED=1` and `LUMIERE_MOMO_ENABLED=1`,
+///   serves `/health` and `/health/ready` probes, and processes webhooks + polls with
+///   bounded backoff. Manual payment entry remains usable even when this worker is disabled.
 pub async fn run_worker() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let command = parse_worker_args(&args)?;
+    let worker_cfg = PaymentWorkerConfig::from_env()?;
+    let readiness = WorkerReadinessTracker::new(&worker_cfg);
+
+    match command {
+        PaymentWorkerCommand::Migrate => {
+            worker_cfg.require_opt_in_migration()?;
+            let pool = pg_pool::required_pool()?;
+            store::migrate(pool).await?;
+            tracing::info!(
+                worker_id = %worker_cfg.identity.worker_id,
+                "payment-integration-worker opt-in migration completed"
+            );
+            return Ok(());
+        }
+        PaymentWorkerCommand::CheckReadiness => {
+            let schema_ok = match pg_pool::required_pool() {
+                Ok(pool) => store::verify(pool).await.is_ok(),
+                Err(_) => false,
+            };
+            let enc_ok = require_encryption_key().is_ok();
+            readiness.mark_bootstrapped(schema_ok, enc_ok);
+            let snap = readiness.snapshot();
+            println!("{}", serde_json::to_string_pretty(&snap)?);
+            if snap.ready {
+                return Ok(());
+            }
+            anyhow::bail!("payment-integration-worker is not ready (see JSON report above)");
+        }
+        PaymentWorkerCommand::Run => {}
+    }
+
+    worker_cfg.require_runtime_enabled()?;
     let pool = pg_pool::required_pool()?;
-    match args.as_slice() {
-        [flag] if flag == "--migrate" => return store::migrate(pool).await,
-        [] => {}
-        _ => anyhow::bail!("usage: payment-integration-worker [--migrate]"),
-    }
-    if !is_momo_enabled() {
-        anyhow::bail!("LUMIERE_MOMO_ENABLED=1 is required for payment-integration-worker");
-    }
     store::verify(pool).await?;
     let enc_key = require_encryption_key().map_err(|e| anyhow::anyhow!("{e}"))?;
-    let config = Config::from_nonreporting_worker_env()?;
+    let mut config = Config::from_nonreporting_worker_env()?;
+    let dedicated_token = std::env::var(PAYMENT_WORKER_TOKEN_ENV)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty());
+    if let Some(tok) = dedicated_token {
+        config.stdb_server_token = Some(tok);
+    }
     if config.stdb_server_token.is_none() {
-        anyhow::bail!("STDB_SERVER_TOKEN is required to record verified payment facts");
+        anyhow::bail!(
+            "{PAYMENT_WORKER_TOKEN_ENV} or STDB_SERVER_TOKEN is required to record verified payment facts"
+        );
     }
     let state = AppState::new(config);
-    tracing::info!("payment-integration-worker started");
+    readiness.mark_bootstrapped(true, true);
+
+    let probe_addr = spawn_probe_server(worker_cfg.probe_port, readiness.clone()).await?;
+    tracing::info!(
+        worker_id = %worker_cfg.identity.worker_id,
+        service = %worker_cfg.identity.service_name,
+        %probe_addr,
+        poll_interval_ms = worker_cfg.poll_interval.as_millis() as u64,
+        max_backoff_secs = worker_cfg.max_backoff_secs,
+        "payment-integration-worker started"
+    );
 
     loop {
         let mut did_work = false;
+        let mut webhooks_handled: u64 = 0;
+        let mut polls_handled: u64 = 0;
+        let mut verified_txs: u64 = 0;
+        let mut tick_error: Option<String> = None;
 
-        let lease_token = new_uuid_v4();
+        let lease_token = format!("{}:{}", worker_cfg.identity.worker_id, new_uuid_v4());
         match store::claim_webhook(pool, &lease_token).await {
             Ok(Some(lease)) => {
                 did_work = true;
+                webhooks_handled += 1;
                 let (outcome, reason) = match tokio::time::timeout(
-                    Duration::from_secs(45),
+                    worker_cfg.job_timeout,
                     process_webhook(&state, pool, &enc_key, &lease),
                 )
                 .await
                 {
-                    Ok(pair) => pair,
+                    Ok(pair) => {
+                        if pair.0 == InboxOutcome::Processed && pair.1 == "verified_and_recorded" {
+                            verified_txs += 1;
+                        }
+                        pair
+                    }
                     Err(_) => (InboxOutcome::Retry, "webhook_processing_timeout"),
                 };
                 if store::finish_webhook(pool, &lease, outcome, reason)
                     .await
                     .is_err()
                 {
-                    tracing::warn!(inbox_id = lease.id, "failed to finalize webhook lease");
-                }
-            }
-            Ok(None) => {}
-            Err(error) => {
-                tracing::error!(?error, "webhook claim failed");
-            }
-        }
-
-        let poll_token = new_uuid_v4();
-        match store::claim_poll(pool, &poll_token).await {
-            Ok(Some(lease)) => {
-                did_work = true;
-                let res = tokio::time::timeout(
-                    Duration::from_secs(45),
-                    verify_and_apply_poll(&state, pool, &enc_key, &lease, None),
-                )
-                .await;
-                if !matches!(res, Ok(Ok(_))) {
-                    let delay = store::poll_backoff_secs(lease.attempts);
-                    let _ = store::reschedule_poll(pool, lease.intent_id, delay).await;
                     tracing::warn!(
-                        intent_id = lease.intent_id,
-                        attempt = lease.attempts,
-                        "mobile-money poll attempt unconfirmed; rescheduled"
+                        worker_id = %worker_cfg.identity.worker_id,
+                        inbox_id = lease.id,
+                        "failed to finalize webhook lease"
                     );
                 }
             }
             Ok(None) => {}
             Err(error) => {
-                tracing::error!(?error, "poll schedule claim failed");
+                tick_error = Some(format!("webhook claim failed: {error}"));
+                tracing::error!(worker_id = %worker_cfg.identity.worker_id, ?error, "webhook claim failed");
             }
         }
 
+        let poll_token = format!("{}:{}", worker_cfg.identity.worker_id, new_uuid_v4());
+        match store::claim_poll(pool, &poll_token).await {
+            Ok(Some(lease)) => {
+                did_work = true;
+                polls_handled += 1;
+                let res = tokio::time::timeout(
+                    worker_cfg.job_timeout,
+                    verify_and_apply_poll(&state, pool, &enc_key, &lease, None),
+                )
+                .await;
+                match res {
+                    Ok(Ok(VerifiedState::Confirmed)) => {
+                        verified_txs += 1;
+                    }
+                    Ok(Ok(_)) => {}
+                    _ => {
+                        let delay =
+                            bounded_poll_backoff_secs(lease.attempts, worker_cfg.max_backoff_secs);
+                        let _ = store::reschedule_poll(pool, lease.intent_id, delay).await;
+                        tracing::warn!(
+                            worker_id = %worker_cfg.identity.worker_id,
+                            intent_id = lease.intent_id,
+                            attempt = lease.attempts,
+                            delay_secs = delay,
+                            "mobile-money poll attempt unconfirmed; rescheduled with bounded backoff"
+                        );
+                    }
+                }
+            }
+            Ok(None) => {}
+            Err(error) => {
+                tick_error = Some(format!("poll schedule claim failed: {error}"));
+                tracing::error!(worker_id = %worker_cfg.identity.worker_id, ?error, "poll schedule claim failed");
+            }
+        }
+
+        if let Some(err) = tick_error {
+            readiness.record_tick_error(err, false);
+        } else {
+            readiness.record_tick_success(webhooks_handled, polls_handled, verified_txs, 0);
+        }
+
         if !did_work {
-            tokio::time::sleep(Duration::from_secs(2)).await;
+            tokio::time::sleep(worker_cfg.poll_interval).await;
         }
     }
 }
