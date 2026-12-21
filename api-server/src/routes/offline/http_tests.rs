@@ -17,6 +17,8 @@ struct Fixture {
     revoked: AtomicBool,
     can_review: AtomicBool,
     revoke_on_review: AtomicBool,
+    warehouse_shell_access: AtomicBool,
+    revoke_on_shell_snapshot: AtomicBool,
 }
 
 async fn sql(
@@ -55,6 +57,16 @@ async fn sql(
             };
             if fixture.can_review.load(Ordering::SeqCst) {
                 permissions.extend(["stock_cycle_count:write", "stock_picking:write"]);
+            }
+            if fixture.warehouse_shell_access.load(Ordering::SeqCst)
+                && !fixture.revoked.load(Ordering::SeqCst)
+            {
+                permissions.extend([
+                    "product:read",
+                    "stock_location:read",
+                    "stock_cycle_count:read",
+                    "warehouse:read",
+                ]);
             }
             vec![
                 json!({"id":2,"organization_id":7,"name":"Inventory","is_active":true,"permissions":permissions}),
@@ -122,6 +134,25 @@ async fn sql(
                 "metadata":{"some":"unrelated metadata"}
             })]
         }
+        "product" => {
+            if fixture.revoke_on_shell_snapshot.load(Ordering::SeqCst) {
+                fixture.revoked.store(true, Ordering::SeqCst);
+            }
+            vec![
+                json!({"id":101,"organization_id":7,"name":"Coffee Beans","default_code":{"some":"CB-01"},"barcode":{"some":"123456"},"categ_id":1,"uom_id":5,"active":true}),
+                json!({"id":102,"organization_id":7,"name":"Archived SKU","default_code":{"none":[]},"barcode":{"none":[]},"categ_id":1,"uom_id":5,"active":false}),
+            ]
+        }
+        "stock_location" => vec![
+            json!({"id":201,"organization_id":7,"company_id":{"some":9},"name":"Bin A1","complete_name":{"some":"WH/Bin A1"},"usage":"internal","barcode":{"some":"LOC-A1"},"active":true}),
+            json!({"id":202,"organization_id":7,"company_id":{"some":8},"name":"Foreign Bin","complete_name":{"some":"WH2/Bin"},"usage":"internal","barcode":{"none":[]},"active":true}),
+            json!({"id":203,"organization_id":7,"company_id":{"none":[]},"name":"Shared Dock","complete_name":{"some":"Shared Dock"},"usage":"internal","barcode":{"none":[]},"active":true}),
+        ],
+        "stock_cycle_count" => vec![
+            json!({"id":301,"organization_id":7,"company_id":9,"name":"Active Count","state":"in_progress","location_id":201,"updated_at":{"microsSinceUnixEpoch":1_700_000_000_000_000u64}}),
+            json!({"id":302,"organization_id":7,"company_id":9,"name":"Closed Count","state":"posted","location_id":201,"updated_at":{"microsSinceUnixEpoch":1_700_000_000_000_000u64}}),
+            json!({"id":303,"organization_id":7,"company_id":8,"name":"Foreign Company Count","state":"in_progress","location_id":202,"updated_at":{"microsSinceUnixEpoch":1_700_000_000_000_000u64}}),
+        ],
         other => panic!("unexpected SQL table {other}"),
     };
     let columns: Vec<_> = if selected == "*" {
@@ -304,5 +335,133 @@ async fn authenticated_scope_snapshot_and_mid_read_revocation() {
     fixture.revoke_on_snapshot.store(true, Ordering::SeqCst);
     let response = request(&app, &snapshot, StatusCode::FORBIDDEN).await;
     assert!(!String::from_utf8_lossy(&response).contains("Local"));
+    server.abort();
+}
+
+#[tokio::test]
+async fn warehouse_shell_enforces_company_scope_active_sessions_and_mid_read_revocation() {
+    let (fixture, app, server) = fixture_app().await;
+    // Without full warehouse reference permissions, shell scope fails closed.
+    request(
+        &app,
+        "warehouse/shell/scope?companyId=9",
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+
+    fixture.warehouse_shell_access.store(true, Ordering::SeqCst);
+    request(
+        &app,
+        "warehouse/shell/scope?companyId=8",
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+    request(
+        &app,
+        "warehouse/shell/scope?organizationId=8",
+        StatusCode::BAD_REQUEST,
+    )
+    .await;
+
+    let discovery = request(&app, "warehouse/shell/scope?companyId=9", StatusCode::OK).await;
+    let discovery: Value = serde_json::from_slice(&discovery).unwrap();
+    assert_eq!(discovery["resource"], "warehouse-shell");
+    let scope = &discovery["scope"];
+    assert_eq!(scope["companyId"], "9");
+    let version = scope["authorizationVersion"].as_str().unwrap();
+    let args = format!("companyId=9&authorizationVersion={version}");
+
+    request(
+        &app,
+        &format!("warehouse/shell/grant?{args}"),
+        StatusCode::NOT_FOUND,
+    )
+    .await;
+
+    let snapshot_bytes = request(
+        &app,
+        &format!("warehouse/shell/snapshot?{args}"),
+        StatusCode::OK,
+    )
+    .await;
+    let snapshot: Value = serde_json::from_slice(&snapshot_bytes).unwrap();
+    assert_eq!(snapshot["kind"], "warehouse_shell_snapshot");
+    assert_eq!(snapshot["categories"].as_array().unwrap().len(), 2);
+    assert_eq!(snapshot["products"].as_array().unwrap().len(), 1);
+    assert_eq!(snapshot["products"][0]["id"], "101");
+    assert_eq!(snapshot["locations"].as_array().unwrap().len(), 2);
+    assert!(snapshot["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|loc| loc["id"] != "202"));
+    let sessions = snapshot["activeSessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0]["id"], "301");
+    assert_eq!(sessions[0]["state"], "in_progress");
+
+    // Mid-read permission revocation fails closed with zero leaked data.
+    fixture
+        .revoke_on_shell_snapshot
+        .store(true, Ordering::SeqCst);
+    let denied = request(
+        &app,
+        &format!("warehouse/shell/snapshot?{args}"),
+        StatusCode::FORBIDDEN,
+    )
+    .await;
+    assert!(!String::from_utf8_lossy(&denied).contains("Coffee Beans"));
+    server.abort();
+}
+
+#[tokio::test]
+async fn warehouse_shell_grant_issues_signed_es256_grant_for_authorized_company() {
+    use ring::{
+        rand::SystemRandom,
+        signature::{EcdsaKeyPair, ECDSA_P256_SHA256_FIXED_SIGNING},
+    };
+    let pkcs8 =
+        EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
+            .unwrap();
+    let signer = Arc::new(
+        crate::offline::grant::OfflineGrantSigner::new(
+            pkcs8.as_ref(),
+            "wh-k1".into(),
+            "test-deployment".into(),
+            "https://erp.example".into(),
+            3600,
+        )
+        .unwrap(),
+    );
+    let fixture = Arc::new(Fixture::default());
+    fixture.warehouse_shell_access.store(true, Ordering::SeqCst);
+    let mock = Router::new()
+        .route("/v1/database/test-module/sql", post(sql))
+        .with_state(fixture.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+    let mut config = crate::session::test_support::test_config(Some("server-token"));
+    config.stdb_host = format!("http://{address}");
+    config.offline_grants = Some(signer);
+    let app = router()
+        .layer(tower_cookies::CookieManagerLayer::new())
+        .with_state(Arc::new(AppState::new(config)));
+
+    let discovery = request(&app, "warehouse/shell/scope?companyId=9", StatusCode::OK).await;
+    let discovery: Value = serde_json::from_slice(&discovery).unwrap();
+    let version = discovery["scope"]["authorizationVersion"].as_str().unwrap();
+    let grant_bytes = request(
+        &app,
+        &format!("warehouse/shell/grant?companyId=9&authorizationVersion={version}"),
+        StatusCode::OK,
+    )
+    .await;
+    let grant: Value = serde_json::from_slice(&grant_bytes).unwrap();
+    assert_eq!(grant["version"], 1);
+    assert_eq!(grant["algorithm"], "ES256");
+    assert_eq!(grant["keyId"], "wh-k1");
+    assert!(grant["payload"].as_str().is_some_and(|p| !p.is_empty()));
+    assert!(grant["signature"].as_str().is_some_and(|s| !s.is_empty()));
     server.abort();
 }

@@ -222,3 +222,48 @@ test("actual Rust ring signer is compatible with WebCrypto ES256 verification", 
   assert.equal(claims.scope.companyId, "9");
   assert.equal(claims.expiresAt, 1_700_003_600);
 });
+
+test("resource-scoped warehouse-shell grant verifies and blocks cross-resource replay", async () => {
+  const f = await grantFixture();
+  const warehouseResource = "warehouse-shell";
+  const warehouseSchema =
+    "sha256:8f4e2a91c5d7b03e6a1c4f92d8e5b30a7c1f6e49d2a8b5c3e1f7a9d4c2b8e601";
+  const warehouseClaims = {
+    ...f.claims,
+    resource: warehouseResource,
+    schemaHash: warehouseSchema,
+  };
+  const signedWarehouse = await f.sign(warehouseClaims);
+  const verified = await verifyOfflineGrant(signedWarehouse, f.trust, {
+    audience: f.claims.audience,
+    now: f.claims.issuedAt,
+    companyId: "9",
+    resource: warehouseResource,
+    schemaHash: warehouseSchema,
+  });
+  assert.equal(verified.resource, warehouseResource);
+  assert.equal(verified.schemaHash, warehouseSchema);
+  assert.equal(verified.scope.companyId, "9");
+
+  // Replaying a warehouse-shell grant as a product-categories grant fails closed.
+  await assert.rejects(
+    verifyOfflineGrant(signedWarehouse, f.trust, {
+      audience: f.claims.audience,
+      now: f.claims.issuedAt,
+      companyId: "9",
+    }),
+    OfflineGrantError,
+  );
+  // Replaying a product-categories grant as a warehouse-shell grant fails closed.
+  const signedCategory = await f.sign();
+  await assert.rejects(
+    verifyOfflineGrant(signedCategory, f.trust, {
+      audience: f.claims.audience,
+      now: f.claims.issuedAt,
+      companyId: "9",
+      resource: warehouseResource,
+      schemaHash: warehouseSchema,
+    }),
+    OfflineGrantError,
+  );
+});

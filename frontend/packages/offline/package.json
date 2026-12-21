@@ -8,7 +8,8 @@
     "./node-sqlite": "./src/node-sqlite.ts",
     "./browser": "./src/browser.ts",
     "./offline-grant": "./src/offline-grant.ts",
-    "./opfs-sqlite": "./src/opfs-sqlite.ts"
+    "./opfs-sqlite": "./src/opfs-sqlite.ts",
+    "./warehouse-shell": "./src/warehouse-shell.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

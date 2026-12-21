@@ -3,6 +3,7 @@
 use super::*;
 use crate::{
     auth_password::identity_cell_to_hex,
+    offline::warehouse_shell::{self, WAREHOUSE_SHELL_RESOURCE, WAREHOUSE_SHELL_SCHEMA_HASH},
     query_exec::{resolve_inventory_company_id, row_u64},
     routes::operations::require_expected_account,
     session::parse_stdb_identity_hex,
@@ -400,6 +401,141 @@ pub(super) async fn reviews(
     )
     .await
     .map_err(|_| ApiError::Unavailable("Warehouse review read timed out".into()))?
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ShellMode {
+    Scope,
+    Snapshot,
+    Grant,
+}
+
+async fn execute_shell(
+    state: &AppState,
+    headers: &HeaderMap,
+    cookies: &Cookies,
+    query: &ReadQuery,
+    mode: ShellMode,
+) -> Result<Json<Value>, ApiError> {
+    if query.cursor.is_some() {
+        return Err(ApiError::BadRequest(
+            "Warehouse shell does not accept a replay cursor".into(),
+        ));
+    }
+    let requested_company = query
+        .company_id
+        .as_deref()
+        .map(core::parse_cursor)
+        .transpose()
+        .map_err(feed_error)?;
+    presented_api_token(headers, cookies)?;
+    let session = resolve_session(state, headers, cookies)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    let scope =
+        warehouse_shell::resolve_warehouse_shell_scope(state, &session, requested_company).await?;
+    if matches!(mode, ShellMode::Scope) {
+        if query.authorization_version.is_some() {
+            return Err(ApiError::BadRequest(
+                "Scope discovery accepts company selection only".into(),
+            ));
+        }
+        return Ok(Json(json!({
+            "resource": WAREHOUSE_SHELL_RESOURCE,
+            "schemaHash": WAREHOUSE_SHELL_SCHEMA_HASH,
+            "scope": scope,
+        })));
+    }
+    if query.authorization_version.as_deref() != Some(scope.authorization_version.as_str()) {
+        return Err(ApiError::Conflict(
+            "Offline warehouse authorization changed; rediscover scope".into(),
+        ));
+    }
+    let data = match mode {
+        ShellMode::Snapshot => {
+            warehouse_shell::load_warehouse_shell_snapshot(state, &scope).await?
+        }
+        ShellMode::Grant => Value::Null,
+        ShellMode::Scope => {
+            return Err(ApiError::Internal("unreachable shell scope branch".into()))
+        }
+    };
+    let current_session = resolve_session(state, headers, cookies)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    let current_scope =
+        warehouse_shell::resolve_warehouse_shell_scope(state, &current_session, requested_company)
+            .await?;
+    if current_scope != scope {
+        return Err(ApiError::Conflict(
+            "Offline warehouse authorization changed during read".into(),
+        ));
+    }
+    if matches!(mode, ShellMode::Grant) {
+        let signer = state
+            .config
+            .offline_grants
+            .as_ref()
+            .ok_or_else(|| ApiError::NotFound("Offline grants are disabled".into()))?;
+        let grant = signer
+            .issue_for_resource(
+                &current_scope,
+                WAREHOUSE_SHELL_RESOURCE,
+                WAREHOUSE_SHELL_SCHEMA_HASH,
+            )
+            .map_err(ApiError::internal)?;
+        return Ok(Json(
+            serde_json::to_value(grant).map_err(ApiError::internal)?,
+        ));
+    }
+    Ok(Json(data))
+}
+
+async fn respond_shell(
+    state: Arc<AppState>,
+    headers: HeaderMap,
+    cookies: Cookies,
+    query: ReadQuery,
+    mode: ShellMode,
+) -> Response {
+    let result = tokio::time::timeout(
+        Duration::from_secs(10),
+        execute_shell(&state, &headers, &cookies, &query, mode),
+    )
+    .await
+    .unwrap_or_else(|_| {
+        Err(ApiError::Unavailable(
+            "Warehouse offline read timed out".into(),
+        ))
+    });
+    result.into_response()
+}
+
+pub(super) async fn shell_scope(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    cookies: Cookies,
+    Query(query): Query<ReadQuery>,
+) -> Response {
+    respond_shell(state, headers, cookies, query, ShellMode::Scope).await
+}
+
+pub(super) async fn shell_snapshot(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    cookies: Cookies,
+    Query(query): Query<ReadQuery>,
+) -> Response {
+    respond_shell(state, headers, cookies, query, ShellMode::Snapshot).await
+}
+
+pub(super) async fn shell_grant(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    cookies: Cookies,
+    Query(query): Query<ReadQuery>,
+) -> Response {
+    respond_shell(state, headers, cookies, query, ShellMode::Grant).await
 }
 
 #[cfg(test)]

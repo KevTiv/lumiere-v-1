@@ -128,9 +128,13 @@ export async function verifyOfflineGrant(
     now: number;
     scope?: ProjectionScope;
     companyId?: string;
+    resource?: string;
+    schemaHash?: string;
   },
 ): Promise<Readonly<OfflineGrantClaims>> {
   try {
+    const expectedResource = expected.resource ?? projectionResource;
+    const expectedSchemaHash = expected.schemaHash ?? projectionSchemaHash;
     const trust = checkedGrantTrust(configuredTrust);
     const grant = checkedSignedGrant(value);
     const key = trust.keys.find((key) => key.keyId === grant.keyId);
@@ -177,10 +181,10 @@ export async function verifyOfflineGrant(
       now = seconds(expected.now);
     if (
       claims.version !== 1 ||
-      claims.resource !== projectionResource ||
+      claims.resource !== expectedResource ||
       claims.deploymentId !== trust.deploymentId ||
       claims.audience !== expected.audience ||
-      claims.schemaHash !== projectionSchemaHash ||
+      claims.schemaHash !== expectedSchemaHash ||
       issuedAt > now ||
       expiresAt <= now ||
       expiresAt <= issuedAt ||
@@ -192,10 +196,10 @@ export async function verifyOfflineGrant(
       throw new OfflineGrantError();
     return Object.freeze({
       version: 1,
-      resource: projectionResource,
+      resource: expectedResource,
       deploymentId: trust.deploymentId,
       audience: expected.audience,
-      schemaHash: projectionSchemaHash,
+      schemaHash: expectedSchemaHash,
       scope,
       issuedAt,
       expiresAt,
