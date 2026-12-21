@@ -2,7 +2,7 @@
 
 > **Snapshot:** Rebased onto `origin/main` at `d78988e6e` (post-#591 WhatsApp/calendar, #594 symbolic expense continuation / `lumiere-contracts v0.3.205`, and #597 `chore/remediate-main-audit`). Baseline size/churn metrics below were measured at `ab9406148` + #597 Wave 1 deletions; generated files (`*generated*`, `bindings/`), lockfiles, `node_modules/`, `target/`, and `vendor/` are excluded.
 >
-> **Status:** **Phase 0** (root + area READMEs, `docs/README.md`, and file-size ratchet) and **Phase 1** (extracting inline Rust `#[cfg(test)]` modules) are **in progress / implemented in PR `refactor/readme-ratchet-and-rust-test-splits`**.
+> **Status:** **Phase 0** (root + area READMEs and `docs/README.md`) and **Phase 1** (extracting inline Rust `#[cfg(test)]` modules) are **in progress / implemented in PR `refactor/readme-ratchet-and-rust-test-splits`**.
 
 ## 1. Executive Summary
 
@@ -147,21 +147,14 @@
 ### Golden Rules (Non-Negotiable)
 1. **Pure structural PRs — zero behavior changes mixed in.** Every split PR must keep identical public exports (`pub use ...` / `export * from ...`) and identical SpacetimeDB schema hash (never rename `#[spacetimedb::table]`, `#[spacetimedb::reducer]`, or `SpacetimeType` — moving them between submodules with `pub use` preserves `mod` exports, and verify with `make check-contracts-source-drift` / `schema_hash`).
 2. **Coordinate around active contract PRs** (#594 merged in `v0.3.205`; confirm remaining contract PRs like #598 before touching `spacetimedb/src/` or `lumiere-codegen/`).
-3. **Target file-size ceilings (enforced via ratchet, not flag day):**
-   - Production source files (`.rs`, `.ts`, `.tsx`): **≤ 600 lines** target, **≤ 800 lines** soft cap for new files.
-   - Pure config/data files (`*-form-configs.ts`, `seed/*.rs`): **≤ 800 lines** per domain slice.
-   - Zero inline `#[cfg(test)] mod tests` blocks > 150 lines in new or touched Rust files (put in `foo/tests.rs` or `foo_tests.rs`).
+3. Split files along domain and responsibility boundaries. CI imposes no source file line limit.
 
 ---
 
-### Phase 0 — Navigation, READMEs & Guardrail Ratchet *(implemented in this PR — zero runtime risk)*
+### Phase 0 — Navigation and READMEs *(implemented in this PR — zero runtime risk)*
 - [x] Add root [`README.md`](../../README.md) pointing to every service, crate, package, contract workflow, local dev command, and key doc.
 - [x] Add concise (≤ 80-line) `README.md` files in [`spacetimedb/`](../../spacetimedb/README.md), [`api-server/`](../../api-server/README.md), [`ai-gateway/`](../../ai-gateway/README.md), [`crates/`](../../crates/README.md), [`lumiere-codegen/`](../../lumiere-codegen/README.md), [`frontend/`](../../frontend/README.md), [`scripts/`](../../scripts/README.md), and [`docs/`](../README.md).
 - [x] Add [`docs/README.md`](../README.md) indexing canonical docs (`ARCHITECTURE.md`, `ENVIRONMENT.md`, `SECURITY.md`, `PRODUCTION_DEPLOY.md`, `DOCKER_DEVELOPMENT.md`, `PILOT_RUNBOOK.md`) and distinguishing `docs/plans/` vs. legacy `docs/plan/`.
-- [x] Wire the **file-size ratchet script** ([`scripts/check-file-size-ratchet.py`](../../scripts/check-file-size-ratchet.py) + `scripts/file-size-baseline.json`) into [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml):
-  - Fails if any **new** non-generated file exceeds 800 lines.
-  - Fails if any **existing** baselined file grows by > 25 lines above its baseline (and suggests lowering the baseline whenever you shrink one).
-  - *Stops new god-file growth immediately while Phases 1–4 drain the backlog.*
 
 ---
 
