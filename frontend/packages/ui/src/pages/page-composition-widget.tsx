@@ -214,6 +214,7 @@ export function PageCompositionSortableWidget({
       )}
       data-testid={testId}
       data-placement-id={placement.id}
+      data-drop-target={isOver || undefined}
       data-selected={selected || undefined}
       data-widget-key={`${placement.source}:${placement.widgetId}`}
     >

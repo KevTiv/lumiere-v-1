@@ -346,6 +346,8 @@ test("keyboard sorting keeps focus through undo and redo across row changes", as
   await page.keyboard.press("Space")
   await expect(grip).toHaveAttribute("aria-pressed", "true")
   await page.keyboard.press("ArrowLeft")
+  // The keyboard sensor moves the widget before the drop target updates.
+  await expect(first).toHaveAttribute("data-drop-target", "true")
   await page.keyboard.press("Space")
   await expect(first).toHaveAttribute("data-widget-key", "builtin:open-orders")
   await expect(grip).toBeFocused()
