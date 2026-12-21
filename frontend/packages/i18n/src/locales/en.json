@@ -10646,6 +10646,53 @@
           "description": "Wait for loading to finish or refresh before continuing."
         }
       }
+    },
+    "allocation": {
+      "allowBackorder": "Allow bounded backorder",
+      "allowSplit": "Allow multi-warehouse split",
+      "backordered": "Backordered",
+      "channelLabel": "Channel",
+      "colBackordered": "Backorder",
+      "colProduct": "Product",
+      "colRationale": "Routing rationale",
+      "colReserved": "Reserved",
+      "colWarehouse": "Warehouse / Split",
+      "conservationError": "Qty mismatch",
+      "conserved": "Qty conserved",
+      "noStorableLines": "Add storable product lines to preview channel and warehouse allocation.",
+      "persistedHint": "Active reservation plan persisted on this order (request {{requestId}}).",
+      "previewHint": "Review the proposed warehouse split, reserved vs backordered quantities, and routing rationale before confirming.",
+      "recalculateReserve": "Re-reserve allocation",
+      "releaseReservation": "Release reservation",
+      "reqQty": "Req: {{qty}}",
+      "requested": "Requested",
+      "reserved": "Reserved",
+      "reserveNow": "Reserve allocation",
+      "shortfallBlocked": "Available stock cannot cover requested quantities while backorders are disabled. Enable bounded backorders or adjust quantities.",
+      "status": {
+        "cancelled": "Cancelled",
+        "fulfilled": "Fulfilled",
+        "preview": "Pre-confirmation preview",
+        "reserved": "Reserved"
+      },
+      "title": "Channel & warehouse allocation plan",
+      "warehouses": "Warehouses"
+    },
+    "escalation": {
+      "colCutoff": "Cutoff (TZ)",
+      "colDispatch": "Notification / History",
+      "colOrder": "Order",
+      "colOwner": "Owner",
+      "colStatus": "Status",
+      "cutoffLocal": "Cutoff (configured zone)",
+      "cutoffUtc": "Cutoff (UTC)",
+      "dedupKey": "Dedup key: {{key}}",
+      "owner": "Escalation owner",
+      "resolutionHistory": "Resolution history",
+      "title": "Deadline & SLA escalation",
+      "watchlistEmpty": "No sales orders currently carry deadline escalation policies.",
+      "watchlistSubtitle": "Tracks explicit owner, cutoff timezone, single-dispatch deduplication, early suppression, and resolution history.",
+      "watchlistTitle": "Sales deadline escalation watchlist"
     }
   },
   "manufacturing": {

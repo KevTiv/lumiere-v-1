@@ -21,6 +21,9 @@ import {
 } from '@lumiere/query-hooks/hooks/use-operating-company'
 import { Button, FormModal, formText, recordOptions, useFormDialog } from '@lumiere/ui'
 import type { FormConfig } from '@lumiere/ui'
+import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values'
+import { evaluateDeadlineWatchlist, type DeadlineOrderInput } from './deadline-escalation'
+import { SalesDeadlineWatchlist } from './deadline-escalation-panel'
 
 export type SalesOpsQueueId =
   | 'to_approve'
@@ -381,6 +384,33 @@ export function SalesOpsPanel({
     if (Array.isArray(raw)) return raw.map(String)
     return []
   }, [selectedOrder])
+
+  const deadlineWatchlist = useMemo(() => {
+    const toMs = (raw: unknown): number | null => {
+      const parsed = formatTimestampLike(raw)
+      return parsed ? parsed.getTime() : null
+    }
+    const inputs: DeadlineOrderInput[] = orders.map((order) => ({
+      id: rowId(order),
+      organizationId: String(orgId),
+      companyId: String(operatingCompanyBig),
+      reference: String(order.reference ?? order.name ?? `#${rowId(order)}`),
+      state: saleOrderState(order) ?? undefined,
+      ownerId:
+        order.activityUserId != null
+          ? String(order.activityUserId)
+          : order.userId != null
+            ? String(order.userId)
+            : undefined,
+      commitmentDateMs: toMs(order.commitmentDate ?? order.commitment_date),
+      validityDateMs: toMs(order.validityDate ?? order.validity_date),
+      activityDateDeadlineMs: toMs(
+        order.activityDateDeadline ?? order.activity_date_deadline,
+      ),
+      metadata: typeof order.metadata === 'string' ? order.metadata : null,
+    }))
+    return evaluateDeadlineWatchlist(inputs)
+  }, [orders, orgId, operatingCompanyBig])
 
   const settleForm = useMemo((): FormConfig => {
     const journalOptions = accountJournals.map((j) => ({
@@ -1089,6 +1119,19 @@ export function SalesOpsPanel({
           </Button>
         </div>
       </div>
+
+      <SalesDeadlineWatchlist
+        items={deadlineWatchlist}
+        pending={advancedPending}
+        onScheduleSweep={
+          onScheduleSlaEscalation
+            ? () => void runAdvanced(onScheduleSlaEscalation)
+            : undefined
+        }
+        onSelectOrder={(orderId) =>
+          router.push(`/sales/orders/${encodeURIComponent(orderId)}`)
+        }
+      />
 
       </div></details>
 
