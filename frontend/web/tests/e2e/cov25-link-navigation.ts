@@ -9,7 +9,16 @@ export async function expectExactRecordFocus(page: Page, target: RecordTarget) {
     url.searchParams.get("tab") === target.tab &&
     url.searchParams.getAll("filter").length === 1 &&
     url.searchParams.get("filter") === `id:${target.id}`)
-  await expect(page.getByTestId(`module-panel-${target.module}-${target.tab}`)).toBeVisible({ timeout: 30_000 })
+  // Wait for Next.js streaming and workspace owner hydration to settle so
+  // Base UI does not expose duplicate tabpanels (data-index="-1" and "0").
+  const moduleView = page.getByTestId(`module-view-${target.module}`)
+  await expect(moduleView).toHaveCount(1, { timeout: 30_000 })
+  await expect(moduleView).toBeVisible()
+  await expect(moduleView).toHaveAttribute("data-hydrated", "true")
+  await expect(moduleView).toHaveAttribute("data-owner-ready", "true", { timeout: 30_000 })
+  const panel = moduleView.getByTestId(`module-panel-${target.module}-${target.tab}`)
+  await expect(panel).toHaveCount(1, { timeout: 30_000 })
+  await expect(panel).toBeVisible({ timeout: 30_000 })
   const table = activeTabEntityTable(page)
   await expect(table.getByTestId(`entity-row-${target.id}`)).toBeVisible({ timeout: 30_000 })
   await expect(table.locator('[data-testid^="entity-row-"]')).toHaveCount(1)
@@ -22,7 +31,10 @@ export async function openCanonicalHandoffs(page: Page, source: RecordTarget) {
   await activeTabEntityTable(page).getByTestId(`entity-row-${source.id}`).click()
   const sheet = page.locator('[data-slot="sheet-content"]:visible')
   await expect(sheet).toBeVisible()
-  await sheet.getByTestId("entity-record-sheet-tab-handoffs").click()
+  const handoffsTab = sheet.getByTestId("entity-record-sheet-tab-handoffs")
+  await expect(handoffsTab).toBeVisible()
+  await handoffsTab.click()
+  await expect(handoffsTab).toHaveAttribute("aria-selected", "true")
   return sheet
 }
 
@@ -39,7 +51,12 @@ export async function clickCanonicalHandoff(page: Page, source: RecordTarget, li
   await expectExactRecordFocus(page, source)
   // History returns to the exact parent, not a default list. Re-open its sheet and click again.
   await activeTabEntityTable(page).getByTestId(`entity-row-${source.id}`).click()
-  await page.getByTestId("entity-record-sheet-tab-handoffs").click()
-  await page.locator('[data-slot="sheet-content"]:visible').getByTestId(linkTestId).click()
+  const reopenedSheet = page.locator('[data-slot="sheet-content"]:visible')
+  await expect(reopenedSheet).toBeVisible()
+  const handoffsTab = reopenedSheet.getByTestId("entity-record-sheet-tab-handoffs")
+  await expect(handoffsTab).toBeVisible()
+  await handoffsTab.click()
+  await expect(handoffsTab).toHaveAttribute("aria-selected", "true")
+  await reopenedSheet.getByTestId(linkTestId).click()
   await expectExactRecordFocus(page, target)
 }

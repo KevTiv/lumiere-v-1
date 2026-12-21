@@ -546,6 +546,7 @@ export function ModuleView({
       className={cn("flex min-w-0 flex-col gap-2", fillHeight && "min-h-full")}
       data-testid={`module-view-${config.id}`}
       data-hydrated={isHydrated ? "true" : "false"}
+      data-owner-ready={owner ? "true" : "false"}
     >
       <QuickCreateNotice blocked={quickCreateBlock} />
       <DashboardHeader

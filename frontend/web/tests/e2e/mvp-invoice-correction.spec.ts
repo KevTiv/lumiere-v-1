@@ -21,12 +21,10 @@ import {
   openInvoiceDetailModalFromRecordSheet,
   postDraftCreditNoteMove,
   postDraftInvoiceViaUi,
-  selectEntityRowById,
-  selectEntityRowByText,
+  selectEntityRowForAction,
   smokeName,
   submitForm,
   waitForAuditLogEntry,
-  waitForEntityActionEnabled,
   waitForMovePosted,
   waitForOpportunityLineExists,
   waitForSaleOrderBillableLines,
@@ -68,10 +66,10 @@ test.describe("MVP invoice correction", { tag: "@p0" }, () => {
       submitForm(page, "new-lead"),
     ])
 
+    const leadId = await fetchLeadIdByName(page, leadName)
     await gotoModule(page, "/crm", "crm")
     await selectModuleTab(page, "crm", "leads")
-    await selectEntityRowByText(page, leadName)
-    await waitForEntityActionEnabled(page, "entity-action-convert-lead")
+    await selectEntityRowForAction(page, leadId, "entity-action-convert-lead")
     await page.getByTestId("entity-action-convert-lead").click()
     await expectFormModalVisible(page, "convert-lead")
     await chooseFirstEnabledOption(page, "opportunityStageId")
@@ -106,8 +104,7 @@ test.describe("MVP invoice correction", { tag: "@p0" }, () => {
 
     await gotoModule(page, "/crm", "crm")
     await selectModuleTab(page, "crm", "opportunities")
-    await selectEntityRowByText(page, opportunityName)
-    await waitForEntityActionEnabled(page, "entity-action-convert-opp-order")
+    await selectEntityRowForAction(page, opportunityId, "entity-action-convert-opp-order")
     await page.getByTestId("entity-action-convert-opp-order").click()
     await chooseFirstEnabledOption(page, "pricelistId")
     await chooseFirstEnabledOption(page, "warehouseId")
@@ -125,8 +122,7 @@ test.describe("MVP invoice correction", { tag: "@p0" }, () => {
 
     await gotoModule(page, "/sales", "sales")
     await selectModuleTab(page, "sales", "orders")
-    await selectEntityRowById(page, orderId)
-    await waitForEntityActionEnabled(page, "entity-action-confirm-orders")
+    await selectEntityRowForAction(page, orderId, "entity-action-confirm-orders")
     await Promise.all([
       page.waitForResponse(
         (res) => matchesOperationResponse(res, "confirm_sales_order") && res.ok(),
@@ -140,8 +136,7 @@ test.describe("MVP invoice correction", { tag: "@p0" }, () => {
     await gotoModule(page, "/sales", "sales")
     await selectModuleTab(page, "sales", "fulfillment")
     const pickingId = await fetchFulfillmentPickingIdBySaleOrderId(page, orderId)
-    await selectEntityRowById(page, pickingId)
-    await waitForEntityActionEnabled(page, "entity-action-confirm-picking")
+    await selectEntityRowForAction(page, pickingId, "entity-action-confirm-picking")
     await Promise.all([
       page.waitForResponse(
         (res) => matchesOperationResponse(res, "confirm_stock_picking") && res.ok(),
@@ -149,8 +144,7 @@ test.describe("MVP invoice correction", { tag: "@p0" }, () => {
       ),
       page.getByTestId("entity-action-confirm-picking").click(),
     ])
-    await selectEntityRowById(page, pickingId)
-    await waitForEntityActionEnabled(page, "entity-action-assign-picking")
+    await selectEntityRowForAction(page, pickingId, "entity-action-assign-picking")
     await Promise.all([
       page.waitForResponse(
         (res) => matchesOperationResponse(res, "assign_stock_picking") && res.ok(),
@@ -158,8 +152,7 @@ test.describe("MVP invoice correction", { tag: "@p0" }, () => {
       ),
       page.getByTestId("entity-action-assign-picking").click(),
     ])
-    await selectEntityRowById(page, pickingId)
-    await waitForEntityActionEnabled(page, "entity-action-validate-picking")
+    await selectEntityRowForAction(page, pickingId, "entity-action-validate-picking")
     await Promise.all([
       page.waitForResponse(
         (res) => matchesOperationResponse(res, "validate_stock_picking") && res.ok(),

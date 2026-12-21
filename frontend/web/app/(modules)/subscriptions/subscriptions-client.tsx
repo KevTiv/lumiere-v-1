@@ -13,7 +13,7 @@ import { useErpSession } from "@lumiere/erp-session"
 import { BillingCalendarPanel } from "./billing-calendar-panel"
 import { SubscriptionOverview } from "./subscription-overview"
 import { SubscriptionCreateDialog } from "./subscription-create-dialog"
-import { inSubscriptionScope, subscriptionQueueHref, eligibleSubscriptionOrders, eligibleSubscriptionPlans, subscriptionInvoices, invoiceOutstanding, subscriptionActionPermissions } from "./subscription-workflow"
+import { inSubscriptionScope, subscriptionHandoffsLoading, subscriptionQueueHref, eligibleSubscriptionOrders, eligibleSubscriptionPlans, subscriptionInvoices, invoiceOutstanding, subscriptionActionPermissions } from "./subscription-workflow"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 
@@ -217,7 +217,7 @@ function SubscriptionsClientLoaded({
 
   const subscriptionsQuery = useSubscriptions(orgId, initialSubscriptions)
   const subscriptions = canUseModuleData(moduleQueryState(subscriptionsQuery)) ? subscriptionsQuery.data ?? [] : []
-  const { data: billingRuns = [], isLoading: billingRunsLoading, isError: billingRunsError } = useSubscriptionBillingRuns(orgId)
+  const { data: billingRuns = [], isPending: billingRunsPending, isLoading: billingRunsLoading, isError: billingRunsError } = useSubscriptionBillingRuns(orgId)
   const plansQuery = useSubscriptionPlans(orgId, initialPlans)
   const plans = canUseModuleData(moduleQueryState(plansQuery)) ? plansQuery.data ?? [] : []
   const subscriptionLinesQuery = useSubscriptionLines(orgId)
@@ -268,8 +268,8 @@ function SubscriptionsClientLoaded({
   const journalsQuery = useAccountJournals(orgId)
   const { rows: journals } = moduleCollection(journalsQuery)
   const { data: accounts = [] } = useAccountAccounts(orgId)
-  const { data: accountMoves = [], isLoading: accountMovesLoading, isError: accountMovesError, error: _accountMovesFailure, refetch: _refetchAccountMoves } = useAccountMoves(orgId)
-  const { data: accountPayments = [], isLoading: accountPaymentsLoading, isError: accountPaymentsError } = useAccountPayments(orgId)
+  const { data: accountMoves = [], isPending: accountMovesPending, isLoading: accountMovesLoading, isError: accountMovesError, error: _accountMovesFailure, refetch: _refetchAccountMoves } = useAccountMoves(orgId)
+  const { data: accountPayments = [], isPending: accountPaymentsPending, isLoading: accountPaymentsLoading, isError: accountPaymentsError } = useAccountPayments(orgId)
   const { data: accountMoveLines = [] } = useAccountMoveLines(orgId)
   const currenciesRead = moduleCollection(useCurrencies())
   const currencies = currenciesRead.rows
@@ -808,14 +808,23 @@ function SubscriptionsClientLoaded({
                 customTabs: [{
                   id: "handoffs",
                   label: "Billing run invoices & reconciled payments",
-                  content: (record) => billingRunsLoading || accountMovesLoading
-                    ? <p>Loading linked records…</p>
+                  content: (record) => subscriptionHandoffsLoading({
+                    activeCompanyReady,
+                    companyId: operatingCompanyId,
+                    billingRunsPending,
+                    billingRunsLoading,
+                    billingRunsError,
+                    accountMovesPending,
+                    accountMovesLoading,
+                    accountMovesError,
+                  })
+                    ? <p role="status">Loading linked records…</p>
                     : <CrossRecordLinks testIdPrefix="subscription-handoff"
                         result={billingRunsError || accountMovesError
                           ? { status: "unavailable", links: [], reason: "Linked billing records are unavailable" }
                           : subscriptionRecordLinks(record, { organizationId: orgId, companyId: operatingCompanyId },
                               billingRuns, accountMoves,
-                              accountPaymentsError || accountPaymentsLoading ? undefined : accountPayments)}
+                              accountPaymentsError || accountPaymentsLoading || accountPaymentsPending ? undefined : accountPayments)}
                       />,
                 }],
               },
@@ -879,14 +888,18 @@ function SubscriptionsClientLoaded({
       planEntityConfig,
       plans,
       orgId,
+      activeCompanyReady,
       operatingCompanyId,
       billingRuns,
+      billingRunsPending,
       billingRunsLoading,
       billingRunsError,
       accountMoves,
+      accountMovesPending,
       accountMovesLoading,
       accountMovesError,
       accountPayments,
+      accountPaymentsPending,
       accountPaymentsLoading,
       accountPaymentsError,
     ],

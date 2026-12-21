@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { eligibleSubscriptionOrders, eligibleSubscriptionPlans, inSubscriptionScope, subscriptionInvoices, invoiceOutstanding, nextSubscriptionAction, subscriptionQueueHref } from './subscription-workflow';
+import { eligibleSubscriptionOrders, eligibleSubscriptionPlans, inSubscriptionScope, subscriptionHandoffsLoading, subscriptionInvoices, invoiceOutstanding, nextSubscriptionAction, subscriptionQueueHref } from './subscription-workflow';
 import { subscriptionLifecycle } from './subscription-lifecycle';
 import { completeRenewalAttempt, readRenewalAttempt, retainRenewalAttempt, renewalScope } from './subscription-renewal-attempt';
 
@@ -139,4 +139,25 @@ test('queue handoffs open the scoped contract and preserve an exact large ID', (
   assert.equal(subscriptionQueueHref({ ...run, companyId: 9n }, scope, ids, 'billing'), undefined);
   assert.equal(subscriptionQueueHref({ ...run, subscriptionId: null }, scope, ids, 'billing'), undefined);
   assert.equal(subscriptionQueueHref(run, scope, new Set(), 'billing'), undefined);
+});
+
+test('handoffs stay in loading while company scope or disabled queries are pending, and surface errors immediately', () => {
+  const ready = {
+    activeCompanyReady: true,
+    companyId: 2n,
+    billingRunsPending: false,
+    billingRunsLoading: false,
+    billingRunsError: false,
+    accountMovesPending: false,
+    accountMovesLoading: false,
+    accountMovesError: false,
+  };
+  assert.equal(subscriptionHandoffsLoading(ready), false);
+  // On reload, company-scoped queries are disabled (isLoading=false, isPending=true) until session hydrates.
+  assert.equal(subscriptionHandoffsLoading({ ...ready, activeCompanyReady: false, companyId: 0n, accountMovesPending: true }), true);
+  assert.equal(subscriptionHandoffsLoading({ ...ready, accountMovesPending: true }), true);
+  assert.equal(subscriptionHandoffsLoading({ ...ready, billingRunsPending: true }), true);
+  assert.equal(subscriptionHandoffsLoading({ ...ready, companyId: 0n }), true);
+  assert.equal(subscriptionHandoffsLoading({ ...ready, billingRunsError: true, accountMovesPending: true }), false);
+  assert.equal(subscriptionHandoffsLoading({ ...ready, accountMovesError: true, billingRunsPending: true }), false);
 });

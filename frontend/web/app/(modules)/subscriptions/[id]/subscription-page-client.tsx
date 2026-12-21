@@ -64,7 +64,8 @@ import { CrossRecordLinks } from '../../../../components/order-handoff-links';
 import { subscriptionStateOf, subscriptionStatusBar } from '../subscription-status';
 import { subscriptionPageActions, type SubscriptionActionId } from '../subscription-actions';
 import { useSubscriptionActions } from '../use-subscription-actions';
-import { inSubscriptionScope, subscriptionInvoices, invoiceOutstanding, nextSubscriptionAction, ADVANCED_SUBSCRIPTION_ACTIONS, subscriptionActionPermissions } from '../subscription-workflow';
+import { useErpSession } from '@lumiere/erp-session';
+import { inSubscriptionScope, subscriptionHandoffsLoading, subscriptionInvoices, invoiceOutstanding, nextSubscriptionAction, ADVANCED_SUBSCRIPTION_ACTIONS, subscriptionActionPermissions } from '../subscription-workflow';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { SubscriptionSourceNotice } from '../subscription-overview';
 import { SubscriptionLifecycleSummary } from '../subscription-lifecycle-summary';
@@ -98,6 +99,7 @@ function SubscriptionPageLoaded({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { activeCompanyReady } = useErpSession();
   const { orgId } = orgBigInts(organizationId);
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n;
 
@@ -108,9 +110,9 @@ function SubscriptionPageLoaded({
   const { rows: lines, state: linesState } = moduleCollection(linesQuery);
   const amendmentsQuery = useSubscriptionAmendments(orgId);
   const { rows: amendments, state: amendmentsState } = moduleCollection(amendmentsQuery);
-  const { data: billingRuns = [], isLoading: runsLoading, isError: runsError } = useSubscriptionBillingRuns(orgId);
-  const { data: accountMoves = [], isLoading: movesLoading, isError: movesError } = useAccountMoves(orgId);
-  const { data: accountPayments = [], isLoading: paymentsLoading, isError: paymentsError } = useAccountPayments(orgId);
+  const { data: billingRuns = [], isPending: runsPending, isLoading: runsLoading, isError: runsError } = useSubscriptionBillingRuns(orgId);
+  const { data: accountMoves = [], isPending: movesPending, isLoading: movesLoading, isError: movesError } = useAccountMoves(orgId);
+  const { data: accountPayments = [], isPending: paymentsPending, isLoading: paymentsLoading, isError: paymentsError } = useAccountPayments(orgId);
 
   const subscriptionActions = useSubscriptionActions(orgId, operatingCompanyId, subscriptionsState.status === 'ready');
   const { checkPermission, permissionsReady } = useRBAC();
@@ -263,7 +265,7 @@ function SubscriptionPageLoaded({
     { organizationId: orgId, companyId: operatingCompanyId },
     billingRuns as never,
     accountMoves as never,
-    paymentsError || paymentsLoading ? undefined : (accountPayments as never),
+    paymentsError || paymentsLoading || paymentsPending ? undefined : (accountPayments as never),
   );
 
   const busy = subscriptionActions.pending;
@@ -610,8 +612,17 @@ function SubscriptionPageLoaded({
           id: 'billing',
           label: t('subscriptions.page.billing', { defaultValue: 'Invoices & payments' }),
           content:
-            runsLoading || movesLoading ? (
-              <p>{t('common.loading', { defaultValue: 'Loading…' })}</p>
+            subscriptionHandoffsLoading({
+              activeCompanyReady,
+              companyId: operatingCompanyId,
+              billingRunsPending: runsPending,
+              billingRunsLoading: runsLoading,
+              billingRunsError: runsError,
+              accountMovesPending: movesPending,
+              accountMovesLoading: movesLoading,
+              accountMovesError: movesError,
+            }) ? (
+              <p role="status">{t('common.loading', { defaultValue: 'Loading…' })}</p>
             ) : (
               <CrossRecordLinks
                 testIdPrefix="subscription-handoff"
