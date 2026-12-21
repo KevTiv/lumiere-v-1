@@ -8767,7 +8767,11 @@
       },
       "vendorCredit": {
         "title": "New vendor credit",
-        "description": "Create a vendor credit from an eligible purchase return."
+        "description": "Create a vendor credit from an eligible purchase return.",
+        "blockedTitle": "Blocked for manual review",
+        "finalRemainder": "final return remainder",
+        "sourceBill": "Linked posted bill",
+        "totalCredit": "Proportional vendor credit"
       },
       "newPartnerBank": {
         "title": "New vendor bank account",
@@ -9084,7 +9088,9 @@
         "submittedBid": "Submitted bid",
         "unitPrice": "Unit price",
         "uom": "Unit of measure",
-        "vendor": "Vendor"
+        "vendor": "Vendor",
+        "purchaseOrderLine": "Purchase order line (links return to posted bill)",
+        "sourceBill": "Posted vendor bill"
       },
       "placeholders": {
         "expenseAccount": "Select an expense account",
@@ -9098,7 +9104,9 @@
         "rfqFirst": "Select an RFQ first",
         "submittedBid": "Select a submitted bid",
         "uom": "Select a unit",
-        "vendor": "Select a vendor"
+        "vendor": "Select a vendor",
+        "purchaseOrderLine": "Select a PO line",
+        "sourceBill": "Select the source posted bill"
       },
       "validation": {
         "greaterThanZero": "greater than zero",
