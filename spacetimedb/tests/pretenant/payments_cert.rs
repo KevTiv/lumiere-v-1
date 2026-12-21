@@ -929,15 +929,35 @@ fn pay_10_statement_staging_fixture_matrix(ctx: &ReducerContext) -> Result<(), S
     let [(import_id, total, invalid, state)] = imports.as_slice() else {
         return Err(format!("expected one staged import, got {}", imports.len()));
     };
-    if (*total, *invalid, state.as_str()) != (11, 6, "needs_review") {
+    if (*total, *invalid, state.as_str()) != (11, 8, "needs_review") {
         return Err(format!(
             "staging summary mismatch: total={total} invalid={invalid} state={state}"
         ));
     }
     let lines = staged_lines(ctx, *import_id);
     let invalid_rows: Vec<u32> = lines.iter().filter(|l| l.2).map(|l| l.0).collect();
-    if invalid_rows != vec![6, 8, 9, 10, 11, 12] {
+    if invalid_rows != vec![3, 4, 6, 8, 9, 10, 11, 12] {
         return Err(format!("unexpected invalid rows {invalid_rows:?}"));
+    }
+    // Row 2 owns REF-1. Neither an exact replay nor a changed amount can reuse it.
+    let mut duplicates: Vec<_> = ctx
+        .db
+        .bank_statement_import_line()
+        .iter()
+        .filter(|line| {
+            line.import_id == *import_id
+                && line
+                    .validation_error
+                    .as_deref()
+                    .is_some_and(|reason| reason.starts_with("duplicate provider reference"))
+        })
+        .map(|line| line.row_number)
+        .collect();
+    duplicates.sort_unstable();
+    if duplicates != [3, 4] {
+        return Err(format!(
+            "unexpected duplicate references on rows {duplicates:?}"
+        ));
     }
     let negative = lines.iter().find(|l| l.0 == 7).and_then(|l| l.1);
     if negative != Some(-4_510) {
@@ -1019,7 +1039,15 @@ fn pay_10_statement_staging_fixture_matrix(ctx: &ReducerContext) -> Result<(), S
     }
 
     let huge: Vec<_> = (1..=2_000)
-        .map(|n| statement_row(ctx, n, true, Some(0.01 * f64::from(n)), Some("REF-HUGE")))
+        .map(|n| {
+            statement_row(
+                ctx,
+                n,
+                true,
+                Some(0.01 * f64::from(n)),
+                Some(&format!("REF-HUGE-{n}")),
+            )
+        })
         .collect();
     stage(ctx, &scope, "pay10-huge", huge)?;
     let huge_imports = staged_imports(ctx, &scope, "pay10-huge");
