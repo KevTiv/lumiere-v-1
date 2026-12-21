@@ -219,7 +219,7 @@
           "markers": ["executeOperationWithCanonicalReadback", "requireResolvedOperationEffect"]
         },
         {
-          "path": "frontend/packages/query-hooks/src/hooks/crm.ts",
+          "path": "frontend/packages/query-hooks/src/hooks/crm/leads-and-opportunities.ts",
           "markers": ["stdbBffCommandPost("]
         },
         {
