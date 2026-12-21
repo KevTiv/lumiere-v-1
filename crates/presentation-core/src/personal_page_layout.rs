@@ -151,10 +151,22 @@ pub struct PersonalPageWidgetPlacement {
     /// Span in the host's twelve-column grid.
     #[schemars(schema_with = "width_schema")]
     pub width: u8,
+    /// Start a new row before this placement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "bool")]
+    pub start_row: Option<bool>,
+    /// Start a named group at this placement. Headings are plain text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "String", length(min = 1, max = 80))]
+    pub section: Option<String>,
+    /// Minimum display height in pixels. Content may grow to fit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "u16", range(min = 120, max = 960))]
+    pub min_height: Option<u16>,
 }
 
 fn width_schema(_: &mut SchemaGenerator) -> Schema {
-    schemars::json_schema!({"type": "integer", "enum": [3, 4, 6, 8, 12]})
+    schemars::json_schema!({"type": "integer", "enum": [3, 4, 6, 8, 9, 12]})
 }
 
 fn version_schema(_: &mut SchemaGenerator) -> Schema {
@@ -329,8 +341,21 @@ pub fn prepare_personal_page_layout(
             if !valid_widget_key(&widget.id) || !instance_ids.insert(&widget.id) {
                 return Err("personal page widget instances must have unique bounded IDs".into());
             }
-            if !matches!(widget.width, 3 | 4 | 6 | 8 | 12) {
-                return Err("personal page widget width must be 3, 4, 6, 8 or 12".into());
+            if !matches!(widget.width, 3 | 4 | 6 | 8 | 9 | 12) {
+                return Err("personal page widget width must be 3, 4, 6, 8, 9 or 12".into());
+            }
+            if widget
+                .min_height
+                .is_some_and(|height| !(120..=960).contains(&height))
+            {
+                return Err("invalid personal page widget minimum height".into());
+            }
+            if widget.section.as_deref().is_some_and(|title| {
+                title.trim().is_empty()
+                    || title.chars().count() > 80
+                    || title.chars().any(char::is_control)
+            }) {
+                return Err("invalid personal page section heading".into());
             }
             match widget.source {
                 PersonalPageWidgetSource::Builtin => {
@@ -386,6 +411,31 @@ mod tests {
             ]
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn layout_boundaries_round_trip_and_reject_invalid_geometry() {
+        let prepare = |candidate: &PersonalPageLayout| {
+            prepare_personal_page_layout(7, PersonalPageModule::Sales, "dashboard", Some(candidate))
+        };
+        let mut candidate = layout();
+        candidate.widgets[0].width = 9;
+        candidate.widgets[0].section = Some("Orders".into());
+        candidate.widgets[1].start_row = Some(true);
+        candidate.widgets[1].min_height = Some(320);
+        let prepared = prepare(&candidate).unwrap();
+        let stored: StoredPersonalPageLayout =
+            serde_json::from_str(&prepared.definition_json).unwrap();
+        assert_eq!(stored.layout.as_ref(), Some(&candidate));
+        for height in [0, 119, 961] {
+            candidate.widgets[1].min_height = Some(height);
+            assert!(prepare(&candidate).is_err());
+        }
+        candidate.widgets[1].min_height = None;
+        for title in [" ".into(), "x\ny".into(), "é".repeat(81)] {
+            candidate.widgets[0].section = Some(title);
+            assert!(prepare(&candidate).is_err());
+        }
     }
 
     #[test]
@@ -519,6 +569,9 @@ mod tests {
                 source: PersonalPageWidgetSource::Builtin,
                 widget_id: "builtin".into(),
                 width: 6,
+                min_height: None,
+                start_row: None,
+                section: None,
             })
             .collect();
         assert!(prepare_personal_page_layout(

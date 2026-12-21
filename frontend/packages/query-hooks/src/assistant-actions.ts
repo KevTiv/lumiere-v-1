@@ -381,6 +381,17 @@ export interface AssistantCapability {
   permission: { resource: string; action: "read" | "create" }
 }
 
+/** Page proposals need both the host read and the independent personal write. */
+export function assistantCapabilityAllowed(
+  capability: AssistantCapability,
+  check: (resource: string, action: "read" | "create" | "write") => { allowed: boolean },
+): boolean {
+  const { resource, action } = capability.permission
+  if (!check(resource, action).allowed) return false
+  return (capability.kind !== "edit_page" && capability.kind !== "add_widget") ||
+    check("personal_page", "write").allowed
+}
+
 const SURFACES: readonly AssistantSurface[] = [
   ...ALPHA_ASSISTANT_MODULES,
   ...ASSISTANT_SUPPORT_SURFACES,

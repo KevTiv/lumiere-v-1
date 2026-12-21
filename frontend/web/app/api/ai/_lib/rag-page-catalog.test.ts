@@ -49,7 +49,7 @@ const session: ApiSession = {
     roleId: 2,
     roleName: "sales-reader",
     isSuperuser: false,
-    rolePermissions: ["module:sales:read", "dashboard_widget:read"],
+    rolePermissions: ["module:sales:read", "dashboard_widget:read", "personal_page:write"],
     fieldPermissions: [],
   },
 }

@@ -1,16 +1,15 @@
 "use client"
 
+import { useRef, useState } from "react"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { useTranslation } from "@lumiere/i18n"
 import {
-  ArrowDown,
-  ArrowUp,
+  ChevronsLeftRight,
   GripVertical,
   LayoutDashboard,
   Plus,
-  Settings2,
-  Trash2,
+  SlidersHorizontal,
 } from "lucide-react"
 import { Button } from "../components/button"
 import {
@@ -24,6 +23,7 @@ import { cn } from "../lib/utils"
 import {
   PAGE_WIDGET_WIDTHS,
   pageWidgetWidthClasses,
+  snapPageWidth,
   type PageWidgetCatalogItem,
   type PageWidgetPlacement,
   type PageWidgetWidth,
@@ -98,11 +98,13 @@ export function PageWidgetWidthSelect({
   value,
   onChange,
   label,
+  maxWidth = 12,
   disabled,
 }: {
   value: PageWidgetWidth
   onChange: (value: PageWidgetWidth) => void
   label: string
+  maxWidth?: PageWidgetWidth
   disabled?: boolean
 }) {
   const { t } = useTranslation()
@@ -111,6 +113,9 @@ export function PageWidgetWidthSelect({
     4: t("pageComposition.width.third", { defaultValue: "Third width" }),
     6: t("pageComposition.width.half", { defaultValue: "Half width" }),
     8: t("pageComposition.width.wide", { defaultValue: "Wide" }),
+    9: t("pageComposition.width.threeQuarters", {
+      defaultValue: "Three quarters",
+    }),
     12: t("pageComposition.width.full", { defaultValue: "Full width" }),
   }
   return (
@@ -132,11 +137,13 @@ export function PageWidgetWidthSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        {PAGE_WIDGET_WIDTHS.map((width) => (
-          <SelectItem key={width} value={String(width)}>
-            {labels[width]}
-          </SelectItem>
-        ))}
+        {PAGE_WIDGET_WIDTHS.filter((width) => width <= maxWidth).map(
+          (width) => (
+            <SelectItem key={width} value={String(width)}>
+              {labels[width]}
+            </SelectItem>
+          ),
+        )}
       </SelectContent>
     </Select>
   )
@@ -144,13 +151,10 @@ export function PageWidgetWidthSelect({
 
 interface SortableWidgetProps extends WidgetBodyProps {
   placement: PageWidgetPlacement
-  index: number
-  count: number
-  disabled?: boolean
-  onMove: (direction: -1 | 1) => void
+  selected: boolean
+  disabled: boolean
+  onSelect: () => void
   onResize: (width: PageWidgetWidth) => void
-  onRemove: () => void
-  onConfigure?: () => void
   onAddBelow: () => void
   canAdd: boolean
 }
@@ -158,15 +162,12 @@ interface SortableWidgetProps extends WidgetBodyProps {
 export function PageCompositionSortableWidget({
   placement,
   item,
-  index,
-  count,
+  selected,
   disabled,
   isLoading,
   testId,
-  onMove,
+  onSelect,
   onResize,
-  onRemove,
-  onConfigure,
   onAddBelow,
   canAdd,
 }: SortableWidgetProps) {
@@ -179,10 +180,8 @@ export function PageCompositionSortableWidget({
     transform,
     transition,
     isDragging,
-  } = useSortable({
-    id: placement.id,
-    disabled,
-  })
+    isOver,
+  } = useSortable({ id: placement.id, disabled })
   const title =
     item?.title ??
     t("pageComposition.unavailable.title", {
@@ -190,27 +189,62 @@ export function PageCompositionSortableWidget({
     })
   const label = (action: string, fallback: string) =>
     t(`pageComposition.${action}`, { defaultValue: fallback, title })
+  // Keep resize feedback transient. One gesture adds a single undo entry.
+  const origin = useRef<{
+    x: number
+    step: number
+    width: PageWidgetWidth
+  } | null>(null)
+  const [span, setSpan] = useState<PageWidgetWidth | null>(null)
+  const reveal =
+    !selected &&
+    !isDragging &&
+    !span &&
+    "pointer-fine:opacity-0 pointer-fine:pointer-events-none group-hover/tile:opacity-100 group-hover/tile:pointer-events-auto group-focus-within/tile:opacity-100 group-focus-within/tile:pointer-events-auto"
   return (
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "relative flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-primary/40 bg-muted/20 p-2",
-        pageWidgetWidthClasses[placement.width],
-        isDragging && "z-20 border-primary bg-background shadow-xl",
+        "group/tile relative min-w-0 scroll-mt-32 rounded-xl ring-offset-background hover:ring-1 hover:ring-primary/60 focus-within:z-10 hover:z-10",
+        pageWidgetWidthClasses[span ?? placement.width],
+        (selected || span || isOver) &&
+          "ring-2 ring-primary ring-offset-2 hover:ring-2 hover:ring-primary",
+        isDragging && "z-20 bg-background shadow-xl",
       )}
       data-testid={testId}
       data-placement-id={placement.id}
+      data-selected={selected || undefined}
       data-widget-key={`${placement.source}:${placement.widgetId}`}
     >
       <div
-        role="group"
-        aria-label={label("controls", "{{title}} controls")}
-        className="flex flex-wrap items-center gap-1"
+        inert
+        className="grid min-w-0 grid-cols-1 overflow-x-auto rounded-xl [overflow-wrap:anywhere]"
+        style={{ minHeight: placement.minHeight }}
+      >
+        <PageCompositionWidgetBody
+          item={item}
+          isLoading={isLoading}
+          testId={testId ? `${testId}-content` : undefined}
+        />
+      </div>
+      <button
+        type="button"
+        className="absolute inset-0 w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+        aria-label={label("inspect", "Edit {{title}}")}
+        aria-pressed={selected}
+        onClick={onSelect}
+        disabled={disabled}
+      />
+      <div
+        className={cn(
+          "absolute -top-4 right-2 pointer-coarse:-top-5 flex items-center rounded-lg border bg-background shadow-sm",
+          reveal,
+        )}
       >
         <Button
-          ref={setActivatorNodeRef}
           type="button"
+          ref={setActivatorNodeRef}
           variant="ghost"
           size="icon-sm"
           className="touch-none cursor-grab active:cursor-grabbing"
@@ -221,93 +255,95 @@ export function PageCompositionSortableWidget({
           title={label("drag", "Drag {{title}}")}
           disabled={disabled}
         >
-          <GripVertical aria-hidden="true" />
+          <GripVertical />
         </Button>
-        {item?.widget?.type === "custom" && !item.widget.title ? (
-          <span
-            className="min-w-0 flex-1 truncate text-sm font-medium"
-            title={title}
-          >
-            {title}
-          </span>
-        ) : null}
-        <PageWidgetWidthSelect
-          value={placement.width}
-          onChange={onResize}
-          label={label("resize", "Width of {{title}}")}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={onSelect}
+          aria-label={label("properties", "Properties of {{title}}")}
+          title={label("properties", "Properties of {{title}}")}
           disabled={disabled}
-        />
-        <div className="ml-auto flex items-center gap-0.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label("moveEarlier", "Move {{title}} earlier")}
-            title={label("moveEarlier", "Move {{title}} earlier")}
-            disabled={disabled || index === 0}
-            onClick={() => onMove(-1)}
-          >
-            <ArrowUp aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label("moveLater", "Move {{title}} later")}
-            title={label("moveLater", "Move {{title}} later")}
-            disabled={disabled || index === count - 1}
-            onClick={() => onMove(1)}
-          >
-            <ArrowDown aria-hidden="true" />
-          </Button>
-          {onConfigure ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={label("configure", "Configure {{title}}")}
-              title={label("configure", "Configure {{title}}")}
-              disabled={disabled || Boolean(item?.unavailableReason)}
-              onClick={onConfigure}
-            >
-              <Settings2 aria-hidden="true" />
-            </Button>
-          ) : null}
-          {!item?.required && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="text-destructive hover:text-destructive"
-              aria-label={label("remove", "Remove {{title}}")}
-              title={label("remove", "Remove {{title}}")}
-              disabled={disabled}
-              onClick={onRemove}
-            >
-              <Trash2 aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-      </div>
-      <div className="min-w-0 flex-1" inert>
-        <PageCompositionWidgetBody
-          item={item}
-          isLoading={isLoading}
-          testId={testId ? `${testId}-content` : undefined}
-        />
+        >
+          <SlidersHorizontal />
+        </Button>
       </div>
       <Button
         type="button"
-        variant="ghost"
-        size="sm"
-        className="self-start"
+        variant="outline"
+        size="icon-xs"
+        className={cn(
+          "absolute -bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-background text-primary pointer-coarse:-bottom-5",
+          reveal,
+        )}
         disabled={disabled || !canAdd}
         onClick={onAddBelow}
+        title={label("addBelowNamed", "Add widget below {{title}}")}
         aria-label={label("addBelowNamed", "Add widget below {{title}}")}
       >
-        <Plus aria-hidden="true" />
-        {t("pageComposition.addBelow", { defaultValue: "Add widget below" })}
+        <Plus />
       </Button>
+      <button
+        type="button"
+        disabled={disabled}
+        className={cn(
+          "absolute -right-3 top-1/2 hidden h-10 w-6 -translate-y-1/2 touch-none cursor-ew-resize items-center justify-center rounded-full border bg-background text-primary shadow-sm @min-[52rem]/canvas:flex",
+          reveal,
+        )}
+        aria-label={label("dragResize", "Resize {{title}}")}
+        title={label("dragResize", "Resize {{title}}")}
+        onKeyDown={(event) => {
+          if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return
+          event.preventDefault()
+          const width =
+            PAGE_WIDGET_WIDTHS[
+              PAGE_WIDGET_WIDTHS.indexOf(placement.width) +
+                (event.key === "ArrowLeft" ? -1 : 1)
+            ]
+          if (width) onResize(width)
+        }}
+        onClick={(event) => {
+          if (event.detail === 0) onSelect()
+        }}
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return
+          const row = event.currentTarget.parentElement?.parentElement
+          if (!row) return
+          const step =
+            (row.clientWidth + parseFloat(getComputedStyle(row).columnGap)) / 12
+          origin.current = { x: event.clientX, step, width: placement.width }
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={(event) => {
+          const start = origin.current
+          if (!start) return
+          setSpan(
+            snapPageWidth(start.width + (event.clientX - start.x) / start.step),
+          )
+        }}
+        onPointerUp={(event) => {
+          const start = origin.current
+          if (!start) return
+          const next = snapPageWidth(
+            start.width + (event.clientX - start.x) / start.step,
+          )
+          origin.current = null
+          setSpan(null)
+          if (start.width !== next) onResize(next)
+        }}
+        onLostPointerCapture={() => {
+          origin.current = null
+          setSpan(null)
+        }}
+      >
+        <ChevronsLeftRight className="size-4" />
+        {span && (
+          <span className="absolute right-7 rounded bg-primary px-2 py-1 text-xs text-primary-foreground">
+            {span}/12
+          </span>
+        )}
+      </button>
     </div>
   )
 }

@@ -137,8 +137,25 @@
           "minLength": 1,
           "pattern": "^[A-Za-z0-9_.:-]+$"
         },
+        "minHeight": {
+          "description": "Minimum display height in pixels. Content may grow to fit.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 960,
+          "minimum": 120
+        },
+        "section": {
+          "description": "Start a named group at this placement. Headings are plain text.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
         "source": {
           "$ref": "#/definitions/PersonalPageWidgetSource"
+        },
+        "startRow": {
+          "description": "Start a new row before this placement.",
+          "type": "boolean"
         },
         "widgetId": {
           "description": "Host-owned builtin key (once per page), or reusable canonical positive decimal saved-widget ID.",
@@ -155,6 +172,7 @@
             4,
             6,
             8,
+            9,
             12
           ]
         }

@@ -1,4 +1,6 @@
 "use client"
+import { missingRequirements, settleStatement } from "@lumiere/ui/lib/workspace-access"
+import { accountingWorkspace } from "@/lib/finance-workspace-tools"
 import { buildManualInvoiceCatalog, manualInvoiceAccountChoices, manualInvoiceJournalChoices, manualInvoiceTaxChoices } from "./features/manual-invoice-catalog"
 import { journalImportReadinessAction, journalLineImportReadinessAction } from "./journal-import-readiness"
 import { useTaxDeadlineAdministration } from "./features/use-tax-deadline-administration"
@@ -3869,11 +3871,7 @@ function AccountingClientReady({
   }
   const bankLinkAccess = useRef({ source: bankLinkSource, allowed: false, recovery: { abandon: false, resubmit: false, reverse: false }, actorKey: currentUser?.id ?? null })
   // Posting/reconciliation are exact backend payment actions beyond the UI CRUD vocabulary.
-  const canCreateBankSettlement = companyAvailable && checkPermission("account_bank_statement_line", "write").allowed
-    && checkPermission("payment", "create").allowed
-    && checkPermission("payment", "post").allowed
-    && checkPermission("payment", "reconcile").allowed
-    && checkPermission("account_move", "write").allowed
+  const canCreateBankSettlement = companyAvailable && !missingRequirements(settleStatement.requires, checkPermission).length
   const bankMutationAvailable = !postBankStatement.isPending && !deleteBankStatement.isPending && !deleteBankStatementLine.isPending
     && !createBankStatementLine.isPending && !updateBankStatementLine.isPending && !unreconcileBankLine.isPending
   const canLinkBankRecords = canCreateBankSettlement && bankMutationAvailable
@@ -5693,6 +5691,11 @@ function AccountingClientReady({
         <div className="mb-3"><OwnerQueueScope queue={overdueQueue ? "overdueInvoices" : "draftBills"} /></div>
       )}
       {companyAvailable ? <ModuleWorkView
+        workspaceTools={accountingWorkspace({ organizationId, companyId: operatingCompanyId }, {
+          overdue: moveListState.status === "ready" && overdueInvoiceInputsComplete(companyMoves) ? overduePostedInvoices(companyMoves).length : undefined,
+          drafts: moveListState.status === "ready" && companyMoves.every(move => move.state != null && move.moveType != null)
+            ? companyMoves.filter(isDraftVendorBill).length : undefined,
+        })}
         organizationId={organizationId}
         assistantFormBlocked={quickActionForm !== null || showCreateInvoice || showCreateBill || paymentOperationsLocked || invoiceSheetRecord !== null}
         onAssistantFormScopeChange={() => { setShowCreateInvoice(false); setShowCreateBill(false); setQuickActionForm(null); setAssistantFormRequest(null) }}

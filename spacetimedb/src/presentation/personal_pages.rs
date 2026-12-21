@@ -74,6 +74,8 @@ pub fn save_personal_page_layout(
 ) -> Result<(), String> {
     let module = module_id.parse::<PersonalPageModule>()?;
     check_permission(ctx, organization_id, module.permission_resource(), "read")?;
+    // Reset and identical retries are writes too. Re-evaluate the actor on each call.
+    check_permission(ctx, organization_id, "personal_page", "write")?;
     require_page_company(ctx, organization_id, company_id)?;
     require_writes_unfenced(ctx, organization_id)?;
     if layout_json.len() > MAX_PERSONAL_PAGE_BYTES || expected_revision == Some(0) {

@@ -16,7 +16,7 @@ function authority(overrides: Partial<FieldAccessContext> = {}) {
       roleId: 2,
       roleName: "sales-reader",
       isSuperuser: false,
-      rolePermissions: ["module:sales:read", "sale_order:read"],
+      rolePermissions: ["module:sales:read", "sale_order:read", "personal_page:write"],
       fieldPermissions: [],
       ...overrides,
     } satisfies FieldAccessContext,
@@ -106,7 +106,21 @@ test("browser supplied offers and authority cannot change server-owned descripto
   assert.deepEqual(offers, serverRagUiActionOffers(trusted))
 })
 
-test("trusted current page offers use native read permission and bounded approved widget choices", () => {
+test("page offers require personal write access even on a readable module", () => {
+  const page = { moduleId: "sales", widgets: [] }
+  for (const actor of [
+    authority({ rolePermissions: ["module:sales:read"] }),
+    authority({ rolePermissions: ["*:*"], orgPermissions: [
+      { resource: "personal_page", action: "write", allow: false },
+    ] }),
+  ]) {
+    assert.ok(!serverRagUiActionOffers(actor, page).some(
+      offer => offer.kind === "edit_page" || offer.kind === "add_widget",
+    ))
+  }
+})
+
+test("trusted current page offers use native permission and bounded approved widget choices", () => {
   const page = {
     moduleId: "sales",
     pageId: "dashboard",
@@ -150,7 +164,7 @@ test("trusted current page offers use native read permission and bounded approve
 
 test("shared module page editing does not expose that module's unsupported business actions", () => {
   const offers = serverRagUiActionOffers(
-    authority({ rolePermissions: ["module:projects:read"] }),
+    authority({ rolePermissions: ["module:projects:read", "personal_page:write"] }),
     {
       moduleId: "projects",
       widgets: [],

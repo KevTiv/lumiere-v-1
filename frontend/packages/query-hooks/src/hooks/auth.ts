@@ -27,7 +27,7 @@ import { toCreateAuditRuleParams } from "@lumiere/erp-shared/settings-create-par
 import { encodeIdentity, stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import type { CanonicalRecordRef } from "./operation-effect"
-import { resolveActiveRoleAssignmentEffect, resolveRevokedRoleAssignmentEffect, roleAssignmentIsCurrent } from "./auth-role-assignment"
+import { resolveActiveRoleAssignmentEffect, resolveRevokedRoleAssignmentEffect, roleAssignmentExpiryMicros, roleAssignmentIsCurrent } from "./auth-role-assignment"
 import type {
   AuditLog,
   AuditRule,
@@ -261,16 +261,20 @@ export type SettingsRoleRecord = {
   isSystem: boolean
   color: (typeof ROLE_UI_COLORS)[number]
   permissions: SettingsPolicyRule[]
+  rawPermissions?: string[]
+  isActive?: boolean
   createdAt: string
   updatedAt: string
 }
 
 export type SettingsUserRoleAssignment = {
+  expiresAtMs?: number
   assignmentId: string
   roleId: string
 }
 
 export type SettingsUserRecord = {
+  companyId?: string
   id: string
   userOrgId: string | null
   primaryRoleId: string
@@ -378,6 +382,9 @@ export function mapApiRoleRow(row: Record<string, unknown>): SettingsRoleRecord 
     description: String(pickField(row, 'description') ?? ''),
     isSystem: Boolean(pickField(row, 'isSystem', 'is_system') ?? false),
     color: metadata.color ?? defaultRoleColor(id),
+    isActive: pickField(row, 'isActive', 'is_active') !== false,
+    rawPermissions: Array.isArray(permissionsRaw) && permissionsRaw.every(p => typeof p === "string")
+      ? permissionStrings : undefined,
     permissions: permissionStrings.map((perm, index) =>
       parsePermissionString(perm, id, index),
     ),
@@ -420,7 +427,8 @@ export function mapSettingsUsers(
     const roleId = scalarIdString(pickField(row, 'roleId', 'role_id'))
     if (!assignmentId || !roleId) continue
     const existing = assignmentsByIdentity.get(identity) ?? []
-    existing.push({ assignmentId, roleId })
+    const expires = roleAssignmentExpiryMicros(row)
+    existing.push({ assignmentId, roleId, ...(expires == null ? {} : { expiresAtMs: Number(expires / 1000n) }) })
     assignmentsByIdentity.set(identity, existing)
   }
 
@@ -435,7 +443,9 @@ export function mapSettingsUsers(
       ? String(pickField(membership, 'jobTitle', 'job_title') ?? '').trim() || undefined
       : undefined
     const userOrgIdRaw = membership ? pickField(membership, 'id') : undefined
+    const company = membership && pickField(membership, 'companyId', 'company_id')
     const record: SettingsUserRecord = {
+      ...(company == null ? {} : { companyId: scalarIdString(company) }),
       id: identity,
       userOrgId: userOrgIdRaw != null ? scalarIdString(userOrgIdRaw) : null,
       primaryRoleId,

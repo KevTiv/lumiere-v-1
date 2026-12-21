@@ -53,8 +53,11 @@ export type QueryBuilderProps = {
   onStatusChange: (status: QueryBuilderStatus | null) => void
   /** Remount the editor for a new request; initial settings never replace dirty edits. */
   initialDraft?: QueryBuilderDraft
+  initialKind?: WidgetKind
   initialModel?: string
   pageTitle?: string
+  startMs?: number
+  endMs?: number
   onCreated?: (widgetId: string) => void | Promise<void>
 }
 
@@ -89,14 +92,21 @@ export function QueryBuilder({
   onStatusChange,
   initialDraft,
   initialModel,
+  initialKind,
   pageTitle,
+  startMs,
+  endMs,
   onCreated,
 }: QueryBuilderProps) {
   const { t } = useTranslation()
   const { identity } = useErpSession()
 
-  const [model, setModel] = useState(initialDraft?.model ?? initialModel ?? "")
-  const [widgetKind, setWidgetKind] = useState<WidgetKind>(initialDraft?.kind ?? "chart")
+  const [model, setModel] = useState(() => initialDraft?.model ?? (
+    initialModel && !EXCLUDED_TABLES.has(initialModel) &&
+      QUERY_RESOURCE_KEYS.some(key => RESOURCE_REGISTRY[key]?.table === initialModel)
+      ? initialModel : ""
+  ))
+  const [widgetKind, setWidgetKind] = useState<WidgetKind>(initialDraft?.kind ?? initialKind ?? "chart")
   const [aggregation, setAggregation] = useState<string>(initialDraft?.aggregation ?? "count")
   const [aggField, setAggField] = useState(initialDraft?.measureField ?? "")
   const [groupBy, setGroupBy] = useState(initialDraft?.groupBy ?? "")
@@ -188,7 +198,7 @@ export function QueryBuilder({
       isActive: true,
     }
 
-    return resolveStoredDashboard([syntheticRow], [0], dataSources, { sourceStates })
+    return resolveStoredDashboard([syntheticRow], [0], dataSources, { sourceStates, startMs, endMs })
   }, [
     model,
     widgetKind,
@@ -204,6 +214,8 @@ export function QueryBuilder({
     limit,
     dataSources,
     sourceStates,
+    startMs,
+    endMs,
     t,
   ])
 
@@ -743,6 +755,8 @@ export function QueryBuilder({
             <p className="text-sm text-destructive" role="alert" data-testid={`qb-preview-${sourceState}`}>
               {sourceMessage ?? t(`reports.queryBuilder.sourceStates.${sourceState}`)}
             </p>
+          ) : previewResolution?.issues[0] ? (
+            <p className="text-sm text-destructive" role="alert">{previewResolution.issues[0].message}</p>
           ) : previewWidget ? (
             <div className="grid grid-cols-1 gap-4">
               <DashboardWidgetRenderer

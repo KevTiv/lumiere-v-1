@@ -2,6 +2,7 @@ import {
   ALPHA_ASSISTANT_CAPABILITIES,
   ASSISTANT_PAGE_CAPABILITIES,
   ASSISTANT_PAGE_WIDGET_LIMIT,
+  assistantCapabilityAllowed,
   getAssistantCapability,
   isAssistantPageModule,
   parseAssistantWidgetKey,
@@ -68,7 +69,9 @@ export function serverRagUiActionOffers(
   for (const capability of ASSISTANT_PAGE_CAPABILITIES) {
     if (
       capability.module !== page.moduleId ||
-      !sessionAllowsPermission(authority, capability.permission.resource, "read")
+      !assistantCapabilityAllowed(capability, (resource, action) => ({
+        allowed: sessionAllowsPermission(authority, resource, action),
+      }))
     )
       continue
     offers.push({

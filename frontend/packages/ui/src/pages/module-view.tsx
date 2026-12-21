@@ -1,6 +1,9 @@
 "use client"
 
 import { ModuleDataNotice } from "./module-data-notice"
+import { useWorkspaceTools } from "./workspace-tools"
+import { WorkspaceViewContext } from "../lib/power-view"
+import type { WorkspaceToolsConfig } from "../lib/workspace-access"
 import { canUseModuleData, type ModuleDataState } from "../lib/module-data-state"
 
 import { useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from "react"
@@ -51,6 +54,7 @@ export interface ModuleViewRuntimeForms {
 }
 
 interface ModuleViewProps {
+  workspaceTools?: WorkspaceToolsConfig
   config: ModuleConfig
   /** Let a sibling workspace surface follow the module without a full-height gap. */
   fillHeight?: boolean
@@ -140,6 +144,7 @@ function liveSheetRecord(
 }
 
 export function ModuleView({
+  workspaceTools,
   config,
   fillHeight = true,
   data = {},
@@ -193,6 +198,7 @@ export function ModuleView({
   }, [activeTabProp, routeTab, defaultTab])
   const [isHydrated, setIsHydrated] = useState(false)
   const activeTab = activeTabProp ?? internalTab
+  const tools = useWorkspaceTools(config, activeTab, workspaceTools, dataState)
   const rawHistoryPeriod = searchParams?.get("period") ?? null
   const periodTimeZone = historyTimeZone ?? searchParams?.get("periodTimeZone") ?? "UTC"
   const activeEntityView = config.tabs.find((tab) => tab.id === activeTab)?.entityConfig?.view
@@ -416,6 +422,7 @@ export function ModuleView({
   const showDashboardExport = dashboardContent == null && activeTabConfig?.type === "dashboard" && activeTabUsable
 
   return (
+    <WorkspaceViewContext.Provider value={tools.view}>
     <div
       className={cn("flex min-w-0 flex-col gap-2", fillHeight && "min-h-full")}
       data-testid={`module-view-${config.id}`}
@@ -433,13 +440,14 @@ export function ModuleView({
             {activeTabConfig.createLabel ?? "New"}
           </Button>
         ) : activeTabUsable ? activeTabConfig?.primaryAction : undefined}
-        secondaryAction={compositionActionSlot}
+        secondaryAction={tools.actions ? <>{compositionActionSlot}{tools.actions}</> : compositionActionSlot}
         timeRange={showDashboardTimeRange ? dashboardTimeRange : undefined}
         onTimeRangeChange={showDashboardTimeRange ? onDashboardTimeRangeChange : undefined}
         timeZone={historyTimeZone}
         onExport={showDashboardExport ? () => void handleDashboardExport() : undefined}
       />
 
+      {tools.bar}
       <PageCompositionActionTargetProvider value={compositionActionTarget}>
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-w-0 flex-col">
         {currentArea ? (
@@ -525,6 +533,7 @@ export function ModuleView({
                 title={tab.label}
                 placement="content"
                 sections={tab.insightSections}
+                sourceModel={tab.entityConfig?.entityType}
                 active={activeTab === tab.id}
                 historyBounds={historyFilter.status === "active" ? historyFilter.bounds : historyFilter.status === "invalid" ? null : undefined}
               >
@@ -761,5 +770,6 @@ export function ModuleView({
       </Tabs>
       </PageCompositionActionTargetProvider>
     </div>
+    </WorkspaceViewContext.Provider>
   )
 }

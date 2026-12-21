@@ -1,5 +1,6 @@
 "use client"
 
+import { MemberAccessPreview } from "./member-access-preview"
 import { useMemo, useState } from "react"
 import { useRBAC } from "@/lib/rbac-context"
 import {
@@ -93,6 +94,7 @@ export function UserManagement() {
   const [editingUser, setEditingUser] = useState<SettingsUserRecord | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
+  const [memberStatus, setMemberStatus] = useState("active")
   const [primaryRoleId, setPrimaryRoleId] = useState("")
   const [isSaving, setIsSaving] = useState(false)
   const [memberModal, setMemberModal] = useState<"addByName" | "addById" | "updateDetails" | "updateRole" | null>(null)
@@ -134,6 +136,7 @@ export function UserManagement() {
 
   const handleEditUser = (user: SettingsUserRecord) => {
     setEditingUser(user)
+    setMemberStatus(user.status === "inactive" ? "inactive" : "active")
     setSelectedRoles(user.roles.filter(id => id !== user.primaryRoleId))
     setPrimaryRoleId(user.primaryRoleId)
     setMemberError(null)
@@ -142,6 +145,7 @@ export function UserManagement() {
 
   const handleCreateUser = () => {
     setEditingUser(null)
+    setMemberStatus("active")
     setSelectedRoles([])
     setPrimaryRoleId("")
     setMemberError(null)
@@ -455,7 +459,7 @@ export function UserManagement() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="status">{t("settings.users.status")}</Label>
-                <Select name="status" defaultValue={editingUser?.status === "inactive" ? "inactive" : "active"}>
+                <Select name="status" value={memberStatus} onValueChange={setMemberStatus}>
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -466,7 +470,10 @@ export function UserManagement() {
                 </Select>
               </div>
             </div>}
-            {editingUser && <div className="space-y-2"><Label>Primary role</Label><Select value={primaryRoleId} onValueChange={setPrimaryRoleId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{roles.map(role => <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>)}</SelectContent></Select></div>}
+            {editingUser && <div className="space-y-2"><Label>Primary role</Label><Select value={primaryRoleId} onValueChange={setPrimaryRoleId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{roles.map(role => {
+                const temporary = editingUser.roleAssignments.some(a => a.roleId === role.id && a.expiresAtMs != null)
+                return <SelectItem key={role.id} value={role.id} disabled={temporary || role.isActive === false}>{role.name}{temporary ? " (temporary)" : ""}</SelectItem>
+              })}</SelectContent></Select></div>}
             <div className="space-y-2">
               <Label>{editingUser ? "Additional roles" : "Initial role"}</Label>
               <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
@@ -475,6 +482,7 @@ export function UserManagement() {
                     <Checkbox
                       id={role.id}
                       data-testid={`settings-user-role-${role.id}`}
+                      disabled={role.isActive === false && !selectedRoles.includes(role.id)}
                       checked={selectedRoles.includes(role.id)}
                       onCheckedChange={(checked) => {
                         if (checked) {
@@ -491,6 +499,8 @@ export function UserManagement() {
                 ))}
               </div>
             </div>
+            {editingUser && <MemberAccessPreview organizationId={orgBigInt} member={editingUser} roles={roles}
+              proposedIds={[primaryRoleId, ...selectedRoles]} active={memberStatus === "active"} />}
             {memberError && <p role="alert" className="break-words text-sm text-destructive">{memberError}</p>}
             </fieldset>
             </DialogBody>

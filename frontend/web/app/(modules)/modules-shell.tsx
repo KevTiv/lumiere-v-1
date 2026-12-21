@@ -9,7 +9,7 @@ import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { ModuleActivity } from "../../components/module-activity"
 import { NavigationEditorContext } from "@lumiere/ui/forms/navigation-guard-context"
 import { AssistantNativeFormProvider, useAssistantNativeFormController, useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
-import { ALPHA_ASSISTANT_CAPABILITIES, ASSISTANT_PAGE_MODULES, assistantActionHref, decodeAssistantAction, getAssistantCapability, isAssistantPageAction, resolveAssistantActionRequest, type AssistantAction, type AssistantActionScope } from "@lumiere/query-hooks/assistant-actions"
+import { ALPHA_ASSISTANT_CAPABILITIES, ASSISTANT_PAGE_MODULES, assistantCapabilityAllowed, assistantActionHref, decodeAssistantAction, getAssistantCapability, isAssistantPageAction, resolveAssistantActionRequest, type AssistantAction, type AssistantActionScope } from "@lumiere/query-hooks/assistant-actions"
 import { ModulePageCompositionProvider, useModulePageComposition } from "@/lib/module-page-composition"
 import {
   DashboardSidebar,
@@ -428,7 +428,7 @@ function ErpAiChatPanel({
           const action = current.actionScope && decodeAssistantAction(proposed, current.actionScope, { allowedModules: current.allowedActionModules, allowedPageModules: ASSISTANT_PAGE_MODULES })
           const capability = action && getAssistantCapability(action.capabilityKey)
           if (!action || !capability || !current.actorHistoryScope) throw new Error(i18n.t("aiChat.native.scopeChanged"))
-          if (!current.permissionsReady || !current.checkPermission(capability.permission.resource, capability.permission.action).allowed) throw new Error(i18n.t("aiChat.native.denied"))
+          if (!current.permissionsReady || !assistantCapabilityAllowed(capability, current.checkPermission)) throw new Error(i18n.t("aiChat.native.denied"))
           return { action, capability, scopeKey: current.actorHistoryScope }
         }
         const initial = validate()
@@ -549,7 +549,7 @@ function ErpAiChatPanel({
         }) : undefined
       if (presentationResolution?.kind === "action") {
         const capability = getAssistantCapability(presentationResolution.action.capabilityKey)
-        if (!capability || !permissionsReady || !checkPermission(capability.permission.resource, capability.permission.action).allowed) {
+        if (!capability || !permissionsReady || !assistantCapabilityAllowed(capability, checkPermission)) {
           presentationResolution = { kind: "clarify", reason: "unavailable", candidates: [] }
         }
       }
@@ -595,7 +595,7 @@ function ErpAiChatPanel({
       const nativeActions = actionScope ? modelNativeChatActions(out?.ui_actions ?? [], actionScope, userText, turnPage)
         .filter(action => {
           const capability = action.nativeAction && getAssistantCapability(action.nativeAction.capabilityKey)
-          return capability && (isAssistantPageAction(action.nativeAction!) || allowedActionModules.includes(capability.module)) && permissionsReady && checkPermission(capability.permission.resource, capability.permission.action).allowed
+          return capability && (isAssistantPageAction(action.nativeAction!) || allowedActionModules.includes(capability.module)) && permissionsReady && assistantCapabilityAllowed(capability, checkPermission)
         }) : []
       const actions = [...draftActions, ...nativeActions]
       const failureText = (phase: "answer" | "draft", failure: TurnFailure) => i18n.t(`aiChat.turn.${phase}.${failure}`)

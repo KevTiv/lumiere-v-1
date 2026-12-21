@@ -1,4 +1,5 @@
 "use client"
+import { useWorkspaceView } from "../lib/power-view"
 
 import { useState, type ReactNode } from "react"
 import { ListToolbar, ListToolbarFields, ListToolbarField, ListToolbarActions, ListToolbarSettings, ListToolbarSettingsTrigger } from "../composed/list-toolbar"
@@ -68,6 +69,7 @@ export function AccountingWorklistToolbar({
   onExport,
   onClearSelection,
 }: AccountingWorklistToolbarProps) {
+  const { power } = useWorkspaceView()
   const { t } = useTranslation()
   const [name, setName] = useState("")
   const [chosenView, setChosenView] = useState("")
@@ -286,6 +288,12 @@ export function AccountingWorklistToolbar({
         </div>
       )}
       <ListToolbarSettings>
+        {power && <div role="group" aria-label="Column presets" className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium">Column presets</span>
+          <Button variant="outline" size="sm" onClick={() => onChange({ ...value, hiddenColumns: ["issueDate", "amountTotal"] })}>Outstanding balances</Button>
+          <Button variant="outline" size="sm" onClick={() => onChange({ ...value, hiddenColumns: ["dueDate", "amountResidual"] })}>Document totals</Button>
+          <Button variant="outline" size="sm" onClick={() => onChange({ ...value, hiddenColumns: [] })}>All columns</Button>
+        </div>}
         <div className="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
           <ListToolbarField label={t("accounting.worklists.savedViews", {
                 defaultValue: "Saved views",

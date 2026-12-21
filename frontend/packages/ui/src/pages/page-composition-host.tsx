@@ -17,6 +17,8 @@ export interface PageCompositionMountProps {
   pageId: string;
   title: string;
   sections?: readonly DashboardSection[];
+  /** A host-declared entity to suggest when creating a widget. */
+  sourceModel?: string;
   /** Content joins native work to the layout; insights adds an optional separate area. */
   placement?: "dashboard" | "insights" | "content";
   /** The owning page supplies its resolved period; null means the selection is invalid. */

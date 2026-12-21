@@ -5,6 +5,8 @@ import {
   ALPHA_ASSISTANT_MODULES,
   ASSISTANT_CAPABILITIES,
   ASSISTANT_PAGE_MODULES,
+  ASSISTANT_PAGE_CAPABILITIES,
+  assistantCapabilityAllowed,
   ASSISTANT_PROMPT_LIMIT,
   assistantActionHref,
   decodeAssistantAction,
@@ -31,6 +33,19 @@ function action(text: string, module?: string): AssistantAction {
   if (result.kind !== "action") throw new Error("Expected action")
   return result.action
 }
+
+test("every page and widget proposal requires both the correct host and personal edit access", () => {
+  assert.equal(ASSISTANT_PAGE_CAPABILITIES.length, 2 * ASSISTANT_PAGE_MODULES.length)
+  for (const capability of ASSISTANT_PAGE_CAPABILITIES) {
+    const { resource } = capability.permission
+    const check = (permissions: string[]) => assistantCapabilityAllowed(capability, (key, action) => ({
+      allowed: permissions.includes(`${key}:${action}`),
+    }))
+    assert.equal(check([`${resource}:read`]), false, capability.key)
+    assert.equal(check(["personal_page:write"]), false, capability.key)
+    assert.equal(check([`${resource}:read`, "personal_page:write"]), true, capability.key)
+  }
+})
 
 test("explicit navigation never prepares a mutation draft", () => {
   for (const text of [

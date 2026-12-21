@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRBAC } from "@/lib/rbac-context"
+import { pageAccessImpact, inheritedGrant, roleGrantDiff, roleSelection } from "../lib/role-grants"
 import { resourceGroups } from "@/lib/rbac-defaults"
 import {
   permissionsMapToStrings,
@@ -43,7 +44,6 @@ import {
   Shield,
   Lock,
   Check,
-  X
 } from "lucide-react"
 import type { Role, Resource, Action } from "@/lib/rbac-types"
 import { cn } from "@/lib/utils"
@@ -93,53 +93,35 @@ export function RoleManagement() {
   const canCreate = checkPermission("admin:roles", "create").allowed
   const canManagePolicies = checkPermission("admin:permissions", "manage").allowed
 
-  const initializePermissions = (role: Role | null) => {
-    const permMap = new Map<string, Set<Action>>()
-    const knownResources = new Set(resourceGroups.flatMap((group) => group.resources.map((res) => res.resource)))
-    
-    if (role) {
-      // Check for wildcard permission
-      const hasWildcard = role.permissions.some(p => p.resource === "*" && p.action === "*")
-      
-      if (hasWildcard) {
-        // Set all permissions
-        resourceGroups.forEach(group => {
-          group.resources.forEach(res => {
-            permMap.set(res.resource, new Set(res.actions))
-          })
-        })
-      } else {
-        role.permissions.forEach(perm => {
-          if (perm.effect === "allow") {
-            if (perm.resource === "*" || !knownResources.has(perm.resource)) return
-            const existing = permMap.get(perm.resource as string) || new Set()
-            if (perm.action === "*") {
-              const resourceDef = resourceGroups
-                .flatMap(g => g.resources)
-                .find(r => r.resource === perm.resource)
-              if (resourceDef) {
-                resourceDef.actions.forEach(a => existing.add(a))
-              }
-            } else {
-              existing.add(perm.action)
-            }
-            permMap.set(perm.resource as string, existing)
-          }
-        })
+  const original = editingRole?.rawPermissions ?? []
+  const changes = roleGrantDiff(original, selectedPermissions, permissionsMapToStrings)
+  const incomplete = Boolean(editingRole && !editingRole.rawPermissions)
+  const pageImpact = pageAccessImpact(changes.permissions)
+  const canSave = !incomplete && !editingRole?.isSystem && (editingRole ? canEdit : canCreate)
+  const addResponsibility = (grants: readonly string[]) => {
+    setSelectedPermissions(previous => {
+      const next = new Map(previous)
+      for (const [resource, actions] of roleSelection(grants)) {
+        const updated = new Set(previous.get(resource))
+        for (const action of actions) {
+          if (!inheritedGrant(original, resource, action)) updated.add(action)
+        }
+        next.set(resource, updated)
       }
-    }
-    
-    setSelectedPermissions(permMap)
+      return next
+    })
   }
 
   const handleEditRole = (role: Role) => {
     setEditingRole(role)
     setSelectedColor(role.color)
-    initializePermissions(role)
+    setRoleError(null)
+    setSelectedPermissions(roleSelection(role.rawPermissions ?? []))
     setIsDialogOpen(true)
   }
 
   const handleCreateRole = () => {
+    setRoleError(null)
     setEditingRole(null)
     setSelectedColor("blue")
     setSelectedPermissions(new Map())
@@ -149,7 +131,7 @@ export function RoleManagement() {
   const handleTogglePermission = (resource: Resource, action: Action) => {
     setSelectedPermissions(prev => {
       const newMap = new Map(prev)
-      const existing = newMap.get(resource) || new Set()
+      const existing = new Set(newMap.get(resource))
       
       if (existing.has(action)) {
         existing.delete(action)
@@ -168,7 +150,7 @@ export function RoleManagement() {
   const handleToggleAllActions = (resource: Resource, actions: Action[]) => {
     setSelectedPermissions(prev => {
       const newMap = new Map(prev)
-      const existing = newMap.get(resource) || new Set()
+      const existing = new Set(newMap.get(resource))
       const allSelected = actions.every(a => existing.has(a))
       
       if (allSelected) {
@@ -186,7 +168,8 @@ export function RoleManagement() {
 
     const name = formData.get("name") as string
     const description = formData.get("description") as string
-    const permissionStrings = permissionsMapToStrings(selectedPermissions)
+    if (!canSave) return
+    const permissionStrings = changes.permissions
     const metadata = JSON.stringify({
       color: selectedColor,
       uiPermissions: permissionStrings,
@@ -200,8 +183,8 @@ export function RoleManagement() {
           params: {
             name,
             description,
-            permissions: permissionStrings,
-            metadata,
+            // The role projection deliberately omits private metadata.
+            ...(changes.added.length || changes.removed.length ? { permissions: permissionStrings } : {}),
           },
         })
       } else {
@@ -307,7 +290,7 @@ export function RoleManagement() {
                   {t("settings.roles.permissionsCount", { count: countPermissions(role) })}
                 </div>
                 <div className="flex gap-2">
-                  {canEdit && (
+                  {canEdit && !role.isSystem && (
                     <Button 
                       variant="outline" 
                       size="sm"
@@ -442,12 +425,14 @@ export function RoleManagement() {
                   disabled={editingRole?.isSystem}
                 />
               </div>
-              <div className="space-y-2">
+              {!editingRole && <div className="space-y-2">
                 <Label>{t("settings.roles.color")}</Label>
                 <div className="flex gap-2">
                   {roleColors.map(color => (
                     <button
                       key={color.value}
+                      aria-label={color.value}
+                      aria-pressed={selectedColor === color.value}
                       type="button"
                       onClick={() => setSelectedColor(color.value)}
                       className={`w-8 h-8 rounded-full ${color.class} flex items-center justify-center transition-transform ${
@@ -460,7 +445,7 @@ export function RoleManagement() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="description">{t("settings.roles.roleDescription")}</Label>
@@ -473,6 +458,21 @@ export function RoleManagement() {
             </div>
 
             <div className="space-y-2">
+              <Label>Add responsibilities</Label>
+              <p className="text-xs text-muted-foreground">Add grants to this draft, then review the changes below. Report writing includes generation, export and archiving.</p>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { label: "Finance viewer", grants: ["module:accounting:read", "module:reports:read", "financial_report:read"] },
+                  { label: "Personal layouts", grants: ["personal_page:write"] },
+                  { label: "Prepare invoices and bills", grants: ["module:accounting:read", "account_move:read", "account_move:create"] },
+                  { label: "Financial reporting", grants: ["module:reports:read", "financial_report:read", "financial_report:create", "financial_report:write"] },
+                  { label: "Widget design", grants: ["module:reports:read", "dashboard_widget:read", "dashboard_widget:create"] },
+                ].map(item => (
+                  <Button key={item.label} type="button" size="sm" variant="outline" onClick={() => addResponsibility(item.grants)}>
+                    <Plus />{item.label}
+                  </Button>
+                ))}
+              </div>
               <Label>{t("settings.roles.permissions")}</Label>
               <Card>
                 <CardContent className="p-0">
@@ -486,37 +486,35 @@ export function RoleManagement() {
                           <div className="space-y-3">
                             {group.resources.map((resource) => {
                               const currentPerms = selectedPermissions.get(resource.resource) || new Set()
-                              const allSelected = resource.actions.every(a => currentPerms.has(a))
+                              const covered = (a: Action) => inheritedGrant(original, resource.resource, a)
+                              const allSelected = resource.actions.every(a => currentPerms.has(a) || !!covered(a))
                               
                               return (
-                                <div key={resource.resource} className="flex items-center justify-between py-2 border-b border-border last:border-0">
+                                <div key={resource.resource} className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-border last:border-0">
                                   <div className="flex items-center gap-3">
                                     <Switch
+                                      aria-label={resource.label}
+                                      disabled={resource.actions.some(covered)}
                                       checked={allSelected}
                                       onCheckedChange={() => handleToggleAllActions(resource.resource, resource.actions)}
                                     />
                                     <span className="text-sm">{resource.resource === "business_history" ? t("recordChanges.permission") : resource.label}</span>
                                   </div>
-                                  <div className="flex gap-1">
-                                    {resource.actions.map(action => (
-                                      <Badge
-                                        key={action}
-                                        variant="outline"
-                                        className={`cursor-pointer transition-colors ${
-                                          currentPerms.has(action)
-                                            ? "bg-primary/10 text-primary border-primary"
-                                            : "opacity-50"
-                                        }`}
-                                        onClick={() => handleTogglePermission(resource.resource, action)}
-                                      >
-                                        {currentPerms.has(action) ? (
-                                          <Check className="h-3 w-3 mr-1" />
-                                        ) : (
-                                          <X className="h-3 w-3 mr-1" />
-                                        )}
-                                        {action}
-                                      </Badge>
-                                    ))}
+                                  <div className="flex flex-wrap gap-1">
+                                    {resource.actions.map(action => {
+                                      const checked = currentPerms.has(action) || !!covered(action)
+                                      return (
+                                        <Button
+                                          type="button" key={action} size="sm" variant={checked ? "secondary" : "outline"}
+                                          aria-label={resource.label + " · " + action} aria-pressed={checked}
+                                          disabled={!!covered(action)}
+                                          onClick={() => handleTogglePermission(resource.resource, action)}
+                                        >
+                                          {covered(action) ? <Lock /> : checked ? <Check /> : null}
+                                          {action}
+                                        </Button>
+                                      )
+                                    })}
                                   </div>
                                 </div>
                               )
@@ -528,6 +526,23 @@ export function RoleManagement() {
                   </Accordion>
                 </CardContent>
               </Card>
+            </div>
+
+            <div className="space-y-2 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]" aria-live="polite">
+              <h3 className="font-medium">Review permission changes</h3>
+              {!!changes.added.length && <p>Adding · {changes.added.join(", ")}</p>}
+              {!!changes.removed.length && <p>Removing · {changes.removed.join(", ")}</p>}
+              {!changes.added.length && !changes.removed.length && <p>No permission changes</p>}
+              {!incomplete && <details>
+                <summary className="cursor-pointer">Personal pages · {pageImpact.readable.length} readable modules · {pageImpact.canSave ? "Editing enabled" : "View only"}</summary>
+                <p className="mt-1 text-xs text-muted-foreground">This role alone can open {pageImpact.readable.join(", ") || "no registered modules"}. Personal layouts allow edits in every module a member can read. Other roles and policy overrides still apply.</p>
+              </details>}
+              {!!changes.preserved.length && <details>
+                <summary className="cursor-pointer">Preserved grants ({changes.preserved.length})</summary>
+                <p className="mt-1 text-xs text-muted-foreground">These grants stay in place. A lock marks access covered by a wildcard.</p>
+                <p className="mt-1 font-mono text-xs">{changes.preserved.join(", ")}</p>
+              </details>}
+              {incomplete && <p role="alert">Grant details are unavailable. Reload roles before editing.</p>}
             </div>
 
             {editingRole && canManagePolicies && orgReady ? (
@@ -546,7 +561,7 @@ export function RoleManagement() {
               <Button type="button" variant="outline" disabled={isSaving} onClick={() => setIsDialogOpen(false)}>
                 {t("common.cancel")}
               </Button>
-              <Button type="submit" disabled={isSaving || !orgReady}>
+              <Button type="submit" disabled={isSaving || !orgReady || !canSave}>
                 {editingRole ? t("settings.roles.saveChanges") : t("settings.roles.createRole")}
               </Button>
             </DialogFooter>

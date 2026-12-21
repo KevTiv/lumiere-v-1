@@ -1,4 +1,6 @@
 "use client"
+import { reportsWorkspace } from "@/lib/finance-workspace-tools"
+import { buildWidgets, generateReport, missingRequirements } from "@lumiere/ui/lib/workspace-access"
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
 import { useCurrencyFormat } from "@lumiere/ui"
@@ -307,9 +309,11 @@ function ReportsClientLoaded({
 
   const createTrialBalanceEntry = useCreateTrialBalanceEntry(orgId, operatingCompanyId)
   const reportActionScope = `${orgId}:${operatingCompanyId}:${currentUser?.id ?? ""}:${periodContext?.periodId ?? "all"}:${periodContext?.reportType ?? "all"}:${periodContext?.dateFrom ?? ""}:${periodContext?.dateTo ?? ""}`
+  const canGenerateReport = permissionsReady !== false && Boolean(currentUser?.id && operatingCompanyId)
+    && !missingRequirements(generateReport.requires, checkPermission).length
   const reportActionLive = useRef({ scope: reportActionScope, allowed: true })
   useEffect(() => () => { reportActionLive.current.allowed = false }, [])
-  reportActionLive.current = { scope: reportActionScope, allowed: permissionsReady !== false && Boolean(currentUser?.id) && checkPermission("financial_report", "create").allowed && checkPermission("financial_report", "write").allowed && moduleQueryState(reportsQuery).status === "ready" && (!periodRequested || periodState.status === "ready") }
+  reportActionLive.current = { scope: reportActionScope, allowed: canGenerateReport && moduleQueryState(reportsQuery).status === "ready" && (!periodRequested || periodState.status === "ready") }
   const createFinancialReportFlow = useCreateFinancialReportFlow(orgId, operatingCompanyId, { scopeKey: reportActionScope, mayDispatch: () => reportActionLive.current.scope === reportActionScope && reportActionLive.current.allowed })
   const generateFinancialReport = useGenerateFinancialReport(orgId, operatingCompanyId)
   const exportFinancialReport = useExportFinancialReport(orgId, operatingCompanyId)
@@ -575,6 +579,7 @@ function ReportsClientLoaded({
           },
           {
             id: "exp-pdf",
+            permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.exportPdf"),
             icon: FileDown,
             requiresSelection: true,
@@ -594,6 +599,7 @@ function ReportsClientLoaded({
           },
           {
             id: "exp-xlsx",
+            permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.exportXlsx"),
             icon: FileSpreadsheet,
             requiresSelection: true,
@@ -613,6 +619,7 @@ function ReportsClientLoaded({
           },
           {
             id: "exp-csv",
+            permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.exportCsv"),
             icon: FileText,
             requiresSelection: true,
@@ -632,7 +639,14 @@ function ReportsClientLoaded({
           },
           {
             id: "regen",
+            permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.regenerate"),
+            confirm: {
+              title: t("reports.actions.regenerate"),
+              description: (rows) => `Regenerate ${rows.filter(row => String(row.state) === "draft").length} of ${rows.length} selected reports?`,
+              confirmLabel: t("reports.actions.regenerate"),
+              cancelLabel: t("common.cancel"),
+            },
             icon: RefreshCw,
             requiresSelection: true,
             selection: "multiple",
@@ -648,7 +662,14 @@ function ReportsClientLoaded({
           },
           {
             id: "arch",
+            permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.archive"),
+            confirm: {
+              title: t("reports.actions.archive"),
+              description: (rows) => `Archive ${rows.filter(row => String(row.state) === "exported").length} of ${rows.length} selected reports?`,
+              confirmLabel: t("reports.actions.archive"),
+              cancelLabel: t("common.cancel"),
+            },
             icon: Archive,
             requiresSelection: true,
             selection: "multiple",
@@ -664,7 +685,14 @@ function ReportsClientLoaded({
           },
           {
             id: "del",
+            permission: { resource: "financial_report", action: "delete" },
             label: t("reports.actions.delete"),
+            confirm: {
+              title: t("reports.actions.delete"),
+              description: (rows) => `Delete ${rows.filter(row => String(row.state) !== "archived").length} of ${rows.length} selected reports?`,
+              confirmLabel: t("reports.actions.delete"),
+              cancelLabel: t("common.cancel"),
+            },
             icon: Trash2,
             requiresSelection: true,
             selection: "multiple",
@@ -682,6 +710,7 @@ function ReportsClientLoaded({
           },
           {
             id: "edit",
+            permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.edit"),
             icon: Pencil,
             requiresSelection: true,
@@ -734,12 +763,14 @@ function ReportsClientLoaded({
         actions: [
           {
             id: "imp-tpl-csv",
+            permission: { resource: "report_template", action: "create" },
             label: t("reports.toolbar.importTemplateCsv"),
             icon: Upload,
             onClick: (_rows) => setCsvKind("report_template"),
           },
           {
             id: "edit-tpl",
+            permission: { resource: "report_template", action: "write" },
             label: t("reports.actions.editTemplate"),
             icon: Pencil,
             requiresSelection: true,
@@ -775,12 +806,14 @@ function ReportsClientLoaded({
         actions: [
           {
             id: "imp-metric-csv",
+            permission: { resource: "analytics_metric", action: "create" },
             label: t("reports.toolbar.importMetricCsv"),
             icon: Upload,
             onClick: (_rows) => setCsvKind("analytics_metric"),
           },
           {
             id: "upd-metric",
+            permission: { resource: "analytics_metric", action: "write" },
             label: t("reports.actions.refreshMetric"),
             icon: Gauge,
             requiresSelection: true,
@@ -807,6 +840,7 @@ function ReportsClientLoaded({
         actions: [
           {
             id: "record-run",
+            permission: { resource: "scheduled_report", action: "write" },
             label: t("reports.actions.recordRun"),
             icon: PlayCircle,
             requiresSelection: true,
@@ -853,6 +887,7 @@ function ReportsClientLoaded({
           },
           {
             id: "add-widget",
+            permission: { resource: "dashboard", action: "write" },
             label: t("reports.actions.addWidget"),
             icon: Plus,
             requiresSelection: true,
@@ -865,6 +900,7 @@ function ReportsClientLoaded({
           },
           {
             id: "share-dashboard",
+            permission: { resource: "dashboard", action: "write" },
             label: t("reports.actions.shareDashboard"),
             icon: Share2,
             requiresSelection: true,
@@ -890,6 +926,7 @@ function ReportsClientLoaded({
         actions: [
           {
             id: "update-layout",
+            permission: { resource: "dashboard_widget", action: "write" },
             label: t("reports.actions.updateLayout"),
             icon: Grid3X3,
             requiresSelection: true,
@@ -1070,19 +1107,21 @@ function ReportsClientLoaded({
               ? <StatementsPanel key={String(openedReport.id)} organizationId={orgId} financialReports={[openedReport]} hideSelector currencyCode={moduleQueryState(currenciesQuery).status === "ready" ? currencyCodeMap(currencies).get(String(openedReport.resultCurrencyId ?? openedReport.currencyId)) : undefined} />
               : <><ModuleDataNotice state={moduleQueryState(trialBalancesQuery)} />{trialBalancesQuery.isLoading && <p role="status">{t("common.loading")}</p>}{moduleQueryState(trialBalancesQuery).status === "ready" && <EntityView config={reportOutputConfig} data={scopedReports(trialBalances, orgId, operatingCompanyId).filter((row) => String(row.reportId) === String(openedReport?.id))} />}</>}
           </ReportResult>
-        ) } : { ...tab, entityConfig: financialReportsEntityConfig, createForm: financialReportFormConfig }
-        if (tab.id === "trial-balance") return { ...tab, entityConfig: trialBalanceEntityConfig, createForm: trialBalanceEntryFormConfig, createAction: "createTrialBalanceEntry", createLabel: t("reports.trialBalance.createEntryLabel") }
-        if (tab.id === "report-templates") return { ...tab, entityConfig: reportTemplatesEntityConfig, createForm: reportTemplateFormConfig }
-        if (tab.id === "analytics-metrics") return { ...tab, entityConfig: analyticsMetricsEntityConfig, createForm: analyticsMetricFormConfig }
+        ) } : { ...tab, entityConfig: financialReportsEntityConfig,
+          createPermission: { resource: "financial_report", action: "create" as const },
+          createForm: canGenerateReport ? financialReportFormConfig : undefined }
+        if (tab.id === "trial-balance") return { ...tab, entityConfig: trialBalanceEntityConfig, createPermission: { resource: "financial_report", action: "create" as const }, createForm: trialBalanceEntryFormConfig, createAction: "createTrialBalanceEntry", createLabel: t("reports.trialBalance.createEntryLabel") }
+        if (tab.id === "report-templates") return { ...tab, entityConfig: reportTemplatesEntityConfig, createPermission: { resource: "report_template", action: "create" as const }, createForm: reportTemplateFormConfig }
+        if (tab.id === "analytics-metrics") return { ...tab, entityConfig: analyticsMetricsEntityConfig, createPermission: { resource: "analytics_metric", action: "create" as const }, createForm: analyticsMetricFormConfig }
         if (tab.id === "scheduled-reports") {
           return {
             ...tab,
             entityConfig: scheduledReportsEntityConfig,
-            createForm: scheduledReportFormConfig,
+            createPermission: { resource: "scheduled_report", action: "create" as const }, createForm: scheduledReportFormConfig,
           }
         }
-        if (tab.id === "dashboards") return { ...tab, entityConfig: dashboardsEntityConfig, createForm: dashboardFormConfig }
-        if (tab.id === "dashboard-widgets") return { ...tab, entityConfig: dashboardWidgetsEntityConfig, createForm: dashboardWidgetFormConfig }
+        if (tab.id === "dashboards") return { ...tab, entityConfig: dashboardsEntityConfig, createPermission: { resource: "dashboard", action: "create" as const }, createForm: dashboardFormConfig }
+        if (tab.id === "dashboard-widgets") return { ...tab, entityConfig: dashboardWidgetsEntityConfig, createPermission: { resource: "dashboard_widget", action: "create" as const }, createForm: dashboardWidgetFormConfig }
         if (tab.id === "owner-reports") {
           return {
             ...tab,
@@ -1143,6 +1182,10 @@ function ReportsClientLoaded({
           }
         }
         if (tab.id === "query-builder") {
+          if (missingRequirements(buildWidgets.requires, checkPermission).length) return {
+            ...tab, type: "custom" as const,
+            customContent: <p role="status" className="p-4 text-sm text-muted-foreground">Building widgets requires permission to read and create reusable widgets. See My access for details.</p>,
+          }
           return {
             ...tab,
             type: "custom" as const,
@@ -1187,7 +1230,7 @@ function ReportsClientLoaded({
       operatingCompanyId,
       orgId,
       t,
-      routeReportId, openedReport, companySelectOptions, currencySelectOptions, router, searchParams, checkPermission, exportFinancialReport, generateFinancialReport, trialBalancesQuery, currenciesQuery, reportOutputConfig, reportActionError
+      routeReportId, openedReport, companySelectOptions, currencySelectOptions, router, searchParams, checkPermission, canGenerateReport, exportFinancialReport, generateFinancialReport, trialBalancesQuery, currenciesQuery, reportOutputConfig, reportActionError
     ],
   )
 
@@ -1222,6 +1265,7 @@ function ReportsClientLoaded({
       : action === "createDashboardWidget" ? dashboardWidgetsQuery : null
     if (source && moduleQueryState(source).status !== "ready") throw new Error(t("reports.forms.sourceUnavailable", { defaultValue: "Required report records could not be verified. Retry their source list before saving. Your entries are retained." }))
     if (action === "createReport" || action === "generateReport") {
+      if (reportActionLive.current.scope !== reportActionScope || !reportActionLive.current.allowed) throw new Error("Report access or data changed. Review My access and reload the report list.")
       if (moduleQueryState(currenciesQuery).status !== "ready") throw new Error(t("reports.workspace.currencyUnavailable"))
       if (periodRequested && (!validPeriodContext || validPeriodContext.reportType !== "trial-balance")) throw new Error("The selected period report context is not ready for trial balance generation")
       const created = await createFinancialReportFlow.mutateAsync(toCreateFinancialReportPayload(validPeriodContext ? applyPeriodReportFormContext(formData, validPeriodContext) : formData))
@@ -1295,13 +1339,17 @@ function ReportsClientLoaded({
     <EntityLabelsProvider value={entityLabels}>
       {validPeriodContext ? <ReportPeriodNotice state={periodState} context={validPeriodContext} /> : null}
       <ModuleView
+        workspaceTools={reportsWorkspace({ organizationId, companyId: operatingCompanyId }, !periodRequested && moduleQueryState(reportsQuery).status === "ready" && reports.every(report => report.state) ? {
+          drafts: reports.filter(report => report.state === "draft").length,
+          generated: reports.filter(report => report.state === "generated").length,
+        } : {})}
         key={reportActionScope}
         assistantFormBlocked={quickActionForm !== null || editReportOpen || editTemplateOpen || metricValuesOpen || recordRunOpen || createDashboardOpen || createWidgetOpen || addWidgetOpen}
         onAssistantFormScopeChange={() => { setQuickActionForm(null); setAssistantPrompt(undefined) }}
         assistantCreate={{
           tabIds: ["reports"],
           open: (_tabId, prompt) => {
-            if (!checkPermission("financial_report", "create").allowed || !checkPermission("financial_report", "write").allowed) return "denied"
+            if (missingRequirements(generateReport.requires, checkPermission).length) return "denied"
             const state = moduleQueryState(reportsQuery)
             if (state.status === "loading") return "loading"
             if (state.status !== "ready" || !operatingCompanyId || !currentUser?.id) return "unavailable"
@@ -1312,7 +1360,7 @@ function ReportsClientLoaded({
         }}
         config={config}
         dashboardCompositionOwned
-        dashboardContent={<ReportStart reportTypes={validPeriodContext ? ["trialBalance"] : undefined} canGenerate={Boolean(operatingCompanyId && currentUser?.id && checkPermission("financial_report", "create").allowed && checkPermission("financial_report", "write").allowed)} sourceState={moduleQueryState(reportsQuery)} onGenerate={(reportType) => setQuickActionForm({ form: financialReportFormConfig, action: "generateReport", reportType })}><details ref={reportOverviewRef} open><summary className="cursor-pointer py-3 text-sm font-medium">{t("reports.workspace.overview")}</summary><ModuleInsights input={{ module: "reports", organizationId, companyId: operatingCompanyId ?? 0n, records: { rows: reports, state: moduleQueryState(reportsQuery) }, currencies: { rows: currencies, state: moduleQueryState(currenciesQuery) } }} sections={liveSections.filter((section) => section.id !== "rep-quick-actions-section")} /></details></ReportStart>}
+        dashboardContent={<ReportStart reportTypes={validPeriodContext ? ["trialBalance"] : undefined} canGenerate={canGenerateReport} sourceState={moduleQueryState(reportsQuery)} onGenerate={(reportType) => setQuickActionForm({ form: financialReportFormConfig, action: "generateReport", reportType })}><details ref={reportOverviewRef} open><summary className="cursor-pointer py-3 text-sm font-medium">{t("reports.workspace.overview")}</summary><ModuleInsights input={{ module: "reports", organizationId, companyId: operatingCompanyId ?? 0n, records: { rows: reports, state: moduleQueryState(reportsQuery) }, currencies: { rows: currencies, state: moduleQueryState(currenciesQuery) } }} sections={liveSections.filter((section) => section.id !== "rep-quick-actions-section")} /></details></ReportStart>}
         data={data}
         dataState={{ reports: moduleQueryState(reportsQuery), "trial-balance": mergeModuleStates([moduleQueryState(reportsQuery), moduleQueryState(trialBalancesQuery)]), "vat-report": moduleQueryState(reportsQuery), "report-templates": moduleQueryState(reportTemplatesQuery), "scheduled-reports": moduleQueryState(scheduledReportsQuery), "analytics-metrics": moduleQueryState(analyticsMetricsQuery), dashboards: moduleQueryState(dashboardsQuery), "dashboard-widgets": moduleQueryState(dashboardWidgetsQuery) }}
         onFormSubmit={handleFormSubmit}

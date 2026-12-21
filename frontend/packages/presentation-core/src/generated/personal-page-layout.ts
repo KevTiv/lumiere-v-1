@@ -77,7 +77,19 @@ export interface PersonalPageWidgetPlacement {
    * Stable instance identifier, independent of the reusable widget identifier.
    */
   id: string;
+  /**
+   * Minimum display height in pixels. Content may grow to fit.
+   */
+  minHeight?: number;
+  /**
+   * Start a named group at this placement. Headings are plain text.
+   */
+  section?: string;
   source: PersonalPageWidgetSource;
+  /**
+   * Start a new row before this placement.
+   */
+  startRow?: boolean;
   /**
    * Host-owned builtin key (once per page), or reusable canonical positive decimal saved-widget ID.
    */
@@ -85,7 +97,7 @@ export interface PersonalPageWidgetPlacement {
   /**
    * Span in the host's twelve-column grid.
    */
-  width: 3 | 4 | 6 | 8 | 12;
+  width: 3 | 4 | 6 | 8 | 9 | 12;
 }
 /**
  * Exact saved revision, or an unsaved page's builtin default.

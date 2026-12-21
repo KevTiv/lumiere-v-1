@@ -132,6 +132,21 @@ describe("module insight composition integration", () => {
       expect(mount?.pageId).toBe("dashboard")
       expect(mount?.sections).toHaveLength(8)
       const defaults = createDefaultPageLayout(mount?.sections ?? [])
+      expect(
+        createBuiltinWidgetCatalog(mount?.sections ?? []).map(
+          (item) => item.kind,
+        ),
+      ).toEqual([
+        "kpi",
+        "kpi",
+        "kpi",
+        "kpi",
+        "chart",
+        "chart",
+        undefined,
+        "table",
+      ])
+      expect(mount?.sourceModel).toBeTruthy()
       expect(defaults.slice(0, 4).map((widget) => widget.width)).toEqual([
         3, 3, 3, 3,
       ])
@@ -146,6 +161,11 @@ describe("module insight composition integration", () => {
       expect(screen.queryByText("FOREIGN COMPANY MUST STAY HIDDEN")).toBeNull()
 
       fireEvent.click(screen.getByRole("button", { name: "Edit page" }))
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: `Edit moduleInsights.modules.${module}.currentCount`,
+        }),
+      )
       fireEvent.click(
         screen.getByRole("button", {
           name: `Remove moduleInsights.modules.${module}.currentCount`,

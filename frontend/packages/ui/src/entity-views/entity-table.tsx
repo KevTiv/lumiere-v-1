@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react"
 import { useTableDensity } from "../hooks/use-table-density"
+import { useWorkspaceView } from "../lib/power-view"
 import { TableDensityControl } from "../composed/table-density-control"
 import { ListToolbar, ListToolbarFields, ListToolbarField, ListToolbarActions, ListToolbarSettings, ListToolbarSettingsTrigger } from "../composed/list-toolbar"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
@@ -147,7 +148,7 @@ function readPersistedFilters(
 }
 
 export function EntityTable({
-  config,
+  config: baseConfig,
   densityKey,
   data,
   aiFocusRowKey,
@@ -159,6 +160,9 @@ export function EntityTable({
   allowExport,
   externalFilter,
 }: EntityTableProps) {
+  const { power, listScope, presets } = useWorkspaceView()
+  const config = useMemo(() => listScope && densityKey && !baseConfig.listViewKey
+    ? { ...baseConfig, listViewKey: `${listScope}:${densityKey}` } : baseConfig, [baseConfig, densityKey, listScope])
   const { t } = useTranslation()
   const currencyFormat = useCurrencyFormat()
   const { checkPermission } = useRBAC()
@@ -366,9 +370,16 @@ export function EntityTable({
 
   const [pendingConfirm, setPendingConfirm] = useState<{
     confirm: EntityActionConfirmation
+    permission?: EntityAction["permission"]
     rows: EntityRow[]
     run: () => void
   } | null>(null)
+
+  const confirmationAllowed = !pendingConfirm?.permission ||
+    checkPermission(pendingConfirm.permission.resource, pendingConfirm.permission.action).allowed
+  useEffect(() => {
+    if (!confirmationAllowed) setPendingConfirm(null)
+  }, [confirmationAllowed])
 
   /** Runs the action, keeps its button pending until it settles, and reports failures. */
   const executeAction = async (action: EntityAction, rows: EntityRow[]) => {
@@ -397,7 +408,7 @@ export function EntityTable({
   const runAction = (action: EntityAction) => {
     const rows = selectedRows
     if (action.confirm) {
-      setPendingConfirm({ confirm: action.confirm, rows, run: () => void executeAction(action, rows) })
+      setPendingConfirm({ confirm: action.confirm, permission: action.permission, rows, run: () => void executeAction(action, rows) })
     } else {
       void executeAction(action, rows)
     }
@@ -428,7 +439,7 @@ export function EntityTable({
   const runRowAction = (action: EntityRowAction, row: EntityRow, rowId: string) => {
     const pendingId = `row:${rowId}:${action.id}`
     if (action.confirm) {
-      setPendingConfirm({ confirm: action.confirm, rows: [row], run: () => void executeRowAction(action, row, pendingId) })
+      setPendingConfirm({ confirm: action.confirm, permission: action.permission, rows: [row], run: () => void executeRowAction(action, row, pendingId) })
     } else {
       void executeRowAction(action, row, pendingId)
     }
@@ -594,7 +605,7 @@ export function EntityTable({
     filteredRows: sorted,
     listViewKey: config.listViewKey,
   })
-  const financeProfile = useWorkspaceProfile() === "finance-alpha"
+  const financeProfile = useWorkspaceProfile() === "finance-alpha" || power
   const [density, setDensity] = useTableDensity(financeProfile ? (config.listViewKey ?? densityKey) : undefined)
   const exportLabel = t("common.entityView.export", { defaultValue: "Export" })
   const canExport = (allowExport ?? config.allowExport ?? false) && columns.some((col) => !col.sensitive)
@@ -766,6 +777,18 @@ export function EntityTable({
             {hasViewSettings ? <ListToolbarSettings>
               <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3">
               {financeProfile ? <TableDensityControl value={density} onChange={setDensity} /> : null}
+              {power && presets?.length && permittedColumnKeys.length > 1 ? (
+                <div role="group" aria-label="Column presets" className="flex flex-wrap gap-1">
+                  {presets.map(preset => {
+                    const hiddenColumns = permittedColumnKeys.filter(key => !preset.columns.includes(key))
+                    return hiddenColumns.length === permittedColumnKeys.length ? null : (
+                      <Button key={preset.label} variant="outline" size="sm"
+                        onClick={() => setView(prev => ({ ...prev, hiddenColumns }))}>{preset.label}</Button>
+                    )
+                  })}
+                  <Button variant="outline" size="sm" onClick={() => setView(prev => ({ ...prev, hiddenColumns: [] }))}>All columns</Button>
+                </div>
+              ) : null}
               {config.listViewKey && ((config.filters?.length ?? 0) > 0 || config.searchable) && (
                 <Popover>
                   <PopoverTrigger
@@ -1299,7 +1322,7 @@ export function EntityTable({
           </p>
         )}
       </div>
-      <AlertDialog open={pendingConfirm != null} onOpenChange={(open) => !open && setPendingConfirm(null)}>
+      <AlertDialog open={pendingConfirm != null && confirmationAllowed} onOpenChange={(open) => !open && setPendingConfirm(null)}>
         <AlertDialogContent data-testid="entity-action-confirm">
           <AlertDialogHeader>
             <AlertDialogTitle>{pendingConfirm?.confirm.title}</AlertDialogTitle>
@@ -1311,7 +1334,7 @@ export function EntityTable({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{pendingConfirm?.confirm.cancelLabel}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => pendingConfirm?.run()}>
+            <AlertDialogAction disabled={!confirmationAllowed} onClick={() => { if (confirmationAllowed) pendingConfirm?.run() }}>
               {pendingConfirm?.confirm.confirmLabel}
             </AlertDialogAction>
           </AlertDialogFooter>

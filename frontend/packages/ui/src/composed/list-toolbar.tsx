@@ -1,6 +1,8 @@
 "use client"
 
 import type { ComponentProps, ReactNode } from "react"
+import { useEffect, useState } from "react"
+import { useWorkspaceView } from "../lib/power-view"
 import { ChevronDown } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
@@ -8,8 +10,15 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../componen
 import { cn } from "../lib/utils"
 
 /** Presentation only: lists retain their own filtering, selection and persistence. */
-export function ListToolbar({ className, ...props }: Omit<ComponentProps<typeof Collapsible>, "className"> & { className?: string }) {
-  return <Collapsible className={cn("flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-xs [&_button]:min-h-11 [&_input]:min-h-11", className)} {...props} />
+export function ListToolbar({ className, defaultOpen, open, onOpenChange, ...props }: Omit<ComponentProps<typeof Collapsible>, "className"> & { className?: string }) {
+  const { power } = useWorkspaceView()
+  const [expanded, setExpanded] = useState(defaultOpen ?? power)
+  useEffect(() => { setExpanded(defaultOpen ?? power) }, [defaultOpen, power])
+  return <Collapsible className={cn("flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 shadow-xs [&_button]:min-h-11 [&_input]:min-h-11", className)}
+    open={open ?? expanded} onOpenChange={(value, details) => {
+      onOpenChange?.(value, details)
+      if (!details.isCanceled) setExpanded(value)
+    }} {...props} />
 }
 
 export function ListToolbarFields({ className, ...props }: ComponentProps<"div">) {
