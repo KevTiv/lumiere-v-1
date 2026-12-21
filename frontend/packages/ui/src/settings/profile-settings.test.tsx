@@ -70,6 +70,19 @@ it('saves editable profile fields without submitting the verified identity email
   await act(async () => root.unmount())
 })
 
+it('refreshes the saved language without losing unsaved profile edits when switching from the sidebar', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  await act(async () => { root.render(<ProfileSettings section="profile" />) })
+  host.querySelector<HTMLInputElement>('#profile-name')!.value = 'Edited name'
+  profile.language = 'rw-x-fr'
+  await act(async () => { root.render(<ProfileSettings section="profile" />) })
+  expect(host.querySelector<HTMLInputElement>('#profile-name')!.value).toBe('Edited name')
+  expect(host.querySelector<HTMLInputElement>('input[name="language"]')!.value).toBe('rw-x-fr')
+  await act(async () => root.unmount())
+})
+
 it('preserves both Kinyarwanda loanword preferences in the canonical profile language', async () => {
   for (const language of ['rw-x-fr', 'rw-x-en']) {
     profile.language = language

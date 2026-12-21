@@ -6,10 +6,9 @@ import { usePathname } from "next/navigation"
 import { ChevronsUpDown, LogOut, Search, Settings, ShieldCheck, X } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
-import { AppearancePicker } from "../components/appearance-picker"
+import { WorkspacePreferences, type ContentWidth } from "./workspace-preferences"
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "../components/popover"
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "../components/sidebar"
-import { useTheme, type Density } from "../components/theme-provider"
 import { readPreference, writePreference } from "../lib/theme-storage"
 import { cn } from "../lib/utils"
 import { AssistantDockResizer } from "./assistant-dock-resizer"
@@ -37,7 +36,6 @@ export function useWorkspaceAccount() {
 }
 
 const CONTENT_WIDTH_KEY = "lumiere-content-width"
-type ContentWidth = "centered" | "full"
 type WorkspaceTool = "assistant" | "notebook"
 interface WorkspaceDock {
   container: HTMLElement | null
@@ -118,8 +116,6 @@ function accountUserInitials(label: string): string {
   return label.slice(0, 2).toUpperCase() || "U"
 }
 
-const preferenceOption = "h-auto min-h-8 min-w-0 whitespace-normal px-1 text-xs [overflow-wrap:anywhere] aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm"
-
 export function WorkspaceAccountMenu({
   userProfile,
   onSignOut,
@@ -131,9 +127,8 @@ export function WorkspaceAccountMenu({
   onContentWidthChange: (next: ContentWidth) => void
   collapsed?: boolean
 }) {
-  const { density, setDensity } = useTheme()
   const { t } = useTranslation()
-  const { isMobile, preferredOpen, setOpen, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const { currentUser, roles, checkPermission, permissionsReady } = useRBAC()
   const [signingOut, setSigningOut] = useState(false)
   const userLabel = accountUserLabel(userProfile) || currentUser?.name?.trim() || t("nav.signedIn")
@@ -142,10 +137,6 @@ export function WorkspaceAccountMenu({
   const roleLabel = roleId ? roles.find((role) => role.id === roleId)?.name || roleId : t("nav.noRole")
   const secondaryLine = userEmail || roleLabel
   const canOpenSettings = checkPermission("dashboard:settings", "read").allowed
-  const densities: { value: Density; label: string }[] = [
-    { value: "comfortable", label: t("workspaceShell.comfortable", { defaultValue: "Comfortable" }) },
-    { value: "compact", label: t("workspaceShell.compact", { defaultValue: "Compact" }) },
-  ]
 
   return (
     <Popover>
@@ -184,7 +175,7 @@ export function WorkspaceAccountMenu({
         side={isMobile ? "bottom" : "right"}
         align="end"
         sideOffset={isMobile ? 6 : 14}
-        className="max-h-[min(var(--available-height),calc(100dvh-1rem))] w-96 max-w-[calc(100vw-1rem)] gap-4 overflow-y-auto overscroll-contain rounded-2xl p-4 shadow-xl [&>*]:shrink-0"
+        className="max-h-[min(var(--available-height),calc(100dvh-1rem))] w-96 max-w-[calc(100vw-1rem)] gap-2 overflow-y-auto overscroll-contain rounded-2xl p-4 shadow-xl [&>*]:shrink-0"
       >
         <div className="-mx-4 -mt-4 flex min-w-0 items-center gap-3 border-b bg-primary/5 p-4" data-testid="workspace-user">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground" aria-hidden="true">
@@ -201,43 +192,7 @@ export function WorkspaceAccountMenu({
             <X className="size-4" />
           </PopoverClose>
         </div>
-        <AppearancePicker compact />
-        <div className="space-y-2 border-t pt-3">
-          <fieldset className="min-w-0">
-            <legend className="float-left flex min-h-9 w-[36%] items-center pe-2 text-xs font-medium [overflow-wrap:anywhere]">{t("workspaceShell.density", { defaultValue: "Density" })}</legend>
-            <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
-              {densities.map(({ value, label }) => (
-                <Button key={value} size="sm" variant="ghost" className={preferenceOption}
-                  aria-pressed={density === value} onClick={() => setDensity(value)}
-                  data-testid={`workspace-density-${value}`}>
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </fieldset>
-          <fieldset className="hidden min-w-0 md:block">
-            <legend className="float-left flex min-h-9 w-[36%] items-center pe-2 text-xs font-medium [overflow-wrap:anywhere]">{t("workspaceShell.contentWidth")}</legend>
-            <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
-              <Button size="sm" variant="ghost" className={preferenceOption}
-                aria-pressed={contentWidth === "centered"} onClick={() => onContentWidthChange("centered")}>
-                {t("workspaceShell.centered", { defaultValue: "Centered" })}
-              </Button>
-              <Button size="sm" variant="ghost" className={preferenceOption}
-                aria-pressed={contentWidth === "full"} onClick={() => onContentWidthChange("full")}>
-                {t("workspaceShell.fullWidth", { defaultValue: "Full width" })}
-              </Button>
-            </div>
-          </fieldset>
-          <fieldset className="hidden min-w-0 md:block">
-            <legend className="float-left flex min-h-9 w-[36%] items-center pe-2 text-xs font-medium [overflow-wrap:anywhere]">{t("workspaceShell.navigation", { defaultValue: "Navigation" })}</legend>
-            <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
-              <Button size="sm" variant="ghost" className={preferenceOption} aria-pressed={preferredOpen}
-                onClick={() => setOpen(true)}>{t("workspaceShell.expanded", { defaultValue: "Expanded" })}</Button>
-              <Button size="sm" variant="ghost" className={preferenceOption} aria-pressed={!preferredOpen}
-                onClick={() => setOpen(false)}>{t("workspaceShell.compact", { defaultValue: "Compact" })}</Button>
-            </div>
-          </fieldset>
-        </div>
+        <WorkspacePreferences contentWidth={contentWidth} onContentWidthChange={onContentWidthChange} />
         <div className="-mx-1 -mb-1 border-t pt-2">
           {permissionsReady && canOpenSettings ? (
             <Link

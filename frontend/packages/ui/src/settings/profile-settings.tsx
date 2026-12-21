@@ -65,7 +65,7 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
           </CardHeader>
           <CardContent className="space-y-4">
             {isLoading ? <p role="status">{t("settings.profile.loading")}</p> : profile ? (
-              <form key={`${profile.name}:${profile.timezone}:${profile.language}`} className="space-y-4" onSubmit={async event => {
+              <form key={`${profile.name}:${profile.timezone}`} className="space-y-4" onSubmit={async event => {
                 event.preventDefault()
                 const form = new FormData(event.currentTarget)
                 setProfileError(null)
@@ -89,7 +89,7 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
                   <div className="space-y-2"><Label htmlFor="profile-first-name">{t("settings.profile.firstName")}</Label><Input id="profile-first-name" name="firstName" defaultValue={profile.firstName ?? ''} /></div>
                   <div className="space-y-2"><Label htmlFor="profile-last-name">{t("settings.profile.lastName")}</Label><Input id="profile-last-name" name="lastName" defaultValue={profile.lastName ?? ''} /></div>
                   <div className="space-y-2"><Label htmlFor="profile-timezone">{t('settings.profile.timezone')}</Label><Input id="profile-timezone" name="timezone" defaultValue={profile.timezone ?? 'UTC'} required /></div>
-                  <ProfileLanguageFields value={profile.language} />
+                  <ProfileLanguageFields key={profile.language} value={profile.language} />
                 </div>
                 <p className="text-sm text-muted-foreground">{t("settings.profile.emailVerificationHint")}</p>
                 {profileError && <p role="alert" className="text-sm text-destructive">{profileError}</p>}

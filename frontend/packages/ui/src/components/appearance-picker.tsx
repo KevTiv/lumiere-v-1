@@ -73,12 +73,12 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
     clay: t("settings.profile.palettes.clay"),
     plum: t("settings.profile.palettes.plum"),
   }
-  const { theme, setTheme, resolvedTheme, palette, setPalette, shell, setShell, colorVisionSupport, setColorVisionSupport } = useTheme()
+  const { theme, setTheme, resolvedTheme, palette, setPalette, colorVisionSupport, setColorVisionSupport } = useTheme()
   const colorVisionId = useId()
   return (
     <div className={compact ? "space-y-3" : "@container divide-y"}>
       <ChoiceGroup
-        title={compact ? t("workspaceShell.appearance") : t("settings.profile.theme")}
+        title={t("settings.profile.theme")}
         description={compact ? undefined : t("settings.profile.themeDesc")}
       >
         <div className="grid grid-cols-3 gap-2">
@@ -138,26 +138,32 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
           onCheckedChange={setColorVisionSupport}
         />
       </div>
-      {!compact && (
-        <ChoiceGroup
-          title={t("settings.profile.shell")}
-          description={t("settings.profile.shellDesc")}
-        >
-          <div className="grid grid-cols-1 @sm:grid-cols-2 gap-2">
-            {([
-              ["default", LayoutTemplate, t("settings.profile.shells.default")],
-              ["css-art", Sparkles, t("settings.profile.shells.cssArt")],
-            ] as const).map(([id, Icon, label]) => (
-              <button type="button" key={id} aria-pressed={shell === id} onClick={() => setShell(id)}
-                className={cn(choice, "min-h-11 flex-row justify-start px-3 text-left text-sm")}>
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                <span className="flex-1">{label}</span>
-                {shell === id && <SelectedMark />}
-              </button>
-            ))}
-          </div>
-        </ChoiceGroup>
-      )}
+      {!compact && <LayoutSurfacePicker />}
     </div>
+  )
+}
+
+export function LayoutSurfacePicker({ compact = false }: { compact?: boolean }) {
+  const { t } = useTranslation()
+  const { shell, setShell } = useTheme()
+  return (
+    <ChoiceGroup
+      title={t("settings.profile.shell")}
+      description={compact ? undefined : t("settings.profile.shellDesc")}
+    >
+      <div className={cn("grid gap-2", compact ? "grid-cols-2" : "grid-cols-1 @sm:grid-cols-2")}>
+        {([
+          ["default", LayoutTemplate, t("settings.profile.shells.default")],
+          ["css-art", Sparkles, t("settings.profile.shells.cssArt")],
+        ] as const).map(([id, Icon, label]) => (
+          <button type="button" key={id} aria-pressed={shell === id} onClick={() => setShell(id)}
+            className={cn(choice, "min-h-11 flex-row justify-start text-left", compact ? "px-2" : "px-3 text-sm")}>
+            <Icon aria-hidden="true" className="size-4 shrink-0" />
+            <span className="flex-1">{label}</span>
+            {shell === id && <SelectedMark />}
+          </button>
+        ))}
+      </div>
+    </ChoiceGroup>
   )
 }

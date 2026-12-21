@@ -21967,6 +21967,8 @@
     "preferences": "Préférences de l’espace de travail",
     "preferencesDescription": "Adaptez cet espace de travail à vos besoins.",
     "appearance": "Apparence",
+    "layout": "Disposition",
+    "language": "Langue",
     "contentWidth": "Largeur du contenu",
     "centered": "Centré",
     "fullWidth": "Pleine largeur",
