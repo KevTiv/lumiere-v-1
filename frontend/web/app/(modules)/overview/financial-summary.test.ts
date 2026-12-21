@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { confirmedOrderTrend, overviewFinancialInputsComplete, overviewMoneySummary } from "./financial-summary"
+import {
+  confirmedOrderTrend,
+  overviewExportGate,
+  overviewFinancialInputsComplete,
+  overviewMoneySummary,
+} from "./financial-summary"
 import {
   clearOwnerQueueHref, isDraftVendorBill, isOwnerQueue, overduePostedInvoices, ownerQueueHref,
 } from "../../../lib/owner-queues"
@@ -9,7 +14,7 @@ describe("overview financial meaning", () => {
   it("keeps transaction currencies separate and preserves currency precision", () => {
     const currencies = new Map([["1", "USD"], ["2", "RWF"], ["3", "KWD"]])
     const result = overviewMoneySummary([
-      { currencyId: "1", amountTotal: 12.34 }, { currencyId: "1", amountTotal: 2 },
+      { currencyId: "1", amountTotal: 12.34 }, { currency_id: "1", amount_total: 2 },
       { currencyId: "2", amountTotal: 1200 }, { currencyId: "3", amountTotal: 1.123 },
     ], currencies, "amountTotal", "en-US")
     assert.equal(result, "KWD 1.123 · RWF 1,200 · USD 14.34")
@@ -107,6 +112,62 @@ describe("owner work queues", () => {
     ]
     assert.deepEqual(rows.filter(isDraftVendorBill).map((row) => row.id), [1, 2])
   })
+})
 
+describe("overview export gate", () => {
+  const readyBase = {
+    invalidPeriod: false,
+    companyReady: true,
+    resourceStates: {
+      "sale-orders": "ready" as const,
+      "account-moves": "ready" as const,
+      currencies: "ready" as const,
+    },
+    ordersComplete: true,
+    invoicesComplete: true,
+    orderTotalAvailable: true,
+    overdueTotalAvailable: true,
+    tasksComplete: true,
+    lowStockIncomplete: false,
+    expenseApprovalsScopeIncomplete: false,
+  }
 
+  it("allows export only when every required source and projection is complete", () => {
+    assert.deepEqual(overviewExportGate(readyBase), { allowed: true })
+  })
+
+  it("blocks export explicitly when any source is loading, denied, unavailable, or missing fields", () => {
+    const denied = overviewExportGate({
+      ...readyBase,
+      resourceStates: { ...readyBase.resourceStates, "sale-orders": "denied" },
+    })
+    assert.equal(denied.allowed, false)
+    if (!denied.allowed) {
+      assert.match(denied.reason, /sale-orders \(Access denied\)/)
+    }
+
+    const loading = overviewExportGate({
+      ...readyBase,
+      resourceStates: { ...readyBase.resourceStates, currencies: "loading" },
+    })
+    assert.equal(loading.allowed, false)
+    if (!loading.allowed) {
+      assert.match(loading.reason, /currencies \(Loading\)/)
+    }
+
+    const missingOrderTotal = overviewExportGate({
+      ...readyBase,
+      orderTotalAvailable: false,
+    })
+    assert.equal(missingOrderTotal.allowed, false)
+    if (!missingOrderTotal.allowed) {
+      assert.match(missingOrderTotal.reason, /sale-orders \(incomplete fields\)/)
+    }
+
+    const noCompany = overviewExportGate({ ...readyBase, companyReady: false })
+    assert.equal(noCompany.allowed, false)
+
+    const badPeriod = overviewExportGate({ ...readyBase, invalidPeriod: true })
+    assert.equal(badPeriod.allowed, false)
+  })
 })

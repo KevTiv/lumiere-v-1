@@ -7,8 +7,10 @@ use crate::reports::common::{
 use crate::reports::timezone::{parse_timezone, ReportDayWindow};
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use serde::{de::DeserializeOwned, Deserialize};
+use stdb_auth::company_ids_equality_or_clause;
 use stdb_client::StdbClient;
 const MAX_ROWS_PER_SOURCE: usize = 1_000;
+const ID_CHUNK_SIZE: usize = 64;
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,11 +64,36 @@ pub(super) fn scope_for(company: &CompanyRow, window: &ReportDayWindow) -> Repor
     }
 }
 
-pub(super) fn sql_id_list(ids: &[u64]) -> String {
-    ids.iter()
-        .map(|id| id.to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
+pub(super) async fn query_company_rows_by_id_column<T: DeserializeOwned>(
+    client: &StdbClient,
+    organization_id: u64,
+    company_id: u64,
+    source: &'static str,
+    fields: &'static str,
+    id_column: &'static str,
+    ids: &[u64],
+) -> Result<Vec<T>, ApiError> {
+    let mut rows = Vec::new();
+    for chunk in ids.chunks(ID_CHUNK_SIZE) {
+        let predicate =
+            company_ids_equality_or_clause(id_column, chunk).map_err(ApiError::Internal)?;
+        let mut batch = query_typed(
+            client,
+            source,
+            format!(
+                "SELECT {fields} FROM {source} WHERE organization_id = {organization_id} AND company_id = {company_id} AND ({predicate}) LIMIT {}",
+                MAX_ROWS_PER_SOURCE + 1
+            ),
+        )
+        .await?;
+        rows.append(&mut batch);
+        if rows.len() > MAX_ROWS_PER_SOURCE {
+            return Err(ApiError::Unprocessable(format!(
+                "Report source '{source}' exceeds the {MAX_ROWS_PER_SOURCE}-row preview limit"
+            )));
+        }
+    }
+    Ok(rows)
 }
 
 pub(super) async fn query_company(

@@ -56,7 +56,14 @@ import { ActivationChecklistPanel } from "./activation-checklist-panel"
 import { useProductivitySections } from "@/lib/use-productivity-sections"
 import { DailyWorkWorkspace } from "../../../components/daily-work-workspace"
 import { overviewResourceStatus, resourceStatusLabel, combinedResourceStatus, type OverviewInitialStates } from "./resource-state"
-import { confirmedOrder, confirmedOrderTrend, orderDate, overviewFinancialInputsComplete, overviewMoneySummary } from "./financial-summary"
+import {
+  confirmedOrder,
+  confirmedOrderTrend,
+  orderDate,
+  overviewExportGate,
+  overviewFinancialInputsComplete,
+  overviewMoneySummary,
+} from "./financial-summary"
 import { overviewTaskMetrics } from "./task-metrics"
 
 interface OverviewClientProps {
@@ -177,6 +184,7 @@ function OverviewClientLoaded({
     "payment-reconciliations": overviewResourceStatus(paymentReconciliationsQuery),
     "message-batches": overviewResourceStatus(messageBatchesQuery),
     "ai-action-drafts": overviewResourceStatus(aiDraftsQuery),
+    "expense-sheets-to-approve": overviewResourceStatus(expenseApprovalsQuery),
     currencies: overviewResourceStatus(currenciesQuery),
   }
   const companyState = operatingCompanyId != null && operatingCompanyId > 0 ? undefined
@@ -248,14 +256,59 @@ function OverviewClientLoaded({
 
   const salesTrendValues = useMemo(() => confirmedOrderTrend(scopedOrders, new Date(), i18n.language, timeRange), [scopedOrders, i18n.language, timeRange])
 
+  const overdueInvoices = useMemo(() => overduePostedInvoices(scopedMoves), [scopedMoves])
+  const orderTotal = useMemo(
+    () => overviewMoneySummary(periodMetrics.currentOrders, currencyCodes, "amountTotal", i18n.language),
+    [periodMetrics.currentOrders, currencyCodes, i18n.language],
+  )
+  const overdueTotal = useMemo(
+    () => overviewMoneySummary(overdueInvoices, currencyCodes, "amountResidual", i18n.language),
+    [overdueInvoices, currencyCodes, i18n.language],
+  )
+  const taskMetrics = useMemo(
+    () => overviewTaskMetrics(scopedTasks, resourceStates.tasks),
+    [scopedTasks, resourceStates.tasks],
+  )
+  const lowStock = useMemo(
+    () => stockReorderQueue(stockQuants, reorderRules, { organizationId: orgId, companyId: operatingCompanyId }),
+    [stockQuants, reorderRules, orgId, operatingCompanyId],
+  )
+  const expenseApprovalsScopeIncomplete = useMemo(
+    () => (expenseApprovalsQuery.data ?? []).some((row) => !(Number(row.companyId ?? row.company_id) > 0)),
+    [expenseApprovalsQuery.data],
+  )
+  const exportGate = useMemo(
+    () => overviewExportGate({
+      invalidPeriod,
+      companyReady: operatingCompanyId != null && operatingCompanyId > 0,
+      resourceStates,
+      ordersComplete,
+      invoicesComplete,
+      orderTotalAvailable: orderTotal != null,
+      overdueTotalAvailable: overdueTotal != null,
+      tasksComplete: taskMetrics.openCount != null && taskMetrics.overdueCount != null,
+      lowStockIncomplete: lowStock.incomplete > 0,
+      expenseApprovalsScopeIncomplete,
+    }),
+    [
+      invalidPeriod,
+      operatingCompanyId,
+      resourceStates,
+      ordersComplete,
+      invoicesComplete,
+      orderTotal,
+      overdueTotal,
+      taskMetrics.openCount,
+      taskMetrics.overdueCount,
+      lowStock.incomplete,
+      expenseApprovalsScopeIncomplete,
+    ],
+  )
+
   const liveSections = useMemo(() => {
-    const taskMetrics = overviewTaskMetrics(scopedTasks, resourceStates.tasks)
     const incompleteTaskData = t("overview.financial.incompleteTasks", { defaultValue: "Required task fields unavailable" })
-    const { currentOrders, currentOpenOrders, openOrdersChange } = periodMetrics
-    const overdueInvoices = overduePostedInvoices(scopedMoves)
+    const { currentOpenOrders, openOrdersChange } = periodMetrics
     const unavailableMoney = t("overview.financial.incompleteMoney", { defaultValue: "Amount or currency unavailable" })
-    const orderTotal = overviewMoneySummary(currentOrders, currencyCodes, "amountTotal", i18n.language)
-    const overdueTotal = overviewMoneySummary(overdueInvoices, currencyCodes, "amountResidual", i18n.language)
 
     const needsAttentionRows = [
       {
@@ -301,7 +354,7 @@ function OverviewClientLoaded({
       ? t("overview.financial.confirmedOrderValue", { defaultValue: "Confirmed order value · by currency" })
       : key === "overview.dashboard.widgets.salesTrend"
         ? t("overview.financial.selectedOrderTrend", { defaultValue: "Confirmed orders · selected period" }) : t(key), overviewDashboardWebOptions)
-  }, [scopedMoves, scopedTasks, resourceStates.tasks, scopedContacts, pendingAiDrafts, salesTrendValues, periodMetrics, salesState, tasksState, contactsState, movesState, aiState, currencyState, currencyCodes, i18n.language, ordersComplete, invoicesComplete, incompleteFinancialData, t])
+  }, [overdueInvoices, orderTotal, overdueTotal, taskMetrics, scopedContacts, pendingAiDrafts, salesTrendValues, periodMetrics, salesState, tasksState, contactsState, movesState, aiState, currencyState, ordersComplete, invoicesComplete, incompleteFinancialData, t])
 
   const ownerControlLoop = useMemo(() => {
     const reconciledTransactionIds = new Set(paymentReconciliations.map((row) => String((row as Record<string, unknown>).paymentTransactionId ?? "")))
@@ -309,13 +362,12 @@ function OverviewClientLoaded({
       const payment = row as Record<string, unknown>
       return matchesCompany(payment, operatingCompanyId) && enumTag(payment.status) === "Posted" && !reconciledTransactionIds.has(String(payment.id))
     }).length
-    const lowStock = stockReorderQueue(stockQuants, reorderRules, { organizationId: orgId, companyId: operatingCompanyId })
     const lowStockProducts = lowStock.incomplete ? t("inventory.stockReadIncomplete", { defaultValue: "Stock data incomplete" }) : lowStock.entries.length
     const pendingMessageApprovals = messageBatches.filter((row) => matchesCompany(row as Record<string, unknown>, operatingCompanyId) && enumTag((row as Record<string, unknown>).status) === "PendingApproval").length
-    const overdueInvoices = invoicesComplete ? overduePostedInvoices(scopedMoves).length : incompleteFinancialData
+    const overdueInvoiceCount = invoicesComplete ? overdueInvoices.length : incompleteFinancialData
     const draftBills = scopedMoves.filter(isDraftVendorBill).length
-    return { overdueInvoices, unreconciledPayments, lowStockProducts, pendingMessageApprovals, draftBills }
-  }, [messageBatches, operatingCompanyId, orgId, paymentReconciliations, paymentTransactions, reorderRules, scopedMoves, stockQuants, invoicesComplete, incompleteFinancialData, t])
+    return { overdueInvoices: overdueInvoiceCount, unreconciledPayments, lowStockProducts, pendingMessageApprovals, draftBills }
+  }, [messageBatches, operatingCompanyId, paymentReconciliations, paymentTransactions, lowStock, overdueInvoices.length, scopedMoves, invoicesComplete, incompleteFinancialData, t])
 
   const router = useRouter()
   const workspaceProfile = useWorkspaceProfile()
@@ -338,9 +390,9 @@ function OverviewClientLoaded({
   })
   const dashboardGridRef = useRef<HTMLDivElement>(null)
   const handleDashboardExport = useCallback(async () => {
-    if (!dashboardGridRef.current) return
+    if (!dashboardGridRef.current || !exportGate.allowed) return
     await exportDashboardToPng(dashboardGridRef.current, "overview-dashboard")
-  }, [])
+  }, [exportGate.allowed])
 
   const keyMetrics = liveSections.filter((section) => section.id === "overview-kpis")
   const analysisSections = liveSections.filter((section) => section.id !== "overview-kpis")
@@ -349,8 +401,8 @@ function OverviewClientLoaded({
     <OwnerControlLoop
       companyReady={operatingCompanyId != null && operatingCompanyId > 0}
       draftBills={movesState ?? ownerControlLoop.draftBills}
-      expenseApprovals={resourceStatusLabel(overviewResourceStatus(expenseApprovalsQuery))
-        ?? ((expenseApprovalsQuery.data ?? []).some((row) => !(Number(row.companyId ?? row.company_id) > 0))
+      expenseApprovals={resourceStatusLabel(resourceStates["expense-sheets-to-approve"])
+        ?? (expenseApprovalsScopeIncomplete
           ? "Scope unavailable"
           : (expenseApprovalsQuery.data ?? []).filter((row) => matchesCompany(row, operatingCompanyId)).length)}
       overdueInvoices={movesState ?? ownerControlLoop.overdueInvoices}
@@ -425,8 +477,19 @@ function OverviewClientLoaded({
         timeRange={timeRange}
         onTimeRangeChange={setTimeRange}
         onExport={() => void handleDashboardExport()}
+        exportDisabled={!exportGate.allowed}
+        exportDisabledReason={exportGate.allowed ? undefined : exportGate.reason}
       />
       {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
+      {isHydrated && !exportGate.allowed ? (
+        <div
+          role="status"
+          data-testid="overview-export-blocked"
+          className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-muted-foreground"
+        >
+          {exportGate.reason}
+        </div>
+      ) : null}
       {isHydrated ? (
         <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
           <section aria-label="Dashboard resource status" data-testid="overview-resource-status" className="space-y-1 text-sm">

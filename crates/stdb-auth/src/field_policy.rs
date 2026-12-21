@@ -314,6 +314,7 @@ const OPERATIONAL_PROJECTIONS: &[(&str, &str, &[&str])] = &[
         "SaleOrder",
         &["confirmation_date", "user_id"],
     ),
+    ("expenses", "HrExpense", &["sheet_id"]),
     ("account-moves", "AccountMove", &["invoice_user_id"]),
     (
         "proposals",

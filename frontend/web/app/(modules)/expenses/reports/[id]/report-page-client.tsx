@@ -41,12 +41,20 @@ import { useExpenseReportDecision, type ExpenseReportDecision } from '../../expe
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { useExpenseSheetApprovalTimeline } from '@lumiere/query-hooks/hooks/approvals';
+import { useAccountMoves } from '@lumiere/query-hooks/hooks/accounting';
+import {
+  expenseJournalLinks,
+  expenseSheetJournalLinks,
+  type CrossRecordLink,
+  type CrossRecordSourceStatus,
+} from '@lumiere/query-hooks/hooks/cross-record-links';
 import {
   useExpenseSheets,
   useExpenses,
 } from '@lumiere/query-hooks/hooks/expenses';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
-import { accountMoveHref } from '@lumiere/erp-shared/record-links';
+import { useRBAC } from '@lumiere/ui/lib/rbac-context';
+import { CrossRecordLinks } from '../../../../../components/order-handoff-links';
 import { expenseSheetState } from '@lumiere/erp-shared/state-registry';
 import { mapExpenseRow, mapExpenseSheetRow } from '@/lib/expense-state';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
@@ -54,7 +62,7 @@ import { useExpensesModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { financeKindsFor, type FinanceKind } from '../../expense-report-finance';
 import { useExpenseReportFinance } from '../../expense-report-finance-dialogs';
-import { expenseReportStatusBar, expensesOfReport, reportMoveIds } from '../../expense-report';
+import { expenseReportStatusBar, expensesOfReport } from '../../expense-report';
 
 interface ExpenseReportPageClientProps {
   sheetId: string;
@@ -68,7 +76,11 @@ type Row = Record<string, unknown>;
 const TAB_IDS = ['overview', 'expenses', 'approvals', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
 
-const MOVE_LABEL = { post: 'Journal entry', reimbursement: 'Reimbursement', rebill: 'Rebill' } as const;
+const MOVE_LABEL: Partial<Record<CrossRecordLink['kind'], string>> = {
+  journal: 'Journal entry',
+  reimbursement: 'Reimbursement',
+  rebill: 'Rebill',
+};
 
 export function ExpenseReportPageClient(props: ExpenseReportPageClientProps) {
   if (!hasValidOrganizationId(props.organizationId)) {
@@ -91,9 +103,19 @@ function ExpenseReportPageLoaded({
   const searchParams = useSearchParams();
   const { orgId } = orgBigInts(organizationId);
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n;
+  const { checkPermission, permissionsReady } = useRBAC();
+  const canReadAccountMoves = permissionsReady !== false && checkPermission('account_move', 'read').allowed;
 
   const sheetsRead = moduleCollection(useExpenseSheets(orgId, initialSheets as never));
   const expensesRead = moduleCollection(useExpenses(orgId, initialExpenses as never));
+  const accountMovesRead = moduleCollection(
+    useAccountMoves(orgId, { enabled: operatingCompanyId > 0n && canReadAccountMoves }),
+  );
+  const accountMovesAccess: CrossRecordSourceStatus = permissionsReady === false
+    ? 'loading'
+    : !canReadAccountMoves
+      ? 'denied'
+      : accountMovesRead.state.status;
   const sheetsRaw = sheetsRead.rows;
   const expensesRaw = expensesRead.rows;
   const isLoading = sheetsRead.state.status === 'loading';
@@ -107,6 +129,21 @@ function ExpenseReportPageLoaded({
 
   const sheets = useMemo(() => sheetsRaw.map((row) => mapExpenseSheetRow(row as Row)), [sheetsRaw]);
   const sheet = useMemo(() => sheets.find((row) => String(row.id) === sheetId), [sheets, sheetId]);
+  const journalLinks = useMemo(
+    () => sheet
+      ? expenseSheetJournalLinks(
+          sheet,
+          { organizationId: orgId, companyId: operatingCompanyId },
+          canReadAccountMoves ? accountMovesRead.rows : undefined,
+          { moves: accountMovesAccess },
+        )
+      : null,
+    [sheet, orgId, operatingCompanyId, canReadAccountMoves, accountMovesRead.rows, accountMovesAccess],
+  );
+  const verifiedMoveLinks = useMemo(
+    () => (journalLinks?.status === 'ready' ? journalLinks.links : []),
+    [journalLinks],
+  );
   const expenses = useMemo(
     () => expensesOfReport(expensesRaw.map((row) => mapExpenseRow(row as Row)), sheetId),
     [expensesRaw, sheetId],
@@ -177,7 +214,7 @@ function ExpenseReportPageLoaded({
     }
     pendingActionRef.current = null;
     const toastLabel = entityScalarText(sheet.name) ?? `#${sheetId}`;
-    const toastMoves = reportMoveIds(sheet);
+    const toastMoves = verifiedMoveLinks;
 
     if (pending.action === 'submit' && currentState === 'Submitted') {
       showWorkflowToast({
@@ -211,7 +248,7 @@ function ExpenseReportPageLoaded({
         },
       });
     } else if (pending.action === 'postReport' && currentState === 'Posted') {
-      const postMove = toastMoves.find((m) => m.key === 'post') ?? toastMoves[0];
+      const postMove = toastMoves.find((m) => m.kind === 'journal') ?? toastMoves[0];
       showWorkflowToast({
         kind: 'success',
         title: t('expenses.workflow.postedToast', { defaultValue: 'Expense report posted' }),
@@ -219,7 +256,7 @@ function ExpenseReportPageLoaded({
         action: postMove
           ? {
               label: t('expenses.workflow.viewAccounting', { defaultValue: 'View accounting' }),
-              onClick: () => router.push(accountMoveHref(postMove.id)),
+              onClick: () => router.push(postMove.href),
             }
           : {
               label: t('expenses.workflow.reimburseReport'),
@@ -230,7 +267,7 @@ function ExpenseReportPageLoaded({
             },
       });
     } else if (pending.action === 'reimburseReport' && currentState === 'Done') {
-      const reimbMove = toastMoves.find((m) => m.key === 'reimbursement') ?? toastMoves[0];
+      const reimbMove = toastMoves.find((m) => m.kind === 'reimbursement') ?? toastMoves[0];
       showWorkflowToast({
         kind: 'success',
         title: t('expenses.workflow.reimbursedToast', { defaultValue: 'Reimbursement recorded' }),
@@ -238,12 +275,12 @@ function ExpenseReportPageLoaded({
         action: reimbMove
           ? {
               label: t('expenses.workflow.viewAccounting', { defaultValue: 'View accounting' }),
-              onClick: () => router.push(accountMoveHref(reimbMove.id)),
+              onClick: () => router.push(reimbMove.href),
             }
           : undefined,
       });
     }
-  }, [sheetId, currentState, sheet, decision, finance, router, setActiveTab, t]);
+  }, [sheetId, currentState, sheet, verifiedMoveLinks, decision, finance, router, setActiveTab, t]);
 
   if (!sourcesReady && !isLoading) return <ModuleDataNotice state={sheetsRead.state} />;
 
@@ -278,7 +315,6 @@ function ExpenseReportPageLoaded({
   const state = expenseSheetState.id(sheet.state) ?? '';
   const label = entityScalarText(sheet.name) ?? `#${sheetId}`;
   const status = expenseReportStatusBar(sheet, t);
-  const moves = reportMoveIds(sheet);
 
   const sheetTable = expenseSheetsTableConfig(t);
   const sheetColumns = sheetTable.view.mode === 'table' ? sheetTable.view.columns : [];
@@ -381,12 +417,12 @@ function ExpenseReportPageLoaded({
                 icon: <ListOrdered className="h-4 w-4" />,
                 onClick: () => setActiveTab('expenses'),
               },
-              ...moves.map((move) => ({
-                id: `move-${move.key}`,
-                label: MOVE_LABEL[move.key],
+              ...verifiedMoveLinks.map((move) => ({
+                id: `move-${move.kind}-${move.id}`,
+                label: MOVE_LABEL[move.kind] ?? move.kind,
                 count: 1,
                 icon: <FileText className="h-4 w-4" />,
-                href: accountMoveHref(move.id),
+                href: move.href,
               })),
             ]}
           />
@@ -519,16 +555,23 @@ function ExpenseReportPageLoaded({
                     {timeline.isLoading ? '…' : timeline.rows.length}
                   </span>
                 </button>
-                {moves.map((move) => (
-                  <Link
-                    key={move.key}
-                    href={accountMoveHref(move.id)}
-                    className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
-                  >
-                    <span className="truncate text-muted-foreground">{MOVE_LABEL[move.key]}</span>
-                    <span className="shrink-0 font-medium tabular-nums text-primary">#{move.id}</span>
-                  </Link>
-                ))}
+                {journalLinks?.status === 'ready' ? (
+                  verifiedMoveLinks.map((move) => (
+                    <Link
+                      key={`${move.kind}-${move.id}`}
+                      href={move.href}
+                      data-testid={`expense-report-journal-${move.kind}-${move.id}`}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
+                    >
+                      <span className="truncate text-muted-foreground">{MOVE_LABEL[move.kind] ?? move.kind}</span>
+                      <span className="shrink-0 font-medium tabular-nums text-primary">{move.label}</span>
+                    </Link>
+                  ))
+                ) : journalLinks ? (
+                  <div className="px-4 py-2.5">
+                    <CrossRecordLinks testIdPrefix="expense-report-journal" result={journalLinks} />
+                  </div>
+                ) : null}
               </div>
             </section>
           </>
@@ -614,9 +657,36 @@ function ExpenseReportPageLoaded({
           titleKey: 'name',
           statusKey: 'state',
           wide: true,
-          overviewContent: (record) => <FinanceReviewWorkspace editorLabel={t('financeReview.savedDetails', { defaultValue: 'Saved details' })}
-            editor={<EntityDetail config={{ mode: "detail", sections: [{ id: "line", fields: lineColumns.filter((column) => column.key !== "name").map(({ width: _width, ...field }) => field) }] }} data={record} />}
-            preview={<ExpenseSourcePreview organizationId={orgId} companyId={operatingCompanyId} record={record} />} />,
+          overviewContent: (record) => {
+            const lineJournalLinks = expenseJournalLinks(
+              record,
+              { organizationId: orgId, companyId: operatingCompanyId },
+              sheetsRead.rows,
+              canReadAccountMoves ? accountMovesRead.rows : undefined,
+              { sheets: sheetsRead.state.status, moves: accountMovesAccess },
+            );
+            return (
+              <FinanceReviewWorkspace
+                editorLabel={t('financeReview.savedDetails', { defaultValue: 'Saved details' })}
+                editor={(
+                  <div className="flex flex-col gap-4">
+                    <EntityDetail config={{ mode: "detail", sections: [{ id: "line", fields: lineColumns.filter((column) => column.key !== "name").map(({ width: _width, ...field }) => field) }] }} data={record} />
+                    <div className="space-y-1.5 rounded-md border border-border/60 p-2.5" data-testid="expense-line-linked-accounting">
+                      <p className="text-xs font-medium text-foreground">
+                        {t('expenses.workflow.linkedJournalEntries', { defaultValue: 'Linked accounting entries' })}
+                      </p>
+                      <CrossRecordLinks
+                        testIdPrefix="expense-line-journal-handoff"
+                        result={lineJournalLinks}
+                        emptyLabel={t('expenses.workflow.noLinkedJournals', { defaultValue: 'No posted journal entries yet' })}
+                      />
+                    </div>
+                  </div>
+                )}
+                preview={<ExpenseSourcePreview organizationId={orgId} companyId={operatingCompanyId} record={record} />}
+              />
+            );
+          },
           detailConfig: {
             mode: 'detail',
             sections: [

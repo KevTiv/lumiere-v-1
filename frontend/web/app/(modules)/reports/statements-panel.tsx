@@ -115,8 +115,17 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
   }
   const allCollapsed = sectionKeys.length > 0 && sectionKeys.every((key) => collapsed.has(key))
 
+  const exportBlocked = !selected || query.isLoading || query.isFetching || query.isError || rows.length === 0
+  const exportBlockedReason = query.isLoading || query.isFetching
+    ? t("reports.statements.exportBlockedLoading", { defaultValue: "Export is blocked while statement lines are loading." })
+    : query.isError
+      ? t("reports.statements.exportBlockedError", { defaultValue: "Export is blocked because statement lines could not be loaded." })
+      : rows.length === 0
+        ? t("reports.statements.exportBlockedEmpty", { defaultValue: "Export is blocked because this statement has no lines." })
+        : undefined
+
   const exportCsv = () => {
-    if (!selected) return
+    if (exportBlocked || !selected) return
     const headers = [
       t("reports.statements.columns.line", { defaultValue: "Line" }),
       t("reports.statements.columns.amount", { defaultValue: "Amount" }),
@@ -176,7 +185,8 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
         {!hideSelector && <Button
           type="button"
           variant="outline"
-          disabled={rows.length === 0}
+          disabled={exportBlocked}
+          title={exportBlockedReason}
           onClick={exportCsv}
         >
           <FileSpreadsheet className="mr-2 h-4 w-4" aria-hidden />
@@ -192,7 +202,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
             ? t("reports.statements.expandAll", { defaultValue: "Expand all" })
             : t("reports.statements.collapseAll", { defaultValue: "Collapse all" })}
         </Button>
-        {!hideSelector && <Button type="button" variant="outline" disabled={rows.length === 0} onClick={() => window.print()}>
+        {!hideSelector && <Button type="button" variant="outline" disabled={exportBlocked} title={exportBlockedReason} onClick={() => window.print()}>
           <Printer className="mr-2 h-4 w-4" aria-hidden />
           {t("reports.statements.print", { defaultValue: "Print / PDF" })}
         </Button>}

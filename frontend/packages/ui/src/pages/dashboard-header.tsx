@@ -30,6 +30,7 @@ export interface HeaderOverflowItem {
   icon?: ReactNode
   destructive?: boolean
   disabled?: boolean
+  title?: string
   testId?: string
 }
 
@@ -56,6 +57,8 @@ interface DashboardHeaderProps {
   secondaryAction?: ReactNode
   onRefresh?: () => void
   onExport?: () => void
+  exportDisabled?: boolean
+  exportDisabledReason?: string
   actions?: ActionItem[]
   /** Secondary / administrative actions placed inside the trailing `⋯` menu (always last). */
   overflowActions?: HeaderOverflowItem[]
@@ -87,6 +90,8 @@ export function DashboardHeader({
   secondaryAction,
   onRefresh,
   onExport,
+  exportDisabled,
+  exportDisabledReason,
   actions,
   overflowActions,
   customizePageAction,
@@ -125,6 +130,8 @@ export function DashboardHeader({
     ...(onExport ? [{
       label: "Export",
       onClick: onExport,
+      disabled: exportDisabled,
+      title: exportDisabledReason,
       icon: <Download className="size-3.5 text-muted-foreground" aria-hidden="true" />,
       testId: "header-overflow-export",
     }] : []),
@@ -231,6 +238,7 @@ export function DashboardHeader({
                   {item.destructive && idx > 0 ? <DropdownMenuSeparator /> : null}
                   <DropdownMenuItem
                     disabled={item.disabled}
+                    title={item.title}
                     onClick={item.onClick}
                     data-testid={item.testId}
                     className={item.destructive ? "text-destructive focus:text-destructive" : undefined}
