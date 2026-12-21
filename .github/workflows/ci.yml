@@ -516,6 +516,19 @@ jobs:
           sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
           pnpm exec playwright install --with-deps chromium
 
+      - name: Web visual and accessibility regressions
+        id: visual_ui
+        run: pnpm --dir web test:visual
+
+      - name: Upload visual differences
+        if: failure() && steps.visual_ui.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-visual-differences
+          path: frontend/web/test-results/
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Shared controls and work-board browser regressions
         run: pnpm --dir web test:e2e:work-board
 

@@ -5,6 +5,7 @@ import * as SelectPrimitive from "@radix-ui/react-select"
 import { Check, ChevronDown, ChevronUp, Search } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { cn } from "@/lib/utils"
 
 const SEARCH_THRESHOLD = 14
@@ -83,7 +84,8 @@ const SelectTrigger = React.forwardRef<
       aria-haspopup={searchable ? "dialog" : "listbox"}
       ref={ref}
       className={cn(
-        "flex h-9 w-full min-w-0 pointer-coarse:min-h-11 items-center justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
+        workspaceStyles.fieldSize,
+        "flex items-center justify-between rounded-lg border border-input bg-background px-3 py-1.5 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1",
         className,
       )}
       {...props}

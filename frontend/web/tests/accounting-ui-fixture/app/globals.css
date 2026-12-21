@@ -9,3 +9,12 @@ body { margin: 0; }
 
 @source "../../../app/(modules)/inventory";
 @source "../../../app/(modules)/fleet";
+@source "../../../app/(modules)/crm/crm-record-actions.tsx";
+@source "../../../app/(modules)/expenses/expense-record-picker.tsx";
+@source "../../../app/(modules)/expenses/expense-text-field.tsx";
+@source "../../../app/(modules)/helpdesk/helpdesk-ticket-dialog.tsx";
+@source "../../../app/(modules)/hr/hr-panels.tsx";
+@source "../../../app/(modules)/manufacturing/bom-components-field.tsx";
+@source "../../../app/(modules)/projects/projects-panels.tsx";
+@source "../../../app/(modules)/purchasing/purchase-discrepancy-panel.tsx";
+@source "./module-review";

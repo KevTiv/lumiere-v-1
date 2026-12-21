@@ -65,13 +65,13 @@ export function StatCard({
           : undefined
       }
       className={cn(
-        "rounded-xl border border-border bg-card p-4 shadow-xs",
+        "min-w-0 rounded-xl border border-border bg-card p-4 shadow-xs",
         clickable && "cursor-pointer transition-colors hover:bg-muted/40",
         className,
       )}
     >
       <div className="mb-2 flex items-start justify-between gap-2">
-        <span className="truncate pt-0.5 text-xs font-medium text-muted-foreground">{label}</span>
+        <span className="min-w-0 pt-0.5 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">{label}</span>
         {Icon ? (
           <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", toneIconClass[tone])}>
             <Icon className="h-4 w-4" />

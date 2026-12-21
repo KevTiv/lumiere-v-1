@@ -112,7 +112,7 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
       }).toPass({ timeout: 45_000 })
       const review = modal.getByTestId("finance-review-workspace")
       await expect(review.getByTestId("finance-review-editor")).toBeVisible()
-      await expect(review.getByTestId("finance-review-document")).toBeVisible()
+      await expect(review.getByTestId("finance-review-document")).toBeVisible({ visible: width >= 1280 })
       await modal.getByTestId("create-invoice-line-description").fill("Review workspace draft")
       await modal.getByTestId("create-invoice-line-unit-price").fill("37.50")
       await review.getByRole("tab", { name: "Document preview", exact: true }).click()
@@ -120,12 +120,15 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
       await expect(modal.getByTestId("invoice-document")).toContainText("37.5")
       await review.getByRole("tab", { name: "Edit document", exact: true }).click()
       await expect(modal.getByTestId("create-invoice-line-description")).toHaveValue("Review workspace draft")
-      await review.getByRole("tab", { name: "Side by side", exact: true }).click()
+      const compare = review.getByRole("tab", { name: "Side by side", exact: true })
+      if (width >= 1280) await compare.click()
+      else await expect(compare).toHaveCount(0)
       const editorBox = (await review.getByTestId("finance-review-editor").boundingBox())!
-      const previewBox = (await review.getByTestId("finance-review-document").boundingBox())!
+      const previewBox = await review.getByTestId("finance-review-document").boundingBox()
       const tabsBox = (await review.getByRole("tablist").boundingBox())!
       expect(tabsBox.y + tabsBox.height).toBeLessThanOrEqual(editorBox.y + 1)
-      if (width >= 1280) expect(editorBox.x + editorBox.width).toBeLessThanOrEqual(previewBox.x)
+      if (width >= 1280) expect(editorBox.x + editorBox.width).toBeLessThanOrEqual(previewBox!.x)
+      else expect(previewBox).toBeNull()
       expect(await modal.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
       const box = await modal.boundingBox()
       expect(box!.x).toBeGreaterThanOrEqual(0)

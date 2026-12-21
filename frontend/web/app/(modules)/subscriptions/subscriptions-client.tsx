@@ -1035,12 +1035,14 @@ function SubscriptionsClientLoaded({
     createPageContentSection({
       id: "subscription-overview",
       title: t("subscriptions.workflow.needsAttention"),
+      hideTitle: true,
       content: <SubscriptionOverview scope={{ organizationId: orgId, companyId: operatingCompanyId }} subscriptions={{ rows: subscriptions, state: dataState.subscriptions }} dueToBill={{ rows: dueToBill, state: dataState["due-to-bill"] }} pastDue={{ rows: pastDue, state: dataState["past-due"] }} canCreate={permissionsReady !== false && checkPermission("subscription", "create").allowed && dataState.subscriptions.status === "ready"} onCreate={() => setCreateOpen(true)} />,
     }),
     ...(dataState.subscriptions.status === "ready" ? liveSections.filter((section) => section.id === "sub-charts") : []),
     createPageContentSection({
       id: "subscription-imports",
       title: t("subscriptions.workflow.imports"),
+      hideTitle: true,
       content: <details><summary className="flex min-h-11 w-fit cursor-pointer items-center text-sm font-medium">{t("subscriptions.workflow.imports")}</summary><div className="flex flex-wrap gap-3 pt-3">
         {checkPermission("subscription_plan", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importPlanCsvFormConfig, action: "importPlanCsv" })}>{t("subscriptions.dashboard.importPlanCsv")}</Button>}
         {checkPermission("subscription", "create").allowed && <Button variant="outline" onClick={() => setQuickActionForm({ form: importSubscriptionCsvFormConfig, action: "importSubscriptionCsv" })}>{t("subscriptions.dashboard.importSubscriptionCsv")}</Button>}

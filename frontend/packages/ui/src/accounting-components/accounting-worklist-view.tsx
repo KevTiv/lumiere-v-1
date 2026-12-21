@@ -261,6 +261,9 @@ function AccountingWorklistTable({
     value,
     label: statusLabels[value as keyof typeof statusLabels],
   }))
+  // A 44px action centers a 20px first line. Deduct the extra 12px per edge
+  // from the density padding so control and text cells share their first line.
+  const controlCellPadding = "py-[max(0px,calc(var(--table-cell-y)-0.75rem))]"
   const columns: EntityColumn[] = [
     {
       key: "name",
@@ -460,7 +463,7 @@ function AccountingWorklistTable({
     })
   return (
     <div
-      className="min-w-0 space-y-5"
+      className="min-w-0 space-y-3"
       ref={worklistRef}
       data-testid={`accounting-${kind}-worklist`}
     >
@@ -502,8 +505,8 @@ function AccountingWorklistTable({
           })),
         ]}
       />
-      <Card className="min-w-0">
-        <CardHeader className="min-w-0 space-y-4">
+      <Card className="min-w-0 gap-3">
+        <CardHeader className="min-w-0 gap-3">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
             <h2 className={workspaceStyles.sectionTitle}>{title}</h2>
             {canCreate && onCreate && (
@@ -540,7 +543,7 @@ function AccountingWorklistTable({
             onExport={canRead && filtered.length > 0 ? exportCsv : undefined}
           />
         </CardHeader>
-        <CardContent className="min-w-0 space-y-4">
+        <CardContent className="min-w-0 space-y-3">
           <p className={workspaceStyles.sectionDescription}>
             {filtered.length}{" "}
             {t("accounting.worklists.matchingRecords", {
@@ -596,7 +599,7 @@ function AccountingWorklistTable({
                 if (anchor) commitRecordListFor(anchor.getAttribute("href") ?? undefined, ids, snapshot)
               }}
             >
-              <Table pagination={false} className="min-w-[860px]">
+              <Table pagination={false} className="min-w-[860px] [&_td]:px-1.5 [&_th]:px-1.5">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-12">
@@ -681,7 +684,7 @@ function AccountingWorklistTable({
                         }}
                         tabIndex={onSelect ? 0 : undefined}
                       >
-                        <TableCell className="p-0">
+                        <TableCell className={controlCellPadding}>
                           <label
                             className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center"
                             onClick={(event) => event.stopPropagation()}
@@ -698,12 +701,7 @@ function AccountingWorklistTable({
                         {visibleColumns.map((column) => (
                           <TableCell
                             key={column.key}
-                            className={
-                              column.key === "amountTotal" ||
-                              column.key === "amountResidual"
-                                ? "whitespace-nowrap tabular-nums"
-                                : undefined
-                            }
+                            className={column.key === "name" ? controlCellPadding : undefined}
                           >
                             {column.key === "name" ? (
                               <a
@@ -713,6 +711,10 @@ function AccountingWorklistTable({
                               >
                                 {row.name}
                               </a>
+                            ) : column.key === "partner" ? (
+                              <span className="block min-w-32 max-w-64 whitespace-normal [overflow-wrap:anywhere]">
+                                {row.partner ?? "—"}
+                              </span>
                             ) : column.key === "issueDate" ||
                               column.key === "dueDate" ? (
                               row[column.key] === undefined ? (
@@ -750,7 +752,7 @@ function AccountingWorklistTable({
                             )}
                           </TableCell>
                         ))}
-                        <TableCell>
+                        <TableCell className={controlCellPadding}>
                           {(onSelect ||
                             canRecalculate ||
                             canPay ||
@@ -884,34 +886,34 @@ function AccountingWorklistTable({
             className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3"
           >
             {summaries.map((group) => (
-              <dl
+              <div
                 key={group.key}
                 className={`${workspaceStyles.surface} min-w-0 space-y-2 p-3 text-sm`}
               >
-                <dt className="font-medium [overflow-wrap:anywhere]">
-                  {group.label}
-                </dt>
-                <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-xs text-muted-foreground">
-                    {t("accounting.invoices.total", { defaultValue: "Total" })}
-                  </dt>
-                  <dd className={workspaceStyles.metricValue}>
-                    {group.total === null
-                      ? "—"
-                      : formatInvoiceMoney(group.total, group.currency)}
-                  </dd>
-                </div>
-                <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-xs text-muted-foreground">
-                    {t("accounting.invoices.balanceDue")}
-                  </dt>
-                  <dd className={workspaceStyles.metricValue}>
-                    {group.residual === null
-                      ? "—"
-                      : formatInvoiceMoney(group.residual, group.currency)}
-                  </dd>
-                </div>
-              </dl>
+                <h3 className="font-medium [overflow-wrap:anywhere]">{group.label}</h3>
+                <dl className="space-y-2">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <dt className="text-xs text-muted-foreground">
+                      {t("accounting.invoices.total", { defaultValue: "Total" })}
+                    </dt>
+                    <dd className={workspaceStyles.metricValue}>
+                      {group.total === null
+                        ? "—"
+                        : formatInvoiceMoney(group.total, group.currency)}
+                    </dd>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <dt className="text-xs text-muted-foreground">
+                      {t("accounting.invoices.balanceDue")}
+                    </dt>
+                    <dd className={workspaceStyles.metricValue}>
+                      {group.residual === null
+                        ? "—"
+                        : formatInvoiceMoney(group.residual, group.currency)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
             ))}
           </section>
         </CardContent>

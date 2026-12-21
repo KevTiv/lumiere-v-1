@@ -31,6 +31,12 @@ const nestedFolders: FileBrowserFolder[] = [
 ]
 
 describe("FileBrowser", () => {
+  it.each([0, 1, 2])("pluralizes a folder with %i loaded files", fileCount => {
+    render(<FileBrowser folders={[{ ...folders[0]!, fileCount }]} files={files} />)
+    const folder = screen.getByTestId("file-browser-folder-5")
+    expect(folder.textContent).toContain(fileCount === 1 ? "1 loaded file ·" : `${fileCount} loaded files ·`)
+  })
+
   it("offers permitted folder actions without opening the folder", async () => {
     const onMoveFolder = vi.fn()
     render(<FileBrowser folders={folders} files={files} onMoveFolder={onMoveFolder} />)

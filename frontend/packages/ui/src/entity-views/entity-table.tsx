@@ -601,6 +601,41 @@ export function EntityTable({
   const hasViewSettings = financeProfile || Boolean(config.listViewKey && ((config.filters?.length ?? 0) > 0 || config.searchable)) || groupableFilters.length > 0 || permittedColumns.length > 1
   const canClearFilters = Boolean(search.trim()) || Object.entries(persistedFilters).some(([key, value]) => value && value !== "__all__" && !Object.hasOwn(initialFilters ?? {}, key)) || Boolean(onInitialFilterClear && Object.keys(initialFilters ?? {}).length > 0) || Boolean(externalFilter?.active && externalFilter.onClear)
 
+  // Keep the recovery action inside the workspace even when a populated table scrolls.
+  const emptyState = emptyKind === "none" ? null : emptyKind === "no-results" ? (
+    <EmptyStateCard
+      data-testid="entity-empty-no-results"
+      icon={<SearchX />}
+      title={t("common.entityView.noResults.title", { defaultValue: "No matching records" })}
+      description={t("common.entityView.noResults.description", {
+        defaultValue: "Try a different search or clear the filters.",
+      })}
+      primaryAction={{
+        label: t("common.entityView.noResults.clear", { defaultValue: "Clear filters" }),
+        onClick: clearAllFilters,
+        testId: "entity-empty-clear-filters",
+      }}
+    />
+  ) : (
+    <EmptyStateCard
+      data-testid="entity-empty-first-time"
+      icon={config.emptyState?.icon ?? <Inbox />}
+      title={config.emptyState?.title ?? config.emptyMessage ?? t("common.entityView.firstTime.title", { defaultValue: "No records yet" })}
+      description={config.emptyState?.description}
+      primaryAction={ctaFromAction(emptyCtas.primary, "entity-empty-cta")}
+      secondaryAction={ctaFromAction(emptyCtas.secondary, "entity-empty-secondary-cta")}
+      hint={config.emptyState?.learnHint}
+      readOnlyMessage={
+        emptyCtas.readOnly
+          ? (config.emptyState?.readOnlyMessage ??
+            t("common.entityView.firstTime.readOnly", {
+              defaultValue: "You have read-only access. Ask an administrator to add the first record.",
+            }))
+          : undefined
+      }
+    />
+  )
+
   return (
     <TooltipProvider>
       <div
@@ -936,7 +971,7 @@ export function EntityTable({
         )}
 
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-          <Table
+          {emptyState ?? <Table
             pagination={false}
             bounded={bounded}
             viewportRef={viewportRef}
@@ -1023,44 +1058,6 @@ export function EntityTable({
                     {rowActionColumnCount > 0 && <TableCell className="w-10" />}
                   </TableRow>
                 ))
-              ) : sorted.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={Math.max(columns.length + selectColumnCount + rowActionColumnCount, 1)} className="p-0">
-                    {emptyKind === "no-results" ? (
-                      <EmptyStateCard
-                        data-testid="entity-empty-no-results"
-                        icon={<SearchX />}
-                        title={t("common.entityView.noResults.title", { defaultValue: "No matching records" })}
-                        description={t("common.entityView.noResults.description", {
-                          defaultValue: "Try a different search or clear the filters.",
-                        })}
-                        primaryAction={{
-                          label: t("common.entityView.noResults.clear", { defaultValue: "Clear filters" }),
-                          onClick: clearAllFilters,
-                          testId: "entity-empty-clear-filters",
-                        }}
-                      />
-                    ) : (
-                      <EmptyStateCard
-                        data-testid="entity-empty-first-time"
-                        icon={config.emptyState?.icon ?? <Inbox />}
-                        title={config.emptyState?.title ?? config.emptyMessage ?? t("common.entityView.firstTime.title", { defaultValue: "No records yet" })}
-                        description={config.emptyState?.description}
-                        primaryAction={ctaFromAction(emptyCtas.primary, "entity-empty-cta")}
-                        secondaryAction={ctaFromAction(emptyCtas.secondary, "entity-empty-secondary-cta")}
-                        hint={config.emptyState?.learnHint}
-                        readOnlyMessage={
-                          emptyCtas.readOnly
-                            ? (config.emptyState?.readOnlyMessage ??
-                              t("common.entityView.firstTime.readOnly", {
-                                defaultValue: "You have read-only access. Ask an administrator to add the first record.",
-                              }))
-                            : undefined
-                        }
-                      />
-                    )}
-                  </TableCell>
-                </TableRow>
               ) : (
                 renderGroups.flatMap((group) => [
                   view.groupBy ? (
@@ -1248,7 +1245,7 @@ export function EntityTable({
                 ])
               )}
             </TableBody>
-          </Table>
+          </Table>}
         </div>
 
         {!isLoading && sorted.length > ENTITY_TABLE_PAGE_SIZES[0] ? (

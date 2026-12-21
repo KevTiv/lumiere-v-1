@@ -99,7 +99,7 @@ export function EntityDetail({ config, data, className }: EntityDetailProps) {
               )}
             </div>
           )}
-          <div className="grid grid-cols-1 gap-y-5 @md/entity-detail:grid-cols-12 @md/entity-detail:gap-x-6">
+          <dl className="grid grid-cols-1 gap-y-5 @md/entity-detail:grid-cols-12 @md/entity-detail:gap-x-6">
             {section.fields.map((field) => {
               const width = field.width ?? "1/2"
               const value = data[field.key]
@@ -130,7 +130,7 @@ export function EntityDetail({ config, data, className }: EntityDetailProps) {
                 </div>
               )
             })}
-          </div>
+          </dl>
         </div>
       ))}
       <RecordImportSource metadata={data.metadata} />

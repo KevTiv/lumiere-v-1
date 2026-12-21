@@ -64,50 +64,37 @@ export function ReportCard({ report, onClick, compact = false }: ReportCardProps
 
   if (compact) {
     return (
-      <div
+      <button
+        type="button"
         onClick={onClick}
-        className={cn(
-          "flex items-center gap-4 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
-        )}
+        className="flex w-full flex-wrap items-center gap-3 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <div
+        <span
           className={cn(
-            "w-2 h-10 rounded-full shrink-0",
+            "h-10 w-2 shrink-0 rounded-full",
             severity.color in severitySolidBarClass
               ? severitySolidBarClass[severity.color as keyof typeof severitySolidBarClass]
               : "bg-muted",
           )}
         />
-        
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono text-muted-foreground">{report.reportNumber}</span>
-            <Badge variant="outline" className="text-xs">
-              {status.label}
-            </Badge>
-          </div>
-          <p className="text-sm font-medium truncate mt-0.5">{report.title}</p>
-        </div>
-        
-        <div className="text-xs text-muted-foreground whitespace-nowrap">
-          {formatDate(report.incidentDate)}
-        </div>
-      </div>
+        <span className="min-w-0 flex-[1_1_14rem]">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-xs text-muted-foreground">{report.reportNumber}</span>
+            <Badge variant="outline">{status.label}</Badge>
+          </span>
+          <span className="mt-1 block text-sm font-medium [overflow-wrap:anywhere]">{report.title}</span>
+        </span>
+        <span className="text-xs text-muted-foreground">{formatDate(report.incidentDate)}</span>
+      </button>
     )
   }
 
   return (
-    <Card
-      onClick={onClick}
-      className={cn(
-        "cursor-pointer hover:shadow-md transition-all duration-200 hover:border-primary/30",
-        "group"
-      )}
-    >
-      <CardContent className="p-4">
+    <Card className="group relative gap-0 transition-colors hover:border-primary/40 focus-within:ring-2 focus-within:ring-ring">
+      <CardContent className="flex flex-1 flex-col px-4">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div className="flex items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge
               variant="outline"
               className={cn(
@@ -137,22 +124,24 @@ export function ReportCard({ report, onClick, compact = false }: ReportCardProps
         </div>
 
         {/* Title & Summary */}
-        <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors line-clamp-1">
-          {report.title}
+        <h3 className="font-semibold text-foreground transition-colors group-hover:text-primary">
+          <button type="button" onClick={onClick} className="text-left outline-none [overflow-wrap:anywhere] after:absolute after:inset-0">
+            {report.title}
+          </button>
         </h3>
         <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
           {report.summary}
         </p>
 
         {/* Category Badge */}
-        <div className="mt-3">
+        <div className="mb-4 mt-3">
           <Badge variant="secondary" className="text-xs">
             {category.label}
           </Badge>
         </div>
 
         {/* Meta Info */}
-        <div className="flex items-center gap-4 mt-4 pt-3 border-t border-border">
+        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 [overflow-wrap:anywhere]">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Calendar className="h-3.5 w-3.5" />
             {formatDate(report.incidentDate)}
@@ -177,7 +166,7 @@ export function ReportCard({ report, onClick, compact = false }: ReportCardProps
 
         {/* Team Avatars */}
         {report.teamMembers.length > 0 && (
-          <div className="flex items-center justify-between mt-3">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex -space-x-2">
               {report.teamMembers.slice(0, 4).map((member, idx) => (
                 <Avatar key={idx} className="h-7 w-7 border-2 border-background">

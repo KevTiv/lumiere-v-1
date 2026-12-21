@@ -8,7 +8,7 @@ export default function ForensicsPage() {
   return (
     <div className="space-y-4">
       <DashboardHeader title={t("forensics.page.title")} description={t("forensics.page.description")} />
-      <ForensicsView className="h-[calc(100vh-12rem)]" />
+      <ForensicsView />
     </div>
   )
 }

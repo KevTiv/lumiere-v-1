@@ -82,17 +82,20 @@ function PageContent({ data }: { data: unknown }): ReactNode {
 export function createPageContentSection({
   id,
   title,
+  hideTitle,
   content,
   width = "full",
 }: {
   id: string
   title: string
+  hideTitle?: boolean
   content: ReactNode
   width?: GridWidth
 }): DashboardSection {
   return {
     id: `${id}-section`,
     title,
+    hideTitle,
     widgets: [
       {
         id,

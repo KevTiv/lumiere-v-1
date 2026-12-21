@@ -15,6 +15,7 @@ import { Button } from "../components/button"
 import { Input } from "../components/input"
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -124,6 +125,7 @@ export function PageCompositionGallery({
     >
       <DialogContent
         size="review"
+        layout="bounded"
         className="gap-5"
         data-testid="page-composition-gallery"
       >
@@ -146,177 +148,179 @@ export function PageCompositionGallery({
             </p>
           ) : null}
         </DialogHeader>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-48 flex-1">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground"
-            />
-            <Input
-              aria-label={t("pageComposition.gallery.search", {
-                defaultValue: "Search widgets",
-              })}
-              placeholder={t("pageComposition.gallery.search", {
-                defaultValue: "Search widgets",
-              })}
-              className="pl-9"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setWidth(null)
-              }}
-            />
+        <DialogBody className="space-y-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-48 flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground"
+              />
+              <Input
+                aria-label={t("pageComposition.gallery.search", {
+                  defaultValue: "Search widgets",
+                })}
+                placeholder={t("pageComposition.gallery.search", {
+                  defaultValue: "Search widgets",
+                })}
+                className="pl-9"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value)
+                  setWidth(null)
+                }}
+              />
+            </div>
+            {onCreate ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onCreate}
+                disabled={disabled}
+              >
+                <Plus aria-hidden="true" />
+                {t("pageComposition.gallery.create", {
+                  defaultValue: "Create new widget",
+                })}
+              </Button>
+            ) : null}
           </div>
-          {onCreate ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onCreate}
-              disabled={disabled}
-            >
-              <Plus aria-hidden="true" />
-              {t("pageComposition.gallery.create", {
-                defaultValue: "Create new widget",
-              })}
-            </Button>
-          ) : null}
-        </div>
-        <div
-          role="group"
-          aria-label={t("pageComposition.gallery.sources", {
-            defaultValue: "Widget sources",
-          })}
-          className="flex flex-wrap gap-1"
-        >
-          {tabs.map((tab) => (
-            <Button
-              key={tab.value}
-              type="button"
-              size="sm"
-              variant={source === tab.value ? "secondary" : "ghost"}
-              aria-pressed={source === tab.value}
-              onClick={() => {
-                setSource(tab.value)
-                setWidth(null)
-              }}
-            >
-              {tab.label}
-            </Button>
-          ))}
-        </div>
-        <div className="grid min-h-56 gap-5 md:grid-cols-2">
-          <div className="max-h-96 overflow-y-auto pr-1">
-            {filtered.length === 0 ? (
-              <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                {t("pageComposition.gallery.empty", {
-                  defaultValue:
-                    "No widgets match your search. Try another name or create a new widget.",
-                })}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
-                {filtered.map((item) => {
-                  const key = pageWidgetKey(item)
-                  const Icon = widgetIcon(item)
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={
-                        selected !== undefined &&
-                        pageWidgetKey(selected) === key
-                      }
-                      className={cn(
-                        "flex min-w-0 flex-col items-start gap-2 rounded-xl border p-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        selected !== undefined &&
+          <div
+            role="group"
+            aria-label={t("pageComposition.gallery.sources", {
+              defaultValue: "Widget sources",
+            })}
+            className="flex flex-wrap gap-1"
+          >
+            {tabs.map((tab) => (
+              <Button
+                key={tab.value}
+                type="button"
+                size="sm"
+                variant={source === tab.value ? "secondary" : "ghost"}
+                aria-pressed={source === tab.value}
+                onClick={() => {
+                  setSource(tab.value)
+                  setWidth(null)
+                }}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+          <div className="grid min-h-56 gap-5 md:grid-cols-2">
+            <div className="md:max-h-96 md:overflow-y-auto md:pr-1">
+              {filtered.length === 0 ? (
+                <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                  {t("pageComposition.gallery.empty", {
+                    defaultValue:
+                      "No widgets match your search. Try another name or create a new widget.",
+                  })}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
+                  {filtered.map((item) => {
+                    const key = pageWidgetKey(item)
+                    const Icon = widgetIcon(item)
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={
+                          selected !== undefined &&
                           pageWidgetKey(selected) === key
-                          ? "border-primary bg-primary/5"
-                          : "border-border hover:bg-muted/50",
-                      )}
-                      onClick={() => {
-                        setSelectedKey(key)
-                        setWidth(null)
-                      }}
-                    >
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <Icon
-                          aria-hidden="true"
-                          className="size-5 text-primary"
-                        />
-                        {item.source === "saved" ? (
-                          <Bookmark
+                        }
+                        className={cn(
+                          "flex min-w-0 flex-col items-start gap-2 rounded-xl border p-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          selected !== undefined &&
+                            pageWidgetKey(selected) === key
+                            ? "border-primary bg-primary/5"
+                            : "border-border hover:bg-muted/50",
+                        )}
+                        onClick={() => {
+                          setSelectedKey(key)
+                          setWidth(null)
+                        }}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <Icon
                             aria-hidden="true"
-                            className="size-3.5 text-muted-foreground"
+                            className="size-5 text-primary"
                           />
+                          {item.source === "saved" ? (
+                            <Bookmark
+                              aria-hidden="true"
+                              className="size-3.5 text-muted-foreground"
+                            />
+                          ) : null}
+                        </div>
+                        <span className="font-medium">{item.title}</span>
+                        {item.category ? (
+                          <span className="text-xs text-muted-foreground">
+                            {item.category}
+                          </span>
                         ) : null}
-                      </div>
-                      <span className="font-medium">{item.title}</span>
-                      {item.category ? (
-                        <span className="text-xs text-muted-foreground">
-                          {item.category}
-                        </span>
-                      ) : null}
-                      {item.unavailableReason ? (
-                        <span className="text-xs text-muted-foreground">
-                          {item.unavailableReason}
-                        </span>
-                      ) : null}
-                      {onPage.has(key) ? (
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                          {t("pageComposition.gallery.onPage", {
-                            defaultValue: "On this page",
-                          })}
-                        </span>
-                      ) : null}
-                    </button>
-                  )
+                        {item.unavailableReason ? (
+                          <span className="text-xs text-muted-foreground">
+                            {item.unavailableReason}
+                          </span>
+                        ) : null}
+                        {onPage.has(key) ? (
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                            {t("pageComposition.gallery.onPage", {
+                              defaultValue: "On this page",
+                            })}
+                          </span>
+                        ) : null}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+            {selected ? (
+              <section
+                className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-3"
+                aria-label={t("pageComposition.gallery.preview", {
+                  defaultValue: "Widget preview",
                 })}
-              </div>
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    {t("pageComposition.gallery.preview", {
+                      defaultValue: "Widget preview",
+                    })}
+                  </h3>
+                  <PageWidgetWidthSelect
+                    value={selectedWidth}
+                    onChange={setWidth}
+                    label={t("pageComposition.gallery.width", {
+                      defaultValue: "New widget width",
+                    })}
+                  />
+                </div>
+                <div inert aria-hidden="true">
+                  <PageCompositionWidgetBody item={selected} preview />
+                </div>
+                <p className="text-sm font-medium">{selected.title}</p>
+                {selected.description ? (
+                  <p className="text-sm text-muted-foreground">
+                    {selected.description}
+                  </p>
+                ) : null}
+                {alreadyPlaced ? (
+                  <p className="text-sm text-muted-foreground">
+                    {t("pageComposition.gallery.alreadyAdded", {
+                      defaultValue:
+                        "This page widget is already on your page. Close the gallery to move or resize it.",
+                    })}
+                  </p>
+                ) : null}
+              </section>
+            ) : (
+              <div aria-hidden="true" />
             )}
           </div>
-          {selected ? (
-            <section
-              className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-3"
-              aria-label={t("pageComposition.gallery.preview", {
-                defaultValue: "Widget preview",
-              })}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {t("pageComposition.gallery.preview", {
-                    defaultValue: "Widget preview",
-                  })}
-                </h3>
-                <PageWidgetWidthSelect
-                  value={selectedWidth}
-                  onChange={setWidth}
-                  label={t("pageComposition.gallery.width", {
-                    defaultValue: "New widget width",
-                  })}
-                />
-              </div>
-              <div inert aria-hidden="true">
-                <PageCompositionWidgetBody item={selected} preview />
-              </div>
-              <p className="text-sm font-medium">{selected.title}</p>
-              {selected.description ? (
-                <p className="text-sm text-muted-foreground">
-                  {selected.description}
-                </p>
-              ) : null}
-              {alreadyPlaced ? (
-                <p className="text-sm text-muted-foreground">
-                  {t("pageComposition.gallery.alreadyAdded", {
-                    defaultValue:
-                      "This page widget is already on your page. Close the gallery to move or resize it.",
-                  })}
-                </p>
-              ) : null}
-            </section>
-          ) : (
-            <div aria-hidden="true" />
-          )}
-        </div>
+        </DialogBody>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
             {t("common.cancel", { defaultValue: "Cancel" })}

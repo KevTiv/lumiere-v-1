@@ -11,6 +11,7 @@ export const workspaceStyles = {
   sectionTitle: "text-sm font-semibold leading-6 tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]",
   sectionDescription: "text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]",
   surface: "rounded-xl border border-border bg-card text-card-foreground shadow-xs",
+  fieldSize: "h-9 w-full min-w-0 pointer-coarse:min-h-11",
   formSection: "min-w-0 space-y-4",
   formActions: "ui-form-actions mt-6 flex flex-wrap items-center gap-3 border-t border-border bg-muted/30 px-4 py-3",
   actions: "ui-actions flex min-w-0 flex-wrap items-center gap-2 [&>button]:max-w-full [&>button]:whitespace-normal [&>a]:max-w-full [&>a]:whitespace-normal",

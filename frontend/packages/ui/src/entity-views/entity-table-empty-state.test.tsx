@@ -122,6 +122,7 @@ describe("EntityTable first-time empty state", () => {
   it("keeps the plain 'No records yet' fallback without a configured empty state", () => {
     renderTable({}, [])
     expect(screen.getByText("No records yet")).toBeTruthy()
+    expect(screen.queryByRole("table")).toBeNull()
     expect(screen.getByTestId("entity-empty-first-time")).toBeTruthy()
   })
 })
@@ -132,7 +133,9 @@ describe("EntityTable no-results state", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Search records" }), { target: { value: "zzz" } })
     expect(screen.getByTestId("entity-empty-no-results")).toBeTruthy()
     expect(screen.queryByTestId("entity-empty-first-time")).toBeNull()
+    expect(screen.queryByRole("columnheader")).toBeNull()
     fireEvent.click(screen.getByTestId("entity-empty-clear-filters"))
+    expect(screen.getByRole("columnheader", { name: "Reference" })).toBeTruthy()
     expect(screen.queryByTestId("entity-empty-no-results")).toBeNull()
     expect(screen.getByText("SO-001")).toBeTruthy()
   })

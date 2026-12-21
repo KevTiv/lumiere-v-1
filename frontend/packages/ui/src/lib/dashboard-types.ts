@@ -382,6 +382,8 @@ export type DashboardWidget =
 export interface DashboardSection {
   id: string
   title?: string
+  /** Keep the catalog label when the section content renders its own heading. */
+  hideTitle?: boolean
   widgets: DashboardWidget[]
 }
 

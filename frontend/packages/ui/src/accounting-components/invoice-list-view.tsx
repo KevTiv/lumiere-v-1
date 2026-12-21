@@ -28,7 +28,7 @@ export function InvoiceListView({
   const [density, setDensity] = useTableDensity("accounting-invoices-list")
   return (
     <div
-      className="space-y-4 data-[density=compact]:[&_tbody_td]:py-1 data-[density=comfortable]:[&_tbody_td]:py-3 [&_td]:tabular-nums"
+      className="space-y-4 [--table-cell-y:1rem] data-[density=compact]:[--table-cell-y:0.75rem] [&_td]:tabular-nums"
       data-density={density}
       data-testid="finance-money-list"
     >

@@ -172,6 +172,13 @@
       "dashboards": "Saved dashboards",
       "captureReceipt": "Capture receipt"
     },
+    "interval": {
+      "day": "Grouped by day.",
+      "week": "Grouped by week.",
+      "month": "Grouped by month.",
+      "quarter": "Grouped by quarter.",
+      "year": "Grouped by year."
+    },
     "modules": {
       "sales": {
         "title": "Sales overview",
@@ -183,7 +190,7 @@
         "trend": "Confirmed order trends",
         "measure": "Order value",
         "distribution": "Orders by current state",
-        "trendHint": "Confirmed and completed order totals by order month, clipped to the selected period. Partial months are not extrapolated.",
+        "trendHint": "Confirmed and completed order totals by order date within the selected period.",
         "basis": "Order totals include tax. Quotations are draft or sent orders. Confirmed order value is grouped by order date and current state, not a historical booking snapshot, recognized revenue, invoiced AR or cash received. Currencies are never combined.",
         "browse": "Browse orders in this currency"
       },
@@ -197,7 +204,7 @@
         "trend": "Opportunity creation trends",
         "measure": "Expected value",
         "distribution": "Opportunity outcomes",
-        "trendHint": "Expected value of opportunities created in the selected period that are currently open or won. Lost opportunities are excluded; partial months are not extrapolated.",
+        "trendHint": "Expected value of opportunities created in the selected period that are currently open or won. Lost opportunities are excluded.",
         "basis": "Pipeline is the current unweighted expected value, not committed sales or a historical pipeline snapshot. Only opportunities explicitly assigned to this company and currency are included. Organization-level unassigned opportunities are excluded. Currencies are never combined.",
         "browse": "Browse opportunities in this currency"
       },
@@ -211,7 +218,7 @@
         "trend": "Purchase order trends",
         "measure": "PO value",
         "distribution": "Purchase orders by current state",
-        "trendHint": "Confirmed and completed PO totals by order month, clipped to the selected period. Partial months are not extrapolated.",
+        "trendHint": "Confirmed and completed purchase order totals by order date within the selected period.",
         "basis": "PO totals include tax. Open confirmed POs are currently in the Purchase state. These are current document commitments grouped by order date, not billed expenses, cash paid or historical commitments. Late receipt queues exclude fully received orders; no on-time delivery rate is inferred. Currencies are never combined.",
         "browse": "Browse POs in this currency"
       },
@@ -225,7 +232,7 @@
         "trend": "Expense report trends",
         "measure": "Report value",
         "distribution": "Expense reports by current state",
-        "trendHint": "Submitted, approved, posted and completed report totals by creation month. Draft and refused reports are excluded; partial months are not extrapolated.",
+        "trendHint": "Submitted, approved, posted and completed expense totals by report creation date. Draft and refused reports are excluded.",
         "basis": "Figures use expense report headers only, not report headers plus expense lines. They describe current document states grouped by creation date, not approval-date history, ledger spend or reimbursement cash. Receipt/card review remains in the operations workspace. Currencies are never combined.",
         "browse": "Browse reports in this currency"
       },
@@ -239,7 +246,7 @@
         "trend": "Report creation trends",
         "measure": "Reports created",
         "distribution": "Reports by current state",
-        "trendHint": "Financial report header counts by creation month, not the reports' covered accounting periods. Partial months are not extrapolated.",
+        "trendHint": "Financial report counts use the date each report was created.",
         "basis": "Prepared outputs are currently generated or exported reports. Counts span currencies within the selected company; no financial amounts, different report periods, snapshots or ledger lines are added together. Exported is a recorded state, not proof of recipient delivery. Statements, trial balances, schedules and saved dashboards retain their existing workspaces.",
         "browse": "Browse financial reports"
       }
@@ -480,6 +487,8 @@
     "overview": "Overview",
     "remove": "Remove",
     "entityView": {
+      "gridView": "Grid view",
+      "listView": "List view",
       "mixedCurrencies": "This group mixes currencies, so no single total is shown.",
       "inlineEdit": {
         "edit": "Edit {{label}}",
@@ -6024,7 +6033,7 @@
         "referencesRequired": "Select a valid category, unit of measure and price list.",
         "valuesRequired": "Enter a product name and a cost of zero or more."
       },
-      "searchPlaceholder": "Search by name or internal reference…",
+      "searchPlaceholder": "Name or reference…",
       "emptyMessage": "No products found.",
       "emptyState": {
         "title": "No products yet",
@@ -6041,6 +6050,7 @@
       "columns": {
         "defaultCode": "SKU",
         "name": "Name",
+        "unit": "Unit",
         "type": "Type",
         "standardPrice": "Cost",
         "saleOk": "Can Sell",
@@ -10977,6 +10987,8 @@
       "openUploaded": "Open file",
       "checkUploadOutcome": "Some uploads could not be confirmed. Check the files list before selecting those files again.",
       "filesLoaded": "{{count}} loaded files",
+      "filesLoaded_one": "{{count}} loaded file",
+      "filesLoaded_other": "{{count}} loaded files",
       "foldersLoading": "Loading folders. Upload and new-folder actions will be available when the folders are ready.",
       "foldersDenied": "You do not have access to folders. You can still inspect the available files.",
       "foldersUnavailable": "Folders could not be loaded. You can still inspect the available files. Retry folders to restore upload and new-folder actions.",
@@ -11527,6 +11539,8 @@
         }
       },
       "ticketDetail": {
+        "actions": "Ticket actions",
+        "unsaved": "Save your edits before changing the ticket status.",
         "title": "Ticket",
         "description": "Ticket #{{id}}",
         "save": "Save changes",
@@ -12202,26 +12216,29 @@
       "needsAttention": "Needs attention",
       "newSubscription": "New subscription",
       "selectCompany": "Select a company to review its subscriptions.",
-      "reviewQueue": "Review subscriptions",
       "managePlans": "Manage plans",
       "reviewRenewals": "Review active subscriptions for renewal",
       "imports": "Import subscriptions and plans",
       "queues": {
         "drafts": {
           "title": "Drafts to activate",
-          "hint": "Review contract lines before activation."
+          "hint": "Review contract lines before activation.",
+          "action": "Review drafts"
         },
         "due": {
           "title": "Due to invoice",
-          "hint": "Review subscriptions flagged for billing."
+          "hint": "Review subscriptions flagged for billing.",
+          "action": "Review billing queue"
         },
         "overdue": {
           "title": "Overdue payments",
-          "hint": "Review unpaid balances and collections."
+          "hint": "Review unpaid balances and collections.",
+          "action": "Review overdue payments"
         },
         "paused": {
           "title": "Paused billing",
-          "hint": "Review subscriptions before resuming billing."
+          "hint": "Review subscriptions before resuming billing.",
+          "action": "Review paused subscriptions"
         }
       },
       "source": {
@@ -13570,6 +13587,10 @@
     }
   },
   "pos": {
+    "productHint": "Product or SKU",
+    "products": "Products",
+    "terminalCount_one": "{{count}} terminal",
+    "terminalCount_other": "{{count}} terminals",
     "searchPlaceholder": "Search products or SKU...",
     "discountCode": "Discount code",
     "apply": "Apply",
@@ -13603,6 +13624,10 @@
     },
     "cart": {
       "title": "Cart",
+      "clear": "Clear cart",
+      "remove": "Remove {{product}}",
+      "increase": "Increase quantity of {{product}}",
+      "decrease": "Decrease quantity of {{product}}",
       "empty": "Cart is empty",
       "emptyHint": "Click a product to add it",
       "each": "each",
@@ -17574,6 +17599,10 @@
       "comment": "Comment"
     },
     "productLineItems": {
+      "priceLabel": "Unit price",
+      "quantityLabel": "Quantity",
+      "details": "Discount and notes",
+      "delete": "Delete {{product}}",
       "productsAndServices": "Products & Services",
       "qty": "Qty",
       "unitPrice": "@",
@@ -17682,6 +17711,9 @@
     },
     "compliance": {
       "empty": "No compliance requirements yet — run Analyze to materialize.",
+      "required": "Required",
+      "waived": "Waived",
+      "open": "{{count}} open",
       "title": "Compliance"
     },
     "requestPdf": "Queue PDF render",
@@ -17788,13 +17820,13 @@
       "filterStatusResolved": "Resolved",
       "filterStatusClosed": "Closed",
       "filterSeverity": "Severity",
-      "filterSeverityAll": "All Severity",
+      "filterSeverityAll": "All severities",
       "filterSeverityCritical": "Critical",
       "filterSeverityHigh": "High",
       "filterSeverityMedium": "Medium",
       "filterSeverityLow": "Low",
       "filterCategory": "Category",
-      "filterCategoryAll": "All Categories",
+      "filterCategoryAll": "All categories",
       "noReportsFound": "No reports found",
       "noReportsHint": "Try adjusting your filters or create a new report",
       "chartByStatus": "Reports by Status",

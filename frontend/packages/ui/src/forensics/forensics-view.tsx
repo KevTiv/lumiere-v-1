@@ -5,6 +5,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { cn } from "@/lib/utils"
 import { severitySolidBarClass, statusSolidBarClass } from "@/lib/theme-colors"
 import { Button } from "@/components/ui/button"
+import { StatCard } from "@/components/ui/stat-card"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -36,6 +37,9 @@ import { ReportDetailModal } from "./report-detail-modal"
 import { CreateReportModal } from "./create-report-modal"
 import type { ForensicReport, IncidentSeverity, IncidentStatus, IncidentCategory, ForensicAnalytics } from "@/lib/forensic-report-types"
 import { sampleForensicReports, severityConfig, statusConfig, incidentCategories } from "@/lib/forensic-report-types"
+
+const filterTriggerClass =
+  "h-auto min-h-9 gap-1 px-2 text-left [&>span]:line-clamp-none [&>span]:whitespace-normal [&>span]:[overflow-wrap:anywhere] [&>svg]:shrink-0"
 
 interface ForensicsViewProps {
   className?: string
@@ -178,93 +182,40 @@ export function ForensicsView({ className }: ForensicsViewProps) {
   }
 
   return (
-    <div className={cn("flex flex-col h-full", className)}>
+    <div className={cn("@container/forensics min-w-0", className)}>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-foreground">{t("forensics.view.title")}</h2>
           <p className="text-sm text-muted-foreground">
             {t("forensics.view.subtitle")}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 [&>button]:px-2.5">
           <Button
             variant="outline"
-            size="sm"
             disabled={filteredReports.length === 0}
             onClick={() => downloadCsv("forensic-reports", forensicReportsToCsv(filteredReports))}
           >
-            <Download className="h-4 w-4 mr-2" />
+            <Download className="size-4" />
             {t("forensics.view.exportCsv")}
           </Button>
           <Button onClick={() => setIsCreateOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
+            <Plus className="size-4" />
             {t("forensics.view.newReport")}
           </Button>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-4 gap-4 mb-6">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">{t("forensics.view.totalReports")}</p>
-                <p className="text-2xl font-bold">{analytics.totalReports}</p>
-              </div>
-              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <FileText className="h-5 w-5 text-primary" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">{t("forensics.view.openIssues")}</p>
-                <p className="text-2xl font-bold">{analytics.openReports}</p>
-              </div>
-              <div className="h-10 w-10 rounded-lg bg-destructive/10 flex items-center justify-center">
-                <AlertCircle className="h-5 w-5 text-destructive" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">{t("forensics.view.avgResolution")}</p>
-                <p className="text-2xl font-bold">{analytics.avgResolutionTime}h</p>
-              </div>
-              <div className="h-10 w-10 rounded-lg bg-info/10 flex items-center justify-center">
-                <Clock className="h-5 w-5 text-info" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">{t("forensics.view.critical")}</p>
-                <p className="text-2xl font-bold">{analytics.bySeverity.critical || 0}</p>
-              </div>
-              <div className="h-10 w-10 rounded-lg bg-warning/10 flex items-center justify-center">
-                <AlertTriangle className="h-5 w-5 text-warning" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="mb-5 grid grid-cols-2 gap-3 @2xl/forensics:grid-cols-4">
+        <StatCard label={t("forensics.view.totalReports")} value={analytics.totalReports} icon={FileText} />
+        <StatCard label={t("forensics.view.openIssues")} value={analytics.openReports} icon={AlertCircle} tone="destructive" />
+        <StatCard label={t("forensics.view.avgResolution")} value={`${analytics.avgResolutionTime}h`} icon={Clock} tone="info" />
+        <StatCard label={t("forensics.view.critical")} value={analytics.bySeverity.critical || 0} icon={AlertTriangle} tone="warning" />
       </div>
 
       {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 flex-col">
         <TabsList className="mb-4">
           <TabsTrigger value="reports" className="gap-2">
             <FileText className="h-4 w-4" />
@@ -277,12 +228,13 @@ export function ForensicsView({ className }: ForensicsViewProps) {
         </TabsList>
 
         {/* Reports Tab */}
-        <TabsContent value="reports" className="flex-1 flex flex-col mt-0">
+        <TabsContent value="reports" className="mt-0 min-w-0">
           {/* Toolbar */}
-          <div className="flex items-center gap-4 mb-4">
-            <div className="relative flex-1 max-w-md">
+          <div className="mb-4 grid min-w-0 grid-cols-2 items-center gap-2 @2xl/forensics:grid-cols-3 @5xl/forensics:grid-cols-[minmax(0,1fr)_10rem_10rem_12rem_auto]">
+            <div className="relative col-span-full min-w-0 @2xl/forensics:col-span-2 @5xl/forensics:col-span-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                aria-label={t("forensics.view.searchPlaceholder")}
                 placeholder={t("forensics.view.searchPlaceholder")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -291,7 +243,7 @@ export function ForensicsView({ className }: ForensicsViewProps) {
             </div>
 
             <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="w-[140px]">
+              <SelectTrigger aria-label={t("forensics.view.filterStatus")} className={filterTriggerClass}>
                 <SelectValue placeholder={t("forensics.view.filterStatus")} />
               </SelectTrigger>
               <SelectContent>
@@ -304,7 +256,7 @@ export function ForensicsView({ className }: ForensicsViewProps) {
             </Select>
 
             <Select value={filterSeverity} onValueChange={setFilterSeverity}>
-              <SelectTrigger className="w-[140px]">
+              <SelectTrigger aria-label={t("forensics.view.filterSeverity")} className={filterTriggerClass}>
                 <SelectValue placeholder={t("forensics.view.filterSeverity")} />
               </SelectTrigger>
               <SelectContent>
@@ -317,7 +269,7 @@ export function ForensicsView({ className }: ForensicsViewProps) {
             </Select>
 
             <Select value={filterCategory} onValueChange={setFilterCategory}>
-              <SelectTrigger className="w-[160px]">
+              <SelectTrigger aria-label={t("forensics.view.filterCategory")} className={filterTriggerClass}>
                 <SelectValue placeholder={t("forensics.view.filterCategory")} />
               </SelectTrigger>
               <SelectContent>
@@ -328,11 +280,12 @@ export function ForensicsView({ className }: ForensicsViewProps) {
               </SelectContent>
             </Select>
 
-            <div className="flex items-center border border-border rounded-lg p-1">
+            <div className="flex items-center justify-self-end gap-1 @2xl/forensics:col-start-3 @2xl/forensics:row-start-1 @5xl/forensics:col-start-auto @5xl/forensics:row-start-auto">
               <Button
                 variant={viewMode === "grid" ? "secondary" : "ghost"}
                 size="icon"
-                className="h-8 w-8"
+                aria-label={t("common.entityView.gridView")}
+                aria-pressed={viewMode === "grid"}
                 onClick={() => setViewMode("grid")}
               >
                 <LayoutGrid className="h-4 w-4" />
@@ -340,7 +293,8 @@ export function ForensicsView({ className }: ForensicsViewProps) {
               <Button
                 variant={viewMode === "list" ? "secondary" : "ghost"}
                 size="icon"
-                className="h-8 w-8"
+                aria-label={t("common.entityView.listView")}
+                aria-pressed={viewMode === "list"}
                 onClick={() => setViewMode("list")}
               >
                 <List className="h-4 w-4" />
@@ -349,7 +303,7 @@ export function ForensicsView({ className }: ForensicsViewProps) {
           </div>
 
           {/* Reports Grid/List */}
-          <div className="flex-1 overflow-auto">
+          <div className="min-w-0">
             {filteredReports.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
                 <FileText className="h-12 w-12 mb-4 opacity-50" />
@@ -357,7 +311,7 @@ export function ForensicsView({ className }: ForensicsViewProps) {
                 <p className="text-sm">{t("forensics.view.noReportsHint")}</p>
               </div>
             ) : viewMode === "grid" ? (
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 @2xl/forensics:grid-cols-2 @5xl/forensics:grid-cols-3">
                 {filteredReports.map((report) => (
                   <ReportCard
                     key={report.id}
@@ -383,7 +337,7 @@ export function ForensicsView({ className }: ForensicsViewProps) {
 
         {/* Analytics Tab */}
         <TabsContent value="analytics" className="flex-1 mt-0">
-          <div className="grid grid-cols-2 gap-6">
+          <div className="grid gap-4 @2xl/forensics:grid-cols-2">
             {/* By Status */}
             <Card>
               <CardHeader>
@@ -463,7 +417,7 @@ export function ForensicsView({ className }: ForensicsViewProps) {
                     .map(([category, count]) => {
                       const config = incidentCategories[category as IncidentCategory]
                       return (
-                        <div key={category} className="flex items-center justify-between">
+                        <div key={category} className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-sm">{config?.label || category}</span>
                           <Badge variant="secondary">{count}</Badge>
                         </div>
@@ -494,7 +448,7 @@ export function ForensicsView({ className }: ForensicsViewProps) {
             </Card>
 
             {/* By Department */}
-            <Card className="col-span-2">
+            <Card className="col-span-full">
               <CardHeader>
                 <CardTitle className="text-base">{t("forensics.view.chartByDepartment")}</CardTitle>
               </CardHeader>

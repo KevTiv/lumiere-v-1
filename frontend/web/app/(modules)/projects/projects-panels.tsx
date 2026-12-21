@@ -59,7 +59,12 @@ export function ProjectGanttPanel({
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("projects.gantt.emptyMessage")}</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div
+          role="region"
+          aria-label={t("projects.gantt.title")}
+          tabIndex={0}
+          className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left">
@@ -78,7 +83,9 @@ export function ProjectGanttPanel({
                   <td className="px-3 py-2 font-medium">{row.task}</td>
                   <td className="px-3 py-2">{row.project}</td>
                   <td className="px-3 py-2">{row.deadline}</td>
-                  <td className="px-3 py-2">{row.status}</td>
+                  <td className="px-3 py-2">
+                    {t(`projects.tasks.states.${row.status}`, { defaultValue: row.status })}
+                  </td>
                   <td className="px-3 py-2">
                     <div className="flex items-center gap-2">
                       <div className="h-2 flex-1 rounded bg-muted overflow-hidden">

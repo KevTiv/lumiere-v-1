@@ -146,10 +146,10 @@ export function DashboardWorkspace({ sidebar, children, overlays, notifications,
                 <span className="h-4 w-px bg-border" aria-hidden="true" />
                 <MobileCompanySwitcher />
                 <Button variant="ghost" onClick={onOpenSearch} aria-label={t("workspaceShell.search", { defaultValue: "Search modules and records" })}
-                  data-testid="workspace-search" className="min-w-0 gap-2 text-muted-foreground sm:w-64 sm:justify-start">
+                  data-testid="workspace-search" className="min-w-0 gap-2 text-muted-foreground sm:justify-start">
                   <Search className="size-4 shrink-0" />
                   <span className="hidden truncate text-xs sm:inline sm:text-sm">{t("workspaceShell.search", { defaultValue: "Search modules and records" })}</span>
-                  <kbd className="ml-auto hidden rounded border bg-muted px-1.5 py-0.5 text-[10px] sm:inline-block">⌘ / Ctrl K</kbd>
+                  <kbd aria-hidden="true" className="ml-auto hidden rounded border bg-muted px-1.5 py-0.5 text-[10px] lg:inline-block">⌘ / Ctrl K</kbd>
                 </Button>
               </div>
               <div className="flex shrink-0 items-center gap-1">

@@ -247,7 +247,7 @@ export function HrOpsQueuePanel({
   return (
     <section className="space-y-3" data-testid="hr-ops-queue-panel">
       <h3 className="text-sm font-semibold text-foreground">Work queues</h3>
-      <StatCardGrid className="lg:grid-cols-3">
+      <StatCardGrid className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard label="Leave requests to approve" value={leavesToApprove} icon={CalendarClock} tone="warning" />
         <StatCard label="Payslips to export" value={payslipsToExport} icon={FileOutput} tone="info" />
         <StatCard label="Pending payroll integrations" value={hrIntegrationIntentsPending ?? 0} icon={Plug} />

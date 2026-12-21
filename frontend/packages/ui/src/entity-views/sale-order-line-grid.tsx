@@ -357,10 +357,11 @@ function AddLineRow({
 
   return (
     <div className="space-y-2 rounded-xl border border-dashed border-border p-3" data-testid={`${testIdPrefix}-add`}>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-56 flex-1 space-y-1">
-          <label className="text-xs font-medium text-muted-foreground">{t("sales.orderLines.product")}</label>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="grid min-w-0 gap-1 sm:min-w-56 sm:flex-1">
+          <label htmlFor={`${testIdPrefix}-add-product`} className="text-xs font-medium text-muted-foreground">{t("sales.orderLines.product")}</label>
           <RecordPicker
+            id={`${testIdPrefix}-add-product`}
             value={productId}
             onChange={setProductId}
             options={products.map((candidate) => ({ value: candidate.id, label: candidate.label }))}
@@ -371,7 +372,7 @@ function AddLineRow({
             data-testid={`${testIdPrefix}-add-product`}
           />
         </div>
-        <div className="space-y-1">
+        <div className="grid gap-1">
           <label htmlFor={`${testIdPrefix}-add-qty`} className="text-xs font-medium text-muted-foreground">
             {t("sales.orderLines.quantity")}
           </label>
@@ -382,12 +383,12 @@ function AddLineRow({
             step={1}
             value={quantity}
             disabled={saving}
-            className="h-8 w-24 text-right"
+            className="text-right sm:w-24"
             data-testid={`${testIdPrefix}-add-qty`}
             onChange={(event) => setQuantity(event.target.value)}
           />
         </div>
-        <div className="space-y-1">
+        <div className="grid gap-1">
           <label htmlFor={`${testIdPrefix}-add-price`} className="text-xs font-medium text-muted-foreground">
             {t("sales.orderLines.unitPrice")}
           </label>
@@ -403,12 +404,12 @@ function AddLineRow({
                 ? t("sales.orderLines.listPrice", { price: money.format(product.listPrice) })
                 : t("sales.orderLines.fromPricelist")
             }
-            className="h-8 w-32 text-right"
+            className="text-right sm:w-40"
             data-testid={`${testIdPrefix}-add-price`}
             onChange={(event) => setPrice(event.target.value)}
           />
         </div>
-        <div className="space-y-1">
+        <div className="grid gap-1">
           <label htmlFor={`${testIdPrefix}-add-discount`} className="text-xs font-medium text-muted-foreground">
             {t("sales.orderLines.discountPercent")}
           </label>
@@ -420,14 +421,13 @@ function AddLineRow({
             step={0.5}
             value={discount}
             disabled={saving}
-            className="h-8 w-24 text-right"
+            className="text-right sm:w-24"
             data-testid={`${testIdPrefix}-add-discount`}
             onChange={(event) => setDiscount(event.target.value)}
           />
         </div>
         <Button
           type="button"
-          size="sm"
           disabled={saving || problem != null}
           title={problem ?? undefined}
           data-testid={`${testIdPrefix}-add-submit`}
