@@ -19219,6 +19219,8 @@
       },
       "palette": "Rangi",
       "paletteDesc": "Chagua rangi za vidhibiti na chati.",
+      "colorVision": "Usaidizi wa kutambua rangi",
+      "colorVisionDesc": "Tumia rangi ya buluu na chungwa kwa hali na uongeze michoro kwenye chati ili kutofautisha thamani.",
       "palettes": {
         "default": "Mistral",
         "ocean": "Bahari",

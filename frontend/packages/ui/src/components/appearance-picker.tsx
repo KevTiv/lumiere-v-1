@@ -5,6 +5,7 @@ import { Check, LayoutTemplate, Monitor, Moon, Sparkles, Sun } from "lucide-reac
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
 import { paletteIds, type PaletteId } from "../lib/theme-storage"
+import { Switch } from "./switch"
 import { useTheme, type Theme } from "./theme-provider"
 
 const choice = "relative flex min-w-0 flex-col items-center justify-center gap-2 rounded-lg border p-1.5 text-xs font-medium [overflow-wrap:anywhere] transition-colors hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-pressed:ring-1 aria-pressed:ring-primary"
@@ -72,9 +73,10 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
     clay: t("settings.profile.palettes.clay"),
     plum: t("settings.profile.palettes.plum"),
   }
-  const { theme, setTheme, resolvedTheme, palette, setPalette, shell, setShell } = useTheme()
+  const { theme, setTheme, resolvedTheme, palette, setPalette, shell, setShell, colorVisionSupport, setColorVisionSupport } = useTheme()
+  const colorVisionId = useId()
   return (
-    <div className={compact ? "space-y-4" : "@container divide-y"}>
+    <div className={compact ? "space-y-3" : "@container divide-y"}>
       <ChoiceGroup
         title={compact ? t("workspaceShell.appearance") : t("settings.profile.theme")}
         description={compact ? undefined : t("settings.profile.themeDesc")}
@@ -101,21 +103,41 @@ export function AppearancePicker({ compact = false }: { compact?: boolean }) {
       >
         <div className="grid grid-cols-2 gap-2">
           {paletteIds.map((id) => (
-            <button type="button" key={id} aria-pressed={palette === id} onClick={() => setPalette(id)} className={choice}>
+            <button type="button" key={id} aria-pressed={palette === id} onClick={() => setPalette(id)}
+              className={cn(choice, compact && "min-h-10 flex-row justify-start gap-2 px-2 pointer-coarse:min-h-11")}>
               <span aria-hidden="true" data-preview-mode={resolvedTheme} data-preview-palette={id}
-                className="grid h-5 w-full grid-cols-[1.4fr_1fr_1.6fr_1fr] overflow-hidden rounded ring-1 ring-foreground/10">
+                className={cn("grid h-5 grid-cols-[1.4fr_1fr_1.6fr_1fr] overflow-hidden rounded ring-1 ring-foreground/10", compact ? "w-10 shrink-0" : "w-full")}>
                 <span className="bg-sidebar" />
                 <span className={id === "ocean" || id === "clay" ? "bg-sidebar-primary" : "bg-accent"} />
                 <span className="bg-primary" />
                 <span className="bg-chart-2" />
               </span>
-              <span className="flex w-full items-center justify-between gap-1 px-1 pb-0.5">
+              <span className={cn("flex w-full min-w-0 items-center justify-between gap-1", !compact && "px-1 pb-0.5")}>
                 {labels[id]}{palette === id && <SelectedMark />}
               </span>
             </button>
           ))}
         </div>
       </ChoiceGroup>
+      <div className={cn("flex items-center justify-between gap-4", compact ? "min-h-8" : "py-5")}>
+        <div>
+          <label id={colorVisionId + "-label"} htmlFor={colorVisionId} className={cn("cursor-pointer font-medium", compact ? "text-sm" : "text-base")}>
+            {t("settings.profile.colorVision")}
+          </label>
+          <p id={colorVisionId + "-hint"} className={compact ? "sr-only" : "mt-1 text-sm text-muted-foreground"}>
+            {t("settings.profile.colorVisionDesc")}
+          </p>
+        </div>
+        <Switch
+          nativeButton
+          render={<button type="button" />}
+          id={colorVisionId}
+          aria-labelledby={colorVisionId + "-label"}
+          aria-describedby={colorVisionId + "-hint"}
+          checked={colorVisionSupport}
+          onCheckedChange={setColorVisionSupport}
+        />
+      </div>
       {!compact && (
         <ChoiceGroup
           title={t("settings.profile.shell")}

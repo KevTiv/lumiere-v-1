@@ -6,7 +6,8 @@ import { i18n } from '@lumiere/i18n'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { save, profile, setPalette, setShell } = vi.hoisted(() => ({
+const { save, profile, setPalette, setShell, setColorVisionSupport } = vi.hoisted(() => ({
+  setColorVisionSupport: vi.fn(),
   setPalette: vi.fn(),
   setShell: vi.fn(),
   save: vi.fn().mockResolvedValue(undefined),
@@ -19,13 +20,18 @@ vi.mock('@lumiere/query-hooks/hooks/auth', () => ({
 vi.mock('@lumiere/erp-session', () => ({ useErpSession: () => ({ organizationId: 7 }) }))
 vi.mock('@/lib/rbac-context', () => ({ useRBAC: () => ({ currentUser: null }) }))
 vi.mock('../components/theme-provider', () => ({
-  useTheme: () => ({ theme: 'light', resolvedTheme: 'light', palette: 'clay', shell: 'default', setPalette, setShell }),
+  useTheme: () => ({ theme: 'light', resolvedTheme: 'light', palette: 'clay', shell: 'default', colorVisionSupport: false, setPalette, setShell, setColorVisionSupport }),
 }))
 vi.mock('@lumiere/i18n', async importOriginal => ({
   ...await importOriginal<typeof import('@lumiere/i18n')>(),
   useTranslation: () => ({ t: (key: string) => key }),
 }))
-afterEach(() => { document.body.innerHTML = ''; save.mockReset().mockResolvedValue(undefined); profile.language = 'en' })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+  save.mockReset().mockResolvedValue(undefined)
+  profile.language = 'en'
+})
 
 it('lets a French-speaking user choose Kinyarwanda with French loanwords and applies nothing before save', async () => {
   profile.language = 'fr'
@@ -119,6 +125,13 @@ it('shows the active palette and keeps shell selection independent in Appearance
   expect(setShell).not.toHaveBeenCalled()
   await act(async () => { choice('shells.cssArt').click() })
   expect(setShell).toHaveBeenCalledWith('css-art')
+  // Base UI forwards the switch click to a native input through PointerEvent.
+  vi.stubGlobal('PointerEvent', MouseEvent)
+  const vision = host.querySelector<HTMLElement>('[role="switch"]')!
+  expect(vision.getAttribute('aria-checked')).toBe('false')
+  await act(async () => { vision.click() })
+  expect(setColorVisionSupport.mock.calls[0]?.[0]).toBe(true)
+  expect(setShell).toHaveBeenCalledTimes(1)
   expect(setPalette).toHaveBeenCalledTimes(1)
   await act(async () => root.unmount())
 })

@@ -1,6 +1,6 @@
 "use client";
 
-import { paletteIds, readPreference, writePreference, type PaletteId } from "../lib/theme-storage";
+import { COLOR_VISION_KEY, paletteIds, readPreference, writePreference, type PaletteId } from "../lib/theme-storage";
 import {
   COMPACT_DESKTOP_QUERY,
   DENSITY_STORAGE_KEY,
@@ -29,6 +29,8 @@ export interface ThemeContextValue {
   theme: Theme;
   resolvedTheme: "light" | "dark";
   setTheme: (theme: Theme) => void;
+  colorVisionSupport: boolean;
+  setColorVisionSupport: (enabled: boolean) => void;
   palette: PaletteId;
   setPalette: (palette: PaletteId) => void;
   shell: ShellId;
@@ -88,6 +90,7 @@ export function ThemeProvider({
   // Use the supplied defaults for SSR and the first client render so hydration
   // never depends on browser-only storage.
   const [theme, setThemeState] = useState<Theme>(defaultTheme);
+  const [colorVisionSupport, setColorVisionState] = useState<boolean>();
   const [palette, setPaletteState] = useState<PaletteId>();
   const [shell, setShellState] = useState<ShellId>(defaultShell);
   const [densityChoice, setDensityChoice] = useState<Density>();
@@ -96,6 +99,21 @@ export function ThemeProvider({
   const [systemTheme, setSystemTheme] = useState<"light" | "dark">("light");
 
   const resolvedTheme: "light" | "dark" = theme === "system" ? systemTheme : theme;
+
+  useLayoutEffect(() => {
+    setColorVisionState(readPreference(COLOR_VISION_KEY) === "true");
+  }, []);
+
+  useLayoutEffect(() => {
+    if (colorVisionSupport !== undefined) {
+      document.documentElement.toggleAttribute("data-color-vision", colorVisionSupport);
+    }
+  }, [colorVisionSupport]);
+
+  const setColorVisionSupport = useCallback((enabled: boolean) => {
+    writePreference(COLOR_VISION_KEY, String(enabled));
+    setColorVisionState(enabled);
+  }, []);
 
   useEffect(() => {
     const storedTheme = readPreference(storageKey) as Theme | null;
@@ -187,6 +205,8 @@ export function ThemeProvider({
         theme,
         resolvedTheme,
         setTheme,
+        colorVisionSupport: colorVisionSupport ?? false,
+        setColorVisionSupport,
         palette: palette ?? defaultPalette,
         setPalette,
         shell,

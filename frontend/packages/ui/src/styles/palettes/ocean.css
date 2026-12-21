@@ -2,7 +2,7 @@
 
 [data-preview-mode="light"][data-preview-palette="ocean"],
 :root.light[data-palette="ocean"] {
-  --background: 225 57% 97%;
+  --background: 225 25% 97%;
   --foreground: 224 45% 18%;
   --card: 0 0% 100%;
 
@@ -24,13 +24,6 @@
   --sidebar-primary-foreground: 211 62% 16%;
   --sidebar-accent: 220 39% 26%;
   --sidebar-border: 220 30% 33%;
-  --sidebar-icon-1: 184 67% 75%;
-  --sidebar-icon-2: 221 100% 82%;
-  --sidebar-icon-3: 249 100% 85%;
-  --sidebar-icon-4: 221 100% 82%;
-  --sidebar-icon-5: 184 67% 75%;
-  --workspace-active: var(--primary);
-  --workspace-active-foreground: var(--primary-foreground);
 
   --chart-1: 247 55% 53%;
   --chart-2: 183 100% 26%;
@@ -41,9 +34,9 @@
 
 [data-preview-mode="dark"][data-preview-palette="ocean"],
 .dark[data-palette="ocean"] {
-  --background: 227 46% 12%;
+  --background: 227 24% 11%;
   --foreground: 231 100% 97%;
-  --card: 225 40% 17%;
+  --card: 225 23% 16%;
 
   --primary: 245 100% 83%;
   --primary-foreground: 251 62% 17%;
@@ -63,13 +56,6 @@
   --sidebar-primary-foreground: 212 66% 15%;
   --sidebar-accent: 223 41% 18%;
   --sidebar-border: 225 30% 26%;
-  --sidebar-icon-1: 184 67% 75%;
-  --sidebar-icon-2: 221 100% 82%;
-  --sidebar-icon-3: 249 100% 85%;
-  --sidebar-icon-4: 221 100% 82%;
-  --sidebar-icon-5: 184 67% 75%;
-  --workspace-active: var(--primary);
-  --workspace-active-foreground: var(--primary-foreground);
 
   --chart-1: 248 100% 82%;
   --chart-2: 176 59% 55%;

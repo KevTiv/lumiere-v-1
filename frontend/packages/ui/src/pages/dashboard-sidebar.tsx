@@ -165,7 +165,7 @@ function DashboardSidebarContent({
                       onMouseEnter={() => router.prefetch(item.href)}
                       className={cn(itemLayout, itemInteraction, active ? activeItem : inactiveItem)}
                     >
-                      <Icon className={cn("size-4 shrink-0", !active && group.iconClass)} />
+                      <Icon className="size-4 shrink-0" />
                       {!isCollapsed && (
                         <span className="flex-1 truncate">{item.label}</span>
                       )}

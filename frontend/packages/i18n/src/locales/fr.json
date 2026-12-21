@@ -19219,6 +19219,8 @@
       },
       "palette": "Palette de couleurs",
       "paletteDesc": "Choisissez les couleurs des commandes et des graphiques.",
+      "colorVision": "Aide à la perception des couleurs",
+      "colorVisionDesc": "Utilisez du bleu et de l’orange pour les états et des motifs dans les graphiques pour mieux distinguer les valeurs.",
       "palettes": {
         "default": "Mistral",
         "ocean": "Océan",

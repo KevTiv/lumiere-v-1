@@ -2,7 +2,7 @@
 
 [data-preview-mode="light"][data-preview-palette="plum"],
 :root.light[data-palette="plum"] {
-  --background: 288 38% 97%;
+  --background: 288 16% 97%;
   --foreground: 282 27% 19%;
   --card: 0 0% 100%;
 
@@ -36,7 +36,7 @@
 .dark[data-palette="plum"] {
   --background: 286 23% 11%;
   --foreground: 300 50% 95%;
-  --card: 282 21% 16%;
+  --card: 282 15% 16%;
 
   --primary: 323 80% 79%;
   --primary-foreground: 313 67% 15%;
@@ -62,16 +62,4 @@
   --chart-3: 31 100% 70%;
   --chart-4: 166 54% 62%;
   --chart-5: 259 100% 83%;
-}
-
-/* Carry the status hue into the surface, leaving hover and selection to the control. */
-:root[data-palette="plum"] .ui-metric {
-  &[data-tone="info"] { --tone: var(--info); }
-  &[data-tone="success"] { --tone: var(--success); }
-  &[data-tone="warning"] { --tone: var(--warning); }
-  &[data-tone="destructive"] { --tone: var(--destructive); }
-
-  &[data-tone]:not([aria-pressed="true"], button:hover) {
-    background-color: color-mix(in srgb, hsl(var(--tone, var(--card))) 9%, hsl(var(--card)));
-  }
 }

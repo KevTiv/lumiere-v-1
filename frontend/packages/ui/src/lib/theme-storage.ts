@@ -1,3 +1,4 @@
+export const COLOR_VISION_KEY = "lumiere-color-vision"
 export const paletteIds = ["default", "ocean", "clay", "plum"] as const
 export type PaletteId = (typeof paletteIds)[number]
 

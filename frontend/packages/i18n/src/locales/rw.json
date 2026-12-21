@@ -19219,6 +19219,8 @@
       },
       "palette": "Amabara",
       "paletteDesc": "Hitamo amabara y’ibigenzura n’ibishushanyo.",
+      "colorVision": "Ubufasha bwo gutandukanya amabara",
+      "colorVisionDesc": "Koresha ubururu n’ibara rya oranje ku miterere, wongere ibimenyetso ku bishushanyo kugira ngo utandukanye imibare.",
       "palettes": {
         "default": "Mistral",
         "ocean": "Inyanja",

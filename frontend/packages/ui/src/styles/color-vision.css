@@ -1,0 +1,37 @@
+/* Keep the selected palette for navigation and actions. Use blue and
+   vermilion for success and errors, with patterns for chart comparisons. */
+:root.light[data-color-vision] {
+  --success: 208 94% 29%;
+  --destructive: 17 95% 30%;
+  --warning: 44 95% 23%;
+  --info: 271 45% 36%;
+  --chart-1: 211 93% 30%;
+  --chart-2: 27 93% 39%;
+  --chart-3: 281 38% 44%;
+  --chart-4: 182 88% 26%;
+  --chart-5: 337 56% 35%;
+}
+
+:root.dark[data-color-vision] {
+  --success: 205 100% 74%;
+  --destructive: 21 100% 73%;
+  --warning: 49 95% 68%;
+  --info: 276 91% 83%;
+  --chart-1: 204 100% 79%;
+  --chart-2: 28 97% 60%;
+  --chart-3: 276 87% 81%;
+  --chart-4: 178 65% 58%;
+  --chart-5: 338 92% 79%;
+}
+
+:root[data-color-vision] {
+  --category-1: var(--chart-1);
+  --category-2: var(--chart-2);
+  --category-3: var(--chart-3);
+  --category-4: var(--chart-4);
+  --category-5: var(--chart-5);
+
+  .ui-chart-striped {
+    background-image: repeating-linear-gradient(135deg, transparent 0 4px, hsl(var(--card)) 4px 6px);
+  }
+}

@@ -204,6 +204,11 @@ test("appearance choices persist independently and System follows the device", a
   const option = (name: string) => page.getByRole("button", { name, exact: true })
   await menu.click()
   await expect(option("Mistral")).toHaveAttribute("aria-pressed", "true")
+  const vision = page.getByRole("switch", { name: "Color vision support" })
+  await expect(vision).not.toBeChecked()
+  await vision.press("Space")
+  await expect(vision).toBeChecked()
+  await expect(root).toHaveAttribute("data-color-vision", "")
   await option("Ocean").press("Enter")
   await expect(root).toHaveAttribute("data-palette", "ocean")
   await expect(option("Light")).toHaveAttribute("aria-pressed", "true")
@@ -224,6 +229,11 @@ test("appearance choices persist independently and System follows the device", a
   await expect(option("Dark")).toHaveAttribute("aria-pressed", "false")
   await expect(option("Light")).toBeInViewport()
   await expect(option("System")).toBeInViewport()
+  await expect(vision).toBeChecked()
+  await vision.click()
+  await expect(root).not.toHaveAttribute("data-color-vision", "")
+  await expect(root).toHaveAttribute("data-palette", "ocean")
+  await expect(option("System")).toHaveAttribute("aria-pressed", "true")
 })
 
 test("the sidebar account popup keeps all palettes available in compact navigation", async ({ page }) => {
@@ -251,4 +261,23 @@ test("the sidebar account popup keeps all palettes available in compact navigati
   await expect(option("Dark")).toHaveAttribute("aria-pressed", "true")
   await option("Close").click()
   await expect(account).toBeFocused()
+})
+
+test("color vision support pairs chart marks with their legend keys", async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByTestId("workspace-account-menu").click()
+  await page.getByText("Color vision support", { exact: true }).click()
+  await expect(page.getByRole("switch", { name: "Color vision support" })).toBeChecked()
+
+  await page.goto("/insights")
+  const trend = page.getByTestId("insight-trend")
+  const aging = page.getByTestId("insight-aging")
+  await expect(trend.locator(".recharts-area-curve[stroke-dasharray]")).toHaveCount(1)
+  const dash = await trend.locator(".recharts-area-curve[stroke-dasharray]").getAttribute("stroke-dasharray")
+  await expect(trend.locator(".recharts-legend-wrapper path[stroke-dasharray]")).toHaveAttribute("stroke-dasharray", dash!)
+  const pattern = aging.locator("pattern")
+  await expect(pattern).toHaveCount(1)
+  const fill = "url(#" + await pattern.getAttribute("id") + ")"
+  await expect(aging.locator(".recharts-bar .recharts-rectangle[fill^='url']").first()).toHaveAttribute("fill", fill)
+  await expect(aging.locator(".recharts-legend-wrapper rect[fill^='url']")).toHaveAttribute("fill", fill)
 })

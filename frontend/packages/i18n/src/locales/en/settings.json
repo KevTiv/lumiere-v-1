@@ -796,6 +796,8 @@
       },
       "palette": "Color palette",
       "paletteDesc": "Choose the colors for controls and charts.",
+      "colorVision": "Color vision support",
+      "colorVisionDesc": "Use blue and orange status colors and add patterns to charts to help distinguish values.",
       "palettes": {
         "default": "Mistral",
         "ocean": "Ocean",
