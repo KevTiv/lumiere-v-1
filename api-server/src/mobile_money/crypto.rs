@@ -6,6 +6,7 @@
 //! `STDB_CREDENTIAL_ENCRYPTION_KEY`.
 
 use rand::RngCore;
+use ring::hmac;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -14,6 +15,21 @@ use crate::error::ApiError;
 
 pub const CREDENTIAL_KEY_ENV: &str = "LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY";
 pub const MOMO_ENABLED_ENV: &str = "LUMIERE_MOMO_ENABLED";
+/// Controlled live collection activation flag (PAY-03). Kept OFF by default so
+/// sandbox transport can be enabled without exposing live collections prematurely.
+pub const MOMO_LIVE_COLLECTION_ENABLED_ENV: &str = "LUMIERE_MOMO_LIVE_COLLECTION_ENABLED";
+/// PAY-05: Airtel Money live execution flag — gated OFF by default until separately
+/// authorized field tests are recorded.
+pub const AIRTEL_LIVE_COLLECTION_ENABLED_ENV: &str = "LUMIERE_AIRTEL_LIVE_COLLECTION_ENABLED";
+/// PAY-05: M-Pesa live execution flag — gated OFF by default until separately
+/// authorized field tests are recorded.
+pub const MPESA_LIVE_COLLECTION_ENABLED_ENV: &str = "LUMIERE_MPESA_LIVE_COLLECTION_ENABLED";
+/// PAY-02: Opt-in runtime enablement for `payment-integration-worker` (OFF by default).
+pub const PAYMENT_WORKER_ENABLED_ENV: &str = "LUMIERE_PAYMENT_WORKER_ENABLED";
+/// PAY-02: Opt-in schema migration flag for `payment-integration-worker --migrate` (OFF by default).
+pub const PAYMENT_WORKER_OPT_IN_MIGRATION_ENV: &str = "LUMIERE_PAYMENT_WORKER_OPT_IN_MIGRATION";
+/// PAY-04: Live outbound payout execution flag (OFF by default).
+pub const PAYMENT_PAYOUTS_LIVE_ENABLED_ENV: &str = "LUMIERE_PAYMENT_PAYOUTS_LIVE_ENABLED";
 pub const PUBLIC_API_BASE_URL_ENV: &str = "LUMIERE_PUBLIC_API_BASE_URL";
 
 /// Secret payload for MTN MoMo Collections API (never stored in SpacetimeDB).
@@ -34,9 +50,88 @@ impl std::fmt::Debug for MtnMomoSecrets {
     }
 }
 
+/// Secret payload for Airtel Money Collections Open API (never stored in SpacetimeDB).
+#[derive(Clone, Serialize, Deserialize)]
+pub struct AirtelMoneySecrets {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+impl std::fmt::Debug for AirtelMoneySecrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AirtelMoneySecrets")
+            .field("client_id", &mask_secret(&self.client_id))
+            .field("client_secret", &"[REDACTED]")
+            .finish()
+    }
+}
+
+/// Secret payload for M-Pesa Daraja Express STK Push API (never stored in SpacetimeDB).
+#[derive(Clone, Serialize, Deserialize)]
+pub struct MpesaSecrets {
+    pub consumer_key: String,
+    pub consumer_secret: String,
+    pub passkey: String,
+    pub short_code: String,
+}
+
+impl std::fmt::Debug for MpesaSecrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MpesaSecrets")
+            .field("consumer_key", &mask_secret(&self.consumer_key))
+            .field("consumer_secret", &"[REDACTED]")
+            .field("passkey", &"[REDACTED]")
+            .field("short_code", &self.short_code)
+            .finish()
+    }
+}
+
+#[must_use]
+pub fn parse_env_flag(raw: Option<&str>) -> bool {
+    matches!(
+        raw.map(str::trim).map(str::to_ascii_lowercase).as_deref(),
+        Some("1" | "true" | "yes")
+    )
+}
+
+#[must_use]
+pub fn is_env_flag_enabled(var: &str) -> bool {
+    parse_env_flag(std::env::var(var).ok().as_deref())
+}
+
 #[must_use]
 pub fn is_momo_enabled() -> bool {
     std::env::var(MOMO_ENABLED_ENV).as_deref() == Ok("1")
+}
+
+#[must_use]
+pub fn is_momo_live_collection_enabled() -> bool {
+    std::env::var(MOMO_LIVE_COLLECTION_ENABLED_ENV).as_deref() == Ok("1")
+}
+
+#[must_use]
+pub fn is_airtel_live_collection_enabled() -> bool {
+    is_env_flag_enabled(AIRTEL_LIVE_COLLECTION_ENABLED_ENV)
+}
+
+#[must_use]
+pub fn is_mpesa_live_collection_enabled() -> bool {
+    is_env_flag_enabled(MPESA_LIVE_COLLECTION_ENABLED_ENV)
+}
+
+#[must_use]
+pub fn is_payment_worker_enabled() -> bool {
+    is_env_flag_enabled(PAYMENT_WORKER_ENABLED_ENV)
+}
+
+#[must_use]
+pub fn is_payment_worker_opt_in_migration_enabled() -> bool {
+    is_env_flag_enabled(PAYMENT_WORKER_OPT_IN_MIGRATION_ENV)
+}
+
+#[must_use]
+pub fn is_payouts_live_enabled() -> bool {
+    is_env_flag_enabled(PAYMENT_PAYOUTS_LIVE_ENABLED_ENV)
 }
 
 pub fn require_momo_enabled() -> Result<(), ApiError> {
@@ -118,6 +213,36 @@ pub fn verify_webhook_token(expected_hash_hex: &str, candidate_token: &str) -> b
     }
     let candidate_hash = sha256_hex(candidate_token.as_bytes());
     constant_time_eq_hex(expected_hash_hex, &candidate_hash)
+}
+
+/// Compute lowercase hex HMAC-SHA256 for callback signature signing/verification.
+#[must_use]
+pub fn compute_hmac_sha256_hex(secret: &str, payload: &[u8]) -> String {
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    let tag = hmac::sign(&key, payload);
+    hex::encode(tag.as_ref())
+}
+
+/// Verify an HMAC-SHA256 signature header (raw hex or `sha256=<hex>`) in constant time.
+#[must_use]
+pub fn verify_hmac_sha256_signature(
+    secret: &str,
+    payload: &[u8],
+    provided_signature: &str,
+) -> bool {
+    if secret.trim().is_empty() {
+        return false;
+    }
+    let trimmed = provided_signature.trim();
+    let hex_sig = trimmed
+        .strip_prefix("sha256=")
+        .or_else(|| trimmed.strip_prefix("SHA256="))
+        .unwrap_or(trimmed);
+    if hex_sig.len() != 64 || !hex_sig.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return false;
+    }
+    let expected = compute_hmac_sha256_hex(secret, payload);
+    constant_time_eq_hex(&expected, &hex_sig.to_ascii_lowercase())
 }
 
 /// Generate a random RFC 4122 UUID v4 string without adding a crate dependency.
@@ -233,5 +358,48 @@ mod tests {
         assert_eq!(id.len(), 36);
         assert_eq!(&id[14..15], "4");
         assert!(["8", "9", "a", "b"].contains(&&id[19..20]));
+    }
+
+    #[test]
+    fn hmac_sha256_signature_verifies_and_rejects_tampering() {
+        let secret = "whsec-test-signing-key";
+        let payload = br#"{"referenceId":"ref-1","status":"SUCCESSFUL"}"#;
+        let sig = compute_hmac_sha256_hex(secret, payload);
+        assert!(verify_hmac_sha256_signature(secret, payload, &sig));
+        assert!(verify_hmac_sha256_signature(
+            secret,
+            payload,
+            &format!("sha256={sig}")
+        ));
+        assert!(!verify_hmac_sha256_signature(
+            secret,
+            br#"{"referenceId":"ref-1","status":"FAILED"}"#,
+            &sig
+        ));
+        assert!(!verify_hmac_sha256_signature("other-secret", payload, &sig));
+        assert!(!verify_hmac_sha256_signature(secret, payload, "not-hex"));
+        assert!(!verify_hmac_sha256_signature("", payload, &sig));
+    }
+
+    #[test]
+    fn redacted_debug_never_leaks_airtel_or_mpesa_secrets() {
+        let airtel = AirtelMoneySecrets {
+            client_id: "airtel-client-123456".into(),
+            client_secret: "ultra-secret-airtel-key".into(),
+        };
+        let airtel_dbg = format!("{airtel:?}");
+        assert!(!airtel_dbg.contains("ultra-secret-airtel-key"));
+        assert!(airtel_dbg.contains("[REDACTED]"));
+
+        let mpesa = MpesaSecrets {
+            consumer_key: "mpesa-consumer-123456".into(),
+            consumer_secret: "ultra-secret-mpesa-consumer".into(),
+            passkey: "ultra-secret-passkey".into(),
+            short_code: "174379".into(),
+        };
+        let mpesa_dbg = format!("{mpesa:?}");
+        assert!(!mpesa_dbg.contains("ultra-secret-mpesa-consumer"));
+        assert!(!mpesa_dbg.contains("ultra-secret-passkey"));
+        assert!(mpesa_dbg.contains("[REDACTED]"));
     }
 }

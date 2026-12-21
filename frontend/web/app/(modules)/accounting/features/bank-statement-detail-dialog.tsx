@@ -1,6 +1,8 @@
 "use client"
 
 import { ReconciliationWorkbench } from "../../../../../packages/ui/src/accounting-components/reconciliation-workbench"
+import { ReconciliationExceptionQueue } from "../../../../../packages/ui/src/accounting-components/reconciliation-exception-queue"
+import { projectBankExceptionQueue } from "../../../../../packages/ui/src/accounting-components/reconciliation-workbench-model"
 import type { BankSettlementRecoveryAction } from "@lumiere/erp-shared/bank-settlement-lifecycle"
 import { useTranslation } from "@lumiere/i18n"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
@@ -75,6 +77,8 @@ export function BankStatementDetailDialog({
     bankLineMatchFocus, setBankLineMatchFocus,
     bankLinkLocked, bankLinkLockRef, handleBankLinkLock,
   } = ui
+
+  const exceptionQueueItems = projectBankExceptionQueue(bankLinkSource)
 
   return (
     <>
@@ -198,7 +202,9 @@ export function BankStatementDetailDialog({
                             const focused =
                               bankLineMatchFocus?.id != null &&
                               String(bankLineMatchFocus.id) === String(line.id)
-                            return (
+                            const exceptionQueueItems = projectBankExceptionQueue(bankLinkSource)
+
+  return (
                               <tr
                                 key={String(line.id)}
                                 className={cn(
@@ -306,6 +312,14 @@ export function BankStatementDetailDialog({
 
               </fieldset>
             ) : null}
+            <ReconciliationExceptionQueue
+              items={exceptionQueueItems}
+              focusedLineId={bankLineMatchFocus?.id != null ? String(bankLineMatchFocus.id) : null}
+              onFocusLine={(lineId) => {
+                const match = detailStatementLines.find((row) => String(row.id) === lineId)
+                if (match) setBankLineMatchFocus(match as EntityRow)
+              }}
+            />
             <ReconciliationWorkbench
               actorKey={currentUser?.id ?? null}
               source={bankLinkSource}
