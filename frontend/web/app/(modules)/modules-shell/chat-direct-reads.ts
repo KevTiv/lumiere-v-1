@@ -5,7 +5,8 @@ import type { ChatAction, ChatMessage, ChatMessageSourceRef } from "@lumiere/ui"
 import type { ChatOutputRequest } from "@lumiere/ui/lib/chat-outputs"
 import type { GuideDraft, GuideReference } from "@lumiere/ui/lib/assistant-guide-types"
 import { ASSISTANT_PAGE_MODULES, resolveAssistantActionRequest, type AssistantActionScope } from "@lumiere/query-hooks/assistant-actions"
-import type { AiChatHistoryReference, useAiMemoryRag } from "@lumiere/query-hooks/hooks/ai-memory"
+import type { useAssistantChat } from "@/lib/use-assistant-chat"
+import type { AiChatHistoryReference } from "@lumiere/query-hooks/hooks/ai-memory"
 import { i18n } from "@lumiere/i18n"
 import { assistantAccess } from "@/lib/assistant-permissions"
 import { isAssistantErrorQuestion } from "@/lib/assistant-error-help"
@@ -46,6 +47,7 @@ export type PersistExchangeArgs = {
   model?: string | null
   actions?: ChatAction[]
   runId?: number
+  requestId?: string
   guides?: GuideReference[]
   importTaskIds?: string[]
   recoveryPath?: ChatMessage["recoveryPath"]
@@ -167,14 +169,14 @@ export async function runLocalRunnerTurn(params: {
 export async function runSpreadsheetSelectionTurn(params: {
   userText: string
   selectedDocument: DocumentSelectionDraft
+  turnId: string
   attachmentsCount: number
   orgId: number
   operatingCompanyId: number
   selectedAgent: string
   requestedAgentId: number | undefined
   signal: AbortSignal
-  onDelta: ((delta: string) => void) | undefined
-  rag: ReturnType<typeof useAiMemoryRag>
+  ask: ReturnType<typeof useAssistantChat>["ask"]
   sessionKey: string
   selectedReferences: readonly AiChatHistoryReference[] | undefined
   outputRequest: ChatOutputRequest | undefined
@@ -185,7 +187,7 @@ export async function runSpreadsheetSelectionTurn(params: {
 }) {
   const {
     userText, selectedDocument, attachmentsCount, orgId, operatingCompanyId, selectedAgent,
-    requestedAgentId, signal, onDelta, rag, sessionKey, selectedReferences, outputRequest,
+    requestedAgentId, signal, ask, turnId, sessionKey, selectedReferences, outputRequest,
     isCurrent, setProgress, saveReply, clearReferences,
   } = params
   if (attachmentsCount) throw new Error("Ask about text attachments separately from a managed spreadsheet selection.")
@@ -196,20 +198,18 @@ export async function runSpreadsheetSelectionTurn(params: {
     throw new Error("The selected AI agent is no longer available. Choose another agent.")
   }
   try {
-    setProgress("answering", Boolean(onDelta))
-    const answer = assistantAnswer(await rag.mutateAsync({
+    const answer = await ask({
       // The authorized spreadsheet route accepts only these exact questions and no history context.
       query: selectedDocument.action === "explain"
         ? "Explain the selected spreadsheet cells."
         : "Check the selected spreadsheet cells for issues.",
       companyId: operatingCompanyId,
-      signal,
       spreadsheet_selection: documentSelectionAnalysisReference(selectedDocument.selection),
       ...(requestedAgentId ? { agent_id: requestedAgentId } : {}),
-    }))
+    }, turnId, signal)
     if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
     const sources = answer.sources.map(mapRagSourceToChatSource)
-    await saveReply({ userText, assistantText: answer.answer, sources, uiContext: null, runId: answer.run_id, verification: answer.verification })
+    await saveReply({ userText, assistantText: answer.answer, sources, uiContext: null, runId: answer.run_id, model: answer.model, requestId: answer.requestId, verification: answer.verification })
     if (selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
     return {
       content: answer.answer, sources, runId: answer.run_id,

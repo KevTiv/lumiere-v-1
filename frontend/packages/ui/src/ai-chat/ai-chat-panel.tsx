@@ -94,7 +94,6 @@ function AIChatConversation({
   onClearImportFocus,
   showWorkbench,
   importScopeKey,
-  onStreamMessage,
   skillDraft,
   personal,
 }: AIChatPanelProps & {
@@ -153,7 +152,6 @@ function AIChatConversation({
   }, [])
 
   const [isLoading, setIsLoading] = useState(false)
-  const [streamingTurnId, setStreamingTurnId] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [outputFormat, setOutputFormat] = useState<ChatOutputFormat>("answer")
@@ -205,7 +203,7 @@ function AIChatConversation({
   })
   openFilesOnDropRef.current = skillState.openFilesPanel
 
-  const canRequestOutput = Boolean(!skillState.stock && allowOutputRequests && config?.onOpenGuide && context?.companyId && !selectedAgent?.startsWith("local:") && (onStreamMessage || onSendMessage))
+  const canRequestOutput = Boolean(!skillState.stock && allowOutputRequests && config?.onOpenGuide && context?.companyId && !selectedAgent?.startsWith("local:") && (onSendMessage))
   useEffect(() => { setOutputFormat("answer") }, [conversationKey, context?.companyId, canRequestOutput])
   useEffect(() => {
     if (skillState.showFiles && (fileState.fileImportBusy || fileState.fileImportError)) {
@@ -238,11 +236,11 @@ function AIChatConversation({
     input, setInput, hasExternalDraft: Boolean(draft), readOnly, historyLoading: history?.loading,
     isLoading, setIsLoading, sendPending, sendAttempt, slashActive: Boolean(skillState.slash),
     blocked: skillState.blocked, stock: skillState.stock, threshold: skillState.threshold,
-    selectedSkills: skillState.selectedSkills, skillDraft, lowStock, onSendMessage, onStreamMessage,
+    selectedSkills: skillState.selectedSkills, skillDraft, lowStock, onSendMessage,
     messages, canRequestOutput, outputFormat, setOutputFormat, context, conversationKey,
     attachmentFiles: fileState.attachmentFiles, fileScope, currentFileScope: fileState.currentFileScope,
     active, atBottom: scrollState.atBottom, setMessages, setSendError, setEarlierContextUnavailable,
-    setShowJumpToLatest: scrollState.setShowJumpToLatest, setStreamingTurnId, setStopping,
+    setShowJumpToLatest: scrollState.setShowJumpToLatest, setStopping,
     setAttachmentDraft: fileState.setAttachmentDraft,
   })
   sendRef.current = () => { void handleSend() }
@@ -292,7 +290,7 @@ function AIChatConversation({
   const dockLabel = docked
     ? t("aiChat.workspace.openFull", { defaultValue: "Open full workspace" })
     : t("aiChat.workspace.dockBesideErp", { defaultValue: "Dock beside ERP" })
-  const inFlightId = streamingTurnId ?? (turnProjection?.settled === false ? turnProjection.id : null)
+  const inFlightId = (turnProjection?.settled === false ? turnProjection.id : null)
   const contextDetails = (
     <ChatContextDetails
       moduleLabel={moduleLabel}
@@ -404,7 +402,7 @@ function AIChatConversation({
                       isLoading={isLoading}
                       sendPending={sendPending}
                       historyLoading={history?.loading}
-                      canRetry={Boolean(onStreamMessage || onSendMessage)}
+                      canRetry={Boolean(onSendMessage)}
                       onOpenFiles={() => { skillState.openFilesPanel(); inputRef.current?.focus() }}
                       onRetryQuestion={(retry) => { void handleSend(retry) }}
                       onOpenSavedImports={onOpenSavedImports}

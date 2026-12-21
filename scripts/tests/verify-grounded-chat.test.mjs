@@ -26,8 +26,18 @@ const journal = {
 const journalEnv = entry => ({ ...env, AI_CHAT_ACCEPTANCE_JSON: JSON.stringify({ ...config, journal: entry }) })
 
 function sse(chunks, metadata, terminal = true) {
-  const answer = chunks.map(chunk => `event: delta\ndata: ${chunk}\n\n`).join('')
-  return new Response(`${answer}event: sources\ndata: ${JSON.stringify(metadata)}\n\n${terminal ? 'event: done\ndata: {}\n\n' : ''}`,
+  const run = { threadId: 'thread', runId: 'run' }
+  const messageId = 'turn:assistant'
+  const events = [
+    { type: 'RUN_STARTED', ...run },
+    { type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' },
+    ...chunks.map(delta => ({ type: 'TEXT_MESSAGE_CONTENT', messageId, delta })),
+    { type: 'TEXT_MESSAGE_END', messageId },
+  ]
+  if (terminal) events.push({ type: 'RUN_FINISHED', ...run, result: {
+    version: 1, route: 'rag', turnId: 'turn', length: chunks.join('').length, metadata,
+  } })
+  return new Response(events.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join(''),
     { headers: { 'Content-Type': 'text/event-stream' } })
 }
 
@@ -70,6 +80,7 @@ test('checks a completed, claim-grounded reply through the signed-in streaming r
   const calls = []
   const result = await verifyGroundedChat(env, async (url, options) => {
     const body = JSON.parse(options.body)
+    for (const id of ['turn', 'thread', 'run']) assert.match(options.headers[`x-lumiere-chat-${id}`], /^[0-9a-f-]{36}$/)
     calls.push([url, body.companyId, options.headers.Cookie, options.redirect])
     assert.deepEqual(body, { companyId: body.companyId, query: fixture(body.companyId).question })
     return stream(fixture(body.companyId))
@@ -279,6 +290,9 @@ test('fails when the scenario withhold rate exceeds the configured maximum', asy
     { namedRecord: scenarios.namedRecord, summaryHandoff: scenarios.summaryHandoff }), scenarioFetch(handlers).fetcher)
   const handoff = () => liveRecord('Summary', { ui_actions: [{ capability_key: 'sales.summary.handoff' }] })
   assert.equal((await run(0.5, [withheld, handoff])).withholdRate, '1/2')
+  await assert.rejects(run(0.5, [
+    () => liveRecord('Withheld', { run_id: null, verification: { outcome: 'requires_review' } }), handoff,
+  ]), /missing its model run ID/)
   await assert.rejects(run(0.25, [withheld, handoff]), /withhold rate 1\/2 exceeds/)
   await assert.rejects(verifyGroundedChat(scenarioEnv({}, { namedRecord: scenarios.namedRecord }),
     scenarioFetch([withheld]).fetcher), /verified answer/)

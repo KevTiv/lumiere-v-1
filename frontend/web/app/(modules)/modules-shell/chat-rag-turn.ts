@@ -6,14 +6,12 @@ import type { ChatOutputRequest } from "@lumiere/ui/lib/chat-outputs"
 import type { GuideReference } from "@lumiere/ui/lib/assistant-guide-types"
 import type { AssistantActionScope } from "@lumiere/query-hooks/assistant-actions"
 import type { buildAiUiContext } from "@lumiere/query-hooks/ai-ui-context"
-import type { AiChatHistoryReference, useAiMemoryRag } from "@lumiere/query-hooks/hooks/ai-memory"
+import type { useAssistantChat } from "@/lib/use-assistant-chat"
+import type { AiChatHistoryReference } from "@lumiere/query-hooks/hooks/ai-memory"
 import { i18n } from "@lumiere/i18n"
 import {
-  assistantAnswer,
   assistantOutputWithheld,
-  assistantRagPath,
   coordinateAssistantTurn,
-  readAssistantReply,
   type AssistantTurnFailure,
 } from "@/lib/assistant-turn"
 import type { readChatAttachments } from "@/lib/ai-chat-attachments"
@@ -54,8 +52,7 @@ export async function runRagAndDraftTurn(params: {
   }
   selectedReferences: readonly AiChatHistoryReference[] | undefined
   signal: AbortSignal
-  onDelta: ((delta: string) => void) | undefined
-  rag: ReturnType<typeof useAiMemoryRag>
+  ask: ReturnType<typeof useAssistantChat>["ask"]
   clearFollowUpAnchors: MutableRefObject<string | null>
   currentActionContext: MutableRefObject<Parameters<typeof canDisplayAssistantAction>[0]>
   isCurrent: () => boolean
@@ -73,62 +70,31 @@ export async function runRagAndDraftTurn(params: {
     userText, generationQuery, turnId, retryOfTurnId, started, orgId, operatingCompanyId,
     sessionKey, selectedAgent, requestedAgentId, orderReducer, outputRequest, actionScope,
     turnPage, includeTypes, uiContext, guideRefs, importTaskRefs, importTaskIds, attachments,
-    attachmentNames, continuity, selectedReferences, signal, onDelta, rag, clearFollowUpAnchors,
+    attachmentNames, continuity, selectedReferences, signal, ask, clearFollowUpAnchors,
     currentActionContext, isCurrent, setProgress, resolveActionDrafts, saveReply, clearReferences,
   } = params
 
   let draftRunId: number | undefined
+  const requireSelectedAgent = () => {
+    if (selectedAgent !== "default" && requestedAgentId == null) {
+      throw new Error("The selected AI agent is no longer available. Choose another agent.")
+    }
+  }
   const turn = await coordinateAssistantTurn({
     isCurrent,
     answer: async () => {
       if (orderReducer) return undefined
-      try {
-        if (selectedAgent !== "default" && requestedAgentId == null) {
-          throw new Error("The selected AI agent is no longer available. Choose another agent.")
-        }
-        setProgress("answering", Boolean(onDelta))
-        if (!onDelta) {
-          return assistantAnswer(await rag.mutateAsync({
-            query: generationQuery, companyId: operatingCompanyId,
-            ...continuity,
-            signal,
-            include_types: includeTypes, ui_context: uiContext, guide_refs: guideRefs, import_task_refs: importTaskRefs,
-            attachments,
-            ...(requestedAgentId ? { agent_id: requestedAgentId } : {}),
-          }))
-        }
-        const explicitRecord = uiContext?.explicit_record === true
-        // The live-record path already returns a verified complete reply.
-        // Pick JSON before dispatch so a lost stream never reruns the turn.
-        const response = await fetch(assistantRagPath(explicitRecord), {
-          signal,
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            query: generationQuery, companyId: operatingCompanyId,
-            ...continuity,
-            ...(requestedAgentId ? { agent_id: requestedAgentId } : {}),
-            ...(includeTypes.length ? { include_types: includeTypes } : {}),
-            ...(uiContext ? { ui_context: uiContext } : {}),
-            ...(guideRefs?.length ? { guide_refs: guideRefs } : {}),
-            ...(importTaskRefs?.length ? { import_task_refs: importTaskRefs } : {}),
-            ...(attachments.length ? { attachments } : {}),
-          }),
-        })
-        // A missing reply does not establish the gateway outcome, so do not redispatch.
-        return await readAssistantReply(response, explicitRecord ? "json" : "sse", (delta) => {
-          if (isCurrent()) onDelta(delta)
-        })
-      } finally {
-        setProgress(undefined)
-      }
+      requireSelectedAgent()
+      return ask({
+        query: generationQuery, companyId: operatingCompanyId, ...continuity,
+        agent_id: requestedAgentId ?? undefined, include_types: includeTypes, ui_context: uiContext,
+        guide_refs: guideRefs, import_task_refs: importTaskRefs, attachments,
+      }, turnId, signal)
     },
     drafts: orderReducer ? async () => {
+      requireSelectedAgent()
       setProgress("preparing_draft")
       try {
-        if (selectedAgent !== "default" && requestedAgentId == null) {
-          throw new Error("The selected AI agent is no longer available. Choose another agent.")
-        }
         const result = await resolveActionDrafts(userText, orderReducer, retryOfTurnId ?? turnId, Boolean(retryOfTurnId))
         draftRunId = result.runId
         return result.actions
@@ -173,7 +139,7 @@ export async function runRagAndDraftTurn(params: {
   const runId = draftRunId ?? out?.run_id
   await saveReply({
     userText, attachmentNames, assistantText: content, sources, uiContext, guides, importTaskIds,
-    earlierContextUnavailable: out?.earlierContextUnavailable,
+    earlierContextUnavailable: out?.earlierContextUnavailable, requestId: out?.requestId,
     durationMs: Math.round(performance.now() - started), model: out?.model ?? null,
     actions: actions.length ? actions : undefined, runId, recoveryPath,
     verification: out?.verification, contextRecovery: out?.contextRecovery,

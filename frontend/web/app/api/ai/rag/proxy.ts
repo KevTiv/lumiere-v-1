@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server'
 import { fetchAiGatewayResponse } from '@/lib/ai-gateway-server'
+import { chatIdentity, replyEvents } from '@/lib/assistant-ag'
+import { boundedAssistantBody } from '@/lib/assistant-turn'
 import { parseRagRequest, prepareRagPayload } from '../_lib/rag-request'
 import { requireAiRouteContext } from '../_lib/route-helpers'
 
@@ -52,12 +54,19 @@ export async function proxyRag(
     if (!rag.ok) return reject(rag.response)
     companyId = rag.payload.company_id
 
+    const chat = transport === 'sse' && chatIdentity.safeParse({
+      turnId: request.headers.get('x-lumiere-chat-turn'),
+      threadId: request.headers.get('x-lumiere-chat-thread'),
+      runId: request.headers.get('x-lumiere-chat-run'),
+    })
+    if (chat && !chat.success) return reject(NextResponse.json({ error: 'Invalid chat identifiers' }, { status: 400 }))
+
     stage = 'gateway_request'
     report('dispatch')
-    const expected =
-      transport === 'sse' ? 'text/event-stream' : 'application/json'
+    // Rust gates the full answer before its first text chunk. Encode it just once.
+    const expected = 'application/json'
     const gateway = await fetchAiGatewayResponse(
-      transport === 'sse' ? '/v1/rag/stream' : '/v1/rag',
+      '/v1/rag',
       {
         method: 'POST',
         headers: { [REQUEST_ID]: requestId, Accept: expected },
@@ -90,6 +99,13 @@ export async function proxyRag(
       )
     }
     report('response_headers', gateway.status)
+    if (chat) {
+      stage = 'answer_validation'
+      const raw = await new Response(boundedAssistantBody(gateway, false, request.signal)).json()
+      const events = await replyEvents(raw, chat.data, requestId)
+      const { toServerSentEventsResponse } = await import('@tanstack/ai')
+      return toServerSentEventsResponse(events, { headers })
+    }
     return new Response(gateway.body, {
       status: gateway.status,
       headers: { ...headers, 'Content-Type': contentType },

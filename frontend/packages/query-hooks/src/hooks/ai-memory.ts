@@ -53,12 +53,6 @@ export type AiRagSource = {
   fetched_at?: string
 }
 
-/** Optional model-selected presentation proposals. Scope and prompts are bound by the host. */
-export interface AiRagUiAction {
-  capability_key: string
-  record_id?: string
-}
-
 export interface AiGuideReference {
   guideId: string
   revision: number
@@ -84,19 +78,6 @@ export type AiChatHistoryReference =
 export interface AiImportTaskReference {
   taskId: string
   companyId: string
-}
-
-/** Authorized saved-document references, distinct from evidence for live ERP facts. */
-export interface AiRelatedGuide extends AiGuideReference {
-  title: string
-  module: string
-  workflow?: string
-  companyId: string
-  language?: string
-  reviewState: 'draft' | 'verified' | 'needs_review' | 'superseded'
-  updatedAt?: string
-  contentHash?: string
-  productVersion?: string
 }
 
 export type AiChatSessionOrder = "recent" | "module" | "title" | "created"
@@ -386,6 +367,13 @@ export function useCreateAiChatSession(organizationId: number, companyId: number
   })
 }
 
+export async function savedChatTurn(companyId: number, sessionKey: string, turnId: string) {
+  const page = await readChatPage<AiChatMessageRow>(
+    "ai-chat-messages", companyId, { sessionKey }, AbortSignal.timeout(10_000),
+  )
+  return page.data.filter(row => row.turnId === turnId)
+}
+
 export function useAppendAiChatMessage(organizationId: number, companyId: number | null) {
   const qc = useQueryClient()
   return useMutation({
@@ -411,9 +399,10 @@ export function useAppendAiChatMessage(organizationId: number, companyId: number
         ),
       })
       const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error(await parseAiError(r))
+      if (!r.ok) throw await httpResponseError(r)
     },
-    onSuccess: (_data, vars) => {
+    retry: false,
+    onSettled: (_data, _error, vars) => {
       void qc.invalidateQueries({ queryKey: aiChatSessionsQueryKey(organizationId) })
       void qc.invalidateQueries({
         queryKey: aiChatMessagesQueryKey(organizationId, vars.session_key),
@@ -447,62 +436,22 @@ export type AiSpreadsheetSelectionReference = {
   headerRow?: number
 }
 
-export function useAiMemoryRag() {
-  return useMutation({
-    mutationFn: async (args: {
-      query: string
-      companyId: number
-      agent_id?: number
-      include_types?: string[]
-      limit?: number
-      ui_context?: AiUiContext
-      guide_refs?: AiGuideReference[]
-      chat_session_key?: string
-      /** BCP-47 UI language; recorded with the run, never used for authority. */
-      locale?: string
-      history_refs?: AiChatHistoryReference[]
-      clear_anchors?: boolean
-      signal?: AbortSignal
-      import_task_refs?: AiImportTaskReference[]
-      attachments?: import("@lumiere/erp-shared/ai-chat-attachments").AiChatAttachment[]
-      spreadsheet_selection?: AiSpreadsheetSelectionReference
-    }) => {
-      const r = await apiFetch("/api/ai/rag", {
-        signal: args.signal,
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          query: args.query,
-          companyId: args.companyId,
-          ...(args.agent_id != null ? { agent_id: args.agent_id } : {}),
-          ...(args.include_types?.length ? { include_types: args.include_types } : {}),
-          ...(args.limit != null ? { limit: args.limit } : {}),
-          ...(args.ui_context ? { ui_context: args.ui_context } : {}),
-          ...(args.guide_refs?.length ? { guide_refs: args.guide_refs } : {}),
-          ...(args.chat_session_key ? { chat_session_key: args.chat_session_key } : {}),
-          ...(args.locale ? { locale: args.locale } : {}),
-          ...(args.history_refs?.length ? { history_refs: args.history_refs } : {}),
-          ...(args.clear_anchors ? { clear_anchors: true } : {}),
-          ...(args.import_task_refs?.length ? { import_task_refs: args.import_task_refs } : {}),
-          ...(args.attachments?.length ? { attachments: args.attachments } : {}),
-          ...(args.spreadsheet_selection ? { spreadsheet_selection: args.spreadsheet_selection } : {}),
-        }),
-      })
-      if (!r.ok) throw await httpResponseError(r)
-      return (await r.json()) as {
-        answer: string
-        sources: AiRagSource[]
-        ui_actions?: AiRagUiAction[]
-        related_guides?: AiRelatedGuide[]
-        guide_retrieval_degraded?: boolean
-        earlier_context_unavailable?: boolean
-        run_id?: number
-        agent_id?: number
-        provider?: string
-        model?: string
-      }
-    },
-  })
+export type AiRagRequest = {
+  query: string
+  companyId: number
+  agent_id?: number
+  include_types?: string[]
+  limit?: number
+  ui_context?: AiUiContext
+  guide_refs?: AiGuideReference[]
+  chat_session_key?: string
+  /** BCP-47 UI language; recorded with the run, never used for authority. */
+  locale?: string
+  history_refs?: AiChatHistoryReference[]
+  clear_anchors?: boolean
+  import_task_refs?: AiImportTaskReference[]
+  attachments?: import("@lumiere/erp-shared/ai-chat-attachments").AiChatAttachment[]
+  spreadsheet_selection?: AiSpreadsheetSelectionReference
 }
 
 export function useAiGatewayHealth() {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { readFileSync } from "node:fs"
-import { assistantPinKey, assistantSessionDate, readAssistantPins, assistantHistoryScope, reclassifyWithheldHistoryRow, saveAssistantHistory, scopedAssistantSession } from "./assistant-history"
+import { assistantPinKey, assistantSessionDate, readAssistantPins, assistantHistoryScope, hasSavedChatMessage, reclassifyWithheldHistoryRow, saveAssistantHistory, scopedAssistantSession } from "./assistant-history"
 import { WITHHELD_ANSWER_NOTICE, WITHHELD_VERIFICATION_OUTCOMES } from "../../packages/erp-shared/src/ai-withheld-notice"
 
 test("browser conversation keys stay separate by actor, organization and company", () => {
@@ -96,4 +96,66 @@ test("history timestamps prefer message time over edits and read legacy wire dat
   const legacy = JSON.parse('{"writeDate":{"microsSinceUnixEpoch":"1720000000000000"},"lastMessageMicros":0}')
   assert.equal(assistantSessionDate(legacy, false)?.getTime(), 1_720_000_000_000)
   assert.equal(assistantSessionDate({ id: 1 }, false), undefined)
+})
+
+test("a lost acknowledgement only repairs an absent role after a scoped read", async () => {
+  for (const lost of ["user", "assistant"]) for (const persisted of [false, true]) {
+    const rows: string[] = []
+    const attempts: string[] = []
+    const reads: string[] = []
+    const append = async (role: string) => {
+      attempts.push(role)
+      if (lost === role && attempts.filter(r => r === role).length === 1) {
+        if (persisted) rows.push(role)
+        throw new TypeError("fetch failed")
+      }
+      rows.push(role)
+    }
+    const result = await saveAssistantHistory({
+      isCurrent: () => true, ensureSession: async () => {},
+      saved: async role => { reads.push(role); return rows.includes(role) },
+      appendUser: () => append("user"), appendAssistant: () => append("assistant"),
+    })
+    assert.equal(result, "saved")
+    assert.deepEqual(rows, ["user", "assistant"])
+    assert.deepEqual(reads, [lost])
+    assert.equal(attempts.length, persisted ? 2 : 3)
+  }
+})
+
+test("an unavailable read or changed access during reconciliation cannot cause another append", async () => {
+  for (const unavailable of [true, false]) {
+    let current = true
+    let writes = 0
+    const result = await saveAssistantHistory({
+      isCurrent: () => current, ensureSession: async () => {},
+      appendUser: async () => { writes++; throw new TypeError("lost reply") },
+      appendAssistant: async () => { writes++ },
+      saved: async () => {
+        if (unavailable) throw new Error("offline")
+        current = false
+        return false
+      },
+    })
+    assert.equal(result, unavailable ? "failed" : "scope-changed")
+    assert.equal(writes, 1)
+  }
+})
+
+test("a lost acknowledgement for identical words from another model run cannot confirm or replay the write", async () => {
+  const expected = JSON.stringify({ turnId: "turn", runId: 7 })
+  const row = { role: "assistant", content: "Confirmed", metadata: expected }
+  assert.equal(hasSavedChatMessage([row], "assistant", row.content, expected), true)
+  assert.equal(hasSavedChatMessage([], "assistant", row.content, expected), false)
+  let attempts = 0
+  const result = await saveAssistantHistory({
+    ensureSession: async () => {}, isCurrent: () => true,
+    appendUser: async () => {},
+    appendAssistant: async () => { attempts++; throw new TypeError("disconnected") },
+    saved: async role => hasSavedChatMessage(
+      [{ ...row, metadata: JSON.stringify({ turnId: "turn", runId: 8 }) }], role, row.content, expected,
+    ),
+  })
+  assert.equal(result, "failed")
+  assert.equal(attempts, 1)
 })

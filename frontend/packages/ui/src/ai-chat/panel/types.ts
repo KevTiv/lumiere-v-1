@@ -40,9 +40,10 @@ export type ChatTurnProjection = {
   userText: string
   content: string
   timestamp: Date
+  duration?: number
 } & ({ settled: false } | { settled: true; reply: ChatReply } | { settled: true; error: string })
 
-export function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalChatMessage[] {
+export function projectedMessages(turn: ChatTurnProjection, companyId?: number): [LocalChatMessage, LocalChatMessage] {
   const { id, userText, timestamp } = turn
   const reply = turn.settled && "reply" in turn ? turn.reply : undefined
   const final = reply && !reply.stopped ? reply : undefined
@@ -52,7 +53,7 @@ export function projectedMessages(turn: ChatTurnProjection, companyId?: number):
     {
       id: `${id}:assistant`,
       role: "assistant",
-      content: error ?? final?.content ?? turn.content,
+      content: error ?? final?.content ?? (turn.content || reply?.content || ""),
       timestamp,
       sources: final?.sources,
       actions: final?.actions,
@@ -62,13 +63,7 @@ export function projectedMessages(turn: ChatTurnProjection, companyId?: number):
       importTasks: final?.importTasks,
       importTaskIds: final?.importTaskIds,
       stopped: reply?.stopped,
-      metadata: {
-        companyId,
-        turnId: id,
-        runId: final?.runId,
-        outputRequest: final?.outputRequest,
-        outputUnavailable: !final || final.outputUnavailable,
-      },
+      metadata: { companyId, turnId: id, duration: turn.duration, runId: final?.runId, outputRequest: final?.outputRequest, outputUnavailable: !final || final.outputUnavailable || final.attachmentsConsumed === false },
     },
   ]
 }
@@ -154,18 +149,7 @@ export interface AIChatPanelProps {
   showWorkbench?: boolean
   /** The host can include actor and organization when the panel is not remounted on scope changes. */
   importScopeKey?: string
-  onStreamMessage?: (
-    userText: string,
-    handlers: {
-      onDelta: (delta: string) => void
-      turnId: string
-      retryOfTurnId?: string
-      outputRequest?: ChatOutputRequest
-      onSources: (sources: ChatMessageSourceRef[]) => void
-      onActions?: (actions: ChatAction[]) => void
-    },
-    files?: readonly File[],
-  ) => Promise<ChatReply>
+
 }
 
 export const categoryColors: Record<string, string> = aiChatCategoryPillClass

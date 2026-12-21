@@ -27,9 +27,9 @@ export type InFlightTurn = {
   controller: AbortController
   progress?: TurnProgress
   canStop?: boolean
-  stopped?: boolean
+  slot: 0 | 1
+  stopped?: string
   projection?: Extract<TurnProjection, { settled: false }>
-  frame?: number
 }
 
 export const MAX_RECENT_CHAT_TURNS = 4

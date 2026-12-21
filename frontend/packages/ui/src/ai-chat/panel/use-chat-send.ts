@@ -1,10 +1,11 @@
 "use client"
 
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
-import type { AIChatConfig, ChatAction, ChatActionDraftPayload, ChatContext, ChatMessage, ChatMessageSourceRef, ChatSkillTurn } from "@/lib/ai-chat-types"
+import type { AIChatConfig, ChatActionDraftPayload, ChatContext, ChatMessage, ChatSkillTurn } from "@/lib/ai-chat-types"
 import { useTranslation } from "@lumiere/i18n"
 import type { ChatOutputFormat, ChatOutputRequest } from "../../lib/chat-outputs"
 import type { ComposerSkill, LowStockChoice, useChatSkillDraft } from "../use-chat-skills"
+import { projectedMessages } from "./types"
 import type { AIChatPanelProps, ChatReply, LocalChatMessage } from "./types"
 
 export interface UseChatSendParams {
@@ -25,7 +26,6 @@ export interface UseChatSendParams {
   skillDraft: ReturnType<typeof useChatSkillDraft>
   lowStock: AIChatPanelProps["lowStock"]
   onSendMessage: AIChatPanelProps["onSendMessage"]
-  onStreamMessage: AIChatPanelProps["onStreamMessage"]
   messages: readonly LocalChatMessage[]
   canRequestOutput: boolean
   outputFormat: ChatOutputFormat
@@ -41,7 +41,6 @@ export interface UseChatSendParams {
   setSendError: Dispatch<SetStateAction<string | null>>
   setEarlierContextUnavailable: Dispatch<SetStateAction<boolean>>
   setShowJumpToLatest: Dispatch<SetStateAction<boolean>>
-  setStreamingTurnId: Dispatch<SetStateAction<string | null>>
   setStopping: Dispatch<SetStateAction<boolean>>
   setAttachmentDraft: Dispatch<SetStateAction<{ scope: string; files: File[] }>>
 }
@@ -51,10 +50,10 @@ export function useChatSend(params: UseChatSendParams) {
   const {
     input, setInput, hasExternalDraft, readOnly, historyLoading, isLoading, setIsLoading,
     sendPending, sendAttempt, slashActive, blocked, stock, threshold, selectedSkills,
-    skillDraft, lowStock, onSendMessage, onStreamMessage, messages, canRequestOutput,
+    skillDraft, lowStock, onSendMessage, messages, canRequestOutput,
     outputFormat, setOutputFormat, context, conversationKey, attachmentFiles, fileScope,
     currentFileScope, active, atBottom, setMessages, setSendError, setEarlierContextUnavailable,
-    setShowJumpToLatest, setStreamingTurnId, setStopping, setAttachmentDraft,
+    setShowJumpToLatest, setStopping, setAttachmentDraft,
   } = params
 
   return async (retry?: { turnId: string; question: string }) => {
@@ -108,132 +107,25 @@ export function useChatSend(params: UseChatSendParams) {
     if (!retry) setInput("")
     setIsLoading(true)
 
-    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now()
-    let streamFrame: number | undefined
+    const t0 = performance.now()
+
     try {
-      let assistantMessage: ChatMessage
-
-      if (onStreamMessage && !skillTurn) {
-        const assistantId = `${turnId}:assistant`
-        setStreamingTurnId(turnId)
-        let streamedContent = ""
-        let streamedSources: ChatMessageSourceRef[] = []
-        let streamedActions: ChatAction[] = []
-        setMessages((prev) => [
-          ...prev,
-          { id: assistantId, role: "assistant", content: "", timestamp: new Date(), metadata: { turnId } },
-        ])
-
-        const handlers = {
-          turnId,
-          ...(retry && { retryOfTurnId: retry.turnId }),
-          ...(outputRequest && { outputRequest }),
-          onDelta: (delta: string) => {
-            if (!isCurrentSubmission()) return
-            streamedContent += delta
-            if (streamFrame !== undefined) return
-            streamFrame = requestAnimationFrame(() => {
-              streamFrame = undefined
-              if (!active.current) return
-              const content = streamedContent
-              setMessages((prev) => prev.map((message) =>
-                message.id === assistantId ? { ...message, content } : message,
-              ))
-            })
-          },
-          onSources: (sources: ChatMessageSourceRef[]) => {
-            if (!isCurrentSubmission()) return
-            streamedSources = sources
-          },
-          onActions: (actions: ChatAction[]) => {
-            if (!isCurrentSubmission()) return
-            streamedActions = actions
-          },
-        }
-        const reply = submittedFiles.length
-          ? await onStreamMessage(userMessage.content, handlers, submittedFiles)
-          : await onStreamMessage(userMessage.content, handlers)
-        finishDraft(reply)
-        if (!isCurrentSubmission()) return
-        if (reply.stopped) {
-          if (active.current) {
-            setMessages((prev) => prev.map((message) =>
-              message.id === assistantId ? { ...message, content: streamedContent, stopped: true } : message,
-            ))
-          }
-          return
-        }
-        setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
-        const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
-        assistantMessage = {
-          id: assistantId,
-          role: "assistant",
-          content: reply.content,
-          timestamp: new Date(),
-          sources: reply.sources && reply.sources.length > 0
-            ? reply.sources
-            : streamedSources.length > 0 ? streamedSources : undefined,
-          actions: reply.actions && reply.actions.length > 0
-            ? reply.actions
-            : streamedActions.length > 0 ? streamedActions : undefined,
-          guides: reply.guides,
-          recoveryPath: reply.recoveryPath,
-          contextRecovery: reply.contextRecovery,
-          importTasks: reply.importTasks,
-          importTaskIds: reply.importTaskIds,
-          metadata: {
-            duration: Math.round(t1 - t0),
-            turnId,
-            runId: reply.runId,
-            outputRequest,
-            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
-            companyId: context?.companyId,
-          },
-        }
-        setMessages((prev) => prev.map((message) => (message.id === assistantId ? assistantMessage : message)))
-        return
-      } else if (dispatch) {
+      let reply: ChatReply = { content: t("aiChat.turn.notConfigured") }
+      if (dispatch) {
         const sendArgs: Parameters<NonNullable<typeof onSendMessage>> = [userMessage.content]
         if (conversationKey || submittedFiles.length || retry || outputRequest) sendArgs.push(turnId)
         if (submittedFiles.length || retry || outputRequest) sendArgs.push(submittedFiles)
         if (retry || outputRequest) sendArgs.push(retry?.turnId)
         if (outputRequest) sendArgs.push(outputRequest)
-        const reply = await dispatch(...sendArgs)
+        reply = await dispatch(...sendArgs)
         finishDraft(reply)
         if (!isCurrentSubmission()) return
         setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
-        const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
-        assistantMessage = {
-          id: `${turnId}:assistant`,
-          role: "assistant",
-          content: reply.content,
-          timestamp: new Date(),
-          sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
-          actions: reply.actions && reply.actions.length > 0 ? reply.actions : undefined,
-          guides: reply.guides,
-          recoveryPath: reply.recoveryPath,
-          contextRecovery: reply.contextRecovery,
-          importTasks: reply.importTasks,
-          importTaskIds: reply.importTaskIds,
-          metadata: {
-            duration: Math.round(t1 - t0),
-            turnId,
-            runId: reply.runId,
-            outputRequest,
-            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
-            companyId: context?.companyId,
-          },
-        }
-      } else {
-        assistantMessage = {
-          id: `${turnId}:assistant`,
-          role: "assistant",
-          content: t("aiChat.turn.notConfigured"),
-          timestamp: new Date(),
-        }
       }
-
-      if (!isCurrentSubmission()) return
+      const [, assistantMessage] = projectedMessages({
+        id: turnId, userText: userMessage.content, content: reply.content, timestamp: new Date(),
+        duration: Math.round(performance.now() - t0), settled: true, reply: { ...reply, outputRequest },
+      }, context?.companyId)
       setMessages((prev) => [...prev, assistantMessage])
     } catch (err) {
       if (!retry && (active.current || hasExternalDraft)) setInput((current) => current === "" ? submittedInput : current)
@@ -248,10 +140,8 @@ export function useChatSend(params: UseChatSendParams) {
         metadata: { turnId, outputUnavailable: true },
       }])
     } finally {
-      if (streamFrame !== undefined) cancelAnimationFrame(streamFrame)
       if (isCurrentSubmission()) {
         setIsLoading(false)
-        setStreamingTurnId(null)
         setStopping(false)
       }
       if (sendAttempt.current === attempt) sendAttempt.current = null

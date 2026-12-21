@@ -24,7 +24,7 @@ vi.mock("./ai-action-draft-card", () => ({
 
 import { AIChatPanel } from "./ai-chat-panel"
 
-type StreamHandler = NonNullable<ComponentProps<typeof AIChatPanel>["onStreamMessage"]>
+type SendHandler = NonNullable<ComponentProps<typeof AIChatPanel>["onSendMessage"]>
 
 afterEach(cleanup)
 
@@ -100,29 +100,27 @@ describe("AI chat workspace", () => {
   })
 
   it("passes staged text files to the streaming transport without falling back", async () => {
-    const onStreamMessage = vi.fn(async () => ({ content: "File summarized." }))
-    const onSendMessage = vi.fn()
+    const onSendMessage = vi.fn(async () => ({ content: "File summarized." }))
     const files = [new File(["notes"], "notes.txt")]
-    render(<AIChatPanel open onClose={vi.fn()} enableChatAttachments onStreamMessage={onStreamMessage} onSendMessage={onSendMessage} />)
+    render(<AIChatPanel open onClose={vi.fn()} enableChatAttachments onSendMessage={onSendMessage} />)
     fireEvent.click(screen.getByRole("button", { name: /^aiChat\.workspace\.files/ }))
     fireEvent.change(screen.getByTestId("erp-ai-chat-context-file-input"), { target: { files } })
     fireEvent.change(screen.getByTestId("erp-ai-chat-input"), { target: { value: "Summarize" } })
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
-    await waitFor(() => expect(onStreamMessage).toHaveBeenCalledExactlyOnceWith("Summarize", expect.any(Object), files))
+    await waitFor(() => expect(onSendMessage).toHaveBeenCalledExactlyOnceWith("Summarize", expect.any(String), files))
     await screen.findByText("File summarized.")
-    expect(onSendMessage).not.toHaveBeenCalled()
   })
 
   it("keeps text attachments staged when a history-backed streaming turn is stopped", async () => {
     const files = [new File(["notes"], "notes.txt")]
-    const onStreamMessage = vi.fn(async () => ({ content: "", stopped: true }))
-    render(<AIChatPanel open onClose={vi.fn()} conversationKey="thread" enableChatAttachments onStreamMessage={onStreamMessage} />)
+    const onSendMessage = vi.fn(async () => ({ content: "", stopped: true }))
+    render(<AIChatPanel open onClose={vi.fn()} conversationKey="thread" enableChatAttachments onSendMessage={onSendMessage} />)
     fireEvent.click(screen.getByRole("button", { name: /^aiChat\.workspace\.files/ }))
     fireEvent.change(screen.getByTestId("erp-ai-chat-context-file-input"), { target: { files } })
     fireEvent.change(screen.getByTestId("erp-ai-chat-input"), { target: { value: "Summarize" } })
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
     await screen.findByText("aiChat.progress.stopped")
-    expect(onStreamMessage).toHaveBeenCalledExactlyOnceWith("Summarize", expect.objectContaining({ turnId: expect.any(String) }), files)
+    expect(onSendMessage).toHaveBeenCalledExactlyOnceWith("Summarize", expect.any(String), files)
     expect((screen.getByTestId("erp-ai-chat-input") as HTMLTextAreaElement).value).toBe("Summarize")
     expect(screen.getByRole("button", { name: "aiChat.attachments.remove" })).toBeTruthy()
   })
@@ -546,48 +544,41 @@ describe("AI chat workspace", () => {
     expect(onSendMessage).toHaveBeenCalledOnce()
   })
   it("retains a failed request in the editor and shows the transport failure", async () => {
-    const onStreamMessage = vi.fn(async () => { throw new Error("Service unavailable") })
-    render(<AIChatPanel open onClose={vi.fn()} onStreamMessage={onStreamMessage} />)
+    const onSendMessage = vi.fn(async () => { throw new Error("Service unavailable") })
+    render(<AIChatPanel open onClose={vi.fn()} onSendMessage={onSendMessage} />)
     fireEvent.change(screen.getByTestId("erp-ai-chat-input"), { target: { value: "Review my current stock" } })
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
     await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("aiChat.requestFailed"))
     expect((screen.getByTestId("erp-ai-chat-input") as HTMLTextAreaElement).value).toBe("Review my current stock")
     expect(screen.getByText("Service unavailable")).toBeTruthy()
-    expect(onStreamMessage).toHaveBeenCalledOnce()
+    expect(onSendMessage).toHaveBeenCalledOnce()
   })
 
   it("preserves a newer unsent draft when the previous request fails", async () => {
     let fail!: (reason: Error) => void
-    const onStreamMessage = vi.fn(() => new Promise<never>((_resolve, reject) => { fail = reject }))
-    render(<AIChatPanel open onClose={vi.fn()} onStreamMessage={onStreamMessage} />)
+    const onSendMessage = vi.fn(() => new Promise<never>((_resolve, reject) => { fail = reject }))
+    render(<AIChatPanel open onClose={vi.fn()} onSendMessage={onSendMessage} />)
     fireEvent.change(screen.getByTestId("erp-ai-chat-input"), { target: { value: "First request" } })
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
-    await waitFor(() => expect(onStreamMessage).toHaveBeenCalledOnce())
+    await waitFor(() => expect(onSendMessage).toHaveBeenCalledOnce())
     fireEvent.change(screen.getByTestId("erp-ai-chat-input"), { target: { value: "New unsent draft" } })
     await act(async () => { fail(new Error("Network unavailable")) })
     expect((screen.getByTestId("erp-ai-chat-input") as HTMLTextAreaElement).value).toBe("New unsent draft")
-    expect(onStreamMessage).toHaveBeenCalledOnce()
+    expect(onSendMessage).toHaveBeenCalledOnce()
   })
 
   it("shows provisional text before completion, then renders the final Markdown and actions", async () => {
-    let callbacks!: Parameters<StreamHandler>[1]
-    let finish!: (reply: Awaited<ReturnType<StreamHandler>>) => void
-    const stream: StreamHandler = (_text, handlers) => {
-      callbacks = handlers
-      return new Promise(resolve => { finish = resolve })
-    }
-    render(<AIChatPanel open onClose={vi.fn()} onStreamMessage={stream} turnProgress="answering" />)
-    fireEvent.change(screen.getByTestId("erp-ai-chat-input"), { target: { value: "Show the entries" } })
-    fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
-    await act(async () => {
-      callbacks.onDelta("## Current entries")
-      callbacks.onSources([{ kind: "live", trust: "authoritative", label: "Journal entry #25" }])
-    })
+    const pending = { id: "turn", userText: "Show the entries", content: "## Current entries", timestamp: new Date(), settled: false } as const
+    const props = { open: true, onClose: vi.fn(), conversationKey: "thread" }
+    const { rerender } = render(<AIChatPanel {...props} turnProjection={pending} turnProgress="answering" />)
     expect(await screen.findByText("## Current entries")).toBeTruthy()
     expect(screen.queryByText("Journal entry #25")).toBeNull()
     expect(screen.queryByText("Use in form")).toBeNull()
     expect(screen.getByRole("status").textContent).toBe("aiChat.progress.answering")
-    await act(async () => finish({ content: "## Current entries\n\n- **Verified**" }))
+    rerender(<AIChatPanel {...props} turnProjection={{ ...pending, settled: true, reply: {
+      content: "## Current entries\n\n- **Verified**",
+      sources: [{ kind: "live", trust: "authoritative", label: "Journal entry #25" }],
+    } }} />)
     expect(screen.getByRole("heading", { name: "Current entries" })).toBeTruthy()
     expect(screen.getByText("Verified").closest("li")).toBeTruthy()
     expect(screen.getByText("Use in form")).toBeTruthy()
@@ -595,18 +586,19 @@ describe("AI chat workspace", () => {
   })
 
   it("shows a stopped partial reply without actions and preserves its unsent text", async () => {
-    let callbacks!: Parameters<StreamHandler>[1]
-    let finish!: (reply: Awaited<ReturnType<StreamHandler>>) => void
-    const stream: StreamHandler = (_text, handlers) => {
-      callbacks = handlers
+    let id!: string
+    let finish!: (reply: Awaited<ReturnType<SendHandler>>) => void
+    const send: SendHandler = (_text, turnId) => {
+      id = turnId!
       return new Promise(resolve => { finish = resolve })
     }
-    const stop = vi.fn(() => finish({ content: "", stopped: true }))
-    render(<AIChatPanel open onClose={vi.fn()} onStreamMessage={stream} onStopReply={stop} />)
+    const stop = vi.fn(() => finish({ content: "Partial", stopped: true }))
+    const props = { open: true, onClose: vi.fn(), conversationKey: "thread", onSendMessage: send, onStopReply: stop }
+    const { rerender } = render(<AIChatPanel {...props} />)
     const input = screen.getByTestId("erp-ai-chat-input") as HTMLTextAreaElement
     fireEvent.change(input, { target: { value: "Check the entries" } })
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
-    await act(async () => callbacks.onDelta("Partial"))
+    rerender(<AIChatPanel {...props} turnProjection={{ id, userText: "Check the entries", content: "Partial", timestamp: new Date(), settled: false }} />)
     fireEvent.click(screen.getByRole("button", { name: "aiChat.progress.stop" }))
     expect(await screen.findByText("aiChat.progress.partial")).toBeTruthy()
     expect(screen.getByText("Partial")).toBeTruthy()
@@ -614,6 +606,34 @@ describe("AI chat workspace", () => {
     expect(input.value).toBe("Check the entries")
     expect(document.activeElement).toBe(input)
     expect(stop).toHaveBeenCalledOnce()
+  })
+
+  it("keeps a second draft through a double submit and panel close, then reloads one saved pair", async () => {
+    let finish!: (value: { content: string }) => void
+    const send = vi.fn<SendHandler>(() => new Promise(resolve => { finish = resolve }))
+    const props = { open: true, onClose: vi.fn(), conversationKey: "docs", onSendMessage: send }
+    const panel = render(<AIChatPanel {...props} />)
+    const input = screen.getByTestId("erp-ai-chat-input") as HTMLTextAreaElement
+    fireEvent.change(input, { target: { value: "Sample document" } })
+    fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
+    fireEvent.change(input, { target: { value: "Keep this question" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    expect(send).toHaveBeenCalledOnce()
+    const turnId = send.mock.calls[0]![1]!
+    panel.rerender(<AIChatPanel {...props} open={false} />)
+    await act(async () => finish({ content: "One saved answer" }))
+    const timestamp = new Date()
+    const initialMessages = [
+      { id: "1", role: "user", content: "Sample document", timestamp, metadata: { turnId } },
+      { id: "2", role: "assistant", content: "One saved answer", timestamp, metadata: { turnId } },
+    ] as const
+    panel.rerender(<AIChatPanel {...props} initialMessages={[...initialMessages]} />)
+    expect((screen.getByTestId("erp-ai-chat-input") as HTMLTextAreaElement).value).toBe("Keep this question")
+    expect(screen.getAllByText("One saved answer")).toHaveLength(1)
+    panel.unmount()
+    render(<AIChatPanel {...props} initialMessages={[...initialMessages]} />)
+    expect(screen.getAllByText("One saved answer")).toHaveLength(1)
+    expect(send).toHaveBeenCalledOnce()
   })
 
   it("reopens an in-flight turn after switching threads and reconciles its persisted answer once", () => {
@@ -669,8 +689,7 @@ describe("AI chat workspace", () => {
     expect(document.activeElement).toBe(input)
   })
   it("opens full-screen with a context selector and uses the existing message transport", async () => {
-    const onStreamMessage = vi.fn(async (_text: string, handlers: { onDelta: (text: string) => void }) => {
-      handlers.onDelta("Current results")
+    const onSendMessage = vi.fn(async () => {
       return { content: "Current results", runId: 42 }
     })
     const onContextChange = vi.fn()
@@ -686,7 +705,7 @@ describe("AI chat workspace", () => {
         ]}
         selectedContext="current"
         onContextChange={onContextChange}
-        onStreamMessage={onStreamMessage}
+        onSendMessage={onSendMessage}
       />,
     )
 
@@ -701,7 +720,7 @@ describe("AI chat workspace", () => {
 
     fireEvent.change(screen.getByTestId("erp-ai-chat-input"), { target: { value: "Show my stock" } })
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
-    await waitFor(() => expect(onStreamMessage).toHaveBeenCalledWith("Show my stock", expect.any(Object)))
+    await waitFor(() => expect(onSendMessage).toHaveBeenCalledWith("Show my stock"))
     expect(await screen.findByText("Current results")).toBeTruthy()
     expect(screen.getByText("Inspect run").getAttribute("href")).toBe("/ai-harness?runId=42")
   })

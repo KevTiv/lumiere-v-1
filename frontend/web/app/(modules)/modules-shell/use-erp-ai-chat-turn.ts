@@ -1,13 +1,13 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
-import type { AIChatPanel, ChatAction, ChatContext, ChatMessage, ChatMessageSourceRef } from "@lumiere/ui"
+import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react"
+import type { ChatAction, ChatContext, ChatMessage, ChatMessageSourceRef } from "@lumiere/ui"
 import type { ChatSkillTurn } from "@lumiere/ui/lib/ai-chat-types"
 import { outputQuery, type ChatOutputRequest } from "@lumiere/ui/lib/chat-outputs"
 import { isSavedGuide, type GuideDocument, type GuideDraft, type GuideReference } from "@lumiere/ui/lib/assistant-guide-types"
 import { atCommandsToIncludeTypes, buildAiUiContext, parseAtCommands } from "@lumiere/query-hooks/ai-ui-context"
-import { chatActionsToMetadata, persistedDraftsToChatActions, requestedOrderReducer } from "@lumiere/query-hooks/action-draft-intent"
-import { useAiMemoryRag, useAppendAiChatMessage, useCreateAiChatSession, type AiChatHistoryReference } from "@lumiere/query-hooks/hooks/ai-memory"
+import { persistedDraftsToChatActions, requestedOrderReducer } from "@lumiere/query-hooks/action-draft-intent"
+import { savedChatTurn, useAppendAiChatMessage, useCreateAiChatSession, type AiChatHistoryReference } from "@lumiere/query-hooks/hooks/ai-memory"
 import { useAiActionDraft } from "@lumiere/query-hooks/hooks/ai-harness"
 import { fetchAiActionDraftPayload, usePersistGatewayActionDrafts } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { useAiFinanceReview } from "@lumiere/query-hooks/hooks/ai-skills"
@@ -30,7 +30,8 @@ import {
 import type { RunnerView } from "@/lib/local-runner-controls"
 import type { RunnerReceipt } from "@/lib/local-runner-state"
 import { readChatAttachments } from "@/lib/ai-chat-attachments"
-import { saveAssistantHistory } from "@/lib/assistant-history"
+import { useAssistantChat } from "@/lib/use-assistant-chat"
+import { hasSavedChatMessage, saveAssistantHistory } from "@/lib/assistant-history"
 import type { useAssistantChatHistory } from "@/lib/use-assistant-chat-history"
 import type { useChatImportTasks } from "@/lib/chat-import-tasks"
 import type { DocumentSelectionDraft } from "@/lib/document-selection-actions"
@@ -116,7 +117,10 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
     currentHistoryScope, activeScope,
   } = params
 
-  const rag = useAiMemoryRag()
+  // A second SDK owner lets a background conversation finish independently.
+  const owner = JSON.stringify([actorHistoryScope, access.authorizationKey])
+  const primary = useAssistantChat(owner)
+  const secondary = useAssistantChat(owner)
   const actionDraft = useAiActionDraft()
   const persistActionDrafts = usePersistGatewayActionDrafts(orgId, operatingCompanyId ?? 0)
   const createSession = useCreateAiChatSession(orgId, operatingCompanyId ?? null)
@@ -132,22 +136,19 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
   const recentTurns = useRef(new Map<string, TurnProjection>())
   // Set when the user dismisses "Using: ..."; held until an answer with sources lands.
   const clearFollowUpAnchors = useRef<string | null>(null)
-  const currentActorHistory = useRef({ scope: actorHistoryScope })
-  if (currentActorHistory.current.scope !== actorHistoryScope) currentActorHistory.current = { scope: actorHistoryScope }
-
+  const currentActorHistory = useRef({ scope: actorHistoryScope, authorizationKey: access.authorizationKey })
+  if (currentActorHistory.current.scope !== actorHistoryScope || currentActorHistory.current.authorizationKey !== access.authorizationKey) {
+    currentActorHistory.current = { scope: actorHistoryScope, authorizationKey: access.authorizationKey }
+  }
   useEffect(() => {
     const requests = inFlight.current
     const recent = recentTurns.current
     return () => {
-      for (const { controller, frame } of requests.values()) {
-        controller.abort()
-        if (frame !== undefined) cancelAnimationFrame(frame)
-      }
+      for (const { controller } of requests.values()) controller.abort()
       requests.clear()
       recent.clear()
     }
-  }, [actorHistoryScope])
-
+  }, [actorHistoryScope, access.authorizationKey])
   useEffect(() => {
     const recent = recentTurns.current.get(historyScope)
     if (recent && initialMessages.some(message => message.role === "assistant" && message.metadata?.turnId === recent.id)) {
@@ -174,53 +175,39 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
       if (!sessionKey || !orgReady || operatingCompanyId == null || operatingCompanyId <= 0) return
       const { actorRequest } = args
       if (currentActorHistory.current !== actorRequest) return
+      const drafts = args.actions?.filter(action => action.type === "draft" && action.draft != null)
+      const actions = withNativeActionsMetadata(drafts?.length ? JSON.stringify({ actions: drafts }) : null, args.actions)
+      const references = withGuideReferencesMetadata(actions, args.guides)
+      const recovery = withAssistantRecoveryMetadata(references, args.recoveryPath, args.contextRecovery)
+      const turn = withStoredTurnMetadata(args.turnId, args.earlierContextUnavailable, recovery, args.importTaskIds, args.retryOfTurnId, args.outputRequest)
+      const messages = {
+        user: {
+          content: args.userText,
+          metadata: JSON.stringify({
+            turnId: args.turnId, retryOfTurnId: args.retryOfTurnId,
+            attachmentNames: args.attachmentNames, historyRefs: args.historyRefs,
+          }),
+        },
+        assistant: {
+          content: args.assistantText,
+          sources_json: JSON.stringify(args.sources),
+          model: args.model ?? null,
+          duration_ms: args.durationMs ?? null,
+          ...assistantHistoryResult(args.verification, turn, args),
+        },
+      }
+      const append = (role: keyof typeof messages) => appendMessage.mutateAsync({
+        session_key: sessionKey, role, ui_context_json: JSON.stringify(args.uiContext ?? null), ...messages[role],
+      })
       const result = await saveAssistantHistory({
         ensureSession: async () => undefined,
+        saved: async role => {
+          const rows = await savedChatTurn(operatingCompanyId, sessionKey, args.turnId)
+          return hasSavedChatMessage(rows, role, messages[role].content, messages[role].metadata)
+        },
         isCurrent: () => currentActorHistory.current === actorRequest,
-        appendUser: async () => {
-          await appendMessage.mutateAsync({
-            session_key: sessionKey,
-            role: "user",
-            content: args.userText,
-            ui_context_json: JSON.stringify(args.uiContext ?? null),
-            metadata: JSON.stringify({
-              turnId: args.turnId,
-              ...(args.retryOfTurnId && { retryOfTurnId: args.retryOfTurnId }),
-              ...(args.attachmentNames?.length ? { attachmentNames: args.attachmentNames } : {}),
-              ...(args.historyRefs?.length ? { historyRefs: args.historyRefs } : {}),
-            }),
-          })
-        },
-        appendAssistant: async () => {
-          await appendMessage.mutateAsync({
-            session_key: sessionKey,
-            role: "assistant",
-            content: args.assistantText,
-            sources_json: JSON.stringify(args.sources),
-            ui_context_json: JSON.stringify(args.uiContext ?? null),
-            model: args.model ?? null,
-            duration_ms: args.durationMs ?? null,
-            ...assistantHistoryResult(args.verification, withStoredTurnMetadata(args.turnId, args.earlierContextUnavailable, withAssistantRecoveryMetadata(
-              withGuideReferencesMetadata(
-                withNativeActionsMetadata(
-                  args.actions?.length || args.runId != null
-                    ? chatActionsToMetadata(
-                        (args.actions ?? []).filter(
-                          (action): action is Extract<ChatAction, { type: "draft" }> =>
-                            action.type === "draft" && action.draft != null,
-                        ),
-                        args.runId,
-                      )
-                    : null,
-                  args.actions,
-                ),
-                args.guides,
-              ),
-              args.recoveryPath,
-              args.contextRecovery,
-            ), args.importTaskIds, args.retryOfTurnId, args.outputRequest)),
-          })
-        },
+        appendUser: () => append("user"),
+        appendAssistant: () => append("assistant"),
       })
       if (result === "failed") setFailedHistoryScope(historyScope)
     },
@@ -310,7 +297,7 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
       input: string | ChatSkillTurn | CashConfirmation,
       signal: AbortSignal,
       setProgress: (progress: TurnProgress, canStop?: boolean) => void,
-      onDelta?: (delta: string) => void,
+      ask: ReturnType<typeof useAssistantChat>["ask"],
       guideRefs?: GuideReference[],
       questionGuide?: GuideDraft,
       hasUnsavedGuideEdits = false,
@@ -424,7 +411,7 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
       if (selectedDocument) {
         return runSpreadsheetSelectionTurn({
           userText, selectedDocument, attachmentsCount: attachments.length, orgId, operatingCompanyId,
-          selectedAgent, requestedAgentId, signal, onDelta, rag, sessionKey, selectedReferences,
+          selectedAgent, requestedAgentId, signal, ask, turnId, sessionKey, selectedReferences,
           outputRequest, isCurrent, setProgress, saveReply, clearReferences,
         })
       }
@@ -454,7 +441,7 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
         userText, generationQuery, turnId, retryOfTurnId, started, orgId, operatingCompanyId,
         sessionKey, selectedAgent, requestedAgentId, orderReducer, outputRequest, actionScope,
         turnPage, includeTypes, uiContext, guideRefs, importTaskRefs, importTaskIds, attachments,
-        attachmentNames, continuity, selectedReferences, signal, onDelta, rag, clearFollowUpAnchors,
+        attachmentNames, continuity, selectedReferences, signal, ask, clearFollowUpAnchors,
         currentActionContext, isCurrent, setProgress, resolveActionDrafts, saveReply, clearReferences,
       })
     },
@@ -462,36 +449,26 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
       plannerEnabled, pendingReview, reviewScope, mayReview, reviewCash, access, lowStockUnavailable,
       orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesLoading,
       sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences,
-      ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope,
+      ensureSession, buildRequestContext, resolveActionDrafts, persistExchange, actionScope,
       workspaceScope, module, allowedActionModules, pageComposition?.page, focusedImportTask,
       scopedSelectionDraft, farmOperationsEnabled, runnerEnabled, selectedRunner, runnerReceiptKey,
       historyScope, activeReviewScope, currentActionContext, currentHistoryScope, setPendingReview, setReviewRequest,
     ],
   )
 
-  const sendTurn = useCallback(async (
-    text: string | ChatSkillTurn | CashConfirmation,
-    onDelta?: (delta: string) => void,
-    turnId?: string,
-    guideRefs?: GuideReference[],
-    guide?: GuideDraft,
-    hasUnsavedGuideEdits = false,
-    files: readonly File[] = [],
-    restoredRunner?: RunnerReceipt,
-    retryOfTurnId?: string,
-    outputRequest?: ChatOutputRequest,
-  ) => {
+  const sendTurn = useCallback(async (text: string | ChatSkillTurn | CashConfirmation, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => {
     if (inFlight.current.has(historyScope) || inFlight.current.size >= 2) {
       throw new Error(i18n.t("aiChat.history.waitForReply", { defaultValue: "Wait for an Assistant response to finish before sending another message." }))
     }
     if (!restoredRunner && selectedAgent.startsWith("local:") && storedRunnerReceipt(runnerReceiptKey)) {
       throw new Error("Reconnect to the existing local run before sending another message.")
     }
+    const slot = [...inFlight.current.values()].some(turn => turn.slot === 0) ? 1 : 0
+    const chat = slot === 0 ? primary : secondary
     const request: InFlightTurn = {
+      slot,
       controller: new AbortController(),
-      projection: (onDelta || restoredRunner || typeof text !== "string") && turnId
-        ? { id: turnId, userText: typeof text === "string" ? text : text.question, content: "", timestamp: new Date(), settled: false }
-        : undefined,
+      projection: turnId ? { id: turnId, userText: typeof text === "string" ? text : text.question, content: "", timestamp: new Date(), settled: false } : undefined,
     }
     const setProgress = (progress: TurnProgress, canStop = false) => {
       if (request.controller.signal.aborted || inFlight.current.get(historyScope) !== request) return
@@ -499,21 +476,6 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
       request.canStop = canStop
       refreshSending(version => version + 1)
     }
-    const deliverDelta = onDelta ? (delta: string) => {
-      if (inFlight.current.get(historyScope) !== request) return
-      const projection = request.projection
-      if (projection) {
-        // readAssistantStream bounds reply size before emitting any delta.
-        request.projection = { ...projection, content: projection.content + delta }
-        if (request.frame === undefined) {
-          request.frame = requestAnimationFrame(() => {
-            request.frame = undefined
-            if (currentHistoryScope.current === historyScope) refreshSending(version => version + 1)
-          })
-        }
-      }
-      onDelta(delta)
-    } : undefined
     const rememberTurn = (outcome: { reply: Awaited<ReturnType<typeof runTurn>> & { stopped?: boolean } } | { error: string }) => {
       if (!request.projection || inFlight.current.get(historyScope) !== request) return
       const recent = recentTurns.current
@@ -525,55 +487,44 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
     inFlight.current.set(historyScope, request)
     refreshSending(version => version + 1)
     try {
-      const result = await runTurn(text, request.controller.signal, setProgress, deliverDelta, guideRefs, guide, hasUnsavedGuideEdits, turnId, files, restoredRunner, retryOfTurnId, outputRequest)
-      const reply = request.stopped ? { content: "", sources: [], stopped: true } : result
+      const result = await runTurn(text, request.controller.signal, setProgress, chat.ask, guideRefs, guide, hasUnsavedGuideEdits, turnId, files, restoredRunner, retryOfTurnId, outputRequest)
+      const reply = request.stopped !== undefined ? { content: request.stopped, sources: [], stopped: true } : result
       rememberTurn({ reply })
       return reply
     } catch (error) {
       rememberTurn({ error: error instanceof Error ? error.message : String(error) })
       throw error
     } finally {
-      if (request.frame !== undefined) cancelAnimationFrame(request.frame)
       if (inFlight.current.get(historyScope) === request) {
         inFlight.current.delete(historyScope)
+        chat.clear()
         refreshSending(version => version + 1)
       }
     }
-  }, [currentHistoryScope, historyScope, runTurn, selectedAgent, runnerReceiptKey])
-
+  }, [historyScope, runTurn, selectedAgent, runnerReceiptKey, primary, secondary])
   const reattachRunner = useCallback((receipt: RunnerReceipt) => {
     setReattachedAttempt(receipt.attemptId)
-    void sendTurn(receipt.prompt, undefined, receipt.turnId, undefined, undefined, false, [], receipt).catch(() => undefined)
+    void sendTurn(receipt.prompt, receipt.turnId, undefined, undefined, false, [], receipt).catch(() => undefined)
   }, [sendTurn])
-
   useEffect(() => {
     if (!open || !sessionKey || !availableHistory || history.archived || !runnerEnabled || inFlight.current.has(historyScope)) return
     const receipt = storedRunnerReceipt(runnerReceiptKey)
     if (receipt && receipt.attemptId !== reattachedAttempt) reattachRunner(receipt)
   }, [open, sessionKey, availableHistory, history.archived, runnerEnabled, historyScope, runnerReceiptKey, reattachedAttempt, reattachRunner])
-
-  const stopReply = useCallback(() => {
-    if (currentHistoryScope.current !== historyScope) return
-    const request = inFlight.current.get(historyScope)
-    if (!request?.canStop) return
-    request.stopped = true
-    request.canStop = false
-    request.progress = undefined
-    request.controller.abort()
+  const pendingTurn = inFlight.current.get(historyScope)
+  const activeChat = pendingTurn?.slot === 1 ? secondary : primary
+  const projection = pendingTurn?.projection
+  const visibleTurn = projection
+    ? { ...projection, content: activeChat.text(projection.id) }
+    : recentTurns.current.get(historyScope)
+  const canStop = pendingTurn && !pendingTurn.controller.signal.aborted && (activeChat.isLoading || pendingTurn.canStop)
+  const stopReply = () => {
+    if (!canStop || inFlight.current.get(historyScope) !== pendingTurn) return
+    pendingTurn.stopped = visibleTurn?.content ?? ""
+    pendingTurn.controller.abort()
     refreshSending(version => version + 1)
-  }, [currentHistoryScope, historyScope])
-
-  const onSendMessage = useCallback(
-    (text: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string, outputRequest?: ChatOutputRequest) =>
-      sendTurn(text, undefined, turnId, undefined, undefined, false, files, undefined, retryOfTurnId, outputRequest),
-    [sendTurn],
-  )
-  const onStreamMessage = useCallback<NonNullable<ComponentProps<typeof AIChatPanel>["onStreamMessage"]>>(
-    (text, handlers, files) =>
-      sendTurn(text, handlers.onDelta, handlers.turnId, undefined, undefined, false, files, undefined, handlers.retryOfTurnId, handlers.outputRequest),
-    [sendTurn],
-  )
-
+  }
+  const onSendMessage = useCallback((text: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => sendTurn(text, turnId, undefined, undefined, false, files, undefined, retryOfTurnId, outputRequest), [sendTurn])
   const onGuideSaved = useCallback(async (guide: GuideDocument) => {
     const scope = currentActorHistory.current
     if (scope.scope !== actorHistoryScope || currentHistoryScope.current !== historyScope ||
@@ -603,7 +554,7 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
       references = [{ guideId: guide.guideId, revision: guide.revision }]
     }
     if (draftOverride) currentGuide = guideQuestionEdits(currentGuide, draftOverride)
-    const reply = await sendTurn(question, undefined, undefined, references, currentGuide, Boolean(draftOverride))
+    const reply = await sendTurn(question, undefined, references, currentGuide, Boolean(draftOverride))
     if (activeScope.current !== scope) throw new Error("The company changed while answering. Reopen the guide in the current company.")
     if (("stopped" in reply && reply.stopped) || ("outputUnavailable" in reply && reply.outputUnavailable)) throw new Error(i18n.t("aiChat.output.missing"))
     return reply.content
@@ -620,7 +571,9 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
     reattachRunner,
     stopReply,
     onSendMessage,
-    onStreamMessage,
+    visibleTurn,
+    canStop,
+    turnProgress: pendingTurn && activeChat.isLoading ? "answering" as const : pendingTurn?.progress,
     onGuideSaved,
     askAboutGuide,
   }

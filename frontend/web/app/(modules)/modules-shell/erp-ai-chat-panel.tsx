@@ -101,8 +101,12 @@ export function ErpAiChatPanel({
   const history = useAssistantChatHistory(readScope, props.open, onRevealChat)
   const actorHistoryScope = history.scope
   const sessionKey = history.sessionKey
-  const historyScope = JSON.stringify([identity, organizationId, operatingCompanyId, sessionKey])
-  const runnerReceiptKey = `lumiere:local-runner:v1:${historyScope}`
+  const access = useMemo(() => assistantAccess(rbac, actionScope, {
+    workspaceProfile, farmOperationsEnabled, firstOrgProfile,
+  }), [rbac, actionScope, workspaceProfile, farmOperationsEnabled, firstOrgProfile])
+  const sessionScope = JSON.stringify([identity, organizationId, operatingCompanyId, sessionKey])
+  const historyScope = JSON.stringify([sessionScope, access.authorizationKey])
+  const runnerReceiptKey = `lumiere:local-runner:v1:${sessionScope}`
   const runnerQuery = useQuery({
     queryKey: ["assistant-local-runner", actorHistoryScope],
     enabled: Boolean(props.open && actorHistoryScope && operatingCompanyId && operatingCompanyId > 0),
@@ -154,9 +158,6 @@ export function ErpAiChatPanel({
   const activeScope = useRef<string | null>(null)
   activeScope.current = actorHistoryScope
 
-  const access = useMemo(() => assistantAccess(rbac, actionScope, {
-    workspaceProfile, farmOperationsEnabled, firstOrgProfile,
-  }), [rbac, actionScope, workspaceProfile, farmOperationsEnabled, firstOrgProfile])
   const { contextOptions, allowedModules: allowedActionModules, canOpenSkillSetup } = access
   const reviewedActions = useMemo(() => reviewedActionsFor(access), [access])
   const [proposal, setProposal] = useState<{ scope: string; text: string } | null>(null)
@@ -367,7 +368,7 @@ export function ErpAiChatPanel({
 
   return (
     <AIChatPanel
-      key={JSON.stringify([identity, organizationId, operatingCompanyId])}
+      key={JSON.stringify([identity, organizationId, operatingCompanyId, access.authorizationKey])}
       {...props}
       {...(canPropose ? { onPrepareWorkflow: prepareWorkflow } : {})}
       config={chatConfig}
@@ -377,10 +378,10 @@ export function ErpAiChatPanel({
       draft={history.draft}
       allowOutputRequests={!scopedSelectionDraft || !history.draft.value.includes(scopedSelectionDraft.text)}
       sendPending={Boolean(turn.pendingTurn)}
-      turnProjection={turn.pendingTurn?.projection ?? turn.recentTurns.current.get(historyScope)}
-      turnProgress={turn.pendingTurn?.progress}
+      turnProjection={turn.visibleTurn}
+      turnProgress={turn.turnProgress}
       canOpenSkillSetup={canOpenSkillSetup}
-      onStopReply={turn.pendingTurn?.canStop ? turn.stopReply : undefined}
+      onStopReply={turn.canStop ? turn.stopReply : undefined}
       renderMessageActions={renderMessageActions}
       renderImportTask={importTasks.renderReceipt}
       renderCitation={renderCitation}
@@ -404,7 +405,7 @@ export function ErpAiChatPanel({
           hasPendingTurn={Boolean(turn.pendingTurn)}
           onCancelReview={() => setPendingReview(null)}
           onConfirmCashReview={confirmation => {
-            void turn.sendTurn(confirmation, undefined, crypto.randomUUID()).catch(() => {
+            void turn.sendTurn(confirmation, crypto.randomUUID()).catch(() => {
               // In-flight turn errors are shown in the same conversation projection.
             })
           }}
@@ -455,9 +456,8 @@ export function ErpAiChatPanel({
       agentOptions={runnerAgents.length ? [...chatAgents, ...runnerAgents] : chatAgents}
       selectedAgent={selectedAgent}
       onAgentChange={setSelectedAgent}
-      lowStock={{ unavailableReason: lowStockUnavailable, run: (skillTurn, turnId) => turn.sendTurn(skillTurn, undefined, turnId) }}
+      lowStock={{ unavailableReason: lowStockUnavailable, run: (skillTurn, turnId) => turn.sendTurn(skillTurn, turnId) }}
       onSendMessage={turn.onSendMessage}
-      onStreamMessage={turn.onStreamMessage}
       enableChatAttachments
       onImportFiles={importTasks.onImportFiles}
       onOpenSavedImports={importTasks.openSavedImports}

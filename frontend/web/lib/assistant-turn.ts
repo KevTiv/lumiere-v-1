@@ -1,11 +1,10 @@
 import type { ChatContextRecovery } from "@lumiere/ui/lib/ai-chat-types"
-import type { GuideReference } from "@lumiere/ui/lib/assistant-guide-types"
+import { z } from "zod"
 import { guideId, guideRevision } from "./assistant-guides"
-import type { AiRagSource } from "@lumiere/query-hooks/hooks/ai-memory"
-import { HttpResponseError, httpResponseError } from "@lumiere/api-client/response-error"
-import { parseAssistantUiProposals, type AssistantUiProposal } from "./assistant-native-actions"
-import { parseImportTaskStatuses } from "./import-task-status"
-import type { ChatImportTaskStatus } from "@lumiere/ui/lib/import-task-status"
+import type { AiRagRequest } from "@lumiere/query-hooks/hooks/ai-memory"
+import { HttpResponseError } from "@lumiere/api-client/response-error"
+import { parseAssistantUiProposals } from "./assistant-native-actions"
+import { importTaskStatuses } from "./import-task-status"
 
 export type TurnFailure = "denied" | "unavailable" | "failed" | "outcome_unknown"
 type SetupFailure = {
@@ -20,12 +19,7 @@ type SetupFailure = {
   recoveryPath?: "/ai-skills"
 }
 export type AssistantTurnFailure = { kind: TurnFailure; setup?: SetupFailure; retryMessage?: string }
-export type AssistantVerification = {
-  outcome: "admitted" | "qualified" | "requires_review" | "blocked"
-  methods: string[]
-  limitations: string[]
-  reason?: string | null
-}
+export type AssistantVerification = z.infer<typeof verification>
 type TurnAttempt<T> = { kind: "ready"; value: T } | AssistantTurnFailure
 export type AssistantTurn<A, D> = {
   answer: TurnAttempt<A>
@@ -139,127 +133,49 @@ export async function coordinateAssistantTurn<A, D>(args: {
 
 const MAX_ASSISTANT_STREAM_BYTES = 4 * 1024 * 1024
 const MAX_ASSISTANT_EVENT_LENGTH = 1024 * 1024
-const MAX_ASSISTANT_ANSWER_LENGTH = 256 * 1024
+export const MAX_ASSISTANT_ANSWER_LENGTH = 256 * 1024
 
 export function assistantRagPath(explicitRecord: boolean) {
   return explicitRecord ? "/api/ai/rag" : "/api/ai/rag/stream"
 }
 
-class AssistantStreamError extends Error {
-  constructor(
-    readonly reason: "content_type" | "event_size" | "answer_size" | "stream_size"
-      | "metadata" | "upstream_error" | "incomplete" | "unexpected_event",
-    message: string,
-  ) {
-    super(message)
-  }
+/** Only the scoped question and supported references cross the gateway boundary. */
+export function ragRequestBody({
+  query, companyId, agent_id, include_types, limit, ui_context, guide_refs, chat_session_key,
+  locale, history_refs, clear_anchors, import_task_refs, attachments, spreadsheet_selection,
+}: AiRagRequest) {
+  return JSON.stringify({
+    query, companyId, agent_id, limit, ui_context, chat_session_key, locale, spreadsheet_selection,
+    include_types: include_types?.length ? include_types : undefined,
+    guide_refs: guide_refs?.length ? guide_refs : undefined,
+    history_refs: history_refs?.length ? history_refs : undefined,
+    clear_anchors: clear_anchors || undefined,
+    import_task_refs: import_task_refs?.length ? import_task_refs : undefined,
+    attachments: attachments?.length ? attachments : undefined,
+  })
 }
 
-function assistantRequestId(response: Response) {
-  const requestId = response.headers.get("x-lumiere-ai-request-id")
-  return requestId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)
-    ? requestId
-    : undefined
-}
-
-export async function readAssistantReply(
-  response: Response,
-  transport: "json" | "sse",
-  onDelta: (text: string) => void,
-) {
-  const diagnostics = { requestId: assistantRequestId(response), status: response.status, transport }
-  try {
-    if (!response.ok) throw await httpResponseError(response, "Assistant request rejected")
-    const reply = transport === "sse"
-      ? await readAssistantStream(response, (data) => assistantAnswerMetadata(JSON.parse(data)), onDelta)
-      : assistantAnswer(await response.json())
-    console.info("[ai.chat] reply_confirmed", {
-      ...diagnostics, runId: reply.run_id, sourceCount: reply.sources.length, verification: reply.verification?.outcome,
-    })
-    return reply
-  } catch (error) {
-    const reason = error instanceof AssistantStreamError ? error.reason
-      : error instanceof HttpResponseError ? "http_error"
-      : error instanceof TypeError ? "read_error"
-      : "invalid_reply"
-    console.warn("[ai.chat] reply_rejected", { ...diagnostics, reason })
-    throw error
-  }
-}
-
-/** Deliver admitted text provisionally. Only a complete stream returns answer metadata. */
-export async function readAssistantStream<T>(
-  response: Response,
-  parseMetadata: (raw: string) => T,
-  onDelta?: (text: string) => void,
-): Promise<T & { answer: string }> {
-  if (!response.ok) throw await httpResponseError(response, "Assistant stream rejected")
-  if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) {
-    throw new AssistantStreamError("content_type", "Assistant stream is unavailable")
-  }
-  const reader = response.body.getReader()
+/** Bound bytes before the SDK or JSON decoder buffers them. The TanStack
+ * encoder uses a single data line per event. Reject invalid UTF-8 across reads. */
+export function boundedAssistantBody(response: Response, events = false, signal?: AbortSignal) {
+  if (!response.body) throw new Error("Missing reply")
   const decoder = new TextDecoder("utf-8", { fatal: true })
-  let receivedBytes = 0
-  let buffer = ""
-  let answer = ""
-  let metadata: T | undefined
-  let completed = false
-  const event = (raw: string) => {
-    if (raw.length > MAX_ASSISTANT_EVENT_LENGTH) throw new AssistantStreamError("event_size", "Assistant stream event exceeds its size limit")
-    const lines = raw.split(/\r?\n/)
-    const name = lines.find(line => line.startsWith("event:"))?.slice(6).trim()
-    const data = lines.filter(line => line.startsWith("data:")).map(line => line.slice(5).replace(/^ /, "")).join("\n")
-    if (completed && name) throw new AssistantStreamError("unexpected_event", "Assistant stream continued after completion")
-    if (name === "delta") {
-      if (answer.length + data.length > MAX_ASSISTANT_ANSWER_LENGTH) throw new AssistantStreamError("answer_size", "Assistant answer exceeds its size limit")
-      answer += data
-    } else if (name === "sources") {
-      try {
-        metadata = parseMetadata(data)
-      } catch {
-        throw new AssistantStreamError("metadata", "Assistant source metadata is invalid")
+  let bytes = 0, eventLength = 0, previousBreak = false
+  return response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytes += chunk.byteLength
+      if (bytes > MAX_ASSISTANT_STREAM_BYTES) throw new Error("Oversized reply")
+      const text = decoder.decode(chunk, { stream: true })
+      if (events) for (const char of text) {
+        if (char === "\n" && previousBreak) eventLength = 0
+        else eventLength += char.length
+        if (char !== "\r") previousBreak = char === "\n"
+        if (eventLength > MAX_ASSISTANT_EVENT_LENGTH && char !== "\n") throw new Error("Oversized event")
       }
-    } else if (name === "error") throw new AssistantStreamError("upstream_error", "Assistant stream failed")
-    else if (name === "done") {
-      if (!metadata || !answer.trim()) throw new AssistantStreamError("incomplete", "Assistant stream is incomplete")
-      completed = true
-    }
-  }
-  try {
-    while (true) {
-      const { value, done } = await reader.read()
-      receivedBytes += value?.byteLength ?? 0
-      if (receivedBytes > MAX_ASSISTANT_STREAM_BYTES) throw new AssistantStreamError("stream_size", "Assistant stream exceeds its size limit")
-      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true })
-      const parts = buffer.split(/\r?\n\r?\n/)
-      buffer = parts.pop() ?? ""
-      if (buffer.length > MAX_ASSISTANT_EVENT_LENGTH) throw new AssistantStreamError("event_size", "Assistant stream event exceeds its size limit")
-      const priorLength = answer.length
-      for (const part of parts) event(part)
-      if (answer.length > priorLength) onDelta?.(answer.slice(priorLength))
-      // The gateway emits done only after verification. A late connection
-      // error must not invalidate a reply whose terminal event already arrived.
-      if (completed || done) break
-    }
-    if (buffer.trim()) event(buffer)
-    if (!completed || !metadata) throw new AssistantStreamError("incomplete", "Assistant stream ended before completion")
-    return { ...metadata, answer }
-  } finally {
-    void reader.cancel().catch(() => undefined)
-    reader.releaseLock()
-  }
-}
-
-function assistantVerification(value: unknown): AssistantVerification | undefined {
-  if (value == null) return undefined
-  if (typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid assistant verification")
-  const raw = value as Partial<AssistantVerification>
-  const limitations = raw.limitations === undefined ? [] : raw.limitations
-  if (!["admitted", "qualified", "requires_review", "blocked"].includes(raw.outcome ?? "")
-    || !Array.isArray(raw.methods) || raw.methods.some(method => typeof method !== "string")
-    || !Array.isArray(limitations) || limitations.some(limit => typeof limit !== "string")
-    || (raw.reason != null && typeof raw.reason !== "string")) throw new Error("Invalid assistant verification")
-  return { outcome: raw.outcome as AssistantVerification["outcome"], methods: raw.methods, limitations, reason: raw.reason }
+      controller.enqueue(chunk)
+    },
+    flush() { decoder.decode() },
+  }), { signal })
 }
 
 export function assistantOutputWithheld(verification?: AssistantVerification): boolean {
@@ -269,63 +185,65 @@ export function assistantOutputWithheld(verification?: AssistantVerification): b
 /** Persist the verdict rather than treating a successful transport as an admitted answer.
  * This browser-authored history metadata is not independent evidence or review authority.
  */
-export function assistantHistoryResult(verification: AssistantVerification | undefined, metadata: string | null) {
+export function assistantHistoryResult(
+  verification: AssistantVerification | undefined,
+  metadata: string | null,
+  { runId, requestId }: { runId?: number; requestId?: string } = {},
+) {
   return {
     status: assistantOutputWithheld(verification) ? "failed" : "completed",
-    metadata: verification
-      ? JSON.stringify({ ...(metadata ? JSON.parse(metadata) : {}), answerVerification: verification })
-      : metadata,
+    metadata: verification || runId != null || requestId ? JSON.stringify({
+      ...(metadata ? JSON.parse(metadata) : {}),
+      ...(runId != null && Number.isSafeInteger(runId) && runId > 0 && { runId }),
+      requestId, answerVerification: verification,
+    }) : metadata,
   }
 }
 
-/** Fail closed before joining an answer to independently prepared draft cards. */
-export function assistantAnswerMetadata(value: unknown): { sources: AiRagSource[]; model?: string; run_id?: number; guides?: GuideReference[]; ui_actions?: AssistantUiProposal[]; importTasks?: ChatImportTaskStatus[]; earlierContextUnavailable?: boolean; verification?: AssistantVerification; contextRecovery?: ChatContextRecovery } {
-  if (value == null || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid assistant metadata")
-  const raw = value as { sources?: unknown; model?: unknown; run_id?: unknown; related_guides?: unknown; ui_actions?: unknown; import_task_statuses?: unknown; earlier_context_unavailable?: unknown; verification?: unknown; context_recovery?: unknown }
-  if (!Array.isArray(raw.sources)) throw new Error("Invalid assistant sources")
-  for (const item of raw.sources) {
-    if (item == null || typeof item !== "object" || Array.isArray(item)) throw new Error("Invalid assistant source")
-    const source = item as AiRagSource
-    if (!["live", "passage", "activity", "web"].includes(source.kind)
-      || !["authoritative", "persisted", "retrieved"].includes(source.trust)
-      || typeof source.text_snippet !== "string") throw new Error("Invalid assistant source")
-    if (source.instruction_trust != null && source.instruction_trust !== "untrusted") {
-      throw new Error("Invalid assistant source instruction trust")
-    }
-    for (const key of ["entity_type", "entity_id", "source_kind", "source_key", "source_version", "passage_key", "content_hash", "label", "field", "snapshot_at", "url", "fetched_at"] as const) {
-      if (source[key] != null && typeof source[key] !== "string") throw new Error("Invalid assistant source field")
-    }
-    if (source.from_anchor != null && typeof source.from_anchor !== "boolean") throw new Error("Invalid assistant source anchor flag")
-    if (source.score != null && (typeof source.score !== "number" || !Number.isFinite(source.score))) throw new Error("Invalid source score")
-    if (source.passage_id != null && (!Number.isSafeInteger(source.passage_id) || source.passage_id <= 0)) throw new Error("Invalid passage identity")
+// Local runners and managed replies share one projection. The gateway contract
+// additionally requires scores, instruction trust and evidence for generated runs.
+const id = z.number().int().positive().safe()
+const text = z.string()
+const verification = z.object({
+  outcome: z.enum(["admitted", "qualified", "requires_review", "blocked"]),
+  methods: text.array(), limitations: text.array().default([]), reason: text.nullish(),
+})
+const source = z.object({
+  kind: z.enum(["live", "passage", "activity", "web"]),
+  trust: z.enum(["authoritative", "persisted", "retrieved"]),
+  instruction_trust: z.literal("untrusted").optional(), text_snippet: text, score: z.number().finite().optional(),
+  entity_type: text.optional(), entity_id: text.optional(), source_kind: text.optional(), passage_id: id.optional(),
+  source_key: text.optional(), source_version: text.optional(), passage_key: text.optional(), content_hash: text.optional(),
+  label: text.optional(), field: text.optional(), snapshot_at: text.optional(), from_anchor: z.boolean().optional(),
+  url: text.optional(), fetched_at: text.optional(),
+})
+export const assistantMetadata = z.object({
+  sources: source.array(), model: text.optional(), run_id: id.optional(), verification: verification.optional(),
+  related_guides: z.object({
+    guideId: text.refine(guideId), revision: z.preprocess(guideRevision, id),
+    title: text.optional(), module: text.optional(),
+  }).array().max(10).optional(),
+  earlier_context_unavailable: z.boolean().optional(), context_recovery: z.unknown().transform(parseContextRecovery),
+  ui_actions: z.unknown().transform(parseAssistantUiProposals).optional(),
+  import_task_statuses: importTaskStatuses.optional(),
+})
+
+export function projectAssistantMetadata(raw: z.infer<typeof assistantMetadata>) {
+  return {
+    sources: raw.sources, guides: raw.related_guides, model: raw.model, run_id: raw.run_id,
+    ...(raw.verification && { verification: raw.verification }),
+    ...(raw.context_recovery && { contextRecovery: raw.context_recovery }),
+    ...(raw.earlier_context_unavailable && { earlierContextUnavailable: true }),
+    ...(raw.ui_actions && { ui_actions: raw.ui_actions }),
+    ...(raw.import_task_statuses && { importTasks: raw.import_task_statuses }),
   }
-  if (raw.model != null && typeof raw.model !== "string") throw new Error("Invalid assistant model")
-  if (raw.run_id != null && (typeof raw.run_id !== "number" || !Number.isSafeInteger(raw.run_id) || raw.run_id <= 0)) throw new Error("Invalid assistant run")
-  let guides: GuideReference[] | undefined
-  if (raw.related_guides != null) {
-    if (!Array.isArray(raw.related_guides) || raw.related_guides.length > 10) throw new Error("Invalid assistant guides")
-    guides = raw.related_guides.map((item: unknown) => {
-      if (item == null || typeof item !== "object" || Array.isArray(item)) throw new Error("Invalid assistant guide")
-      const ref = item as { guideId?: unknown; revision?: unknown; title?: unknown; module?: unknown }
-      const id = guideId(ref.guideId), revision = guideRevision(ref.revision)
-      if (!id || revision == null || (ref.title != null && typeof ref.title !== "string") || (ref.module != null && typeof ref.module !== "string")) throw new Error("Invalid assistant guide reference")
-      return { guideId: id, revision, title: typeof ref.title === "string" ? ref.title : undefined, module: typeof ref.module === "string" ? ref.module : undefined }
-    })
-  }
-  const verification = assistantVerification(raw.verification)
-  const contextRecovery = parseContextRecovery(raw.context_recovery)
-  return { sources: raw.sources as AiRagSource[], guides, model: typeof raw.model === "string" ? raw.model : undefined, run_id: typeof raw.run_id === "number" ? raw.run_id : undefined,
-    ...(verification ? { verification } : {}),
-    ...(contextRecovery ? { contextRecovery } : {}),
-    ...(raw.earlier_context_unavailable === true ? { earlierContextUnavailable: true } : {}),
-    ...(raw.ui_actions !== undefined ? { ui_actions: parseAssistantUiProposals(raw.ui_actions) } : {}),
-    ...(raw.import_task_statuses !== undefined ? { importTasks: parseImportTaskStatuses(raw.import_task_statuses) } : {}),
-  }
+}
+
+export function assistantAnswerMetadata(value: unknown) {
+  return projectAssistantMetadata(assistantMetadata.parse(value))
 }
 
 export function assistantAnswer(value: unknown) {
-  const metadata = assistantAnswerMetadata(value)
-  const raw = value as { answer?: unknown }
-  if (typeof raw.answer !== "string" || !raw.answer.trim()) throw new Error("Invalid assistant answer")
-  return { ...metadata, answer: raw.answer }
+  const { answer } = z.object({ answer: text.max(MAX_ASSISTANT_ANSWER_LENGTH).refine(s => s.trim().length > 0) }).parse(value)
+  return { ...assistantAnswerMetadata(value), answer }
 }
