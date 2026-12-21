@@ -737,7 +737,7 @@
     "savedTask": {
       "state": "not_connected",
       "reason": "The standalone journal CSV and its header/line bundle are separate from the saved historical expense workflow.",
-      "recovery": "Use Accounting’s existing journal import for this shape."
+      "recovery": "Use Accounting\u2019s existing journal import for this shape."
     },
     "served": "unverified",
     "evidence": [
@@ -942,7 +942,7 @@
         "surface": "products",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-products-and-catalog-tabs.ts",
         "marker": "setCsvKind('uomCategory')"
       }
     ],
@@ -972,7 +972,7 @@
         "surface": "products",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-products-and-catalog-tabs.ts",
         "marker": "setCsvKind('uom')"
       }
     ],
@@ -1002,14 +1002,14 @@
         "surface": "products",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-product-categories-tab.ts",
         "marker": "setCsvKind('productCategory')"
       },
       {
         "surface": "inventory",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-product-categories-tab.ts",
         "marker": "toolbarProductCategories"
       }
     ],
@@ -1039,7 +1039,7 @@
         "surface": "products",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-products-and-catalog-tabs.ts",
         "marker": "setCsvKind('product')"
       },
       {
@@ -1053,7 +1053,7 @@
         "surface": "products",
         "format": "saved_task",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-products-and-catalog-tabs.ts",
         "marker": "savedImportIntakeHref('product')"
       }
     ],
@@ -1094,7 +1094,7 @@
         "surface": "products",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-products-and-catalog-tabs.ts",
         "marker": "setCsvKind('productVariant')"
       }
     ],
@@ -1124,7 +1124,7 @@
         "surface": "warehouse",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-warehouse-and-stock-tabs.ts",
         "marker": "setCsvKind('warehouse')"
       }
     ],
@@ -1154,7 +1154,7 @@
         "surface": "warehouse",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-warehouse-and-stock-tabs.ts",
         "marker": "setCsvKind('stockLocation')"
       },
       {
@@ -1168,7 +1168,7 @@
         "surface": "warehouse",
         "format": "saved_task",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-warehouse-and-stock-tabs.ts",
         "marker": "savedImportIntakeHref('stock_location')"
       }
     ],
@@ -1209,7 +1209,7 @@
         "surface": "inventory",
         "format": "csv_file_or_paste",
         "availability": "workspace_authority",
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/build-warehouse-and-stock-tabs.ts",
         "marker": "setCsvKind('stockQuant')"
       }
     ],
@@ -1252,7 +1252,7 @@
         "marker": "table_name: \"lot\""
       },
       {
-        "path": "frontend/web/app/(modules)/inventory/inventory-client.tsx",
+        "path": "frontend/web/app/(modules)/inventory/tabs/inventory-csv-modals.tsx",
         "marker": "csvKind === 'lot'"
       }
     ]
@@ -1723,7 +1723,7 @@
       "state": "evidence_only",
       "capability": "overview",
       "reason": "Overview is a derived view without an independent CSV import.",
-      "recovery": "Verify the owning module’s results before using Overview totals."
+      "recovery": "Verify the owning module\u2019s results before using Overview totals."
     },
     "served": "unverified",
     "evidence": [
