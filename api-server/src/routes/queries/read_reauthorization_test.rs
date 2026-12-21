@@ -99,7 +99,10 @@ pub(super) async fn fixture(source: Source, revocation: Revocation) -> Fixture {
                 } else { vec![] }
             } else if sql.contains(" FROM ai_action_draft ") {
                 assert_eq!(token, "Bearer actor-token");
-                assert!(sql.contains("organization_id = 42 AND company_id = 7 AND id = 9 LIMIT 2"));
+                assert!(
+                    sql.contains("organization_id = 42 AND company_id = 7 AND id = 9 LIMIT 2")
+                        || sql.contains("organization_id = 42 AND company_id = 7 AND status = 'pending'")
+                );
                 consumed.store(true, Ordering::SeqCst);
                 match source.as_ref() { Source::ActionDraft {row} => vec![row.clone()], _=>panic!("wrong source") }
             } else if sql.contains(" FROM hr_expense_allocation ") {

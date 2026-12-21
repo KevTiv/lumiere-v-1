@@ -5,14 +5,15 @@
 //! closed adapter reads one supported ERP row, converts only version-pinned
 //! fields, and hashes the typed snapshot with the canonical evaluator helper.
 
+use super::encoding::exact_scaled_integer;
 use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
+use super::authorization::{require_workflow_company_access, require_workflow_subject_read};
 use crate::accounting::journal_entries::{account_move, AccountMove};
 use crate::accounting::payments::{account_payment, AccountPayment};
-use crate::core::organization::require_company_in_organization;
 use crate::core::reference::{require_currency_by_id, Currency};
 use crate::helpers::check_permission;
 use crate::inventory::stock::{stock_picking, StockPicking};
@@ -183,8 +184,8 @@ pub fn request_workflow_subject_snapshot(
 ) -> Result<(), String> {
     ensure_supported_model(&params.subject_model)?;
     require_snapshot_command_permission(ctx, organization_id)?;
-    check_permission(ctx, organization_id, &params.subject_model, "read")?;
-    require_company_in_organization(ctx, organization_id, company_id)?;
+    require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
+    require_workflow_subject_read(ctx, organization_id, ctx.sender(), &params.subject_model)?;
 
     let version = ctx
         .db
@@ -322,7 +323,7 @@ pub(crate) fn build_condition_snapshot(
     Ok(snapshot)
 }
 
-fn ensure_supported_model(model: &str) -> Result<(), String> {
+pub(super) fn ensure_supported_model(model: &str) -> Result<(), String> {
     match model {
         "sale_order" | "purchase_order" | "account_move" | "account_payment" | "stock_picking" => {
             Ok(())
@@ -343,7 +344,7 @@ fn require_snapshot_command_permission(
     })
 }
 
-fn load_subject_row(
+pub(super) fn load_subject_row(
     ctx: &ReducerContext,
     organization_id: u64,
     company_id: u64,
@@ -435,7 +436,7 @@ fn load_subject_row(
     }
 }
 
-fn require_row_scope(
+pub(super) fn require_row_scope(
     label: &str,
     row_organization_id: u64,
     row_company_id: u64,
@@ -841,25 +842,6 @@ fn decimal(value: f64, scale: u32, label: &str) -> Result<FixedPointDecimal, Str
     })
 }
 
-fn exact_scaled_integer(value: f64, scale: u32, label: &str) -> Result<i64, String> {
-    if !value.is_finite() {
-        return Err(format!("{label} must be finite"));
-    }
-    let multiplier = 10_u64
-        .checked_pow(scale)
-        .ok_or_else(|| format!("{label} scale is outside fixed-point range"))?;
-    let scaled = value * multiplier as f64;
-    if scaled < i64::MIN as f64 || scaled > i64::MAX as f64 {
-        return Err(format!("{label} is outside fixed-point range"));
-    }
-    let rounded = scaled.round();
-    let tolerance = f64::EPSILON * scaled.abs().max(1.0) * 4.0;
-    if (scaled - rounded).abs() > tolerance {
-        return Err(format!("{label} is not exact at scale {scale}"));
-    }
-    Ok(rounded as i64)
-}
-
 fn snapshot_scope_id(
     requester: Identity,
     organization_id: u64,
@@ -881,4 +863,20 @@ fn snapshot_scope_id(
 fn hash_key_string(hasher: &mut Sha256, value: &str) {
     hasher.update((value.len() as u64).to_be_bytes());
     hasher.update(value.as_bytes());
+}
+
+pub(crate) fn formality_snapshot(
+    ctx: &ReducerContext,
+    scope: lumiere_policy_core::formalities::Scope,
+    id: u64,
+) -> Result<String, String> {
+    use crate::formalities::formal_occurrence;
+    let row = ctx
+        .db
+        .formal_occurrence()
+        .id()
+        .find(id)
+        .filter(|r| r.company_id == scope.company_id && r.organization_id == scope.organization_id)
+        .ok_or("Occurrence unavailable")?;
+    lumiere_policy_core::formality_rules::digest(&(scope, id, row.revision, row.snapshot_json))
 }

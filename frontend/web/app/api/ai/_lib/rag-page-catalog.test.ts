@@ -7,15 +7,25 @@ import { z } from "zod"
 
 import type { QueryResourceState } from "@lumiere/api-client"
 import * as uiContext from "@lumiere/erp-shared/ai-ui-context"
+import * as chatAttachments from "@lumiere/erp-shared/ai-chat-attachments"
 import * as assistantActions from "@lumiere/query-hooks/assistant-actions"
 import type { ApiSession } from "@/lib/api-session"
+import { chatReadPlan } from "../../../../lib/assistant-read-plan"
+import { plannerScope } from "../../../../lib/chat-planner-scope"
+import { sessionPermissionCheck } from "../../../../lib/session-permissions"
+import { canReadAssistantSurface } from "../../../../lib/assistant-draft-permissions"
 import * as agentSelection from "../rag/agent-selection"
 import * as guideReferences from "./guide-references"
+import * as historyReferences from "./history-references"
 import * as importTaskReferences from "./import-task-references"
 import { positiveInteger } from "./positive-integer"
 import * as uiActions from "./rag-ui-actions"
 
-function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
+function loadModule<T>(
+  file: string,
+  dependencies: Record<string, unknown>,
+  globals: Record<string, unknown> = {},
+): T {
   const compiled = ts.transpileModule(
     readFileSync(new URL(file, import.meta.url), "utf8"),
     {
@@ -27,8 +37,10 @@ function loadModule<T>(file: string, dependencies: Record<string, unknown>): T {
   ).outputText
   const module = { exports: {} as T }
   runInNewContext(compiled, {
+    ...globals,
     module,
     exports: module.exports,
+    TextEncoder,
     require: (name: string) => {
       assert.ok(name in dependencies, `Unexpected dependency ${name}`)
       return dependencies[name]
@@ -67,6 +79,28 @@ const baseRow = {
   name: "Orders by status",
 }
 const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+
+test("company add-ons require delegated access without a pack lookup", async () => {
+  const permissions = new Set<string>()
+  const { serverAssistantPacks } = loadModule<typeof import("@/lib/server-assistant-packs")>(
+    "../../../../lib/server-assistant-packs.ts",
+    {
+      "server-only": {},
+      "@/lib/session-permissions": {
+        sessionAllowsPermission: (_session: ApiSession, resource: string, action: string) =>
+          permissions.has(`${resource}:${action}`),
+      },
+    },
+  )
+  const packs = () => plain(serverAssistantPacks(session, 12))
+  permissions.add("module:inventory:read")
+  assert.deepEqual(packs(), { farmOperations: false, distributor: false })
+  permissions.add("sale_order:read")
+  assert.deepEqual(packs(), { farmOperations: false, distributor: true })
+  permissions.add("farm_batch:read")
+  assert.deepEqual(packs(), { farmOperations: true, distributor: true })
+  assert.deepEqual(plain(serverAssistantPacks(session, 0)), { farmOperations: false, distributor: false })
+})
 
 function catalogHarness(read: () => Promise<QueryResourceState<unknown>>) {
   const requests: Array<{ session: ApiSession; resource: string }> = []
@@ -173,6 +207,29 @@ test("untrusted, malformed or unauthorized page scope cannot cause widget discov
   assert.deepEqual(requests, [])
 })
 
+test("all privileged Alpha action offers satisfy the Gateway identifier and count limits", () => {
+  const offers = uiActions.serverRagUiActionOffers(
+    {
+      ...session,
+      fieldAccess: { ...session.fieldAccess!, isSuperuser: true },
+    },
+    { moduleId: "overview", pageId: "dashboard", widgets: [] },
+  )
+  const keys = offers.map((offer) => offer.capability_key)
+  const identifier = /^[a-z][a-z0-9_.]{0,159}$/
+
+  assert.ok(offers.length <= 128)
+  assert.equal(new Set(keys).size, keys.length)
+  for (const offer of offers) {
+    assert.match(offer.capability_key, identifier)
+    if (offer.entity_type) assert.match(offer.entity_type, identifier)
+  }
+  assert.ok(keys.includes("accounting.overdue_invoices.navigate"))
+  assert.ok(keys.includes("accounting.draft_bills.navigate"))
+  assert.ok(keys.includes("warehouse.low_stock.navigate"))
+  assert.ok(keys.includes("overview.widget.add"))
+})
+
 test("empty, denied and unavailable saved-widget reads preserve bare edit and add actions", async () => {
   const reads: Array<() => Promise<QueryResourceState<unknown>>> = [
     async () => ({ status: "empty", rows: [] }),
@@ -236,12 +293,23 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
     rows: [baseRow],
   }))
   const scopeChecks: number[] = []
+  const packChecks: number[] = []
+  let pilot = ""
   const request = loadModule<typeof import("./rag-request")>(
     "./rag-request.ts",
     {
       "next/server": { NextResponse: Response },
       zod: { z },
       "@lumiere/erp-shared/ai-ui-context": uiContext,
+      "@lumiere/erp-shared/ai-chat-attachments": chatAttachments,
+      "@/lib/chat-planner-scope": { plannerScope: (org: number) => plannerScope(org, pilot) },
+      "@/lib/server-assistant-packs": {
+        serverAssistantPacks: async (actualSession: ApiSession, company: number) => {
+          assert.equal(actualSession, session)
+          packChecks.push(company)
+          return { farmOperations: false, distributor: false }
+        },
+      },
       "./route-helpers": {
         positiveInteger,
         boundedInteger: () => 20,
@@ -257,6 +325,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
         },
       },
       "./guide-references": guideReferences,
+      "./history-references": historyReferences,
       "./import-task-references": importTaskReferences,
       "./rag-ui-actions": uiActions,
       "./rag-page-catalog": api,
@@ -265,6 +334,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   )
   const body = {
     query: "Show sales trends and add a chart",
+    attachments: [{ name: "notes.txt", text: "User-supplied observations", org_id: 999 }],
     company_id: 12,
     org_id: 99,
     import_task_refs: [
@@ -289,11 +359,31 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
       },
     ],
   }
-  const result = await request.prepareRagPayload({ body, session, orgId: 7 })
+  const historyReference = {
+    kind: "decision",
+    sessionKey: "previous-thread",
+    messageId: "9007199254740993",
+    decisionId: "a".repeat(32),
+    revision: 2,
+  }
+  const result = await request.prepareRagPayload({
+    body: { ...body, chat_session_key: "active-thread", history_refs: [historyReference] },
+    session,
+    orgId: 7,
+  })
   assert.equal(result.ok, true)
   if (!result.ok) throw new Error("Expected a prepared RAG request")
   assert.equal(result.payload.org_id, 7)
   assert.equal(result.payload.company_id, 12)
+  assert.deepEqual(plain(result.payload.attachments), [{ name: "notes.txt", text: "User-supplied observations" }])
+  for (const attachments of [null, {}, [{ name: "a.pdf", text: "text" }], [{ name: "a.txt", text: "é".repeat(2049) }], Array(4).fill({ name: "a.txt", text: "text" })]) {
+    const invalid = await request.prepareRagPayload({ body: { ...body, attachments }, session, orgId: 7 })
+    assert.equal(invalid.ok, false)
+    if (invalid.ok) throw new Error("Expected attachment validation failure")
+    assert.equal(invalid.response.status, 400)
+  }
+  assert.equal(result.payload.chat_session_key, "active-thread")
+  assert.deepEqual(plain(result.payload.history_refs), [historyReference])
   assert.deepEqual(plain(result.payload.import_task_refs), [
     { taskId: "b".repeat(32), companyId: "12" },
   ])
@@ -330,7 +420,18 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   if (rejected.ok) throw new Error("Expected company authorization to fail")
   assert.equal(rejected.response.status, 403)
   assert.deepEqual(scopeChecks, [12, 13])
+  assert.deepEqual(packChecks, [12])
   assert.equal(requests.length, 1)
+
+  const oversized = await request.prepareRagPayload({
+    body: { ...body, query: "é".repeat(4097) },
+    session,
+    orgId: 7,
+  })
+  assert.ok(!oversized.ok)
+  assert.equal(oversized.response.status, 413)
+  assert.equal((await oversized.response.json()).code, "ai_chat_input_too_large")
+  assert.deepEqual(scopeChecks, [12, 13])
 
   const spreadsheetSelection = {
     documentId: "9007199254740993",
@@ -348,6 +449,7 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   }
   const spreadsheetBody = {
     ...body,
+    attachments: undefined,
     query: "Check the selected spreadsheet cells for issues.",
     spreadsheet_selection: spreadsheetSelection,
   }
@@ -364,9 +466,11 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
   assert.deepEqual(plain(prepared.payload.ui_action_offers), [])
   assert.equal(prepared.payload.ui_context, undefined)
   assert.equal(prepared.payload.import_task_refs, undefined)
+  assert.equal(prepared.payload.read_planner, undefined)
   assert.equal(requests.length, 1)
 
   for (const badBody of [
+    { ...spreadsheetBody, attachments: body.attachments },
     { ...spreadsheetBody, query: "Create a product." },
     {
       ...spreadsheetBody,
@@ -386,4 +490,61 @@ test("shared JSON and SSE preparation preserves scoped import selectors and auth
     if (invalid.ok) throw new Error("Expected an invalid spreadsheet selection")
     assert.equal(invalid.response.status, 400)
   }
+  assert.ok(request.chatLocale.safeParse("rw-x-fr").success)
+  assert.ok(request.chatLocale.safeParse("rw-x-en").success)
+  assert.ok(!request.chatLocale.safeParse("rw-x-extra").success)
+  const direct = (read_planner: boolean) => request.prepareRagPayload({
+    body: { query: "Montre la facture #42", locale: "fr", companyId: 12, read_planner },
+    session, orgId: 7,
+  })
+  const disabled = await direct(true)
+  assert.ok(disabled.ok)
+  assert.equal(disabled.payload.read_planner, undefined)
+  pilot = "7:12"
+  const enabled = await direct(false)
+  assert.ok(enabled.ok)
+  assert.equal(enabled.payload.read_planner, true)
+  const withFile = await request.prepareRagPayload({ body, session, orgId: 7 })
+  assert.ok(withFile.ok)
+  assert.equal(withFile.payload.read_planner, undefined)
+})
+
+test("cash review offers are server-owned, company scoped and filtered by the current session", async () => {
+  const calls: { path: string; headers: Record<string,string>; body: Record<string,unknown> }[] = []
+  const current = { ...session, fieldAccess: { ...session.fieldAccess!, rolePermissions: ["module:accounting:read"] } }
+  const offer = {plan:"handoff",skill:"finance_report_review",estimate:{agent_id:5,estimated_units:"17",currency:"USD",prices:["1.2","3.4"]}}
+  const api = loadModule<typeof import("../rag/plan/route")>("../rag/plan/route.ts", {
+    "next/server": { NextResponse: Response }, zod:{z},
+    "@/lib/chat-planner-scope": {plannerScope:(org: number) => plannerScope(org,"7:12")},
+    "@/lib/session-permissions": {sessionPermissionCheck},
+    "@/lib/assistant-draft-permissions": {canReadAssistantSurface},
+    "@/lib/assistant-read-plan": {chatReadPlan},
+    "@/lib/ai-gateway-server": {
+      fetchAiGateway: async (path:string, request:RequestInit) => {
+        calls.push({path, headers:request.headers as Record<string,string>, body: JSON.parse(String(request.body))})
+        return {ok:true,text:JSON.stringify(offer)}
+      },
+    },
+    "../../_lib/rag-request": {chatLocale: z.string(), parseRagRequest: async (req:Request) => ({ok:true,body:await req.json()})},
+    "../../_lib/route-helpers": {
+      requireAiRouteContext: async () => ({ok:true, context:{session:current,orgId:7}}),
+      validateCompanyScope: async (_:ApiSession,id:number) => id===13 ? new Response("",{status:403}) : null,
+    },
+  },{AbortSignal})
+  const request = (extra = {}) => api.POST(new Request("https://example.test/api/ai/rag/plan", {
+    method:"POST",body:JSON.stringify({companyId:12,query:"Review cash report",locale:"en",...extra}),
+  }) as Parameters<typeof api.POST>[0])
+  assert.equal((await request({companyId:13})).status,403)
+  assert.equal((await request({companyId:14})).status,403)
+  assert.equal((await request({ui_action_offers:["start_skill_run"]})).status,400)
+  assert.equal(calls.length,0)
+  assert.equal((await request()).status,503)
+  assert.deepEqual(calls[0]?.body.ui_action_offers,[])
+  current.fieldAccess.rolePermissions.push("ai_agent_run:write")
+  assert.deepEqual(await (await request()).json(),offer)
+  assert.deepEqual(calls[1]?.body.ui_action_offers,["start_skill_run"])
+  assert.equal(calls[1]?.path,"/v1/harness/read-plan")
+  assert.equal(calls[1]?.headers["x-lumiere-actor-token"],session.stdbToken)
+  assert.equal(calls[1]?.headers["x-lumiere-company-id"],"12")
+  assert.equal((await request({agentId:6})).status,503)
 })

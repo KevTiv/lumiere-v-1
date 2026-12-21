@@ -5,17 +5,12 @@ import { promisify } from 'util'
 const execAsync = promisify(exec)
 
 // Only allow in dev environment
-function isDev(req: NextRequest): boolean {
-  const host = req.headers.get('host') ?? ''
-  return (
-    process.env.NODE_ENV === 'development' ||
-    host.includes('localhost') ||
-    host.includes('127.0.0.1')
-  )
+function isDev(): boolean {
+  return process.env.NODE_ENV === 'development'
 }
 
 export async function GET(req: NextRequest) {
-  if (!isDev(req)) {
+  if (!isDev()) {
     return NextResponse.json({ error: 'Not available in production' }, { status: 403 })
   }
 

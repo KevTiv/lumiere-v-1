@@ -1,0 +1,2132 @@
+{
+  "version": 1,
+  "domains": {
+    "accountPeriodState": {
+      "field": "account_period.state",
+      "revision": "f1d09d1005513bc7f6a7e0d2d5ed3a653024330f4767b4d7e0b466ff358eddbc",
+      "labels": {
+        "Draft": {
+          "key": "accounting.entities.accountPeriods.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Open": {
+          "key": "accounting.entities.accountPeriods.states.Open",
+          "translations": {
+            "en": "Open",
+            "fr": "Ouvert",
+            "rw": "Birafunguye",
+            "sw": "Wazi"
+          }
+        },
+        "Closed": {
+          "key": "accounting.entities.accountPeriods.states.Closed",
+          "translations": {
+            "en": "Closed",
+            "fr": "Clôturé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          }
+        }
+      }
+    },
+    "accountBudgetState": {
+      "field": "crossovered_budget.state",
+      "revision": "f3e224d3bc5c6c539e064588b751e9fe2ddf41e88148977f822c7a7966b436fe",
+      "labels": {
+        "Draft": {
+          "key": "accounting.budgets.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Confirm": {
+          "key": "accounting.budgets.states.Confirm",
+          "translations": {
+            "en": "Confirmed",
+            "fr": "Confirmé",
+            "rw": "Byemejwe",
+            "sw": "Imethibitishwa"
+          }
+        },
+        "Validate": {
+          "key": "accounting.budgets.states.Validate",
+          "translations": {
+            "en": "Validated",
+            "fr": "Validé",
+            "rw": "Byagenzuwe bikemezwa",
+            "sw": "Imehakikiwa"
+          }
+        },
+        "Done": {
+          "key": "accounting.budgets.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancel": {
+          "key": "accounting.budgets.states.Cancel",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "accountAssetState": {
+      "field": "account_asset.state",
+      "revision": "f71ec0aadb49ceafac1ce7b35058417a532ef75616e784cc2d38a04e6e003eee",
+      "labels": {
+        "Draft": {
+          "key": "accounting.entities.fixedAssets.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Running": {
+          "key": "accounting.entities.fixedAssets.states.Running",
+          "translations": {
+            "en": "Running",
+            "fr": "En cours",
+            "rw": "Birimo gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "Close": {
+          "key": "accounting.entities.fixedAssets.states.Close",
+          "translations": {
+            "en": "Closed",
+            "fr": "Clôturé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          }
+        },
+        "Removed": {
+          "key": "accounting.entities.fixedAssets.states.Removed",
+          "translations": {
+            "en": "Removed",
+            "fr": "Retiré",
+            "rw": "Cyakuweho",
+            "sw": "Imeondolewa"
+          }
+        }
+      }
+    },
+    "accountPaymentState": {
+      "field": "account_payment.state",
+      "revision": "7034dcc55e85dc4196644dfc8450e64a3519a4af53b7ea306a741188b3fec55d",
+      "labels": {
+        "NotPaid": {
+          "key": "accounting.invoices.paymentStates.notPaid",
+          "translations": {
+            "en": "Not paid",
+            "fr": "Non payé",
+            "rw": "Ntibyishyuwe",
+            "sw": "Haijalipwa"
+          }
+        },
+        "Paid": {
+          "key": "accounting.invoices.paymentStates.paid",
+          "translations": {
+            "en": "Paid",
+            "fr": "Payé",
+            "rw": "Byishyuwe",
+            "sw": "Imelipwa"
+          }
+        },
+        "Partial": {
+          "key": "accounting.invoices.paymentStates.partial",
+          "translations": {
+            "en": "Partial",
+            "fr": "Partiel",
+            "rw": "Igice",
+            "sw": "Sehemu"
+          }
+        },
+        "Reversed": {
+          "key": "accounting.invoices.paymentStates.reversed",
+          "translations": {
+            "en": "Reversed",
+            "fr": "Contrepassé",
+            "rw": "Byasubijwe inyuma",
+            "sw": "Imerudishwa"
+          }
+        },
+        "InvoicingLegacy": {
+          "key": "accounting.invoices.paymentStates.invoicingLegacy",
+          "translations": {
+            "en": "Legacy invoicing",
+            "fr": "Facturation antérieure",
+            "rw": "Fagitire ya kera",
+            "rw-x-en": "Invoice ya kera",
+            "sw": "Ankara ya zamani"
+          }
+        }
+      }
+    },
+    "paymentTransactionStatus": {
+      "field": "payment_transaction.status",
+      "revision": "1bb10ad7252b4a2417b360d145d588caf4a5d892c9bd3eeeeea92e9de70ba242",
+      "labels": {
+        "Draft": {
+          "key": "accounting.forms.operationalPaymentTransaction.status.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Posted": {
+          "key": "accounting.forms.operationalPaymentTransaction.status.Posted",
+          "translations": {
+            "en": "Posted",
+            "fr": "Comptabilisé",
+            "rw": "Byanditswe mu ibaruramari",
+            "sw": "Imeandikishwa"
+          }
+        },
+        "Reversed": {
+          "key": "accounting.forms.operationalPaymentTransaction.status.Reversed",
+          "translations": {
+            "en": "Reversed",
+            "fr": "Contrepassé",
+            "rw": "Byasubijwe inyuma",
+            "sw": "Imerudishwa"
+          }
+        },
+        "Voided": {
+          "key": "accounting.forms.operationalPaymentTransaction.status.Voided",
+          "translations": {
+            "en": "Voided",
+            "fr": "Annulé",
+            "rw": "Byateshejwe agaciro",
+            "sw": "Imebatilishwa"
+          }
+        }
+      }
+    },
+    "paymentDirection": {
+      "field": "payment_transaction.direction",
+      "revision": "e5fde2546df64938c153801e242750c570bbe22d5f6d2932e6ae09054bf6bbc1",
+      "labels": {
+        "Inbound": {
+          "key": "accounting.forms.operationalPaymentTransaction.directions.Inbound",
+          "translations": {
+            "en": "Money received",
+            "fr": "Argent reçu",
+            "rw": "Amafaranga yakiriwe",
+            "sw": "Fedha zilizopokelewa"
+          }
+        },
+        "Outbound": {
+          "key": "accounting.forms.operationalPaymentTransaction.directions.Outbound",
+          "translations": {
+            "en": "Money paid",
+            "fr": "Argent versé",
+            "rw": "Amafaranga yishyuwe",
+            "sw": "Fedha zilizolipwa"
+          }
+        }
+      }
+    },
+    "paymentProviderCode": {
+      "field": "payment_account.provider_code",
+      "revision": "aab9246fed46b207a5ff270d9d4cba15fe00d1f21e89241add89aeff546a3079",
+      "labels": {
+        "Mtn": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Mtn",
+          "translations": {
+            "en": "MTN Mobile Money",
+            "fr": "MTN Mobile Money",
+            "rw": "MTN Mobile Money",
+            "sw": "MTN Mobile Money"
+          }
+        },
+        "Orange": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Orange",
+          "translations": {
+            "en": "Orange Money",
+            "fr": "Orange Money",
+            "rw": "Orange Money",
+            "sw": "Orange Money"
+          }
+        },
+        "Airtel": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Airtel",
+          "translations": {
+            "en": "Airtel Money",
+            "fr": "Airtel Money",
+            "rw": "Airtel Money",
+            "sw": "Airtel Money"
+          }
+        },
+        "Mpesa": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Mpesa",
+          "translations": {
+            "en": "M-Pesa",
+            "fr": "M-Pesa",
+            "rw": "M-Pesa",
+            "sw": "M-Pesa"
+          }
+        },
+        "Moov": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Moov",
+          "translations": {
+            "en": "Moov Money",
+            "fr": "Moov Money",
+            "rw": "Moov Money",
+            "sw": "Moov Money"
+          }
+        },
+        "Wave": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Wave",
+          "translations": {
+            "en": "Wave",
+            "fr": "Wave",
+            "rw": "Wave",
+            "sw": "Wave"
+          }
+        },
+        "Cash": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Cash",
+          "translations": {
+            "en": "Cash",
+            "fr": "Espèces",
+            "rw": "Amafaranga mu ntoki",
+            "sw": "Fedha taslimu"
+          }
+        },
+        "Bank": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Bank",
+          "translations": {
+            "en": "Bank",
+            "fr": "Banque",
+            "rw": "Banki",
+            "sw": "Benki"
+          }
+        },
+        "Other": {
+          "key": "accounting.forms.operationalPaymentAccount.providers.Other",
+          "translations": {
+            "en": "Other",
+            "fr": "Autre",
+            "rw": "Ikindi",
+            "sw": "Nyingine"
+          }
+        }
+      }
+    },
+    "accountMoveType": {
+      "field": "account_move.move_type",
+      "revision": "c19f1c965696141ebd425d79aa2226a61f1eb57a97ef3d6b6fadf545cf86fb2e",
+      "labels": {
+        "Entry": {
+          "key": "accounting.journalEntries.types.entry",
+          "translations": {
+            "en": "Journal Entry",
+            "fr": "Écriture comptable",
+            "rw": "Inyandiko y’ibaruramari",
+            "sw": "Ingizo la uhasibu"
+          }
+        },
+        "InInvoice": {
+          "key": "accounting.journalEntries.types.inInvoice",
+          "translations": {
+            "en": "Vendor Bill",
+            "fr": "Facture fournisseur",
+            "rw": "Fagitire y’utanga ibicuruzwa",
+            "rw-x-en": "Invoice y’utanga ibicuruzwa",
+            "sw": "Ankara ya msambazaji"
+          }
+        },
+        "InRefund": {
+          "key": "accounting.journalEntries.types.inRefund",
+          "translations": {
+            "en": "Vendor Credit",
+            "fr": "Avoir fournisseur",
+            "rw": "Inyandiko igabanya ideni ry’utanga ibicuruzwa",
+            "sw": "Hati ya mkopo ya msambazaji"
+          }
+        },
+        "OutInvoice": {
+          "key": "accounting.journalEntries.types.outInvoice",
+          "translations": {
+            "en": "Customer Invoice",
+            "fr": "Facture client",
+            "rw": "Fagitire y’umukiriya",
+            "rw-x-en": "Invoice y’umukiriya",
+            "sw": "Ankara ya mteja"
+          }
+        },
+        "OutRefund": {
+          "key": "accounting.journalEntries.types.outRefund",
+          "translations": {
+            "en": "Credit Note",
+            "fr": "Avoir",
+            "rw": "Inyandiko igabanya ideni",
+            "sw": "Hati ya mkopo"
+          }
+        },
+        "InternalTransfer": {
+          "key": "accounting.journalEntries.types.internalTransfer",
+          "translations": {
+            "en": "Internal transfer",
+            "fr": "Virement interne",
+            "rw": "Ihererekanya ry’imbere",
+            "sw": "Uhamisho wa ndani"
+          }
+        }
+      }
+    },
+    "landedCostState": {
+      "field": "stock_landed_cost.state",
+      "revision": "b907a49ac5c32569eb5ee163a18ac05e8615a0d974cd30d905da8ee781658cf2",
+      "labels": {
+        "Draft": {
+          "key": "purchasing.landedCosts.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Posted": {
+          "key": "purchasing.landedCosts.states.Posted",
+          "translations": {
+            "en": "Posted",
+            "fr": "Comptabilisé",
+            "rw": "Byanditswe mu ibaruramari",
+            "sw": "Imeandikishwa"
+          }
+        },
+        "Cancelled": {
+          "key": "purchasing.landedCosts.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "supplierIntakeState": {
+      "field": "supplier_intake_request.state",
+      "revision": "663e00f73857a42504e42741aa50f66c7cc7d7617309e56b79baa26cc94a67ad",
+      "labels": {
+        "Draft": {
+          "key": "purchasing.supplierIntakes.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Submitted": {
+          "key": "purchasing.supplierIntakes.states.Submitted",
+          "translations": {
+            "en": "Submitted",
+            "fr": "Soumis",
+            "rw": "Byoherejwe",
+            "sw": "Imewasilishwa"
+          }
+        },
+        "UnderReview": {
+          "key": "purchasing.supplierIntakes.states.UnderReview",
+          "translations": {
+            "en": "Under review",
+            "fr": "En cours d’examen",
+            "rw": "Biri gusuzumwa",
+            "sw": "Inakaguliwa"
+          }
+        },
+        "Approved": {
+          "key": "purchasing.supplierIntakes.states.Approved",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemewe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Rejected": {
+          "key": "purchasing.supplierIntakes.states.Rejected",
+          "translations": {
+            "en": "Rejected",
+            "fr": "Rejeté",
+            "rw": "Byanzwe",
+            "sw": "Imekataliwa"
+          }
+        },
+        "OnHold": {
+          "key": "purchasing.supplierIntakes.states.OnHold",
+          "translations": {
+            "en": "On hold",
+            "fr": "En attente",
+            "rw": "Byabaye bihagaritswe",
+            "sw": "Imesimamishwa"
+          }
+        },
+        "Onboarded": {
+          "key": "purchasing.supplierIntakes.states.Onboarded",
+          "translations": {
+            "en": "Onboarded",
+            "fr": "Intégré",
+            "rw": "Yinjijwe mu sisitemu",
+            "sw": "Imesajiliwa"
+          }
+        }
+      }
+    },
+    "manufacturingWorkorderState": {
+      "field": "mrp_workorder.state",
+      "revision": "4fe10ba6716210fd9339995c991d6ac43b4a1d2bf5a6b3c6de1bc484b9ed659b",
+      "labels": {
+        "Pending": {
+          "key": "manufacturing.workOrders.states.Pending",
+          "translations": {
+            "en": "Pending",
+            "fr": "En attente",
+            "rw": "Birategereje",
+            "sw": "Inasubiri"
+          }
+        },
+        "Ready": {
+          "key": "manufacturing.workOrders.states.Ready",
+          "translations": {
+            "en": "Ready",
+            "fr": "Prêt",
+            "rw": "Byiteguye",
+            "sw": "Tayari"
+          }
+        },
+        "Progress": {
+          "key": "manufacturing.workOrders.states.Progress",
+          "translations": {
+            "en": "In Progress",
+            "fr": "En cours",
+            "rw": "Biri gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "Done": {
+          "key": "manufacturing.workOrders.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancel": {
+          "key": "manufacturing.workOrders.states.Cancel",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "humanTaskStatus": {
+      "field": "workflow_human_task.status",
+      "revision": "0f86807e1a800652a50bac39c3ede4d95babca401db93b36d0fbfad5e730b2f0",
+      "labels": {
+        "Open": {
+          "key": "workBoard.status.Open",
+          "translations": {
+            "en": "Open",
+            "fr": "Ouvert",
+            "rw": "Birafunguye",
+            "sw": "Wazi"
+          }
+        },
+        "Claimed": {
+          "key": "workBoard.status.Claimed",
+          "translations": {
+            "en": "Claimed",
+            "fr": "Pris en charge",
+            "rw": "Byafashwe n’umukozi",
+            "sw": "Imechukuliwa"
+          }
+        },
+        "Approved": {
+          "key": "workBoard.status.Approved",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemejwe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Completed": {
+          "key": "workBoard.status.Completed",
+          "translations": {
+            "en": "Completed",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Rejected": {
+          "key": "workBoard.status.Rejected",
+          "translations": {
+            "en": "Rejected",
+            "fr": "Rejeté",
+            "rw": "Byanzwe",
+            "sw": "Imekataliwa"
+          }
+        },
+        "Invalidated": {
+          "key": "workBoard.status.Invalidated",
+          "translations": {
+            "en": "Invalidated",
+            "fr": "Invalidé",
+            "rw": "Byateshejwe agaciro",
+            "sw": "Imebatilishwa"
+          }
+        },
+        "Cancelled": {
+          "key": "workBoard.status.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "humanTaskAssignment": {
+      "field": "workflow_human_task.assignment",
+      "revision": "a48b708991f85c55f7539575d0804a62657b2b053e831e51b388533cd1e77118",
+      "labels": {
+        "AnyCandidate": {
+          "key": "workBoard.assignments.AnyCandidate",
+          "translations": {
+            "en": "Any candidate",
+            "fr": "Tout candidat",
+            "rw": "Umukandida uwo ari we wese",
+            "sw": "Mgombea yeyote"
+          }
+        },
+        "SingleCandidate": {
+          "key": "workBoard.assignments.SingleCandidate",
+          "translations": {
+            "en": "Single candidate",
+            "fr": "Candidat unique",
+            "rw": "Umukandida umwe",
+            "sw": "Mgombea mmoja"
+          }
+        },
+        "AllCandidates": {
+          "key": "workBoard.assignments.AllCandidates",
+          "translations": {
+            "en": "All candidates",
+            "fr": "Tous les candidats",
+            "rw": "Abakandida bose",
+            "sw": "Wagombea wote"
+          }
+        }
+      }
+    },
+    "humanTaskDecision": {
+      "field": "workflow_human_task.decision",
+      "revision": "cb1c668becc2a7bf7a29cf9fdcf11d0dcd28a44656b67a996e8c4dc0839adc22",
+      "labels": {
+        "Approve": {
+          "key": "workBoard.decisions.Approve",
+          "translations": {
+            "en": "Approval",
+            "fr": "Approbation",
+            "rw": "Kwemeza",
+            "sw": "Uidhinishaji"
+          }
+        },
+        "Reject": {
+          "key": "workBoard.decisions.Reject",
+          "translations": {
+            "en": "Rejection",
+            "fr": "Rejet",
+            "rw": "Kwanga",
+            "sw": "Kukataliwa"
+          }
+        },
+        "Complete": {
+          "key": "workBoard.decisions.Complete",
+          "translations": {
+            "en": "Completion",
+            "fr": "Achèvement",
+            "rw": "Gusoza",
+            "sw": "Ukamilishaji"
+          }
+        }
+      }
+    },
+    "messageBatchStatus": {
+      "field": "message_batch.status",
+      "revision": "e24e926ae25917468c66855b843275b9a0a72d893b2bdffc360a32e35f4892b2",
+      "labels": {
+        "Draft": {
+          "key": "messages.batchStatus.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "PendingApproval": {
+          "key": "messages.batchStatus.PendingApproval",
+          "translations": {
+            "en": "Pending approval",
+            "fr": "En attente d’approbation",
+            "rw": "Bitegereje kwemezwa",
+            "sw": "Inasubiri idhini"
+          }
+        },
+        "Approved": {
+          "key": "messages.batchStatus.Approved",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemewe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Rejected": {
+          "key": "messages.batchStatus.Rejected",
+          "translations": {
+            "en": "Rejected",
+            "fr": "Rejeté",
+            "rw": "Byanzwe",
+            "sw": "Imekataliwa"
+          }
+        },
+        "Partial": {
+          "key": "messages.batchStatus.Partial",
+          "translations": {
+            "en": "Partial",
+            "fr": "Partiel",
+            "rw": "Igice",
+            "sw": "Sehemu"
+          }
+        },
+        "Completed": {
+          "key": "messages.batchStatus.Completed",
+          "translations": {
+            "en": "Completed",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancelled": {
+          "key": "messages.batchStatus.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "messageBatchChannel": {
+      "field": "message_batch.channel",
+      "revision": "95953dcdccc6812eef7c206baee626f6cab00c05aa983d14a21d9e9c46e0e208",
+      "labels": {
+        "Sms": {
+          "key": "messages.channels.Sms",
+          "translations": {
+            "en": "SMS",
+            "fr": "SMS",
+            "rw": "SMS",
+            "sw": "SMS"
+          }
+        },
+        "WhatsApp": {
+          "key": "messages.channels.WhatsApp",
+          "translations": {
+            "en": "WhatsApp",
+            "fr": "WhatsApp",
+            "rw": "WhatsApp",
+            "sw": "WhatsApp"
+          }
+        },
+        "Email": {
+          "key": "messages.channels.Email",
+          "translations": {
+            "en": "Email",
+            "fr": "E-mail",
+            "rw": "Imeyili",
+            "rw-x-en": "Email",
+            "sw": "Barua pepe"
+          }
+        },
+        "InApp": {
+          "key": "messages.channels.InApp",
+          "translations": {
+            "en": "In app",
+            "fr": "Dans l’application",
+            "rw": "Muri porogaramu",
+            "sw": "Ndani ya programu"
+          }
+        }
+      }
+    },
+    "operationalMessageStatus": {
+      "field": "operational_message.status",
+      "revision": "d2daca09a30c89175ab08985310f0cccdb4df6ae3c3b7eac93c76ad4a4ff40dc",
+      "labels": {
+        "Draft": {
+          "key": "messages.deliveryStatus.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Copied": {
+          "key": "messages.deliveryStatus.Copied",
+          "translations": {
+            "en": "Copied",
+            "fr": "Copié",
+            "rw": "Byakoporowe",
+            "sw": "Imenakiliwa"
+          }
+        },
+        "Queued": {
+          "key": "messages.deliveryStatus.Queued",
+          "translations": {
+            "en": "Queued",
+            "fr": "En file d’attente",
+            "rw": "Biri ku murongo",
+            "sw": "Kwenye foleni"
+          }
+        },
+        "Sent": {
+          "key": "messages.deliveryStatus.Sent",
+          "translations": {
+            "en": "Sent",
+            "fr": "Envoyé",
+            "rw": "Byoherejwe",
+            "sw": "Imetumwa"
+          }
+        },
+        "Delivered": {
+          "key": "messages.deliveryStatus.Delivered",
+          "translations": {
+            "en": "Delivered",
+            "fr": "Livré",
+            "rw": "Byagezeyo",
+            "sw": "Imefikishwa"
+          }
+        },
+        "Failed": {
+          "key": "messages.deliveryStatus.Failed",
+          "translations": {
+            "en": "Failed",
+            "fr": "Échoué",
+            "rw": "Byanze",
+            "sw": "Imeshindwa"
+          }
+        },
+        "Cancelled": {
+          "key": "messages.deliveryStatus.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "operationalMessageChannel": {
+      "field": "operational_message.channel",
+      "revision": "884851badea2754ed9f9e83d50c47b432bb4409712563064078a85b57657b48b",
+      "labels": {
+        "Sms": {
+          "key": "messages.channels.Sms",
+          "translations": {
+            "en": "SMS",
+            "fr": "SMS",
+            "rw": "SMS",
+            "sw": "SMS"
+          }
+        },
+        "WhatsApp": {
+          "key": "messages.channels.WhatsApp",
+          "translations": {
+            "en": "WhatsApp",
+            "fr": "WhatsApp",
+            "rw": "WhatsApp",
+            "sw": "WhatsApp"
+          }
+        },
+        "Email": {
+          "key": "messages.channels.Email",
+          "translations": {
+            "en": "Email",
+            "fr": "E-mail",
+            "rw": "Imeyili",
+            "rw-x-en": "Email",
+            "sw": "Barua pepe"
+          }
+        },
+        "InApp": {
+          "key": "messages.channels.InApp",
+          "translations": {
+            "en": "In app",
+            "fr": "Dans l’application",
+            "rw": "Muri porogaramu",
+            "sw": "Ndani ya programu"
+          }
+        }
+      }
+    },
+    "contactIdentityKind": {
+      "field": "contact_phone_identity.kind",
+      "revision": "1e0b50b98a1ac6d3b88904c7562da423ecccb142e1a687b999f7a1d34616c843",
+      "labels": {
+        "Primary": {
+          "key": "crm.forms.contactIdentity.kinds.primary",
+          "translations": {
+            "en": "Primary phone",
+            "fr": "Téléphone principal",
+            "rw": "Telefoni nyamukuru",
+            "sw": "Simu kuu"
+          }
+        },
+        "WhatsApp": {
+          "key": "crm.forms.contactIdentity.kinds.whatsApp",
+          "translations": {
+            "en": "WhatsApp",
+            "fr": "WhatsApp",
+            "rw": "WhatsApp",
+            "sw": "WhatsApp"
+          }
+        },
+        "MobileMoney": {
+          "key": "crm.forms.contactIdentity.kinds.mobileMoney",
+          "translations": {
+            "en": "Mobile money",
+            "fr": "Paiement mobile",
+            "rw": "Amafaranga kuri telefoni",
+            "sw": "Pesa za simu"
+          }
+        }
+      }
+    },
+    "contactVerificationState": {
+      "field": "contact_phone_identity.verification_state",
+      "revision": "61bde799eb88ce1b00afe5cbfd3a50f3a91d9d827bf7a6932c700407c26df0fb",
+      "labels": {
+        "Unverified": {
+          "key": "crm.forms.contactIdentity.states.unverified",
+          "translations": {
+            "en": "Unverified",
+            "fr": "Non vérifié",
+            "rw": "Ntibyagenzuwe",
+            "sw": "Haijathibitishwa"
+          }
+        },
+        "Pending": {
+          "key": "crm.forms.contactIdentity.states.pending",
+          "translations": {
+            "en": "Pending",
+            "fr": "En attente",
+            "rw": "Birategereje",
+            "sw": "Inasubiri"
+          }
+        },
+        "Verified": {
+          "key": "crm.forms.contactIdentity.states.verified",
+          "translations": {
+            "en": "Verified",
+            "fr": "Vérifié",
+            "rw": "Byagenzuwe",
+            "sw": "Imethibitishwa"
+          }
+        },
+        "Failed": {
+          "key": "crm.forms.contactIdentity.states.failed",
+          "translations": {
+            "en": "Failed",
+            "fr": "Échoué",
+            "rw": "Byanze",
+            "sw": "Imeshindwa"
+          }
+        },
+        "OptedOut": {
+          "key": "crm.forms.contactIdentity.states.optedOut",
+          "translations": {
+            "en": "Opted out",
+            "fr": "Désinscrit",
+            "rw": "Yivanyemo",
+            "sw": "Amejiondoa"
+          }
+        }
+      }
+    },
+    "crmConversationChannel": {
+      "field": "crm_conversation.channel",
+      "revision": "c8c8b2bf9429f991bf92253244b364fef61a74a7e96b5e74f1bdb5481faf443e",
+      "labels": {
+        "Sms": {
+          "key": "messages.channels.Sms",
+          "translations": {
+            "en": "SMS",
+            "fr": "SMS",
+            "rw": "SMS",
+            "sw": "SMS"
+          }
+        },
+        "WhatsApp": {
+          "key": "messages.channels.WhatsApp",
+          "translations": {
+            "en": "WhatsApp",
+            "fr": "WhatsApp",
+            "rw": "WhatsApp",
+            "sw": "WhatsApp"
+          }
+        },
+        "Email": {
+          "key": "messages.channels.Email",
+          "translations": {
+            "en": "Email",
+            "fr": "E-mail",
+            "rw": "Imeyili",
+            "rw-x-en": "Email",
+            "sw": "Barua pepe"
+          }
+        },
+        "InApp": {
+          "key": "messages.channels.InApp",
+          "translations": {
+            "en": "In app",
+            "fr": "Dans l’application",
+            "rw": "Muri porogaramu",
+            "sw": "Ndani ya programu"
+          }
+        }
+      }
+    },
+    "helpdeskTicketState": {
+      "field": "helpdesk_ticket.state",
+      "revision": "7b9cbb2deff275d82788ab24e25458921b0c2db9de12a36abc243c8b13ddf2b0",
+      "labels": {
+        "New": {
+          "key": "helpdesk.tickets.states.New",
+          "translations": {
+            "en": "New",
+            "fr": "Nouveau",
+            "rw": "Gishya",
+            "sw": "Mpya"
+          }
+        },
+        "InProgress": {
+          "key": "helpdesk.tickets.states.InProgress",
+          "translations": {
+            "en": "In progress",
+            "fr": "En cours",
+            "rw": "Biri gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "OnHold": {
+          "key": "helpdesk.tickets.states.OnHold",
+          "translations": {
+            "en": "On hold",
+            "fr": "En attente",
+            "rw": "Byabaye bihagaritswe",
+            "sw": "Imesimamishwa"
+          }
+        },
+        "Closed": {
+          "key": "helpdesk.tickets.states.Closed",
+          "translations": {
+            "en": "Closed",
+            "fr": "Fermé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          }
+        },
+        "Cancelled": {
+          "key": "helpdesk.tickets.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "ticketPriority": {
+      "field": "helpdesk_ticket.priority",
+      "revision": "d965e9ebc2046c122b9fc961c76bf0c881d324b79d8239e7540e8eb54b143bb4",
+      "labels": {
+        "Low": {
+          "key": "helpdesk.tickets.priority.low",
+          "translations": {
+            "en": "Low",
+            "fr": "Faible",
+            "rw": "Hasi",
+            "sw": "Chini"
+          }
+        },
+        "Normal": {
+          "key": "helpdesk.tickets.priority.normal",
+          "translations": {
+            "en": "Normal",
+            "fr": "Normale",
+            "rw": "Bisanzwe",
+            "sw": "Kawaida"
+          }
+        },
+        "High": {
+          "key": "helpdesk.tickets.priority.high",
+          "translations": {
+            "en": "High",
+            "fr": "Élevée",
+            "rw": "Hejuru",
+            "sw": "Juu"
+          }
+        },
+        "Urgent": {
+          "key": "helpdesk.tickets.priority.urgent",
+          "translations": {
+            "en": "Urgent",
+            "fr": "Urgente",
+            "rw": "Byihutirwa",
+            "sw": "Dharura"
+          }
+        }
+      }
+    },
+    "saleOrderState": {
+      "field": "sale_order.state",
+      "revision": "8e7bfdcd916113104052bcf79495e1992b63bf7c3f445eb51030d1e513966ad5",
+      "labels": {
+        "Draft": {
+          "key": "sales.salesOrders.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Sent": {
+          "key": "sales.salesOrders.states.Sent",
+          "translations": {
+            "en": "Sent",
+            "fr": "Envoyé",
+            "rw": "Byoherejwe",
+            "sw": "Imetumwa"
+          }
+        },
+        "ToApprove": {
+          "key": "sales.salesOrders.states.ToApprove",
+          "translations": {
+            "en": "To Approve",
+            "fr": "À approuver",
+            "rw": "Bitegereje kwemezwa",
+            "sw": "Inasubiri kuidhinishwa"
+          }
+        },
+        "Sale": {
+          "key": "sales.salesOrders.states.Sale",
+          "translations": {
+            "en": "Confirmed",
+            "fr": "Confirmé",
+            "rw": "Byemejwe",
+            "sw": "Imethibitishwa"
+          }
+        },
+        "Done": {
+          "key": "sales.salesOrders.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancelled": {
+          "key": "sales.salesOrders.states.Cancel",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "fiscalYearState": {
+      "field": "account_fiscal_year.state",
+      "revision": "2f1fc50c6c76c19fa47ba8b57df940000e3beb71cda9aecf85ccd62e217ba03f",
+      "labels": {
+        "Draft": {
+          "key": "accounting.entities.fiscalYears.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Running": {
+          "key": "accounting.entities.fiscalYears.states.Running",
+          "translations": {
+            "en": "Running",
+            "fr": "En cours",
+            "rw": "Birimo gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "Closed": {
+          "key": "accounting.entities.fiscalYears.states.Closed",
+          "translations": {
+            "en": "Closed",
+            "fr": "Clôturé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          },
+          "choice": {
+            "key": "accounting.entities.fiscalYears.stateChoices.Closed",
+            "translations": {
+              "en": "Fiscal year closed",
+              "fr": "Exercice clôturé",
+              "rw": "Umwaka w’ibaruramari warafunzwe",
+              "sw": "Mwaka wa fedha umefungwa"
+            }
+          }
+        },
+        "Locked": {
+          "key": "accounting.entities.fiscalYears.states.Locked",
+          "translations": {
+            "en": "Locked",
+            "fr": "Verrouillé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          },
+          "choice": {
+            "key": "accounting.entities.fiscalYears.stateChoices.Locked",
+            "translations": {
+              "en": "Changes locked",
+              "fr": "Modifications verrouillées",
+              "rw": "Nta mpinduka zemewe",
+              "sw": "Mabadiliko yamezuiwa"
+            }
+          }
+        }
+      }
+    },
+    "posOrderState": {
+      "field": "pos_order.state",
+      "revision": "87b5e6d76c85c411ea28e20a589f201d9fac6c9ebc8cbc40f540ca442918c523",
+      "labels": {
+        "Draft": {
+          "key": "pos.orders.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Paid": {
+          "key": "pos.orders.states.Paid",
+          "translations": {
+            "en": "Paid",
+            "fr": "Payé",
+            "rw": "Byishyuwe",
+            "sw": "Imelipwa"
+          }
+        },
+        "Done": {
+          "key": "pos.orders.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Invoiced": {
+          "key": "pos.orders.states.Invoiced",
+          "translations": {
+            "en": "Invoiced",
+            "fr": "Facturé",
+            "rw": "Byakorewe fagitire",
+            "rw-x-en": "Byakorewe invoice",
+            "sw": "Imetozwa ankara"
+          }
+        },
+        "Cancelled": {
+          "key": "pos.orders.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "accountMoveState": {
+      "field": "account_move.state",
+      "revision": "687bc7e9402338a0cb88f1481619c1bbe37b9ba279f5fd21e22c6fc7c00dc7bf",
+      "labels": {
+        "Cancelled": {
+          "key": "accounting.journalEntries.states.cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        },
+        "Draft": {
+          "key": "accounting.journalEntries.states.draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Posted": {
+          "key": "accounting.journalEntries.states.posted",
+          "translations": {
+            "en": "Posted",
+            "fr": "Comptabilisé",
+            "rw": "Byanditswe mu ibaruramari",
+            "sw": "Imepostiwa"
+          }
+        }
+      }
+    },
+    "purchaseOrderState": {
+      "field": "purchase_order.state",
+      "revision": "5767818e03a93553708cc143418fae2bf636523aaaf0390b502b7646a1b3a936",
+      "labels": {
+        "Draft": {
+          "key": "purchasing.purchaseOrders.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Sent": {
+          "key": "purchasing.purchaseOrders.states.Sent",
+          "translations": {
+            "en": "Sent",
+            "fr": "Envoyé",
+            "rw": "Byoherejwe",
+            "sw": "Imetumwa"
+          }
+        },
+        "ToApprove": {
+          "key": "purchasing.purchaseOrders.states.ToApprove",
+          "translations": {
+            "en": "To Approve",
+            "fr": "À approuver",
+            "rw": "Bitegereje kwemezwa",
+            "sw": "Inasubiri kuidhinishwa"
+          }
+        },
+        "Purchase": {
+          "key": "purchasing.purchaseOrders.states.Purchase",
+          "translations": {
+            "en": "Purchase order",
+            "fr": "Commande fournisseur",
+            "rw": "Komande y’amasoko",
+            "rw-x-en": "Order y’amasoko",
+            "sw": "Oda ya ununuzi"
+          }
+        },
+        "Done": {
+          "key": "purchasing.purchaseOrders.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancelled": {
+          "key": "purchasing.purchaseOrders.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "purchaseInvoiceStatus": {
+      "field": "purchase_order.invoice_status",
+      "revision": "cdc1ca1601b3f9bcaf0f71a4ccfe9966407382f54bad92738ddf6e42fcd26bfe",
+      "labels": {
+        "No": {
+          "key": "purchasing.purchaseOrders.invoiceStatus.No",
+          "translations": {
+            "en": "Not billed",
+            "fr": "Non facturé",
+            "rw": "Ntibyakorewe fagitire",
+            "rw-x-en": "Ntibyakorewe invoice",
+            "sw": "Haijatolewa ankara"
+          }
+        },
+        "Partial": {
+          "key": "purchasing.purchaseOrders.invoiceStatus.Partial",
+          "translations": {
+            "en": "Partially billed",
+            "fr": "Partiellement facturé",
+            "rw": "Byakorewe fagitire igice",
+            "rw-x-en": "Byakorewe invoice igice",
+            "sw": "Imetolewa ankara kwa sehemu"
+          }
+        },
+        "Invoiced": {
+          "key": "purchasing.purchaseOrders.invoiceStatus.Invoiced",
+          "translations": {
+            "en": "Fully billed",
+            "fr": "Entièrement facturé",
+            "rw": "Byakorewe fagitire byose",
+            "rw-x-en": "Byakorewe invoice byose",
+            "sw": "Imetolewa ankara kikamilifu"
+          }
+        }
+      }
+    },
+    "purchaseOrderLineState": {
+      "field": "purchase_order_line.state",
+      "revision": "0157f16ad1b4da3395b91a839f7e00cd33afe2fa15d46a19ba7c54d992e976c7",
+      "labels": {
+        "Draft": {
+          "key": "purchasing.orderLines.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Confirmed": {
+          "key": "purchasing.orderLines.states.Confirmed",
+          "translations": {
+            "en": "Confirmed",
+            "fr": "Confirmé",
+            "rw": "Byemejwe",
+            "sw": "Imethibitishwa"
+          }
+        },
+        "Done": {
+          "key": "purchasing.orderLines.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancelled": {
+          "key": "purchasing.orderLines.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "purchaseRequisitionState": {
+      "field": "purchase_requisition.state",
+      "revision": "917c5992dbafb649ca8184a9900e452719d38b628fde39ea78cb85b3d6772642",
+      "labels": {
+        "Draft": {
+          "key": "purchasing.purchaseAgreements.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Sent": {
+          "key": "purchasing.purchaseAgreements.states.Sent",
+          "translations": {
+            "en": "Sent",
+            "fr": "Envoyé",
+            "rw": "Byoherejwe",
+            "sw": "Imetumwa"
+          }
+        },
+        "InProgress": {
+          "key": "purchasing.purchaseAgreements.states.InProgress",
+          "translations": {
+            "en": "In Progress",
+            "fr": "En cours",
+            "rw": "Birimo gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "Approved": {
+          "key": "purchasing.purchaseAgreements.states.Approved",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemejwe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Cancelled": {
+          "key": "purchasing.purchaseAgreements.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        },
+        "Closed": {
+          "key": "purchasing.purchaseAgreements.states.Closed",
+          "translations": {
+            "en": "Closed",
+            "fr": "Clôturé",
+            "rw": "Byafunzwe",
+            "sw": "Imefungwa"
+          }
+        }
+      }
+    },
+    "expenseState": {
+      "field": "hr_expense.state",
+      "revision": "33c504cb0d5c0e8dd0ef4cb37bbe005027b6470cc52fb703173a3b3067c25768",
+      "labels": {
+        "Draft": {
+          "key": "expenses.expenses.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Submitted": {
+          "key": "expenses.expenses.states.Submitted",
+          "translations": {
+            "en": "Submitted",
+            "fr": "Envoyé",
+            "rw": "Byoherejwe",
+            "sw": "Imewasilishwa"
+          }
+        },
+        "Approved": {
+          "key": "expenses.expenses.states.Approved",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemejwe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Posted": {
+          "key": "expenses.expenses.states.Posted",
+          "translations": {
+            "en": "Posted",
+            "fr": "Comptabilisé",
+            "rw": "Byanditswe mu ibaruramari",
+            "sw": "Imepostiwa"
+          }
+        },
+        "Done": {
+          "key": "expenses.expenses.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Refused": {
+          "key": "expenses.expenses.states.Refused",
+          "translations": {
+            "en": "Refused",
+            "fr": "Refusé",
+            "rw": "Byanzwe",
+            "sw": "Imekataliwa"
+          }
+        }
+      }
+    },
+    "expenseSheetState": {
+      "field": "expense_sheet.state",
+      "revision": "502609d09f684dff315eeafa15359c177c5eb5438e9125cf46732700df5d9bdb",
+      "labels": {
+        "Draft": {
+          "key": "expenses.expenseReports.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Submitted": {
+          "key": "expenses.expenseReports.states.Submitted",
+          "translations": {
+            "en": "Submitted",
+            "fr": "Envoyé",
+            "rw": "Byoherejwe",
+            "sw": "Imewasilishwa"
+          }
+        },
+        "Approved": {
+          "key": "expenses.expenseReports.states.Approved",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemejwe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Posted": {
+          "key": "expenses.expenseReports.states.Posted",
+          "translations": {
+            "en": "Posted",
+            "fr": "Comptabilisé",
+            "rw": "Byanditswe mu ibaruramari",
+            "sw": "Imepostiwa"
+          }
+        },
+        "Done": {
+          "key": "expenses.expenseReports.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Refused": {
+          "key": "expenses.expenseReports.states.Refused",
+          "translations": {
+            "en": "Refused",
+            "fr": "Refusé",
+            "rw": "Byanzwe",
+            "sw": "Imekataliwa"
+          }
+        }
+      }
+    },
+    "reportState": {
+      "field": "financial_report.state",
+      "revision": "44c07465a90e1a29f53650742fb9534d5a4a56edc3f0b3c92bd774dbae0f716c",
+      "labels": {
+        "Draft": {
+          "key": "reports.financialReports.states.draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Umushinga",
+            "sw": "Rasimu"
+          }
+        },
+        "Generated": {
+          "key": "reports.financialReports.states.generated",
+          "translations": {
+            "en": "Generated",
+            "fr": "Généré",
+            "rw": "Byakozwe",
+            "sw": "Imetengenezwa"
+          }
+        },
+        "Exported": {
+          "key": "reports.financialReports.states.exported",
+          "translations": {
+            "en": "Exported",
+            "fr": "Exporté",
+            "rw": "Byasohowe",
+            "sw": "Imehamishwa"
+          }
+        },
+        "Archived": {
+          "key": "reports.financialReports.states.archived",
+          "translations": {
+            "en": "Archived",
+            "fr": "Archivé",
+            "rw": "Byabitswe mu bubiko",
+            "sw": "Imehifadhiwa kwenye kumbukumbu"
+          }
+        }
+      }
+    },
+    "manufacturingOrderState": {
+      "field": "mrp_production.state",
+      "revision": "6f30f9bfc9a1ec84c4f803c4dee18eae5983da0c312ca964bb008b49fc242151",
+      "labels": {
+        "Draft": {
+          "key": "manufacturing.manufacturingOrders.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Confirmed": {
+          "key": "manufacturing.manufacturingOrders.states.Confirmed",
+          "translations": {
+            "en": "Confirmed",
+            "fr": "Confirmé",
+            "rw": "Byemejwe",
+            "sw": "Imethibitishwa"
+          }
+        },
+        "Planned": {
+          "key": "manufacturing.manufacturingOrders.states.Planned",
+          "translations": {
+            "en": "Planned",
+            "fr": "Planifié",
+            "rw": "Byateguwe",
+            "sw": "Imepangwa"
+          }
+        },
+        "Progress": {
+          "key": "manufacturing.manufacturingOrders.states.Progress",
+          "translations": {
+            "en": "In Progress",
+            "fr": "En cours",
+            "rw": "Biri gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "ToClose": {
+          "key": "manufacturing.manufacturingOrders.states.ToClose",
+          "translations": {
+            "en": "To Close",
+            "fr": "À clôturer",
+            "rw": "Bitegereje gufungwa",
+            "sw": "Inasubiri kufungwa"
+          }
+        },
+        "Done": {
+          "key": "manufacturing.manufacturingOrders.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancelled": {
+          "key": "manufacturing.manufacturingOrders.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "fleetVehicleStatus": {
+      "field": "fleet_vehicle.status",
+      "revision": "8ed825b7f9fcc59258fc4f15037f5b09ccd14bc6db3f7e8ea3cb81b51e6d5abe",
+      "labels": {
+        "Active": {
+          "key": "fleet.workspace.status.active",
+          "translations": {
+            "en": "Active",
+            "fr": "En activité",
+            "rw": "Kirakoreshwa",
+            "sw": "Linatumika"
+          }
+        },
+        "Idle": {
+          "key": "fleet.workspace.status.idle",
+          "translations": {
+            "en": "Idle",
+            "fr": "À l’arrêt",
+            "rw": "Gihagaze",
+            "sw": "Halitumiki kwa sasa"
+          }
+        },
+        "Maintenance": {
+          "key": "fleet.workspace.status.maintenance",
+          "translations": {
+            "en": "Maintenance",
+            "fr": "En entretien",
+            "rw": "Kiri gusanwa",
+            "sw": "Linafanyiwa matengenezo"
+          }
+        },
+        "Offline": {
+          "key": "fleet.workspace.status.offline",
+          "translations": {
+            "en": "Offline",
+            "fr": "Hors ligne",
+            "rw": "Nta murandasi",
+            "sw": "Nje ya mtandao"
+          }
+        }
+      }
+    },
+    "fleetInspectionOutcome": {
+      "field": "fleet_inspection.outcome",
+      "revision": "43f885541cc95ab23bbb8b16a3eb47696c21b4bd21ca8a0065e5cf9be0c9d259",
+      "labels": {
+        "Passed": {
+          "key": "fleet.lifecycle.outcomes.passed",
+          "translations": {
+            "en": "Passed",
+            "fr": "Réussi",
+            "rw": "Byujuje ibisabwa",
+            "sw": "Imefaulu"
+          }
+        },
+        "Failed": {
+          "key": "fleet.lifecycle.outcomes.failed",
+          "translations": {
+            "en": "Failed",
+            "fr": "Échoué",
+            "rw": "Ntibyujuje ibisabwa",
+            "sw": "Imeshindwa"
+          }
+        },
+        "AttentionRequired": {
+          "key": "fleet.lifecycle.outcomes.attentionRequired",
+          "translations": {
+            "en": "Attention required",
+            "fr": "Attention requise",
+            "rw": "Bikeneye kwitabwaho",
+            "sw": "Inahitaji uangalizi"
+          }
+        }
+      }
+    },
+    "hrLeaveState": {
+      "field": "hr_leave.state",
+      "revision": "b7475857b718fceb659ed37907f88562c3664c193093c91a952ed15c455a9050",
+      "labels": {
+        "Draft": {
+          "key": "hr.leaveRequests.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Confirm": {
+          "key": "hr.leaveRequests.states.Confirm",
+          "translations": {
+            "en": "To Approve",
+            "fr": "À approuver",
+            "rw": "Bitegereje kwemezwa",
+            "sw": "Inasubiri idhini"
+          }
+        },
+        "ValidatedOne": {
+          "key": "hr.leaveRequests.states.ValidatedOne",
+          "translations": {
+            "en": "Second Approval",
+            "fr": "Seconde approbation",
+            "rw": "Kwemezwa kwa kabiri",
+            "sw": "Idhini ya pili"
+          }
+        },
+        "Validated": {
+          "key": "hr.leaveRequests.states.Validated",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemewe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Refused": {
+          "key": "hr.leaveRequests.states.Refused",
+          "translations": {
+            "en": "Refused",
+            "fr": "Refusé",
+            "rw": "Byanzwe",
+            "sw": "Imekataliwa"
+          }
+        },
+        "Cancelled": {
+          "key": "hr.leaveCancellation.cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "hrContractState": {
+      "field": "hr_contract.state",
+      "revision": "29eaa2b17bc6713ccb281fb372a16d45fa84e034e89b44aba58ec9d830596ce2",
+      "labels": {
+        "New": {
+          "key": "hr.contracts.states.New",
+          "translations": {
+            "en": "New",
+            "fr": "Nouveau",
+            "rw": "Gishya",
+            "sw": "Mpya"
+          }
+        },
+        "Open": {
+          "key": "hr.contracts.states.Open",
+          "translations": {
+            "en": "Running",
+            "fr": "En cours",
+            "rw": "Biri gukora",
+            "sw": "Inatumika"
+          }
+        },
+        "Expired": {
+          "key": "hr.contracts.states.Expired",
+          "translations": {
+            "en": "Expired",
+            "fr": "Expiré",
+            "rw": "Byarangiye igihe",
+            "sw": "Imeisha muda"
+          }
+        },
+        "Cancelled": {
+          "key": "hr.contracts.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "hrPayslipState": {
+      "field": "hr_payslip.state",
+      "revision": "53aaa1a9e04477d29a4a79825ea5a58c2be3791929df33e7b70977f7765f086c",
+      "labels": {
+        "Draft": {
+          "key": "hr.payslips.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Verify": {
+          "key": "hr.payslips.states.Verify",
+          "translations": {
+            "en": "Waiting",
+            "fr": "En attente",
+            "rw": "Birategereje",
+            "sw": "Inasubiri"
+          }
+        },
+        "Done": {
+          "key": "hr.payslips.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancelled": {
+          "key": "hr.payslips.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        }
+      }
+    },
+    "projectTaskState": {
+      "field": "project_task.state",
+      "revision": "56fcb4ac520fcdfbd32cf2ec522981462daca3fc0606eda296238823a2a5210c",
+      "labels": {
+        "InProgress": {
+          "key": "projects.tasks.states.InProgress",
+          "translations": {
+            "en": "In Progress",
+            "fr": "En cours",
+            "rw": "Biri gukorwa",
+            "sw": "Inaendelea"
+          }
+        },
+        "Approved": {
+          "key": "projects.tasks.states.Approved",
+          "translations": {
+            "en": "Approved",
+            "fr": "Approuvé",
+            "rw": "Byemewe",
+            "sw": "Imeidhinishwa"
+          }
+        },
+        "Done": {
+          "key": "projects.tasks.states.Done",
+          "translations": {
+            "en": "Done",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          }
+        },
+        "Cancelled": {
+          "key": "projects.tasks.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        },
+        "ChangesRequested": {
+          "key": "projects.tasks.states.ChangesRequested",
+          "translations": {
+            "en": "Changes requested",
+            "fr": "Modifications demandées",
+            "rw": "Impinduka zasabwe",
+            "sw": "Mabadiliko yameombwa"
+          }
+        }
+      }
+    },
+    "workflowInstanceState": {
+      "field": "workflow_instance.state",
+      "revision": "f3b4587f32ad5a0f0cd39a3ac5c9f1e03e946d6eed06e3001f212ec01f4e154d",
+      "labels": {
+        "Active": {
+          "key": "workflows.instances.states.Active",
+          "translations": {
+            "en": "Active",
+            "fr": "Actif",
+            "rw": "Birakora",
+            "sw": "Inafanya kazi"
+          }
+        },
+        "Completed": {
+          "key": "workflows.instances.states.Completed",
+          "translations": {
+            "en": "Completed",
+            "fr": "Terminé",
+            "rw": "Byarangiye",
+            "sw": "Imekamilika"
+          },
+          "searchTerms": [
+            {
+              "key": "workflows.instances.states.Complete",
+              "translations": {
+                "en": "Complete",
+                "fr": "Achevé",
+                "rw": "Byuzuye",
+                "sw": "Kamili"
+              }
+            }
+          ]
+        },
+        "Cancelled": {
+          "key": "workflows.instances.states.Cancelled",
+          "translations": {
+            "en": "Cancelled",
+            "fr": "Annulé",
+            "rw": "Byahagaritswe",
+            "sw": "Imeghairiwa"
+          }
+        },
+        "Failed": {
+          "key": "workflows.instances.states.Failed",
+          "translations": {
+            "en": "Failed",
+            "fr": "Échoué",
+            "rw": "Byanze",
+            "sw": "Imeshindwa"
+          },
+          "searchTerms": [
+            {
+              "key": "workflows.instances.states.Exception",
+              "translations": {
+                "en": "Exception",
+                "fr": "Exception",
+                "rw": "Ikosa ridasanzwe",
+                "sw": "Hitilafu"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "workflowVersionStatus": {
+      "field": "workflow_version.status",
+      "revision": "ffb02be0d94d3d5d0d276132d7ba4d412af9bcc0393bc58a425c76077caa0916",
+      "labels": {
+        "Draft": {
+          "key": "workflows.versions.states.Draft",
+          "translations": {
+            "en": "Draft",
+            "fr": "Brouillon",
+            "rw": "Inyandiko y’ibanze",
+            "sw": "Rasimu"
+          }
+        },
+        "Published": {
+          "key": "workflows.versions.states.Published",
+          "translations": {
+            "en": "Published",
+            "fr": "Publié",
+            "rw": "Byatangajwe",
+            "sw": "Imechapishwa"
+          }
+        },
+        "Retired": {
+          "key": "workflows.versions.states.Retired",
+          "translations": {
+            "en": "Retired",
+            "fr": "Retiré",
+            "rw": "Byakuweho",
+            "sw": "Imeondolewa matumizini"
+          }
+        }
+      }
+    }
+  }
+}

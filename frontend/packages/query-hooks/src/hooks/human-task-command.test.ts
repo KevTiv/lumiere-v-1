@@ -223,3 +223,36 @@ test("resubmission is proved only by the matching cancelled event and distinct l
   assert.equal(result.kind, "converged")
   assert.equal(dispatches, 1)
 })
+
+test("decisions and assignments use their own wire vocabulary", async () => {
+  for (const tag of ["Approve", "Reject", "Complete"] as const) {
+    const expected = await humanTaskDecisionExpectation(scope, { ...input, decision: { tag } })
+    assert.equal(expected.decision, tag.toLowerCase())
+    const page = evidencePage(expected)
+    const row = page.data[0]!
+    const withAssignment = (assignment: unknown) => ({ ...page, data: [{ ...row, assignment }] })
+    assert.deepEqual(
+      resolveHumanTaskCommandEffect(withAssignment({ all_candidates: [] }), scope, expected),
+      tag === "Reject" ? null : expectedRef,
+    )
+    for (const assignment of ["Approved", { tag: "AllCandidates", value: 1 }, { AllCandidates: [1] }]) {
+      assert.equal(resolveHumanTaskCommandEffect(withAssignment(assignment), scope, expected), null)
+    }
+  }
+  const malformed = { tag: "Approve" as const, metadata: true }
+  await assert.rejects(humanTaskDecisionExpectation(scope, { ...input, decision: malformed }), /Invalid workflow decision/)
+})
+
+test("a chat receipt must still describe the reviewed workflow instance and material source revision", async () => {
+  const reviewedSource = { model: "purchase_order", id: "91", instanceId: "70", revisionHash: `sha256:${"b".repeat(64)}` }
+  const expected = await humanTaskDecisionExpectation(scope, { ...input, reviewedSource })
+  const page = evidencePage(expected)
+  assert.equal(resolveHumanTaskCommandEffect(page, scope, expected), null)
+  const row = page.data[0]!
+  Object.assign(row, { subjectModel: reviewedSource.model, subjectId: reviewedSource.id, subjectRevisionHash: reviewedSource.revisionHash })
+  assert.deepEqual(resolveHumanTaskCommandEffect(page, scope, expected), expectedRef)
+  for (const mismatch of [{ subjectId: 92 }, { subjectModel: "sale_order" },
+    { subjectRevisionHash: `sha256:${"c".repeat(64)}` }, { subject_id: "9 1" }, { workflow_instance_id: 72 }]) {
+    assert.equal(resolveHumanTaskCommandEffect({ ...page, data: [{ ...row, ...mismatch }] }, scope, expected), null)
+  }
+})

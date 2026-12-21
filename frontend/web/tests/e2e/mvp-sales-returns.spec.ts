@@ -248,6 +248,7 @@ test.describe("MVP sales returns (RMA)", { tag: "@p0" }, () => {
 
     await gotoModule(page, "/sales", "sales")
     await selectModuleTab(page, "sales", "returns")
+    await expect(page.getByRole("button", { name: "New return", exact: true })).toHaveCount(1)
     await page.getByTestId("module-create-sales-returns").click()
     await expect(page.getByTestId("form-modal-new-return-order")).toBeVisible()
     await chooseSelectOptionByLabel(page, "partnerId", new RegExp(leadName, "i"))

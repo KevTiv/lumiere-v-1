@@ -1,20 +1,33 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  ALPHA_ASSISTANT_CAPABILITIES,
+  ASSISTANT_PAGE_CAPABILITIES,
+  assistantActionHref,
   decodeAssistantAction,
+  getAssistantCapability,
+  isAssistantModelActionRelevant,
   resolveAssistantActionRequest,
   type AssistantAction,
   type AssistantActionScope,
 } from "@lumiere/query-hooks/assistant-actions"
-import type { ChatAction } from "@lumiere/ui/lib/ai-chat-types"
+import type {
+  ChatAction,
+  ChatMessageSourceRef,
+} from "@lumiere/ui/lib/ai-chat-types"
 import {
   assistantPresentationReply,
+  assistantSavedWidgetHref,
   modelNativeChatActions,
   nativeChatAction,
   parseAssistantUiProposals,
   parseNativeChatActions,
   withNativeActionsMetadata,
 } from "./assistant-native-actions"
+import {
+  canDisplayAssistantAction,
+  dispatchAssistantPresentation,
+} from "./assistant-presentation-dispatcher"
 
 const scope: AssistantActionScope = {
   actorId: "alice",
@@ -28,6 +41,75 @@ function action(text: string): AssistantAction {
     throw new Error("Expected supported presentation request")
   return result.action
 }
+
+test("the private expense command offers only the native Reports form", () => {
+  const command = "Open the private monthly expense summary"
+  const reply = assistantPresentationReply(resolveAssistantActionRequest(command, { scope }), t)!
+  assert.equal(reply.content, "aiChat.native.destinationReady")
+  assert.deepEqual(reply.sources, [])
+  assert.equal(reply.actions.length, 1)
+  const offered = reply.actions[0]!.nativeAction!
+  assert.deepEqual(offered, {
+    version: 1,
+    kind: "navigate",
+    capabilityKey: "reports.private_expense_summary.navigate",
+    scope,
+  })
+  assert.equal(assistantActionHref(offered), "/reports?tab=owner-reports&ownerReportKey=expense_posting_review_v1")
+  assert.equal(ALPHA_ASSISTANT_CAPABILITIES.some((cap) => cap.key === offered.capabilityKey), false)
+  assert.equal(ASSISTANT_PAGE_CAPABILITIES.some((cap) => cap.key === offered.capabilityKey), false)
+  assert.equal(isAssistantModelActionRelevant(getAssistantCapability(offered.capabilityKey)!, "reports"), false)
+  assert.deepEqual(modelNativeChatActions([{ capability_key: offered.capabilityKey }], scope, command), [])
+  for (const extra of [{ prompt: "run" }, { recordId: "2" }, { reviewMonth: "2026-03" }, { href: "/other" }]) {
+    assert.equal(decodeAssistantAction({ ...offered, ...extra }, scope), undefined)
+  }
+  for (const text of [command + " for 2026-03", command + " and save it", "Generate private monthly expense summary"]) {
+    assert.equal(resolveAssistantActionRequest(text, { scope }).kind, "clarify")
+  }
+  assert.equal(resolveAssistantActionRequest(command, { scope, allowedModules: ["sales"] }).kind, "clarify")
+})
+
+test("opening a private summary rechecks scope and each source permission after confirmation", async () => {
+  const offered = action("Open private monthly expense summary")
+  for (const change of ["none", "cancel", "actorId", "organizationId", "companyId",
+    "module:reports", "report", "hr_expense", "expense_sheet", "account_move"]) {
+    const destinations: string[] = []
+    let active = scope
+    let denied = ""
+    const allows = (resource: string) => resource !== denied
+    const current = () => ({
+      actionScope: active,
+      scopeKey: JSON.stringify(active),
+      allowedModules: ["reports"],
+      permissionsReady: true,
+      allows,
+      checkPermission: (resource: string) => ({ allowed: allows(resource) }),
+    })
+    assert.equal(canDisplayAssistantAction(current(), offered), true)
+    const result = await dispatchAssistantPresentation(offered, {
+      current,
+      nativeForms: null,
+      pageComposition: () => null,
+      push: (href) => destinations.push(href),
+      reveal: () => undefined,
+      navigationGuard: {
+        proceed: (open, cancel) => {
+          assert.deepEqual(destinations, [])
+          if (change === "cancel") return cancel?.()
+          if (change in scope) active = { ...scope, [change]: "99" }
+          else denied = change
+          open()
+        },
+        register: () => () => undefined,
+        changed: () => undefined,
+      },
+    }, { isCurrent: () => true })
+    assert.equal(result, change === "none" ? "requested" : change === "cancel" ? "cancelled"
+      : change in scope ? "scope_changed" : "denied", change)
+    assert.deepEqual(destinations, change === "none"
+      ? ["/reports?tab=owner-reports&ownerReportKey=expense_posting_review_v1"] : [])
+  }
+})
 
 test("native metadata roundtrip preserves existing run, draft and guide metadata", () => {
   const native = nativeChatAction(action("Create an invoice"))
@@ -186,6 +268,8 @@ test("model proposal envelopes accept only known keys with the right exact-recor
     },
     { capability_key: "accounting.invoice.create", href: "/projects" },
     { capability_key: "projects.task.create" },
+    { capability_key: "hr.leave.approve", record_id: "42" },
+    { capability_key: "distributor.exception.open", record_id: "0" },
     null,
     [],
   ]
@@ -199,6 +283,68 @@ test("model proposal envelopes accept only known keys with the right exact-recor
     assert.deepEqual(parseAssistantUiProposals(payload), [])
 })
 
+test("model records must match a live authoritative source in the same answer", () => {
+  const id = "9007199254740993"
+  for (const [key, entity, href] of [
+    [
+      "workflows.version.open",
+      "workflow_version",
+      `/workflows?tab=versions&highlight=${id}`,
+    ],
+    ["pos.session.open", "pos_session", `/pos/sessions/${id}`],
+    ["projects.project.open", "project_project", `/projects/${id}`],
+    [
+      "projects.timesheet.open",
+      "project_timesheet",
+      `/projects?tab=timesheets&filter=id%3A${id}`,
+    ],
+    ["proposals.proposal.open", "proposal", `/proposals/${id}`],
+    ["hr.leave.open", "hr_leave", `/hr?tab=leaves&filter=id%3A${id}`],
+    [
+      "distributor.exception.open",
+      "sale_order",
+      `/distributor?exception=12%3A${id}`,
+    ],
+    ["sales.order.open", "sale_order", `/sales/orders/${id}`],
+  ] as const) {
+    const moduleId = key.split(".")[0]!
+    const proposals = [{ capability_key: key, record_id: id }]
+    const source = {
+      kind: "live",
+      trust: "authoritative",
+      entity_type: entity,
+      entity_id: id,
+    } as const
+    const actions = (
+      sources: readonly ChatMessageSourceRef[],
+      module = moduleId,
+    ) =>
+      modelNativeChatActions(
+        proposals,
+        scope,
+        "Where can I review it?",
+        undefined,
+        { moduleId: module, sources },
+      )
+    const card = actions([source])[0]!
+    assert.equal(card.nativeAction?.kind, "open_record", key)
+    assert.equal(assistantActionHref(card.nativeAction!), href)
+    assert.equal(
+      decodeAssistantAction(card.nativeAction, { ...scope, companyId: "13" }),
+      undefined,
+    )
+    assert.deepEqual(actions([]), [])
+    assert.deepEqual(actions([{ ...source, entity_id: "42" }]), [])
+    assert.deepEqual(actions([{ ...source, entity_type: "product" }]), [])
+    assert.deepEqual(actions([{ ...source, kind: "passage" }]), [])
+    assert.deepEqual(actions([{ ...source, trust: "persisted" }]), [])
+    if (moduleId === "distributor") {
+      assert.deepEqual(actions([source], "sales"), [])
+      assert.doesNotMatch(card.label, /exception|issue/i)
+    }
+  }
+})
+
 test("model proposals produce presentation cards bound to captured current scope and user text only", () => {
   const cards = modelNativeChatActions(
     [
@@ -208,6 +354,17 @@ test("model proposals produce presentation cards bound to captured current scope
     ],
     scope,
     "  Help me review invoice 42  ",
+    undefined,
+    {
+      sources: [
+        {
+          kind: "live",
+          trust: "authoritative",
+          entity_type: "account_move",
+          entity_id: "42",
+        },
+      ],
+    },
   )
   assert.equal(cards.length, 3)
   assert.equal(cards[0]!.nativeAction?.prompt, "Help me review invoice 42")
@@ -355,4 +512,27 @@ test("page proposals persist as scoped review cards without claiming a completed
     )?.content,
     "aiChat.native.pageReady",
   )
+})
+
+test("historical links target the exact saved widget in the original company", () => {
+  const base = {
+    version: 1,
+    kind: "add_widget",
+    capabilityKey: "warehouse.widget.add",
+    scope,
+    pageId: "dashboard",
+  } as const
+  assert.equal(
+    assistantSavedWidgetHref({ ...base, widgetKey: "saved:17" }, 12),
+    "/warehouse?savedWidget=17&savedWidgetCompany=12",
+  )
+  assert.equal(
+    assistantSavedWidgetHref({ ...base, widgetKey: "saved:17" }, 13),
+    undefined,
+  )
+  assert.equal(
+    assistantSavedWidgetHref({ ...base, widgetKey: "builtin:stock" }, 12),
+    undefined,
+  )
+  assert.equal(assistantSavedWidgetHref(base, 12), undefined)
 })

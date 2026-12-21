@@ -45,3 +45,19 @@ export function retainedExpenseForm(config: FormConfig, item: ExpenseCaptureOutb
     return { ...frozen, options: [...frozen.options, ...missing.map((value) => ({ value, label: value, disabled: true }))] }
   }) })) }
 }
+
+// Keep only the original review revision alongside the normal local outbox
+// context. Never persist sender, transcript or attachment data as provenance.
+export function expenseHistoryOrigin(item: ExpenseCaptureOutboxItem) {
+  if (!item.clientRequestId.startsWith("whatsapp-history:")) return null
+  const id = item.clientRequestId.slice("whatsapp-history:".length)
+  const origin = item.formOrigin
+  const revision = origin && "historyRevision" in origin ? origin.historyRevision : undefined
+  if (!origin || !item.companyId || !/^[1-9]\d{0,18}$/.test(id) || typeof revision !== "number" ||
+    !Number.isSafeInteger(revision) || revision < 1) throw new Error("Cannot verify the original report revision.")
+  const scope = {
+    organizationId: origin.organizationId, companyId: item.companyId,
+    actorId: origin.actorIdentity.toLowerCase().replace(/^0x/, ""),
+  }
+  return { scope, id, revision }
+}

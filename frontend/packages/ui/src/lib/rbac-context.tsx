@@ -14,8 +14,7 @@ import {
   defaultRoles,
   defaultUsers,
   defaultPolicies,
-  actionsMatch,
-  resourcesMatch,
+  matchingPermissionRule,
   roleHasWildcardPermission,
 } from "./rbac-defaults"
 
@@ -86,50 +85,15 @@ export function RBACProvider({
     return [...rolePolicies, ...directPolicies]
   }, [activeRoles, policies])
 
-  // Casbin-style permission check
-  const checkPermission = useCallback((
-    resource: Resource, 
-    action: Action
-  ): PermissionCheckResult => {
-    if (!currentUser) {
-      return { allowed: false, reason: "No user logged in" }
-    }
-
+  const applicablePolicies = useMemo(() => getUserPolicies(currentUser), [currentUser, getUserPolicies])
+  const checkPermission = useCallback((resource: Resource, action: Action): PermissionCheckResult => {
+    if (!currentUser) return { allowed: false, reason: "No user logged in" }
     if (currentUser.isSuperuser) return { allowed: true, reason: "Platform superuser" }
-
-    const applicablePolicies = getUserPolicies(currentUser)
-    
-    // Sort policies: deny rules first, then by specificity
-    const sortedPolicies = [...applicablePolicies].sort((a, b) => {
-      // Deny rules take precedence
-      if (a.effect === "deny" && b.effect !== "deny") return -1
-      if (b.effect === "deny" && a.effect !== "deny") return 1
-      
-      // More specific rules take precedence
-      const aSpecificity = (a.resource === "*" ? 0 : 1) + (a.action === "*" ? 0 : 1)
-      const bSpecificity = (b.resource === "*" ? 0 : 1) + (b.action === "*" ? 0 : 1)
-      return bSpecificity - aSpecificity
-    })
-
-    // Find matching rule
-    for (const rule of sortedPolicies) {
-      const resourceMatch = resourcesMatch(rule.resource, resource)
-      const actionMatch = actionsMatch(rule.action, action)
-      
-      if (resourceMatch && actionMatch) {
-        return {
-          allowed: rule.effect === "allow",
-          rule,
-          reason: rule.effect === "allow" 
-            ? `Allowed by policy: ${rule.id}` 
-            : `Denied by policy: ${rule.id}`
-        }
-      }
-    }
-
-    // Default deny
-    return { allowed: false, reason: "No matching policy found" }
-  }, [currentUser, getUserPolicies])
+    const rule = matchingPermissionRule(applicablePolicies, resource, action)
+    if (!rule) return { allowed: false, reason: "No matching policy found" }
+    const allowed = rule.effect === "allow"
+    return { allowed, rule, reason: `${allowed ? "Allowed" : "Denied"} by policy: ${rule.id}` }
+  }, [currentUser, applicablePolicies])
 
   // Check if user has a specific role
   const hasRole = useCallback((roleId: string): boolean => {

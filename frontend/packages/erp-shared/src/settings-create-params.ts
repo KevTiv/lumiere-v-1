@@ -17,19 +17,14 @@ import type {
   CreateWhatsAppBusinessAccountParams,
 } from "@lumiere/stdb/types"
 
-import { formValue as field, optionalBigIntU64 } from "./form-coercion"
+import {
+  formValue as field,
+  optionalBigIntU64,
+  optionalTrimmedString,
+  requiredTrimmedString,
+  stringArrayFromForm,
+} from "./form-coercion"
 import { stbTimestampFromDate } from "./stb-timestamp"
-
-function optionalTrimmedString(v: unknown): string | undefined {
-  if (v == null) return undefined
-  const s = String(v).trim()
-  return s === "" ? undefined : s
-}
-
-function requiredTrimmedString(v: unknown): string | null {
-  const s = optionalTrimmedString(v)
-  return s ?? null
-}
 
 /** Maps settings audit-rule form to backend `CreateAuditRuleParams`. */
 export function toCreateAuditRuleParams(
@@ -215,13 +210,6 @@ export function toCreateBillingAccountParams(
   }
 }
 
-function stringArrayFromForm(raw: unknown): string[] {
-  if (Array.isArray(raw)) return raw.map((s) => String(s).trim()).filter(Boolean)
-  const s = String(raw ?? "").trim()
-  if (!s) return []
-  return s.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean)
-}
-
 export function toCreateOrganizationParams(
   formData: Record<string, unknown>,
 ): CreateOrganizationParams | null {
@@ -291,6 +279,10 @@ export function toCreateCompanyParams(
 export function toCreateWhatsAppBusinessAccountParams(
   formData: Record<string, unknown>,
 ): CreateWhatsAppBusinessAccountParams | null {
+  const rawCompany = field(formData, "companyId", "company_id")
+  const companyId = optionalBigIntU64(rawCompany)
+  // Never downgrade an invalid company selection to an organization-wide account.
+  if (rawCompany != null && rawCompany !== "" && !companyId) return null
   const name = requiredTrimmedString(field(formData, "name", "name"))
   const phoneNumber = requiredTrimmedString(field(formData, "phoneNumber", "phone_number"))
   const phoneNumberId = requiredTrimmedString(field(formData, "phoneNumberId", "phone_number_id"))
@@ -317,7 +309,7 @@ export function toCreateWhatsAppBusinessAccountParams(
   }
 
   return {
-    companyId: undefined,
+    companyId,
     name,
     phoneNumber,
     phoneNumberId,

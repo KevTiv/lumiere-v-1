@@ -8,6 +8,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
 import {
+  selectEntityRowById,
   selectModuleTab,
   expectRowActionsOffered,
   callReducerBff,
@@ -18,12 +19,14 @@ import {
   gotoModule,
   smokeName,
 } from "./helpers"
+import { idOf, queryRows } from "./pretenant-support"
 
 const some = <T>(value: T) => ({ some: value })
 const none = { none: [] as [] }
 
-async function openProjectsTab(page: Page, tabId: string) {
-  await selectModuleTab(page, "projects", tabId)
+async function openTimesheets(page: Page) {
+  await gotoModule(page, "/projects?tab=timesheets", "projects")
+  await selectModuleTab(page, "projects", "timesheets")
 }
 
 async function fetchFirstCompanyId(page: Page): Promise<number> {
@@ -80,8 +83,7 @@ async function fetchTimesheetIdByName(page: Page, name: string): Promise<number>
 
 test.describe("Projects wave A lifecycle e2e @projects", () => {
   test("timesheet toolbar exposes validate + bill actions @p0", async ({ page }) => {
-    await gotoModule(page, "/projects", "projects")
-    await openProjectsTab(page, "timesheets")
+    await openTimesheets(page)
     await expectRowActionsOffered(page, ["validate-timesheets", "bill-timesheets"])
     await expectNoAppError(page)
   })
@@ -267,30 +269,32 @@ test.describe("Projects wave A lifecycle e2e @projects", () => {
     }
     expect((toValidateJson.data ?? []).some((r) => r.name === tsName)).toBe(true)
 
+    await page.goto(`/projects?tab=timesheet-review&filter=id%3A${timesheetId}`)
+    const queue = page.getByTestId("module-panel-projects-timesheet-review")
+    await expect(queue.getByTestId(`entity-row-${timesheetId}`)).toHaveText(/psa-hours/)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await expect(queue.getByText(tsName, { exact: true })).toBeVisible()
+
     const unbilled = await page.request.get("/api/query/timesheets-unbilled")
     expect(unbilled.ok()).toBeTruthy()
 
-    await page.reload()
-    await gotoModule(page, "/projects", "projects")
-    await openProjectsTab(page, "timesheets")
+    await openTimesheets(page)
     await expect(page.getByText(tsName).first()).toBeVisible({ timeout: 45_000 })
     await expectNoAppError(page)
   })
 
   test("bill form opens for timesheet selection @p0", async ({ page }) => {
-    await gotoModule(page, "/projects", "projects")
-    await openProjectsTab(page, "timesheets")
+    await openTimesheets(page)
 
-    // Select first row when present so Bill modal can open.
-    const row = page.locator("tbody tr").first()
-    if (await row.isVisible().catch(() => false)) {
-      await row.click()
-      const billBtn = page.getByTestId("entity-action-bill-timesheets")
-      if (await billBtn.isEnabled().catch(() => false)) {
-        await billBtn.click()
-        await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 })
-      }
-    }
+    // The newest entry can be a draft. The unbilled queue contains validated timesheets.
+    const [unbilled] = await queryRows(page, "timesheets-unbilled")
+    const timesheetId = idOf(unbilled?.id)
+    if (timesheetId == null) throw new Error("Expected a seeded validated, unbilled timesheet")
+    await selectEntityRowById(page, timesheetId)
+    const bill = page.getByTestId("entity-action-bill-timesheets")
+    await expect(bill).toBeEnabled()
+    await bill.click()
+    await expect(page.getByTestId("form-modal-projects-bill-timesheets")).toBeVisible()
     await expectNoAppError(page)
   })
 })

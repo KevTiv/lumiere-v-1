@@ -452,62 +452,6 @@ export const defaultForensicFormConfig: FormConfiguration = {
   },
 }
 
-// Sample user custom fields
-export const sampleUserCustomFields: UserCustomField[] = [
-  {
-    id: "ucf-1",
-    userId: "user-3",
-    formType: "journal",
-    field: {
-      id: "deals_touched",
-      name: "deals_touched",
-      label: "Deals Touched Today",
-      type: "number",
-      description: "Track number of deals you worked on",
-      isSystem: false,
-      isEnabled: true,
-      order: 100,
-      validation: { min: 0 },
-    },
-    createdAt: "2024-02-15T00:00:00Z",
-  },
-  {
-    id: "ucf-2",
-    userId: "user-3",
-    formType: "journal",
-    field: {
-      id: "pipeline_value",
-      name: "pipeline_value",
-      label: "Pipeline Value Added",
-      type: "number",
-      description: "Total value added to pipeline today",
-      placeholder: "Enter amount in dollars",
-      isSystem: false,
-      isEnabled: true,
-      order: 101,
-      validation: { min: 0 },
-    },
-    createdAt: "2024-02-15T00:00:00Z",
-  },
-  {
-    id: "ucf-3",
-    userId: "user-4",
-    formType: "journal",
-    field: {
-      id: "orders_processed",
-      name: "orders_processed",
-      label: "Orders Processed",
-      type: "number",
-      description: "Number of orders processed today",
-      isSystem: false,
-      isEnabled: true,
-      order: 100,
-      validation: { min: 0 },
-    },
-    createdAt: "2024-02-20T00:00:00Z",
-  },
-]
-
 // Helper function to get merged fields for a user
 export function getMergedFormFields(
   formConfig: FormConfiguration,

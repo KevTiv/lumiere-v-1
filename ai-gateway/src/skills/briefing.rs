@@ -1,5 +1,8 @@
 //! Activity context collection for the daily_briefing skill.
 
+#[path = "briefing_formalities.rs"]
+mod formalities;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -175,14 +178,13 @@ pub async fn collect_briefing_context(
     let top_k = req.top_k.unwrap_or(DEFAULT_TOP_K).clamp(1, MAX_TOP_K);
 
     let search_result = async {
-        state.rig.check_ready().await?;
-        let vector = crate::routes::context::admitted_query_vector(
+        let query = crate::routes::context::admitted_query_vector(
             state,
             actor,
             req.org_id,
             req.company_id,
             &query,
-            "daily_briefing",
+            crate::routes::context::QueryPurpose::PrivateActivity,
             None,
         )
         .await?;
@@ -192,7 +194,7 @@ pub async fn collect_briefing_context(
                 req.org_id,
                 req.company_id,
                 &actor.identity_hex,
-                vector,
+                query.vector,
                 top_k,
             )
             .await
@@ -212,12 +214,28 @@ pub async fn collect_briefing_context(
         Err(error) => Err(error),
     };
     if let Err(error) = &search_result {
-        tracing::warn!(
-            org_id = req.org_id,
-            company_id = req.company_id,
-            error = %error,
-            "Briefing activity retrieval unavailable"
-        );
+        if error
+            .downcast_ref::<crate::routes::context::QueryEmbeddingStage>()
+            .is_some()
+        {
+            let diagnostic = crate::routes::context::query_embedding_diagnostic(error);
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                stage = diagnostic.stage,
+                reason = diagnostic.reason,
+                stdb_status = diagnostic.stdb_status,
+                detail = diagnostic.detail,
+                "Briefing activity retrieval unavailable"
+            );
+        } else {
+            tracing::warn!(
+                org_id = req.org_id,
+                company_id = req.company_id,
+                error = %error,
+                "Briefing activity retrieval unavailable"
+            );
+        }
     }
     let search_outcome = optional_retrieval(search_result);
     let mut retrieval_degraded = search_outcome.degraded;
@@ -264,12 +282,16 @@ pub async fn collect_briefing_context(
         })
         .collect::<Vec<_>>();
 
-    let sections = build_sections(&activities);
-    let summary_md = build_summary_md(&sections, retrieval_degraded);
-    let sources = activities
+    let mut sections = build_sections(&activities);
+    let mut sources = activities
         .into_iter()
         .map(activity_to_source)
         .collect::<Vec<_>>();
+    if let Some((section, mut duties)) = formalities::load(state, actor, &req, top_k.min(8)).await {
+        sections.push(section);
+        sources.append(&mut duties);
+    }
+    let summary_md = build_summary_md(&sections, retrieval_degraded);
     let source_count = sources.len();
 
     Ok(BriefingContext {

@@ -25,6 +25,7 @@ use crate::{
         ConfiguredPlacementResolver, OrganizationPlacementResolver, PlacementGeneration,
     },
     state::AppState,
+    worker_provisioning::{WorkerKind, WorkerProvisioningRuntime},
 };
 
 /// Configuration for a domain integration worker.
@@ -37,6 +38,8 @@ pub struct IntegrationWorkerSpec {
     pub reducer_name: &'static str,
     /// Organization-scoped service binding required by this worker token.
     pub service_name: &'static str,
+    /// Per-company worker provisioning kind enforced before any dispatch.
+    pub worker_kind: WorkerKind,
     /// Human-readable label used in tracing output.
     pub log_label: &'static str,
 }
@@ -99,8 +102,7 @@ impl ScheduledService {
         &self.client
     }
 
-    /// Call one generated-contract reducer under this service's tenant scope.
-    pub(crate) async fn call(&self, reducer: &str, args: Value) -> anyhow::Result<()> {
+    fn check_placement(&self) -> anyhow::Result<()> {
         let current = self
             .placements
             .resolve(self.organization_id)
@@ -112,6 +114,24 @@ impl ScheduledService {
                 "scheduled service placement is stale or fenced"
             ));
         }
+        Ok(())
+    }
+
+    /// External work may outlive initial discovery. Recheck both the native
+    /// service identity and the placement fence immediately before dispatch.
+    pub(crate) async fn revalidate(&self) -> anyhow::Result<()> {
+        crate::service_identity::verify_registered_service_identity(
+            &self.client,
+            self.organization_id,
+            self.service_name,
+        )
+        .await?;
+        self.check_placement()
+    }
+
+    /// Call one generated-contract reducer under this service's tenant scope.
+    pub(crate) async fn call(&self, reducer: &str, args: Value) -> anyhow::Result<()> {
+        self.check_placement()?;
         if !self.permits(reducer) {
             return Err(anyhow::anyhow!(
                 "scheduled service '{}' cannot invoke reducer '{reducer}'",
@@ -160,17 +180,24 @@ fn service_permits(service_name: &str, reducer: &str) -> bool {
                 | "worker_heartbeat"
                 | "register_queue_worker"
                 | "fire_workflow_timer"
+                | "run_formality_job"
+                | "run_workflow_schedule"
+                | "dispatch_cycle_count_rotation"
                 | "record_workflow_outbox_result"
         ),
         crate::service_identity::EXPENSE_WORKER_SERVICE => {
             reducer == "apply_pending_expense_integration_intents"
         }
-        crate::service_identity::HR_WORKER_SERVICE => {
-            reducer == "apply_pending_hr_integration_intents"
-        }
-        crate::service_identity::PROJECT_WORKER_SERVICE => {
-            reducer == "apply_pending_project_integration_intents"
-        }
+        crate::service_identity::HR_WORKER_SERVICE => matches!(
+            reducer,
+            "apply_pending_hr_integration_intents" | "apply_hr_integration_intent"
+        ),
+        crate::service_identity::PROJECT_WORKER_SERVICE => matches!(
+            reducer,
+            "apply_pending_project_integration_intents"
+                | "claim_project_delivery"
+                | "record_project_delivery"
+        ),
         _ => false,
     }
 }
@@ -213,6 +240,9 @@ fn validate_scheduled_operation_scope(
 /// Start a bounded polling worker and its internal health endpoint.
 pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
     let config = Config::from_nonreporting_worker_env()?;
+    let deliveries = (spec.service_name == crate::service_identity::PROJECT_WORKER_SERVICE)
+        .then(crate::project_integration_worker::ProjectDeliveries::from_env)
+        .transpose()?;
     let token_env = format!("STDB_{}_WORKER_TOKEN", spec.env_prefix);
     let worker_token = config.require_dedicated_worker_token(&token_env)?;
     let port = std::env::var(format!("LUMIERE_{}_WORKER_PORT", spec.env_prefix))
@@ -233,7 +263,8 @@ pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
             .as_deref(),
     )?;
 
-    let mut app_state = AppState::new(config);
+    let worker_provisioning = Arc::new(WorkerProvisioningRuntime::from_env()?);
+    let mut app_state = AppState::new(config).with_worker_provisioning(worker_provisioning);
     app_state.stdb = app_state.stdb.with_token(worker_token);
     let state = Arc::new(app_state);
     // Readiness requires authenticated discovery and a successful batch for
@@ -244,6 +275,7 @@ pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
     let worker_ready = ready.clone();
     let reducer_name = spec.reducer_name;
     let service_name = spec.service_name;
+    let worker_kind = spec.worker_kind;
     let log_label = spec.log_label;
     tokio::spawn(async move {
         loop {
@@ -260,6 +292,8 @@ pub async fn serve(spec: IntegrationWorkerSpec) -> anyhow::Result<()> {
                     batch,
                     reducer_name,
                     service_name,
+                    worker_kind,
+                    deliveries.as_ref(),
                 )
                 .await
             }
@@ -304,15 +338,41 @@ async fn process_batch(
     batch: u32,
     reducer_name: &str,
     service_name: &'static str,
+    worker_kind: WorkerKind,
+    deliveries: Option<&crate::project_integration_worker::ProjectDeliveries>,
 ) -> anyhow::Result<()> {
     let mut failures = 0;
     for organization_id in org_ids {
         let result = async {
             let service =
                 ScheduledService::authorize(state, *organization_id, service_name).await?;
-            service
-                .call(reducer_name, json!([organization_id, batch]))
-                .await
+            match worker_kind {
+                WorkerKind::HrPayrollHandoff => {
+                    crate::hr_integration_worker::process_org_batch(state, &service, batch).await?;
+                }
+                WorkerKind::ExpenseIntegration => {
+                    crate::expense_integration_worker::process_org_batch(state, &service, batch)
+                        .await?;
+                }
+                WorkerKind::ProjectIntegration => {
+                    let enabled_companies = state.worker_provisioning.enabled_companies_for_org(
+                        *organization_id,
+                        WorkerKind::ProjectIntegration,
+                    );
+                    if !enabled_companies.is_empty() {
+                        service
+                            .call(reducer_name, json!([organization_id, batch]))
+                            .await?;
+                    }
+                    if let Some(deliveries) = deliveries {
+                        deliveries.dispatch(state, &service, batch).await?;
+                    }
+                }
+                WorkerKind::OwnerReports => {
+                    anyhow::bail!("owner_reports worker uses its dedicated queue runtime");
+                }
+            }
+            Ok::<_, anyhow::Error>(())
         }
         .await;
         if let Err(error) = result {
@@ -331,6 +391,7 @@ async fn process_batch(
 mod tests {
     use super::{readiness_status, service_permits, validate_scheduled_operation_scope};
     use axum::http::StatusCode;
+    use serde_json::json;
 
     #[test]
     fn integration_worker_is_unready_until_a_batch_succeeds() {
@@ -350,6 +411,67 @@ mod tests {
         );
         let unscoped = stdb_client::reducer_contract("apply_global_migrations").expect("contract");
         assert!(validate_scheduled_operation_scope(unscoped, &serde_json::json!([]), 7).is_err());
+    }
+
+    #[test]
+    fn worker_only_dispatches_scoped_formality_jobs() {
+        use crate::service_identity::{OWNER_REPORT_WORKER_SERVICE, WORKFLOW_WORKER_SERVICE};
+        let name = "run_formality_job";
+        assert!(service_permits(WORKFLOW_WORKER_SERVICE, name));
+        assert!(!service_permits(OWNER_REPORT_WORKER_SERVICE, name));
+        for forbidden in [
+            "change_formality",
+            "change_formality_rule",
+            "start_workflow",
+            "signal_workflow",
+        ] {
+            assert!(!service_permits(WORKFLOW_WORKER_SERVICE, forbidden));
+        }
+        let contract = stdb_client::reducer_contract(name).unwrap();
+        assert!(validate_scheduled_operation_scope(
+            contract,
+            &serde_json::json!([19, 3, 7, true]),
+            19
+        )
+        .is_ok());
+        assert!(validate_scheduled_operation_scope(
+            contract,
+            &serde_json::json!([19, 3, 7, true]),
+            20
+        )
+        .is_err());
+    }
+    #[test]
+    fn project_delivery_operations_require_the_project_identity_and_bound_scope() {
+        let key = "a".repeat(64);
+        for (operation, args) in [
+            (
+                "claim_project_delivery",
+                json!([7, 11, 42, "google_calendar", key]),
+            ),
+            (
+                "record_project_delivery",
+                json!([7, 11, 42, "google_calendar", key, "verified", "revision-1"]),
+            ),
+        ] {
+            let contract = stdb_client::reducer_contract(operation).expect("delivery contract");
+            assert_eq!(contract.company_position, Some(1));
+            assert!(validate_scheduled_operation_scope(contract, &args, 7).is_ok());
+            assert!(validate_scheduled_operation_scope(contract, &args, 8).is_err());
+            stdb_client::ReducerCall::from_name(operation, args).expect("delivery arguments");
+            assert!(service_permits(
+                crate::service_identity::PROJECT_WORKER_SERVICE,
+                operation
+            ));
+            assert!(!service_permits(
+                crate::service_identity::HR_WORKER_SERVICE,
+                operation
+            ));
+            assert!(!service_permits(
+                crate::service_identity::EXPENSE_WORKER_SERVICE,
+                operation
+            ));
+        }
     }
 
     #[test]

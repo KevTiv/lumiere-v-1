@@ -26,10 +26,15 @@ const KNOWN_ACTIONS = new Set<Action>([
   "write",
   "admin",
   "approve",
+  "reject",
+  "complete",
   "post",
   "reconcile",
   "reverse",
   "cancel",
+  "validate",
+  "confirm",
+  "close",
 ])
 
 function readBool(row: BackendRoleRow, camel: "isSystem" | "isActive"): boolean {
@@ -259,6 +264,25 @@ export function buildRbacUserFromServer(
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
+}
+
+/** Shared by browser RBAC and server presentation preflights. Denials win,
+ * then the most specific match. Preserve declaration order for equal rules. */
+export function matchingPermissionRule<T extends Pick<PolicyRule, "resource" | "action" | "effect">>(
+  rules: readonly T[], resource: Resource, action: Action,
+): T | undefined {
+  let best: T | undefined
+  let bestScore = -1
+  for (const rule of rules) {
+    if (!resourcesMatch(rule.resource, resource) || !actionsMatch(rule.action, action)) continue
+    const score = (rule.effect === "deny" ? 4 : 0) +
+      Number(rule.resource !== "*") + Number(rule.action !== "*")
+    if (score > bestScore) {
+      best = rule
+      bestScore = score
+    }
+  }
+  return best
 }
 
 /** Whether a stored rule action satisfies a requested UI action. */
@@ -500,6 +524,7 @@ export const resourceGroups: ResourceGroup[] = [
       { resource: "module:purchasing", label: "Purchasing", actions: ["read"] },
       { resource: "module:hr", label: "HR & People", actions: ["read"] },
       { resource: "module:manufacturing", label: "Manufacturing", actions: ["read"] },
+      { resource: "farm_batch", label: "Production and jobs", actions: ["read"] },
       { resource: "module:projects", label: "Projects", actions: ["read"] },
       { resource: "module:iot", label: "IoT", actions: ["read"] },
       { resource: "module:map", label: "Map", actions: ["read"] },
@@ -663,13 +688,13 @@ export interface SettingsSectionExposurePolicy {
 
 /**
  * Authoritative standard Settings exposure manifest. Every section must be
- * classified exactly once. The finance alpha profile applies its narrower
+ * classified exactly once. The first-organization profile adds an
  * AI-only overlay in `isSettingsSectionVisibleForProfile`.
  */
 export const SETTINGS_SECTION_EXPOSURE: readonly SettingsSectionExposurePolicy[] = [
   { id: "profile", exposure: "enabled", owner: "COV-23", minimumEvidence: "authenticated profile settings", hiddenReason: null },
-  { id: "notifications", exposure: "enabled", owner: "COV-23", minimumEvidence: "authenticated notification settings", hiddenReason: null },
-  { id: "appearance", exposure: "enabled", owner: "UX-02", minimumEvidence: "theme and density persistence", hiddenReason: null },
+  { id: "notifications", exposure: "hidden", owner: "COV-23", minimumEvidence: "saved notification settings applied to delivery", hiddenReason: "notification preferences have no delivery integration" },
+  { id: "appearance", exposure: "enabled", owner: "UX-02", minimumEvidence: "theme, palette, and shell persistence", hiddenReason: null },
   { id: "custom-fields", exposure: "enabled", owner: "COV-23", minimumEvidence: "user-owned custom fields", hiddenReason: null },
   { id: "users", exposure: "admin-only", owner: "COV-23", minimumEvidence: "membership assign and revoke", hiddenReason: "organization administrators only" },
   { id: "roles", exposure: "admin-only", owner: "COV-23", minimumEvidence: "role and permission lifecycle", hiddenReason: "organization administrators only" },
@@ -695,8 +720,7 @@ export function isSettingsSectionVisibleForProfile(
   isAdmin: boolean,
   firstOrgProfile: boolean,
 ): boolean {
-  if (!firstOrgProfile) return isSettingsSectionAdmitted(sectionId, isAdmin)
-  return sectionId === "ai" && isAdmin
+  return isSettingsSectionAdmitted(sectionId, isAdmin) || (firstOrgProfile && sectionId === "ai" && isAdmin)
 }
 
 // Dashboard view to permission mapping

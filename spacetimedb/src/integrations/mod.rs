@@ -12,14 +12,19 @@ use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::types::{IntegrationStatus, SyncStatus};
 
 use self::google_drive::google_drive_connection;
+use self::payment_provider::{payment_provider_connection, PaymentProviderConnection};
 use self::whatsapp_business::whatsapp_business_account;
 
 // Re-export sub-modules
 pub mod google_drive;
+pub mod payment_provider;
 pub mod whatsapp_business;
 
 // Re-export tables for convenience
 pub use google_drive::GoogleDriveConnection;
+pub use payment_provider::{
+    PaymentCollectionIntent, PaymentProviderEventReceipt, PaymentProviderPrincipal,
+};
 pub use whatsapp_business::WhatsAppBusinessAccount;
 
 // Shared trait for integration operations
@@ -99,6 +104,35 @@ pub fn update_integration_status(
                     ..conn
                 },
             );
+            company_id
+        }
+        crate::types::IntegrationType::MobileMoney => {
+            let conn = ctx
+                .db
+                .payment_provider_connection()
+                .id()
+                .find(&integration_id)
+                .ok_or("Payment provider connection not found")?;
+
+            if conn.organization_id != organization_id {
+                return Err("Integration does not belong to this organization".to_string());
+            }
+            if conn.deleted_at.is_some() {
+                return Err("Integration is already deleted".to_string());
+            }
+
+            let company_id = Some(conn.company_id);
+
+            ctx.db
+                .payment_provider_connection()
+                .id()
+                .update(PaymentProviderConnection {
+                    status: status.clone(),
+                    sync_status: sync_status.clone(),
+                    last_error: error_message.clone(),
+                    updated_at: ctx.timestamp,
+                    ..conn
+                });
             company_id
         }
         _ => {
@@ -190,6 +224,36 @@ pub fn delete_integration(
                     ..conn
                 },
             );
+            company_id
+        }
+        crate::types::IntegrationType::MobileMoney => {
+            let conn = ctx
+                .db
+                .payment_provider_connection()
+                .id()
+                .find(&integration_id)
+                .ok_or("Payment provider connection not found")?;
+
+            if conn.organization_id != organization_id {
+                return Err("Integration does not belong to this organization".to_string());
+            }
+            if conn.deleted_at.is_some() {
+                return Err("Integration is already deleted".to_string());
+            }
+
+            let company_id = Some(conn.company_id);
+
+            ctx.db
+                .payment_provider_connection()
+                .id()
+                .update(PaymentProviderConnection {
+                    status: IntegrationStatus::Inactive,
+                    sync_status: SyncStatus::Disconnected,
+                    is_active: false,
+                    deleted_at: Some(ctx.timestamp),
+                    updated_at: ctx.timestamp,
+                    ..conn
+                });
             company_id
         }
         _ => {

@@ -10,6 +10,7 @@ mod business_history;
 mod import_reviews;
 mod knowledge_guides;
 mod record_creations;
+mod symbolic;
 mod work_programs;
 
 static DATABASE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -25,6 +26,43 @@ insert into c4_next_release_probe (id, marker) values (1, 'preserved-across-roll
 const NEXT_CONTRACT_SQL: &str = r#"
 alter table c4_next_release_probe rename column marker to next_marker;
 "#;
+
+#[tokio::test]
+async fn chat_activity_upgrade_scopes_messages_and_preserves_new_writes() -> Result<()> {
+    if std::env::var("C4_TEST_PG").as_deref() != Ok("1") {
+        return Ok(());
+    }
+    let pool = admin_pool(&pg_pool::PgConfig::from_env()?)?;
+    let mut client = pool.get().await?;
+    let tx = client.transaction().await?;
+    let migration = MIGRATIONS
+        .iter()
+        .find(|migration| migration.name == "chat_session_activity")
+        .context("missing chat activity upgrade")?;
+    tx.batch_execute(
+        "CREATE TEMP TABLE ai_chat_session (
+            organization_id bigint, company_id bigint, create_uid bytea, session_key text
+         );
+         CREATE TEMP TABLE ai_chat_message (
+            organization_id bigint, company_id bigint, created_by bytea, session_key text,
+            create_date bigint
+         );
+         INSERT INTO ai_chat_session VALUES (1,1,'a','k'),(1,1,'a','empty');
+         INSERT INTO ai_chat_message VALUES
+            (1,1,'a','k',7),(1,1,'a','k',5),(1,1,'b','k',8),
+            (1,2,'a','k',9),(2,1,'a','k',10);",
+    )
+    .await?;
+    let query = "SELECT array_agg(last_message_micros ORDER BY session_key) FROM ai_chat_session";
+    tx.batch_execute(migration.sql).await?;
+    ensure!(tx.query_one(query, &[]).await?.get::<_, Vec<i64>>(0) == [0, 7]);
+    tx.batch_execute("UPDATE ai_chat_session SET last_message_micros=11 WHERE session_key='k'")
+        .await?;
+    tx.batch_execute(migration.sql).await?;
+    ensure!(tx.query_one(query, &[]).await?.get::<_, Vec<i64>>(0) == [0, 11]);
+    tx.rollback().await?;
+    Ok(())
+}
 
 #[tokio::test]
 async fn postgres_current_next_application_rollback() -> Result<()> {
@@ -177,8 +215,9 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
     // Startup upgrades the frozen v13 prefix through the whole current catalog,
     // including history partitions, guide tables, creation receipts and the
     // owner/prepaid tables added by migration 33, metering tables added by 36,
-    // and organization-wide private history added by 37.
+    // organization-wide private history added by 37, and workflow controls in 68.
     let expected_new_tables = [
+        "ai_draft_review_job",
         "ai_metered_price",
         "ai_metered_usage",
         "ai_owner_configuration",
@@ -188,6 +227,10 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
         "ai_run_budget_park",
         "ai_run_budget_resume_job",
         "ai_run_queued_input",
+        "ai_symbolic_endpoint",
+        "ai_symbolic_grant",
+        "ai_symbolic_proposal",
+        "ai_symbolic_run",
         "ai_work_program",
         "ai_work_program_output_nomination",
         "ai_work_program_output_nomination_p00",
@@ -276,6 +319,43 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
         "business_change_p13",
         "business_change_p14",
         "business_change_p15",
+        "formal_job",
+        "formal_obligation",
+        "formal_occurrence",
+        "formal_receipt",
+        "formal_receipt_p00",
+        "formal_receipt_p01",
+        "formal_receipt_p02",
+        "formal_receipt_p03",
+        "formal_receipt_p04",
+        "formal_receipt_p05",
+        "formal_receipt_p06",
+        "formal_receipt_p07",
+        "formal_receipt_p08",
+        "formal_receipt_p09",
+        "formal_receipt_p10",
+        "formal_receipt_p11",
+        "formal_receipt_p12",
+        "formal_receipt_p13",
+        "formal_receipt_p14",
+        "formal_receipt_p15",
+        "formal_rule_revision",
+        "formal_rule_revision_p00",
+        "formal_rule_revision_p01",
+        "formal_rule_revision_p02",
+        "formal_rule_revision_p03",
+        "formal_rule_revision_p04",
+        "formal_rule_revision_p05",
+        "formal_rule_revision_p06",
+        "formal_rule_revision_p07",
+        "formal_rule_revision_p08",
+        "formal_rule_revision_p09",
+        "formal_rule_revision_p10",
+        "formal_rule_revision_p11",
+        "formal_rule_revision_p12",
+        "formal_rule_revision_p13",
+        "formal_rule_revision_p14",
+        "formal_rule_revision_p15",
         "knowledge_guide",
         "knowledge_guide_revision",
         "mrp_production_cost",
@@ -299,12 +379,17 @@ async fn exercise_manufacturing_cost_projection_upgrade(pool: &Pool) -> Result<(
         "organization_business_change_p13",
         "organization_business_change_p14",
         "organization_business_change_p15",
+        "payment_collection_intent",
+        "payment_provider_connection",
+        "payment_provider_event_receipt",
+        "payment_provider_principal",
         "purchase_order_creation_operation",
         "purchase_receipt_operation",
         "record_creation_receipt",
         "user_invite_acceptance",
         "workflow_cancellation_repair_receipt",
         "workflow_human_task_resubmission",
+        "workflow_schedule_control",
     ];
     for table in expected_new_tables {
         ensure!(
@@ -573,6 +658,12 @@ async fn exercise_release_compatibility(pool: &Pool) -> Result<()> {
     ensure!(migration_count(pool).await? == MIGRATIONS.len() as i64);
 
     assert_codec_round_trip(pool).await?;
+    pool.get()
+        .await?
+        .batch_execute(include_str!(
+            "../../../tests/fixtures/sales_workbook_activity.sql"
+        ))
+        .await?;
 
     // Model the next application's additive expand migration and its history
     // record. The current application must accept that future additive prefix

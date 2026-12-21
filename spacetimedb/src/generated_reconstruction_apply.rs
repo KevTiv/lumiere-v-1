@@ -70,482 +70,497 @@ pub(crate) fn generated_restore_order(table: &str) -> Option<u32> {
         "ai_skill_fixture" => Some(57),
         "ai_skill_test_run" => Some(58),
         "ai_spend_budget" => Some(59),
-        "ai_team_member" => Some(60),
-        "ai_team_member_skill" => Some(61),
-        "ai_work_program" => Some(62),
-        "ai_workflow_generation" => Some(63),
-        "ai_workflow_node_provenance" => Some(64),
-        "amortization_schedule" => Some(65),
-        "analytics_metric" => Some(66),
-        "assignment_rule" => Some(67),
-        "audit_log" => Some(68),
-        "audit_rule" => Some(69),
-        "bank_match_candidate" => Some(70),
-        "bank_statement_import" => Some(71),
-        "barcode_nomenclature" => Some(72),
-        "barcode_rule" => Some(73),
-        "barcode_scan" => Some(74),
-        "billing_account" => Some(75),
-        "bom_explosion_result" => Some(76),
-        "budget_post" => Some(77),
-        "business_change" => Some(78),
-        "calendar_event" => Some(79),
-        "capacity_forecast_snapshot" => Some(80),
-        "cartonization_result" => Some(81),
-        "commodity_price_index" => Some(82),
-        "company" => Some(83),
-        "company_country_pack" => Some(84),
-        "company_vertical_pack" => Some(85),
-        "consignment_agreement" => Some(86),
-        "consolidation_account" => Some(87),
-        "consolidation_company_rate" => Some(88),
-        "consolidation_elimination_entry" => Some(89),
-        "consolidation_journal" => Some(90),
-        "contact" => Some(91),
-        "contact_category" => Some(92),
-        "contact_communication_preference" => Some(93),
-        "contact_duplicate_candidate" => Some(94),
-        "contact_identity_verification_authority" => Some(95),
-        "contact_identity_verification_proof" => Some(96),
-        "contact_phone_identity" => Some(97),
-        "contact_relationship" => Some(98),
-        "contact_relationship_insight" => Some(99),
-        "contact_segment" => Some(100),
-        "contact_tag" => Some(101),
-        "country" => Some(102),
-        "country_pack_definition" => Some(103),
-        "country_pack_tax_rule" => Some(104),
-        "crm_conversation" => Some(105),
-        "crm_forecast_snapshot" => Some(106),
-        "crm_provider_event_receipt" => Some(107),
-        "crm_provider_principal" => Some(108),
-        "crm_team" => Some(109),
-        "crossovered_budget" => Some(110),
-        "crossovered_budget_lines" => Some(111),
-        "currency" => Some(112),
-        "currency_rate" => Some(113),
-        "dashboard" => Some(114),
-        "dashboard_widget" => Some(115),
-        "data_classification" => Some(116),
-        "data_classification_rule" => Some(117),
-        "deferred_revenue_schedule" => Some(118),
-        "delegated_admin_scope" => Some(119),
-        "delivery_carrier" => Some(120),
-        "doc_folder" => Some(121),
-        "document" => Some(122),
-        "document_external_ref" => Some(123),
-        "document_legal_hold" => Some(124),
-        "document_presence" => Some(125),
-        "document_retention_purge_job" => Some(126),
-        "document_sequence" => Some(127),
-        "document_signature_request" => Some(128),
-        "document_template" => Some(129),
-        "expense_card_statement_line" => Some(130),
-        "expense_integration_intent" => Some(131),
-        "expense_sheet" => Some(132),
-        "field_permission" => Some(133),
-        "financial_report" => Some(134),
-        "fleet_vehicle" => Some(135),
-        "fleet_vehicle_service_type" => Some(136),
-        "form_config" => Some(137),
-        "fx_revaluation_run" => Some(138),
-        "generated_owner_report" => Some(139),
-        "google_drive_connection" => Some(140),
-        "guarded_action_receipt" => Some(141),
-        "helpdesk_sla" => Some(142),
-        "helpdesk_sla_check_job" => Some(143),
-        "helpdesk_stage" => Some(144),
-        "helpdesk_team" => Some(145),
-        "helpdesk_ticket" => Some(146),
-        "hr_applicant" => Some(147),
-        "hr_attendance" => Some(148),
-        "hr_benefit_enrollment" => Some(149),
-        "hr_benefit_plan" => Some(150),
-        "hr_capacity_forecast" => Some(151),
-        "hr_compensation_event" => Some(152),
-        "hr_contract" => Some(153),
-        "hr_country_pack_leave_default" => Some(154),
-        "hr_department" => Some(155),
-        "hr_employee" => Some(156),
-        "hr_employee_document" => Some(157),
-        "hr_employee_skill" => Some(158),
-        "hr_expense" => Some(159),
-        "hr_expense_advance" => Some(160),
-        "hr_expense_mileage_rate" => Some(161),
-        "hr_expense_per_diem_rate" => Some(162),
-        "hr_expense_policy" => Some(163),
-        "hr_expense_receipt" => Some(164),
-        "hr_global_assignment" => Some(165),
-        "hr_integration_intent" => Some(166),
-        "hr_job_position" => Some(167),
-        "hr_labor_cost_snapshot" => Some(168),
-        "hr_leave" => Some(169),
-        "hr_leave_type" => Some(170),
-        "hr_offboarding_checklist" => Some(171),
-        "hr_onboarding_progress" => Some(172),
-        "hr_onboarding_template" => Some(173),
-        "hr_payroll_export_intent" => Some(174),
-        "hr_payroll_structure" => Some(175),
-        "hr_payslip" => Some(176),
-        "hr_performance_cycle" => Some(177),
-        "hr_performance_goal" => Some(178),
-        "hr_performance_review" => Some(179),
-        "hr_pii_access_log" => Some(180),
-        "hr_resource" => Some(181),
-        "hr_salary_rule" => Some(182),
-        "hr_shift_opt_job" => Some(183),
-        "hr_skill" => Some(184),
-        "hr_statutory_id" => Some(185),
-        "hr_work_schedule" => Some(186),
-        "import_job" => Some(187),
-        "import_mapping_template" => Some(188),
-        "intercompany_rule" => Some(189),
-        "intercompany_transaction" => Some(190),
-        "inventory_adjustment" => Some(191),
-        "inventory_audit_run" => Some(192),
-        "inventory_audit_violation" => Some(193),
-        "inventory_close" => Some(194),
-        "inventory_close_line" => Some(195),
-        "inventory_exception" => Some(196),
-        "inventory_integration_intent" => Some(197),
-        "inventory_valuation" => Some(198),
-        "iot_action" => Some(199),
-        "iot_alert" => Some(200),
-        "iot_device" => Some(201),
-        "iot_hub" => Some(202),
-        "iot_pairing_token" => Some(203),
-        "iot_telemetry" => Some(204),
-        "iot_threshold" => Some(205),
-        "kb_category" => Some(206),
-        "knowledge_article" => Some(207),
-        "knowledge_article_presence" => Some(208),
-        "knowledge_guide" => Some(209),
-        "knowledge_guide_revision" => Some(210),
-        "lead" => Some(211),
-        "lead_lost_reason" => Some(212),
-        "lead_score" => Some(213),
-        "lead_score_factor" => Some(214),
-        "lead_source" => Some(215),
-        "mail_follower" => Some(216),
-        "mail_message" => Some(217),
-        "mail_template" => Some(218),
-        "message_batch" => Some(219),
-        "message_template" => Some(220),
-        "mrp_bom" => Some(221),
-        "mrp_loss_category" => Some(222),
-        "mrp_production" => Some(223),
-        "mrp_routing_workcenter" => Some(224),
-        "mrp_workcenter" => Some(225),
-        "mrp_workcenter_productivity" => Some(226),
-        "mrp_workorder" => Some(227),
-        "operational_message" => Some(228),
-        "opp_stage" => Some(229),
-        "opportunity" => Some(230),
-        "opportunity_presence" => Some(231),
-        "org_permission" => Some(232),
-        "org_schema_migration" => Some(233),
-        "organization" => Some(234),
-        "organization_business_change" => Some(235),
-        "organization_commit" => Some(236),
-        "organization_commit_cursor" => Some(237),
-        "organization_row_change" => Some(238),
-        "organization_settings" => Some(239),
-        "packaging_material" => Some(240),
-        "partner_credit_control" => Some(241),
-        "password_reset_token" => Some(242),
-        "payment_account" => Some(243),
-        "payment_fee" => Some(244),
-        "payment_reconciliation" => Some(245),
-        "payment_reversal" => Some(246),
-        "payment_transaction" => Some(247),
-        "picking_wave" => Some(248),
-        "pos_config" => Some(249),
-        "pos_loyalty_card" => Some(250),
-        "pos_loyalty_program" => Some(251),
-        "pos_order" => Some(252),
-        "pos_payment_method" => Some(253),
-        "pos_session" => Some(254),
-        "pos_terminal" => Some(255),
-        "presentation_module" => Some(256),
-        "privacy_consent" => Some(257),
-        "product" => Some(258),
-        "product_attribute" => Some(259),
-        "product_attribute_value" => Some(260),
-        "product_category" => Some(261),
-        "product_packaging" => Some(262),
-        "product_pricelist" => Some(263),
-        "product_supplier_info" => Some(264),
-        "product_variant" => Some(265),
-        "profit_loss_line" => Some(266),
-        "project_baseline" => Some(267),
-        "project_change_order" => Some(268),
-        "project_earned_value_snapshot" => Some(269),
-        "project_integration_intent" => Some(270),
-        "project_milestone" => Some(271),
-        "project_project" => Some(272),
-        "project_rate_card" => Some(273),
-        "project_revenue_schedule" => Some(274),
-        "project_subcontractor_cost" => Some(275),
-        "project_task" => Some(276),
-        "project_task_stage" => Some(277),
-        "project_timesheet" => Some(278),
-        "project_timesheet_approval" => Some(279),
-        "proposal" => Some(280),
-        "proposal_analysis" => Some(281),
-        "proposal_bid_decision" => Some(282),
-        "proposal_clarification" => Some(283),
-        "proposal_clause" => Some(284),
-        "proposal_comment" => Some(285),
-        "proposal_compliance_requirement" => Some(286),
-        "proposal_integration_intent" => Some(287),
-        "proposal_presence" => Some(288),
-        "proposal_procurement_score" => Some(289),
-        "proposal_source_doc" => Some(290),
-        "proposal_template" => Some(291),
-        "public_holiday" => Some(292),
-        "purchase_approval_delegate" => Some(293),
-        "purchase_blanket_order" => Some(294),
-        "purchase_contract" => Some(295),
-        "purchase_order" => Some(296),
-        "purchase_order_creation_operation" => Some(297),
-        "purchase_receipt_operation" => Some(298),
-        "purchase_requisition" => Some(299),
-        "purchase_return" => Some(300),
-        "purchase_rfq" => Some(301),
-        "purchasing_integration_intent" => Some(302),
-        "quality_alert" => Some(303),
-        "quality_alert_reason" => Some(304),
-        "quality_check" => Some(305),
-        "quality_point" => Some(306),
-        "quality_team" => Some(307),
-        "queue_attempt" => Some(308),
-        "queue_effect_receipt" => Some(309),
-        "queue_job" => Some(310),
-        "queue_worker" => Some(311),
-        "record_creation_receipt" => Some(312),
-        "record_custom_field_value" => Some(313),
-        "replenishment_rule" => Some(314),
-        "replenishment_run_job" => Some(315),
-        "report_template" => Some(316),
-        "res_partner_bank" => Some(317),
-        "resource_allocation" => Some(318),
-        "resource_capacity_snapshot" => Some(319),
-        "resource_utilisation_snapshot" => Some(320),
-        "return_order" => Some(321),
-        "revenue_recognition_rule" => Some(322),
-        "role" => Some(323),
-        "sale_commission" => Some(324),
-        "sale_commission_plan" => Some(325),
-        "sale_contract" => Some(326),
-        "sale_cpq_constraint" => Some(327),
-        "sale_order" => Some(328),
-        "sale_promotion" => Some(329),
-        "sales_integration_intent" => Some(330),
-        "sales_sla_escalation_job" => Some(331),
-        "saved_report" => Some(332),
-        "scheduled_report" => Some(333),
-        "scheduled_report_run" => Some(334),
-        "schema_migration" => Some(335),
-        "search_embedding" => Some(336),
-        "serial_lot_traceability" => Some(337),
-        "shipping_method" => Some(338),
-        "sod_conflict_rule" => Some(339),
-        "stock_count_sheet" => Some(340),
-        "stock_cycle_count" => Some(341),
-        "stock_inventory" => Some(342),
-        "stock_landed_cost" => Some(343),
-        "stock_landed_cost_lines" => Some(344),
-        "stock_location" => Some(345),
-        "stock_move" => Some(346),
-        "stock_package" => Some(347),
-        "stock_picking_batch" => Some(348),
-        "stock_production_lot" => Some(349),
-        "stock_production_serial" => Some(350),
-        "stock_quant" => Some(351),
-        "stock_reorder_group" => Some(352),
-        "stock_route" => Some(353),
-        "stock_rule" => Some(354),
-        "stock_traceability_report" => Some(355),
-        "subscription" => Some(356),
-        "subscription_amendment" => Some(357),
-        "subscription_billing_run" => Some(358),
-        "subscription_bundle" => Some(359),
-        "subscription_collection" => Some(360),
-        "subscription_commitment" => Some(361),
-        "subscription_entitlement" => Some(362),
-        "subscription_payment_intent" => Some(363),
-        "subscription_plan" => Some(364),
-        "subscription_price_index" => Some(365),
-        "subscription_price_tier" => Some(366),
-        "subscription_tax_settle_intent" => Some(367),
-        "subscription_usage_charge" => Some(368),
-        "supplier_intake_request" => Some(369),
-        "tax_deadline" => Some(370),
-        "tax_deadline_status_job" => Some(371),
-        "tax_jurisdiction" => Some(372),
-        "tax_schedule" => Some(373),
-        "trial_balance" => Some(374),
-        "uom" => Some(375),
-        "uom_cat" => Some(376),
-        "uom_conversion" => Some(377),
-        "user_credential" => Some(378),
-        "user_custom_field" => Some(379),
-        "user_invite" => Some(380),
-        "user_invite_acceptance" => Some(381),
-        "user_organization" => Some(382),
-        "user_profile" => Some(383),
-        "user_role_assignment" => Some(384),
-        "user_session" => Some(385),
-        "utm_campaign" => Some(386),
-        "utm_medium" => Some(387),
-        "utm_source" => Some(388),
-        "vendor_risk_flag" => Some(389),
-        "vendor_scorecard" => Some(390),
-        "warehouse" => Some(391),
-        "warehouse_3_d_zone" => Some(392),
-        "warehouse_geo" => Some(393),
-        "warehouse_sync_intent" => Some(394),
-        "warehouse_task" => Some(395),
-        "whatsapp_business_account" => Some(396),
-        "workflow" => Some(397),
-        "workflow_calendar" => Some(398),
-        "workflow_cancellation_repair_receipt" => Some(399),
-        "workflow_candidate_group_member" => Some(400),
-        "workflow_command_receipt" => Some(401),
-        "workflow_delegation" => Some(402),
-        "workflow_delivery_attempt" => Some(403),
-        "workflow_delivery_receipt" => Some(404),
-        "workflow_edge" => Some(405),
-        "workflow_fork" => Some(406),
-        "workflow_human_task" => Some(407),
-        "workflow_human_task_receipt" => Some(408),
-        "workflow_human_task_resubmission" => Some(409),
-        "workflow_instance" => Some(410),
-        "workflow_join_arrival" => Some(411),
-        "workflow_migration_instance_result" => Some(412),
-        "workflow_migration_plan" => Some(413),
-        "workflow_migration_preflight" => Some(414),
-        "workflow_node" => Some(415),
-        "workflow_outbox" => Some(416),
-        "workflow_simulation_result" => Some(417),
-        "workflow_timer" => Some(418),
-        "workflow_token" => Some(419),
-        "working_calendar" => Some(420),
-        "account_asset_depreciation_line" => Some(421),
-        "account_bank_statement_line" => Some(422),
-        "account_move_line" => Some(423),
-        "account_payment_term_line" => Some(424),
-        "account_period" => Some(425),
-        "ai_action_draft_request" => Some(426),
-        "ai_agent_run_policy_snapshot" => Some(427),
-        "ai_agent_run_step" => Some(428),
-        "ai_capability_execution" => Some(429),
-        "ai_decision_case" => Some(430),
-        "ai_evidence_source_version" => Some(431),
-        "ai_intelligence_event" => Some(432),
-        "ai_knowledge_entry_version" => Some(433),
-        "ai_owner_configuration" => Some(434),
-        "ai_prepaid_account" => Some(435),
-        "ai_provider_attempt" => Some(436),
-        "ai_run_budget_park" => Some(437),
-        "ai_run_budget_resume_job" => Some(438),
-        "ai_run_effect" => Some(439),
-        "ai_run_lifecycle_event" => Some(440),
-        "ai_run_lifecycle_state" => Some(441),
-        "ai_run_question" => Some(442),
-        "ai_run_queued_input" => Some(443),
-        "ai_run_review" => Some(444),
-        "ai_skill_release" => Some(445),
-        "ai_skill_version" => Some(446),
-        "ai_spend_reservation" => Some(447),
-        "ai_work_program_version" => Some(448),
-        "amortization_line" => Some(449),
-        "balance_sheet_line" => Some(450),
-        "bank_statement_import_line" => Some(451),
-        "cash_flow_line" => Some(452),
-        "contact_category_assignment" => Some(453),
-        "contact_role_assignment" => Some(454),
-        "contact_segment_rule" => Some(455),
-        "contact_tag_assignment" => Some(456),
-        "crm_conversation_message" => Some(457),
-        "deferred_revenue_line" => Some(458),
-        "delivery_price_rule" => Some(459),
-        "document_version" => Some(460),
-        "fleet_inspection" => Some(461),
-        "fleet_service_record" => Some(462),
-        "form_config_field" => Some(463),
-        "form_role_config" => Some(464),
-        "helpdesk_team_member" => Some(465),
-        "helpdesk_ticket_related_record" => Some(466),
-        "hr_expense_advance_application" => Some(467),
-        "hr_expense_allocation" => Some(468),
-        "hr_expense_policy_exception" => Some(469),
-        "hr_leave_allocation" => Some(470),
-        "hr_onboarding_template_item" => Some(471),
-        "import_job_error" => Some(472),
-        "import_job_record" => Some(473),
-        "mrp_bom_byproduct" => Some(474),
-        "mrp_bom_line" => Some(475),
-        "mrp_production_cost" => Some(476),
-        "mrp_productivity_cost" => Some(477),
-        "mrp_valuation_config" => Some(478),
-        "mrp_workcenter_cost_rate" => Some(479),
-        "opportunity_line" => Some(480),
-        "pos_order_line" => Some(481),
-        "pos_payment" => Some(482),
-        "presentation_module_version" => Some(483),
-        "product_attribute_line" => Some(484),
-        "product_pricelist_item" => Some(485),
-        "project_rate_card_line" => Some(486),
-        "project_revenue_line" => Some(487),
-        "proposal_line_item" => Some(488),
-        "proposal_section" => Some(489),
-        "proposal_version" => Some(490),
-        "purchase_blanket_order_line" => Some(491),
-        "purchase_blanket_release" => Some(492),
-        "purchase_order_line" => Some(493),
-        "purchase_requisition_line" => Some(494),
-        "purchase_return_line" => Some(495),
-        "purchase_rfq_bid" => Some(496),
-        "purchase_rfq_line" => Some(497),
-        "return_order_creation" => Some(498),
-        "return_order_line" => Some(499),
-        "sale_commission_plan_split" => Some(500),
-        "sale_order_line" => Some(501),
-        "sale_order_option" => Some(502),
-        "segment_member" => Some(503),
-        "stock_inventory_line" => Some(504),
-        "stock_landed_cost_allocation" => Some(505),
-        "stock_landed_cost_application" => Some(506),
-        "stock_move_line" => Some(507),
-        "stock_picking" => Some(508),
-        "subscription_bundle_item" => Some(509),
-        "subscription_line" => Some(510),
-        "subscription_usage_event" => Some(511),
-        "tax_deadline_reminder" => Some(512),
-        "workflow_calendar_version" => Some(513),
-        "workflow_decision_event" => Some(514),
-        "workflow_human_task_candidate" => Some(515),
-        "workflow_human_task_event" => Some(516),
-        "workflow_simulation_step" => Some(517),
-        "workflow_version" => Some(518),
-        "ai_knowledge_review" => Some(519),
-        "ai_knowledge_skill_promotion" => Some(520),
-        "ai_metered_usage" => Some(521),
-        "ai_owner_configuration_receipt" => Some(522),
-        "ai_prepaid_funding_entry" => Some(523),
-        "ai_work_program_output_nomination" => Some(524),
-        "ai_work_program_recipe" => Some(525),
-        "bank_statement_settlement_attempt" => Some(526),
-        "form_field_label" => Some(527),
-        "workflow_calendar_exception" => Some(528),
-        "ai_work_program_recipe_revocation" => Some(529),
-        "bank_statement_settlement_reversal" => Some(530),
+        "ai_symbolic_endpoint" => Some(60),
+        "ai_team_member" => Some(61),
+        "ai_team_member_skill" => Some(62),
+        "ai_work_program" => Some(63),
+        "ai_workflow_generation" => Some(64),
+        "ai_workflow_node_provenance" => Some(65),
+        "amortization_schedule" => Some(66),
+        "analytics_metric" => Some(67),
+        "assignment_rule" => Some(68),
+        "audit_log" => Some(69),
+        "audit_rule" => Some(70),
+        "bank_match_candidate" => Some(71),
+        "bank_statement_import" => Some(72),
+        "barcode_nomenclature" => Some(73),
+        "barcode_rule" => Some(74),
+        "barcode_scan" => Some(75),
+        "billing_account" => Some(76),
+        "bom_explosion_result" => Some(77),
+        "budget_post" => Some(78),
+        "business_change" => Some(79),
+        "calendar_event" => Some(80),
+        "capacity_forecast_snapshot" => Some(81),
+        "cartonization_result" => Some(82),
+        "commodity_price_index" => Some(83),
+        "company" => Some(84),
+        "company_country_pack" => Some(85),
+        "company_vertical_pack" => Some(86),
+        "consignment_agreement" => Some(87),
+        "consolidation_account" => Some(88),
+        "consolidation_company_rate" => Some(89),
+        "consolidation_elimination_entry" => Some(90),
+        "consolidation_journal" => Some(91),
+        "contact" => Some(92),
+        "contact_category" => Some(93),
+        "contact_communication_preference" => Some(94),
+        "contact_duplicate_candidate" => Some(95),
+        "contact_identity_verification_authority" => Some(96),
+        "contact_identity_verification_proof" => Some(97),
+        "contact_phone_identity" => Some(98),
+        "contact_relationship" => Some(99),
+        "contact_relationship_insight" => Some(100),
+        "contact_segment" => Some(101),
+        "contact_tag" => Some(102),
+        "country" => Some(103),
+        "country_pack_definition" => Some(104),
+        "country_pack_tax_rule" => Some(105),
+        "crm_conversation" => Some(106),
+        "crm_forecast_snapshot" => Some(107),
+        "crm_provider_event_receipt" => Some(108),
+        "crm_provider_principal" => Some(109),
+        "crm_team" => Some(110),
+        "crossovered_budget" => Some(111),
+        "crossovered_budget_lines" => Some(112),
+        "currency" => Some(113),
+        "currency_rate" => Some(114),
+        "dashboard" => Some(115),
+        "dashboard_widget" => Some(116),
+        "data_classification" => Some(117),
+        "data_classification_rule" => Some(118),
+        "deferred_revenue_schedule" => Some(119),
+        "delegated_admin_scope" => Some(120),
+        "delivery_carrier" => Some(121),
+        "doc_folder" => Some(122),
+        "document" => Some(123),
+        "document_external_ref" => Some(124),
+        "document_legal_hold" => Some(125),
+        "document_presence" => Some(126),
+        "document_retention_purge_job" => Some(127),
+        "document_sequence" => Some(128),
+        "document_signature_request" => Some(129),
+        "document_template" => Some(130),
+        "expense_card_statement_line" => Some(131),
+        "expense_integration_intent" => Some(132),
+        "expense_sheet" => Some(133),
+        "field_permission" => Some(134),
+        "financial_report" => Some(135),
+        "fleet_vehicle" => Some(136),
+        "fleet_vehicle_service_type" => Some(137),
+        "form_config" => Some(138),
+        "formal_job" => Some(139),
+        "formal_obligation" => Some(140),
+        "formal_rule_revision" => Some(141),
+        "fx_revaluation_run" => Some(142),
+        "generated_owner_report" => Some(143),
+        "google_drive_connection" => Some(144),
+        "guarded_action_receipt" => Some(145),
+        "helpdesk_sla" => Some(146),
+        "helpdesk_sla_check_job" => Some(147),
+        "helpdesk_stage" => Some(148),
+        "helpdesk_team" => Some(149),
+        "helpdesk_ticket" => Some(150),
+        "hr_applicant" => Some(151),
+        "hr_attendance" => Some(152),
+        "hr_benefit_enrollment" => Some(153),
+        "hr_benefit_plan" => Some(154),
+        "hr_capacity_forecast" => Some(155),
+        "hr_compensation_event" => Some(156),
+        "hr_contract" => Some(157),
+        "hr_country_pack_leave_default" => Some(158),
+        "hr_department" => Some(159),
+        "hr_employee" => Some(160),
+        "hr_employee_document" => Some(161),
+        "hr_employee_skill" => Some(162),
+        "hr_expense" => Some(163),
+        "hr_expense_advance" => Some(164),
+        "hr_expense_mileage_rate" => Some(165),
+        "hr_expense_per_diem_rate" => Some(166),
+        "hr_expense_policy" => Some(167),
+        "hr_expense_receipt" => Some(168),
+        "hr_global_assignment" => Some(169),
+        "hr_integration_intent" => Some(170),
+        "hr_job_position" => Some(171),
+        "hr_labor_cost_snapshot" => Some(172),
+        "hr_leave" => Some(173),
+        "hr_leave_type" => Some(174),
+        "hr_offboarding_checklist" => Some(175),
+        "hr_onboarding_progress" => Some(176),
+        "hr_onboarding_template" => Some(177),
+        "hr_payroll_export_intent" => Some(178),
+        "hr_payroll_structure" => Some(179),
+        "hr_payslip" => Some(180),
+        "hr_performance_cycle" => Some(181),
+        "hr_performance_goal" => Some(182),
+        "hr_performance_review" => Some(183),
+        "hr_pii_access_log" => Some(184),
+        "hr_resource" => Some(185),
+        "hr_salary_rule" => Some(186),
+        "hr_shift_opt_job" => Some(187),
+        "hr_skill" => Some(188),
+        "hr_statutory_id" => Some(189),
+        "hr_work_schedule" => Some(190),
+        "import_job" => Some(191),
+        "import_mapping_template" => Some(192),
+        "intercompany_rule" => Some(193),
+        "intercompany_transaction" => Some(194),
+        "inventory_adjustment" => Some(195),
+        "inventory_audit_run" => Some(196),
+        "inventory_audit_violation" => Some(197),
+        "inventory_close" => Some(198),
+        "inventory_close_line" => Some(199),
+        "inventory_exception" => Some(200),
+        "inventory_integration_intent" => Some(201),
+        "inventory_valuation" => Some(202),
+        "iot_action" => Some(203),
+        "iot_alert" => Some(204),
+        "iot_device" => Some(205),
+        "iot_hub" => Some(206),
+        "iot_pairing_token" => Some(207),
+        "iot_telemetry" => Some(208),
+        "iot_threshold" => Some(209),
+        "kb_category" => Some(210),
+        "knowledge_article" => Some(211),
+        "knowledge_article_presence" => Some(212),
+        "knowledge_guide" => Some(213),
+        "knowledge_guide_revision" => Some(214),
+        "lead" => Some(215),
+        "lead_lost_reason" => Some(216),
+        "lead_score" => Some(217),
+        "lead_score_factor" => Some(218),
+        "lead_source" => Some(219),
+        "mail_follower" => Some(220),
+        "mail_message" => Some(221),
+        "mail_template" => Some(222),
+        "message_batch" => Some(223),
+        "message_template" => Some(224),
+        "mrp_bom" => Some(225),
+        "mrp_loss_category" => Some(226),
+        "mrp_production" => Some(227),
+        "mrp_routing_workcenter" => Some(228),
+        "mrp_workcenter" => Some(229),
+        "mrp_workcenter_productivity" => Some(230),
+        "mrp_workorder" => Some(231),
+        "operational_message" => Some(232),
+        "opp_stage" => Some(233),
+        "opportunity" => Some(234),
+        "opportunity_presence" => Some(235),
+        "org_permission" => Some(236),
+        "org_schema_migration" => Some(237),
+        "organization" => Some(238),
+        "organization_business_change" => Some(239),
+        "organization_commit" => Some(240),
+        "organization_commit_cursor" => Some(241),
+        "organization_row_change" => Some(242),
+        "organization_settings" => Some(243),
+        "packaging_material" => Some(244),
+        "partner_credit_control" => Some(245),
+        "password_reset_token" => Some(246),
+        "payment_account" => Some(247),
+        "payment_fee" => Some(248),
+        "payment_provider_connection" => Some(249),
+        "payment_reconciliation" => Some(250),
+        "payment_reversal" => Some(251),
+        "payment_transaction" => Some(252),
+        "picking_wave" => Some(253),
+        "pos_config" => Some(254),
+        "pos_loyalty_card" => Some(255),
+        "pos_loyalty_program" => Some(256),
+        "pos_order" => Some(257),
+        "pos_payment_method" => Some(258),
+        "pos_session" => Some(259),
+        "pos_terminal" => Some(260),
+        "presentation_module" => Some(261),
+        "privacy_consent" => Some(262),
+        "product" => Some(263),
+        "product_attribute" => Some(264),
+        "product_attribute_value" => Some(265),
+        "product_category" => Some(266),
+        "product_packaging" => Some(267),
+        "product_pricelist" => Some(268),
+        "product_supplier_info" => Some(269),
+        "product_variant" => Some(270),
+        "profit_loss_line" => Some(271),
+        "project_baseline" => Some(272),
+        "project_change_order" => Some(273),
+        "project_earned_value_snapshot" => Some(274),
+        "project_integration_intent" => Some(275),
+        "project_milestone" => Some(276),
+        "project_project" => Some(277),
+        "project_rate_card" => Some(278),
+        "project_revenue_schedule" => Some(279),
+        "project_subcontractor_cost" => Some(280),
+        "project_task" => Some(281),
+        "project_task_stage" => Some(282),
+        "project_timesheet" => Some(283),
+        "project_timesheet_approval" => Some(284),
+        "proposal" => Some(285),
+        "proposal_analysis" => Some(286),
+        "proposal_bid_decision" => Some(287),
+        "proposal_clarification" => Some(288),
+        "proposal_clause" => Some(289),
+        "proposal_comment" => Some(290),
+        "proposal_compliance_requirement" => Some(291),
+        "proposal_integration_intent" => Some(292),
+        "proposal_presence" => Some(293),
+        "proposal_procurement_score" => Some(294),
+        "proposal_source_doc" => Some(295),
+        "proposal_template" => Some(296),
+        "public_holiday" => Some(297),
+        "purchase_approval_delegate" => Some(298),
+        "purchase_blanket_order" => Some(299),
+        "purchase_contract" => Some(300),
+        "purchase_order" => Some(301),
+        "purchase_order_creation_operation" => Some(302),
+        "purchase_receipt_operation" => Some(303),
+        "purchase_requisition" => Some(304),
+        "purchase_return" => Some(305),
+        "purchase_rfq" => Some(306),
+        "purchasing_integration_intent" => Some(307),
+        "quality_alert" => Some(308),
+        "quality_alert_reason" => Some(309),
+        "quality_check" => Some(310),
+        "quality_point" => Some(311),
+        "quality_team" => Some(312),
+        "queue_attempt" => Some(313),
+        "queue_effect_receipt" => Some(314),
+        "queue_job" => Some(315),
+        "queue_worker" => Some(316),
+        "record_creation_receipt" => Some(317),
+        "record_custom_field_value" => Some(318),
+        "replenishment_rule" => Some(319),
+        "replenishment_run_job" => Some(320),
+        "report_template" => Some(321),
+        "res_partner_bank" => Some(322),
+        "resource_allocation" => Some(323),
+        "resource_capacity_snapshot" => Some(324),
+        "resource_utilisation_snapshot" => Some(325),
+        "return_order" => Some(326),
+        "revenue_recognition_rule" => Some(327),
+        "role" => Some(328),
+        "sale_commission" => Some(329),
+        "sale_commission_plan" => Some(330),
+        "sale_contract" => Some(331),
+        "sale_cpq_constraint" => Some(332),
+        "sale_order" => Some(333),
+        "sale_promotion" => Some(334),
+        "sales_integration_intent" => Some(335),
+        "sales_sla_escalation_job" => Some(336),
+        "saved_report" => Some(337),
+        "scheduled_report" => Some(338),
+        "scheduled_report_run" => Some(339),
+        "schema_migration" => Some(340),
+        "search_embedding" => Some(341),
+        "serial_lot_traceability" => Some(342),
+        "shipping_method" => Some(343),
+        "sod_conflict_rule" => Some(344),
+        "stock_count_sheet" => Some(345),
+        "stock_cycle_count" => Some(346),
+        "stock_inventory" => Some(347),
+        "stock_landed_cost" => Some(348),
+        "stock_landed_cost_lines" => Some(349),
+        "stock_location" => Some(350),
+        "stock_move" => Some(351),
+        "stock_package" => Some(352),
+        "stock_picking_batch" => Some(353),
+        "stock_production_lot" => Some(354),
+        "stock_production_serial" => Some(355),
+        "stock_quant" => Some(356),
+        "stock_reorder_group" => Some(357),
+        "stock_route" => Some(358),
+        "stock_rule" => Some(359),
+        "stock_traceability_report" => Some(360),
+        "subscription" => Some(361),
+        "subscription_amendment" => Some(362),
+        "subscription_billing_run" => Some(363),
+        "subscription_bundle" => Some(364),
+        "subscription_collection" => Some(365),
+        "subscription_commitment" => Some(366),
+        "subscription_entitlement" => Some(367),
+        "subscription_payment_intent" => Some(368),
+        "subscription_plan" => Some(369),
+        "subscription_price_index" => Some(370),
+        "subscription_price_tier" => Some(371),
+        "subscription_tax_settle_intent" => Some(372),
+        "subscription_usage_charge" => Some(373),
+        "supplier_intake_request" => Some(374),
+        "tax_deadline" => Some(375),
+        "tax_deadline_status_job" => Some(376),
+        "tax_jurisdiction" => Some(377),
+        "tax_schedule" => Some(378),
+        "trial_balance" => Some(379),
+        "uom" => Some(380),
+        "uom_cat" => Some(381),
+        "uom_conversion" => Some(382),
+        "user_credential" => Some(383),
+        "user_custom_field" => Some(384),
+        "user_invite" => Some(385),
+        "user_invite_acceptance" => Some(386),
+        "user_organization" => Some(387),
+        "user_profile" => Some(388),
+        "user_role_assignment" => Some(389),
+        "user_session" => Some(390),
+        "utm_campaign" => Some(391),
+        "utm_medium" => Some(392),
+        "utm_source" => Some(393),
+        "vendor_risk_flag" => Some(394),
+        "vendor_scorecard" => Some(395),
+        "warehouse" => Some(396),
+        "warehouse_3_d_zone" => Some(397),
+        "warehouse_geo" => Some(398),
+        "warehouse_sync_intent" => Some(399),
+        "warehouse_task" => Some(400),
+        "whatsapp_business_account" => Some(401),
+        "workflow" => Some(402),
+        "workflow_calendar" => Some(403),
+        "workflow_cancellation_repair_receipt" => Some(404),
+        "workflow_candidate_group_member" => Some(405),
+        "workflow_command_receipt" => Some(406),
+        "workflow_delegation" => Some(407),
+        "workflow_delivery_attempt" => Some(408),
+        "workflow_delivery_receipt" => Some(409),
+        "workflow_edge" => Some(410),
+        "workflow_fork" => Some(411),
+        "workflow_human_task" => Some(412),
+        "workflow_human_task_receipt" => Some(413),
+        "workflow_human_task_resubmission" => Some(414),
+        "workflow_instance" => Some(415),
+        "workflow_join_arrival" => Some(416),
+        "workflow_migration_instance_result" => Some(417),
+        "workflow_migration_plan" => Some(418),
+        "workflow_migration_preflight" => Some(419),
+        "workflow_node" => Some(420),
+        "workflow_outbox" => Some(421),
+        "workflow_simulation_result" => Some(422),
+        "workflow_timer" => Some(423),
+        "workflow_token" => Some(424),
+        "working_calendar" => Some(425),
+        "account_asset_depreciation_line" => Some(426),
+        "account_bank_statement_line" => Some(427),
+        "account_move_line" => Some(428),
+        "account_payment_term_line" => Some(429),
+        "account_period" => Some(430),
+        "ai_action_draft_request" => Some(431),
+        "ai_agent_run_policy_snapshot" => Some(432),
+        "ai_agent_run_step" => Some(433),
+        "ai_capability_execution" => Some(434),
+        "ai_decision_case" => Some(435),
+        "ai_draft_review_job" => Some(436),
+        "ai_evidence_source_version" => Some(437),
+        "ai_intelligence_event" => Some(438),
+        "ai_knowledge_entry_version" => Some(439),
+        "ai_owner_configuration" => Some(440),
+        "ai_prepaid_account" => Some(441),
+        "ai_provider_attempt" => Some(442),
+        "ai_run_budget_park" => Some(443),
+        "ai_run_budget_resume_job" => Some(444),
+        "ai_run_effect" => Some(445),
+        "ai_run_lifecycle_event" => Some(446),
+        "ai_run_lifecycle_state" => Some(447),
+        "ai_run_question" => Some(448),
+        "ai_run_queued_input" => Some(449),
+        "ai_run_review" => Some(450),
+        "ai_skill_release" => Some(451),
+        "ai_skill_version" => Some(452),
+        "ai_spend_reservation" => Some(453),
+        "ai_symbolic_grant" => Some(454),
+        "ai_symbolic_run" => Some(455),
+        "ai_work_program_version" => Some(456),
+        "amortization_line" => Some(457),
+        "balance_sheet_line" => Some(458),
+        "bank_statement_import_line" => Some(459),
+        "cash_flow_line" => Some(460),
+        "contact_category_assignment" => Some(461),
+        "contact_role_assignment" => Some(462),
+        "contact_segment_rule" => Some(463),
+        "contact_tag_assignment" => Some(464),
+        "crm_conversation_message" => Some(465),
+        "deferred_revenue_line" => Some(466),
+        "delivery_price_rule" => Some(467),
+        "document_version" => Some(468),
+        "fleet_inspection" => Some(469),
+        "fleet_service_record" => Some(470),
+        "form_config_field" => Some(471),
+        "form_role_config" => Some(472),
+        "formal_occurrence" => Some(473),
+        "helpdesk_team_member" => Some(474),
+        "helpdesk_ticket_related_record" => Some(475),
+        "hr_expense_advance_application" => Some(476),
+        "hr_expense_allocation" => Some(477),
+        "hr_expense_policy_exception" => Some(478),
+        "hr_leave_allocation" => Some(479),
+        "hr_onboarding_template_item" => Some(480),
+        "import_job_error" => Some(481),
+        "import_job_record" => Some(482),
+        "mrp_bom_byproduct" => Some(483),
+        "mrp_bom_line" => Some(484),
+        "mrp_production_cost" => Some(485),
+        "mrp_productivity_cost" => Some(486),
+        "mrp_valuation_config" => Some(487),
+        "mrp_workcenter_cost_rate" => Some(488),
+        "opportunity_line" => Some(489),
+        "payment_collection_intent" => Some(490),
+        "payment_provider_principal" => Some(491),
+        "pos_order_line" => Some(492),
+        "pos_payment" => Some(493),
+        "presentation_module_version" => Some(494),
+        "product_attribute_line" => Some(495),
+        "product_pricelist_item" => Some(496),
+        "project_rate_card_line" => Some(497),
+        "project_revenue_line" => Some(498),
+        "proposal_line_item" => Some(499),
+        "proposal_section" => Some(500),
+        "proposal_version" => Some(501),
+        "purchase_blanket_order_line" => Some(502),
+        "purchase_blanket_release" => Some(503),
+        "purchase_order_line" => Some(504),
+        "purchase_requisition_line" => Some(505),
+        "purchase_return_line" => Some(506),
+        "purchase_rfq_bid" => Some(507),
+        "purchase_rfq_line" => Some(508),
+        "return_order_creation" => Some(509),
+        "return_order_line" => Some(510),
+        "sale_commission_plan_split" => Some(511),
+        "sale_order_line" => Some(512),
+        "sale_order_option" => Some(513),
+        "segment_member" => Some(514),
+        "stock_inventory_line" => Some(515),
+        "stock_landed_cost_allocation" => Some(516),
+        "stock_landed_cost_application" => Some(517),
+        "stock_move_line" => Some(518),
+        "stock_picking" => Some(519),
+        "subscription_bundle_item" => Some(520),
+        "subscription_line" => Some(521),
+        "subscription_usage_event" => Some(522),
+        "tax_deadline_reminder" => Some(523),
+        "workflow_calendar_version" => Some(524),
+        "workflow_decision_event" => Some(525),
+        "workflow_human_task_candidate" => Some(526),
+        "workflow_human_task_event" => Some(527),
+        "workflow_simulation_step" => Some(528),
+        "workflow_version" => Some(529),
+        "ai_knowledge_review" => Some(530),
+        "ai_knowledge_skill_promotion" => Some(531),
+        "ai_metered_usage" => Some(532),
+        "ai_owner_configuration_receipt" => Some(533),
+        "ai_prepaid_funding_entry" => Some(534),
+        "ai_symbolic_proposal" => Some(535),
+        "ai_work_program_output_nomination" => Some(536),
+        "ai_work_program_recipe" => Some(537),
+        "bank_statement_settlement_attempt" => Some(538),
+        "form_field_label" => Some(539),
+        "formal_receipt" => Some(540),
+        "payment_provider_event_receipt" => Some(541),
+        "workflow_calendar_exception" => Some(542),
+        "workflow_schedule_control" => Some(543),
+        "ai_work_program_recipe_revocation" => Some(544),
+        "bank_statement_settlement_reversal" => Some(545),
         _ => None,
     }
 }
 
-pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 530;
+pub(crate) const GENERATED_FINAL_RESTORE_ORDER: u32 = 545;
 
 pub(crate) fn apply_generated_reconstruction_row(
     ctx: &ReducerContext,
@@ -553,8 +568,10 @@ pub(crate) fn apply_generated_reconstruction_row(
     table_name: &str,
     row_json: &str,
 ) -> Result<GeneratedApplyOutcome, String> {
-    match table_name {
-        "account_account" => {
+    // Keep each table's row temporaries in a separate stack frame. A single
+    // unoptimized match body over the full manifest exhausts the Wasm stack.
+    let apply: fn(&ReducerContext, u64, &str) -> Result<GeneratedApplyOutcome, String> = match table_name {
+        "account_account" => |ctx, organization_id, row_json| {
             use crate::accounting::chart_of_accounts::{account_account as _, AccountAccount};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountAccount>>(row_json)
@@ -600,7 +617,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_account_type" => {
+        "account_account_type" => |ctx, organization_id, row_json| {
             use crate::accounting::chart_of_accounts::{account_account_type as _, AccountAccountType};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountAccountType>>(row_json)
@@ -646,7 +663,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_analytic_account" => {
+        "account_analytic_account" => |ctx, organization_id, row_json| {
             use crate::accounting::analytic_accounting::{account_analytic_account as _, AccountAnalyticAccount};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountAnalyticAccount>>(row_json)
@@ -692,7 +709,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_analytic_distribution_model" => {
+        "account_analytic_distribution_model" => |ctx, organization_id, row_json| {
             use crate::accounting::analytic_accounting::{account_analytic_distribution_model as _, AccountAnalyticDistributionModel};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountAnalyticDistributionModel>>(row_json)
@@ -738,7 +755,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_analytic_line" => {
+        "account_analytic_line" => |ctx, organization_id, row_json| {
             use crate::accounting::analytic_accounting::{account_analytic_line as _, AccountAnalyticLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountAnalyticLine>>(row_json)
@@ -784,7 +801,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_asset" => {
+        "account_asset" => |ctx, organization_id, row_json| {
             use crate::accounting::fixed_assets::{account_asset as _, AccountAsset};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountAsset>>(row_json)
@@ -830,7 +847,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_bank_statement" => {
+        "account_bank_statement" => |ctx, organization_id, row_json| {
             use crate::accounting::bank_reconciliation::{account_bank_statement as _, AccountBankStatement};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountBankStatement>>(row_json)
@@ -876,7 +893,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_fiscal_position" => {
+        "account_fiscal_position" => |ctx, organization_id, row_json| {
             use crate::sales::oms_extensions::{account_fiscal_position as _, AccountFiscalPosition};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountFiscalPosition>>(row_json)
@@ -922,7 +939,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_fiscal_position_tax" => {
+        "account_fiscal_position_tax" => |ctx, organization_id, row_json| {
             use crate::sales::oms_extensions::{account_fiscal_position_tax as _, AccountFiscalPositionTax};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountFiscalPositionTax>>(row_json)
@@ -968,7 +985,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_fiscal_year" => {
+        "account_fiscal_year" => |ctx, organization_id, row_json| {
             use crate::accounting::fiscal_periods::{account_fiscal_year as _, AccountFiscalYear};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountFiscalYear>>(row_json)
@@ -1014,7 +1031,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_group" => {
+        "account_group" => |ctx, organization_id, row_json| {
             use crate::accounting::chart_of_accounts::{account_group as _, AccountGroup};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountGroup>>(row_json)
@@ -1060,7 +1077,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_incoterm" => {
+        "account_incoterm" => |ctx, organization_id, row_json| {
             use crate::sales::oms_extensions::{account_incoterm as _, AccountIncoterm};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountIncoterm>>(row_json)
@@ -1106,7 +1123,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_journal" => {
+        "account_journal" => |ctx, organization_id, row_json| {
             use crate::accounting::chart_of_accounts::{account_journal as _, AccountJournal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountJournal>>(row_json)
@@ -1152,7 +1169,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_move" => {
+        "account_move" => |ctx, organization_id, row_json| {
             use crate::accounting::journal_entries::{account_move as _, AccountMove};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountMove>>(row_json)
@@ -1198,7 +1215,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_payment" => {
+        "account_payment" => |ctx, organization_id, row_json| {
             use crate::accounting::payments::{account_payment as _, AccountPayment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountPayment>>(row_json)
@@ -1244,7 +1261,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_payment_term" => {
+        "account_payment_term" => |ctx, organization_id, row_json| {
             use crate::accounting::payment_terms::{account_payment_term as _, AccountPaymentTerm};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountPaymentTerm>>(row_json)
@@ -1290,7 +1307,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_reconciliation_widget" => {
+        "account_reconciliation_widget" => |ctx, organization_id, row_json| {
             use crate::accounting::bank_reconciliation::{account_reconciliation_widget as _, AccountReconciliationWidget};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountReconciliationWidget>>(row_json)
@@ -1336,7 +1353,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_tax" => {
+        "account_tax" => |ctx, organization_id, row_json| {
             use crate::accounting::tax_management::{account_tax as _, AccountTax};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountTax>>(row_json)
@@ -1382,7 +1399,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_tax_group" => {
+        "account_tax_group" => |ctx, organization_id, row_json| {
             use crate::accounting::tax_management::{account_tax_group as _, AccountTaxGroup};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountTaxGroup>>(row_json)
@@ -1428,7 +1445,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "accounting_operation_receipt" => {
+        "accounting_operation_receipt" => |ctx, organization_id, row_json| {
             use crate::accounting::idempotency::{accounting_operation_receipt as _, AccountingOperationReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountingOperationReceipt>>(row_json)
@@ -1456,7 +1473,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "accounting_ownership_backfill_issue" => {
+        "accounting_ownership_backfill_issue" => |ctx, organization_id, row_json| {
             use crate::accounting::fiscal_periods::{accounting_ownership_backfill_issue as _, AccountingOwnershipBackfillIssue};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountingOwnershipBackfillIssue>>(row_json)
@@ -1502,7 +1519,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "accounting_ownership_backfill_run" => {
+        "accounting_ownership_backfill_run" => |ctx, organization_id, row_json| {
             use crate::accounting::fiscal_periods::{accounting_ownership_backfill_run as _, AccountingOwnershipBackfillRun};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountingOwnershipBackfillRun>>(row_json)
@@ -1548,7 +1565,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "activity" => {
+        "activity" => |ctx, organization_id, row_json| {
             use crate::crm::activities::{activity as _, Activity};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Activity>>(row_json)
@@ -1594,7 +1611,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "activity_type" => {
+        "activity_type" => |ctx, organization_id, row_json| {
             use crate::crm::activities::{activity_type as _, ActivityType};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ActivityType>>(row_json)
@@ -1640,7 +1657,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "adjustment_reason" => {
+        "adjustment_reason" => |ctx, organization_id, row_json| {
             use crate::inventory::inventory_adjustments::{adjustment_reason as _, AdjustmentReason};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AdjustmentReason>>(row_json)
@@ -1686,7 +1703,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_action_draft" => {
+        "ai_action_draft" => |ctx, organization_id, row_json| {
             use crate::ai::action_drafts::{ai_action_draft as _, AiActionDraft};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiActionDraft>>(row_json)
@@ -1732,7 +1749,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_agent" => {
+        "ai_agent" => |ctx, organization_id, row_json| {
             use crate::ai::agents::{ai_agent as _, AiAgent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiAgent>>(row_json)
@@ -1778,7 +1795,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_agent_run" => {
+        "ai_agent_run" => |ctx, organization_id, row_json| {
             use crate::ai::skills::{ai_agent_run as _, AiAgentRun};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiAgentRun>>(row_json)
@@ -1824,7 +1841,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_artifact_component" => {
+        "ai_artifact_component" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_lineage::{ai_artifact_component as _, AiArtifactComponent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiArtifactComponent>>(row_json)
@@ -1870,7 +1887,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_calibration_profile" => {
+        "ai_calibration_profile" => |ctx, organization_id, row_json| {
             use crate::ai::calibration_profile::{ai_calibration_profile as _, AiCalibrationProfile};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiCalibrationProfile>>(row_json)
@@ -1916,7 +1933,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_capability_role_grant" => {
+        "ai_capability_role_grant" => |ctx, organization_id, row_json| {
             use crate::ai::capability_grants::{ai_capability_role_grant as _, AiCapabilityRoleGrant};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiCapabilityRoleGrant>>(row_json)
@@ -1962,7 +1979,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_chat_message" => {
+        "ai_chat_message" => |ctx, organization_id, row_json| {
             use crate::ai::chat::{ai_chat_message as _, AiChatMessage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiChatMessage>>(row_json)
@@ -2008,7 +2025,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_chat_session" => {
+        "ai_chat_session" => |ctx, organization_id, row_json| {
             use crate::ai::chat::{ai_chat_session as _, AiChatSession};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiChatSession>>(row_json)
@@ -2054,7 +2071,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_decision_pattern" => {
+        "ai_decision_pattern" => |ctx, organization_id, row_json| {
             use crate::ai::decision_precedent::{ai_decision_pattern as _, AiDecisionPattern};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiDecisionPattern>>(row_json)
@@ -2100,7 +2117,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_decision_type_definition" => {
+        "ai_decision_type_definition" => |ctx, organization_id, row_json| {
             use crate::ai::decision_type_registry::{ai_decision_type_definition as _, AiDecisionTypeDefinition};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiDecisionTypeDefinition>>(row_json)
@@ -2146,7 +2163,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_document_processing_job" => {
+        "ai_document_processing_job" => |ctx, organization_id, row_json| {
             use crate::ai::intelligence::{ai_document_processing_job as _, AiDocumentProcessingJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiDocumentProcessingJob>>(row_json)
@@ -2192,7 +2209,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_evidence_claim" => {
+        "ai_evidence_claim" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_lineage::{ai_evidence_claim as _, AiEvidenceClaim};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiEvidenceClaim>>(row_json)
@@ -2238,7 +2255,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_evidence_contribution" => {
+        "ai_evidence_contribution" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_source::{ai_evidence_contribution as _, AiEvidenceContribution};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiEvidenceContribution>>(row_json)
@@ -2284,7 +2301,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_evidence_decision" => {
+        "ai_evidence_decision" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_lineage::{ai_evidence_decision as _, AiEvidenceDecision};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiEvidenceDecision>>(row_json)
@@ -2330,7 +2347,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_evidence_dependency" => {
+        "ai_evidence_dependency" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_dependency::{ai_evidence_dependency as _, AiEvidenceDependency};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiEvidenceDependency>>(row_json)
@@ -2376,7 +2393,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_evidence_passage" => {
+        "ai_evidence_passage" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_source::{ai_evidence_passage as _, AiEvidencePassage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiEvidencePassage>>(row_json)
@@ -2422,7 +2439,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_evidence_source" => {
+        "ai_evidence_source" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_source::{ai_evidence_source as _, AiEvidenceSource};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiEvidenceSource>>(row_json)
@@ -2468,7 +2485,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_evidence_source_change" => {
+        "ai_evidence_source_change" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_dependency::{ai_evidence_source_change as _, AiEvidenceSourceChange};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiEvidenceSourceChange>>(row_json)
@@ -2514,7 +2531,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_insight" => {
+        "ai_insight" => |ctx, organization_id, row_json| {
             use crate::ai::intelligence::{ai_insight as _, AiInsight};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiInsight>>(row_json)
@@ -2560,7 +2577,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_intelligence_policy" => {
+        "ai_intelligence_policy" => |ctx, organization_id, row_json| {
             use crate::ai::model_configuration::{ai_intelligence_policy as _, AiIntelligencePolicy};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiIntelligencePolicy>>(row_json)
@@ -2606,7 +2623,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_knowledge_entry" => {
+        "ai_knowledge_entry" => |ctx, organization_id, row_json| {
             use crate::ai::knowledge_entry::{ai_knowledge_entry as _, AiKnowledgeEntry};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiKnowledgeEntry>>(row_json)
@@ -2652,7 +2669,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_metered_price" => {
+        "ai_metered_price" => |ctx, organization_id, row_json| {
             use crate::ai::metered_spend::{ai_metered_price as _, AiMeteredPrice};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiMeteredPrice>>(row_json)
@@ -2698,7 +2715,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_model_profile" => {
+        "ai_model_profile" => |ctx, organization_id, row_json| {
             use crate::ai::model_configuration::{ai_model_profile as _, AiModelProfile};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiModelProfile>>(row_json)
@@ -2744,7 +2761,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_price_snapshot" => {
+        "ai_price_snapshot" => |ctx, organization_id, row_json| {
             use crate::ai::spend::{ai_price_snapshot as _, AiPriceSnapshot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiPriceSnapshot>>(row_json)
@@ -2790,7 +2807,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_reducer_allowlist" => {
+        "ai_reducer_allowlist" => |ctx, organization_id, row_json| {
             use crate::ai::reducer_allowlist::{ai_reducer_allowlist as _, AiReducerAllowlist};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiReducerAllowlist>>(row_json)
@@ -2836,7 +2853,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill" => {
+        "ai_skill" => |ctx, organization_id, row_json| {
             use crate::ai::skills::{ai_skill as _, AiSkill};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkill>>(row_json)
@@ -2882,7 +2899,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_certification_environment" => {
+        "ai_skill_certification_environment" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_skill_certification_environment as _, AiSkillCertificationEnvironment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillCertificationEnvironment>>(row_json)
@@ -2928,7 +2945,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_certification_evidence" => {
+        "ai_skill_certification_evidence" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_skill_certification_evidence as _, AiSkillCertificationEvidence};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillCertificationEvidence>>(row_json)
@@ -2974,7 +2991,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_certification_request" => {
+        "ai_skill_certification_request" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_skill_certification_request as _, AiSkillCertificationRequest};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillCertificationRequest>>(row_json)
@@ -3020,7 +3037,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_certification_runtime_profile" => {
+        "ai_skill_certification_runtime_profile" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_skill_certification_runtime_profile as _, AiSkillCertificationRuntimeProfile};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillCertificationRuntimeProfile>>(row_json)
@@ -3066,7 +3083,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_config" => {
+        "ai_skill_config" => |ctx, organization_id, row_json| {
             use crate::ai::skills::{ai_skill_config as _, AiSkillConfig};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillConfig>>(row_json)
@@ -3112,7 +3129,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_fixture" => {
+        "ai_skill_fixture" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_skill_fixture as _, AiSkillFixture};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillFixture>>(row_json)
@@ -3158,7 +3175,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_test_run" => {
+        "ai_skill_test_run" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_skill_test_run as _, AiSkillTestRun};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillTestRun>>(row_json)
@@ -3204,7 +3221,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_spend_budget" => {
+        "ai_spend_budget" => |ctx, organization_id, row_json| {
             use crate::ai::spend::{ai_spend_budget as _, AiSpendBudget};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSpendBudget>>(row_json)
@@ -3250,7 +3267,53 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_team_member" => {
+        "ai_symbolic_endpoint" => |ctx, organization_id, row_json| {
+            use crate::ai::symbolic_proposals::{ai_symbolic_endpoint as _, AiSymbolicEndpoint};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSymbolicEndpoint>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_symbolic_endpoint: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_symbolic_endpoint();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_symbolic_endpoint row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_symbolic_endpoint row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSymbolicEndpoint>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_symbolic_endpoint: {error}"))?;
+                    let inserted = rows.insert(AiSymbolicEndpoint {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_symbolic_endpoint advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_team_member" => |ctx, organization_id, row_json| {
             use crate::ai::agents::{ai_team_member as _, AiTeamMember};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiTeamMember>>(row_json)
@@ -3296,7 +3359,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_team_member_skill" => {
+        "ai_team_member_skill" => |ctx, organization_id, row_json| {
             use crate::ai::skills::{ai_team_member_skill as _, AiTeamMemberSkill};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiTeamMemberSkill>>(row_json)
@@ -3342,7 +3405,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_work_program" => {
+        "ai_work_program" => |ctx, organization_id, row_json| {
             use crate::ai::work_programs::{ai_work_program as _, AiWorkProgram};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgram>>(row_json)
@@ -3388,7 +3451,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_workflow_generation" => {
+        "ai_workflow_generation" => |ctx, organization_id, row_json| {
             use crate::ai::workflow_provenance::{ai_workflow_generation as _, AiWorkflowGeneration};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkflowGeneration>>(row_json)
@@ -3434,7 +3497,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_workflow_node_provenance" => {
+        "ai_workflow_node_provenance" => |ctx, organization_id, row_json| {
             use crate::ai::workflow_provenance::{ai_workflow_node_provenance as _, AiWorkflowNodeProvenance};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkflowNodeProvenance>>(row_json)
@@ -3480,7 +3543,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "amortization_schedule" => {
+        "amortization_schedule" => |ctx, organization_id, row_json| {
             use crate::accounting::amortization::{amortization_schedule as _, AmortizationSchedule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AmortizationSchedule>>(row_json)
@@ -3526,7 +3589,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "analytics_metric" => {
+        "analytics_metric" => |ctx, organization_id, row_json| {
             use crate::analytics::reports::{analytics_metric as _, AnalyticsMetric};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AnalyticsMetric>>(row_json)
@@ -3572,7 +3635,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "assignment_rule" => {
+        "assignment_rule" => |ctx, organization_id, row_json| {
             use crate::crm::segments::{assignment_rule as _, AssignmentRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AssignmentRule>>(row_json)
@@ -3618,7 +3681,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "audit_log" => {
+        "audit_log" => |ctx, organization_id, row_json| {
             use crate::core::audit::{audit_log as _, AuditLog};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AuditLog>>(row_json)
@@ -3664,7 +3727,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "audit_rule" => {
+        "audit_rule" => |ctx, organization_id, row_json| {
             use crate::core::audit::{audit_rule as _, AuditRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AuditRule>>(row_json)
@@ -3710,7 +3773,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "bank_match_candidate" => {
+        "bank_match_candidate" => |ctx, organization_id, row_json| {
             use crate::accounting::bank_reconciliation::{bank_match_candidate as _, BankMatchCandidate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BankMatchCandidate>>(row_json)
@@ -3756,7 +3819,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "bank_statement_import" => {
+        "bank_statement_import" => |ctx, organization_id, row_json| {
             use crate::accounting::bank_reconciliation::{bank_statement_import as _, BankStatementImport};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BankStatementImport>>(row_json)
@@ -3802,7 +3865,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "barcode_nomenclature" => {
+        "barcode_nomenclature" => |ctx, organization_id, row_json| {
             use crate::inventory::barcode::{barcode_nomenclature as _, BarcodeNomenclature};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BarcodeNomenclature>>(row_json)
@@ -3848,7 +3911,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "barcode_rule" => {
+        "barcode_rule" => |ctx, organization_id, row_json| {
             use crate::inventory::barcode::{barcode_rule as _, BarcodeRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BarcodeRule>>(row_json)
@@ -3894,7 +3957,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "barcode_scan" => {
+        "barcode_scan" => |ctx, organization_id, row_json| {
             use crate::inventory::barcode::{barcode_scan as _, BarcodeScan};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BarcodeScan>>(row_json)
@@ -3940,7 +4003,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "billing_account" => {
+        "billing_account" => |ctx, organization_id, row_json| {
             use crate::core::billing::{billing_account as _, BillingAccount};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BillingAccount>>(row_json)
@@ -3986,7 +4049,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "bom_explosion_result" => {
+        "bom_explosion_result" => |ctx, organization_id, row_json| {
             use crate::manufacturing::bill_of_materials::{bom_explosion_result as _, BomExplosionResult};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BomExplosionResult>>(row_json)
@@ -4032,7 +4095,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "budget_post" => {
+        "budget_post" => |ctx, organization_id, row_json| {
             use crate::accounting::budgeting::{budget_post as _, BudgetPost};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BudgetPost>>(row_json)
@@ -4078,7 +4141,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "business_change" => {
+        "business_change" => |ctx, organization_id, row_json| {
             use crate::core::business_changes::{business_change as _, BusinessChange};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BusinessChange>>(row_json)
@@ -4124,7 +4187,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "calendar_event" => {
+        "calendar_event" => |ctx, organization_id, row_json| {
             use crate::crm::activities::{calendar_event as _, CalendarEvent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CalendarEvent>>(row_json)
@@ -4170,7 +4233,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "capacity_forecast_snapshot" => {
+        "capacity_forecast_snapshot" => |ctx, organization_id, row_json| {
             use crate::projects::psa_advanced::{capacity_forecast_snapshot as _, CapacityForecastSnapshot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CapacityForecastSnapshot>>(row_json)
@@ -4216,7 +4279,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "cartonization_result" => {
+        "cartonization_result" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse_operations::{cartonization_result as _, CartonizationResult};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CartonizationResult>>(row_json)
@@ -4262,7 +4325,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "commodity_price_index" => {
+        "commodity_price_index" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{commodity_price_index as _, CommodityPriceIndex};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CommodityPriceIndex>>(row_json)
@@ -4308,7 +4371,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "company" => {
+        "company" => |ctx, organization_id, row_json| {
             use crate::core::organization::{company as _, Company};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Company>>(row_json)
@@ -4354,7 +4417,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "company_country_pack" => {
+        "company_country_pack" => |ctx, organization_id, row_json| {
             use crate::core::country_pack::{company_country_pack as _, CompanyCountryPack};
             let normalized_row_json =
                 crate::core::country_pack::normalize_country_pack_reconstruction_row_json(
@@ -4406,7 +4469,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "company_vertical_pack" => {
+        "company_vertical_pack" => |ctx, organization_id, row_json| {
             use crate::core::organization::{company_vertical_pack as _, CompanyVerticalPack};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CompanyVerticalPack>>(row_json)
@@ -4452,7 +4515,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "consignment_agreement" => {
+        "consignment_agreement" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{consignment_agreement as _, ConsignmentAgreement};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ConsignmentAgreement>>(row_json)
@@ -4498,7 +4561,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "consolidation_account" => {
+        "consolidation_account" => |ctx, organization_id, row_json| {
             use crate::accounting::consolidation::{consolidation_account as _, ConsolidationAccount};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ConsolidationAccount>>(row_json)
@@ -4544,7 +4607,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "consolidation_company_rate" => {
+        "consolidation_company_rate" => |ctx, organization_id, row_json| {
             use crate::accounting::consolidation::{consolidation_company_rate as _, ConsolidationCompanyRate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ConsolidationCompanyRate>>(row_json)
@@ -4590,7 +4653,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "consolidation_elimination_entry" => {
+        "consolidation_elimination_entry" => |ctx, organization_id, row_json| {
             use crate::accounting::consolidation::{consolidation_elimination_entry as _, ConsolidationEliminationEntry};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ConsolidationEliminationEntry>>(row_json)
@@ -4636,7 +4699,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "consolidation_journal" => {
+        "consolidation_journal" => |ctx, organization_id, row_json| {
             use crate::accounting::consolidation::{consolidation_journal as _, ConsolidationJournal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ConsolidationJournal>>(row_json)
@@ -4682,7 +4745,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact" => {
+        "contact" => |ctx, organization_id, row_json| {
             use crate::crm::contacts::{contact as _, Contact};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Contact>>(row_json)
@@ -4728,7 +4791,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_category" => {
+        "contact_category" => |ctx, organization_id, row_json| {
             use crate::crm::contacts::{contact_category as _, ContactCategory};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactCategory>>(row_json)
@@ -4774,7 +4837,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_communication_preference" => {
+        "contact_communication_preference" => |ctx, organization_id, row_json| {
             use crate::core::operational_messaging::{contact_communication_preference as _, ContactCommunicationPreference};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactCommunicationPreference>>(row_json)
@@ -4820,7 +4883,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_duplicate_candidate" => {
+        "contact_duplicate_candidate" => |ctx, organization_id, row_json| {
             use crate::crm::duplicate::{contact_duplicate_candidate as _, ContactDuplicateCandidate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactDuplicateCandidate>>(row_json)
@@ -4866,7 +4929,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_identity_verification_authority" => {
+        "contact_identity_verification_authority" => |ctx, organization_id, row_json| {
             use crate::crm::contact_identities::{contact_identity_verification_authority as _, ContactIdentityVerificationAuthority};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactIdentityVerificationAuthority>>(row_json)
@@ -4912,7 +4975,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_identity_verification_proof" => {
+        "contact_identity_verification_proof" => |ctx, organization_id, row_json| {
             use crate::crm::contact_identities::{contact_identity_verification_proof as _, ContactIdentityVerificationProof};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactIdentityVerificationProof>>(row_json)
@@ -4958,7 +5021,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_phone_identity" => {
+        "contact_phone_identity" => |ctx, organization_id, row_json| {
             use crate::crm::contact_identities::{contact_phone_identity as _, ContactPhoneIdentity};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactPhoneIdentity>>(row_json)
@@ -5004,7 +5067,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_relationship" => {
+        "contact_relationship" => |ctx, organization_id, row_json| {
             use crate::crm::contacts::{contact_relationship as _, ContactRelationship};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactRelationship>>(row_json)
@@ -5050,7 +5113,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_relationship_insight" => {
+        "contact_relationship_insight" => |ctx, organization_id, row_json| {
             use crate::crm::relationship_intel::{contact_relationship_insight as _, ContactRelationshipInsight};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactRelationshipInsight>>(row_json)
@@ -5096,7 +5159,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_segment" => {
+        "contact_segment" => |ctx, organization_id, row_json| {
             use crate::crm::segments::{contact_segment as _, ContactSegment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactSegment>>(row_json)
@@ -5142,7 +5205,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_tag" => {
+        "contact_tag" => |ctx, organization_id, row_json| {
             use crate::crm::contacts::{contact_tag as _, ContactTag};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactTag>>(row_json)
@@ -5188,7 +5251,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "country" => {
+        "country" => |ctx, organization_id, row_json| {
             use crate::core::reference::{country as _, Country};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Country>>(row_json)
@@ -5216,7 +5279,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "country_pack_definition" => {
+        "country_pack_definition" => |ctx, organization_id, row_json| {
             use crate::core::country_pack::{country_pack_definition as _, CountryPackDefinition};
             let normalized_row_json =
                 crate::core::country_pack::normalize_country_pack_reconstruction_row_json(
@@ -5250,7 +5313,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "country_pack_tax_rule" => {
+        "country_pack_tax_rule" => |ctx, organization_id, row_json| {
             use crate::core::country_pack::{country_pack_tax_rule as _, CountryPackTaxRule};
             let normalized_row_json =
                 crate::core::country_pack::normalize_country_pack_reconstruction_row_json(
@@ -5302,7 +5365,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "crm_conversation" => {
+        "crm_conversation" => |ctx, organization_id, row_json| {
             use crate::crm::inbox::{crm_conversation as _, CrmConversation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CrmConversation>>(row_json)
@@ -5348,7 +5411,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "crm_forecast_snapshot" => {
+        "crm_forecast_snapshot" => |ctx, organization_id, row_json| {
             use crate::crm::forecast::{crm_forecast_snapshot as _, CrmForecastSnapshot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CrmForecastSnapshot>>(row_json)
@@ -5394,7 +5457,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "crm_provider_event_receipt" => {
+        "crm_provider_event_receipt" => |ctx, organization_id, row_json| {
             use crate::crm::inbox::{crm_provider_event_receipt as _, CrmProviderEventReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CrmProviderEventReceipt>>(row_json)
@@ -5440,7 +5503,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "crm_provider_principal" => {
+        "crm_provider_principal" => |ctx, organization_id, row_json| {
             use crate::crm::inbox::{crm_provider_principal as _, CrmProviderPrincipal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CrmProviderPrincipal>>(row_json)
@@ -5486,7 +5549,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "crm_team" => {
+        "crm_team" => |ctx, organization_id, row_json| {
             use crate::crm::leads::{crm_team as _, CrmTeam};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CrmTeam>>(row_json)
@@ -5532,7 +5595,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "crossovered_budget" => {
+        "crossovered_budget" => |ctx, organization_id, row_json| {
             use crate::accounting::budgeting::{crossovered_budget as _, CrossoveredBudget};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CrossoveredBudget>>(row_json)
@@ -5578,7 +5641,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "crossovered_budget_lines" => {
+        "crossovered_budget_lines" => |ctx, organization_id, row_json| {
             use crate::accounting::budgeting::{crossovered_budget_lines as _, CrossoveredBudgetLines};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CrossoveredBudgetLines>>(row_json)
@@ -5624,7 +5687,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "currency" => {
+        "currency" => |ctx, organization_id, row_json| {
             use crate::core::reference::{currency as _, Currency};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Currency>>(row_json)
@@ -5670,7 +5733,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "currency_rate" => {
+        "currency_rate" => |ctx, organization_id, row_json| {
             use crate::core::reference::{currency_rate as _, CurrencyRate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CurrencyRate>>(row_json)
@@ -5716,7 +5779,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "dashboard" => {
+        "dashboard" => |ctx, organization_id, row_json| {
             use crate::analytics::dashboards::{dashboard as _, Dashboard};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Dashboard>>(row_json)
@@ -5762,7 +5825,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "dashboard_widget" => {
+        "dashboard_widget" => |ctx, organization_id, row_json| {
             use crate::analytics::dashboards::{dashboard_widget as _, DashboardWidget};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DashboardWidget>>(row_json)
@@ -5808,7 +5871,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "data_classification" => {
+        "data_classification" => |ctx, organization_id, row_json| {
             use crate::core::privacy::{data_classification as _, DataClassification};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DataClassification>>(row_json)
@@ -5854,7 +5917,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "data_classification_rule" => {
+        "data_classification_rule" => |ctx, organization_id, row_json| {
             use crate::core::privacy::{data_classification_rule as _, DataClassificationRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DataClassificationRule>>(row_json)
@@ -5900,7 +5963,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "deferred_revenue_schedule" => {
+        "deferred_revenue_schedule" => |ctx, organization_id, row_json| {
             use crate::subscriptions::tables::{deferred_revenue_schedule as _, DeferredRevenueSchedule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DeferredRevenueSchedule>>(row_json)
@@ -5946,7 +6009,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "delegated_admin_scope" => {
+        "delegated_admin_scope" => |ctx, organization_id, row_json| {
             use crate::core::permissions::{delegated_admin_scope as _, DelegatedAdminScope};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DelegatedAdminScope>>(row_json)
@@ -5992,7 +6055,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "delivery_carrier" => {
+        "delivery_carrier" => |ctx, organization_id, row_json| {
             use crate::sales::delivery_shipping::{delivery_carrier as _, DeliveryCarrier};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DeliveryCarrier>>(row_json)
@@ -6038,7 +6101,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "doc_folder" => {
+        "doc_folder" => |ctx, organization_id, row_json| {
             use crate::documents::documents::{doc_folder as _, DocumentFolder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentFolder>>(row_json)
@@ -6084,7 +6147,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "document" => {
+        "document" => |ctx, organization_id, row_json| {
             use crate::documents::documents::{document as _, Document};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Document>>(row_json)
@@ -6130,7 +6193,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "document_external_ref" => {
+        "document_external_ref" => |ctx, organization_id, row_json| {
             use crate::documents::drive_sync::{document_external_ref as _, DocumentExternalRef};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentExternalRef>>(row_json)
@@ -6176,7 +6239,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "document_legal_hold" => {
+        "document_legal_hold" => |ctx, organization_id, row_json| {
             use crate::documents::legal_hold::{document_legal_hold as _, DocumentLegalHold};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentLegalHold>>(row_json)
@@ -6222,7 +6285,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "document_presence" => {
+        "document_presence" => |ctx, organization_id, row_json| {
             use crate::documents::presence::{document_presence as _, DocumentPresence};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentPresence>>(row_json)
@@ -6268,7 +6331,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "document_retention_purge_job" => {
+        "document_retention_purge_job" => |ctx, organization_id, row_json| {
             use crate::documents::regional::{document_retention_purge_job as _, DocumentRetentionPurgeJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentRetentionPurgeJob>>(row_json)
@@ -6314,7 +6377,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "document_sequence" => {
+        "document_sequence" => |ctx, organization_id, row_json| {
             use crate::core::reference::{document_sequence as _, DocumentSequence};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentSequence>>(row_json)
@@ -6342,7 +6405,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "document_signature_request" => {
+        "document_signature_request" => |ctx, organization_id, row_json| {
             use crate::documents::esign::{document_signature_request as _, DocumentSignatureRequest};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentSignatureRequest>>(row_json)
@@ -6388,7 +6451,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "document_template" => {
+        "document_template" => |ctx, organization_id, row_json| {
             use crate::documents::templates::{document_template as _, DocumentTemplate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentTemplate>>(row_json)
@@ -6434,7 +6497,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "expense_card_statement_line" => {
+        "expense_card_statement_line" => |ctx, organization_id, row_json| {
             use crate::expenses::expense_wave_e::{expense_card_statement_line as _, ExpenseCardStatementLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ExpenseCardStatementLine>>(row_json)
@@ -6480,7 +6543,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "expense_integration_intent" => {
+        "expense_integration_intent" => |ctx, organization_id, row_json| {
             use crate::expenses::expense_wave_d::{expense_integration_intent as _, ExpenseIntegrationIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ExpenseIntegrationIntent>>(row_json)
@@ -6526,7 +6589,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "expense_sheet" => {
+        "expense_sheet" => |ctx, organization_id, row_json| {
             use crate::expenses::expenses::{expense_sheet as _, HrExpenseSheet};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpenseSheet>>(row_json)
@@ -6572,7 +6635,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "field_permission" => {
+        "field_permission" => |ctx, organization_id, row_json| {
             use crate::core::permissions::{field_permission as _, FieldPermission};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FieldPermission>>(row_json)
@@ -6618,7 +6681,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "financial_report" => {
+        "financial_report" => |ctx, organization_id, row_json| {
             use crate::accounting::financial_statements::{financial_report as _, FinancialReport};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FinancialReport>>(row_json)
@@ -6664,7 +6727,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "fleet_vehicle" => {
+        "fleet_vehicle" => |ctx, organization_id, row_json| {
             use crate::fleet::fleet::{fleet_vehicle as _, FleetVehicle};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FleetVehicle>>(row_json)
@@ -6710,7 +6773,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "fleet_vehicle_service_type" => {
+        "fleet_vehicle_service_type" => |ctx, organization_id, row_json| {
             use crate::fleet::fleet::{fleet_vehicle_service_type as _, FleetVehicleServiceType};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FleetVehicleServiceType>>(row_json)
@@ -6756,7 +6819,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "form_config" => {
+        "form_config" => |ctx, organization_id, row_json| {
             use crate::forms::{form_config as _, FormConfig};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormConfig>>(row_json)
@@ -6802,7 +6865,145 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "fx_revaluation_run" => {
+        "formal_job" => |ctx, organization_id, row_json| {
+            use crate::formalities::schedule::{formal_job as _, FormalJob};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalJob>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for formal_job: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.formal_job();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing formal_job row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming formal_job row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalJob>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for formal_job: {error}"))?;
+                    let inserted = rows.insert(FormalJob {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for formal_job advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "formal_obligation" => |ctx, organization_id, row_json| {
+            use crate::formalities::{formal_obligation as _, FormalObligation};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalObligation>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for formal_obligation: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.formal_obligation();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing formal_obligation row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming formal_obligation row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalObligation>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for formal_obligation: {error}"))?;
+                    let inserted = rows.insert(FormalObligation {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for formal_obligation advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "formal_rule_revision" => |ctx, organization_id, row_json| {
+            use crate::formalities::schedule::{formal_rule_revision as _, FormalRuleRevision};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalRuleRevision>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for formal_rule_revision: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.formal_rule_revision();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing formal_rule_revision row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming formal_rule_revision row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalRuleRevision>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for formal_rule_revision: {error}"))?;
+                    let inserted = rows.insert(FormalRuleRevision {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for formal_rule_revision advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "fx_revaluation_run" => |ctx, organization_id, row_json| {
             use crate::accounting::fx_revaluation::{fx_revaluation_run as _, FxRevaluationRun};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FxRevaluationRun>>(row_json)
@@ -6848,7 +7049,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "generated_owner_report" => {
+        "generated_owner_report" => |ctx, organization_id, row_json| {
             use crate::analytics::reports::{generated_owner_report as _, GeneratedOwnerReport};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<GeneratedOwnerReport>>(row_json)
@@ -6894,7 +7095,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "google_drive_connection" => {
+        "google_drive_connection" => |ctx, organization_id, row_json| {
             use crate::integrations::google_drive::{google_drive_connection as _, GoogleDriveConnection};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<GoogleDriveConnection>>(row_json)
@@ -6940,7 +7141,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "guarded_action_receipt" => {
+        "guarded_action_receipt" => |ctx, organization_id, row_json| {
             use crate::workflow::action_registry::{guarded_action_receipt as _, GuardedActionReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<GuardedActionReceipt>>(row_json)
@@ -6968,7 +7169,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "helpdesk_sla" => {
+        "helpdesk_sla" => |ctx, organization_id, row_json| {
             use crate::helpdesk::tickets::{helpdesk_sla as _, HelpdeskSLA};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HelpdeskSLA>>(row_json)
@@ -7014,7 +7215,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "helpdesk_sla_check_job" => {
+        "helpdesk_sla_check_job" => |ctx, organization_id, row_json| {
             use crate::helpdesk::tickets::{helpdesk_sla_check_job as _, HelpdeskSlaCheckJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HelpdeskSlaCheckJob>>(row_json)
@@ -7060,7 +7261,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "helpdesk_stage" => {
+        "helpdesk_stage" => |ctx, organization_id, row_json| {
             use crate::helpdesk::tickets::{helpdesk_stage as _, HelpdeskStage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HelpdeskStage>>(row_json)
@@ -7106,7 +7307,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "helpdesk_team" => {
+        "helpdesk_team" => |ctx, organization_id, row_json| {
             use crate::helpdesk::tickets::{helpdesk_team as _, HelpdeskTeam};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HelpdeskTeam>>(row_json)
@@ -7152,7 +7353,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "helpdesk_ticket" => {
+        "helpdesk_ticket" => |ctx, organization_id, row_json| {
             use crate::helpdesk::tickets::{helpdesk_ticket as _, HelpdeskTicket};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HelpdeskTicket>>(row_json)
@@ -7198,7 +7399,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_applicant" => {
+        "hr_applicant" => |ctx, organization_id, row_json| {
             use crate::hr::recruitment::{hr_applicant as _, HrApplicant};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrApplicant>>(row_json)
@@ -7244,7 +7445,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_attendance" => {
+        "hr_attendance" => |ctx, organization_id, row_json| {
             use crate::hr::attendance::{hr_attendance as _, HrAttendance};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrAttendance>>(row_json)
@@ -7290,7 +7491,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_benefit_enrollment" => {
+        "hr_benefit_enrollment" => |ctx, organization_id, row_json| {
             use crate::hr::benefits::{hr_benefit_enrollment as _, HrBenefitEnrollment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrBenefitEnrollment>>(row_json)
@@ -7336,7 +7537,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_benefit_plan" => {
+        "hr_benefit_plan" => |ctx, organization_id, row_json| {
             use crate::hr::benefits::{hr_benefit_plan as _, HrBenefitPlan};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrBenefitPlan>>(row_json)
@@ -7382,7 +7583,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_capacity_forecast" => {
+        "hr_capacity_forecast" => |ctx, organization_id, row_json| {
             use crate::hr::wfm::{hr_capacity_forecast as _, HrCapacityForecast};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrCapacityForecast>>(row_json)
@@ -7428,7 +7629,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_compensation_event" => {
+        "hr_compensation_event" => |ctx, organization_id, row_json| {
             use crate::hr::compensation::{hr_compensation_event as _, HrCompensationEvent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrCompensationEvent>>(row_json)
@@ -7474,7 +7675,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_contract" => {
+        "hr_contract" => |ctx, organization_id, row_json| {
             use crate::hr::contracts::{hr_contract as _, HrContract};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrContract>>(row_json)
@@ -7520,7 +7721,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_country_pack_leave_default" => {
+        "hr_country_pack_leave_default" => |ctx, organization_id, row_json| {
             use crate::hr::country_pack_hr::{hr_country_pack_leave_default as _, HrCountryPackLeaveDefault};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrCountryPackLeaveDefault>>(row_json)
@@ -7566,7 +7767,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_department" => {
+        "hr_department" => |ctx, organization_id, row_json| {
             use crate::hr::employees::{hr_department as _, HrDepartment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrDepartment>>(row_json)
@@ -7612,7 +7813,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_employee" => {
+        "hr_employee" => |ctx, organization_id, row_json| {
             use crate::hr::employees::{hr_employee as _, HrEmployee};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrEmployee>>(row_json)
@@ -7658,7 +7859,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_employee_document" => {
+        "hr_employee_document" => |ctx, organization_id, row_json| {
             use crate::hr::documents::{hr_employee_document as _, HrEmployeeDocument};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrEmployeeDocument>>(row_json)
@@ -7704,7 +7905,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_employee_skill" => {
+        "hr_employee_skill" => |ctx, organization_id, row_json| {
             use crate::hr::skills::{hr_employee_skill as _, HrEmployeeSkill};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrEmployeeSkill>>(row_json)
@@ -7750,7 +7951,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_expense" => {
+        "hr_expense" => |ctx, organization_id, row_json| {
             use crate::expenses::expenses::{hr_expense as _, HrExpense};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpense>>(row_json)
@@ -7796,7 +7997,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_expense_advance" => {
+        "hr_expense_advance" => |ctx, organization_id, row_json| {
             use crate::expenses::expense_wave_d::{hr_expense_advance as _, HrExpenseAdvance};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpenseAdvance>>(row_json)
@@ -7842,7 +8043,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_expense_mileage_rate" => {
+        "hr_expense_mileage_rate" => |ctx, organization_id, row_json| {
             use crate::expenses::expense_depth::{hr_expense_mileage_rate as _, HrExpenseMileageRate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpenseMileageRate>>(row_json)
@@ -7888,7 +8089,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_expense_per_diem_rate" => {
+        "hr_expense_per_diem_rate" => |ctx, organization_id, row_json| {
             use crate::expenses::expense_depth::{hr_expense_per_diem_rate as _, HrExpensePerDiemRate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpensePerDiemRate>>(row_json)
@@ -7934,7 +8135,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_expense_policy" => {
+        "hr_expense_policy" => |ctx, organization_id, row_json| {
             use crate::expenses::expenses::{hr_expense_policy as _, HrExpensePolicy};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpensePolicy>>(row_json)
@@ -7980,7 +8181,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_expense_receipt" => {
+        "hr_expense_receipt" => |ctx, organization_id, row_json| {
             use crate::expenses::expenses::{hr_expense_receipt as _, HrExpenseReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpenseReceipt>>(row_json)
@@ -8026,7 +8227,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_global_assignment" => {
+        "hr_global_assignment" => |ctx, organization_id, row_json| {
             use crate::hr::global_assignment::{hr_global_assignment as _, HrGlobalAssignment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrGlobalAssignment>>(row_json)
@@ -8072,7 +8273,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_integration_intent" => {
+        "hr_integration_intent" => |ctx, organization_id, row_json| {
             use crate::hr::integrations::{hr_integration_intent as _, HrIntegrationIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrIntegrationIntent>>(row_json)
@@ -8118,7 +8319,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_job_position" => {
+        "hr_job_position" => |ctx, organization_id, row_json| {
             use crate::hr::employees::{hr_job_position as _, HrJobPosition};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrJobPosition>>(row_json)
@@ -8164,7 +8365,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_labor_cost_snapshot" => {
+        "hr_labor_cost_snapshot" => |ctx, organization_id, row_json| {
             use crate::hr::wfm::{hr_labor_cost_snapshot as _, HrLaborCostSnapshot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrLaborCostSnapshot>>(row_json)
@@ -8210,7 +8411,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_leave" => {
+        "hr_leave" => |ctx, organization_id, row_json| {
             use crate::hr::leaves::{hr_leave as _, HrLeave};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrLeave>>(row_json)
@@ -8256,7 +8457,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_leave_type" => {
+        "hr_leave_type" => |ctx, organization_id, row_json| {
             use crate::hr::leaves::{hr_leave_type as _, HrLeaveType};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrLeaveType>>(row_json)
@@ -8302,7 +8503,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_offboarding_checklist" => {
+        "hr_offboarding_checklist" => |ctx, organization_id, row_json| {
             use crate::hr::offboarding::{hr_offboarding_checklist as _, HrOffboardingChecklist};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrOffboardingChecklist>>(row_json)
@@ -8348,7 +8549,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_onboarding_progress" => {
+        "hr_onboarding_progress" => |ctx, organization_id, row_json| {
             use crate::hr::onboarding::{hr_onboarding_progress as _, HrOnboardingProgress};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrOnboardingProgress>>(row_json)
@@ -8394,7 +8595,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_onboarding_template" => {
+        "hr_onboarding_template" => |ctx, organization_id, row_json| {
             use crate::hr::onboarding::{hr_onboarding_template as _, HrOnboardingTemplate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrOnboardingTemplate>>(row_json)
@@ -8440,7 +8641,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_payroll_export_intent" => {
+        "hr_payroll_export_intent" => |ctx, organization_id, row_json| {
             use crate::hr::payroll::{hr_payroll_export_intent as _, HrPayrollExportIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrPayrollExportIntent>>(row_json)
@@ -8486,7 +8687,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_payroll_structure" => {
+        "hr_payroll_structure" => |ctx, organization_id, row_json| {
             use crate::hr::payroll::{hr_payroll_structure as _, HrPayrollStructure};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrPayrollStructure>>(row_json)
@@ -8532,7 +8733,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_payslip" => {
+        "hr_payslip" => |ctx, organization_id, row_json| {
             use crate::hr::payroll::{hr_payslip as _, HrPayslip};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrPayslip>>(row_json)
@@ -8578,7 +8779,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_performance_cycle" => {
+        "hr_performance_cycle" => |ctx, organization_id, row_json| {
             use crate::hr::performance::{hr_performance_cycle as _, HrPerformanceCycle};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrPerformanceCycle>>(row_json)
@@ -8624,7 +8825,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_performance_goal" => {
+        "hr_performance_goal" => |ctx, organization_id, row_json| {
             use crate::hr::performance::{hr_performance_goal as _, HrPerformanceGoal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrPerformanceGoal>>(row_json)
@@ -8670,7 +8871,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_performance_review" => {
+        "hr_performance_review" => |ctx, organization_id, row_json| {
             use crate::hr::performance::{hr_performance_review as _, HrPerformanceReview};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrPerformanceReview>>(row_json)
@@ -8716,7 +8917,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_pii_access_log" => {
+        "hr_pii_access_log" => |ctx, organization_id, row_json| {
             use crate::hr::pii::{hr_pii_access_log as _, HrPiiAccessLog};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrPiiAccessLog>>(row_json)
@@ -8762,7 +8963,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_resource" => {
+        "hr_resource" => |ctx, organization_id, row_json| {
             use crate::hr::employees::{hr_resource as _, HrResource};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrResource>>(row_json)
@@ -8808,7 +9009,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_salary_rule" => {
+        "hr_salary_rule" => |ctx, organization_id, row_json| {
             use crate::hr::payroll::{hr_salary_rule as _, HrSalaryRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrSalaryRule>>(row_json)
@@ -8854,7 +9055,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_shift_opt_job" => {
+        "hr_shift_opt_job" => |ctx, organization_id, row_json| {
             use crate::hr::wfm::{hr_shift_opt_job as _, HrShiftOptJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrShiftOptJob>>(row_json)
@@ -8900,7 +9101,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_skill" => {
+        "hr_skill" => |ctx, organization_id, row_json| {
             use crate::hr::skills::{hr_skill as _, HrSkill};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrSkill>>(row_json)
@@ -8946,7 +9147,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_statutory_id" => {
+        "hr_statutory_id" => |ctx, organization_id, row_json| {
             use crate::hr::country_pack_hr::{hr_statutory_id as _, HrStatutoryId};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrStatutoryId>>(row_json)
@@ -8992,7 +9193,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_work_schedule" => {
+        "hr_work_schedule" => |ctx, organization_id, row_json| {
             use crate::hr::attendance::{hr_work_schedule as _, HrWorkSchedule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrWorkSchedule>>(row_json)
@@ -9038,7 +9239,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "import_job" => {
+        "import_job" => |ctx, organization_id, row_json| {
             use crate::data_ops::import_tracker::{import_job as _, ImportJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ImportJob>>(row_json)
@@ -9084,7 +9285,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "import_mapping_template" => {
+        "import_mapping_template" => |ctx, organization_id, row_json| {
             use crate::data_ops::import_mapping_templates::{import_mapping_template as _, ImportMappingTemplate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ImportMappingTemplate>>(row_json)
@@ -9130,7 +9331,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "intercompany_rule" => {
+        "intercompany_rule" => |ctx, organization_id, row_json| {
             use crate::accounting::intercompany::{intercompany_rule as _, IntercompanyRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IntercompanyRule>>(row_json)
@@ -9176,7 +9377,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "intercompany_transaction" => {
+        "intercompany_transaction" => |ctx, organization_id, row_json| {
             use crate::accounting::intercompany::{intercompany_transaction as _, IntercompanyTransaction};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IntercompanyTransaction>>(row_json)
@@ -9222,7 +9423,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "inventory_adjustment" => {
+        "inventory_adjustment" => |ctx, organization_id, row_json| {
             use crate::inventory::inventory_adjustments::{inventory_adjustment as _, InventoryAdjustment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<InventoryAdjustment>>(row_json)
@@ -9268,7 +9469,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "inventory_audit_run" => {
+        "inventory_audit_run" => |ctx, organization_id, row_json| {
             use crate::inventory::audit::{inventory_audit_run as _, InventoryAuditRun};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<InventoryAuditRun>>(row_json)
@@ -9314,7 +9515,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "inventory_audit_violation" => {
+        "inventory_audit_violation" => |ctx, organization_id, row_json| {
             use crate::inventory::audit::{inventory_audit_violation as _, InventoryAuditViolation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<InventoryAuditViolation>>(row_json)
@@ -9360,7 +9561,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "inventory_close" => {
+        "inventory_close" => |ctx, organization_id, row_json| {
             use crate::inventory::inventory_close::{inventory_close as _, InventoryClose};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<InventoryClose>>(row_json)
@@ -9406,7 +9607,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "inventory_close_line" => {
+        "inventory_close_line" => |ctx, organization_id, row_json| {
             use crate::inventory::inventory_close::{inventory_close_line as _, InventoryCloseLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<InventoryCloseLine>>(row_json)
@@ -9452,7 +9653,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "inventory_exception" => {
+        "inventory_exception" => |ctx, organization_id, row_json| {
             use crate::inventory::exceptions::{inventory_exception as _, InventoryException};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<InventoryException>>(row_json)
@@ -9498,7 +9699,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "inventory_integration_intent" => {
+        "inventory_integration_intent" => |ctx, organization_id, row_json| {
             use crate::inventory::integration::{inventory_integration_intent as _, InventoryIntegrationIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<InventoryIntegrationIntent>>(row_json)
@@ -9544,7 +9745,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "inventory_valuation" => {
+        "inventory_valuation" => |ctx, organization_id, row_json| {
             use crate::inventory::valuation::{inventory_valuation as _, InventoryValuation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<InventoryValuation>>(row_json)
@@ -9590,7 +9791,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "iot_action" => {
+        "iot_action" => |ctx, organization_id, row_json| {
             use crate::iot::actions::{iot_action as _, IoTAction};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IoTAction>>(row_json)
@@ -9636,7 +9837,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "iot_alert" => {
+        "iot_alert" => |ctx, organization_id, row_json| {
             use crate::iot::alerts::{iot_alert as _, IoTAlert};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IoTAlert>>(row_json)
@@ -9682,7 +9883,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "iot_device" => {
+        "iot_device" => |ctx, organization_id, row_json| {
             use crate::iot::registry::{iot_device as _, IoTDevice};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IoTDevice>>(row_json)
@@ -9728,7 +9929,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "iot_hub" => {
+        "iot_hub" => |ctx, organization_id, row_json| {
             use crate::iot::registry::{iot_hub as _, IoTHub};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IoTHub>>(row_json)
@@ -9774,7 +9975,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "iot_pairing_token" => {
+        "iot_pairing_token" => |ctx, organization_id, row_json| {
             use crate::iot::registry::{iot_pairing_token as _, IoTPairingToken};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IoTPairingToken>>(row_json)
@@ -9802,7 +10003,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "iot_telemetry" => {
+        "iot_telemetry" => |ctx, organization_id, row_json| {
             use crate::iot::telemetry::{iot_telemetry as _, IoTTelemetry};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IoTTelemetry>>(row_json)
@@ -9848,7 +10049,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "iot_threshold" => {
+        "iot_threshold" => |ctx, organization_id, row_json| {
             use crate::iot::telemetry::{iot_threshold as _, IoTThreshold};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<IoTThreshold>>(row_json)
@@ -9894,7 +10095,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "kb_category" => {
+        "kb_category" => |ctx, organization_id, row_json| {
             use crate::documents::knowledge::{kb_category as _, KnowledgeArticleCategory};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeArticleCategory>>(row_json)
@@ -9940,7 +10141,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "knowledge_article" => {
+        "knowledge_article" => |ctx, organization_id, row_json| {
             use crate::documents::knowledge::{knowledge_article as _, KnowledgeArticle};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeArticle>>(row_json)
@@ -9986,7 +10187,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "knowledge_article_presence" => {
+        "knowledge_article_presence" => |ctx, organization_id, row_json| {
             use crate::documents::presence::{knowledge_article_presence as _, KnowledgeArticlePresence};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeArticlePresence>>(row_json)
@@ -10032,7 +10233,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "knowledge_guide" => {
+        "knowledge_guide" => |ctx, organization_id, row_json| {
             use crate::documents::knowledge_guides::{knowledge_guide as _, KnowledgeGuide};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeGuide>>(row_json)
@@ -10078,7 +10279,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "knowledge_guide_revision" => {
+        "knowledge_guide_revision" => |ctx, organization_id, row_json| {
             use crate::documents::knowledge_guides::{knowledge_guide_revision as _, KnowledgeGuideRevision};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<KnowledgeGuideRevision>>(row_json)
@@ -10124,7 +10325,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "lead" => {
+        "lead" => |ctx, organization_id, row_json| {
             use crate::crm::leads::{lead as _, Lead};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Lead>>(row_json)
@@ -10170,7 +10371,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "lead_lost_reason" => {
+        "lead_lost_reason" => |ctx, organization_id, row_json| {
             use crate::crm::leads::{lead_lost_reason as _, LeadLostReason};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<LeadLostReason>>(row_json)
@@ -10216,7 +10417,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "lead_score" => {
+        "lead_score" => |ctx, organization_id, row_json| {
             use crate::crm::lead_scoring::{lead_score as _, LeadScore};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<LeadScore>>(row_json)
@@ -10262,7 +10463,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "lead_score_factor" => {
+        "lead_score_factor" => |ctx, organization_id, row_json| {
             use crate::crm::lead_scoring::{lead_score_factor as _, LeadScoreFactor};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<LeadScoreFactor>>(row_json)
@@ -10308,7 +10509,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "lead_source" => {
+        "lead_source" => |ctx, organization_id, row_json| {
             use crate::crm::leads::{lead_source as _, LeadSource};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<LeadSource>>(row_json)
@@ -10354,7 +10555,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mail_follower" => {
+        "mail_follower" => |ctx, organization_id, row_json| {
             use crate::core::messaging::{mail_follower as _, MailFollower};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MailFollower>>(row_json)
@@ -10400,7 +10601,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mail_message" => {
+        "mail_message" => |ctx, organization_id, row_json| {
             use crate::core::messaging::{mail_message as _, MailMessage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MailMessage>>(row_json)
@@ -10446,7 +10647,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mail_template" => {
+        "mail_template" => |ctx, organization_id, row_json| {
             use crate::documents::templates::{mail_template as _, MailTemplate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MailTemplate>>(row_json)
@@ -10492,7 +10693,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "message_batch" => {
+        "message_batch" => |ctx, organization_id, row_json| {
             use crate::core::operational_messaging::{message_batch as _, MessageBatch};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MessageBatch>>(row_json)
@@ -10538,7 +10739,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "message_template" => {
+        "message_template" => |ctx, organization_id, row_json| {
             use crate::core::operational_messaging::{message_template as _, MessageTemplate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MessageTemplate>>(row_json)
@@ -10584,7 +10785,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_bom" => {
+        "mrp_bom" => |ctx, organization_id, row_json| {
             use crate::manufacturing::bill_of_materials::{mrp_bom as _, MrpBom};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpBom>>(row_json)
@@ -10630,7 +10831,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_loss_category" => {
+        "mrp_loss_category" => |ctx, organization_id, row_json| {
             use crate::manufacturing::work_centers::{mrp_loss_category as _, MrpLossCategory};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpLossCategory>>(row_json)
@@ -10676,7 +10877,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_production" => {
+        "mrp_production" => |ctx, organization_id, row_json| {
             use crate::manufacturing::manufacturing_orders::{mrp_production as _, MrpProduction};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpProduction>>(row_json)
@@ -10722,7 +10923,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_routing_workcenter" => {
+        "mrp_routing_workcenter" => |ctx, organization_id, row_json| {
             use crate::manufacturing::bill_of_materials::{mrp_routing_workcenter as _, MrpRoutingWorkcenter};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpRoutingWorkcenter>>(row_json)
@@ -10768,7 +10969,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_workcenter" => {
+        "mrp_workcenter" => |ctx, organization_id, row_json| {
             use crate::manufacturing::work_centers::{mrp_workcenter as _, MrpWorkcenter};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpWorkcenter>>(row_json)
@@ -10814,7 +11015,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_workcenter_productivity" => {
+        "mrp_workcenter_productivity" => |ctx, organization_id, row_json| {
             use crate::manufacturing::work_centers::{mrp_workcenter_productivity as _, MrpWorkcenterProductivity};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpWorkcenterProductivity>>(row_json)
@@ -10860,7 +11061,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_workorder" => {
+        "mrp_workorder" => |ctx, organization_id, row_json| {
             use crate::manufacturing::manufacturing_orders::{mrp_workorder as _, MrpWorkorder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpWorkorder>>(row_json)
@@ -10906,7 +11107,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "operational_message" => {
+        "operational_message" => |ctx, organization_id, row_json| {
             use crate::core::operational_messaging::{operational_message as _, OperationalMessage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OperationalMessage>>(row_json)
@@ -10952,7 +11153,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "opp_stage" => {
+        "opp_stage" => |ctx, organization_id, row_json| {
             use crate::crm::opportunities::{opp_stage as _, OpportunityStage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OpportunityStage>>(row_json)
@@ -10998,7 +11199,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "opportunity" => {
+        "opportunity" => |ctx, organization_id, row_json| {
             use crate::crm::opportunities::{opportunity as _, Opportunity};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Opportunity>>(row_json)
@@ -11044,7 +11245,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "opportunity_presence" => {
+        "opportunity_presence" => |ctx, organization_id, row_json| {
             use crate::crm::presence::{opportunity_presence as _, OpportunityPresence};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OpportunityPresence>>(row_json)
@@ -11090,7 +11291,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "org_permission" => {
+        "org_permission" => |ctx, organization_id, row_json| {
             use crate::core::permissions::{org_permission as _, OrgPermission};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrgPermission>>(row_json)
@@ -11136,7 +11337,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "org_schema_migration" => {
+        "org_schema_migration" => |ctx, organization_id, row_json| {
             use crate::core::migrations::{org_schema_migration as _, OrgSchemaMigration};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrgSchemaMigration>>(row_json)
@@ -11182,7 +11383,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "organization" => {
+        "organization" => |ctx, organization_id, row_json| {
             use crate::core::organization::{organization as _, Organization};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Organization>>(row_json)
@@ -11228,7 +11429,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "organization_business_change" => {
+        "organization_business_change" => |ctx, organization_id, row_json| {
             use crate::core::business_changes::{organization_business_change as _, OrganizationBusinessChange};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrganizationBusinessChange>>(row_json)
@@ -11274,7 +11475,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "organization_commit" => {
+        "organization_commit" => |ctx, organization_id, row_json| {
             use crate::core::persistence::{organization_commit as _, OrganizationCommit};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrganizationCommit>>(row_json)
@@ -11302,7 +11503,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "organization_commit_cursor" => {
+        "organization_commit_cursor" => |ctx, organization_id, row_json| {
             use crate::core::persistence::{organization_commit_cursor as _, OrganizationCommitCursor};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrganizationCommitCursor>>(row_json)
@@ -11330,7 +11531,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "organization_row_change" => {
+        "organization_row_change" => |ctx, organization_id, row_json| {
             use crate::core::persistence::{organization_row_change as _, OrganizationRowChange};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrganizationRowChange>>(row_json)
@@ -11358,7 +11559,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "organization_settings" => {
+        "organization_settings" => |ctx, organization_id, row_json| {
             use crate::core::organization::{organization_settings as _, OrganizationSettings};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OrganizationSettings>>(row_json)
@@ -11404,7 +11605,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "packaging_material" => {
+        "packaging_material" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse_operations::{packaging_material as _, PackagingMaterial};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PackagingMaterial>>(row_json)
@@ -11450,7 +11651,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "partner_credit_control" => {
+        "partner_credit_control" => |ctx, organization_id, row_json| {
             use crate::accounting::credit_control::{partner_credit_control as _, PartnerCreditControl};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PartnerCreditControl>>(row_json)
@@ -11496,7 +11697,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "password_reset_token" => {
+        "password_reset_token" => |ctx, organization_id, row_json| {
             use crate::core::auth::{password_reset_token as _, PasswordResetToken};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PasswordResetToken>>(row_json)
@@ -11542,7 +11743,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "payment_account" => {
+        "payment_account" => |ctx, organization_id, row_json| {
             use crate::accounting::payment_management::{payment_account as _, PaymentAccount};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentAccount>>(row_json)
@@ -11588,7 +11789,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "payment_fee" => {
+        "payment_fee" => |ctx, organization_id, row_json| {
             use crate::accounting::payment_management::{payment_fee as _, PaymentFee};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentFee>>(row_json)
@@ -11634,7 +11835,53 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "payment_reconciliation" => {
+        "payment_provider_connection" => |ctx, organization_id, row_json| {
+            use crate::integrations::payment_provider::{payment_provider_connection as _, PaymentProviderConnection};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentProviderConnection>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for payment_provider_connection: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.payment_provider_connection();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing payment_provider_connection row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming payment_provider_connection row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentProviderConnection>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for payment_provider_connection: {error}"))?;
+                    let inserted = rows.insert(PaymentProviderConnection {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for payment_provider_connection advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "payment_reconciliation" => |ctx, organization_id, row_json| {
             use crate::accounting::payment_management::{payment_reconciliation as _, PaymentReconciliation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentReconciliation>>(row_json)
@@ -11680,7 +11927,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "payment_reversal" => {
+        "payment_reversal" => |ctx, organization_id, row_json| {
             use crate::accounting::payment_management::{payment_reversal as _, PaymentReversal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentReversal>>(row_json)
@@ -11726,7 +11973,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "payment_transaction" => {
+        "payment_transaction" => |ctx, organization_id, row_json| {
             use crate::accounting::payment_management::{payment_transaction as _, PaymentTransaction};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentTransaction>>(row_json)
@@ -11772,7 +12019,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "picking_wave" => {
+        "picking_wave" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse_operations::{picking_wave as _, PickingWave};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PickingWave>>(row_json)
@@ -11818,7 +12065,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_config" => {
+        "pos_config" => |ctx, organization_id, row_json| {
             use crate::sales::pos_config::{pos_config as _, PosConfig};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosConfig>>(row_json)
@@ -11864,7 +12111,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_loyalty_card" => {
+        "pos_loyalty_card" => |ctx, organization_id, row_json| {
             use crate::sales::pos_transactions::{pos_loyalty_card as _, PosLoyaltyCard};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosLoyaltyCard>>(row_json)
@@ -11910,7 +12157,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_loyalty_program" => {
+        "pos_loyalty_program" => |ctx, organization_id, row_json| {
             use crate::sales::pos_config::{pos_loyalty_program as _, PosLoyaltyProgram};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosLoyaltyProgram>>(row_json)
@@ -11956,7 +12203,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_order" => {
+        "pos_order" => |ctx, organization_id, row_json| {
             use crate::sales::pos_transactions::{pos_order as _, PosOrder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosOrder>>(row_json)
@@ -12002,7 +12249,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_payment_method" => {
+        "pos_payment_method" => |ctx, organization_id, row_json| {
             use crate::sales::pos_config::{pos_payment_method as _, PosPaymentMethod};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosPaymentMethod>>(row_json)
@@ -12048,7 +12295,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_session" => {
+        "pos_session" => |ctx, organization_id, row_json| {
             use crate::sales::pos_transactions::{pos_session as _, PosSession};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosSession>>(row_json)
@@ -12094,7 +12341,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_terminal" => {
+        "pos_terminal" => |ctx, organization_id, row_json| {
             use crate::fleet::fleet::{pos_terminal as _, PosTerminal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosTerminal>>(row_json)
@@ -12140,7 +12387,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "presentation_module" => {
+        "presentation_module" => |ctx, organization_id, row_json| {
             use crate::presentation::{presentation_module as _, PresentationModule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PresentationModule>>(row_json)
@@ -12186,7 +12433,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "privacy_consent" => {
+        "privacy_consent" => |ctx, organization_id, row_json| {
             use crate::core::privacy::{privacy_consent as _, PrivacyConsent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PrivacyConsent>>(row_json)
@@ -12232,7 +12479,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product" => {
+        "product" => |ctx, organization_id, row_json| {
             use crate::inventory::product::{product as _, Product};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Product>>(row_json)
@@ -12278,7 +12525,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_attribute" => {
+        "product_attribute" => |ctx, organization_id, row_json| {
             use crate::inventory::product::{product_attribute as _, ProductAttribute};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductAttribute>>(row_json)
@@ -12324,7 +12571,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_attribute_value" => {
+        "product_attribute_value" => |ctx, organization_id, row_json| {
             use crate::inventory::product::{product_attribute_value as _, ProductAttributeValue};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductAttributeValue>>(row_json)
@@ -12370,7 +12617,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_category" => {
+        "product_category" => |ctx, organization_id, row_json| {
             use crate::inventory::product_category::{product_category as _, ProductCategory};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductCategory>>(row_json)
@@ -12416,7 +12663,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_packaging" => {
+        "product_packaging" => |ctx, organization_id, row_json| {
             use crate::inventory::product::{product_packaging as _, ProductPackaging};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductPackaging>>(row_json)
@@ -12462,7 +12709,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_pricelist" => {
+        "product_pricelist" => |ctx, organization_id, row_json| {
             use crate::sales::pricelists::{product_pricelist as _, ProductPricelist};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductPricelist>>(row_json)
@@ -12508,7 +12755,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_supplier_info" => {
+        "product_supplier_info" => |ctx, organization_id, row_json| {
             use crate::inventory::product::{product_supplier_info as _, ProductSupplierInfo};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductSupplierInfo>>(row_json)
@@ -12554,7 +12801,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_variant" => {
+        "product_variant" => |ctx, organization_id, row_json| {
             use crate::inventory::product::{product_variant as _, ProductVariant};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductVariant>>(row_json)
@@ -12600,7 +12847,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "profit_loss_line" => {
+        "profit_loss_line" => |ctx, organization_id, row_json| {
             use crate::accounting::financial_statements::{profit_loss_line as _, ProfitLossLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProfitLossLine>>(row_json)
@@ -12646,7 +12893,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_baseline" => {
+        "project_baseline" => |ctx, organization_id, row_json| {
             use crate::projects::psa_advanced::{project_baseline as _, ProjectBaseline};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectBaseline>>(row_json)
@@ -12692,7 +12939,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_change_order" => {
+        "project_change_order" => |ctx, organization_id, row_json| {
             use crate::projects::psa_advanced::{project_change_order as _, ProjectChangeOrder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectChangeOrder>>(row_json)
@@ -12738,7 +12985,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_earned_value_snapshot" => {
+        "project_earned_value_snapshot" => |ctx, organization_id, row_json| {
             use crate::projects::psa_advanced::{project_earned_value_snapshot as _, ProjectEarnedValueSnapshot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectEarnedValueSnapshot>>(row_json)
@@ -12784,7 +13031,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_integration_intent" => {
+        "project_integration_intent" => |ctx, organization_id, row_json| {
             use crate::projects::psa_advanced::{project_integration_intent as _, ProjectIntegrationIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectIntegrationIntent>>(row_json)
@@ -12830,7 +13077,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_milestone" => {
+        "project_milestone" => |ctx, organization_id, row_json| {
             use crate::projects::milestones::{project_milestone as _, ProjectMilestone};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectMilestone>>(row_json)
@@ -12876,7 +13123,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_project" => {
+        "project_project" => |ctx, organization_id, row_json| {
             use crate::projects::projects::{project_project as _, ProjectProject};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectProject>>(row_json)
@@ -12922,7 +13169,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_rate_card" => {
+        "project_rate_card" => |ctx, organization_id, row_json| {
             use crate::projects::rate_cards::{project_rate_card as _, ProjectRateCard};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectRateCard>>(row_json)
@@ -12968,7 +13215,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_revenue_schedule" => {
+        "project_revenue_schedule" => |ctx, organization_id, row_json| {
             use crate::projects::psa_advanced::{project_revenue_schedule as _, ProjectRevenueSchedule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectRevenueSchedule>>(row_json)
@@ -13014,7 +13261,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_subcontractor_cost" => {
+        "project_subcontractor_cost" => |ctx, organization_id, row_json| {
             use crate::projects::project_accounting::{project_subcontractor_cost as _, ProjectSubcontractorCost};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectSubcontractorCost>>(row_json)
@@ -13060,7 +13307,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_task" => {
+        "project_task" => |ctx, organization_id, row_json| {
             use crate::projects::tasks::{project_task as _, ProjectTask};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectTask>>(row_json)
@@ -13106,7 +13353,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_task_stage" => {
+        "project_task_stage" => |ctx, organization_id, row_json| {
             use crate::projects::task_stages::{project_task_stage as _, ProjectTaskStage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectTaskStage>>(row_json)
@@ -13152,7 +13399,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_timesheet" => {
+        "project_timesheet" => |ctx, organization_id, row_json| {
             use crate::projects::timesheets::{project_timesheet as _, ProjectTimesheet};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectTimesheet>>(row_json)
@@ -13198,7 +13445,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_timesheet_approval" => {
+        "project_timesheet_approval" => |ctx, organization_id, row_json| {
             use crate::projects::timesheets::{project_timesheet_approval as _, ProjectTimesheetApproval};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectTimesheetApproval>>(row_json)
@@ -13244,7 +13491,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal" => {
+        "proposal" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal as _, Proposal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Proposal>>(row_json)
@@ -13290,7 +13537,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_analysis" => {
+        "proposal_analysis" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_analysis as _, ProposalAnalysis};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalAnalysis>>(row_json)
@@ -13336,7 +13583,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_bid_decision" => {
+        "proposal_bid_decision" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_bid_decision as _, ProposalBidDecision};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalBidDecision>>(row_json)
@@ -13382,7 +13629,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_clarification" => {
+        "proposal_clarification" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_clarification as _, ProposalClarification};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalClarification>>(row_json)
@@ -13428,7 +13675,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_clause" => {
+        "proposal_clause" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_clause as _, ProposalClause};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalClause>>(row_json)
@@ -13474,7 +13721,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_comment" => {
+        "proposal_comment" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_comment as _, ProposalComment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalComment>>(row_json)
@@ -13520,7 +13767,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_compliance_requirement" => {
+        "proposal_compliance_requirement" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_compliance_requirement as _, ProposalComplianceRequirement};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalComplianceRequirement>>(row_json)
@@ -13566,7 +13813,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_integration_intent" => {
+        "proposal_integration_intent" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_integration_intent as _, ProposalIntegrationIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalIntegrationIntent>>(row_json)
@@ -13612,7 +13859,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_presence" => {
+        "proposal_presence" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_presence as _, ProposalPresence};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalPresence>>(row_json)
@@ -13658,7 +13905,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_procurement_score" => {
+        "proposal_procurement_score" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_procurement_score as _, ProposalProcurementScore};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalProcurementScore>>(row_json)
@@ -13704,7 +13951,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_source_doc" => {
+        "proposal_source_doc" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_source_doc as _, ProposalSourceDoc};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalSourceDoc>>(row_json)
@@ -13750,7 +13997,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_template" => {
+        "proposal_template" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_template as _, ProposalTemplate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalTemplate>>(row_json)
@@ -13796,7 +14043,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "public_holiday" => {
+        "public_holiday" => |ctx, organization_id, row_json| {
             use crate::projects::capacity::{public_holiday as _, PublicHoliday};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PublicHoliday>>(row_json)
@@ -13842,7 +14089,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_approval_delegate" => {
+        "purchase_approval_delegate" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{purchase_approval_delegate as _, PurchaseApprovalDelegate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseApprovalDelegate>>(row_json)
@@ -13888,7 +14135,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_blanket_order" => {
+        "purchase_blanket_order" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{purchase_blanket_order as _, PurchaseBlanketOrder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseBlanketOrder>>(row_json)
@@ -13934,7 +14181,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_contract" => {
+        "purchase_contract" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{purchase_contract as _, PurchaseContract};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseContract>>(row_json)
@@ -13980,7 +14227,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_order" => {
+        "purchase_order" => |ctx, organization_id, row_json| {
             use crate::purchasing::purchase_orders::{purchase_order as _, PurchaseOrder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseOrder>>(row_json)
@@ -14026,7 +14273,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_order_creation_operation" => {
+        "purchase_order_creation_operation" => |ctx, organization_id, row_json| {
             use crate::purchasing::order_creation_operations::{purchase_order_creation_operation as _, PurchaseOrderCreationOperation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseOrderCreationOperation>>(row_json)
@@ -14054,7 +14301,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "purchase_receipt_operation" => {
+        "purchase_receipt_operation" => |ctx, organization_id, row_json| {
             use crate::purchasing::receipt_operations::{purchase_receipt_operation as _, PurchaseReceiptOperation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseReceiptOperation>>(row_json)
@@ -14082,7 +14329,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "purchase_requisition" => {
+        "purchase_requisition" => |ctx, organization_id, row_json| {
             use crate::purchasing::purchase_orders::{purchase_requisition as _, PurchaseRequisition};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseRequisition>>(row_json)
@@ -14128,7 +14375,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_return" => {
+        "purchase_return" => |ctx, organization_id, row_json| {
             use crate::purchasing::purchase_returns::{purchase_return as _, PurchaseReturn};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseReturn>>(row_json)
@@ -14174,7 +14421,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_rfq" => {
+        "purchase_rfq" => |ctx, organization_id, row_json| {
             use crate::purchasing::sourcing::{purchase_rfq as _, PurchaseRfq};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseRfq>>(row_json)
@@ -14220,7 +14467,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchasing_integration_intent" => {
+        "purchasing_integration_intent" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{purchasing_integration_intent as _, PurchasingIntegrationIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchasingIntegrationIntent>>(row_json)
@@ -14266,7 +14513,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "quality_alert" => {
+        "quality_alert" => |ctx, organization_id, row_json| {
             use crate::inventory::quality::{quality_alert as _, QualityAlert};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QualityAlert>>(row_json)
@@ -14312,7 +14559,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "quality_alert_reason" => {
+        "quality_alert_reason" => |ctx, organization_id, row_json| {
             use crate::inventory::quality::{quality_alert_reason as _, QualityAlertReason};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QualityAlertReason>>(row_json)
@@ -14358,7 +14605,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "quality_check" => {
+        "quality_check" => |ctx, organization_id, row_json| {
             use crate::inventory::quality::{quality_check as _, QualityCheck};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QualityCheck>>(row_json)
@@ -14404,7 +14651,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "quality_point" => {
+        "quality_point" => |ctx, organization_id, row_json| {
             use crate::inventory::quality::{quality_point as _, QualityPoint};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QualityPoint>>(row_json)
@@ -14450,7 +14697,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "quality_team" => {
+        "quality_team" => |ctx, organization_id, row_json| {
             use crate::inventory::quality::{quality_team as _, QualityTeam};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QualityTeam>>(row_json)
@@ -14496,7 +14743,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "queue_attempt" => {
+        "queue_attempt" => |ctx, organization_id, row_json| {
             use crate::core::queue::{queue_attempt as _, QueueAttempt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QueueAttempt>>(row_json)
@@ -14542,7 +14789,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "queue_effect_receipt" => {
+        "queue_effect_receipt" => |ctx, organization_id, row_json| {
             use crate::core::queue::{queue_effect_receipt as _, QueueEffectReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QueueEffectReceipt>>(row_json)
@@ -14570,7 +14817,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "queue_job" => {
+        "queue_job" => |ctx, organization_id, row_json| {
             use crate::core::queue::{queue_job as _, QueueJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QueueJob>>(row_json)
@@ -14616,7 +14863,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "queue_worker" => {
+        "queue_worker" => |ctx, organization_id, row_json| {
             use crate::core::queue::{queue_worker as _, QueueWorker};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<QueueWorker>>(row_json)
@@ -14662,7 +14909,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "record_creation_receipt" => {
+        "record_creation_receipt" => |ctx, organization_id, row_json| {
             use crate::forms::record_creation::{record_creation_receipt as _, RecordCreationReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<RecordCreationReceipt>>(row_json)
@@ -14690,7 +14937,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "record_custom_field_value" => {
+        "record_custom_field_value" => |ctx, organization_id, row_json| {
             use crate::forms::{record_custom_field_value as _, RecordCustomFieldValue};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<RecordCustomFieldValue>>(row_json)
@@ -14736,7 +14983,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "replenishment_rule" => {
+        "replenishment_rule" => |ctx, organization_id, row_json| {
             use crate::inventory::replenishment::{replenishment_rule as _, ReplenishmentRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ReplenishmentRule>>(row_json)
@@ -14782,7 +15029,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "replenishment_run_job" => {
+        "replenishment_run_job" => |ctx, organization_id, row_json| {
             use crate::inventory::replenishment::{replenishment_run_job as _, ReplenishmentRunJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ReplenishmentRunJob>>(row_json)
@@ -14828,7 +15075,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "report_template" => {
+        "report_template" => |ctx, organization_id, row_json| {
             use crate::analytics::reports::{report_template as _, ReportTemplate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ReportTemplate>>(row_json)
@@ -14874,7 +15121,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "res_partner_bank" => {
+        "res_partner_bank" => |ctx, organization_id, row_json| {
             use crate::purchasing::vendor_management::{res_partner_bank as _, ResPartnerBank};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ResPartnerBank>>(row_json)
@@ -14920,7 +15167,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "resource_allocation" => {
+        "resource_allocation" => |ctx, organization_id, row_json| {
             use crate::projects::capacity::{resource_allocation as _, ResourceAllocation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ResourceAllocation>>(row_json)
@@ -14966,7 +15213,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "resource_capacity_snapshot" => {
+        "resource_capacity_snapshot" => |ctx, organization_id, row_json| {
             use crate::projects::capacity::{resource_capacity_snapshot as _, ResourceCapacitySnapshot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ResourceCapacitySnapshot>>(row_json)
@@ -15012,7 +15259,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "resource_utilisation_snapshot" => {
+        "resource_utilisation_snapshot" => |ctx, organization_id, row_json| {
             use crate::projects::project_accounting::{resource_utilisation_snapshot as _, ResourceUtilisationSnapshot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ResourceUtilisationSnapshot>>(row_json)
@@ -15058,7 +15305,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "return_order" => {
+        "return_order" => |ctx, organization_id, row_json| {
             use crate::sales::return_orders::{return_order as _, ReturnOrder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ReturnOrder>>(row_json)
@@ -15104,7 +15351,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "revenue_recognition_rule" => {
+        "revenue_recognition_rule" => |ctx, organization_id, row_json| {
             use crate::subscriptions::tables::{revenue_recognition_rule as _, RevenueRecognitionRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<RevenueRecognitionRule>>(row_json)
@@ -15150,7 +15397,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "role" => {
+        "role" => |ctx, organization_id, row_json| {
             use crate::core::permissions::{role as _, Role};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Role>>(row_json)
@@ -15196,7 +15443,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_commission" => {
+        "sale_commission" => |ctx, organization_id, row_json| {
             use crate::sales::oms_extensions::{sale_commission as _, SaleCommission};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SaleCommission>>(row_json)
@@ -15242,7 +15489,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_commission_plan" => {
+        "sale_commission_plan" => |ctx, organization_id, row_json| {
             use crate::sales::oms_advanced::{sale_commission_plan as _, SaleCommissionPlan};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SaleCommissionPlan>>(row_json)
@@ -15288,7 +15535,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_contract" => {
+        "sale_contract" => |ctx, organization_id, row_json| {
             use crate::sales::oms_advanced::{sale_contract as _, SaleContract};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SaleContract>>(row_json)
@@ -15334,7 +15581,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_cpq_constraint" => {
+        "sale_cpq_constraint" => |ctx, organization_id, row_json| {
             use crate::sales::oms_advanced::{sale_cpq_constraint as _, SaleCpqConstraint};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SaleCpqConstraint>>(row_json)
@@ -15380,7 +15627,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_order" => {
+        "sale_order" => |ctx, organization_id, row_json| {
             use crate::sales::sales_core::{sale_order as _, SaleOrder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SaleOrder>>(row_json)
@@ -15426,7 +15673,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_promotion" => {
+        "sale_promotion" => |ctx, organization_id, row_json| {
             use crate::sales::oms_extensions::{sale_promotion as _, SalePromotion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SalePromotion>>(row_json)
@@ -15472,7 +15719,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sales_integration_intent" => {
+        "sales_integration_intent" => |ctx, organization_id, row_json| {
             use crate::sales::oms_advanced::{sales_integration_intent as _, SalesIntegrationIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SalesIntegrationIntent>>(row_json)
@@ -15518,7 +15765,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sales_sla_escalation_job" => {
+        "sales_sla_escalation_job" => |ctx, organization_id, row_json| {
             use crate::sales::oms_advanced::{sales_sla_escalation_job as _, SalesSlaEscalationJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SalesSlaEscalationJob>>(row_json)
@@ -15564,7 +15811,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "saved_report" => {
+        "saved_report" => |ctx, organization_id, row_json| {
             use crate::analytics::reports::{saved_report as _, SavedReport};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SavedReport>>(row_json)
@@ -15610,7 +15857,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "scheduled_report" => {
+        "scheduled_report" => |ctx, organization_id, row_json| {
             use crate::analytics::reports::{scheduled_report as _, ScheduledReport};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ScheduledReport>>(row_json)
@@ -15656,7 +15903,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "scheduled_report_run" => {
+        "scheduled_report_run" => |ctx, organization_id, row_json| {
             use crate::analytics::reports::{scheduled_report_run as _, ScheduledReportRun};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ScheduledReportRun>>(row_json)
@@ -15702,7 +15949,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "schema_migration" => {
+        "schema_migration" => |ctx, organization_id, row_json| {
             use crate::core::migrations::{schema_migration as _, SchemaMigration};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SchemaMigration>>(row_json)
@@ -15748,7 +15995,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "search_embedding" => {
+        "search_embedding" => |ctx, organization_id, row_json| {
             use crate::ai::intelligence::{search_embedding as _, SearchEmbedding};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SearchEmbedding>>(row_json)
@@ -15794,7 +16041,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "serial_lot_traceability" => {
+        "serial_lot_traceability" => |ctx, organization_id, row_json| {
             use crate::inventory::tracking::{serial_lot_traceability as _, SerialLotTraceability};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SerialLotTraceability>>(row_json)
@@ -15840,7 +16087,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "shipping_method" => {
+        "shipping_method" => |ctx, organization_id, row_json| {
             use crate::sales::delivery_shipping::{shipping_method as _, ShippingMethod};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ShippingMethod>>(row_json)
@@ -15886,7 +16133,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sod_conflict_rule" => {
+        "sod_conflict_rule" => |ctx, organization_id, row_json| {
             use crate::core::permissions::{sod_conflict_rule as _, SodConflictRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SodConflictRule>>(row_json)
@@ -15932,7 +16179,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_count_sheet" => {
+        "stock_count_sheet" => |ctx, organization_id, row_json| {
             use crate::inventory::cycle_count::{stock_count_sheet as _, StockCountSheet};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockCountSheet>>(row_json)
@@ -15978,7 +16225,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_cycle_count" => {
+        "stock_cycle_count" => |ctx, organization_id, row_json| {
             use crate::inventory::cycle_count::{stock_cycle_count as _, StockCycleCount};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockCycleCount>>(row_json)
@@ -16024,7 +16271,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_inventory" => {
+        "stock_inventory" => |ctx, organization_id, row_json| {
             use crate::inventory::inventory_adjustments::{stock_inventory as _, StockInventory};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockInventory>>(row_json)
@@ -16070,7 +16317,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_landed_cost" => {
+        "stock_landed_cost" => |ctx, organization_id, row_json| {
             use crate::purchasing::landed_costs::{stock_landed_cost as _, StockLandedCost};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockLandedCost>>(row_json)
@@ -16116,7 +16363,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_landed_cost_lines" => {
+        "stock_landed_cost_lines" => |ctx, organization_id, row_json| {
             use crate::purchasing::landed_costs::{stock_landed_cost_lines as _, StockLandedCostLines};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockLandedCostLines>>(row_json)
@@ -16162,7 +16409,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_location" => {
+        "stock_location" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse::{stock_location as _, StockLocation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockLocation>>(row_json)
@@ -16208,7 +16455,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_move" => {
+        "stock_move" => |ctx, organization_id, row_json| {
             use crate::inventory::stock::{stock_move as _, StockMove};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockMove>>(row_json)
@@ -16254,7 +16501,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_package" => {
+        "stock_package" => |ctx, organization_id, row_json| {
             use crate::inventory::packing::{stock_package as _, StockPackage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockPackage>>(row_json)
@@ -16300,7 +16547,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_picking_batch" => {
+        "stock_picking_batch" => |ctx, organization_id, row_json| {
             use crate::sales::delivery_shipping::{stock_picking_batch as _, StockPickingBatch};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockPickingBatch>>(row_json)
@@ -16346,7 +16593,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_production_lot" => {
+        "stock_production_lot" => |ctx, organization_id, row_json| {
             use crate::inventory::tracking::{stock_production_lot as _, StockProductionLot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockProductionLot>>(row_json)
@@ -16392,7 +16639,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_production_serial" => {
+        "stock_production_serial" => |ctx, organization_id, row_json| {
             use crate::inventory::tracking::{stock_production_serial as _, StockProductionSerial};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockProductionSerial>>(row_json)
@@ -16438,7 +16685,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_quant" => {
+        "stock_quant" => |ctx, organization_id, row_json| {
             use crate::inventory::stock::{stock_quant as _, StockQuant};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockQuant>>(row_json)
@@ -16484,7 +16731,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_reorder_group" => {
+        "stock_reorder_group" => |ctx, organization_id, row_json| {
             use crate::inventory::replenishment::{stock_reorder_group as _, StockReorderGroup};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockReorderGroup>>(row_json)
@@ -16530,7 +16777,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_route" => {
+        "stock_route" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse::{stock_route as _, StockRoute};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockRoute>>(row_json)
@@ -16576,7 +16823,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_rule" => {
+        "stock_rule" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse::{stock_rule as _, StockRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockRule>>(row_json)
@@ -16622,7 +16869,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_traceability_report" => {
+        "stock_traceability_report" => |ctx, organization_id, row_json| {
             use crate::inventory::tracking::{stock_traceability_report as _, StockTraceabilityReport};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockTraceabilityReport>>(row_json)
@@ -16668,7 +16915,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription" => {
+        "subscription" => |ctx, organization_id, row_json| {
             use crate::subscriptions::tables::{subscription as _, Subscription};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Subscription>>(row_json)
@@ -16714,7 +16961,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_amendment" => {
+        "subscription_amendment" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_c::{subscription_amendment as _, SubscriptionAmendment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionAmendment>>(row_json)
@@ -16760,7 +17007,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_billing_run" => {
+        "subscription_billing_run" => |ctx, organization_id, row_json| {
             use crate::subscriptions::tables::{subscription_billing_run as _, SubscriptionBillingRun};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionBillingRun>>(row_json)
@@ -16806,7 +17053,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_bundle" => {
+        "subscription_bundle" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_d::{subscription_bundle as _, SubscriptionBundle};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionBundle>>(row_json)
@@ -16852,7 +17099,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_collection" => {
+        "subscription_collection" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_e::{subscription_collection as _, SubscriptionCollection};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionCollection>>(row_json)
@@ -16898,7 +17145,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_commitment" => {
+        "subscription_commitment" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_d::{subscription_commitment as _, SubscriptionCommitment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionCommitment>>(row_json)
@@ -16944,7 +17191,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_entitlement" => {
+        "subscription_entitlement" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_e::{subscription_entitlement as _, SubscriptionEntitlement};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionEntitlement>>(row_json)
@@ -16990,7 +17237,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_payment_intent" => {
+        "subscription_payment_intent" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_e::{subscription_payment_intent as _, SubscriptionPaymentIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionPaymentIntent>>(row_json)
@@ -17036,7 +17283,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_plan" => {
+        "subscription_plan" => |ctx, organization_id, row_json| {
             use crate::subscriptions::tables::{subscription_plan as _, SubscriptionPlan};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionPlan>>(row_json)
@@ -17082,7 +17329,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_price_index" => {
+        "subscription_price_index" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_e::{subscription_price_index as _, SubscriptionPriceIndex};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionPriceIndex>>(row_json)
@@ -17128,7 +17375,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_price_tier" => {
+        "subscription_price_tier" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_d::{subscription_price_tier as _, SubscriptionPriceTier};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionPriceTier>>(row_json)
@@ -17174,7 +17421,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_tax_settle_intent" => {
+        "subscription_tax_settle_intent" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_e::{subscription_tax_settle_intent as _, SubscriptionTaxSettleIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionTaxSettleIntent>>(row_json)
@@ -17220,7 +17467,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_usage_charge" => {
+        "subscription_usage_charge" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_d::{subscription_usage_charge as _, SubscriptionUsageCharge};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionUsageCharge>>(row_json)
@@ -17266,7 +17513,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "supplier_intake_request" => {
+        "supplier_intake_request" => |ctx, organization_id, row_json| {
             use crate::purchasing::vendor_management::{supplier_intake_request as _, SupplierIntakeRequest};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SupplierIntakeRequest>>(row_json)
@@ -17312,7 +17559,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "tax_deadline" => {
+        "tax_deadline" => |ctx, organization_id, row_json| {
             use crate::accounting::tax_management::{tax_deadline as _, TaxDeadline};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<TaxDeadline>>(row_json)
@@ -17358,7 +17605,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "tax_deadline_status_job" => {
+        "tax_deadline_status_job" => |ctx, organization_id, row_json| {
             use crate::accounting::tax_management::{tax_deadline_status_job as _, TaxDeadlineStatusJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<TaxDeadlineStatusJob>>(row_json)
@@ -17404,7 +17651,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "tax_jurisdiction" => {
+        "tax_jurisdiction" => |ctx, organization_id, row_json| {
             use crate::accounting::tax_management::{tax_jurisdiction as _, TaxJurisdiction};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<TaxJurisdiction>>(row_json)
@@ -17450,7 +17697,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "tax_schedule" => {
+        "tax_schedule" => |ctx, organization_id, row_json| {
             use crate::accounting::tax_management::{tax_schedule as _, TaxSchedule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<TaxSchedule>>(row_json)
@@ -17496,7 +17743,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "trial_balance" => {
+        "trial_balance" => |ctx, organization_id, row_json| {
             use crate::accounting::financial_statements::{trial_balance as _, TrialBalance};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<TrialBalance>>(row_json)
@@ -17542,7 +17789,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "uom" => {
+        "uom" => |ctx, organization_id, row_json| {
             use crate::core::reference::{uom as _, UOM};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UOM>>(row_json)
@@ -17588,7 +17835,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "uom_cat" => {
+        "uom_cat" => |ctx, organization_id, row_json| {
             use crate::core::reference::{uom_cat as _, UOMCategory};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UOMCategory>>(row_json)
@@ -17634,7 +17881,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "uom_conversion" => {
+        "uom_conversion" => |ctx, organization_id, row_json| {
             use crate::core::reference::{uom_conversion as _, UOMConversion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UOMConversion>>(row_json)
@@ -17680,7 +17927,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "user_credential" => {
+        "user_credential" => |ctx, organization_id, row_json| {
             use crate::core::auth::{user_credential as _, UserCredential};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UserCredential>>(row_json)
@@ -17726,7 +17973,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "user_custom_field" => {
+        "user_custom_field" => |ctx, organization_id, row_json| {
             use crate::forms::{user_custom_field as _, UserCustomField};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UserCustomField>>(row_json)
@@ -17772,7 +18019,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "user_invite" => {
+        "user_invite" => |ctx, organization_id, row_json| {
             use crate::core::auth::{user_invite as _, UserInvite};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UserInvite>>(row_json)
@@ -17818,7 +18065,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "user_invite_acceptance" => {
+        "user_invite_acceptance" => |ctx, organization_id, row_json| {
             use crate::core::auth::{user_invite_acceptance as _, UserInviteAcceptance};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UserInviteAcceptance>>(row_json)
@@ -17864,7 +18111,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "user_organization" => {
+        "user_organization" => |ctx, organization_id, row_json| {
             use crate::core::users::{user_organization as _, UserOrganization};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UserOrganization>>(row_json)
@@ -17910,7 +18157,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "user_profile" => {
+        "user_profile" => |ctx, organization_id, row_json| {
             use crate::core::users::{user_profile as _, UserProfile};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UserProfile>>(row_json)
@@ -17956,7 +18203,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "user_role_assignment" => {
+        "user_role_assignment" => |ctx, organization_id, row_json| {
             use crate::core::permissions::{user_role_assignment as _, UserRoleAssignment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UserRoleAssignment>>(row_json)
@@ -18002,7 +18249,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "user_session" => {
+        "user_session" => |ctx, organization_id, row_json| {
             use crate::core::users::{user_session as _, UserSession};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UserSession>>(row_json)
@@ -18048,7 +18295,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "utm_campaign" => {
+        "utm_campaign" => |ctx, organization_id, row_json| {
             use crate::core::utm::{utm_campaign as _, UtmCampaign};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UtmCampaign>>(row_json)
@@ -18094,7 +18341,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "utm_medium" => {
+        "utm_medium" => |ctx, organization_id, row_json| {
             use crate::core::utm::{utm_medium as _, UtmMedium};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UtmMedium>>(row_json)
@@ -18140,7 +18387,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "utm_source" => {
+        "utm_source" => |ctx, organization_id, row_json| {
             use crate::core::utm::{utm_source as _, UtmSource};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<UtmSource>>(row_json)
@@ -18186,7 +18433,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "vendor_risk_flag" => {
+        "vendor_risk_flag" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{vendor_risk_flag as _, VendorRiskFlag};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<VendorRiskFlag>>(row_json)
@@ -18232,7 +18479,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "vendor_scorecard" => {
+        "vendor_scorecard" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{vendor_scorecard as _, VendorScorecard};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<VendorScorecard>>(row_json)
@@ -18278,7 +18525,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "warehouse" => {
+        "warehouse" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse::{warehouse as _, Warehouse};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Warehouse>>(row_json)
@@ -18324,7 +18571,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "warehouse_3_d_zone" => {
+        "warehouse_3_d_zone" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse::{warehouse_3d_zone as _, Warehouse3DZone};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Warehouse3DZone>>(row_json)
@@ -18370,7 +18617,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "warehouse_geo" => {
+        "warehouse_geo" => |ctx, organization_id, row_json| {
             use crate::fleet::fleet::{warehouse_geo as _, WarehouseGeo};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WarehouseGeo>>(row_json)
@@ -18416,7 +18663,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "warehouse_sync_intent" => {
+        "warehouse_sync_intent" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse_sync::{warehouse_sync_intent as _, WarehouseSyncIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WarehouseSyncIntent>>(row_json)
@@ -18462,7 +18709,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "warehouse_task" => {
+        "warehouse_task" => |ctx, organization_id, row_json| {
             use crate::inventory::warehouse_operations::{warehouse_task as _, WarehouseTask};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WarehouseTask>>(row_json)
@@ -18508,7 +18755,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "whatsapp_business_account" => {
+        "whatsapp_business_account" => |ctx, organization_id, row_json| {
             use crate::integrations::whatsapp_business::{whatsapp_business_account as _, WhatsAppBusinessAccount};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WhatsAppBusinessAccount>>(row_json)
@@ -18554,7 +18801,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow" => {
+        "workflow" => |ctx, organization_id, row_json| {
             use crate::workflow::definitions::{workflow as _, Workflow};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Workflow>>(row_json)
@@ -18600,7 +18847,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_calendar" => {
+        "workflow_calendar" => |ctx, organization_id, row_json| {
             use crate::workflow::calendar::{workflow_calendar as _, WorkflowCalendar};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowCalendar>>(row_json)
@@ -18646,7 +18893,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_cancellation_repair_receipt" => {
+        "workflow_cancellation_repair_receipt" => |ctx, organization_id, row_json| {
             use crate::workflow::cancellation_repair::{workflow_cancellation_repair_receipt as _, WorkflowCancellationRepairReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowCancellationRepairReceipt>>(row_json)
@@ -18674,7 +18921,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "workflow_candidate_group_member" => {
+        "workflow_candidate_group_member" => |ctx, organization_id, row_json| {
             use crate::workflow::approvals::{workflow_candidate_group_member as _, WorkflowCandidateGroupMember};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowCandidateGroupMember>>(row_json)
@@ -18720,7 +18967,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_command_receipt" => {
+        "workflow_command_receipt" => |ctx, organization_id, row_json| {
             use crate::workflow::runtime::{workflow_command_receipt as _, WorkflowCommandReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowCommandReceipt>>(row_json)
@@ -18748,7 +18995,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "workflow_delegation" => {
+        "workflow_delegation" => |ctx, organization_id, row_json| {
             use crate::workflow::authorization::{workflow_delegation as _, WorkflowDelegation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowDelegation>>(row_json)
@@ -18794,7 +19041,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_delivery_attempt" => {
+        "workflow_delivery_attempt" => |ctx, organization_id, row_json| {
             use crate::workflow::delivery::{workflow_delivery_attempt as _, WorkflowDeliveryAttempt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowDeliveryAttempt>>(row_json)
@@ -18840,7 +19087,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_delivery_receipt" => {
+        "workflow_delivery_receipt" => |ctx, organization_id, row_json| {
             use crate::workflow::delivery::{workflow_delivery_receipt as _, WorkflowDeliveryReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowDeliveryReceipt>>(row_json)
@@ -18868,7 +19115,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "workflow_edge" => {
+        "workflow_edge" => |ctx, organization_id, row_json| {
             use crate::workflow::definitions::{workflow_edge as _, WorkflowEdge};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowEdge>>(row_json)
@@ -18914,7 +19161,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_fork" => {
+        "workflow_fork" => |ctx, organization_id, row_json| {
             use crate::workflow::branches::{workflow_fork as _, WorkflowFork};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowFork>>(row_json)
@@ -18960,7 +19207,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_human_task" => {
+        "workflow_human_task" => |ctx, organization_id, row_json| {
             use crate::workflow::approvals::{workflow_human_task as _, WorkflowHumanTask};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowHumanTask>>(row_json)
@@ -19006,7 +19253,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_human_task_receipt" => {
+        "workflow_human_task_receipt" => |ctx, organization_id, row_json| {
             use crate::workflow::approvals::{workflow_human_task_receipt as _, WorkflowHumanTaskReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowHumanTaskReceipt>>(row_json)
@@ -19034,7 +19281,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "workflow_human_task_resubmission" => {
+        "workflow_human_task_resubmission" => |ctx, organization_id, row_json| {
             use crate::workflow::recovery::{workflow_human_task_resubmission as _, WorkflowHumanTaskResubmission};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowHumanTaskResubmission>>(row_json)
@@ -19062,7 +19309,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "workflow_instance" => {
+        "workflow_instance" => |ctx, organization_id, row_json| {
             use crate::workflow::runtime::{workflow_instance as _, WorkflowInstance};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowInstance>>(row_json)
@@ -19108,7 +19355,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_join_arrival" => {
+        "workflow_join_arrival" => |ctx, organization_id, row_json| {
             use crate::workflow::branches::{workflow_join_arrival as _, WorkflowJoinArrival};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowJoinArrival>>(row_json)
@@ -19154,7 +19401,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_migration_instance_result" => {
+        "workflow_migration_instance_result" => |ctx, organization_id, row_json| {
             use crate::workflow::migration::{workflow_migration_instance_result as _, WorkflowMigrationInstanceResult};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowMigrationInstanceResult>>(row_json)
@@ -19200,7 +19447,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_migration_plan" => {
+        "workflow_migration_plan" => |ctx, organization_id, row_json| {
             use crate::workflow::migration::{workflow_migration_plan as _, WorkflowMigrationPlan};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowMigrationPlan>>(row_json)
@@ -19246,7 +19493,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_migration_preflight" => {
+        "workflow_migration_preflight" => |ctx, organization_id, row_json| {
             use crate::workflow::migration::{workflow_migration_preflight as _, WorkflowMigrationPreflight};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowMigrationPreflight>>(row_json)
@@ -19292,7 +19539,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_node" => {
+        "workflow_node" => |ctx, organization_id, row_json| {
             use crate::workflow::definitions::{workflow_node as _, WorkflowNode};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowNode>>(row_json)
@@ -19338,7 +19585,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_outbox" => {
+        "workflow_outbox" => |ctx, organization_id, row_json| {
             use crate::workflow::delivery::{workflow_outbox as _, WorkflowOutbox};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowOutbox>>(row_json)
@@ -19384,7 +19631,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_simulation_result" => {
+        "workflow_simulation_result" => |ctx, organization_id, row_json| {
             use crate::workflow::simulation::{workflow_simulation_result as _, WorkflowSimulationResult};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowSimulationResult>>(row_json)
@@ -19430,7 +19677,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_timer" => {
+        "workflow_timer" => |ctx, organization_id, row_json| {
             use crate::workflow::delivery::{workflow_timer as _, WorkflowTimer};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowTimer>>(row_json)
@@ -19476,7 +19723,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_token" => {
+        "workflow_token" => |ctx, organization_id, row_json| {
             use crate::workflow::runtime::{workflow_token as _, WorkflowToken};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowToken>>(row_json)
@@ -19522,7 +19769,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "working_calendar" => {
+        "working_calendar" => |ctx, organization_id, row_json| {
             use crate::projects::capacity::{working_calendar as _, WorkingCalendar};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkingCalendar>>(row_json)
@@ -19568,7 +19815,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_asset_depreciation_line" => {
+        "account_asset_depreciation_line" => |ctx, organization_id, row_json| {
             use crate::accounting::fixed_assets::{account_asset_depreciation_line as _, AccountAssetDepreciationLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountAssetDepreciationLine>>(row_json)
@@ -19614,7 +19861,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_bank_statement_line" => {
+        "account_bank_statement_line" => |ctx, organization_id, row_json| {
             use crate::accounting::bank_reconciliation::{account_bank_statement_line as _, AccountBankStatementLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountBankStatementLine>>(row_json)
@@ -19660,7 +19907,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_move_line" => {
+        "account_move_line" => |ctx, organization_id, row_json| {
             use crate::accounting::journal_entries::{account_move_line as _, AccountMoveLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountMoveLine>>(row_json)
@@ -19706,7 +19953,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_payment_term_line" => {
+        "account_payment_term_line" => |ctx, organization_id, row_json| {
             use crate::accounting::payment_terms::{account_payment_term_line as _, AccountPaymentTermLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountPaymentTermLine>>(row_json)
@@ -19752,7 +19999,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "account_period" => {
+        "account_period" => |ctx, organization_id, row_json| {
             use crate::accounting::fiscal_periods::{account_period as _, AccountPeriod};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountPeriod>>(row_json)
@@ -19798,7 +20045,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_action_draft_request" => {
+        "ai_action_draft_request" => |ctx, organization_id, row_json| {
             use crate::ai::action_drafts::{ai_action_draft_request as _, AiActionDraftRequest};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiActionDraftRequest>>(row_json)
@@ -19844,7 +20091,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_agent_run_policy_snapshot" => {
+        "ai_agent_run_policy_snapshot" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_agent_run_policy_snapshot as _, AiAgentRunPolicySnapshot};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiAgentRunPolicySnapshot>>(row_json)
@@ -19890,7 +20137,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_agent_run_step" => {
+        "ai_agent_run_step" => |ctx, organization_id, row_json| {
             use crate::ai::skills::{ai_agent_run_step as _, AiAgentRunStep};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiAgentRunStep>>(row_json)
@@ -19936,7 +20183,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_capability_execution" => {
+        "ai_capability_execution" => |ctx, organization_id, row_json| {
             use crate::ai::capability_execution::{ai_capability_execution as _, AiCapabilityExecution};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiCapabilityExecution>>(row_json)
@@ -19982,7 +20229,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_decision_case" => {
+        "ai_decision_case" => |ctx, organization_id, row_json| {
             use crate::ai::decision_precedent::{ai_decision_case as _, AiDecisionCase};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiDecisionCase>>(row_json)
@@ -20028,7 +20275,53 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_evidence_source_version" => {
+        "ai_draft_review_job" => |ctx, organization_id, row_json| {
+            use crate::ai::action_drafts::{ai_draft_review_job as _, AiDraftReviewJob};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiDraftReviewJob>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_draft_review_job: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_draft_review_job();
+            if let Some(existing) = rows.scheduled_id().find(&row.scheduled_id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_draft_review_job row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_draft_review_job row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.scheduled_id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiDraftReviewJob>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_draft_review_job: {error}"))?;
+                    let inserted = rows.insert(AiDraftReviewJob {
+                        scheduled_id: 0,
+                        ..candidate
+                    });
+                    if inserted.scheduled_id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.scheduled_id;
+                    rows.scheduled_id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_draft_review_job advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_evidence_source_version" => |ctx, organization_id, row_json| {
             use crate::ai::evidence_source::{ai_evidence_source_version as _, AiEvidenceSourceVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiEvidenceSourceVersion>>(row_json)
@@ -20074,7 +20367,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_intelligence_event" => {
+        "ai_intelligence_event" => |ctx, organization_id, row_json| {
             use crate::ai::decision_events::{ai_intelligence_event as _, AiIntelligenceEvent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiIntelligenceEvent>>(row_json)
@@ -20120,7 +20413,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_knowledge_entry_version" => {
+        "ai_knowledge_entry_version" => |ctx, organization_id, row_json| {
             use crate::ai::knowledge_entry::{ai_knowledge_entry_version as _, AiKnowledgeEntryVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiKnowledgeEntryVersion>>(row_json)
@@ -20166,7 +20459,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_owner_configuration" => {
+        "ai_owner_configuration" => |ctx, organization_id, row_json| {
             use crate::ai::owner_configuration::{ai_owner_configuration as _, AiOwnerConfiguration};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiOwnerConfiguration>>(row_json)
@@ -20194,7 +20487,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "ai_prepaid_account" => {
+        "ai_prepaid_account" => |ctx, organization_id, row_json| {
             use crate::ai::prepaid::{ai_prepaid_account as _, AiPrepaidAccount};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiPrepaidAccount>>(row_json)
@@ -20240,7 +20533,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_provider_attempt" => {
+        "ai_provider_attempt" => |ctx, organization_id, row_json| {
             use crate::ai::spend::{ai_provider_attempt as _, AiProviderAttempt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiProviderAttempt>>(row_json)
@@ -20286,7 +20579,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_run_budget_park" => {
+        "ai_run_budget_park" => |ctx, organization_id, row_json| {
             use crate::ai::budget_park::{ai_run_budget_park as _, AiRunBudgetPark};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiRunBudgetPark>>(row_json)
@@ -20314,7 +20607,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "ai_run_budget_resume_job" => {
+        "ai_run_budget_resume_job" => |ctx, organization_id, row_json| {
             use crate::ai::budget_park::{ai_run_budget_resume_job as _, AiRunBudgetResumeJob};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiRunBudgetResumeJob>>(row_json)
@@ -20360,7 +20653,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_run_effect" => {
+        "ai_run_effect" => |ctx, organization_id, row_json| {
             use crate::ai::run_lifecycle::{ai_run_effect as _, AiRunEffect};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiRunEffect>>(row_json)
@@ -20406,7 +20699,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_run_lifecycle_event" => {
+        "ai_run_lifecycle_event" => |ctx, organization_id, row_json| {
             use crate::ai::run_lifecycle::{ai_run_lifecycle_event as _, AiRunLifecycleEvent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiRunLifecycleEvent>>(row_json)
@@ -20452,7 +20745,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_run_lifecycle_state" => {
+        "ai_run_lifecycle_state" => |ctx, organization_id, row_json| {
             use crate::ai::run_lifecycle::{ai_run_lifecycle_state as _, AiRunLifecycleState};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiRunLifecycleState>>(row_json)
@@ -20480,7 +20773,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "ai_run_question" => {
+        "ai_run_question" => |ctx, organization_id, row_json| {
             use crate::ai::run_lifecycle::{ai_run_question as _, AiRunQuestion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiRunQuestion>>(row_json)
@@ -20526,7 +20819,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_run_queued_input" => {
+        "ai_run_queued_input" => |ctx, organization_id, row_json| {
             use crate::ai::run_followup_queue::{ai_run_queued_input as _, AiRunQueuedInput};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiRunQueuedInput>>(row_json)
@@ -20572,7 +20865,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_run_review" => {
+        "ai_run_review" => |ctx, organization_id, row_json| {
             use crate::ai::run_review::{ai_run_review as _, AiRunReview};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiRunReview>>(row_json)
@@ -20618,7 +20911,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_release" => {
+        "ai_skill_release" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_skill_release as _, AiSkillRelease};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillRelease>>(row_json)
@@ -20664,7 +20957,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_skill_version" => {
+        "ai_skill_version" => |ctx, organization_id, row_json| {
             use crate::ai::skill_registry::{ai_skill_version as _, AiSkillVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSkillVersion>>(row_json)
@@ -20710,7 +21003,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_spend_reservation" => {
+        "ai_spend_reservation" => |ctx, organization_id, row_json| {
             use crate::ai::spend::{ai_spend_reservation as _, AiSpendReservation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSpendReservation>>(row_json)
@@ -20756,7 +21049,99 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_work_program_version" => {
+        "ai_symbolic_grant" => |ctx, organization_id, row_json| {
+            use crate::ai::symbolic_proposals::{ai_symbolic_grant as _, AiSymbolicGrant};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSymbolicGrant>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_symbolic_grant: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_symbolic_grant();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_symbolic_grant row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_symbolic_grant row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSymbolicGrant>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_symbolic_grant: {error}"))?;
+                    let inserted = rows.insert(AiSymbolicGrant {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_symbolic_grant advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_symbolic_run" => |ctx, organization_id, row_json| {
+            use crate::ai::symbolic_runs::{ai_symbolic_run as _, AiSymbolicRun};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSymbolicRun>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_symbolic_run: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_symbolic_run();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_symbolic_run row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_symbolic_run row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSymbolicRun>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_symbolic_run: {error}"))?;
+                    let inserted = rows.insert(AiSymbolicRun {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_symbolic_run advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_work_program_version" => |ctx, organization_id, row_json| {
             use crate::ai::work_programs::{ai_work_program_version as _, AiWorkProgramVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramVersion>>(row_json)
@@ -20802,7 +21187,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "amortization_line" => {
+        "amortization_line" => |ctx, organization_id, row_json| {
             use crate::accounting::amortization::{amortization_line as _, AmortizationLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AmortizationLine>>(row_json)
@@ -20848,7 +21233,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "balance_sheet_line" => {
+        "balance_sheet_line" => |ctx, organization_id, row_json| {
             use crate::accounting::financial_statements::{balance_sheet_line as _, BalanceSheetLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BalanceSheetLine>>(row_json)
@@ -20894,7 +21279,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "bank_statement_import_line" => {
+        "bank_statement_import_line" => |ctx, organization_id, row_json| {
             use crate::accounting::bank_reconciliation::{bank_statement_import_line as _, BankStatementImportLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BankStatementImportLine>>(row_json)
@@ -20940,7 +21325,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "cash_flow_line" => {
+        "cash_flow_line" => |ctx, organization_id, row_json| {
             use crate::accounting::financial_statements::{cash_flow_line as _, CashFlowLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CashFlowLine>>(row_json)
@@ -20986,7 +21371,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_category_assignment" => {
+        "contact_category_assignment" => |ctx, organization_id, row_json| {
             use crate::crm::contacts::{contact_category_assignment as _, ContactCategoryAssignment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactCategoryAssignment>>(row_json)
@@ -21032,7 +21417,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_role_assignment" => {
+        "contact_role_assignment" => |ctx, organization_id, row_json| {
             use crate::crm::contact_roles::{contact_role_assignment as _, ContactRoleAssignment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactRoleAssignment>>(row_json)
@@ -21078,7 +21463,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_segment_rule" => {
+        "contact_segment_rule" => |ctx, organization_id, row_json| {
             use crate::crm::segments::{contact_segment_rule as _, ContactSegmentRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactSegmentRule>>(row_json)
@@ -21124,7 +21509,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "contact_tag_assignment" => {
+        "contact_tag_assignment" => |ctx, organization_id, row_json| {
             use crate::crm::contacts::{contact_tag_assignment as _, ContactTagAssignment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ContactTagAssignment>>(row_json)
@@ -21170,7 +21555,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "crm_conversation_message" => {
+        "crm_conversation_message" => |ctx, organization_id, row_json| {
             use crate::crm::inbox::{crm_conversation_message as _, CrmConversationMessage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<CrmConversationMessage>>(row_json)
@@ -21216,7 +21601,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "deferred_revenue_line" => {
+        "deferred_revenue_line" => |ctx, organization_id, row_json| {
             use crate::subscriptions::tables::{deferred_revenue_line as _, DeferredRevenueLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DeferredRevenueLine>>(row_json)
@@ -21262,7 +21647,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "delivery_price_rule" => {
+        "delivery_price_rule" => |ctx, organization_id, row_json| {
             use crate::sales::delivery_shipping::{delivery_price_rule as _, DeliveryPriceRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DeliveryPriceRule>>(row_json)
@@ -21308,7 +21693,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "document_version" => {
+        "document_version" => |ctx, organization_id, row_json| {
             use crate::documents::documents::{document_version as _, DocumentVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DocumentVersion>>(row_json)
@@ -21354,7 +21739,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "fleet_inspection" => {
+        "fleet_inspection" => |ctx, organization_id, row_json| {
             use crate::fleet::lifecycle::{fleet_inspection as _, FleetInspection};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FleetInspection>>(row_json)
@@ -21400,7 +21785,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "fleet_service_record" => {
+        "fleet_service_record" => |ctx, organization_id, row_json| {
             use crate::fleet::lifecycle::{fleet_service_record as _, FleetServiceRecord};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FleetServiceRecord>>(row_json)
@@ -21446,7 +21831,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "form_config_field" => {
+        "form_config_field" => |ctx, organization_id, row_json| {
             use crate::forms::{form_config_field as _, FormConfigField};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormConfigField>>(row_json)
@@ -21492,7 +21877,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "form_role_config" => {
+        "form_role_config" => |ctx, organization_id, row_json| {
             use crate::forms::{form_role_config as _, FormRoleConfig};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormRoleConfig>>(row_json)
@@ -21538,7 +21923,53 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "helpdesk_team_member" => {
+        "formal_occurrence" => |ctx, organization_id, row_json| {
+            use crate::formalities::{formal_occurrence as _, FormalOccurrence};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalOccurrence>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for formal_occurrence: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.formal_occurrence();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing formal_occurrence row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming formal_occurrence row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalOccurrence>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for formal_occurrence: {error}"))?;
+                    let inserted = rows.insert(FormalOccurrence {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for formal_occurrence advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "helpdesk_team_member" => |ctx, organization_id, row_json| {
             use crate::helpdesk::tickets::{helpdesk_team_member as _, HelpdeskTeamMember};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HelpdeskTeamMember>>(row_json)
@@ -21584,7 +22015,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "helpdesk_ticket_related_record" => {
+        "helpdesk_ticket_related_record" => |ctx, organization_id, row_json| {
             use crate::helpdesk::related_records::{helpdesk_ticket_related_record as _, HelpdeskTicketRelatedRecord};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HelpdeskTicketRelatedRecord>>(row_json)
@@ -21612,7 +22043,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "hr_expense_advance_application" => {
+        "hr_expense_advance_application" => |ctx, organization_id, row_json| {
             use crate::expenses::expense_wave_d::{hr_expense_advance_application as _, HrExpenseAdvanceApplication};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpenseAdvanceApplication>>(row_json)
@@ -21658,7 +22089,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_expense_allocation" => {
+        "hr_expense_allocation" => |ctx, organization_id, row_json| {
             use crate::expenses::expense_depth::{hr_expense_allocation as _, HrExpenseAllocation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpenseAllocation>>(row_json)
@@ -21704,7 +22135,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_expense_policy_exception" => {
+        "hr_expense_policy_exception" => |ctx, organization_id, row_json| {
             use crate::expenses::expense_wave_d::{hr_expense_policy_exception as _, HrExpensePolicyException};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrExpensePolicyException>>(row_json)
@@ -21750,7 +22181,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_leave_allocation" => {
+        "hr_leave_allocation" => |ctx, organization_id, row_json| {
             use crate::hr::leaves::{hr_leave_allocation as _, HrLeaveAllocation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrLeaveAllocation>>(row_json)
@@ -21796,7 +22227,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "hr_onboarding_template_item" => {
+        "hr_onboarding_template_item" => |ctx, organization_id, row_json| {
             use crate::hr::onboarding::{hr_onboarding_template_item as _, HrOnboardingTemplateItem};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<HrOnboardingTemplateItem>>(row_json)
@@ -21842,7 +22273,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "import_job_error" => {
+        "import_job_error" => |ctx, organization_id, row_json| {
             use crate::data_ops::import_tracker::{import_job_error as _, ImportJobError};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ImportJobError>>(row_json)
@@ -21888,7 +22319,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "import_job_record" => {
+        "import_job_record" => |ctx, organization_id, row_json| {
             use crate::data_ops::import_tracker::{import_job_record as _, ImportJobRecord};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ImportJobRecord>>(row_json)
@@ -21934,7 +22365,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_bom_byproduct" => {
+        "mrp_bom_byproduct" => |ctx, organization_id, row_json| {
             use crate::manufacturing::bill_of_materials::{mrp_bom_byproduct as _, MrpBomByproduct};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpBomByproduct>>(row_json)
@@ -21980,7 +22411,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_bom_line" => {
+        "mrp_bom_line" => |ctx, organization_id, row_json| {
             use crate::manufacturing::bill_of_materials::{mrp_bom_line as _, MrpBomLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpBomLine>>(row_json)
@@ -22026,7 +22457,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "mrp_production_cost" => {
+        "mrp_production_cost" => |ctx, organization_id, row_json| {
             use crate::manufacturing::costing::{mrp_production_cost as _, MrpProductionCost};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpProductionCost>>(row_json)
@@ -22054,7 +22485,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "mrp_productivity_cost" => {
+        "mrp_productivity_cost" => |ctx, organization_id, row_json| {
             use crate::manufacturing::costing::{mrp_productivity_cost as _, MrpProductivityCost};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpProductivityCost>>(row_json)
@@ -22082,7 +22513,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "mrp_valuation_config" => {
+        "mrp_valuation_config" => |ctx, organization_id, row_json| {
             use crate::manufacturing::costing::{mrp_valuation_config as _, MrpValuationConfig};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpValuationConfig>>(row_json)
@@ -22110,7 +22541,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "mrp_workcenter_cost_rate" => {
+        "mrp_workcenter_cost_rate" => |ctx, organization_id, row_json| {
             use crate::manufacturing::costing::{mrp_workcenter_cost_rate as _, MrpWorkcenterCostRate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpWorkcenterCostRate>>(row_json)
@@ -22138,7 +22569,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "opportunity_line" => {
+        "opportunity_line" => |ctx, organization_id, row_json| {
             use crate::crm::opportunities::{opportunity_line as _, OpportunityLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<OpportunityLine>>(row_json)
@@ -22184,7 +22615,99 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_order_line" => {
+        "payment_collection_intent" => |ctx, organization_id, row_json| {
+            use crate::integrations::payment_provider::{payment_collection_intent as _, PaymentCollectionIntent};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentCollectionIntent>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for payment_collection_intent: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.payment_collection_intent();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing payment_collection_intent row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming payment_collection_intent row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentCollectionIntent>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for payment_collection_intent: {error}"))?;
+                    let inserted = rows.insert(PaymentCollectionIntent {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for payment_collection_intent advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "payment_provider_principal" => |ctx, organization_id, row_json| {
+            use crate::integrations::payment_provider::{payment_provider_principal as _, PaymentProviderPrincipal};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentProviderPrincipal>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for payment_provider_principal: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.payment_provider_principal();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing payment_provider_principal row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming payment_provider_principal row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentProviderPrincipal>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for payment_provider_principal: {error}"))?;
+                    let inserted = rows.insert(PaymentProviderPrincipal {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for payment_provider_principal advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "pos_order_line" => |ctx, organization_id, row_json| {
             use crate::sales::pos_transactions::{pos_order_line as _, PosOrderLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosOrderLine>>(row_json)
@@ -22230,7 +22753,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "pos_payment" => {
+        "pos_payment" => |ctx, organization_id, row_json| {
             use crate::sales::pos_transactions::{pos_payment as _, PosPayment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PosPayment>>(row_json)
@@ -22276,7 +22799,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "presentation_module_version" => {
+        "presentation_module_version" => |ctx, organization_id, row_json| {
             use crate::presentation::{presentation_module_version as _, PresentationModuleVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PresentationModuleVersion>>(row_json)
@@ -22322,7 +22845,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_attribute_line" => {
+        "product_attribute_line" => |ctx, organization_id, row_json| {
             use crate::inventory::product::{product_attribute_line as _, ProductAttributeLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductAttributeLine>>(row_json)
@@ -22368,7 +22891,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "product_pricelist_item" => {
+        "product_pricelist_item" => |ctx, organization_id, row_json| {
             use crate::sales::pricelists::{product_pricelist_item as _, ProductPricelistItem};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProductPricelistItem>>(row_json)
@@ -22414,7 +22937,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_rate_card_line" => {
+        "project_rate_card_line" => |ctx, organization_id, row_json| {
             use crate::projects::rate_cards::{project_rate_card_line as _, ProjectRateCardLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectRateCardLine>>(row_json)
@@ -22460,7 +22983,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "project_revenue_line" => {
+        "project_revenue_line" => |ctx, organization_id, row_json| {
             use crate::projects::psa_advanced::{project_revenue_line as _, ProjectRevenueLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProjectRevenueLine>>(row_json)
@@ -22506,7 +23029,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_line_item" => {
+        "proposal_line_item" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_line_item as _, ProposalLineItem};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalLineItem>>(row_json)
@@ -22552,7 +23075,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_section" => {
+        "proposal_section" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_section as _, ProposalSection};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalSection>>(row_json)
@@ -22598,7 +23121,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "proposal_version" => {
+        "proposal_version" => |ctx, organization_id, row_json| {
             use crate::proposals::proposals::{proposal_version as _, ProposalVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalVersion>>(row_json)
@@ -22644,7 +23167,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_blanket_order_line" => {
+        "purchase_blanket_order_line" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{purchase_blanket_order_line as _, PurchaseBlanketOrderLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseBlanketOrderLine>>(row_json)
@@ -22690,7 +23213,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_blanket_release" => {
+        "purchase_blanket_release" => |ctx, organization_id, row_json| {
             use crate::purchasing::procurement_advanced::{purchase_blanket_release as _, PurchaseBlanketRelease};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseBlanketRelease>>(row_json)
@@ -22736,7 +23259,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_order_line" => {
+        "purchase_order_line" => |ctx, organization_id, row_json| {
             use crate::purchasing::purchase_orders::{purchase_order_line as _, PurchaseOrderLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseOrderLine>>(row_json)
@@ -22782,7 +23305,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_requisition_line" => {
+        "purchase_requisition_line" => |ctx, organization_id, row_json| {
             use crate::purchasing::purchase_orders::{purchase_requisition_line as _, PurchaseRequisitionLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseRequisitionLine>>(row_json)
@@ -22828,7 +23351,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_return_line" => {
+        "purchase_return_line" => |ctx, organization_id, row_json| {
             use crate::purchasing::purchase_returns::{purchase_return_line as _, PurchaseReturnLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseReturnLine>>(row_json)
@@ -22874,7 +23397,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_rfq_bid" => {
+        "purchase_rfq_bid" => |ctx, organization_id, row_json| {
             use crate::purchasing::sourcing::{purchase_rfq_bid as _, PurchaseRfqBid};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseRfqBid>>(row_json)
@@ -22920,7 +23443,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "purchase_rfq_line" => {
+        "purchase_rfq_line" => |ctx, organization_id, row_json| {
             use crate::purchasing::sourcing::{purchase_rfq_line as _, PurchaseRfqLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseRfqLine>>(row_json)
@@ -22966,7 +23489,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "return_order_creation" => {
+        "return_order_creation" => |ctx, organization_id, row_json| {
             use crate::sales::return_orders::{return_order_creation as _, ReturnOrderCreation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ReturnOrderCreation>>(row_json)
@@ -23012,7 +23535,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "return_order_line" => {
+        "return_order_line" => |ctx, organization_id, row_json| {
             use crate::sales::return_orders::{return_order_line as _, ReturnOrderLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ReturnOrderLine>>(row_json)
@@ -23058,7 +23581,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_commission_plan_split" => {
+        "sale_commission_plan_split" => |ctx, organization_id, row_json| {
             use crate::sales::oms_advanced::{sale_commission_plan_split as _, SaleCommissionPlanSplit};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SaleCommissionPlanSplit>>(row_json)
@@ -23104,7 +23627,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_order_line" => {
+        "sale_order_line" => |ctx, organization_id, row_json| {
             use crate::sales::sales_core::{sale_order_line as _, SaleOrderLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SaleOrderLine>>(row_json)
@@ -23150,7 +23673,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "sale_order_option" => {
+        "sale_order_option" => |ctx, organization_id, row_json| {
             use crate::sales::sales_core::{sale_order_option as _, SaleOrderOption};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SaleOrderOption>>(row_json)
@@ -23196,7 +23719,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "segment_member" => {
+        "segment_member" => |ctx, organization_id, row_json| {
             use crate::crm::segments::{segment_member as _, SegmentMember};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SegmentMember>>(row_json)
@@ -23242,7 +23765,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_inventory_line" => {
+        "stock_inventory_line" => |ctx, organization_id, row_json| {
             use crate::inventory::inventory_adjustments::{stock_inventory_line as _, StockInventoryLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockInventoryLine>>(row_json)
@@ -23288,7 +23811,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_landed_cost_allocation" => {
+        "stock_landed_cost_allocation" => |ctx, organization_id, row_json| {
             use crate::purchasing::landed_costs::{stock_landed_cost_allocation as _, StockLandedCostAllocation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockLandedCostAllocation>>(row_json)
@@ -23334,7 +23857,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_landed_cost_application" => {
+        "stock_landed_cost_application" => |ctx, organization_id, row_json| {
             use crate::purchasing::landed_costs::{stock_landed_cost_application as _, StockLandedCostApplication};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockLandedCostApplication>>(row_json)
@@ -23380,7 +23903,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_move_line" => {
+        "stock_move_line" => |ctx, organization_id, row_json| {
             use crate::inventory::stock::{stock_move_line as _, StockMoveLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockMoveLine>>(row_json)
@@ -23426,7 +23949,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "stock_picking" => {
+        "stock_picking" => |ctx, organization_id, row_json| {
             use crate::inventory::stock::{stock_picking as _, StockPicking};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockPicking>>(row_json)
@@ -23472,7 +23995,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_bundle_item" => {
+        "subscription_bundle_item" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_d::{subscription_bundle_item as _, SubscriptionBundleItem};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionBundleItem>>(row_json)
@@ -23518,7 +24041,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_line" => {
+        "subscription_line" => |ctx, organization_id, row_json| {
             use crate::subscriptions::tables::{subscription_line as _, SubscriptionLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionLine>>(row_json)
@@ -23564,7 +24087,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "subscription_usage_event" => {
+        "subscription_usage_event" => |ctx, organization_id, row_json| {
             use crate::subscriptions::subscription_wave_d::{subscription_usage_event as _, SubscriptionUsageEvent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionUsageEvent>>(row_json)
@@ -23610,7 +24133,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "tax_deadline_reminder" => {
+        "tax_deadline_reminder" => |ctx, organization_id, row_json| {
             use crate::accounting::tax_management::{tax_deadline_reminder as _, TaxDeadlineReminder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<TaxDeadlineReminder>>(row_json)
@@ -23656,7 +24179,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_calendar_version" => {
+        "workflow_calendar_version" => |ctx, organization_id, row_json| {
             use crate::workflow::calendar::{workflow_calendar_version as _, WorkflowCalendarVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowCalendarVersion>>(row_json)
@@ -23702,7 +24225,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_decision_event" => {
+        "workflow_decision_event" => |ctx, organization_id, row_json| {
             use crate::workflow::runtime::{workflow_decision_event as _, WorkflowDecisionEvent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowDecisionEvent>>(row_json)
@@ -23748,7 +24271,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_human_task_candidate" => {
+        "workflow_human_task_candidate" => |ctx, organization_id, row_json| {
             use crate::workflow::approvals::{workflow_human_task_candidate as _, WorkflowHumanTaskCandidate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowHumanTaskCandidate>>(row_json)
@@ -23794,7 +24317,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_human_task_event" => {
+        "workflow_human_task_event" => |ctx, organization_id, row_json| {
             use crate::workflow::approvals::{workflow_human_task_event as _, WorkflowHumanTaskEvent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowHumanTaskEvent>>(row_json)
@@ -23840,7 +24363,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_simulation_step" => {
+        "workflow_simulation_step" => |ctx, organization_id, row_json| {
             use crate::workflow::simulation::{workflow_simulation_step as _, WorkflowSimulationStep};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowSimulationStep>>(row_json)
@@ -23886,7 +24409,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_version" => {
+        "workflow_version" => |ctx, organization_id, row_json| {
             use crate::workflow::definitions::{workflow_version as _, WorkflowVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowVersion>>(row_json)
@@ -23932,7 +24455,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_knowledge_review" => {
+        "ai_knowledge_review" => |ctx, organization_id, row_json| {
             use crate::ai::knowledge_entry::{ai_knowledge_review as _, AiKnowledgeReview};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiKnowledgeReview>>(row_json)
@@ -23978,7 +24501,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_knowledge_skill_promotion" => {
+        "ai_knowledge_skill_promotion" => |ctx, organization_id, row_json| {
             use crate::ai::knowledge_promotion::{ai_knowledge_skill_promotion as _, AiKnowledgeSkillPromotion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiKnowledgeSkillPromotion>>(row_json)
@@ -24024,7 +24547,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_metered_usage" => {
+        "ai_metered_usage" => |ctx, organization_id, row_json| {
             use crate::ai::metered_spend::{ai_metered_usage as _, AiMeteredUsage};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiMeteredUsage>>(row_json)
@@ -24052,7 +24575,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "ai_owner_configuration_receipt" => {
+        "ai_owner_configuration_receipt" => |ctx, organization_id, row_json| {
             use crate::ai::owner_configuration::{ai_owner_configuration_receipt as _, AiOwnerConfigurationReceipt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiOwnerConfigurationReceipt>>(row_json)
@@ -24098,7 +24621,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_prepaid_funding_entry" => {
+        "ai_prepaid_funding_entry" => |ctx, organization_id, row_json| {
             use crate::ai::prepaid::{ai_prepaid_funding_entry as _, AiPrepaidFundingEntry};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiPrepaidFundingEntry>>(row_json)
@@ -24144,7 +24667,53 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_work_program_output_nomination" => {
+        "ai_symbolic_proposal" => |ctx, organization_id, row_json| {
+            use crate::ai::symbolic_proposals::{ai_symbolic_proposal as _, AiSymbolicProposal};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSymbolicProposal>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for ai_symbolic_proposal: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.ai_symbolic_proposal();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing ai_symbolic_proposal row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming ai_symbolic_proposal row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiSymbolicProposal>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for ai_symbolic_proposal: {error}"))?;
+                    let inserted = rows.insert(AiSymbolicProposal {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for ai_symbolic_proposal advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "ai_work_program_output_nomination" => |ctx, organization_id, row_json| {
             use crate::ai::work_programs::{ai_work_program_output_nomination as _, AiWorkProgramOutputNomination};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramOutputNomination>>(row_json)
@@ -24190,7 +24759,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_work_program_recipe" => {
+        "ai_work_program_recipe" => |ctx, organization_id, row_json| {
             use crate::ai::work_program_learning::{ai_work_program_recipe as _, AiWorkProgramRecipe};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramRecipe>>(row_json)
@@ -24236,7 +24805,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "bank_statement_settlement_attempt" => {
+        "bank_statement_settlement_attempt" => |ctx, organization_id, row_json| {
             use crate::accounting::bank_settlement_lifecycle::{bank_statement_settlement_attempt as _, BankStatementSettlementAttempt};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BankStatementSettlementAttempt>>(row_json)
@@ -24282,7 +24851,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "form_field_label" => {
+        "form_field_label" => |ctx, organization_id, row_json| {
             use crate::forms::{form_field_label as _, FormFieldLabel};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormFieldLabel>>(row_json)
@@ -24328,7 +24897,99 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "workflow_calendar_exception" => {
+        "formal_receipt" => |ctx, organization_id, row_json| {
+            use crate::formalities::{formal_receipt as _, FormalReceipt};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalReceipt>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for formal_receipt: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.formal_receipt();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing formal_receipt row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming formal_receipt row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<FormalReceipt>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for formal_receipt: {error}"))?;
+                    let inserted = rows.insert(FormalReceipt {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for formal_receipt advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "payment_provider_event_receipt" => |ctx, organization_id, row_json| {
+            use crate::integrations::payment_provider::{payment_provider_event_receipt as _, PaymentProviderEventReceipt};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentProviderEventReceipt>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for payment_provider_event_receipt: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.payment_provider_event_receipt();
+            if let Some(existing) = rows.id().find(&row.id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing payment_provider_event_receipt row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming payment_provider_event_receipt row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                let desired_id = row.id;
+                loop {
+                    let spacetimedb_sats::serde::SerdeWrapper(candidate) =
+                        serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PaymentProviderEventReceipt>>(row_json)
+                            .map_err(|error| format!("invalid canonical row JSON for payment_provider_event_receipt: {error}"))?;
+                    let inserted = rows.insert(PaymentProviderEventReceipt {
+                        id: 0,
+                        ..candidate
+                    });
+                    if inserted.id == desired_id {
+                        break Ok(GeneratedApplyOutcome::Inserted);
+                    }
+                    let generated_id = inserted.id;
+                    rows.id().delete(&generated_id);
+                    if generated_id > desired_id {
+                        break Err(format!(
+                            "reconstruction sequence for payment_provider_event_receipt advanced past restored primary key {desired_id}"
+                        ));
+                    }
+                }
+            }
+        },
+        "workflow_calendar_exception" => |ctx, organization_id, row_json| {
             use crate::workflow::calendar::{workflow_calendar_exception as _, WorkflowCalendarException};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowCalendarException>>(row_json)
@@ -24374,7 +25035,35 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        "ai_work_program_recipe_revocation" => {
+        "workflow_schedule_control" => |ctx, organization_id, row_json| {
+            use crate::workflow::designer::control::{workflow_schedule_control as _, WorkflowScheduleControl};
+            let spacetimedb_sats::serde::SerdeWrapper(row) =
+                serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<WorkflowScheduleControl>>(row_json)
+                    .map_err(|error| format!("invalid canonical row JSON for workflow_schedule_control: {error}"))?;
+            if row.organization_id != organization_id {
+                return Err("reconstruction row belongs to a different organization".to_string());
+            }
+            let rows = ctx.db.workflow_schedule_control();
+            if let Some(existing) = rows.workflow_version_id().find(&row.workflow_version_id) {
+                let existing_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&existing),
+                )
+                .map_err(|error| format!("serialize existing workflow_schedule_control row: {error}"))?;
+                let incoming_json = serde_json::to_value(
+                    spacetimedb_sats::serde::SerdeWrapper::from_ref(&row),
+                )
+                .map_err(|error| format!("serialize incoming workflow_schedule_control row: {error}"))?;
+                if existing_json == incoming_json {
+                    Ok(GeneratedApplyOutcome::AlreadyPresent)
+                } else {
+                    Err("reconstruction primary-key conflict with different row data".to_string())
+                }
+            } else {
+                rows.insert(row);
+                Ok(GeneratedApplyOutcome::Inserted)
+            }
+        },
+        "ai_work_program_recipe_revocation" => |ctx, organization_id, row_json| {
             use crate::ai::work_program_learning::{ai_work_program_recipe_revocation as _, AiWorkProgramRecipeRevocation};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AiWorkProgramRecipeRevocation>>(row_json)
@@ -24402,7 +25091,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 Ok(GeneratedApplyOutcome::Inserted)
             }
         },
-        "bank_statement_settlement_reversal" => {
+        "bank_statement_settlement_reversal" => |ctx, organization_id, row_json| {
             use crate::accounting::bank_settlement_lifecycle::{bank_statement_settlement_reversal as _, BankStatementSettlementReversal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<BankStatementSettlementReversal>>(row_json)
@@ -24448,6 +25137,7 @@ pub(crate) fn apply_generated_reconstruction_row(
                 }
             }
         },
-        _ => Err("table is not in the generated reconstruction allowlist".to_string()),
-    }
+        _ => return Err("table is not in the generated reconstruction allowlist".to_string()),
+    };
+    apply(ctx, organization_id, row_json)
 }

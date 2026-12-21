@@ -1,10 +1,15 @@
+import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { escapeCsvField } from "@lumiere/erp-shared/csv-import-transform"
+
+import { contactCompanyId } from "./contact-import-scope"
+import { nativeProductMapping, productPriceFields } from "./guided-product-mapping"
 
 export type ReviewField = {
   key: string
   label: string
   kind: "text" | "decimal" | "date" | "choice"
   sourceValue: string | null
+  sourceColumn?: number
   required: boolean
   options?: string[]
   export?: boolean
@@ -21,9 +26,11 @@ export type ReviewSource = {
     file: string
     row: number
     sha256: string
+    sheet?: string
     rowBasis?: "source_line" | "import_row"
   }
   issue: string
+  productVocabulary?: { productId: string; revision: number; terms: string[] }
   businessDate?: ReviewBusinessDate
   fields: ReviewField[]
   proposed: Record<string, string | null>
@@ -61,13 +68,25 @@ export type ReviewHistory = {
   revision: number
   values: Record<string, string | null>
   confirmedFields?: string[]
-  state: string
+  state: ReviewRow["state"]
   reason: string
   actor: string
   createdAt: string
-  previousValues?: Record<string, string | null>
-  previousConfirmedFields?: string[]
-  previousState?: ReviewRow["state"]
+  previousValues?: Record<string, string | null> | null
+  previousConfirmedFields?: string[] | null
+  previousState?: ReviewRow["state"] | null
+}
+export type ReviewedRecordOperation = {
+  key: string
+  version: number
+  label: string
+  destination: string
+  reviewedRecord: {
+    dispatch: string
+    inputs: Array<"customer">
+    previewFields: Array<{ key: string; label: string }>
+  }
+  itemIds: string[]
 }
 export type ReviewDetail = {
   id: string
@@ -76,18 +95,18 @@ export type ReviewDetail = {
   sourceFile: string
   items: ReviewRow[]
   history: ReviewHistory[]
+  reviewOperations?: ReviewedRecordOperation[]
 }
 export type ReviewedImportSource = {
+  reviewId: string
   targetEntity: string
   fileName: string
   csv: string
 }
 
 export const REVIEW_TARGETS = new Set([
-  "product",
+  ...SAVED_NATIVE_ENTITIES,
   "account_move",
-  "stock_location",
-  "contact",
   "source_observation",
 ])
 
@@ -97,6 +116,7 @@ export async function reviewDatasetFromCsv(args: {
   targetEntity: string
   fileName: string
   csv: string
+  companyId?: number
   headers: string[]
   rows: string[][]
   mapping: Record<string, string>
@@ -115,8 +135,9 @@ export async function reviewDatasetFromCsv(args: {
     ),
     (b) => b.toString(16).padStart(2, "0"),
   ).join("")
+  const mapping = args.targetEntity === "product" ? nativeProductMapping(args.mapping) : args.mapping
   const mapped = args.headers.flatMap((header, index) => {
-    const target = args.mapping[header]
+    const target = mapping[header]
     return target && target !== "__skip__" ? [{ header, index, target }] : []
   })
   if (
@@ -157,7 +178,7 @@ export async function reviewDatasetFromCsv(args: {
       const issues = args.issues.filter((issue) => issue.row_index === index)
       const productPrice = (key: string) =>
         args.targetEntity === "product" &&
-        ["sale_price", "cost_price"].includes(key)
+        productPriceFields.some(field => field === key)
       const fields: ReviewField[] = mapped.map((column) => ({
         key: column.target,
         label: column.target.replaceAll("_", " "),
@@ -197,11 +218,22 @@ export async function reviewDatasetFromCsv(args: {
           ]
         }),
       )
+      if (args.targetEntity === "contact") {
+        const company = contactCompanyId(args.companyId)
+        const field = fields.find(item => item.key === "company_id")
+        if (field) {
+          if (proposed.company_id !== company) throw new Error("Each contact row must identify the selected operating company.")
+          field.required = true
+        } else {
+          fields.push({ key: "company_id", label: "company id", kind: "text", required: true, sourceValue: null, export: true })
+          proposed.company_id = company
+        }
+      }
       const name = mapped.find((column) =>
         ["name", "ref_", "internal_reference"].includes(column.target),
       )
       if (args.targetEntity === "product") {
-        for (const key of ["sale_price", "cost_price"])
+        for (const key of productPriceFields)
           if (!fields.some((field) => field.key === key)) {
             fields.push({
               key,
@@ -231,6 +263,13 @@ export async function reviewDatasetFromCsv(args: {
       }
     }),
   }
+}
+
+/** A later approval may add corrected rows. Other rows already have a durable
+ * request, even when its outcome is still being checked. */
+export function unsubmittedReviewRows(items: ReviewRow[], claimedIds: readonly string[] = []) {
+  const claimed = new Set(claimedIds)
+  return items.filter(item => item.state === "confirmed" && !claimed.has(item.id))
 }
 
 /** Export only explicit confirmed values. Missing values never fall back to source cells. */
@@ -318,6 +357,7 @@ export function reviewedImportSource(
     ]
   })
   return {
+    reviewId: detail.id,
     targetEntity: detail.targetEntity,
     fileName: `reviewed-${detail.id}.csv`,
     csv: [[...headers, ...provenance], ...csvRows]
@@ -326,30 +366,61 @@ export function reviewedImportSource(
   }
 }
 
-export function reviewArithmetic(values: {
+type ReviewSaleValues = {
   quantity?: unknown
   unit_price?: unknown
-}): string | null {
-  const parse = (value: unknown): bigint | null => {
-    if (typeof value !== "string" || !/^-?\d{1,12}(?:\.\d{1,6})?$/.test(value))
-      return null
-    const negative = value.startsWith("-")
-    const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(
-      ".",
-    )
-    const result = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, "0"))
-    return negative ? -result : result
-  }
-  const quantity = parse(values.quantity),
-    price = parse(values.unit_price)
-  if (quantity == null || price == null) return null
-  const product = quantity * price
-  const negative = product < 0n
-  const absolute = negative ? -product : product
-  const whole = absolute / 1_000_000_000_000n
-  const fraction = (absolute % 1_000_000_000_000n)
+  amount?: unknown
+  sold_quantity?: unknown
+  sale_unit_price?: unknown
+  sale_amount?: unknown
+}
+
+const reviewDecimalScale = 1_000_000n
+
+function exactReviewDecimal(value: unknown): bigint | null {
+  if (typeof value !== "string" || !/^-?\d{1,12}(?:\.\d{1,6})?$/.test(value))
+    return null
+  const negative = value.startsWith("-")
+  const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".")
+  const result =
+    BigInt(whole) * reviewDecimalScale + BigInt(fraction.padEnd(6, "0"))
+  return negative ? -result : result
+}
+
+function formatReviewProduct(value: bigint): string {
+  const scale = reviewDecimalScale * reviewDecimalScale
+  const absolute = value < 0n ? -value : value
+  const whole = absolute / scale
+  const fraction = (absolute % scale)
     .toString()
     .padStart(12, "0")
     .replace(/0+$/, "")
-  return `${negative ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`
+  return `${value < 0n ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`
+}
+
+/** Compare only like-for-like fields, including the Shop Sales source shape. */
+export function reviewSaleReconciliation(values: ReviewSaleValues) {
+  const shopSale = "sold_quantity" in values || "sale_unit_price" in values
+  const quantity = exactReviewDecimal(
+    shopSale ? values.sold_quantity : values.quantity,
+  )
+  const price = exactReviewDecimal(
+    shopSale ? values.sale_unit_price : values.unit_price,
+  )
+  if (quantity == null || price == null) return null
+  const product = quantity * price
+  const sourceAmount = shopSale ? values.sale_amount : values.amount
+  const recorded = exactReviewDecimal(sourceAmount)
+  return {
+    calculated: formatReviewProduct(product),
+    recorded: recorded == null ? null : String(sourceAmount),
+    difference:
+      recorded == null
+        ? null
+        : formatReviewProduct(recorded * reviewDecimalScale - product),
+  }
+}
+
+export function reviewArithmetic(values: ReviewSaleValues): string | null {
+  return reviewSaleReconciliation(values)?.calculated ?? null
 }

@@ -85,6 +85,10 @@ pub(super) fn validate_file_declaration(name: &str, content_type: &str) -> Resul
 }
 
 fn inspect_pdf(bytes: &[u8]) -> Result<(), ApiError> {
+    inspect_pdf_profile(bytes, &[])
+}
+
+fn inspect_pdf_profile(bytes: &[u8], extra_prohibited: &[&[u8]]) -> Result<(), ApiError> {
     if bytes.len() > MAX_PDF_BYTES
         || !bytes.starts_with(b"%PDF-")
         || !bytes
@@ -96,7 +100,7 @@ fn inspect_pdf(bytes: &[u8]) -> Result<(), ApiError> {
     // Inspect the complete byte stream for explicit active features. Encoded or
     // compressed content can evade this profile: downstream extraction remains
     // tool-free and its output remains untrusted.
-    if contains_active_pdf_name(bytes) {
+    if contains_active_pdf_name(bytes, extra_prohibited) {
         return Err(invalid(
             "PDF contains an unsupported active or encrypted feature",
         ));
@@ -104,7 +108,7 @@ fn inspect_pdf(bytes: &[u8]) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn contains_active_pdf_name(bytes: &[u8]) -> bool {
+fn contains_active_pdf_name(bytes: &[u8], extra_prohibited: &[&[u8]]) -> bool {
     let prohibited: &[&[u8]] = &[
         b"JavaScript",
         b"JS",
@@ -117,7 +121,8 @@ fn contains_active_pdf_name(bytes: &[u8]) -> bool {
         b"XFA",
         b"Encrypt",
     ];
-    let delimiter = |byte: u8| byte.is_ascii_whitespace() || b"()<>[]{}/%".contains(&byte);
+    let delimiter =
+        |byte: u8| byte == 0 || byte.is_ascii_whitespace() || b"()<>[]{}/%".contains(&byte);
     let hex = |byte: u8| (byte as char).to_digit(16).map(|digit| digit as u8);
     let mut offset = 0;
     while offset < bytes.len() {
@@ -148,7 +153,10 @@ fn contains_active_pdf_name(bytes: &[u8]) -> bool {
             name_len += 1;
             offset += 1;
         }
-        if name_len <= name.len() && prohibited.contains(&&name[..name_len]) {
+        if name_len <= name.len()
+            && (prohibited.contains(&&name[..name_len])
+                || extra_prohibited.contains(&&name[..name_len]))
+        {
             return true;
         }
     }
@@ -198,8 +206,20 @@ pub(super) fn validate_static_png(bytes: &[u8]) -> Result<(), ApiError> {
 }
 
 fn inspect_webp(bytes: &[u8]) -> Result<(), ApiError> {
-    let invalid_webp =
-        || invalid("WebP must be a non-animated image within 4096px and 4 megapixels");
+    let (width, height) = webp_dimensions(bytes)?;
+    if width == 0
+        || height == 0
+        || width > 4096
+        || height > 4096
+        || u64::from(width) * u64::from(height) > 4_000_000
+    {
+        return Err(invalid("WebP must be within 4096px and 4 megapixels"));
+    }
+    Ok(())
+}
+
+fn webp_dimensions(bytes: &[u8]) -> Result<(u32, u32), ApiError> {
+    let invalid_webp = || invalid("invalid or animated WebP");
     if bytes.get(..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WEBP") {
         return Err(invalid_webp());
     }
@@ -269,16 +289,46 @@ fn inspect_webp(bytes: &[u8]) -> Result<(), ApiError> {
         }
         offset = end.checked_add(length % 2).ok_or_else(invalid_webp)?;
     }
-    let (width, height) = dimensions.ok_or_else(invalid_webp)?;
-    if payload_dimensions != dimensions
-        || offset != bytes.len()
-        || width == 0
-        || height == 0
-        || width > 4096
-        || height > 4096
-        || u64::from(width) * u64::from(height) > 4_000_000
-    {
+    if payload_dimensions != dimensions || offset != bytes.len() {
         return Err(invalid_webp());
+    }
+    dimensions.ok_or_else(invalid_webp)
+}
+
+/// Apply upload admission rules with a larger pixel budget for phone photos.
+/// Antivirus scanning is still mandatory after this structural check.
+pub(crate) fn validate_receipt_profile(mime: &str, bytes: &[u8]) -> Result<(), ApiError> {
+    let (width, height) = match mime {
+        "image/png" | "image/jpeg" => png_or_jpeg_dimensions(mime, bytes, true)?,
+        "image/webp" => webp_dimensions(bytes)?,
+        "application/pdf" => {
+            // Compressed objects can conceal names from the byte-level check.
+            return inspect_pdf_profile(
+                bytes,
+                &[
+                    b"ObjStm",
+                    b"GoToR",
+                    b"GoToE",
+                    b"SubmitForm",
+                    b"ImportData",
+                    b"FileAttachment",
+                    b"EmbeddedFiles",
+                    b"Rendition",
+                    b"Movie",
+                    b"Sound",
+                    b"3D",
+                ],
+            );
+        }
+        _ => return Err(invalid("unsupported receipt type")),
+    };
+    if width == 0
+        || height == 0
+        || width > 8192
+        || height > 8192
+        || u64::from(width) * u64::from(height) > 16_000_000
+    {
+        return Err(invalid("receipt must be within 8192px and 16 megapixels"));
     }
     Ok(())
 }
@@ -612,6 +662,10 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn spreadsheet_viewer_admission_preserves_formulas_without_import_or_ai_eligibility() {
+        let _test_slot = crate::file_extraction::WORKBOOK_WORKER_TEST_SLOT
+            .acquire()
+            .await
+            .unwrap();
         let mut workbook = rust_xlsxwriter::Workbook::new();
         let sheet = workbook.add_worksheet();
         sheet.write_formula(0, 0, "=SUM(1,2)").unwrap();

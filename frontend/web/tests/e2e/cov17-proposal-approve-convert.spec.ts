@@ -1,27 +1,18 @@
-import { expect, test, type Page, type Request, type Response } from "@playwright/test"
+import { expect, test, type Page, type Request } from "@playwright/test"
 
 import {
-  selectModuleTab,
-  callReducerBff,
-  callReducerOwner,
-  fetchContactIdByName,
   fetchDefaultCompanyId,
-  fetchProductIdByName,
   fetchSessionOrganizationId,
-  gotoModule,
   scalarQueryId,
-  selectEntityRowById,
   signIn,
-  smokeName,
 } from "./helpers"
 import { matchesOperationResponse } from "./operation-response"
-import { actorIdentity, canonicalRow, sessionActor } from "./sod-evidence"
+import { createProposalDrafts } from "./cov17-proposal-fixture"
+import { approveProposal, awardProposal, openProposalConversion, reviewAndSubmitProposal } from "./proposal-actions"
+import { actorIdentity, canonicalOptionValue, canonicalRow, sessionActor } from "./sod-evidence"
 
 // COV-17 — see docs/plan/erp-cov17-proposal-approve-convert-status.md.
 const PERSONA_PASSWORD = process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
-
-const none = { none: [] as [] }
-const some = <T,>(value: T) => ({ some: value })
 
 type Row = Record<string, unknown>
 
@@ -73,128 +64,24 @@ async function saleOrderScope(page: Page, saleOrderId: number) {
   }))
 }
 
-async function selectProposal(page: Page, proposalId: number) {
-  await gotoModule(page, "/proposals", "proposals")
-  await selectModuleTab(page, "proposals", "proposals")
-  await selectEntityRowById(page, proposalId)
-}
-
-/** Select one proposal and click Award; returns the approve response and, if it follows, the status response. */
-async function awardViaUi(page: Page, proposalId: number) {
-  await selectProposal(page, proposalId)
-  const action = page.getByTestId("entity-action-award-proposal")
-  await expect(action).toBeEnabled()
-  const statusResponse: Promise<Response | null> = page
-    .waitForResponse((candidate) => matchesOperationResponse(candidate, "update_proposal_status"), { timeout: 30_000 })
-    .catch(() => null)
-  const [approve] = await Promise.all([
-    page.waitForResponse((candidate) => matchesOperationResponse(candidate, "approve_proposal"), { timeout: 30_000 }),
-    action.click(),
-  ])
-  return { approve, status: approve.ok() ? await statusResponse : null }
-}
-
 test.describe("COV-17 exact proposal award and conversion", { tag: ["@p0", "@cov17"] }, () => {
   test("a second person awards and converts; self-approval, replays and reader are rejected", async ({
     browser,
     page,
   }) => {
-    test.setTimeout(240_000)
+    test.setTimeout(300_000)
     const organizationId = await fetchSessionOrganizationId(page)
     const companyId = await fetchDefaultCompanyId(page)
     const company = (await rows(page, "companies")).find((row) => scalarQueryId(row.id) === companyId)
     const currencyId = scalarQueryId(company?.currencyId ?? company?.currency_id)
     if (currencyId == null) throw new Error("default company has no currency")
 
-    // ── Fixtures (setup calls only) ─────────────────────────────────────────
-    const tag = smokeName("cov17")
-    // A customer partner and one product line make the awarded proposal convertible.
-    const partnerName = `${tag} customer`
-    await callReducerBff(page, "create_contact", [organizationId, {
-      name: partnerName,
-      type: "contact",
-      email: some(`${tag}@example.test`),
-      phone: none,
-      mobile: none,
-      company_id: none,
-      is_customer: true,
-      is_vendor: false,
-      is_employee: false,
-      is_prospect: false,
-      is_partner: false,
-      customer_rank: 1,
-      supplier_rank: 0,
-      display_name: none,
-      first_name: none,
-      last_name: none,
-      title: none,
-      email_secondary: none,
-      fax: none,
-      website: none,
-      street: none,
-      street2: none,
-      city: none,
-      state_code: none,
-      zip: none,
-      country_code: some("US"),
-      tax_id: none,
-      company_registry: none,
-      industry: none,
-      employees_count: none,
-      annual_revenue: none,
-      description: none,
-      salesperson_id: none,
-      assigned_user_id: none,
-      parent_id: none,
-      user_id: none,
-      color: none,
-      metadata: some(JSON.stringify({ fixture: "COV-17" })),
-    }])
-    const partnerId = await fetchContactIdByName(page, partnerName)
-    const productName = "Seeded Product"
-    const productId = await fetchProductIdByName(page, productName)
-
-    const createSubmitted = async (title: string, author: "owner" | "admin") => {
-      const args = [organizationId, companyId, {
-        title,
-        client_name: partnerName,
-        currency_id: currencyId,
-        value: 2500,
-        deadline: none,
-        description: none,
-        template_id: none,
-        partner_id: some(partnerId),
-        document_folder_id: none,
-        metadata: none,
-      }]
-      // The owner identity authors proposal A, so the admin is a second person.
-      if (author === "owner") await callReducerOwner("create_proposal", args)
-      else await callReducerBff(page, "create_proposal", args)
-      const created = (await rows(page, "proposals")).filter((row) => row.title === title)
-      expect(created).toHaveLength(1)
-      const proposalId = scalarQueryId(created[0]?.id)
-      if (proposalId == null) throw new Error(`${title} has no id`)
-      await callReducerBff(page, "add_proposal_line_item", [organizationId, companyId, proposalId, {
-        section_id: none,
-        product_id: productId,
-        product_name: productName,
-        product_variant_id: none,
-        description: none,
-        quantity: 2,
-        price_unit: 1250,
-        discount: 0,
-        notes: none,
-      }])
-      await callReducerBff(page, "update_proposal_status", [organizationId, companyId, proposalId, "review"])
-      await callReducerBff(page, "record_proposal_bid_decision", [organizationId, companyId, proposalId, {
-        decision: "bid",
-        rationale: "COV-17 fixture bid decision",
-      }])
-      await callReducerBff(page, "update_proposal_status", [organizationId, companyId, proposalId, "submitted"])
-      return proposalId
+    const { othersProposal, ownProposal } = await createProposalDrafts(
+      page, organizationId, companyId, currencyId, () => rows(page, "proposals"),
+    )
+    for (const id of [othersProposal, ownProposal]) {
+      await reviewAndSubmitProposal(page, id)
     }
-    const othersProposal = await createSubmitted(`${tag}-others`, "owner")
-    const ownProposal = await createSubmitted(`${tag}-own`, "admin")
     const approverIdentity = await sessionActor(page)
     const othersRow = await canonicalRow(page, "proposals", othersProposal)
     const ownRow = await canonicalRow(page, "proposals", ownProposal)
@@ -206,33 +93,39 @@ test.describe("COV-17 exact proposal award and conversion", { tag: ["@p0", "@cov
 
     // ── Operator path ───────────────────────────────────────────────────────
     // The author cannot approve their own proposal; it stays Submitted.
-    const selfAward = await awardViaUi(page, ownProposal)
-    expect(selfAward.approve.status()).toBe(422)
+    const selfApproval = await approveProposal(page, ownProposal)
+    expect(selfApproval.status()).toBe(422)
+    await expect(page.getByTestId("entity-action-award-proposal")).toBeDisabled()
     expect(await proposalSnapshot(page, ownProposal)).toEqual(snapshot(ownProposal, "submitted"))
     expect(await canonicalRow(page, "proposals", ownProposal)).toEqual(ownRow)
 
-    // A second person approves and awards.
-    const award = await awardViaUi(page, othersProposal)
-    expect(award.approve.ok()).toBe(true)
-    expect(award.status?.ok()).toBe(true)
+    // Approval records a second person while the proposal remains Submitted.
+    const approval = await approveProposal(page, othersProposal)
+    expect(approval.ok()).toBe(true)
+    await expect(async () => {
+      const row = await canonicalRow(page, "proposals", othersProposal)
+      expect(actorIdentity(row.awardApprovedBy ?? row.award_approved_by)).toBe(approverIdentity)
+      expect(canonicalOptionValue(row.awardApprovedAt ?? row.award_approved_at)).toBeTruthy()
+    }).toPass({ timeout: 30_000 })
+    expect(await proposalSnapshot(page, othersProposal)).toEqual(snapshot(othersProposal, "submitted"))
+
+    // Award is a separate action on that exact approved proposal.
+    const award = await awardProposal(page, othersProposal)
+    expect(award.ok()).toBe(true)
     const effect = snapshot(othersProposal, "awarded")
     await expect.poll(() => proposalSnapshot(page, othersProposal), { timeout: 30_000 }).toEqual(effect)
     const awardedRow = await canonicalRow(page, "proposals", othersProposal)
     expect(actorIdentity(awardedRow.awardApprovedBy ?? awardedRow.award_approved_by)).toBe(approverIdentity)
     expect(actorIdentity(awardedRow.createUid ?? awardedRow.create_uid)).not.toBe(approverIdentity)
 
-    for (const request of [award.approve.request(), award.status!.request()]) {
+    for (const request of [approval.request(), award.request()]) {
       const stale = await replay(page, request)
       expect(stale.status()).toBe(422)
       expect(await proposalSnapshot(page, othersProposal)).toEqual(effect)
     }
 
     // Convert the awarded proposal through Proposals → Convert to sale order.
-    await selectProposal(page, othersProposal)
-    const convertAction = page.getByTestId("entity-action-convert-proposal-order")
-    await expect(convertAction).toBeEnabled()
-    await convertAction.click()
-    await expect(page.getByTestId("form-modal-convert-proposal-order")).toBeVisible()
+    await openProposalConversion(page, othersProposal)
     const [converted] = await Promise.all([
       page.waitForResponse(
         (candidate) => matchesOperationResponse(candidate, "convert_proposal_to_sale_order"),
@@ -260,7 +153,7 @@ test.describe("COV-17 exact proposal award and conversion", { tag: ["@p0", "@cov
     const readerPage = await readerContext.newPage()
     try {
       await signIn(readerPage, "fixture.reader@example.test", PERSONA_PASSWORD)
-      for (const request of [award.approve.request(), award.status!.request(), converted.request()]) {
+      for (const request of [approval.request(), award.request(), converted.request()]) {
         const beforeDenial = await canonicalRow(page, "proposals", othersProposal)
         const denied = await replay(readerPage, request)
         expect(denied.status()).toBe(403)

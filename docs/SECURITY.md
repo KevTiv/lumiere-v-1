@@ -35,7 +35,7 @@ bypasses Kong does not receive these ingress limits.
 
 ## Session policy
 
-- Browser sessions use `stdb_token` + `stdb_identity` cookies (30-day max-age in [api-server/src/routes/auth.rs](../api-server/src/routes/auth.rs)).
+- Browser sessions use `stdb_token` + `stdb_identity` cookies (30-day max-age in [api-server/src/routes/auth/cookies.rs](../api-server/src/routes/auth/cookies.rs)).
 - Rotate `STDB_SERVER_TOKEN`, `STDB_FINALIZATION_TOKEN`, and
   `STDB_CREDENTIAL_ENCRYPTION_KEY` on compromise; force password reset for
   affected users.
@@ -78,16 +78,16 @@ Role-level enforcement for financial/inventory reducers (`post_account_move`, `v
 3. Rotate `LUMIERE_AI_GATEWAY_INTERNAL_SECRET` across all three services simultaneously.
 4. Re-encrypt credentials if `STDB_CREDENTIAL_ENCRYPTION_KEY` changes (users must reset passwords).
 
-## Production reducer allowlist
+## Reducer exposure contracts
 
-Strict mode blocks bootstrap, seed, CSV import via generic `/v1/call`, and test reducers. Use dedicated routes:
+Generic `POST /v1/call/{reducer}` is gated by generated `Exposure` contracts (the legacy `LUMIERE_REDUCER_ALLOWLIST` flag and `reducer_allowlist.rs` have been removed). Bootstrap, seed, CSV import, internal, and test reducers are not exposed on generic `/v1/call`. Use dedicated routes:
 
 - Tenant bootstrap: `POST /v1/bootstrap/tenant`
 - CSV import: `POST /v1/import/{entity}`
 
-The allowlist is **global** (not per-role). It complements — but does not replace — module-level Casbin / `org_permission` checks inside reducers.
+Exposure gating is **global** (not per-role). It complements — but does not replace — module-level `org_permission` / `check_permission` checks inside reducers.
 
-See [api-server/src/reducer_allowlist.rs](../api-server/src/reducer_allowlist.rs).
+See [crates/stdb-client/src/generated_reducer_contract.rs](../crates/stdb-client/src/generated_reducer_contract.rs) and [lumiere-codegen/reducer-exposure.json](../lumiere-codegen/reducer-exposure.json).
 
 ## Monitoring
 

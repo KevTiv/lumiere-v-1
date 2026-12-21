@@ -1,14 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { recentCommandsStorageKey } from "../lib/recent-commands"
 import { WorkspaceProfileProvider } from "../lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible, type WorkspaceProfile } from "../lib/workspace-profile"
 import { ErpCommandPalette } from "./erp-command-palette"
 
 const push = vi.fn()
+const organizationId = 7
 const hookCalls = vi.hoisted(() => ({ names: [] as string[] }))
-const rbac = vi.hoisted(() => ({ denied: new Set<string>() }))
-const navigation = vi.hoisted(() => ({ hidden: new Set<string>() }))
+const rbac = vi.hoisted(() => ({ denied: new Set<string>(), ready: true }))
+const navigation = vi.hoisted(() => ({ hidden: new Set<string>(), company: 11 }))
 const data = vi.hoisted(() => ({
   loading: false,
   failed: new Set<string>(),
@@ -28,11 +30,20 @@ vi.mock("@lumiere/i18n", () => {
   const value = { t }
   return { useTranslation: () => value }
 })
-vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => ({ organizationId: 7 }) }))
+vi.mock("@lumiere/erp-session", () => ({
+  useErpSession: () => ({
+    organizationId,
+    identity: "operator",
+    activeCompanyId: navigation.company,
+    activeCompanyReady: true,
+    companyIds: [11, 22],
+  }),
+}))
 vi.mock("@/lib/rbac-context", () => ({
   useRBAC: () => ({
     isAdmin: () => false,
-    checkPermission: (resource: string) => ({ allowed: !rbac.denied.has(resource) }),
+    permissionsReady: rbac.ready,
+    checkPermission: (resource: string, action: string) => ({ allowed: !rbac.denied.has(resource) && !rbac.denied.has(`${resource}:${action}`) }),
   }),
 }))
 vi.mock("../lib/navigation-catalog", () => ({
@@ -41,6 +52,7 @@ vi.mock("../lib/navigation-catalog", () => ({
       label: "Modules",
       items: [
         { surfaceId: "sales", label: "Sales", href: "/sales", icon: () => null, resource: "module:sales" },
+        { surfaceId: "expenses", label: "Expenses", href: "/expenses", icon: () => null, resource: "module:expenses" },
         { surfaceId: "accounting", label: "Accounting", href: "/accounting", icon: () => null, resource: "module:accounting" },
         { surfaceId: "crm", label: "CRM", href: "/crm", icon: () => null, resource: "module:crm" },
         { surfaceId: "products", label: "Products", href: "/products", icon: () => null, resource: "module:inventory" },
@@ -48,6 +60,10 @@ vi.mock("../lib/navigation-catalog", () => ({
         { surfaceId: "inventory", label: "Inventory", href: "/inventory", icon: () => null, resource: "module:inventory" },
         { surfaceId: "fleet", label: "Fleet", href: "/fleet", icon: () => null, resource: "module:fleet" },
         { surfaceId: "purchasing", label: "Purchasing", href: "/purchasing", icon: () => null, resource: "module:purchasing" },
+        ...["workflows", "manufacturing", "distributor", "pos", "projects", "hr", "proposals", "documents", "calendar"].map((id) => ({
+          surfaceId: id, label: id, href: `/${id}`, icon: () => null,
+          resource: id === "distributor" ? "module:inventory" : `module:${id}`,
+        })),
         { surfaceId: "messages", label: "Messages", href: "/messages", icon: () => null, resource: "module:messages" },
       ],
     },
@@ -65,7 +81,10 @@ vi.mock("@lumiere/query-hooks/hooks/subscriptions", () => ({ useSubscriptions: r
 vi.mock("@lumiere/query-hooks/hooks/documents", () => ({ useDocuments: rowsHook("document") }))
 vi.mock("@lumiere/query-hooks/hooks/fleet", () => ({ useFleetVehicles: rowsHook("fleet_vehicle") }))
 vi.mock("@lumiere/query-hooks/hooks/calendar", () => ({ useCalendarEvents: rowsHook("calendar_event") }))
-vi.mock("@lumiere/query-hooks/hooks/pos", () => ({ usePosSessions: rowsHook("pos_session") }))
+vi.mock("@lumiere/query-hooks/hooks/pos", () => ({
+  usePosSessions: rowsHook("pos_session"),
+  usePosConfigs: rowsHook("pos_config"),
+}))
 vi.mock("@lumiere/query-hooks/hooks/manufacturing", () => ({ useMrpProductions: rowsHook("mrp_production") }))
 vi.mock("@lumiere/query-hooks/hooks/expenses", () => ({ useExpenseSheets: rowsHook("hr_expense_sheet") }))
 vi.mock("@lumiere/query-hooks/hooks/projects", () => ({ useProjects: rowsHook("project_project") }))
@@ -86,7 +105,10 @@ beforeEach(() => {
   push.mockReset()
   hookCalls.names.length = 0
   rbac.denied.clear()
+  rbac.ready = true
+  window.localStorage.clear()
   navigation.hidden.clear()
+  navigation.company = 11
   data.loading = false
   data.failed.clear()
   data.rows = {
@@ -118,7 +140,125 @@ function type(text: string) {
   fireEvent.change(screen.getByRole("combobox"), { target: { value: text } })
 }
 
+describe("Workflow discovery", () => {
+  it("reports selected workflow keys only for workflow entries", () => {
+    const select = vi.fn()
+    render(<ErpCommandPalette onWorkflowSelect={select} recordHref={recordHref} />)
+    const open = () => fireEvent.keyDown(window, { key: "k", ctrlKey: true })
+    open()
+    type("count stock")
+    fireEvent.click(screen.getByRole("option", { name: "Start a cycle count" }))
+    expect(select).toHaveBeenLastCalledWith("cycleCount", "/warehouse?tab=cycle-wizard")
+    open()
+    type("SO001")
+    fireEvent.click(screen.getByTestId("erp-command-palette-record-sale_order-1"))
+    expect(select).toHaveBeenCalledTimes(1)
+    data.rows.project_project = [{ id: 3, name: "PR-24", organizationId, companyId: 11 }]
+    open()
+    type("time entries PR-24")
+    fireEvent.click(screen.getByTestId("erp-command-palette-record-project_project-3"))
+    expect(select).toHaveBeenLastCalledWith("timeEntries", "/projects?tab=timesheets&filter=projectId%3A3")
+  })
+
+  it("counts a dismissed empty search once and ignores loading or failed searches", () => {
+    const empty = vi.fn()
+    render(<ErpCommandPalette onEmptySearch={empty} />)
+    const toggle = () => fireEvent.keyDown(window, { key: "k", ctrlKey: true })
+    toggle()
+    type("zz-no-match")
+    expect(empty).not.toHaveBeenCalled()
+    toggle()
+    expect(empty.mock.calls).toEqual([[]])
+    data.loading = true
+    toggle()
+    type("zz-loading")
+    toggle()
+    data.loading = false
+    data.failed.add("sale_order")
+    toggle()
+    type("zz-error")
+    toggle()
+    expect(empty).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ["count stock", "Start a cycle count", "/warehouse?tab=cycle-wizard"],
+    ["review count", "Review stock counts", "/warehouse?tab=cycle-counts"],
+    ["validate hours", "Review timesheets", "/projects?tab=timesheet-review"],
+    ["LÁTÉ   deliveries", "Late deliveries", "/distributor?stage=overdue-dispatches"],
+  ])("ranks %s first and opens the destination without record reads", (query, label, href) => {
+    openPalette()
+    type(query)
+    const first = screen.getAllByRole("option")[0]!
+    expect(first.textContent).toBe(label)
+    expect(hookCalls.names).toEqual([])
+    fireEvent.click(first)
+    expect(push).toHaveBeenCalledWith(href)
+  })
+
+  it("remembers a generic workflow key and rechecks it against company access on reopening", () => {
+    const view = render(<ErpCommandPalette />)
+    const toggle = () => fireEvent.keyDown(window, { key: "k", metaKey: true })
+    toggle()
+    type("low stock")
+    fireEvent.click(screen.getByRole("option", { name: "Low stock" }))
+    expect(push).toHaveBeenCalledWith("/warehouse?tab=stock&ownerQueue=low-stock")
+    expect(localStorage.getItem(localStorage.key(0)!)).toBe(JSON.stringify(["lowStock"]))
+    toggle()
+    expect(screen.getByRole("option", { name: "Low stock" })).toBeTruthy()
+    navigation.company = 22
+    view.rerender(<ErpCommandPalette />)
+    expect(screen.queryByRole("option", { name: "Low stock" })).toBeNull()
+    navigation.company = 11
+    rbac.denied.add("stock_quant:read")
+    view.rerender(<ErpCommandPalette />)
+    expect(screen.queryByRole("option", { name: "Low stock" })).toBeNull()
+  })
+})
+
 describe("ErpCommandPalette records", () => {
+  it.each([
+    ["Review proposals", "/proposals?tab=proposal-review"],
+    ["Review leave", "/hr?tab=leave-review"],
+    ["Review timesheets", "/projects?tab=timesheet-review"],
+    ["Delivery exceptions", "/distributor?stage=to_deliver"],
+    ["Manufacturing orders", "/manufacturing?tab=orders"],
+    ["POS sessions", "/pos?tab=admin"],
+    ["Workflow versions", "/workflows?tab=versions"],
+  ])("opens the native %s queue", (label, href) => {
+    openPalette()
+    type(label)
+    fireEvent.click(screen.getByRole("option", { name: label }))
+    expect(push).toHaveBeenCalledWith(href)
+  })
+
+  it("removes review shortcuts and remembered queues after permission changes", () => {
+    window.localStorage.setItem(recentCommandsStorageKey(organizationId), JSON.stringify([
+      { label: "Review leave", href: "/hr?tab=leave-review" },
+    ]))
+    rbac.denied.add("hr_leave:approve")
+    rbac.denied.add("project_timesheet:validate")
+    navigation.hidden.add("proposals")
+    openPalette()
+    expect(screen.queryByRole("option", { name: "Review leave" })).toBeNull()
+    type("review")
+    for (const name of ["Review leave", "Review proposals", "Review timesheets"]) {
+      expect(screen.queryByRole("option", { name })).toBeNull()
+    }
+  })
+
+  it("shows distribution shortcuts for either authorized company without pack setup", () => {
+    const view = render(<ErpCommandPalette open />)
+    type("delivery")
+    expect(screen.getByRole("option", { name: "Delivery exceptions" })).toBeTruthy()
+    navigation.company = 22
+    view.rerender(<ErpCommandPalette open />)
+    expect(screen.getByRole("option", { name: "Delivery exceptions" })).toBeTruthy()
+    navigation.company = 99
+    view.rerender(<ErpCommandPalette open />)
+    expect(screen.queryByRole("option", { name: "Delivery exceptions" })).toBeNull()
+  })
+
   it("offers an invoice workspace when the company has no invoice records", () => {
     data.rows = {}
     openPalette()
@@ -155,10 +295,10 @@ describe("ErpCommandPalette records", () => {
     }
   })
 
-  it("does not query or offer hidden modules under the Finance Alpha provider", () => {
+  it("offers Inventory and searches readable records under the Finance Alpha provider", () => {
     render(<WorkspaceProfileProvider value="finance-alpha"><ErpCommandPalette recordHref={recordHref} /></WorkspaceProfileProvider>)
     act(() => { fireEvent.keyDown(window, { key: "k", ctrlKey: true }) })
-    expect(screen.queryByRole("option", { name: "Inventory" })).toBeNull()
+    expect(screen.getByRole("option", { name: "Inventory" })).toBeTruthy()
     type("acme")
     expect(hookCalls.names).toContain("sale_order")
     expect(hookCalls.names).toContain("product")
@@ -308,5 +448,135 @@ describe("ErpCommandPalette records", () => {
   it("still lists modules when the query is short", () => {
     openPalette()
     expect(screen.getByText("Sales")).toBeTruthy()
+  })
+})
+
+describe("ErpCommandPalette Quick Create", () => {
+  it.each([
+    ["New customer invoice", "/accounting?tab=invoices&create=1"],
+    ["New vendor bill", "/accounting?tab=bills&create=1"],
+    ["New expense", "/expenses?tab=expenses&create=1"],
+    ["New sales order", "/sales?tab=orders&create=1"],
+  ])("routes %s without remembering it as navigation", (label, href) => {
+    openPalette()
+    fireEvent.click(screen.getByRole("option", { name: label }))
+    expect(push).toHaveBeenCalledWith(href)
+    expect(window.localStorage.getItem(recentCommandsStorageKey(organizationId))).toBeNull()
+  })
+
+  it("filters record-level denials and stale create recents", () => {
+    rbac.denied.add("account_move:create")
+    rbac.denied.add("sale_order:read")
+    window.localStorage.setItem(recentCommandsStorageKey(organizationId), JSON.stringify([
+      { label: "Old invoice action", href: "/accounting?create=1&tab=invoices" },
+      { label: "Old order action", href: "/sales?tab=orders&create=1" },
+      { label: "Previously opened sales", href: "/sales?tab=orders" },
+    ]))
+    openPalette()
+    expect(screen.queryByRole("option", { name: "New customer invoice" })).toBeNull()
+    expect(screen.queryByRole("option", { name: "New vendor bill" })).toBeNull()
+    expect(screen.queryByRole("option", { name: "New sales order" })).toBeNull()
+    expect(screen.queryByRole("option", { name: "Old invoice action" })).toBeNull()
+    expect(screen.queryByRole("option", { name: "Old order action" })).toBeNull()
+    expect(screen.getByRole("option", { name: "Previously opened sales" })).toBeTruthy()
+    expect(screen.getByRole("option", { name: "New expense" })).toBeTruthy()
+  })
+
+  it("waits for permissions before offering create actions", () => {
+    rbac.ready = false
+    openPalette()
+    expect(screen.queryByRole("option", { name: "New expense" })).toBeNull()
+  })
+})
+
+describe("ErpCommandPalette record commands", () => {
+  it("allows a web-only command to own its lookup without falling back to other record sources", () => {
+    render(<ErpCommandPalette open renderWorkflowResults={({ query }) =>
+      query.startsWith("review proposal ") ? <div role="status">Checking proposal</div> : null
+    } />)
+    type("review proposal P-17")
+    expect(screen.getByText("Checking proposal")).toBeTruthy()
+    expect(hookCalls.names).toEqual([])
+    type("SO001")
+    expect(screen.queryByText("Checking proposal")).toBeNull()
+    expect(screen.getByTestId("erp-command-palette-record-sale_order-1")).toBeTruthy()
+  })
+
+  it.each([
+    ["service VAN-12", "fleet_vehicle", { license_plate: "VAN-12" }, "/fleet/vehicles/42?tab=service"],
+    ["inspect VAN-12", "fleet_vehicle", { licensePlate: "VAN-12" }, "/fleet/vehicles/42?tab=inspections"],
+    ["time entries PR-24", "project_project", { name: "PR-24" }, "/projects?tab=timesheets&filter=projectId%3A42"],
+    ["quality check MO-42", "mrp_production", { origin: "Source" }, "/manufacturing/orders/42?tab=workorders"],
+    ["versions contract A", "document", { name: "Contract A" }, "/documents/42?tab=versions"],
+    ["reschedule site visit", "calendar_event", { name: "Site visit" }, "/calendar/events/42"],
+  ] as const)("opens %s using only the relevant model", (query, model, fields, href) => {
+    data.rows[model] = [{ ...fields, id: 42, organizationId, companyId: 11 }]
+    openPalette()
+    type(query)
+    expect(new Set(hookCalls.names)).toEqual(new Set([model]))
+    fireEvent.click(screen.getByTestId(`erp-command-palette-record-${model}-42`))
+    expect(push).toHaveBeenCalledWith(href)
+    expect(window.localStorage.getItem(recentCommandsStorageKey(organizationId))).toBeNull()
+  })
+
+  it("checks the active register company before offering a session review", () => {
+    data.rows.pos_config = [{ id: 1, organizationId, companyId: 11 }, { id: 2, organizationId, companyId: 22 }]
+    data.rows.pos_session = [
+      { id: 3, name: "POS-07", configId: 2, organizationId },
+      { id: 4, name: "POS-07", configId: 1, organizationId },
+    ]
+    openPalette()
+    type("close POS-07")
+    expect(new Set(hookCalls.names)).toEqual(new Set(["pos_session", "pos_config"]))
+    expect(screen.queryByTestId("erp-command-palette-record-pos_session-3")).toBeNull()
+    fireEvent.click(screen.getByTestId("erp-command-palette-record-pos_session-4"))
+    expect(push).toHaveBeenCalledWith("/pos/sessions/4")
+  })
+
+  it("ranks the exact reference first and drops rows outside the active scope", () => {
+    const project = { organizationId, companyId: 11, name: "PR-24" }
+    data.rows.project_project = [
+      { ...project, id: 1, name: "PR-240" },
+      { ...project, id: 2, companyId: 22 },
+      { ...project, id: 3, organizationId: 8 },
+      { ...project, id: 4 },
+      { ...project, id: "4" },
+    ]
+    const { rerender } = render(<ErpCommandPalette open />)
+    type("time entries PR-24")
+    expect(screen.getAllByTestId(/^erp-command-palette-record-project_project-/).map((el) => el.dataset.testid))
+      .toEqual(["erp-command-palette-record-project_project-4", "erp-command-palette-record-project_project-1"])
+    navigation.company = 22
+    rerender(<ErpCommandPalette open />)
+    expect(screen.queryByTestId("erp-command-palette-record-project_project-4")).toBeNull()
+  })
+
+  it.each([
+    ["time entries PR-24", "project_timesheet:read"],
+    ["service VAN-12", "fleet_vehicle:read"],
+    ["inspect VAN-12", "fleet_inspection:read"],
+    ["close POS-07", "pos_session:close"],
+    ["reschedule site visit", "calendar_event:write"],
+  ])("skips unauthorized %s reads", (query, permission) => {
+    rbac.denied.add(permission)
+    openPalette()
+    type(query)
+    expect(hookCalls.names).toEqual([])
+  })
+
+  it("uses the expense sheet permission for the expense report route", () => {
+    rbac.denied.add("expense_sheet:read")
+    openPalette()
+    type("travel")
+    expect(hookCalls.names).not.toContain("hr_expense_sheet")
+  })
+
+  it("rechecks the action grant before opening an existing result", () => {
+    data.rows.fleet_vehicle = [{ id: 7, organizationId, companyId: 11, licensePlate: "VAN-12" }]
+    openPalette()
+    type("service VAN-12")
+    rbac.denied.add("fleet_service_record:read")
+    fireEvent.click(screen.getByTestId("erp-command-palette-record-fleet_vehicle-7"))
+    expect(push).not.toHaveBeenCalled()
   })
 })

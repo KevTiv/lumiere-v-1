@@ -101,7 +101,9 @@ pub fn run_purchasing_phase1_purchase_orders_test(ctx: &ReducerContext) -> Resul
 #[spacetimedb::reducer]
 pub fn run_purchasing_phase1_returns_advanced_test(ctx: &ReducerContext) -> Result<(), String> {
     phase1_returns_advanced_test::test_phase1_returns_credits_and_integrations(ctx)
-        .map_err(|e| format!("purchasing_phase1_returns_advanced: {e}"))
+        .map_err(|e| format!("purchasing_phase1_returns_advanced: {e}"))?;
+    phase1_returns_advanced_test::test_fin03_taxed_bill_linked_vendor_credit(ctx)
+        .map_err(|e| format!("fin03_taxed_bill_linked_vendor_credit: {e}"))
 }
 
 #[spacetimedb::reducer]

@@ -1,5 +1,6 @@
 "use client"
 
+import { optionalTrimmedString as formText } from "@lumiere/erp-shared/form-coercion"
 import { useCallback, useRef, useState, type ReactNode } from "react"
 import type { FormConfig, FormField } from "../lib/form-types"
 import { FormModal } from "./form-modal"
@@ -63,6 +64,7 @@ export interface FormDialogRequest {
   title: string
   description?: string
   submitLabel?: string
+  size?: "sm" | "md"
   fields: FormField[]
 }
 
@@ -73,6 +75,7 @@ function toFormConfig(request: FormDialogRequest): FormConfig {
     title: request.title.replace(/\s*(…|\.\.\.)$/, ""),
     description: request.description,
     submitLabel: request.submitLabel,
+    size: request.size,
     sections: [{ id: "main", fields: request.fields }],
   }
 }
@@ -85,11 +88,7 @@ export function formNumber(value: unknown): number | undefined {
 }
 
 /** Optional trimmed text from a form submission ("" → undefined). */
-export function formText(value: unknown): string | undefined {
-  if (value == null) return undefined
-  const text = String(value).trim()
-  return text === "" ? undefined : text
-}
+export { formText }
 
 /** Select options for picking a record by name instead of typing its id. */
 export function recordOptions<T>(

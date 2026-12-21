@@ -8,22 +8,22 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Dimension | Count |
 | --- | ---: |
-| Total contract operations | 1463 |
-| Client-facing operations | 948 |
-| Non-client operations | 515 |
+| Total contract operations | 1582 |
+| Client-facing operations | 982 |
+| Non-client operations | 600 |
 | Unowned client-facing operations | 0 |
 | Review-required rows | 0 |
-| Reconciled Rust reducer rows | 1228 |
-| Contract-only operations | 235 |
+| Reconciled Rust reducer rows | 1313 |
+| Contract-only operations | 269 |
 
 ### Dispositions
 
 | Disposition | Count |
 | --- | ---: |
-| `future-disabled` | 81 |
-| `horizontal` | 156 |
-| `internal-support` | 520 |
-| `primary-workflow` | 706 |
+| `future-disabled` | 72 |
+| `horizontal` | 164 |
+| `internal-support` | 605 |
+| `primary-workflow` | 741 |
 
 ### Owners
 
@@ -32,26 +32,26 @@ This artifact classifies operation ownership and current disposition only. It do
 | `COV-03` | 78 |
 | `COV-04` | 95 |
 | `COV-05` | 76 |
-| `COV-06` | 142 |
+| `COV-06` | 145 |
 | `COV-07` | 38 |
-| `COV-08` | 173 |
-| `COV-09` | 68 |
-| `COV-10` | 47 |
+| `COV-08` | 177 |
+| `COV-09` | 69 |
+| `COV-10` | 50 |
 | `COV-11` | 37 |
 | `COV-12` | 45 |
-| `COV-13` | 2 |
+| `COV-13` | 5 |
 | `COV-14` | 13 |
-| `COV-15` | 7 |
+| `COV-15` | 8 |
 | `COV-16` | 25 |
 | `COV-17` | 40 |
-| `COV-18` | 45 |
+| `COV-18` | 52 |
 | `COV-19` | 19 |
-| `COV-20` | 24 |
-| `COV-21` | 43 |
+| `COV-20` | 25 |
+| `COV-21` | 47 |
 | `COV-22` | 85 |
-| `COV-23` | 86 |
-| `GOV/CAP` | 137 |
-| `INTERNAL` | 138 |
+| `COV-23` | 95 |
+| `GOV/CAP` | 215 |
+| `INTERNAL` | 143 |
 
 ## Classification rules
 
@@ -65,7 +65,7 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Operation | Client | Owner | Disposition | Coverage | Source |
 | --- | --- | --- | --- | --- | --- |
-| `abandon_bank_statement_settlement` | yes | `COV-08` | `future-disabled` | `backend-only` | `accounting/bank_settlement_lifecycle.rs` |
+| `abandon_bank_statement_settlement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_settlement_lifecycle.rs` |
 | `accept_ai_provider_attempt` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
 | `accept_sale_order_quotation` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
 | `accept_user_invite` | no | `COV-23` | `internal-support` | `future-disabled` | `core/auth.rs` |
@@ -73,7 +73,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `acknowledge_insight` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/intelligence.rs` |
 | `acknowledge_iot_action` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/actions.rs` |
 | `activate_consignment_agreement` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/consignment.rs` |
-| `activate_pos_config` | yes | `COV-04` | `future-disabled` | `command-only` | `sales/pos_config.rs` |
+| `activate_pos_config` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_config.rs` |
 | `activate_revenue_recognition_rule` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
 | `activate_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
 | `activate_subscription_plan` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
@@ -104,11 +104,33 @@ This artifact classifies operation ownership and current disposition only. It do
 | `advance_ai_run_checkpoint` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `advance_subscription_dunning` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_dunning.rs` |
 | `ai_action_draft_request_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/spend_reads.rs` |
+| `ai_artifact_component_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_capability_execution_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_evidence_claim_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_evidence_contribution_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_evidence_decision_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_evidence_dependency_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_evidence_passage_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_evidence_source_change_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_evidence_source_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_evidence_source_version_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_knowledge_entry_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_knowledge_entry_version_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_knowledge_review_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `ai_metered_price_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/metered_spend.rs` |
+| `ai_metered_usage_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/metered_spend.rs` |
+| `ai_owner_configuration_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/owner_configuration.rs` |
+| `ai_owner_configuration_receipt_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/owner_configuration.rs` |
 | `ai_provider_attempt_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/spend_reads.rs` |
+| `ai_run_budget_park_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/run_lifecycle_reads.rs` |
+| `ai_run_lifecycle_event_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/run_lifecycle_reads.rs` |
+| `ai_run_lifecycle_state_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/run_lifecycle_reads.rs` |
+| `ai_run_question_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/run_lifecycle_reads.rs` |
+| `ai_run_queued_input_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/run_lifecycle_reads.rs` |
 | `ai_spend_budget_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/spend_reads.rs` |
 | `ai_spend_price_snapshot_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/spend_reads.rs` |
 | `ai_spend_reservation_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/spend_reads.rs` |
-| `allocate_payment_transaction` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/payment_management.rs` |
+| `allocate_payment_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_management.rs` |
 | `amend_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
 | `answer_proposal_clarification` | no | `COV-17` | `internal-support` | `command-only` | `proposals/proposals.rs` |
 | `append_ai_agent_run_step` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skills.rs` |
@@ -116,7 +138,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `append_crm_conversation_message` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/inbox.rs` |
 | `apply_document_legal_hold` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/legal_hold.rs` |
 | `apply_expense_advance_to_sheet` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_d.rs` |
-| `apply_expense_integration_intent` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_d.rs` |
+| `apply_expense_integration_intent` | yes | `COV-11` | `future-disabled` | `hook-only` | `expenses/expense_wave_d.rs` |
 | `apply_global_migrations` | no | `COV-23` | `internal-support` | `future-disabled` | `core/migrations.rs` |
 | `apply_historical_payment_allocations` | no | `COV-08` | `internal-support` | `backend-only` | `accounting/historical_payment_migration.rs` |
 | `apply_hr_integration_intent` | no | `COV-09` | `internal-support` | `command-only` | `hr/integrations.rs` |
@@ -131,8 +153,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `apply_project_change_order` | no | `COV-10` | `internal-support` | `command-only` | `projects/psa_advanced.rs` |
 | `apply_project_integration_intent` | no | `COV-10` | `internal-support` | `backend-only` | `projects/psa_advanced.rs` |
 | `apply_proposal_analysis` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
-| `apply_proposal_template` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
-| `apply_reconciliation_rules` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
+| `apply_proposal_template` | yes | `COV-17` | `future-disabled` | `hook-only` | `proposals/proposals.rs` |
+| `apply_reconciliation_rules` | yes | `COV-08` | `future-disabled` | `hook-only` | `accounting/bank_reconciliation.rs` |
 | `apply_sale_order_options` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_extensions.rs` |
 | `apply_sale_promotion_to_order` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_extensions.rs` |
 | `apply_subscription_bundle` | no | `COV-12` | `internal-support` | `command-only` | `subscriptions/subscription_bundles.rs` |
@@ -147,22 +169,22 @@ This artifact classifies operation ownership and current disposition only. It do
 | `approve_intercompany_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/intercompany.rs` |
 | `approve_leave` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |
 | `approve_proposal` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
-| `approve_purchase_requisition` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/purchase_orders.rs` |
+| `approve_purchase_requisition` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `approve_supplier_intake` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/vendor_management.rs` |
-| `archive_ai_chat_session` | yes | `GOV/CAP` | `future-disabled` | `command-only` | `ai/chat.rs` |
+| `archive_ai_chat_session` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/chat.rs` |
 | `archive_contact_category` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contacts.rs` |
 | `archive_contact_identity` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contact_identities.rs` |
 | `archive_employee` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/employees.rs` |
 | `archive_financial_report` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
-| `archive_payment_account` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/payment_management.rs` |
+| `archive_payment_account` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_management.rs` |
 | `ask_ai_run_question` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `assign_benefit_enrollment` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/benefits.rs` |
 | `assign_contact_role` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contact_roles.rs` |
 | `assign_onboarding_template` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/onboarding.rs` |
 | `assign_quality_alert` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
-| `assign_role` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
+| `assign_role` | yes | `COV-23` | `future-disabled` | `hook-only` | `core/permissions.rs` |
 | `assign_stock_move` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
-| `assign_stock_picking` | yes | `COV-06` | `future-disabled` | `command-only` | `inventory/stock.rs` |
+| `assign_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `assign_tag_to_contact` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contacts.rs` |
 | `assign_task_users` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/tasks.rs` |
 | `assign_team_member_skill` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skills.rs` |
@@ -189,39 +211,48 @@ This artifact classifies operation ownership and current disposition only. It do
 | `bootstrap_new_tenant` | no | `COV-23` | `internal-support` | `internal-intentional` | `core/organization.rs` |
 | `cancel_account_move` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `cancel_ai_agent_run` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skills.rs` |
+| `cancel_ai_embedding_job` | no | `INTERNAL` | `internal-support` | `future-disabled` | `core/queue.rs` |
+| `cancel_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
+| `cancel_approved_leave` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |
 | `cancel_budget` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/budgeting.rs` |
 | `cancel_consolidation` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
 | `cancel_contract` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/contracts.rs` |
 | `cancel_intercompany_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/intercompany.rs` |
-| `cancel_landed_cost` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/landed_costs.rs` |
+| `cancel_landed_cost` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/landed_costs.rs` |
 | `cancel_manufacturing_order` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `cancel_message_batch` | yes | `COV-19` | `future-disabled` | `command-only` | `api-server/src/routes/messaging.rs` |
 | `cancel_payment` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payments.rs` |
 | `cancel_payslip` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/payroll.rs` |
 | `cancel_picking_batch` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/delivery_shipping.rs` |
-| `cancel_purchase_order` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/purchase_orders.rs` |
-| `cancel_purchase_requisition` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/purchase_orders.rs` |
+| `cancel_purchase_order` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
+| `cancel_purchase_requisition` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `cancel_quality_alert` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `cancel_queue_job` | no | `INTERNAL` | `internal-support` | `backend-only` | `core/queue.rs` |
-| `cancel_replenishment_run` | yes | `COV-06` | `future-disabled` | `command-only` | `inventory/replenishment.rs` |
-| `cancel_return_order` | yes | `COV-04` | `future-disabled` | `command-only` | `sales/return_orders.rs` |
+| `cancel_replenishment_run` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/replenishment.rs` |
+| `cancel_return_order` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/return_orders.rs` |
 | `cancel_sale_commission` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_extensions.rs` |
 | `cancel_sale_order` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
 | `cancel_stock_move` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `cancel_stock_package` | no | `COV-06` | `internal-support` | `command-only` | `inventory/packing.rs` |
-| `cancel_stock_picking` | yes | `COV-06` | `future-disabled` | `command-only` | `inventory/stock.rs` |
+| `cancel_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `cancel_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
 | `cancel_workflow` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/runtime.rs` |
 | `cancel_workflow_outbox` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/delivery.rs` |
 | `cancel_workflow_timer` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/delivery.rs` |
+| `change_formality` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `formalities/mod.rs` |
+| `change_formality_rule` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `formalities/schedule.rs` |
+| `check_ai_agent_activation` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/agents.rs` |
 | `check_mo_availability` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `claim_ai_capability_execution` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/capability_execution.rs` |
+| `claim_ai_metered_dispatch` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/metered_spend.rs` |
 | `claim_ai_skill_certification` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skill_registry.rs` |
+| `claim_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `claim_hub_with_token` | no | `COV-16` | `internal-support` | `backend-only` | `iot/registry.rs` |
+| `claim_project_delivery` | no | `COV-10` | `internal-support` | `internal-intentional` | `projects/psa_advanced.rs` |
 | `claim_queue_job` | no | `INTERNAL` | `internal-support` | `backend-only` | `core/queue.rs` |
 | `claim_reviewed_mail_delivery` | no | `COV-18` | `internal-support` | `backend-only` | `documents/templates.rs` |
 | `claim_workflow_human_task` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/approvals.rs` |
-| `cleanup_abandoned_account_move_import` | yes | `COV-22` | `horizontal` | `command-only` | `data_ops/import_tracker.rs` |
+| `cleanup_abandoned_account_move_import` | yes | `COV-22` | `horizontal` | `reachable-ui` | `data_ops/import_tracker.rs` |
 | `cleanup_stale_proposal_presence` | no | `COV-17` | `internal-support` | `command-only` | `proposals/proposals.rs` |
 | `clear_contact_categories` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contacts.rs` |
 | `clear_document_presence` | no | `COV-18` | `internal-support` | `command-only` | `documents/presence.rs` |
@@ -240,7 +271,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `close_account_period` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fiscal_periods.rs` |
 | `close_fiscal_year` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fiscal_periods.rs` |
 | `close_pos_session` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_transactions.rs` |
-| `close_purchase_requisition` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/purchase_orders.rs` |
+| `close_purchase_requisition` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `close_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
 | `close_ticket` | yes | `COV-14` | `primary-workflow` | `reachable-ui` | `helpdesk/tickets.rs` |
 | `compare_ai_runs_checked` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
@@ -264,34 +295,39 @@ This artifact classifies operation ownership and current disposition only. It do
 | `compute_bom_cost` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/bill_of_materials.rs` |
 | `compute_depreciation_board` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
 | `compute_invoice_totals` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
-| `compute_landed_costs` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/landed_costs.rs` |
+| `compute_landed_costs` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/landed_costs.rs` |
 | `compute_pos_session_totals` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_transactions.rs` |
 | `compute_purchase_order_line_totals` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `compute_purchase_order_totals` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `compute_so_totals` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
+| `configure_ai_metered_price` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/metered_spend.rs` |
 | `configure_ai_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
+| `configure_ai_symbolic_endpoint` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
 | `configure_contact_identity_verification_authority` | no | `COV-03` | `internal-support` | `backend-only` | `crm/contact_identities.rs` |
-| `configure_manufacturing_valuation` | yes | `COV-07` | `future-disabled` | `backend-only` | `manufacturing/costing.rs` |
-| `configure_workcenter_cost_rate` | yes | `COV-07` | `future-disabled` | `backend-only` | `manufacturing/costing.rs` |
+| `configure_manufacturing_valuation` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/costing.rs` |
+| `configure_workcenter_cost_rate` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/costing.rs` |
 | `confirm_account_asset` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
+| `confirm_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `confirm_budget` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/budgeting.rs` |
 | `confirm_manufacturing_order` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `confirm_payslip` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/payroll.rs` |
-| `confirm_purchase_order` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/purchase_orders.rs` |
+| `confirm_purchase_order` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `confirm_purchase_return` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_returns.rs` |
-| `confirm_return_order` | yes | `COV-04` | `future-disabled` | `command-only` | `sales/return_orders.rs` |
+| `confirm_return_order` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/return_orders.rs` |
 | `confirm_sales_order` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
 | `confirm_stock_move` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `confirm_stock_package` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/packing.rs` |
-| `confirm_stock_picking` | yes | `COV-06` | `future-disabled` | `command-only` | `inventory/stock.rs` |
+| `confirm_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `consume_mo_materials` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
+| `control_workflow_schedule` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/designer/control.rs` |
 | `convert_lead_to_customer` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
 | `convert_opportunity_to_sale_order` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/opportunities.rs` |
 | `convert_proposal_to_project` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `convert_proposal_to_sale_order` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `convert_purchase_requisition_to_po` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `correct_ai_decision_case` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/decision_precedent.rs` |
-| `create_account_account` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/chart_of_accounts.rs` |
+| `correct_withheld_ai_agent_runs` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/withheld_run_correction.rs` |
+| `create_account_account` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/chart_of_accounts.rs` |
 | `create_account_account_type` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/chart_of_accounts.rs` |
 | `create_account_asset` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
 | `create_account_bank_statement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
@@ -301,7 +337,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_account_move` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `create_account_period` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fiscal_periods.rs` |
 | `create_account_reconciliation_widget` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
-| `create_account_tax` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/tax_management.rs` |
+| `create_account_tax` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/tax_management.rs` |
 | `create_account_tax_group` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/tax_management.rs` |
 | `create_activity` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/activities.rs` |
 | `create_adjustment_reason` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/inventory_adjustments.rs` |
@@ -311,6 +347,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_ai_chat_session` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/chat.rs` |
 | `create_ai_insight` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/intelligence.rs` |
 | `create_ai_knowledge_entry` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/knowledge_entry.rs` |
+| `create_ai_prepaid_account` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/prepaid.rs` |
 | `create_ai_reducer_allowlist` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/reducer_allowlist.rs` |
 | `create_ai_run_action_draft` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/action_drafts.rs` |
 | `create_ai_skill` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skills.rs` |
@@ -333,12 +370,13 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_bill_from_purchase_order` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `create_billing_account` | no | `COV-23` | `internal-support` | `future-disabled` | `core/billing.rs` |
 | `create_bom` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/bill_of_materials.rs` |
-| `create_bom_byproduct` | yes | `COV-07` | `future-disabled` | `backend-only` | `manufacturing/bill_of_materials.rs` |
+| `create_bom_byproduct` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/bill_of_materials.rs` |
 | `create_budget_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/budgeting.rs` |
 | `create_budget_post` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/budgeting.rs` |
 | `create_calendar_event` | yes | `COV-19` | `horizontal` | `reachable-ui` | `crm/activities.rs` |
 | `create_company` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/organization.rs` |
-| `create_company_stock_location` | yes | `COV-06` | `future-disabled` | `backend-only` | `inventory/warehouse.rs` |
+| `create_company_fleet_service_type` | yes | `COV-15` | `primary-workflow` | `reachable-ui` | `fleet/fleet.rs` |
+| `create_company_stock_location` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse.rs` |
 | `create_consignment_agreement` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/procurement_advanced.rs` |
 | `create_consolidation_account` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
 | `create_consolidation_journal` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
@@ -372,11 +410,11 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_document_template` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/templates.rs` |
 | `create_elimination_entry` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
 | `create_employee` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/employees.rs` |
-| `create_exchange_order_from_return` | yes | `COV-04` | `future-disabled` | `command-only` | `sales/oms_extensions.rs` |
+| `create_exchange_order_from_return` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_extensions.rs` |
 | `create_expense` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
 | `create_expense_advance` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_d.rs` |
 | `create_expense_card_statement_line` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_e.rs` |
-| `create_expense_integration_intent` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_d.rs` |
+| `create_expense_integration_intent` | yes | `COV-11` | `future-disabled` | `hook-only` | `expenses/expense_wave_d.rs` |
 | `create_expense_project_rebill` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_depth.rs` |
 | `create_expense_receipt` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
 | `create_expense_reimbursement_payment` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
@@ -397,7 +435,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_hr_employee_document` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/documents.rs` |
 | `create_hr_employee_skill` | no | `COV-09` | `internal-support` | `command-only` | `hr/skills.rs` |
 | `create_hr_global_assignment` | no | `COV-09` | `internal-support` | `command-only` | `hr/global_assignment.rs` |
-| `create_hr_integration_intent` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/integrations.rs` |
+| `create_hr_integration_intent` | yes | `COV-09` | `future-disabled` | `hook-only` | `hr/integrations.rs` |
 | `create_hr_labor_cost_snapshot` | no | `COV-09` | `internal-support` | `command-only` | `hr/wfm.rs` |
 | `create_hr_shift_opt_job` | no | `COV-09` | `internal-support` | `command-only` | `hr/wfm.rs` |
 | `create_hr_skill` | no | `COV-09` | `internal-support` | `command-only` | `hr/skills.rs` |
@@ -405,8 +443,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_intercompany_rule` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/intercompany.rs` |
 | `create_intercompany_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/intercompany.rs` |
 | `create_inventory_adjustment` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/inventory_adjustments.rs` |
-| `create_inventory_close` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/inventory_close.rs` |
-| `create_inventory_integration_intent` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/integration.rs` |
+| `create_inventory_close` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/inventory_close.rs` |
+| `create_inventory_integration_intent` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/integration.rs` |
 | `create_invoice_from_sale_order` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `create_invoice_reminder_batch` | yes | `COV-19` | `horizontal` | `reachable-ui` | `core/operational_messaging.rs` |
 | `create_iot_action` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/actions.rs` |
@@ -424,7 +462,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_loyalty_card` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_transactions.rs` |
 | `create_loyalty_program` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_config.rs` |
 | `create_mail_template` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/templates.rs` |
-| `create_manual_account_invoice` | yes | `COV-08` | `future-disabled` | `backend-only` | `accounting/manual_invoices.rs` |
+| `create_manual_account_invoice` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/manual_invoices.rs` |
 | `create_manual_invoice` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/journal_entries.rs` |
 | `create_manufacturing_order` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `create_message_batch` | yes | `COV-19` | `horizontal` | `reachable-ui` | `core/operational_messaging.rs` |
@@ -434,11 +472,12 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_opportunity` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/opportunities.rs` |
 | `create_opportunity_line` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/opportunities.rs` |
 | `create_opportunity_stage` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/opportunities.rs` |
-| `create_organization` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/organization.rs` |
-| `create_packaging_material` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse_operations.rs` |
+| `create_organization` | yes | `COV-23` | `future-disabled` | `hook-only` | `core/organization.rs` |
+| `create_packaging_material` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/warehouse_operations.rs` |
 | `create_partner_bank` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/vendor_management.rs` |
 | `create_payment` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payments.rs` |
 | `create_payment_account` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_management.rs` |
+| `create_payment_collection_intent` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
 | `create_payment_fee` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_management.rs` |
 | `create_payment_method` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_config.rs` |
 | `create_payment_term` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_terms.rs` |
@@ -472,13 +511,13 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_proposal` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `create_proposal_clarification` | no | `COV-17` | `internal-support` | `command-only` | `proposals/proposals.rs` |
 | `create_proposal_clause` | no | `COV-17` | `internal-support` | `command-only` | `proposals/proposals.rs` |
-| `create_proposal_integration_intent` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
+| `create_proposal_integration_intent` | yes | `COV-17` | `future-disabled` | `hook-only` | `proposals/proposals.rs` |
 | `create_proposal_template` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `create_public_holiday` | no | `COV-10` | `internal-support` | `command-only` | `projects/capacity.rs` |
 | `create_purchase_blanket_order` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/procurement_advanced.rs` |
 | `create_purchase_contract` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/procurement_advanced.rs` |
 | `create_purchase_order` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/purchase_orders.rs` |
-| `create_purchase_order_once` | yes | `COV-05` | `future-disabled` | `backend-only` | `purchasing/order_creation_operations.rs` |
+| `create_purchase_order_once` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/order_creation_operations.rs` |
 | `create_purchase_requisition` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `create_purchase_return` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_returns.rs` |
 | `create_purchase_rfq` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/sourcing.rs` |
@@ -493,6 +532,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_resource_allocation` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/capacity.rs` |
 | `create_return_order` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/return_orders.rs` |
 | `create_revenue_recognition_rule` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
+| `create_reviewed_stock_draft` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/reviewed_stock.rs` |
 | `create_role` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
 | `create_routing_workcenter` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/bill_of_materials.rs` |
 | `create_salary_rule` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/payroll.rs` |
@@ -549,18 +589,19 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_warehouse_sync_intent` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse_sync.rs` |
 | `create_warehouse_task` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse_operations.rs` |
 | `create_whatsapp_business_account` | yes | `COV-23` | `future-disabled` | `future-disabled` | `integrations/whatsapp_business.rs` |
-| `create_work_schedule` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/attendance.rs` |
+| `create_work_schedule` | yes | `COV-09` | `future-disabled` | `hook-only` | `hr/attendance.rs` |
 | `create_workcenter` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/work_centers.rs` |
 | `create_workflow` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/definitions.rs` |
 | `create_workflow_delegation` | no | `COV-21` | `internal-support` | `command-only` | `workflow/authorization.rs` |
 | `create_workflow_migration_plan` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/migration.rs` |
 | `create_working_calendar` | no | `COV-10` | `internal-support` | `command-only` | `projects/capacity.rs` |
 | `create_workorder` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
-| `create_workorder_quality_check` | yes | `COV-06` | `future-disabled` | `backend-only` | `inventory/quality.rs` |
+| `create_workorder_quality_check` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `crm_integrity_inventory` | no | `COV-03` | `internal-support` | `backend-only` | `crm/integrity_inventory.rs` |
-| `deactivate_pos_config` | yes | `COV-04` | `future-disabled` | `command-only` | `sales/pos_config.rs` |
+| `deactivate_pos_config` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pos_config.rs` |
 | `deactivate_revenue_recognition_rule` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
 | `deactivate_subscription_plan` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
+| `decide_ai_symbolic_proposal` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
 | `decide_workflow_human_task` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/approvals.rs` |
 | `delete_account_asset` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
 | `delete_account_bank_statement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
@@ -579,7 +620,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `delete_company` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/organization.rs` |
 | `delete_contact` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contacts.rs` |
 | `delete_document` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/documents.rs` |
-| `delete_document_folder` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/documents.rs` |
+| `delete_document_folder` | yes | `COV-18` | `future-disabled` | `hook-only` | `documents/documents.rs` |
 | `delete_financial_report` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
 | `delete_fiscal_year` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fiscal_periods.rs` |
 | `delete_form_field` | yes | `COV-22` | `horizontal` | `reachable-ui` | `forms/mod.rs` |
@@ -596,6 +637,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `delete_landed_cost` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/landed_costs.rs` |
 | `delete_lead` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
 | `delete_partner_bank` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/vendor_management.rs` |
+| `delete_payment_provider_connection` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
 | `delete_payment_term` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_terms.rs` |
 | `delete_payment_term_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_terms.rs` |
 | `delete_pricelist` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/pricelists.rs` |
@@ -609,7 +651,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `delete_quality_alert_reason` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `delete_quality_point` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `delete_quality_team` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
-| `delete_record_custom_field_values` | yes | `COV-22` | `horizontal` | `reachable-ui` | `forms/mod.rs` |
+| `delete_record_custom_field_values` | yes | `COV-22` | `horizontal` | `backend-only` | `forms/mod.rs` |
 | `delete_resource_allocation` | no | `COV-10` | `internal-support` | `command-only` | `projects/capacity.rs` |
 | `delete_sale_order_line` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
 | `delete_sale_order_option` | no | `COV-04` | `internal-support` | `command-only` | `sales/oms_extensions.rs` |
@@ -632,27 +674,37 @@ This artifact classifies operation ownership and current disposition only. It do
 | `deprecate_account_account` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/chart_of_accounts.rs` |
 | `dev_promote_caller_superuser` | no | `COV-23` | `internal-support` | `internal-intentional` | `core/auth.rs` |
 | `dismiss_insight` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/intelligence.rs` |
+| `dispatch_cycle_count_rotation` | no | `COV-06` | `internal-support` | `backend-only` | `inventory/cycle_count/rotation.rs` |
 | `dispatch_due_owner_reports` | no | `COV-20` | `internal-support` | `backend-only` | `analytics/reports.rs` |
 | `dispose_account_asset` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
 | `done_budget` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/budgeting.rs` |
 | `done_stock_move` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `done_stock_package` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/packing.rs` |
+| `edit_ai_run_follow_up` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_followup_queue.rs` |
+| `enable_ai_prepaid_account` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/prepaid.rs` |
 | `end_contact_relationship` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contacts.rs` |
 | `end_contact_role` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contact_roles.rs` |
 | `end_user_session` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/users.rs` |
+| `enqueue_ai_run_follow_up` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_followup_queue.rs` |
 | `enqueue_job` | no | `INTERNAL` | `internal-support` | `backend-only` | `core/queue.rs` |
+| `enroll_ai_company_defaults` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/platform_defaults.rs` |
+| `enroll_persistent_platform_operator` | no | `INTERNAL` | `internal-support` | `backend-only` | `core/platform_operator.rs` |
+| `ensure_ai_managed_allowance` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/platform_defaults.rs` |
 | `ensure_dev_admin` | no | `INTERNAL` | `internal-support` | `internal-intentional` | `src/seed.rs` |
 | `error_intercompany_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/intercompany.rs` |
+| `evaluate_ai_work_program_recipe` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/work_program_learning.rs` |
 | `evaluate_dynamic_segment` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/segments.rs` |
-| `execute_cross_dock` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/cross_dock.rs` |
-| `execute_directed_putaway` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/putaway.rs` |
+| `execute_cross_dock` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/cross_dock.rs` |
+| `execute_directed_putaway` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/putaway.rs` |
 | `execute_replenishment_rule` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/replenishment.rs` |
 | `execute_retention_purge` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/privacy.rs` |
+| `execute_reviewed_sale_step` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/reviewed_sales.rs` |
 | `expire_ai_action_drafts` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/action_drafts.rs` |
 | `expire_contract` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/contracts.rs` |
 | `explode_bom` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/bill_of_materials.rs` |
 | `export_financial_report` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
 | `fail_ai_skill_certification` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skill_registry.rs` |
+| `fail_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `fail_expense_integration_intent` | no | `COV-11` | `internal-support` | `command-only` | `expenses/expense_wave_d.rs` |
 | `fail_iot_action` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/actions.rs` |
 | `fail_organization_reconstruction` | no | `COV-23` | `internal-support` | `future-disabled` | `core/reconstruction.rs` |
@@ -662,20 +714,24 @@ This artifact classifies operation ownership and current disposition only. It do
 | `fail_scheduled_owner_report_run` | no | `COV-20` | `internal-support` | `backend-only` | `analytics/reports.rs` |
 | `fail_subscription_payment_intent` | no | `COV-12` | `internal-support` | `command-only` | `subscriptions/subscription_payment.rs` |
 | `fail_warehouse_sync_intent` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse_sync.rs` |
-| `fail_workorder_quality_check` | yes | `COV-06` | `future-disabled` | `backend-only` | `inventory/quality.rs` |
+| `fail_workorder_quality_check` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `finalize_embedding_job` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/intelligence.rs` |
 | `finalize_import_assistant_job` | yes | `COV-22` | `horizontal` | `reachable-ui` | `data_ops/import_mapping_templates.rs` |
 | `finalize_pos_order_archive` | no | `COV-04` | `internal-support` | `backend-only` | `sales/pos_transactions.rs` |
 | `find_duplicate_contacts` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/duplicate.rs` |
 | `finish_manufacturing_order` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
-| `finish_manufacturing_order_with_tracking` | yes | `COV-07` | `future-disabled` | `backend-only` | `manufacturing/manufacturing_orders.rs` |
+| `finish_manufacturing_order_with_tracking` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `finish_workorder` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
+| `fire_ai_draft_review` | no | `GOV/CAP` | `internal-support` | `internal-intentional` | `ai/action_drafts.rs` |
+| `fire_ai_run_budget_resume` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/budget_park.rs` |
 | `fire_workflow_timer` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/delivery.rs` |
 | `fork_ai_run_checked` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `generate_eu_vat_report` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
 | `generate_financial_report` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
 | `generate_hub_pairing_token` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/registry.rs` |
 | `generate_subscription_invoice` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
+| `get_ai_symbolic_report_run` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_runs.rs` |
+| `get_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_runs.rs` |
 | `get_form_configuration` | no | `COV-22` | `internal-support` | `backend-only` | `forms/mod.rs` |
 | `get_organization_form_configs` | no | `COV-22` | `internal-support` | `backend-only` | `forms/mod.rs` |
 | `grant_delegated_admin_scope` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
@@ -756,16 +812,20 @@ This artifact classifies operation ownership and current disposition only. It do
 | `interrupt_ai_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `invalidate_workflow_human_task` | no | `COV-21` | `internal-support` | `command-only` | `workflow/approvals.rs` |
 | `invoice_po_line` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
+| `knowledge_guide_actor_profile_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
+| `knowledge_guide_authority_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/runtime_reads.rs` |
 | `link_device_to_location` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/integrations.rs` |
 | `link_device_to_pos` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/integrations.rs` |
 | `link_device_to_quality_check` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/integrations.rs` |
 | `link_device_to_workcenter` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/integrations.rs` |
 | `link_proposal_version_esign` | no | `COV-17` | `internal-support` | `command-only` | `proposals/proposals.rs` |
 | `link_subcontractor_cost_to_project` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/psa_advanced.rs` |
+| `list_ai_symbolic_consent` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_proposals.rs` |
+| `list_ai_symbolic_proposals` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_proposals.rs` |
 | `lock_document` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/documents.rs` |
 | `lock_knowledge_article` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/knowledge.rs` |
 | `lock_purchase_order` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
-| `lock_sale_order` | yes | `COV-04` | `future-disabled` | `command-only` | `sales/sales_core.rs` |
+| `lock_sale_order` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
 | `log_audit_event` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/audit.rs` |
 | `log_hr_pii_read` | no | `COV-09` | `internal-support` | `backend-only` | `hr/pii.rs` |
 | `log_timesheet` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/timesheets.rs` |
@@ -779,14 +839,19 @@ This artifact classifies operation ownership and current disposition only. It do
 | `mark_notification_read` | yes | `COV-19` | `horizontal` | `reachable-ui` | `core/messaging.rs` |
 | `mark_onboarding_done` | yes | `COV-09` | `internal-support` | `internal-intentional` | `hr/onboarding.rs` |
 | `mark_password_reset_token_projection_used` | no | `COV-23` | `internal-support` | `internal-intentional` | `core/auth.rs` |
-| `match_bank_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
+| `match_bank_line` | yes | `COV-08` | `future-disabled` | `hook-only` | `accounting/bank_reconciliation.rs` |
 | `match_elimination_entries` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
 | `match_expense_card_statement_line` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_e.rs` |
+| `materialize_payment_collection_intent` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
 | `merge_contacts` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/duplicate.rs` |
 | `migrate_all_organizations` | no | `COV-22` | `internal-support` | `backend-only` | `forms/migrations.rs` |
 | `migrate_workflow_instance` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/migration.rs` |
+| `move_document` | yes | `COV-18` | `horizontal` | `reachable-ui` | `contract evidence` |
+| `move_document_folder` | yes | `COV-18` | `horizontal` | `reachable-ui` | `contract evidence` |
 | `move_stock_quant` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `nominate_ai_knowledge_entry_version` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/knowledge_entry.rs` |
+| `nominate_ai_work_program_output` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/work_programs.rs` |
+| `nominate_knowledge_guide` | yes | `COV-18` | `future-disabled` | `backend-only` | `contract evidence` |
 | `open_account_period` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fiscal_periods.rs` |
 | `open_contract` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/contracts.rs` |
 | `open_crm_conversation` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/inbox.rs` |
@@ -795,16 +860,18 @@ This artifact classifies operation ownership and current disposition only. It do
 | `open_quality_alert` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `pack_moves_into_package` | no | `COV-06` | `internal-support` | `command-only` | `inventory/packing.rs` |
 | `pack_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/packing.rs` |
+| `park_ai_run_for_budget` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/budget_park.rs` |
 | `pass_quality_check` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `pause_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
 | `pay_subscription_invoice` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
+| `pin_ai_symbolic_observation` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `post_account_bank_statement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
 | `post_account_move` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `post_cycle_count_adjustments` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/cycle_count.rs` |
 | `post_expense_sheet` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
-| `post_internal_note` | yes | `COV-19` | `horizontal` | `reachable-ui` | `core/messaging.rs` |
+| `post_internal_note` | yes | `COV-19` | `future-disabled` | `hook-only` | `core/messaging.rs` |
 | `post_invoice` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
-| `post_landed_costs` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/landed_costs.rs` |
+| `post_landed_costs` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/landed_costs.rs` |
 | `post_message` | yes | `COV-19` | `horizontal` | `reachable-ui` | `core/messaging.rs` |
 | `post_payment` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payments.rs` |
 | `post_payment_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_management.rs` |
@@ -818,22 +885,28 @@ This artifact classifies operation ownership and current disposition only. It do
 | `produce_manufacturing_order` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `project_user_profile` | no | `COV-23` | `internal-support` | `future-disabled` | `core/auth.rs` |
 | `promote_ai_decision_pattern` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/decision_precedent.rs` |
+| `promote_ai_run_follow_up` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_followup_queue.rs` |
 | `promote_ai_skill_version` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skill_registry.rs` |
 | `propose_ai_decision_pattern` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/decision_precedent.rs` |
 | `propose_ai_knowledge_entry_version` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/knowledge_entry.rs` |
 | `propose_ai_knowledge_skill_promotion` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/knowledge_promotion.rs` |
+| `provision_ai_company_defaults` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/company_defaults.rs` |
+| `publish_ai_platform_skill` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/platform_defaults.rs` |
+| `publish_dashboard` | yes | `COV-20` | `horizontal` | `reachable-ui` | `analytics/dashboards.rs` |
 | `publish_form_configuration` | yes | `COV-22` | `horizontal` | `reachable-ui` | `forms/mod.rs` |
 | `publish_workflow_version` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/definitions.rs` |
 | `purchasing_integrity_inventory` | no | `COV-05` | `internal-support` | `backend-only` | `purchasing/integrity_inventory.rs` |
-| `purge_expired_documents` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/regional.rs` |
+| `purge_expired_documents` | yes | `COV-18` | `future-disabled` | `command-only` | `documents/regional.rs` |
+| `purge_reviewed_expired_documents` | yes | `COV-18` | `horizontal` | `reachable-ui` | `contract evidence` |
 | `queue_mail_from_template` | yes | `COV-18` | `internal-support` | `internal-intentional` | `documents/templates.rs` |
+| `queue_project_delivery` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/psa_advanced.rs` |
 | `rate_subscription_usage_events` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_usage.rs` |
 | `rebase_deferred_schedules_for_subscription` | no | `COV-12` | `internal-support` | `command-only` | `subscriptions/subscription_deferred.rs` |
 | `rebuild_manufacturing_associations` | no | `COV-22` | `internal-support` | `future-disabled` | `data_ops/manufacturing_imports.rs` |
 | `receive_consignment_stock` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/consignment.rs` |
 | `receive_crm_provider_message` | no | `COV-03` | `internal-support` | `backend-only` | `crm/inbox.rs` |
-| `receive_po_line` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
-| `receive_po_line_once` | yes | `COV-05` | `future-disabled` | `backend-only` | `purchasing/receipt_operations.rs` |
+| `receive_po_line` | yes | `COV-05` | `future-disabled` | `hook-only` | `purchasing/purchase_orders.rs` |
+| `receive_po_line_once` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/receipt_operations.rs` |
 | `recognize_amortization_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/amortization.rs` |
 | `recognize_deferred_revenue` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
 | `recognize_project_revenue` | no | `COV-10` | `internal-support` | `command-only` | `projects/psa_advanced.rs` |
@@ -841,6 +914,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `recompute_relationship_insights` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/relationship_intel.rs` |
 | `recompute_workflow_timers_for_calendar` | no | `COV-21` | `internal-support` | `backend-only` | `workflow/packs.rs` |
 | `reconcile_account_bank_statement_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
+| `reconcile_ai_metered_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/metered_spend.rs` |
 | `reconcile_ai_provider_attempt` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
 | `reconcile_ai_run_effect` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `reconcile_payment_with_invoice` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
@@ -858,6 +932,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `record_ai_evidence_source_change` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/evidence_dependency.rs` |
 | `record_ai_evidence_source_version` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/evidence_source.rs` |
 | `record_ai_graduation_authority_rollback` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/decision_events.rs` |
+| `record_ai_prepaid_funding` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/prepaid.rs` |
 | `record_ai_program_checkpoint` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/decision_events.rs` |
 | `record_ai_provider_attempt_result` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
 | `record_ai_reasoning_event` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/decision_events.rs` |
@@ -875,11 +950,15 @@ This artifact classifies operation ownership and current disposition only. It do
 | `record_google_drive_sync` | no | `COV-23` | `internal-support` | `api-only-intentional` | `integrations/google_drive.rs` |
 | `record_google_drive_sync_error` | no | `COV-23` | `internal-support` | `api-only-intentional` | `integrations/google_drive.rs` |
 | `record_hr_integration_result` | no | `COV-09` | `internal-support` | `command-only` | `hr/integrations.rs` |
-| `record_inventory_integration_result` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/integration.rs` |
+| `record_inventory_integration_result` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/integration.rs` |
 | `record_message_copied` | yes | `COV-19` | `future-disabled` | `command-only` | `api-server/src/routes/messaging.rs` |
+| `record_payment_collection_intent_submission` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
+| `record_payment_provider_health` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
+| `record_payment_provider_verification` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
 | `record_payroll_export_result` | no | `COV-09` | `internal-support` | `command-only` | `hr/payroll.rs` |
 | `record_platform_migration_binding` | no | `COV-23` | `internal-support` | `backend-only` | `core/migrations.rs` |
 | `record_privacy_consent` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/privacy.rs` |
+| `record_project_delivery` | no | `COV-10` | `internal-support` | `internal-intentional` | `projects/psa_advanced.rs` |
 | `record_proposal_bid_decision` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `record_purchasing_integration_result` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/procurement_advanced.rs` |
 | `record_report_run` | yes | `COV-20` | `horizontal` | `reachable-ui` | `analytics/reports.rs` |
@@ -892,9 +971,9 @@ This artifact classifies operation ownership and current disposition only. It do
 | `record_workflow_outbox_result` | no | `COV-21` | `internal-support` | `command-only` | `workflow/delivery.rs` |
 | `recover_ai_provider_attempt` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
 | `refresh_capacity_forecast` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/psa_advanced.rs` |
-| `refresh_hr_capacity_forecast` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/wfm.rs` |
-| `refresh_inventory_exceptions` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/exceptions.rs` |
-| `refresh_policy_snapshot` | yes | `COV-23` | `future-disabled` | `future-disabled` | `core/permissions.rs` |
+| `refresh_hr_capacity_forecast` | yes | `COV-09` | `future-disabled` | `hook-only` | `hr/wfm.rs` |
+| `refresh_inventory_exceptions` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/exceptions.rs` |
+| `refresh_policy_snapshot` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
 | `refresh_project_earned_value` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/psa_advanced.rs` |
 | `refresh_project_margin` | no | `COV-10` | `internal-support` | `command-only` | `projects/project_accounting.rs` |
 | `refresh_resource_capacity` | no | `COV-10` | `internal-support` | `command-only` | `projects/capacity.rs` |
@@ -905,22 +984,27 @@ This artifact classifies operation ownership and current disposition only. It do
 | `refuse_expense_sheet` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
 | `refuse_leave` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |
 | `register_ai_calibration_profile` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/calibration_profile.rs` |
+| `register_ai_chat_acceptance_fixture` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/chat_acceptance.rs` |
 | `register_ai_decision_type` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/decision_type_registry.rs` |
 | `register_ai_intelligence_policy` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/model_configuration.rs` |
 | `register_ai_model_profile` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/model_configuration.rs` |
+| `register_ai_platform_template` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/platform_defaults.rs` |
 | `register_ai_skill_certification_runtime_profile` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skill_registry.rs` |
+| `register_ai_symbolic_report` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
+| `register_ai_work_program_recipe` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/work_program_learning.rs` |
 | `register_cold_tier_service_identity` | no | `COV-23` | `internal-support` | `future-disabled` | `core/cold_tier_identity.rs` |
 | `register_crm_provider_principal` | no | `COV-03` | `internal-support` | `backend-only` | `crm/inbox.rs` |
 | `register_iot_device` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/registry.rs` |
 | `register_iot_hub` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/registry.rs` |
 | `register_payment_on_invoice` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payments.rs` |
+| `register_payment_provider_principal` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
 | `register_queue_worker` | no | `INTERNAL` | `internal-support` | `backend-only` | `core/queue.rs` |
 | `reject_ai_action_draft` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/action_drafts.rs` |
 | `reject_expense_policy_exception` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_d.rs` |
 | `reject_supplier_intake` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/vendor_management.rs` |
 | `reject_timesheets` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/timesheets.rs` |
 | `release_blanket_to_po` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/procurement_advanced.rs` |
-| `release_document_legal_hold` | yes | `COV-18` | `future-disabled` | `command-only` | `documents/legal_hold.rs` |
+| `release_document_legal_hold` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/legal_hold.rs` |
 | `release_picking_wave` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse_operations.rs` |
 | `remove_article_member` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/knowledge.rs` |
 | `remove_contact_categories` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contacts.rs` |
@@ -932,9 +1016,10 @@ This artifact classifies operation ownership and current disposition only. It do
 | `remove_user_from_organization` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/users.rs` |
 | `renew_queue_job_lease` | no | `INTERNAL` | `internal-support` | `backend-only` | `core/queue.rs` |
 | `renew_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
-| `reopen_inventory_close` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/inventory_close.rs` |
+| `reopen_inventory_close` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/inventory_close.rs` |
 | `reopen_ticket` | yes | `COV-14` | `primary-workflow` | `reachable-ui` | `helpdesk/tickets.rs` |
 | `reopen_timesheets` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/timesheets.rs` |
+| `reorder_ai_run_follow_up` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_followup_queue.rs` |
 | `reorder_proposal_line_items` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `repair_cancelled_workflow_tasks` | yes | `COV-21` | `future-disabled` | `command-only` | `workflow/cancellation_repair.rs` |
 | `replace_contact_categories` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contacts.rs` |
@@ -942,30 +1027,37 @@ This artifact classifies operation ownership and current disposition only. It do
 | `request_ai_skill_certification` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skill_registry.rs` |
 | `request_embedding_job` | no | `GOV/CAP` | `internal-support` | `internal-intentional` | `ai/intelligence.rs` |
 | `request_expense_policy_exception` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_d.rs` |
+| `request_pos_session_close` | yes | `COV-13` | `primary-workflow` | `reachable-ui` | `sales/pos_transactions.rs` |
 | `request_workflow_subject_snapshot` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/subject_snapshot.rs` |
+| `reserve_ai_metered_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/metered_spend.rs` |
 | `reserve_ai_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
+| `reserve_ai_symbolic_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_runs.rs` |
 | `reserve_serial` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/tracking.rs` |
 | `reserve_stock_quant` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
-| `reset_account_move_to_draft` | yes | `COV-08` | `future-disabled` | `backend-only` | `accounting/journal_entries.rs` |
+| `reset_account_move_to_draft` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `reset_leave_to_draft` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |
 | `resolve_ai_evidence_dependency` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/evidence_dependency.rs` |
+| `resolve_ai_run_budget_park` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/budget_park.rs` |
+| `resolve_ai_symbolic_intake_grant` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/symbolic_proposals.rs` |
 | `resolve_inventory_audit_violation` | no | `COV-06` | `internal-support` | `future-disabled` | `inventory/audit.rs` |
 | `resolve_inventory_exception` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/exceptions.rs` |
 | `resolve_iot_alert` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/alerts.rs` |
 | `resolve_proposal_comment` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `resolve_proposal_section_conflict` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `restore_document` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/documents.rs` |
+| `restore_document_folder` | yes | `COV-18` | `horizontal` | `reachable-ui` | `contract evidence` |
 | `restore_product_category` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/product_category.rs` |
 | `restore_proposal_version` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
-| `resubmit_bank_statement_settlement` | yes | `COV-08` | `future-disabled` | `backend-only` | `accounting/bank_settlement_lifecycle.rs` |
-| `resubmit_workflow_human_task` | yes | `COV-21` | `future-disabled` | `hook-only` | `workflow/recovery.rs` |
+| `resubmit_bank_statement_settlement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_settlement_lifecycle.rs` |
+| `resubmit_workflow_human_task` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/recovery.rs` |
 | `resume_ai_run_checked` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `resume_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
+| `retire_payment_provider_principal` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
 | `retire_workflow_version` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/definitions.rs` |
 | `retry_dead_letter_queue_job` | no | `INTERNAL` | `internal-support` | `backend-only` | `core/queue.rs` |
 | `retry_intercompany_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/intercompany.rs` |
 | `retry_iot_action` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/actions.rs` |
-| `reverse_bank_statement_settlement` | yes | `COV-08` | `future-disabled` | `backend-only` | `accounting/bank_settlement_lifecycle.rs` |
+| `reverse_bank_statement_settlement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_settlement_lifecycle.rs` |
 | `reverse_payment_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_management.rs` |
 | `reverse_sale_commission_settlement` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_extensions.rs` |
 | `review_ai_artifact_component_links` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/evidence_lineage.rs` |
@@ -974,12 +1066,14 @@ This artifact classifies operation ownership and current disposition only. It do
 | `review_ai_knowledge_entry_version` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/knowledge_entry.rs` |
 | `review_ai_knowledge_skill_promotion` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/knowledge_promotion.rs` |
 | `review_message_batch` | yes | `COV-19` | `horizontal` | `reachable-ui` | `core/operational_messaging.rs` |
+| `review_pos_session_close` | yes | `COV-13` | `primary-workflow` | `reachable-ui` | `sales/pos_transactions.rs` |
 | `review_supplier_intake` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/vendor_management.rs` |
 | `revise_ai_artifact_component` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/evidence_lineage.rs` |
+| `revoke_ai_work_program_recipe` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/work_program_learning.rs` |
 | `revoke_delegated_admin_scope` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
 | `revoke_field_permission` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
 | `revoke_permission` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
-| `revoke_role` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/permissions.rs` |
+| `revoke_role` | yes | `COV-23` | `future-disabled` | `hook-only` | `core/permissions.rs` |
 | `revoke_subscription_entitlement` | no | `COV-12` | `internal-support` | `command-only` | `subscriptions/subscription_entitlements.rs` |
 | `revoke_workflow_delegation` | no | `COV-21` | `internal-support` | `command-only` | `workflow/authorization.rs` |
 | `rollback_ai_skill_release` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skill_registry.rs` |
@@ -1004,6 +1098,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_ai_evidence_provenance_tests` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
 | `run_ai_insight_org_scope_test` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
 | `run_ai_intelligence_events_tests` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
+| `run_ai_owner_configuration_tests` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
+| `run_ai_prepaid_tests` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
 | `run_ai_spend_recovery_tests` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
 | `run_all_accounting_tests` | no | `COV-08` | `internal-support` | `contract-only` | `accounting/mod.rs` |
 | `run_all_ai_tests` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
@@ -1032,7 +1128,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_analytics_dashboard_company_scope_test` | no | `COV-20` | `internal-support` | `contract-only` | `analytics/mod.rs` |
 | `run_analytics_dashboard_widget_idempotency_test` | no | `COV-20` | `internal-support` | `contract-only` | `analytics/mod.rs` |
 | `run_c_0_organization_ownership_backfill` | no | `INTERNAL` | `internal-support` | `future-disabled` | `contract evidence` |
-| `run_cartonization` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse_operations.rs` |
+| `run_cartonization` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/warehouse_operations.rs` |
+| `run_configured_record_creation_tests` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_core_operational_messaging_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `tests/mod.rs` |
 | `run_core_permissions_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `tests/mod.rs` |
 | `run_core_sod_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `tests/mod.rs` |
@@ -1064,6 +1161,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_fleet_lifecycle_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_fleet_relational_integrity_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_fleet_wave_a_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
+| `run_formality_job` | no | `COV-08` | `internal-support` | `backend-only` | `formalities/schedule.rs` |
 | `run_forms_custom_field_invalid_model_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `platform/mod.rs` |
 | `run_forms_custom_field_record_existence_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `platform/mod.rs` |
 | `run_forms_custom_field_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `platform/mod.rs` |
@@ -1084,7 +1182,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_inventory_adjustment_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_inventory_atp_fail_closed_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_inventory_cartonization_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
-| `run_inventory_close` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/inventory_close.rs` |
+| `run_inventory_close` | yes | `COV-06` | `future-disabled` | `hook-only` | `inventory/inventory_close.rs` |
 | `run_inventory_close_lock_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_inventory_close_no_gl_on_create_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_inventory_close_reopen_blocked_gl_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
@@ -1124,6 +1222,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_inventory_warehouse_sync_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_inventory_wave_release_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_iot_relational_integrity_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
+| `run_knowledge_guide_tests` | no | `INTERNAL` | `internal-support` | `contract-only` | `platform/mod.rs` |
 | `run_manufacturing_actual_cost_valuation_test` | no | `COV-07` | `internal-support` | `contract-only` | `manufacturing/mod.rs` |
 | `run_manufacturing_bom_byproduct_output_exact_effect_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_manufacturing_bom_routing_lifecycle_test` | no | `COV-07` | `internal-support` | `contract-only` | `manufacturing/mod.rs` |
@@ -1143,7 +1242,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_manufacturing_workorder_execution_exact_effect_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_manufacturing_workorder_quality_gate_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
 | `run_manufacturing_workorder_workcenter_integrity_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
-| `run_owner_report_schedule` | no | `COV-20` | `internal-support` | `backend-only` | `analytics/reports.rs` |
+| `run_owner_report_schedule` | yes | `COV-20` | `future-disabled` | `backend-only` | `analytics/reports.rs` |
 | `run_pos_order_finalize_test` | no | `COV-04` | `internal-support` | `contract-only` | `sales/mod.rs` |
 | `run_presentation_draft_tests` | no | `INTERNAL` | `internal-support` | `contract-only` | `harness/mod.rs` |
 | `run_projects_wave_a_test` | no | `INTERNAL` | `internal-support` | `contract-only` | `contract evidence` |
@@ -1214,25 +1313,33 @@ This artifact classifies operation ownership and current disposition only. It do
 | `run_workflow_migration_tests` | no | `COV-21` | `internal-support` | `contract-only` | `workflow/mod.rs` |
 | `run_workflow_provenance_tests` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/mod.rs` |
 | `run_workflow_runtime_tests` | no | `COV-21` | `internal-support` | `contract-only` | `workflow/mod.rs` |
+| `run_workflow_schedule` | no | `COV-21` | `internal-support` | `backend-only` | `workflow/designer.rs` |
 | `run_workflow_subject_snapshot_tests` | no | `COV-21` | `internal-support` | `contract-only` | `workflow/mod.rs` |
+| `save_ai_work_program_draft` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/work_programs.rs` |
 | `save_import_mapping_template` | yes | `COV-22` | `horizontal` | `reachable-ui` | `data_ops/import_mapping_templates.rs` |
+| `save_knowledge_guide` | yes | `COV-18` | `future-disabled` | `backend-only` | `documents/knowledge_guides.rs` |
+| `save_personal_page_layout` | no | `INTERNAL` | `internal-support` | `backend-only` | `presentation/personal_pages.rs` |
 | `save_presentation_module` | no | `INTERNAL` | `internal-support` | `backend-only` | `presentation/mod.rs` |
 | `save_proposal_version` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
+| `save_workflow_builder_draft` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/definitions/builder.rs` |
+| `save_workflow_design` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/designer.rs` |
 | `schedule_document_retention_purge` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/regional.rs` |
-| `schedule_replenishment_run` | yes | `COV-06` | `future-disabled` | `command-only` | `inventory/replenishment.rs` |
+| `schedule_replenishment_run` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/replenishment.rs` |
 | `schedule_sales_sla_escalation` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_advanced.rs` |
 | `schedule_tax_deadline_updates` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/tax_management.rs` |
-| `scrap_finished_manufacturing_output` | yes | `COV-07` | `future-disabled` | `backend-only` | `manufacturing/manufacturing_orders.rs` |
-| `scrap_manufacturing_material` | yes | `COV-07` | `future-disabled` | `backend-only` | `manufacturing/manufacturing_orders.rs` |
-| `scrap_tracked_manufacturing_output` | yes | `COV-07` | `future-disabled` | `backend-only` | `manufacturing/manufacturing_orders.rs` |
+| `scrap_finished_manufacturing_output` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
+| `scrap_manufacturing_material` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
+| `scrap_tracked_manufacturing_output` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `seed_dev_data` | no | `INTERNAL` | `internal-support` | `internal-intentional` | `src/seed.rs` |
 | `seed_hr_country_pack_overlays` | no | `COV-09` | `internal-support` | `internal-intentional` | `hr/country_pack_hr.rs` |
 | `seed_organization_form_configs` | no | `COV-22` | `internal-support` | `internal-intentional` | `forms/migrations.rs` |
 | `seed_pack_holidays` | no | `COV-10` | `internal-support` | `internal-intentional` | `projects/capacity.rs` |
 | `seed_statutory_expense_mileage_rates` | yes | `COV-11` | `internal-support` | `internal-intentional` | `expenses/expense_depth.rs` |
-| `send_purchase_order` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/purchase_orders.rs` |
+| `send_purchase_order` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `send_sale_order_quotation` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
+| `set_ai_agent_action` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/agents.rs` |
 | `set_ai_agent_active` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/agents.rs` |
+| `set_ai_agent_model` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/agents.rs` |
 | `set_ai_agent_run_wait_state` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skills.rs` |
 | `set_ai_calibration_profile_active` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/calibration_profile.rs` |
 | `set_ai_capability_role_grant` | yes | `GOV/CAP` | `future-disabled` | `future-disabled` | `ai/capability_grants.rs` |
@@ -1248,8 +1355,12 @@ This artifact classifies operation ownership and current disposition only. It do
 | `set_ai_intelligence_policy_active` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/model_configuration.rs` |
 | `set_ai_knowledge_entry_version_state` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/knowledge_entry.rs` |
 | `set_ai_model_profile_active` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/model_configuration.rs` |
+| `set_ai_owner_limit` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/owner_configuration.rs` |
+| `set_ai_platform_default` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/platform_defaults.rs` |
 | `set_ai_reducer_allowlist_enabled` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/reducer_allowlist.rs` |
 | `set_ai_skill_active` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skills.rs` |
+| `set_ai_symbolic_endpoint_enabled` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
+| `set_ai_symbolic_grant` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
 | `set_analytic_account_active` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/analytic_accounting.rs` |
 | `set_article_published` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/knowledge.rs` |
 | `set_asset_active` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
@@ -1257,10 +1368,11 @@ This artifact classifies operation ownership and current disposition only. It do
 | `set_bom_operations` | no | `COV-07` | `internal-support` | `backend-only` | `manufacturing/bill_of_materials.rs` |
 | `set_commodity_price_index` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/procurement_advanced.rs` |
 | `set_company_country_pack` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/country_pack.rs` |
-| `set_company_vertical_pack` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/organization.rs` |
+| `set_company_vertical_pack` | yes | `COV-23` | `future-disabled` | `hook-only` | `core/organization.rs` |
 | `set_consolidation_company_rate` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
 | `set_contact_communication_preference` | yes | `COV-19` | `future-disabled` | `command-only` | `core/operational_messaging.rs` |
 | `set_contact_segment_rules` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/segments.rs` |
+| `set_cycle_count_rotation_paused` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/cycle_count/rotation.rs` |
 | `set_document_retention` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/regional.rs` |
 | `set_expense_allocations` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_depth.rs` |
 | `set_expense_fraud_hold` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_d.rs` |
@@ -1270,7 +1382,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `set_helpdesk_related_record` | no | `COV-14` | `internal-support` | `backend-only` | `helpdesk/related_records.rs` |
 | `set_intercompany_rule_active` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/intercompany.rs` |
 | `set_iot_threshold` | yes | `COV-16` | `primary-workflow` | `reachable-ui` | `iot/telemetry.rs` |
-| `set_member_access` | yes | `COV-23` | `future-disabled` | `command-only` | `core/access_lifecycle.rs` |
+| `set_member_access` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/access_lifecycle.rs` |
+| `set_pos_cash_variance_limit` | yes | `COV-13` | `primary-workflow` | `reachable-ui` | `sales/pos_transactions.rs` |
 | `set_project_active` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/projects.rs` |
 | `set_purchase_approval_delegate` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/procurement_advanced.rs` |
 | `set_record_custom_field_values` | yes | `COV-22` | `horizontal` | `reachable-ui` | `forms/mod.rs` |
@@ -1280,15 +1393,17 @@ This artifact classifies operation ownership and current disposition only. It do
 | `set_whatsapp_primary_account` | yes | `COV-23` | `future-disabled` | `future-disabled` | `integrations/whatsapp_business.rs` |
 | `set_workflow_candidate_group_member` | no | `COV-21` | `internal-support` | `command-only` | `workflow/approvals.rs` |
 | `set_workflow_migration_plan_active` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/migration.rs` |
+| `settle_ai_metered_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/metered_spend.rs` |
 | `settle_ai_spend` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/spend.rs` |
 | `settle_sale_commissions` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/oms_extensions.rs` |
 | `setup_fiscal_calendar` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fiscal_periods.rs` |
+| `share_ai_owner_agent` | yes | `GOV/CAP` | `future-disabled` | `backend-only` | `ai/owner_configuration.rs` |
 | `share_dashboard` | yes | `COV-20` | `horizontal` | `reachable-ui` | `analytics/dashboards.rs` |
 | `signal_workflow` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/runtime.rs` |
 | `simulate_workflow` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/simulation.rs` |
 | `solve_quality_alert` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `stage_ai_workflow_node_provenance` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/workflow_provenance.rs` |
-| `stage_bank_statement_import` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/bank_reconciliation.rs` |
+| `stage_bank_statement_import` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
 | `start_cycle_count_session` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/cycle_count.rs` |
 | `start_manufacturing_order` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `start_offboarding` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/offboarding.rs` |
@@ -1299,11 +1414,12 @@ This artifact classifies operation ownership and current disposition only. It do
 | `start_workorder` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `steer_ai_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `stop_timesheet_timer` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/timesheets.rs` |
+| `submit_ai_symbolic_proposal` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
 | `submit_expense` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
 | `submit_expense_sheet` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expenses.rs` |
 | `submit_leave` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |
 | `submit_performance_review` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/performance.rs` |
-| `submit_purchase_requisition` | yes | `COV-05` | `future-disabled` | `command-only` | `purchasing/purchase_orders.rs` |
+| `submit_purchase_requisition` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
 | `submit_supplier_intake` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/vendor_management.rs` |
 | `subscribe_to_record` | yes | `COV-19` | `horizontal` | `reachable-ui` | `core/messaging.rs` |
 | `sync_external_file_to_document` | no | `COV-18` | `internal-support` | `command-only` | `documents/drive_sync.rs` |
@@ -1320,6 +1436,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `test_queue_system` | no | `INTERNAL` | `internal-support` | `contract-only` | `tests/queue_tests.rs` |
 | `test_worker_edge_cases` | no | `INTERNAL` | `internal-support` | `contract-only` | `tests/queue_tests.rs` |
 | `toggle_project_favorite` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/projects.rs` |
+| `trash_document_folder` | yes | `COV-18` | `horizontal` | `reachable-ui` | `contract evidence` |
 | `unassign_team_member_skill` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skills.rs` |
 | `unblock_workcenter` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/work_centers.rs` |
 | `unenroll_benefit_enrollment` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/benefits.rs` |
@@ -1327,12 +1444,12 @@ This artifact classifies operation ownership and current disposition only. It do
 | `unlock_document` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/documents.rs` |
 | `unlock_knowledge_article` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/knowledge.rs` |
 | `unlock_purchase_order` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/purchase_orders.rs` |
-| `unlock_sale_order` | yes | `COV-04` | `future-disabled` | `command-only` | `sales/sales_core.rs` |
+| `unlock_sale_order` | yes | `COV-04` | `primary-workflow` | `reachable-ui` | `sales/sales_core.rs` |
 | `unmatch_elimination_entry` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
 | `unmatch_expense_card_statement_line` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_wave_e.rs` |
 | `unreconciled_account_bank_statement_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
 | `unregister_payment_allocations` | no | `COV-08` | `internal-support` | `backend-only` | `accounting/payments.rs` |
-| `unreserve_stock_picking` | yes | `COV-06` | `future-disabled` | `backend-only` | `inventory/stock.rs` |
+| `unreserve_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `unreserve_stock_quant` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `unsubscribe_from_record` | yes | `COV-19` | `horizontal` | `reachable-ui` | `core/messaging.rs` |
 | `update_account_account` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/chart_of_accounts.rs` |
@@ -1345,12 +1462,12 @@ This artifact classifies operation ownership and current disposition only. It do
 | `update_account_move_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/journal_entries.rs` |
 | `update_account_period` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fiscal_periods.rs` |
 | `update_account_reconciliation_widget` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
-| `update_account_tax` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/tax_management.rs` |
+| `update_account_tax` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/tax_management.rs` |
 | `update_account_tax_group` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/tax_management.rs` |
 | `update_ai_action_draft_params` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/action_drafts.rs` |
 | `update_ai_agent` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/agents.rs` |
-| `update_ai_chat_session_title` | no | `GOV/CAP` | `internal-support` | `command-only` | `ai/chat.rs` |
-| `update_ai_reducer_allowlist` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/reducer_allowlist.rs` |
+| `update_ai_chat_session_title` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/chat.rs` |
+| `update_ai_reducer_allowlist` | yes | `GOV/CAP` | `future-disabled` | `hook-only` | `ai/reducer_allowlist.rs` |
 | `update_analytic_account` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/analytic_accounting.rs` |
 | `update_analytic_distribution_model` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/analytic_accounting.rs` |
 | `update_analytic_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/analytic_accounting.rs` |
@@ -1390,7 +1507,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `update_financial_report` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
 | `update_fiscal_year` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fiscal_periods.rs` |
 | `update_fleet_vehicle` | yes | `COV-15` | `primary-workflow` | `reachable-ui` | `fleet/fleet.rs` |
-| `update_fleet_vehicle_details` | yes | `COV-15` | `future-disabled` | `backend-only` | `fleet/fleet.rs` |
+| `update_fleet_vehicle_details` | yes | `COV-15` | `primary-workflow` | `reachable-ui` | `fleet/fleet.rs` |
 | `update_form_field` | yes | `COV-22` | `horizontal` | `reachable-ui` | `forms/mod.rs` |
 | `update_google_drive_connection` | yes | `COV-23` | `future-disabled` | `future-disabled` | `integrations/google_drive.rs` |
 | `update_google_drive_credentials` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `integrations/google_drive.rs` |
@@ -1407,14 +1524,14 @@ This artifact classifies operation ownership and current disposition only. It do
 | `update_knowledge_category` | yes | `COV-18` | `horizontal` | `reachable-ui` | `documents/knowledge.rs` |
 | `update_landed_cost` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/landed_costs.rs` |
 | `update_lead` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
-| `update_lead_address` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
-| `update_lead_details` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
+| `update_lead_address` | yes | `COV-03` | `future-disabled` | `hook-only` | `crm/leads.rs` |
+| `update_lead_details` | yes | `COV-03` | `future-disabled` | `hook-only` | `crm/leads.rs` |
 | `update_lead_lost_reason` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
-| `update_lead_revenue` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
+| `update_lead_revenue` | yes | `COV-03` | `future-disabled` | `hook-only` | `crm/leads.rs` |
 | `update_lead_source` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/leads.rs` |
 | `update_leave_type` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/leaves.rs` |
 | `update_mail_template` | no | `COV-18` | `internal-support` | `command-only` | `documents/templates.rs` |
-| `update_manufacturing_order` | yes | `COV-07` | `future-disabled` | `backend-only` | `manufacturing/manufacturing_orders.rs` |
+| `update_manufacturing_order` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/manufacturing_orders.rs` |
 | `update_message_template` | no | `COV-19` | `internal-support` | `backend-only` | `core/operational_messaging.rs` |
 | `update_metric_values` | yes | `COV-20` | `horizontal` | `reachable-ui` | `analytics/reports.rs` |
 | `update_opportunity` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/opportunities.rs` |
@@ -1423,9 +1540,9 @@ This artifact classifies operation ownership and current disposition only. It do
 | `update_org_member_details` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/users.rs` |
 | `update_org_member_role` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/users.rs` |
 | `update_organization` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/organization.rs` |
-| `update_owner_report_schedule` | no | `COV-20` | `internal-support` | `backend-only` | `analytics/reports.rs` |
+| `update_owner_report_schedule` | yes | `COV-20` | `future-disabled` | `backend-only` | `analytics/reports.rs` |
 | `update_partner_bank` | yes | `COV-05` | `primary-workflow` | `reachable-ui` | `purchasing/vendor_management.rs` |
-| `update_payment_account` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/payment_management.rs` |
+| `update_payment_account` | yes | `COV-08` | `future-disabled` | `hook-only` | `accounting/payment_management.rs` |
 | `update_payment_term` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_terms.rs` |
 | `update_payment_term_line` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_terms.rs` |
 | `update_payment_transaction` | yes | `COV-08` | `future-disabled` | `command-only` | `accounting/payment_management.rs` |
@@ -1466,7 +1583,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `update_statutory_id` | no | `COV-09` | `internal-support` | `command-only` | `hr/country_pack_hr.rs` |
 | `update_stock_inventory_state` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/inventory_adjustments.rs` |
 | `update_stock_location` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/warehouse.rs` |
-| `update_stock_picking` | yes | `COV-06` | `future-disabled` | `backend-only` | `inventory/stock.rs` |
+| `update_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `update_stock_production_lot` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/tracking.rs` |
 | `update_stock_production_serial` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/tracking.rs` |
 | `update_stock_quant_quantity` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
@@ -1482,7 +1599,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `update_tax_schedule` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/tax_management.rs` |
 | `update_ticket` | yes | `COV-14` | `primary-workflow` | `reachable-ui` | `helpdesk/tickets.rs` |
 | `update_user_email` | no | `COV-23` | `internal-support` | `future-disabled` | `core/auth.rs` |
-| `update_user_organization_status` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/users.rs` |
+| `update_user_organization_status` | yes | `COV-23` | `future-disabled` | `hook-only` | `core/users.rs` |
 | `update_user_profile` | no | `COV-23` | `internal-support` | `future-disabled` | `core/users.rs` |
 | `update_utm_campaign` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `core/utm.rs` |
 | `update_utm_medium` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `core/utm.rs` |
@@ -1499,14 +1616,15 @@ This artifact classifies operation ownership and current disposition only. It do
 | `update_workcenter` | yes | `COV-07` | `primary-workflow` | `reachable-ui` | `manufacturing/work_centers.rs` |
 | `update_workflow_draft` | no | `COV-21` | `internal-support` | `command-only` | `workflow/definitions.rs` |
 | `update_working_calendar` | no | `COV-10` | `internal-support` | `command-only` | `projects/capacity.rs` |
-| `upsert_ai_skill` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/skills.rs` |
+| `upsert_ai_skill` | yes | `GOV/CAP` | `future-disabled` | `hook-only` | `ai/skills.rs` |
 | `upsert_ai_skill_config` | no | `GOV/CAP` | `internal-support` | `command-only` | `ai/skills.rs` |
 | `upsert_expense_mileage_rate` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_depth.rs` |
 | `upsert_expense_per_diem_rate` | yes | `COV-11` | `primary-workflow` | `reachable-ui` | `expenses/expense_depth.rs` |
 | `upsert_expense_policy` | no | `COV-11` | `internal-support` | `command-only` | `expenses/expenses.rs` |
 | `upsert_organization_settings` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/organization.rs` |
 | `upsert_partner_credit_control` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/credit_control.rs` |
-| `upsert_proposal_compliance_requirement` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
+| `upsert_payment_provider_connection` | no | `COV-23` | `internal-support` | `future-disabled` | `integrations/payment_provider.rs` |
+| `upsert_proposal_compliance_requirement` | yes | `COV-17` | `future-disabled` | `hook-only` | `proposals/proposals.rs` |
 | `upsert_proposal_procurement_score` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `upsert_proposal_section` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `upsert_search_embedding` | no | `GOV/CAP` | `internal-support` | `internal-intentional` | `ai/intelligence.rs` |
@@ -1521,10 +1639,11 @@ This artifact classifies operation ownership and current disposition only. It do
 | `validate_c_0_organization_ownership_backfill` | no | `INTERNAL` | `internal-support` | `future-disabled` | `contract evidence` |
 | `validate_consolidation` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/consolidation.rs` |
 | `validate_cycle_count` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/cycle_count.rs` |
-| `validate_stock_picking` | yes | `COV-06` | `future-disabled` | `command-only` | `inventory/stock.rs` |
-| `validate_stock_picking_backorder` | yes | `COV-06` | `future-disabled` | `command-only` | `inventory/stock.rs` |
+| `validate_stock_picking` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
+| `validate_stock_picking_backorder` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/stock.rs` |
 | `validate_timesheets` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/timesheets.rs` |
-| `verify_contact_identity` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contact_identities.rs` |
+| `verify_contact_identity` | yes | `COV-03` | `future-disabled` | `hook-only` | `crm/contact_identities.rs` |
 | `void_payment_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_management.rs` |
 | `waive_tax_deadline` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/tax_management.rs` |
+| `withdraw_ai_run_follow_up` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_followup_queue.rs` |
 | `worker_heartbeat` | no | `INTERNAL` | `internal-support` | `internal-intentional` | `core/queue.rs` |

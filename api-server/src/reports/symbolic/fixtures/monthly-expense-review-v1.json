@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "design": "monthly_expense_review_v1",
+  "blocks": [
+    {
+      "kind": "when",
+      "test": {"op": "positive", "slot": "y3"},
+      "then": {"phrase": "missing_posting_count", "args": ["y3"]},
+      "otherwise": {"phrase": "no_missing_posting", "args": []}
+    },
+    {"kind": "fact", "phrase": "expense_count_and_total", "args": ["y1", "y2"]},
+    {"kind": "fact", "phrase": "missing_receipt_count", "args": ["y4"]}
+  ]
+}

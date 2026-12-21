@@ -76,18 +76,18 @@ fn build_embedder(config: &Config) -> Result<Arc<dyn EmbedProvider>> {
             let key = config.google_api_key.as_deref().ok_or_else(|| {
                 anyhow::anyhow!("GOOGLE_API_KEY required when EMBEDDING_PROVIDER=gemini")
             })?;
-            Ok(Arc::new(GeminiEmbed::new(key, &config.gemini_embed_model)))
+            Ok(Arc::new(GeminiEmbed::new(key, &config.gemini_embed_model)?))
         }
         "ollama" => Ok(Arc::new(OllamaEmbed::new(
             &config.ollama_url,
             &config.ollama_embed_model,
-        ))),
+        )?)),
         _ => anyhow::bail!("unsupported embedding provider"),
     }
 }
 
 /// Build provider instances from config.
-pub fn build(config: &Config, http: reqwest::Client) -> Result<Providers> {
+pub fn build(config: &Config) -> Result<Providers> {
     let embedder = build_embedder(config)?;
 
     let vision: Arc<dyn VisionProvider> = match config.vision_provider.as_str() {
@@ -106,19 +106,19 @@ pub fn build(config: &Config, http: reqwest::Client) -> Result<Providers> {
     };
 
     let parser: Arc<dyn DocumentParser> = match config.document_parser.as_str() {
+        "plaintext" => Arc::new(PlainTextParser),
         "unstructured" => Arc::new(UnstructuredParser::new(
             &config.unstructured_url,
             config.unstructured_api_key.as_deref(),
         )),
-        _ => Arc::new(PlainTextParser),
+        _ => anyhow::bail!("unsupported document parser"),
     };
 
     let llm: Arc<dyn LlmCompletion> = Arc::new(LlmClient::from_config(config)?);
     let web_search: Arc<dyn WebSearchProvider> = Arc::from(build_web_search(
-        http.clone(),
         &config.web_search_provider,
         config.web_search_api_key.as_deref(),
-    ));
+    )?);
 
     tracing::info!(
         embed = config.embedding_provider,

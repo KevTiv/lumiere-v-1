@@ -1977,6 +1977,7 @@ pub fn get_form_configuration(
     module_id: String,
     form_id: String,
 ) -> Result<(), String> {
+    check_permission(ctx, organization_id, "form_configuration", "read")?;
     let config: Vec<_> = ctx
         .db
         .form_config()
@@ -2008,6 +2009,7 @@ pub fn get_organization_form_configs(
     ctx: &ReducerContext,
     organization_id: u64,
 ) -> Result<(), String> {
+    check_permission(ctx, organization_id, "form_configuration", "read")?;
     let config_count = ctx
         .db
         .form_config()

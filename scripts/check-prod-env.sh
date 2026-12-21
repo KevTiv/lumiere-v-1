@@ -20,10 +20,44 @@ fi
 load_env_file() {
   local f="$1"
   [[ -f "$f" ]] || return 0
-  set -a
-  # shellcheck disable=SC1090
-  source "$f"
-  set +a
+  local line key val
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    # Trim leading whitespace.
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    if [[ "$line" == export[[:space:]]* ]]; then
+      line="${line#export}"
+      line="${line#"${line%%[![:space:]]*}"}"
+    fi
+    [[ "$line" == *=* ]] || continue
+    key="${line%%=*}"
+    val="${line#*=}"
+    # Validate identifier syntax so invalid lines are ignored safely.
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    # Do not overwrite variables already set in the caller's environment or earlier files.
+    [[ -n "${!key+x}" ]] && continue
+
+    if [[ "$val" =~ ^\"(.*)\"[[:space:]]*$ ]]; then
+      val="${BASH_REMATCH[1]}"
+      val="${val//\\\"/\"}"
+      val="${val//\\\$/\$}"
+      val="${val//\\n/$'\n'}"
+      val="${val//\\r/$'\r'}"
+      val="${val//\\t/$'\t'}"
+      val="${val//\\\\/\\}"
+    elif [[ "$val" =~ ^\'(.*)\'[[:space:]]*$ ]]; then
+      val="${BASH_REMATCH[1]}"
+    else
+      # Strip inline comment only when preceded by whitespace on unquoted values.
+      val="${val%%[[:space:]]#*}"
+      [[ "$val" == \#* ]] && val=""
+      val="${val%"${val##*[![:space:]]}"}"
+    fi
+
+    printf -v "$key" '%s' "$val"
+    export "$key"
+  done < "$f"
 }
 
 # Preserve explicit exports from the caller; fill gaps from repo env files.
@@ -77,13 +111,25 @@ print_checklist() {
 Production checklist (set on the host / orchestrator before docker compose up):
 
   docker-compose (host .env — see docker-compose.yml):
+    KONG_PG_PASSWORD              (dedicated ingress database password)
     STDB_MODULE
     STDB_SERVER_TOKEN
-    STDB_FINALIZATION_TOKEN      (dedicated projection/finalization identity, distinct from STDB_SERVER_TOKEN)
+    STDB_FINALIZATION_TOKEN       (dedicated projection/finalization identity, distinct from STDB_SERVER_TOKEN)
+    STDB_OWNER_REPORT_WORKER_TOKEN (dedicated owner-report worker identity, distinct from STDB_SERVER_TOKEN)
+    STDB_WORKFLOW_WORKER_TOKEN    (dedicated workflow worker identity, distinct from STDB_SERVER_TOKEN)
     STDB_TOKEN                    (ai-gateway service token, distinct from STDB_SERVER_TOKEN)
-    AI_CERTIFICATION_STDB_TOKEN   (dedicated certification executor identity)
-    AI_CERTIFICATION_RUNTIME_HASH (sha256: plus 64 lowercase hex characters)
+    LUMIERE_CELL_ID
+    LUMIERE_PLACEMENT_GENERATION
+    LUMIERE_DURABLE_STORE_ID
+    PG_HOST                       (external Postgres instance separate from kong-postgres)
     LUMIERE_AI_GATEWAY_INTERNAL_SECRET
+    AI_EXECUTION_ENVELOPE_KEY
+    LUMIERE_REPORT_ARTIFACT_BACKEND (must be 's3' in production)
+    LUMIERE_REPORT_S3_ENDPOINT    (https:// S3-compatible endpoint)
+    LUMIERE_REPORT_S3_BUCKET
+    LUMIERE_REPORT_S3_REGION
+    LUMIERE_REPORT_S3_ACCESS_KEY_ID
+    LUMIERE_REPORT_S3_SECRET_ACCESS_KEY
 
   api-server (NODE_ENV=production or LUMIERE_ENV=production):
     STDB_MODULE or NEXT_PUBLIC_STDB_MODULE
@@ -105,6 +151,7 @@ Production checklist (set on the host / orchestrator before docker compose up):
     NEXT_PUBLIC_STDB_HOST         (SpacetimeDB HTTP/WS host for browser SDK fallback)
 
   Optional but recommended:
+    LUMIERE_REPORT_S3_PREFIX        (optional object-key prefix; defaults to owner-reports)
     STDB_CREDENTIAL_ENCRYPTION_KEY  (64 hex chars — required for email/password auth)
     WORKOS_*                        (hosted auth; see WorkOS alpha admission in docs/PRODUCTION_DEPLOY.md)
     LUMIERE_WORKOS_ALPHA_ADMISSIONS  (required with WorkOS; explicit subject/email/org JSON)
@@ -119,7 +166,8 @@ validate() {
   missing=()
   warnings=()
 
-  # docker-compose ${VAR:?} requirements
+  # docker-compose ${VAR:?} and required production runtime settings
+  require_nonempty KONG_PG_PASSWORD || true
   require_nonempty STDB_MODULE || true
   require_nonempty STDB_SERVER_TOKEN || true
   require_nonempty STDB_FINALIZATION_TOKEN || true
@@ -127,14 +175,33 @@ validate() {
     && "${STDB_SERVER_TOKEN}" == "${STDB_FINALIZATION_TOKEN}" ]]; then
     missing+=("STDB_FINALIZATION_TOKEN (must be distinct from STDB_SERVER_TOKEN)")
   fi
-  require_nonempty STDB_TOKEN || true
-  require_nonempty AI_CERTIFICATION_STDB_TOKEN || true
-  if require_nonempty AI_CERTIFICATION_RUNTIME_HASH; then
-    if [[ ! "${AI_CERTIFICATION_RUNTIME_HASH}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-      missing+=("AI_CERTIFICATION_RUNTIME_HASH (must be sha256: plus 64 lowercase hex characters)")
-    fi
+  require_nonempty STDB_OWNER_REPORT_WORKER_TOKEN || true
+  if [[ -n "${STDB_SERVER_TOKEN:-}" && -n "${STDB_OWNER_REPORT_WORKER_TOKEN:-}" \
+    && "${STDB_SERVER_TOKEN}" == "${STDB_OWNER_REPORT_WORKER_TOKEN}" ]]; then
+    missing+=("STDB_OWNER_REPORT_WORKER_TOKEN (must be distinct from STDB_SERVER_TOKEN)")
   fi
+  require_nonempty STDB_WORKFLOW_WORKER_TOKEN || true
+  if [[ -n "${STDB_SERVER_TOKEN:-}" && -n "${STDB_WORKFLOW_WORKER_TOKEN:-}" \
+    && "${STDB_SERVER_TOKEN}" == "${STDB_WORKFLOW_WORKER_TOKEN}" ]]; then
+    missing+=("STDB_WORKFLOW_WORKER_TOKEN (must be distinct from STDB_SERVER_TOKEN)")
+  fi
+  require_nonempty STDB_TOKEN || true
+  require_nonempty LUMIERE_CELL_ID || true
+  require_nonempty LUMIERE_PLACEMENT_GENERATION || true
+  require_nonempty LUMIERE_DURABLE_STORE_ID || true
+  require_nonempty PG_HOST || true
   require_nonempty LUMIERE_AI_GATEWAY_INTERNAL_SECRET || true
+  require_nonempty AI_EXECUTION_ENVELOPE_KEY || true
+  require_nonempty LUMIERE_REPORT_ARTIFACT_BACKEND || true
+  if [[ -n "${LUMIERE_REPORT_ARTIFACT_BACKEND:-}" \
+    && "${LUMIERE_REPORT_ARTIFACT_BACKEND}" != "s3" ]]; then
+    missing+=("LUMIERE_REPORT_ARTIFACT_BACKEND (must be 's3' in production)")
+  fi
+  require_nonempty LUMIERE_REPORT_S3_ENDPOINT || true
+  require_nonempty LUMIERE_REPORT_S3_BUCKET || true
+  require_nonempty LUMIERE_REPORT_S3_REGION || true
+  require_nonempty LUMIERE_REPORT_S3_ACCESS_KEY_ID || true
+  require_nonempty LUMIERE_REPORT_S3_SECRET_ACCESS_KEY || true
 
   # api-server Config::from_env production rules
   require_one_of STDB_MODULE NEXT_PUBLIC_STDB_MODULE || true

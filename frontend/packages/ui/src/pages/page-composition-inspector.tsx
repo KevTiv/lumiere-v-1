@@ -16,6 +16,7 @@ import {
 } from "lucide-react"
 import { Button } from "../components/button"
 import { Input } from "../components/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 import { Sheet, SheetContent, SheetTitle } from "../components/sheet"
 import {
   duplicatePageWidget,
@@ -220,35 +221,40 @@ export function PageCompositionInspector({
             })}
           </p>
         )}
-        <label className="flex items-center justify-between gap-2">
-          {t("pageComposition.height", { defaultValue: "Minimum height" })}
-          <select
-            className="h-8 rounded-lg border bg-background px-2 text-xs"
-            value={placement.minHeight ?? 0}
-            onChange={(event) =>
-              update({ minHeight: Number(event.target.value) || undefined })
-            }
+        <div className="flex items-center justify-between gap-2">
+          <span>{t("pageComposition.height", { defaultValue: "Minimum height" })}</span>
+          <Select
+            value={String(placement.minHeight ?? 0)}
+            onValueChange={(value) => update({ minHeight: Number(value) || undefined })}
           >
-            <option value="0">
-              {t("pageComposition.auto", { defaultValue: "Auto" })}
-            </option>
-            {[
-              ...new Set([
-                180,
-                240,
-                320,
-                400,
-                480,
-                640,
-                ...(placement.minHeight ? [placement.minHeight] : []),
-              ]),
-            ].map((height) => (
-              <option key={height} value={height}>
-                {height} px
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger
+              className="h-8 w-auto gap-2 px-2 text-xs"
+              aria-label={t("pageComposition.height", { defaultValue: "Minimum height" })}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">
+                {t("pageComposition.auto", { defaultValue: "Auto" })}
+              </SelectItem>
+              {[
+                ...new Set([
+                  180,
+                  240,
+                  320,
+                  400,
+                  480,
+                  640,
+                  ...(placement.minHeight ? [placement.minHeight] : []),
+                ]),
+              ].map((height) => (
+                <SelectItem key={height} value={String(height)}>
+                  {height} px
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="flex items-center justify-between gap-2">
           <span className="tabular-nums">
             {t("pageComposition.position", {

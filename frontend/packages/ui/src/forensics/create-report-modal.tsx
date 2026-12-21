@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Dialog, DialogTitle } from "@/components/ui/dialog"
+import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter, ModalStack } from "@lumiere/ui/components/erp-modal"
 import {
   Select,
   SelectContent,
@@ -130,17 +131,17 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
 
   return (
     <Dialog open={open} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent size="form" layout="bounded" className="gap-0 p-0">
-        <DialogHeader className="border-b border-border p-4 sm:px-6">
+      <ErpModalContent size="form">
+        <ErpModalHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="size-5 shrink-0 text-primary" />
             {step === "template" ? t("forensics.createModal.titleTemplate") : t("forensics.createModal.titleDetails")}
           </DialogTitle>
-        </DialogHeader>
+        </ErpModalHeader>
 
-        <DialogBody className="@container">
+        <ErpModalBody className="@container">
           {step === "template" ? (
-            <div className="space-y-6 p-4 sm:p-6">
+            <ModalStack>
               <div>
                 <h3 className="text-sm font-semibold mb-1">{t("forensics.createModal.startFromTemplate")}</h3>
                 <p className="text-sm text-muted-foreground mb-4">
@@ -191,9 +192,9 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
               <Button variant="outline" className="w-full" onClick={handleSkipTemplate}>
                 {t("forensics.createModal.startFromScratch")}
               </Button>
-            </div>
+            </ModalStack>
           ) : (
-            <div className="space-y-6 p-4 sm:p-6">
+            <ModalStack>
               {template && (
                 <div className="p-3 bg-primary/5 rounded-lg border border-primary/20 mb-4">
                   <div className="flex items-center gap-2 text-sm">
@@ -420,11 +421,11 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                   </div>
                 )}
               </div>
-            </div>
+            </ModalStack>
           )}
-        </DialogBody>
+        </ErpModalBody>
 
-        <DialogFooter className="mx-0 mb-0">
+        <ErpModalFooter>
           {step === "details" && (
             <Button variant="ghost" onClick={() => setStep("template")}>
               {t("forensics.createModal.back")}
@@ -441,8 +442,8 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
               {t("forensics.createModal.createReport")}
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

@@ -59,7 +59,7 @@ describe("workspace navigation", () => {
 
 describe("canonical tab links", () => {
   it("preserves company context and clears every previous collection filter", () => {
-    const href = moduleTabHref("/accounting", "company=2&tab=invoices&filter=state:draft&filter=partner:4&highlight=23", "move-lines", "dashboard")
+    const href = moduleTabHref("/accounting", "company=2&tab=invoices&filter=state:draft&filter=partner:4&highlight=23&kpi=7.11.deliveryRisk&listSort=name.asc", "move-lines", "dashboard")
     expect(href).toBe("/accounting?company=2&tab=move-lines")
   })
 

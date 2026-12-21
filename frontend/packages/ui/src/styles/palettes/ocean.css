@@ -15,6 +15,10 @@
   --primary-foreground: 0 0% 100%;
   --sidebar-primary: 250 55% 46%;
   --sidebar-primary-foreground: 0 0% 100%;
+  --divider: 235 16% 93%;
+  --border: 235 15% 90%;
+  --ctl-border: 235 13% 84.5%;
+  --sidebar-border: 235 16% 91.5%;
   --ring: 248 60% 52%;
   --chart-1: 250 58% 52%;
   --chart-2: 220 50% 48%;
@@ -51,6 +55,10 @@
   --primary-foreground: 260 30% 8%;
   --sidebar-primary: 250 55% 70%;
   --sidebar-primary-foreground: 260 30% 8%;
+  --divider: 232 16% 15%;
+  --border: 232 15% 18%;
+  --ctl-border: 232 14% 22%;
+  --sidebar-border: 232 16% 16%;
   --ring: 248 58% 58%;
   --chart-1: 250 60% 58%;
   --chart-2: 220 50% 55%;

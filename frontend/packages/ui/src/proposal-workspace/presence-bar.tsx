@@ -1,5 +1,6 @@
 "use client"
 
+import { avatarColor } from "./avatar-color"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "@/lib/utils"
 import type { ProposalPresence } from "@lumiere/stdb/proposal-row-types"
@@ -7,13 +8,6 @@ import { rowString } from "./row-field-utils"
 
  
 type Section = Record<string, any>
-
-function avatarColor(userId: string): string {
-  let hash = 0
-  for (let i = 0; i < userId.length; i++) hash = userId.charCodeAt(i) + ((hash << 5) - hash)
-  const h = Math.abs(hash) % 360
-  return `hsl(${h}, 60%, 50%)`
-}
 
 interface PresenceBarProps {
   presenceRows: ProposalPresence[]
@@ -49,7 +43,7 @@ export function PresenceBar({ presenceRows, sections, currentUserId }: PresenceB
             key={userId}
             title={tooltip}
             className={cn(
-              "w-6 h-6 rounded-full text-[10px] font-bold text-white flex items-center justify-center cursor-default select-none",
+              "w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center cursor-default select-none",
               isSelf && "ring-2 ring-primary ring-offset-1"
             )}
             style={{ backgroundColor: avatarColor(userId) }}

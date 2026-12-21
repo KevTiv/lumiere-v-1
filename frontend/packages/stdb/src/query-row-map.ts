@@ -100,6 +100,7 @@ import type {
   FormConfigField,
   FormFieldLabel,
   FormRoleConfig,
+  FormalOccurrence,
   FxRevaluationRun,
   HelpdeskSla,
   HelpdeskStage,
@@ -476,6 +477,7 @@ export interface QueryRowMap {
   "form-configs": FormConfig
   "form-field-labels": FormFieldLabel
   "form-role-configs": FormRoleConfig
+  "formalities": FormalOccurrence
   "fx-revaluation-runs": FxRevaluationRun
   "global-assignments": HrGlobalAssignment
   "helpdesk-slas": HelpdeskSla

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "key": "periodic-return",
+      "source": "fixture/authority-guide/v2",
+      "effectiveFrom": "2028-01-01",
+      "when": {"all": [{"fact": "registration.active", "eq": true}, {"fact": "registration.cycle", "eq": "monthly"}]},
+      "period": {"unit": "month", "step": 1, "anchor": "2028-01-01"},
+      "due": {"from": "period.end", "days": 15, "unit": "calendar", "roll": "nextWorkingDay", "calendar": "fixture/kigali/v1", "zone": "Africa/Kigali", "at": "17:00"},
+      "reminders": [{"daysBefore": 10}, {"daysBefore": 3}, {"daysBefore": 1}],
+      "workflow": "prepare-review-file",
+      "owner": "accountant",
+      "reviewer": "controller",
+      "proof": ["authorityAcknowledgement"]
+    },
+    {
+      "key": "notice-received",
+      "source": "fixture/agreement/v3/clause-8.2",
+      "effectiveFrom": "2028-01-01",
+      "when": {"fact": "agreement.autoRenews", "eq": true},
+      "event": "agreement.termEnd",
+      "due": {"from": "event.date", "days": -60, "unit": "calendar", "roll": "none", "zone": "Africa/Kigali", "at": "17:00"},
+      "reminders": [{"daysBefore": 30}, {"daysBefore": 14}],
+      "workflow": "decide-renewal",
+      "owner": "contractManager",
+      "reviewer": "authorizedSignatory",
+      "proof": ["renewalDecision", "receiptIfTerminating"]
+    }
+  ]
+}

@@ -132,6 +132,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c673075a2e0e5f4a1dde27ce9dee1ea4558c7ffe648f576438a20ca1d2acc4b0"
 dependencies = [
  "num-traits",
+ "serde",
 ]
 
 [[package]]
@@ -527,6 +528,14 @@ dependencies = [
 [[package]]
 name = "lumiere-policy-core"
 version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "lumiere-presentation-core"
@@ -538,16 +547,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "lumiere-report-schedule"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+]
+
+[[package]]
 name = "lumiere_v1"
 version = "0.1.0"
 dependencies = [
- "lumiere-file-inspection",
  "chrono",
  "chrono-tz",
  "hex",
  "log",
+ "lumiere-file-inspection",
  "lumiere-policy-core",
  "lumiere-presentation-core",
+ "lumiere-report-schedule",
  "phonenumber",
  "serde",
  "serde_json",

@@ -9,6 +9,7 @@
  */
 
 import { execSync } from 'child_process'
+import { reducerReachability } from './reducer-reachability'
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, mkdirSync } from 'fs'
 import * as path from 'path'
 import {
@@ -74,9 +75,6 @@ const REPO_ROOT = path.resolve(__dirname, '../../..')
 const SPACETIMEDB_SRC = path.join(REPO_ROOT, 'spacetimedb/src')
 const WEB_SRC = path.join(REPO_ROOT, 'frontend/web')
 const STDB_COMMANDS_SRC = path.join(REPO_ROOT, 'frontend/packages/stdb/src/commands')
-const STDB_MUTATIONS_SRC = path.join(REPO_ROOT, 'frontend/packages/stdb/src/mutations')
-const QUERY_HOOKS_SRC = path.join(REPO_ROOT, 'frontend/packages/query-hooks/src/hooks')
-const UI_SRC = path.join(REPO_ROOT, 'frontend/packages/ui/src')
 const REPORTS_DIR = path.join(WEB_SRC, 'reports')
 const DOCS_DIR = path.join(REPO_ROOT, 'docs')
 
@@ -101,7 +99,7 @@ const EXCLUDED_PREFIXES = [
   /^import_/,
   /^bootstrap_/,
   /^ensure_dev/,
-  /^queue_/,
+  /^queue_(?!project_delivery$)/,
   /^grant_field_permission/,
   /^revoke_field_permission/,
   /^load_casbin_policy/,
@@ -227,6 +225,8 @@ const EXPLICIT_REDUCER_MODULE: Record<string, string> = {
  */
 const PLATFORM_TRIAGE_EXCLUDED_FROM_PRODUCT: Record<string, string> = {
   migrate_all_organizations: 'platform_api',
+  claim_project_delivery: 'platform_api',
+  record_project_delivery: 'platform_api',
   create_country: 'platform_defer',
   create_currency: 'platform_defer',
   /**
@@ -262,7 +262,7 @@ const WEB_DETECTION_PATTERNS = {
   // useStdbCallMutation('name', ...)
   useStdbCallMutation: /useStdbCallMutation\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
   // stdbBffCommandPost('name', ...) - generated named BFF command client
-  stdbBffCommandPost: /stdbBffCommandPost\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
+  stdbBffCommandPost: /(?:stdbBffCommandPost|dispatchNamedOperation)\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
   // callReducer('name', ...) - server-side lib
   callReducerLiteral: /callReducer\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
   // callReducersBatch entries
@@ -559,6 +559,35 @@ function mergeWorkspacePackageReducerCalls(webResult: ReturnType<typeof extractW
   }
 }
 
+// These commands need server-side receipt or scope checks. Count them only
+// when both the typed client and the matching session route are present.
+function indexWorkspaceRoutes(index: LayerIndex, mountedBy: ReturnType<typeof reducerReachability>['mountedBy']): void {
+  const routes = [
+    {
+      reducer: 'create_reviewed_stock_draft', route: 'inventory/reviewed_stock_drafts.rs',
+      client: 'frontend/web/lib/reviewed-stock-draft.ts', endpoint: '/api/inventory/reviewed-stock-drafts/',
+      action: 'createReviewedStockDraft', caller: 'app/(modules)/inventory/stock-draft-session.tsx',
+    },
+    {
+      reducer: 'publish_dashboard', route: 'reports/dashboard_publication.rs',
+      client: 'frontend/packages/query-hooks/src/hooks/reports.ts', endpoint: '/api/reports/dashboards/',
+      action: 'usePublishDashboard', caller: 'app/(modules)/reports/dashboard-layout-editor.tsx',
+    },
+  ]
+  for (const { reducer, route, client, endpoint, action, caller } of routes) {
+    const handler = `api-server/src/routes/${route}`
+    const server = readFileSync(path.join(REPO_ROOT, handler), 'utf-8')
+    const source = readFileSync(path.join(REPO_ROOT, client), 'utf-8')
+    if (!server.includes(`"${reducer}"`) || !server.includes('dispatch_session_reducer(')) continue
+    addIndexValue(index.commandWrappers, reducer, handler)
+    if (!source.includes(endpoint) || !source.includes(`function ${action}(`)) continue
+    addIndexValue(index.hooks, reducer, `${client}#${action}`)
+    if (mountedBy(client, action, `frontend/web/${caller}`)) {
+      addIndexValue(index.uiCallers, reducer, `frontend/web/${caller}`)
+    }
+  }
+}
+
 function extractCommandWrappers(): Map<string, Set<string>> {
   const wrappers = new Map<string, Set<string>>()
   const files = globSync('**/*.ts', { cwd: STDB_COMMANDS_SRC, absolute: true })
@@ -566,7 +595,7 @@ function extractCommandWrappers(): Map<string, Set<string>> {
 
   for (const file of files) {
     const content = readFileSync(file, 'utf-8')
-    if (!content.includes('_BFF_REDUCERS')) continue
+    if (/\.(?:test|spec)\.ts$/.test(file) || !content.includes('_BFF_REDUCERS')) continue
     let match: RegExpExecArray | null
     reducerLiteral.lastIndex = 0
     while ((match = reducerLiteral.exec(content)) !== null) {
@@ -578,86 +607,6 @@ function extractCommandWrappers(): Map<string, Set<string>> {
   }
 
   return wrappers
-}
-
-function wrapperFunctionBefore(content: string, offset: number): string | null {
-  const before = content.slice(0, offset)
-  const matches = Array.from(before.matchAll(/export function ([A-Za-z_][A-Za-z0-9_]*)\s*\(/g))
-  return matches.at(-1)?.[1] ?? null
-}
-
-function extractHookWrappers(): Map<string, Set<string>> {
-  const hooks = new Map<string, Set<string>>()
-  const files = [
-    ...globSync('**/*.ts', { cwd: QUERY_HOOKS_SRC, absolute: true }),
-    ...globSync('**/*.ts', { cwd: STDB_MUTATIONS_SRC, absolute: true }),
-  ]
-  const patterns = [
-    /\bstdbBffCommandPost\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
-    /['"]\/api\/call\/([a-z_][a-z0-9_]*)/g,
-    /useAccountingCallMutation\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
-    /useStdb(?:Reducer|CallMutation|ReducerWithInvalidation)?\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
-    /stdbBrowser(?:Command|CompatCall)\s*\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/g,
-  ]
-
-  for (const file of files) {
-    const content = readFileSync(file, 'utf-8')
-    for (const pattern of patterns) {
-      let match: RegExpExecArray | null
-      pattern.lastIndex = 0
-      while ((match = pattern.exec(content)) !== null) {
-        const hook = wrapperFunctionBefore(content, match.index)
-        addIndexValue(
-          hooks,
-          match[1],
-          `${repoRelative(file)}${hook ? `#${hook}` : ''}`,
-        )
-      }
-    }
-  }
-
-  return hooks
-}
-
-function extractUiCallers(hooks: Map<string, Set<string>>): Map<string, Set<string>> {
-  const callers = new Map<string, Set<string>>()
-  const files = [
-    ...globSync('**/*.ts', { cwd: path.join(WEB_SRC, 'app'), absolute: true }),
-    ...globSync('**/*.tsx', { cwd: path.join(WEB_SRC, 'app'), absolute: true }),
-    ...globSync('**/*.ts', { cwd: path.join(WEB_SRC, 'lib'), absolute: true }),
-    ...globSync('**/*.tsx', { cwd: path.join(WEB_SRC, 'lib'), absolute: true }),
-    ...globSync('**/*.ts', { cwd: UI_SRC, absolute: true }),
-    ...globSync('**/*.tsx', { cwd: UI_SRC, absolute: true }),
-  ]
-  const hookToReducers = new Map<string, Set<string>>()
-
-  for (const [reducer, hookRefs] of hooks.entries()) {
-    for (const ref of hookRefs) {
-      const hookName = ref.split('#')[1]
-      if (!hookName) continue
-      addIndexValue(hookToReducers, hookName, reducer)
-    }
-  }
-
-  for (const file of files) {
-    const rel = repoRelative(file)
-    const content = readFileSync(file, 'utf-8')
-
-    for (const [hookName, reducers] of hookToReducers.entries()) {
-      if (!content.includes(hookName)) continue
-      for (const reducer of reducers) {
-        addIndexValue(callers, reducer, rel)
-      }
-    }
-
-    for (const reducer of hooks.keys()) {
-      if (content.includes(`/api/compat/reducer/${reducer}`) || content.includes(`"${reducer}"`) || content.includes(`'${reducer}'`)) {
-        addIndexValue(callers, reducer, rel)
-      }
-    }
-  }
-
-  return callers
 }
 
 function moduleFromBackendFile(backendFile: string | null | undefined): string | null {
@@ -678,6 +627,7 @@ function moduleFromBackendFile(backendFile: string | null | undefined): string |
     documents: 'documents',
     expenses: 'expenses',
     fleet: 'fleet',
+    formalities: 'formalities',
     forms: 'forms',
     helpdesk: 'helpdesk',
     hr: 'hr',
@@ -816,6 +766,7 @@ function categorizeByModule(reducerName: string, backendFile?: string | null): s
     approve_supplier_intake: 'purchasing',
 
     create_project: 'projects',
+    queue_project_delivery: 'projects',
     update_project: 'projects',
     // Soft-archive is set_project_active(active=false) — no delete_project / archive_project
     set_project_active: 'projects',
@@ -886,6 +837,7 @@ function categorizeByModule(reducerName: string, backendFile?: string | null): s
     delete_job_position: 'hr',
     leave_: 'hr',
     approve_leave: 'hr',
+    cancel_approved_leave: 'hr',
     refuse_leave: 'hr',
     reset_leave_: 'hr',
     create_contract: 'hr',
@@ -930,6 +882,7 @@ function categorizeByModule(reducerName: string, backendFile?: string | null): s
     replenishment: 'inventory',
     cycle_count: 'inventory',
     picking_wave: 'inventory',
+    create_reviewed_stock_draft: 'inventory',
     create_stock_picking: 'inventory',
     update_stock_picking: 'inventory',
     delete_stock_picking: 'inventory',
@@ -1289,6 +1242,7 @@ function categorizeByModule(reducerName: string, backendFile?: string | null): s
     add_widget_to_dashboard: 'reports',
     update_widget: 'reports',
     delete_widget: 'reports',
+    publish_dashboard: 'reports',
     share_dashboard: 'reports',
 
     iot_: 'iot',
@@ -1572,6 +1526,8 @@ function generateCoverageMarkdown(rows: ReducerCoverageRow[]): string {
       .sort()
       .map(([classification, count]) => `| classification:${classification} | ${count} |`),
     '',
+    'A reachable UI caller means the static scan followed a dispatch through a component or callback reachable from a page or layout. Dynamic dispatch can escape detection. Operator success and exact effects require separate lifecycle tests.',
+    '',
     '## Matrix',
     '',
     '| Reducer | Module | Classification | Status | Backend | Command | Hook | UI caller | Route/Page | Notes |',
@@ -1783,13 +1739,20 @@ function main(): void {
   mergeWorkspacePackageReducerCalls(webResult)
   console.log(`Found ${webResult.reducers.size} reducer calls in Web + workspace packages`)
 
+  const { hooks, uiCallers, mountedBy } = reducerReachability(
+    REPO_ROOT,
+    CLIENT_API_CALL_SCAN_ROOTS.flatMap((root) => [
+      ...globSync('**/*.ts', { cwd: root, absolute: true }),
+      ...globSync('**/*.tsx', { cwd: root, absolute: true }),
+    ]),
+  )
   const layerIndex: LayerIndex = {
     backendFiles: extractRustReducerFiles(),
     commandWrappers: extractCommandWrappers(),
-    hooks: extractHookWrappers(),
-    uiCallers: new Map<string, Set<string>>(),
+    hooks,
+    uiCallers,
   }
-  layerIndex.uiCallers = extractUiCallers(layerIndex.hooks)
+  indexWorkspaceRoutes(layerIndex, mountedBy)
   const matrixRows = buildCoverageMatrix(rustReducers, layerIndex)
 
   const report = generateReport(rustReducers, webResult, matrixRows, layerIndex.backendFiles)
@@ -1799,6 +1762,8 @@ function main(): void {
   if (checkMode) {
     assertCoverageMatrix(matrixRows)
   }
+
+  if (process.argv.includes('--census-only')) return
 
   // Write JSON report for CI
   const reportPath = path.join(__dirname, '..', 'reducer-coverage-report.json')

@@ -9,7 +9,7 @@ import { Badge } from '../components/badge'
 import { ScrollArea } from '../components/scroll-area'
 import { Search, X, MapPin, Package } from 'lucide-react'
 import { useWarehouse3DContext } from './warehouse-3d-context'
-import { CATEGORY_COLORS } from './types'
+import { stockCategoryColor, isLowStockItem } from './types'
 
 interface StockSearchBarProps {
   className?: string
@@ -19,6 +19,7 @@ interface StockSearchBarProps {
 export function StockSearchBar({ className, onNavigateToItem }: StockSearchBarProps) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
+  const searchRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const { searchQuery, setSearchQuery, highlightedItemIds, items, slots, zones, setSelectedItem } =
@@ -36,7 +37,7 @@ export function StockSearchBar({ className, onNavigateToItem }: StockSearchBarPr
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (inputRef.current && !inputRef.current.contains(e.target as Node)) {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setIsOpen(false)
       }
     }
@@ -57,7 +58,7 @@ export function StockSearchBar({ className, onNavigateToItem }: StockSearchBarPr
   }
 
   return (
-    <div className={cn('relative', className)}>
+    <div ref={searchRef} className={cn('relative', className)}>
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
@@ -97,7 +98,7 @@ export function StockSearchBar({ className, onNavigateToItem }: StockSearchBarPr
               {searchResults.map((result) => {
                 if (!result) return null
                 const { item, slot, zone } = result
-                const isLowStock = item.minStock !== undefined && item.quantity <= item.minStock
+                const isLowStock = isLowStockItem(item)
 
                 return (
                   <button
@@ -107,11 +108,11 @@ export function StockSearchBar({ className, onNavigateToItem }: StockSearchBarPr
                   >
                     <div
                       className="w-8 h-8 rounded-md flex items-center justify-center mt-0.5"
-                      style={{ backgroundColor: CATEGORY_COLORS[item.category] + '20' }}
+                      style={{ backgroundColor: stockCategoryColor(item.category) + '20' }}
                     >
                       <Package
                         className="h-4 w-4"
-                        style={{ color: CATEGORY_COLORS[item.category] }}
+                        style={{ color: stockCategoryColor(item.category) }}
                       />
                     </div>
                     <div className="flex-1 min-w-0">
@@ -120,7 +121,7 @@ export function StockSearchBar({ className, onNavigateToItem }: StockSearchBarPr
                           {item.name}
                         </span>
                         {isLowStock && (
-                          <Badge variant="destructive" className="h-5 text-[10px]">
+                          <Badge variant="destructive" className="h-5 text-[11px]">
                             {t('ui.stock3d.search.lowBadge')}
                           </Badge>
                         )}

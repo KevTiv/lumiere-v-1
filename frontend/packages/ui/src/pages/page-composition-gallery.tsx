@@ -14,16 +14,16 @@ import {
 } from "lucide-react"
 import { Button } from "../components/button"
 import { Input } from "../components/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 import {
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { cn } from "../lib/utils"
+import type { ModuleDataState } from "../lib/module-data-state"
+import { ModuleDataNotice } from "./module-data-notice"
 import {
   defaultPageWidgetWidth,
   findBuiltinPagePlacement,
@@ -41,6 +41,7 @@ import {
 interface PageCompositionGalleryProps {
   catalog: readonly PageWidgetCatalogItem[]
   placements: readonly PageWidgetPlacement[]
+  savedCatalogState?: ModuleDataState
   initialSearch?: string
   prompt?: string
   anchorTitle?: string
@@ -57,6 +58,7 @@ interface PageCompositionGalleryProps {
 export function PageCompositionGallery({
   catalog,
   placements,
+  savedCatalogState,
   initialSearch = "",
   prompt,
   anchorTitle,
@@ -95,6 +97,9 @@ export function PageCompositionGallery({
       title: t("pageComposition.blocks", { defaultValue: "Page blocks" }),
     },
   }
+  const catalogNotice = source !== "builtin" && savedCatalogState?.status !== "ready"
+    ? savedCatalogState
+    : undefined
   const query = search.trim().toLocaleLowerCase()
   const onPage = new Set(placements.map(pageWidgetKey))
   const blocked = (item: PageWidgetCatalogItem) =>
@@ -157,13 +162,12 @@ export function PageCompositionGallery({
         if (!open) onClose()
       }}
     >
-      <DialogContent
+      <ErpModalContent
         size="review"
-        layout="bounded"
         data-testid="page-composition-gallery"
         className="gap-0 p-0"
       >
-        <DialogHeader className="gap-1 px-5 pt-5 pb-4">
+        <ErpModalHeader>
           <DialogTitle>
             {t("pageComposition.add", { defaultValue: "Add widget" })}
           </DialogTitle>
@@ -195,8 +199,8 @@ export function PageCompositionGallery({
               })}
             </p>
           )}
-        </DialogHeader>
-        <DialogBody className="grid gap-5 border-y md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-0">
+        </ErpModalHeader>
+        <ErpModalBody className="grid gap-5 border-y md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-0">
           <div className="min-w-0 space-y-3 px-5 pt-4 md:border-r md:pb-4">
             <div className="relative">
               <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
@@ -240,26 +244,30 @@ export function PageCompositionGallery({
               ))}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <select
-                className="max-w-full rounded-lg border bg-background px-2 py-1.5 text-xs"
-                aria-label={t("pageComposition.kind", {
-                  defaultValue: "Widget type",
-                })}
+              <Select
                 value={family}
-                onChange={(event) => {
-                  setFamily(event.target.value)
+                onValueChange={(next) => {
+                  setFamily(next)
                   reset()
                 }}
               >
-                <option value="all">
-                  {t("pageComposition.allTypes", { defaultValue: "All types" })}
-                </option>
-                {Object.entries(families).map(([key, { title }]) => (
-                  <option key={key} value={key}>
-                    {title}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  className="h-8 w-auto max-w-full gap-2 px-2 text-xs"
+                  aria-label={t("pageComposition.kind", { defaultValue: "Widget type" })}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">
+                    {t("pageComposition.allTypes", { defaultValue: "All types" })}
+                  </SelectItem>
+                  {Object.entries(families).map(([key, { title }]) => (
+                    <SelectItem key={key} value={key}>
+                      {title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <span className="text-xs tabular-nums text-muted-foreground">
                 {t("pageComposition.results", {
                   defaultValue: "Results · {{count}}",
@@ -268,7 +276,12 @@ export function PageCompositionGallery({
               </span>
             </div>
             <div className="max-h-44 space-y-1 overflow-y-auto md:h-[min(42dvh,23rem)] md:max-h-none">
-              {filtered.length === 0 ? (
+              {catalogNotice?.status === "loading" ? (
+                <p role="status" className="p-3 text-sm text-muted-foreground">{t("common.loading")}</p>
+              ) : (
+                <ModuleDataNotice state={catalogNotice} />
+              )}
+              {filtered.length === 0 && !catalogNotice ? (
                 <div className="space-y-2 py-6 text-center text-sm text-muted-foreground">
                   <p>
                     {t("pageComposition.noResults", {
@@ -441,8 +454,8 @@ export function PageCompositionGallery({
               </section>
             )
           )}
-        </DialogBody>
-        <DialogFooter className="mx-0 mb-0 flex-wrap items-center justify-end gap-2 px-4 py-3 group-data-[layout=bounded]/dialog:flex-row">
+        </ErpModalBody>
+        <ErpModalFooter className="mx-0 mb-0 flex-wrap items-center justify-end gap-2 px-4 py-3 group-data-[layout=bounded]/dialog:flex-row">
           {onCreate && !starters && (
             <Button
               type="button"
@@ -465,23 +478,25 @@ export function PageCompositionGallery({
             </Button>
           )}
           {onPositionChange && (
-            <select
-              className="max-w-full rounded-lg border bg-background px-2 py-2 text-sm"
-              aria-label={t("pageComposition.placement", {
-                defaultValue: "Placement",
-              })}
+            <Select
               value={atTop ? "top" : "end"}
-              onChange={(event) =>
-                onPositionChange(event.target.value === "top")
-              }
+              onValueChange={(next) => onPositionChange(next === "top")}
             >
-              <option value="end">
-                {t("pageComposition.end", { defaultValue: "End of page" })}
-              </option>
-              <option value="top">
-                {t("pageComposition.top", { defaultValue: "Top of page" })}
-              </option>
-            </select>
+              <SelectTrigger
+                className="w-auto max-w-full gap-2 px-2 text-sm"
+                aria-label={t("pageComposition.placement", { defaultValue: "Placement" })}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="end">
+                  {t("pageComposition.end", { defaultValue: "End of page" })}
+                </SelectItem>
+                <SelectItem value="top">
+                  {t("pageComposition.top", { defaultValue: "Top of page" })}
+                </SelectItem>
+              </SelectContent>
+            </Select>
           )}
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             {t("common.cancel", { defaultValue: "Cancel" })}
@@ -506,8 +521,8 @@ export function PageCompositionGallery({
               })}
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
+        </ErpModalFooter>
+      </ErpModalContent>
     </Dialog>
   )
 }

@@ -15,7 +15,15 @@ This doc summarizes how **SpacetimeDB**, **Next.js**, **api-server**, and **gate
 | `LUMIERE_ALPHA_FOUNDER_IDENTITIES` | Module compiler / production build repository variable | Exact bounded founder identity list compiled into the module; absent or malformed policy denies new tenant creation. Runtime changes do not affect a built artifact. |
 | `LUMIERE_ALPHA_ADDITIONAL_TENANT_APPROVAL` | API runtime and module compiler / production build repository variable | Optional single `identity:source_organization_id:target_code` exception. Both boundaries must receive the same exact value. Requires exactly one active historical membership in the source and a new target code; replay and revoked-history reuse are denied. |
 | `LUMIERE_API_SERVER_URL` | Next `lib/api-server-forward.ts` | Internal base URL of the Rust api-server for Next routes that still perform local side effects before proxying (e.g. `http://api-server:8082`). In development, defaults to `http://127.0.0.1:8082` if unset. |
-| `LUMIERE_REDUCER_ALLOWLIST` | api-server | `strict` (production default) blocks bootstrap/test/import reducers on `POST /v1/call/{reducer}`; `off` disables filtering (local dev / e2e). |
+| `LUMIERE_WHATSAPP_META_BINDINGS` | api-server | Explicit mapping of organization, company, account, WABA and phone IDs. See the [pilot setup](guides/messaging-calendar-pilot.md#set-up-a-company-number). |
+| `LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET` | api-server | Meta app secret for verifying WhatsApp webhook signatures. |
+| `LUMIERE_WHATSAPP_WEBHOOK_VERIFY_TOKEN` | api-server | Private challenge token for `/v1/webhooks/whatsapp/reports`. |
+| `LUMIERE_WHATSAPP_META_TOKEN_<phoneNumberId>` | Next server | Server-only token per number for Meta Business SDK operations. |
+| `LUMIERE_WORK_DATABASE_URL` | api-server and work-migrate | Optional PostgreSQL URL for chats, register reports, API group grants, reply receipts and calendar mappings. Specify `sslmode=require` outside local development. Run the [migration](guides/messaging-calendar-pilot.md#prepare-collaboration-storage) before enabling traffic. |
+| `LUMIERE_WORK_BRIDGE_SECRET` | Next server and api-server | Shared private secret for server requests and API group proofs. Use at least 32 random bytes encoded as hex. |
+| `LUMIERE_WHATSAPP_SEND_ENABLED` | Next server | Defaults off. Set to `true` for confirmed replies, API group creation, private invite retrieval and individual join approval with an eligible number. |
+| `LUMIERE_CALENDAR_CONNECTIONS` | Next server | Private JSON array of delegated Google, Microsoft or iCloud credentials scoped to organization, company and user. See [calendar provisioning](guides/messaging-calendar-pilot.md#connect-a-calendar). |
+| `LUMIERE_WORK_TEST_DATABASE_URL` | api-server tests | Optional isolated PostgreSQL test database. Enables integration tests with the same migration. Never point it at runtime data. |
 | `AI_GATEWAY_URL` | api-server | Internal AI gateway base URL. Required in production; must not be `localhost`. |
 | `LUMIERE_PROJECTION_LAG_BUDGET_SECS` | api-server, projection-worker | Maximum tolerated age/outage interval before projection becomes unhealthy and active ERP readiness fails; defaults to 300 seconds. |
 | `LUMIERE_PROJECTION_RETRY_MAX_SECS` | projection-worker | Maximum exponential retry delay after projection transport/application failures; defaults to 60 seconds. |
@@ -85,12 +93,18 @@ When `NODE_ENV=production` or `LUMIERE_ENV=production`, **api-server** requires:
 - `STDB_MODULE` or `NEXT_PUBLIC_STDB_MODULE`
 - `STDB_SERVER_TOKEN`
 - `AI_GATEWAY_URL` (not pointing at localhost)
+- `LUMIERE_CELL_ID`
+- `LUMIERE_PLACEMENT_GENERATION`
+- `LUMIERE_DURABLE_STORE_ID`
+- `LUMIERE_REPORT_ARTIFACT_BACKEND=s3` plus `LUMIERE_REPORT_S3_*` (`LUMIERE_REPORT_S3_ENDPOINT`, `LUMIERE_REPORT_S3_BUCKET`, `LUMIERE_REPORT_S3_REGION`, `LUMIERE_REPORT_S3_ACCESS_KEY_ID`, `LUMIERE_REPORT_S3_SECRET_ACCESS_KEY`; `LUMIERE_REPORT_S3_PREFIX` is optional)
+
+Background workers additionally require dedicated distinct service tokens (separate from `STDB_SERVER_TOKEN`): `STDB_OWNER_REPORT_WORKER_TOKEN` for `owner-report-worker`, `STDB_WORKFLOW_WORKER_TOKEN` for `workflow-worker`, and `STDB_FINALIZATION_TOKEN` for `projection-worker`.
 
 Run `make check-env-prod` to validate required production variables (see [`PRODUCTION_DEPLOY.md`](PRODUCTION_DEPLOY.md)).
 
 ### Staging (maincloud, non-production module)
 
-Use a **separate** SpacetimeDB module on maincloud so staging never shares production tenant data. Treat staging like production for security (`LUMIERE_REDUCER_ALLOWLIST=strict`, real CORS, no localhost AI gateway).
+Use a **separate** SpacetimeDB module on maincloud so staging never shares production tenant data. Treat staging like production for security (generated reducer `Exposure` contracts, real CORS, no localhost AI gateway).
 
 | Variable | Staging value |
 |----------|---------------|
@@ -99,7 +113,6 @@ Use a **separate** SpacetimeDB module on maincloud so staging never shares produ
 | `NEXT_PUBLIC_STDB_HOST` | Same as `STDB_HOST` (baked into web build) |
 | `NEXT_PUBLIC_STDB_MODULE` | Same as `STDB_MODULE` (baked into web build) |
 | `LUMIERE_ENV` | `staging` (optional; api-server production checks also accept `NODE_ENV=production` with a non-prod module) |
-| `LUMIERE_REDUCER_ALLOWLIST` | `strict` — match production; blocks `seed_dev_data` and test reducers on generic `/v1/call/{reducer}` |
 | `CORS_ORIGINS` | Staging web origin (e.g. `https://staging.example.com`) |
 | `NEXT_PUBLIC_APP_URL` | Staging browser origin (same host as CORS entry) |
 
@@ -127,7 +140,7 @@ make cloud-publish \
   STDB_CLOUD_MODULE=lumiere-production
 ```
 
-**Data and seeding:** staging uses its own module — no production data. Seed tenants via the normal onboarding flow (`/onboarding` → `POST /api/bootstrap/tenant`). Do **not** rely on `seed_dev_data` in strict mode; use the dedicated bootstrap route (see [`PILOT_RUNBOOK.md`](PILOT_RUNBOOK.md) §2.1).
+**Data and seeding:** staging uses its own module — no production data. Seed tenants via the normal onboarding flow (`/onboarding` → `POST /api/bootstrap/tenant`). Do **not** rely on `seed_dev_data` on generic `/api/call` (blocked by generated `Exposure` contracts); use the dedicated bootstrap route (see [`PILOT_RUNBOOK.md`](PILOT_RUNBOOK.md) §2.1).
 
 ## Realtime WebSocket (web app)
 

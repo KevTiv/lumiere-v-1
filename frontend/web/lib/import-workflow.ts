@@ -1,4 +1,6 @@
+import { SAVED_NATIVE_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { z } from "zod"
+import type { ChatImportReviewedRecords } from "@lumiere/ui/lib/import-task-status"
 
 const positiveId = z.string().regex(/^[1-9]\d*$/)
 const requestId = z.string().regex(/^[0-9a-f]{32}$/)
@@ -15,6 +17,34 @@ const day = z
     )
   }, "Use a valid calendar date.")
 const count = z.number().int().nonnegative()
+const recordModule = z.enum(["sales", "shop_sales", "warehouse"])
+export const reviewedRecordsSchema = z
+  .object({
+    counts: z.object({ verified: count.max(1_000_000_000), alreadyPresent: count.max(1_000_000_000) }),
+    records: z.array(z.object({
+      id: positiveId.max(20),
+      module: recordModule,
+      periodStart: day,
+      displayLabel: z.string().min(1).max(240).optional(),
+    })).max(20),
+    more: z.boolean(),
+    salesTotals: z.array(z.object({
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      amount: z.string().regex(/^\d{1,30}(?:\.\d{1,6})?$/),
+      count: count.min(1).max(1_000_000_000),
+    })).max(20).optional(),
+  })
+  .refine(({ counts, records, more, salesTotals }) =>
+    counts.alreadyPresent <= counts.verified &&
+    records.length === Math.min(counts.verified, 20) &&
+    more === (counts.verified > records.length) &&
+    new Set(records.map((record) => record.id)).size === records.length &&
+    (!salesTotals || (
+      new Set(salesTotals.map((total) => total.currency)).size === salesTotals.length &&
+      salesTotals.reduce((sum, total) => sum + total.count, 0) <= counts.verified
+    )),
+    "The reviewed import record summary is inconsistent.",
+  )
 const sourceRevision = z.object({
   itemId: positiveId,
   batchId: positiveId,
@@ -64,7 +94,7 @@ export const importCapabilitySchema = z.object({
   label: z.string().min(1),
   targetEntities: z.array(z.string()),
   requiredFacts: z.array(z.string()),
-  readiness: z.enum(["task_execution", "native_preview", "evidence_only"]),
+  readiness: z.enum(["task_execution", "native_preview", "reviewed_records", "evidence_only"]),
   blockingReason: z.string().nullable(),
   destination: z.string().regex(/^\/(?!\/)[^\\\s]*$/),
 })
@@ -97,6 +127,7 @@ const proposalSchema = z.object({
         sourceRevision: z.number().int().positive(),
         sourceFile: z.string(),
         sourceRow: z.number().int().positive(),
+        sourceSheet: z.string().min(1).max(255).nullish(),
         sourceSha256: digest,
         reference: z.string(),
         date: day,
@@ -166,7 +197,7 @@ export type ImportProposal = z.infer<typeof proposalSchema>
 const nativeResultSchema = z
   .object({
     requestId,
-    entity: z.enum(["product", "contact", "stock_location"]),
+    entity: z.enum(SAVED_NATIVE_ENTITIES),
     fileName: z.string().nullable(),
     contentSha256: digest,
     reviewItemCount: count,
@@ -214,6 +245,11 @@ export interface ImportWorkflow {
   proposals: ImportProposal[]
   nativeResults: ImportNativeResult[]
   nativeResultsMore: boolean
+  nativeResultsNext?: string | null
+  reviewedRecords?: ChatImportReviewedRecords
+  backfilledRecords?: Array<{ module: "sales" | "shop_sales" | "warehouse"; count: number }>
+  farmResults?: Array<{ batchId: string; count: number }>
+  farmResultsMore?: boolean
 }
 export type WorkflowFetch = (
   url: string,
@@ -288,7 +324,8 @@ export class ImportWorkflowRequestError extends Error {
   }
 }
 
-function units(value: string): bigint {
+/** Scale a validated decimal with up to six fractional places. */
+export function importAmountUnits(value: string): bigint {
   const negative = value.startsWith("-")
   const [whole, fraction = ""] = (negative ? value.slice(1) : value).split(".")
   const scaled = BigInt(whole!) * 1_000_000n + BigInt(fraction.padEnd(6, "0"))
@@ -318,10 +355,10 @@ export function parseImportProposal(
             source.revision === entry.sourceRevision,
         ),
     ) ||
-    entries.some((entry) => units(entry.amount) <= 0n) ||
-    units(summary.totalDebit) !==
-      entries.reduce((total, entry) => total + units(entry.amount), 0n) ||
-    units(summary.totalCredit) !== units(summary.totalDebit) ||
+    entries.some((entry) => importAmountUnits(entry.amount) <= 0n) ||
+    importAmountUnits(summary.totalDebit) !==
+      entries.reduce((total, entry) => total + importAmountUnits(entry.amount), 0n) ||
+    importAmountUnits(summary.totalCredit) !== importAmountUnits(summary.totalDebit) ||
     summary.currencyId !== proposal.configuration.currencyId
   ) {
     throw new Error(
@@ -347,8 +384,8 @@ export function parseImportProposal(
       result.lineIds.length !== result.lineCount ||
       new Set(result.recordIds).size !== result.recordCount ||
       new Set(result.lineIds).size !== result.lineCount ||
-      units(result.totalDebit) !== units(summary.totalDebit) ||
-      units(result.totalCredit) !== units(summary.totalCredit))
+      importAmountUnits(result.totalDebit) !== importAmountUnits(summary.totalDebit) ||
+      importAmountUnits(result.totalCredit) !== importAmountUnits(summary.totalCredit))
   ) {
     throw new Error(
       "The ERP readback does not match the approved preview and company.",
@@ -357,7 +394,7 @@ export function parseImportProposal(
   return proposal
 }
 
-function workflowPath(scope: WorkflowScope): string {
+function importTaskPath(scope: WorkflowScope): string {
   requestId.parse(scope.taskId)
   if (
     !Number.isSafeInteger(scope.organizationId) ||
@@ -366,7 +403,11 @@ function workflowPath(scope: WorkflowScope): string {
     scope.companyId < 1
   )
     throw new Error("Select a company before opening an import.")
-  return `/api/import-tasks/${scope.taskId}/workflow`
+  return `/api/import-tasks/${scope.taskId}`
+}
+
+function workflowPath(scope: WorkflowScope): string {
+  return `${importTaskPath(scope)}/workflow`
 }
 
 async function responseBody(response: Response): Promise<unknown> {
@@ -381,6 +422,71 @@ async function responseBody(response: Response): Promise<unknown> {
     )
   }
   return body
+}
+
+const nativeReceiptScope = z.object({
+  organizationId: positiveId,
+  companyId: positiveId,
+  taskId: requestId,
+})
+
+function checkNativeReceiptScope(body: z.infer<typeof nativeReceiptScope>, scope: WorkflowScope) {
+  if (body.organizationId !== String(scope.organizationId)
+    || body.companyId !== String(scope.companyId) || body.taskId !== scope.taskId) {
+    throw new Error("This receipt belongs to another import or company.")
+  }
+}
+
+export async function readNativeReceiptPage(fetcher: WorkflowFetch, scope: WorkflowScope, before: string) {
+  const params = new URLSearchParams({ companyId: String(scope.companyId), before: requestId.parse(before) })
+  const page = nativeReceiptScope.extend({
+    results: z.array(nativeResultSchema).max(20),
+    next: requestId.nullable(),
+  }).parse(await responseBody(await fetcher(
+    `${workflowPath(scope)}/native-receipts?${params}`, { cache: "no-store" },
+  )))
+  checkNativeReceiptScope(page, scope)
+  const ids = page.results.map(row => row.requestId)
+  if (ids.includes(before) || new Set(ids).size !== ids.length || (page.next != null && page.next !== ids.at(-1))) {
+    throw new Error("The receipt page has an invalid cursor.")
+  }
+  return page
+}
+
+const nativeRowSchema = z.object({
+  importRow: z.number().int().min(2).max(1001),
+  sourceFile: z.string().nullable(),
+  sourceRow: z.number().int().positive().nullable(),
+  batchId: positiveId.nullable(),
+  itemId: positiveId.nullable(),
+  revision: z.number().int().min(1).max(2_147_483_647).nullable(),
+  state: z.enum(["verified", "failed", "rolled_back", "unverified"]),
+  recordId: positiveId.nullable(),
+})
+
+export async function readNativeReceiptRows(
+  fetcher: WorkflowFetch,
+  scope: WorkflowScope,
+  result: Pick<ImportNativeResult, "requestId" | "entity">,
+  after: number,
+) {
+  const params = new URLSearchParams({ companyId: String(scope.companyId), after: String(after) })
+  const request = requestId.parse(result.requestId)
+  const page = nativeReceiptScope.extend({
+    requestId,
+    entity: z.enum(SAVED_NATIVE_ENTITIES),
+    rows: z.array(nativeRowSchema).max(20),
+    nextRow: z.number().int().min(2).max(1001).nullable(),
+  }).parse(await responseBody(await fetcher(
+    `${workflowPath(scope)}/native-receipts/${request}?${params}`, { cache: "no-store" },
+  )))
+  checkNativeReceiptScope(page, scope)
+  if (page.requestId !== request || page.entity !== result.entity || page.rows.some((row, index) =>
+    row.importRow <= (page.rows[index - 1]?.importRow ?? after) || (row.recordId != null) !== (row.state === "verified"))
+    || (page.nextRow != null && page.nextRow !== page.rows.at(-1)?.importRow)) {
+    throw new Error("The receipt row page has invalid evidence.")
+  }
+  return page
 }
 
 export async function readImportWorkflow(
@@ -402,6 +508,11 @@ export async function readImportWorkflow(
       proposals: z.array(z.unknown()),
       nativeResults: z.array(nativeResultSchema).max(20).default([]),
       nativeResultsMore: z.boolean().default(false),
+      nativeResultsNext: requestId.nullable().optional(),
+      reviewedRecords: reviewedRecordsSchema.optional(),
+      backfilledRecords: z.array(z.object({ module: recordModule, count })).optional(),
+      farmResults: z.array(z.object({ batchId: positiveId, count })).max(20).optional(),
+      farmResultsMore: z.boolean().optional(),
     })
     .parse(body)
   if (
@@ -515,6 +626,48 @@ export async function prepareImportProposal(
     scope,
     await createImportProposalAttempt(scope, input),
   )
+}
+
+const journalRunSchema = z.object({
+  id: digest,
+  taskId: requestId,
+  adapter: z.literal("historical_journal"),
+  status: z.enum(["queued", "running", "verified", "partial", "failed", "blocked"]),
+  rowCount: count,
+  verifiedRowCount: count,
+})
+
+export async function enqueueJournalProposal(
+  fetcher: WorkflowFetch,
+  scope: WorkflowScope,
+  proposal: Pick<ImportProposal, "id" | "requestKey" | "revision" | "digest" | "entries" | "approvedAt">,
+) {
+  if (!proposal.approvedAt) throw new Error("Approve this exact journal preview before running it.")
+  const rows = z.array(sourceRevision).min(1).max(200).parse(
+    proposal.entries.map(({ batchId, itemId, sourceRevision: revision }) => ({ batchId, itemId, revision })),
+  )
+  const run = journalRunSchema.parse(await responseBody(await fetcher(`${importTaskPath(scope)}/runs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      companyId: scope.companyId,
+      requestId: requestId.parse(proposal.requestKey),
+      adapter: "historical_journal",
+      config: {
+        proposalId: positiveId.parse(proposal.id),
+        expectedRevision: z.number().int().positive().parse(proposal.revision),
+        expectedDigest: digest.parse(proposal.digest),
+      },
+      rows,
+    }),
+  })))
+  if (run.taskId !== scope.taskId ||
+      run.rowCount !== rows.length ||
+      run.verifiedRowCount > run.rowCount ||
+      (run.status === "verified" && run.verifiedRowCount !== run.rowCount)) {
+    throw new Error("The saved run does not match the approved preview.")
+  }
+  return run
 }
 
 export async function transitionImportProposal(

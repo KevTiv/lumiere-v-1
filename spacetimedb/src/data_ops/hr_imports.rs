@@ -6,7 +6,7 @@ use spacetimedb::{ReducerContext, Table};
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{
     begin_import_job, finish_import_job, import_content_sha256, record_import_error,
-    reject_committed_import_replay, stamp_import_sha256,
+    record_import_receipt_row, reject_committed_import_replay, stamp_import_sha256, ImportJob,
 };
 use crate::helpers::{check_permission, write_audit_log_v2, AuditLogParams};
 use crate::hr::contracts::{hr_contract, HrContract};
@@ -18,7 +18,51 @@ use crate::hr::leaves::{hr_leave, hr_leave_type, HrLeave, HrLeaveType};
 use crate::hr::payroll::{
     hr_payroll_structure, hr_payslip, hr_salary_rule, HrPayrollStructure, HrPayslip, HrSalaryRule,
 };
+use crate::hr::relations::require_employee_in_scope;
 use crate::types::{ContractState, EmploymentType, HrLeaveState, PayslipState};
+
+/// Legacy organization imports read the CSV company. A tracked submission
+/// may omit that column, but cannot override its authorized operating company.
+fn hr_import_company(field: &str, scope: Option<u64>) -> Result<u64, String> {
+    let Some(company_id) = scope else {
+        return Ok(parse_u64(field));
+    };
+    if parse_import_id(field)?.is_some_and(|id| id != company_id) {
+        return Err("company_id must match the selected company".into());
+    }
+    Ok(company_id)
+}
+
+fn employee_import_company(
+    ctx: &ReducerContext,
+    job: &ImportJob,
+    row: u32,
+    field: &str,
+    scope: Option<u64>,
+    employee_id: u64,
+) -> Option<u64> {
+    let company_id = match hr_import_company(field, scope) {
+        Ok(id) => id,
+        Err(message) => {
+            record_import_error(ctx, job.id, row, Some("company_id"), None, &message);
+            return None;
+        }
+    };
+    if scope.is_some()
+        && require_employee_in_scope(ctx, job.organization_id, company_id, employee_id).is_err()
+    {
+        record_import_error(
+            ctx,
+            job.id,
+            row,
+            Some("employee_id"),
+            None,
+            "Employee is unavailable in the selected company",
+        );
+        return None;
+    }
+    Some(company_id)
+}
 
 // ── HrResource ────────────────────────────────────────────────────────────────
 
@@ -292,6 +336,15 @@ pub fn import_hr_contract_csv(
     organization_id: u64,
     csv_data: String,
 ) -> Result<(), String> {
+    import_hr_contract_for_company(ctx, organization_id, None, csv_data)
+}
+
+pub(super) fn import_hr_contract_for_company(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    scope: Option<u64>,
+    csv_data: String,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_contract", "create")?;
     let (headers, rows) = parse_csv(&csv_data)?;
     let job = begin_import_job(ctx, organization_id, "hr_contract", None, rows.len() as u32);
@@ -322,7 +375,17 @@ pub fn import_hr_contract_csv(
             continue;
         }
 
-        let company_id = parse_u64(col(&headers, row, "company_id"));
+        let Some(company_id) = employee_import_company(
+            ctx,
+            &job,
+            row_num,
+            col(&headers, row, "company_id"),
+            scope,
+            employee_id,
+        ) else {
+            errors += 1;
+            continue;
+        };
         let state = match col(&headers, row, "state") {
             "open" => ContractState::Open,
             "expired" => ContractState::Expired,
@@ -330,7 +393,7 @@ pub fn import_hr_contract_csv(
             _ => ContractState::New,
         };
 
-        ctx.db.hr_contract().insert(HrContract {
+        let saved = ctx.db.hr_contract().insert(HrContract {
             id: 0,
             organization_id,
             company_id,
@@ -346,6 +409,9 @@ pub fn import_hr_contract_csv(
             notes: opt_str(col(&headers, row, "notes")),
             created_at: ctx.timestamp,
         });
+        if scope.is_some() {
+            record_import_receipt_row(ctx, &job, saved.id, row_num);
+        }
         imported += 1;
     }
 
@@ -431,6 +497,15 @@ pub fn import_hr_leave_csv(
     organization_id: u64,
     csv_data: String,
 ) -> Result<(), String> {
+    import_hr_leave_for_company(ctx, organization_id, None, csv_data)
+}
+
+pub(super) fn import_hr_leave_for_company(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    scope: Option<u64>,
+    csv_data: String,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_leave", "create")?;
     let (headers, rows) = parse_csv(&csv_data)?;
     let job = begin_import_job(ctx, organization_id, "hr_leave", None, rows.len() as u32);
@@ -468,7 +543,17 @@ pub fn import_hr_leave_csv(
             continue;
         }
 
-        let company_id = parse_u64(col(&headers, row, "company_id"));
+        let Some(company_id) = employee_import_company(
+            ctx,
+            &job,
+            row_num,
+            col(&headers, row, "company_id"),
+            scope,
+            employee_id,
+        ) else {
+            errors += 1;
+            continue;
+        };
         let state_raw = col(&headers, row, "state").trim().to_lowercase();
         if !state_raw.is_empty() && state_raw != "draft" {
             record_import_error(
@@ -483,7 +568,7 @@ pub fn import_hr_leave_csv(
             continue;
         }
 
-        ctx.db.hr_leave().insert(HrLeave {
+        let saved = ctx.db.hr_leave().insert(HrLeave {
             id: 0,
             organization_id,
             company_id,
@@ -501,6 +586,9 @@ pub fn import_hr_leave_csv(
             created_at: ctx.timestamp,
             deleted_at: None,
         });
+        if scope.is_some() {
+            record_import_receipt_row(ctx, &job, saved.id, row_num);
+        }
         imported += 1;
     }
 
@@ -700,6 +788,15 @@ pub fn import_hr_payslip_csv(
     organization_id: u64,
     csv_data: String,
 ) -> Result<(), String> {
+    import_hr_payslip_for_company(ctx, organization_id, None, csv_data)
+}
+
+pub(super) fn import_hr_payslip_for_company(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    scope: Option<u64>,
+    csv_data: String,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_payroll", "create")?;
     let (headers, rows) = parse_csv(&csv_data)?;
     for required in ["employee_id", "struct_id"] {
@@ -768,7 +865,17 @@ pub fn import_hr_payslip_csv(
             continue;
         }
 
-        let company_id = parse_u64(col(&headers, row, "company_id"));
+        let Some(company_id) = employee_import_company(
+            ctx,
+            &job,
+            row_num,
+            col(&headers, row, "company_id"),
+            scope,
+            employee_id,
+        ) else {
+            errors += 1;
+            continue;
+        };
         let name = {
             let n = col(&headers, row, "name").to_string();
             if n.is_empty() {
@@ -825,7 +932,7 @@ pub fn import_hr_payslip_csv(
             continue;
         }
 
-        ctx.db.hr_payslip().insert(HrPayslip {
+        let saved = ctx.db.hr_payslip().insert(HrPayslip {
             id: 0,
             organization_id,
             company_id,
@@ -847,6 +954,9 @@ pub fn import_hr_payslip_csv(
             notes: opt_str(col(&headers, row, "notes")),
             created_at: ctx.timestamp,
         });
+        if scope.is_some() {
+            record_import_receipt_row(ctx, &job, saved.id, row_num);
+        }
         imported += 1;
     }
 
@@ -900,4 +1010,19 @@ fn parse_import_money(raw: &str) -> Result<Option<f64>, &'static str> {
         return Err("must be a finite number");
     }
     Ok(Some(parsed))
+}
+
+#[cfg(test)]
+mod import_company_tests {
+    use super::hr_import_company;
+
+    #[test]
+    fn tracked_hr_rows_inherit_or_confirm_the_authorized_company() {
+        assert_eq!(hr_import_company("", Some(12)), Ok(12));
+        assert_eq!(hr_import_company("12", Some(12)), Ok(12));
+        for other in ["0", "11", "bad"] {
+            assert!(hr_import_company(other, Some(12)).is_err());
+        }
+        assert_eq!(hr_import_company("11", None), Ok(11));
+    }
 }

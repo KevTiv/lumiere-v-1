@@ -1,0 +1,1621 @@
+{
+  "inventory": {
+    "countPlan": {
+      "automate": "Schedule reminders and repeat counts",
+      "policy": "Each draft gets one in-app reminder at the chosen local time. If the count is still open 24 hours later, you get a reminder. Posting a count creates the next draft. Stock changes always require review.",
+      "at": "Reminder time",
+      "zone": "Time zone (IANA)",
+      "occurrences": "Counts per batch, including the first (1–12)",
+      "requirements": "Select a person, a daily, weekly or monthly interval, a valid local time and time zone, and 1–12 counts.",
+      "rotations": "Scheduled counts",
+      "pause": "Pause",
+      "resume": "Resume",
+      "localDate": "First count date (local)",
+      "location": "All products at one location",
+      "product": "Selected products",
+      "category": "Product categories",
+      "rotation": "Staggered counts",
+      "manual": "One time",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "yearly": "Yearly",
+      "owner": "Assignee or quality team",
+      "unassigned": "Unassigned",
+      "due": "First count date (UTC)",
+      "capacity": "Products per location per day (1–100)",
+      "window": "Planning window in days (1–31)",
+      "weekdays": "Monday to Friday only",
+      "preview": "Choose a date, up to 20 locations and up to 500 products. Each selected product is planned at each location. Save up to 50 drafts at once. Future counts need a new plan.",
+      "history": "A complete list of counts is needed to preview the rotation.",
+      "coverage": "{{count}} drafts · {{blocked}} already open · {{overflow}} over capacity · {{upcoming}} due later",
+      "create": "Create drafts ({{count}})",
+      "saving": "Saving drafts ({{count}} submitted)…",
+      "saved": "Verified draft IDs · {{ids}}",
+      "interrupted": "Stopped after {{count}} submissions. Check existing drafts before retrying.",
+      "unverified": "Could not verify every saved draft.",
+      "invalid": "Check the date, selection and tolerances.",
+      "noOptions": "No matching records",
+      "lot": "Lot",
+      "addLine": "Record another line"
+    },
+    "ops": {
+      "shortAtp": "Stock shortages",
+      "expiredLots": "Expired lots",
+      "openQc": "Open quality failures",
+      "summary": "Summary",
+      "empty": "No open exceptions in this queue."
+    },
+    "warehouseSetup": {
+      "title": "Warehouse setup",
+      "company-required": "Select an operating company before setting up a warehouse.",
+      "loading": "Checking warehouse and location setup…",
+      "unavailable": "Warehouse setup could not be verified. Check your access or try again. Existing data has not been treated as missing.",
+      "locations-required": "No active stock location is available for this company. Create an internal stock location before completing warehouse setup.",
+      "assisted-setup": "The first warehouse needs assisted setup. New warehouse creation becomes available once an active warehouse with usable stock locations and operation types is configured for this company.",
+      "managerNext": "Complete the initial setup with your alpha support contact, then refresh this workspace. New warehouse creation copies the operational configuration of an available warehouse.",
+      "operatorNext": "Ask your organization administrator to complete warehouse setup for the selected company.",
+      "locations": "Open locations",
+      "denied": "You do not have access to the warehouse or stock location records needed for setup.",
+      "first-warehouse": "Create a warehouse using an active internal stock location in this company.",
+      "stockLocation": "Internal stock location",
+      "customerLocation": "Stock deliveries also need an active stock location with Customer usage. Use Locations to add one for this company.",
+      "locationPermission": "Ask your organization administrator to create the required stock location.",
+      "choiceLoading": "Checking warehouses for this company…",
+      "choiceDenied": "You do not have permission to view warehouses. Ask your administrator for warehouse access.",
+      "choiceFailed": "Warehouses could not be verified. Retry without leaving this form.",
+      "choiceEmptyManager": "No active warehouse is available for this company. Open Warehouse setup, then return to select the saved warehouse. Your entries stay here.",
+      "choiceEmptyOperator": "No active warehouse is available for this company. Ask your administrator to complete Warehouse setup, then return here."
+    },
+    "warehouseWorkspace": {
+      "transferTask": "Task",
+      "receive": "Receive",
+      "deliver": "Deliver",
+      "internalTransfer": "Internal transfer",
+      "otherMovement": "Other movement",
+      "countStockHint": "Use Counts to record stock corrections. Receipts, deliveries and transfers update stock through their own workflows.",
+      "scopeChanged": "Your company, account or permissions changed. Reopen this workspace before continuing.",
+      "countInputInvalid": "Choose available count, product, location and unit records, and enter a finite quantity of zero or more.",
+      "countBaseUnit": "Count in the product’s stock unit. Unit conversion is not applied.",
+      "selectCount": "Choose the count plan to continue. New plans are never selected automatically.",
+      "recordBeforePost": "Posting applies the validated count plan. Record a line here before posting.",
+      "description": "Stock by location, movements, counts and restocking",
+      "counts": "Counts",
+      "searchStock": "Search products, SKU or locations…",
+      "referenceUnavailable": "Unavailable",
+      "setupRequired": "Choose an available warehouse template. The first warehouse needs authorized setup before this form can be used.",
+      "counted": "Counted",
+      "requiredValues": "Complete the required fields using available records. Your entries have been retained."
+    },
+    "csvImport": {
+      "uomCategoriesTitle": "Import UOM categories (CSV)",
+      "toolbarUomCategories": "Import UOM categories (CSV)",
+      "uomsTitle": "Import units of measure (CSV)",
+      "toolbarUoms": "Import UOMs (CSV)",
+      "productCategoriesTitle": "Import product categories (CSV)",
+      "toolbarProductCategories": "Import categories (CSV)",
+      "productsTitle": "Import products (CSV)",
+      "toolbarProducts": "Import products (CSV)",
+      "variantsTitle": "Import product variants (CSV)",
+      "toolbarVariants": "Import variants (CSV)",
+      "warehousesTitle": "Import warehouses (CSV)",
+      "toolbarWarehouses": "Import warehouses (CSV)",
+      "locationsTitle": "Import stock locations (CSV)",
+      "toolbarLocations": "Import locations (CSV)",
+      "quantsTitle": "Import stock quants (CSV)",
+      "toolbarQuants": "Import stock (CSV)",
+      "lotsTitle": "Import lots (CSV)",
+      "toolbarLots": "Import lots (CSV)",
+      "noPricelistCurrency": "Add a pricelist with a currency, or ensure one exists, before importing products."
+    },
+    "3dView": "3D View",
+    "dashboard": {
+      "totalSKUs": "Total SKUs",
+      "stockValue": "Stock Value",
+      "zeroStockAlerts": "Zero Stock Alerts",
+      "pendingTransfers": "Pending Transfers",
+      "stockTurnover": "Top Products by Stock Movement",
+      "skuFallback": "SKU-{{id}}",
+      "productFallback": "Product {{id}}",
+      "belowMinimum": "Below minimum",
+      "categoryUnavailable": "Category unavailable",
+      "incompleteLowStock": "Low Stock Items · incomplete data",
+      "rulesWithoutStock": "{{count}} reorder positions have no stock record. Open Replenishment to review those rules.",
+      "zeroAvailable": "Zero available",
+      "emptyCategoryPositions": "No stock positions recorded yet."
+    },
+    "tabs": {
+      "productCategories": "Categories",
+      "barcodeRules": "Barcode rules",
+      "adjustmentReasons": "Adjustment reasons",
+      "barcodeNomenclatures": "Barcode nomenclatures",
+      "traceabilityRecords": "Traceability lines",
+      "traceabilityReports": "Traceability reports",
+      "ops": "Ops"
+    },
+    "products": {
+      "title": "Products",
+      "description": "Product catalog",
+      "create": {
+        "pricelistsUnavailable": "Price lists could not be loaded. Retry before creating a product.",
+        "pricelistRequired": "Select a price list for this product.",
+        "pricelistUnavailable": "The selected price list is no longer available. Choose another price list.",
+        "currencyRequired": "The selected price list needs a valid currency before it can be used.",
+        "referencesRequired": "Select a valid category, unit of measure and price list.",
+        "valuesRequired": "Enter a product name and a cost of zero or more."
+      },
+      "searchPlaceholder": "Name or SKU",
+      "unitLabel": "Unit",
+      "emptyMessage": "No products found.",
+      "emptyState": {
+        "title": "No products yet",
+        "description": "Add your first product to start tracking stock and sales.",
+        "actionLabel": "New product",
+        "hint": "Products are what you buy, stock and sell: every order, transfer and invoice line points to one."
+      },
+      "detail": {
+        "barcode": "Barcode",
+        "listPrice": "Sales price",
+        "qtyAvailable": "Qty on hand",
+        "active": "Active"
+      },
+      "columns": {
+        "defaultCode": "SKU",
+        "name": "Name",
+        "type": "Type",
+        "standardPrice": "Cost",
+        "saleOk": "Can Sell",
+        "purchaseOk": "Can Buy"
+      },
+      "filters": {
+        "type": {
+          "label": "Type",
+          "options": {
+            "product": "Storable",
+            "consu": "Consumable",
+            "service": "Service"
+          }
+        }
+      },
+      "states": {
+        "consu": "Consumable",
+        "service": "Service",
+        "product": "Storable"
+      }
+    },
+    "productCategories": {
+      "title": "Product categories",
+      "description": "Hierarchy for catalog and stock rules",
+      "searchPlaceholder": "Search categories…",
+      "emptyMessage": "No categories found.",
+      "columns": {
+        "name": "Name",
+        "parentId": "Parent ID",
+        "active": "Active"
+      }
+    },
+    "stockOnHand": {
+      "title": "Stock On Hand",
+      "description": "Current inventory quantities by location",
+      "emptyMessage": "No stock records found.",
+      "emptyState": {
+        "title": "No stock on hand",
+        "description": "Record inventory quantities by product and location.",
+        "actionLabel": "Add stock line"
+      },
+      "columns": {
+        "productId": "Product ID",
+        "locationId": "Location",
+        "availableQuantity": "Available",
+        "reservedQuantity": "Reserved",
+        "inventoryQuantity": "On Hand",
+        "value": "Value"
+      }
+    },
+    "transfers": {
+      "title": "Transfers",
+      "description": "Stock movements and delivery orders",
+      "searchPlaceholder": "Search by reference or origin…",
+      "emptyMessage": "No transfers found.",
+      "emptyState": {
+        "title": "No transfers yet",
+        "description": "Create a transfer to move stock between locations.",
+        "actionLabel": "New transfer",
+        "hint": "Transfers (receipts, deliveries, internal moves) are how stock levels change."
+      },
+      "detail": {
+        "locationFrom": "From location",
+        "locationTo": "To location"
+      },
+      "columns": {
+        "name": "Reference",
+        "origin": "Source",
+        "state": "Status",
+        "scheduledDate": "Scheduled",
+        "dateDone": "Done Date",
+        "moveType": "Move Type"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "draft": "Draft",
+            "confirmed": "Confirmed",
+            "assigned": "Ready",
+            "done": "Done",
+            "cancel": "Cancelled"
+          }
+        }
+      },
+      "states": {
+        "draft": "Draft",
+        "waiting": "Waiting",
+        "confirmed": "Confirmed",
+        "assigned": "Ready",
+        "done": "Done",
+        "cancel": "Cancelled"
+      },
+      "attachments": "Attachments",
+      "backorderOf": "Backorder of",
+      "backToTransfers": "Back to transfers",
+      "discussion": "Discussion",
+      "notFound": "Transfer not found",
+      "notFoundHint": "It may have been removed or belong to another company.",
+      "selectCompany": "Select an operating company to open this transfer.",
+      "purchaseOrder": "Purchase order",
+      "saleOrder": "Sales order",
+      "backorders": "Backorders",
+      "detailedOperations": "Detailed operations",
+      "detailedOperationsEmpty": "No detailed operations yet. They appear once the transfer is reserved or processed.",
+      "ops": {
+        "done": "Done",
+        "from": "From",
+        "lot": "Lot / Serial",
+        "product": "Product",
+        "reserved": "Reserved",
+        "to": "To"
+      },
+      "assignedToast": "Availability checked",
+      "confirmedToast": "Transfer confirmed",
+      "nextStep": {
+        "assignDesc": "Reserve available on-hand inventory for the moves in this transfer.",
+        "assignTitle": "Check availability",
+        "confirmDesc": "Confirm this draft transfer so inventory can be checked and reserved.",
+        "confirmTitle": "Confirm transfer",
+        "validateDesc": "Complete stock moves and update inventory quantities.",
+        "validateTitle": "Validate transfer"
+      },
+      "summary": "Transfer summary",
+      "validatedToast": "Transfer validated"
+    },
+    "warehouses": {
+      "title": "Warehouses",
+      "description": "Warehouse locations and configuration",
+      "searchPlaceholder": "Search warehouses…",
+      "emptyMessage": "No warehouses found.",
+      "columns": {
+        "name": "Name",
+        "code": "Code",
+        "active": "Active"
+      }
+    },
+    "inventoryAdjustments": {
+      "title": "Inventory Adjustments",
+      "description": "Physical inventory counts and adjustments",
+      "searchPlaceholder": "Search adjustments…",
+      "emptyMessage": "No inventory adjustments found.",
+      "columns": {
+        "name": "Reference",
+        "state": "Status",
+        "date": "Date",
+        "accountingDate": "Accounting Date"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "draft": "Draft",
+            "confirm": "In Progress",
+            "validate": "Validated",
+            "cancel": "Cancelled"
+          }
+        }
+      },
+      "states": {
+        "draft": "Draft",
+        "confirm": "In Progress",
+        "validate": "Validated",
+        "cancel": "Cancelled"
+      }
+    },
+    "stockLocations": {
+      "title": "Locations",
+      "description": "Warehouse bin and storage locations",
+      "searchPlaceholder": "Search locations…",
+      "emptyMessage": "No locations found.",
+      "columns": {
+        "completeName": "Location Path",
+        "usage": "Type",
+        "barcode": "Barcode",
+        "active": "Active"
+      },
+      "filters": {
+        "usage": {
+          "label": "Type",
+          "options": {
+            "internal": "Internal",
+            "customer": "Customer",
+            "supplier": "Supplier",
+            "inventory": "Inventory",
+            "transit": "Transit"
+          }
+        }
+      },
+      "states": {
+        "internal": "Internal",
+        "customer": "Customer",
+        "supplier": "Supplier",
+        "inventory": "Inventory",
+        "transit": "Transit",
+        "view": "View"
+      }
+    },
+    "lotActions": {
+      "editNote": "Edit note…",
+      "notePrompt": "Lot note",
+      "confirmDelete": "Delete this lot? Quants may still reference it.",
+      "create": "New lot",
+      "namePrompt": "Lot number",
+      "productIdPrompt": "Product ID"
+    },
+    "locationActions": {
+      "namePrompt": "Location name",
+      "barcodePrompt": "Barcode (optional)"
+    },
+    "stockInventoryActions": {
+      "create": "New inventory count",
+      "addLine": "Add count line",
+      "setState": "Set inventory state…",
+      "namePrompt": "Reference / label",
+      "inventoryIdPrompt": "Inventory count ID",
+      "productIdPrompt": "Product ID",
+      "uomIdPrompt": "Unit of measure ID",
+      "locationIdPrompt": "Location ID",
+      "productQtyPrompt": "Counted quantity",
+      "statePrompt": "New state"
+    },
+    "uomActions": {
+      "createCategory": "New UOM category",
+      "categoryNamePrompt": "Category name",
+      "createUom": "New unit of measure",
+      "categoryIdPrompt": "Category ID",
+      "uomNamePrompt": "UOM name",
+      "symbolPrompt": "Symbol",
+      "createConversion": "New UOM conversion",
+      "fromUomIdPrompt": "From UOM ID",
+      "toUomIdPrompt": "To UOM ID",
+      "factorPrompt": "Conversion factor"
+    },
+    "serialActions": {
+      "create": "New serial",
+      "namePrompt": "Serial number",
+      "productIdPrompt": "Product ID",
+      "editNote": "Edit note…",
+      "notePrompt": "Serial note",
+      "confirmDelete": "Delete this serial number?",
+      "block": "Block serial"
+    },
+    "z3dActions": {
+      "addZone": "Add 3D zone",
+      "editZone": "Edit zone…",
+      "zoneIdPrompt": "Zone ID",
+      "deleteZone": "Deactivate zone…"
+    },
+    "productionLots": {
+      "title": "Lots & Serials",
+      "description": "Batch lots and serial number tracking",
+      "searchPlaceholder": "Search by lot/serial number…",
+      "emptyMessage": "No lots or serials found.",
+      "columns": {
+        "name": "Lot / Serial #",
+        "productId": "Product",
+        "ref": "Internal Ref",
+        "createDate": "Created",
+        "expirationDate": "Expiry"
+      }
+    },
+    "productionSerials": {
+      "tabLabel": "Serial numbers",
+      "title": "Serial numbers",
+      "description": "Serialized unit tracking",
+      "searchPlaceholder": "Search serial…",
+      "emptyMessage": "No serial numbers found.",
+      "columns": {
+        "name": "Serial #",
+        "productId": "Product",
+        "state": "State",
+        "isLocked": "Locked",
+        "locationId": "Location",
+        "createDate": "Created"
+      },
+      "states": {
+        "available": "Available",
+        "inUse": "In use",
+        "blocked": "Blocked"
+      },
+      "actions": {
+        "markInUse": "Mark in use (reserved → in use)",
+        "reserve": "Reserve (free → reserved)"
+      }
+    },
+    "qualityAlerts": {
+      "tabLabel": "Quality alerts",
+      "title": "Quality alerts",
+      "description": "Track open quality issues from draft through resolution",
+      "searchPlaceholder": "Search alerts…",
+      "emptyMessage": "No quality alerts found.",
+      "emptyHint": "No alerts loaded yet. Create an alert from the Quality Checks tab, or register the quality-alerts query resource to list existing rows.",
+      "filters": {
+        "state": {
+          "label": "State"
+        }
+      },
+      "states": {
+        "draft": "Draft",
+        "open": "Open",
+        "inProgress": "In progress",
+        "solved": "Solved",
+        "cancelled": "Cancelled"
+      },
+      "columns": {
+        "title": "Title",
+        "state": "State",
+        "priority": "Priority",
+        "productId": "Product",
+        "teamId": "Team",
+        "createDate": "Created"
+      },
+      "actions": {
+        "open": "Open alert",
+        "assign": "Assign…",
+        "solve": "Resolve…",
+        "cancel": "Cancel alert"
+      }
+    },
+    "locationTree": {
+      "tabLabel": "Location tree",
+      "title": "Location hierarchy",
+      "description": "Browse warehouse locations by parent/child structure and jump to on-hand stock.",
+      "quantCount": "{{count}} quants",
+      "viewQuants": "View stock",
+      "filteredStock": "Showing stock on hand for location {{locationId}}"
+    },
+    "barcodeRules": {
+      "title": "Barcode rules",
+      "description": "Patterns used to parse scanned barcodes",
+      "searchPlaceholder": "Search rules…",
+      "emptyMessage": "No barcode rules found.",
+      "columns": {
+        "name": "Name",
+        "pattern": "Pattern",
+        "encoding": "Encoding",
+        "isActive": "Active"
+      }
+    },
+    "adjustmentReasons": {
+      "title": "Adjustment reasons",
+      "description": "Codes explaining inventory adjustments",
+      "searchPlaceholder": "Search reasons…",
+      "emptyMessage": "No adjustment reasons found.",
+      "columns": {
+        "code": "Code",
+        "description": "Description",
+        "isActive": "Active",
+        "isSystem": "System"
+      }
+    },
+    "barcodeNomenclatures": {
+      "title": "Barcode nomenclatures",
+      "description": "Ordered rule sets applied when scanning",
+      "searchPlaceholder": "Search nomenclatures…",
+      "emptyMessage": "No nomenclatures found.",
+      "columns": {
+        "name": "Name",
+        "ruleIds": "Rule IDs",
+        "isDefault": "Default",
+        "isActive": "Active"
+      },
+      "actions": {
+        "removeRule": "Remove rule from selected…",
+        "ruleIdPrompt": "Rule ID to remove from this nomenclature",
+        "create": "New nomenclature",
+        "namePrompt": "Nomenclature name",
+        "addRule": "Add rule to nomenclature…",
+        "confirmDelete": "Delete this nomenclature?"
+      }
+    },
+    "traceabilityRecords": {
+      "title": "Serial/lot trace rows",
+      "description": "Movement history linked to serials or lots",
+      "searchPlaceholder": "Search…",
+      "emptyMessage": "No traceability rows found.",
+      "columns": {
+        "productId": "Product",
+        "documentType": "Document type",
+        "documentId": "Document ID",
+        "quantity": "Qty",
+        "uomId": "UoM",
+        "date": "Date"
+      }
+    },
+    "traceabilityReports": {
+      "title": "Traceability reports",
+      "description": "Saved filters for trace analysis (draft → run)",
+      "searchPlaceholder": "Search reports…",
+      "emptyMessage": "No reports found.",
+      "columns": {
+        "name": "Name",
+        "state": "State",
+        "dateFrom": "From",
+        "dateTo": "To"
+      },
+      "actions": {
+        "runSelected": "Run selected (draft only)"
+      },
+      "states": {
+        "draft": "Draft",
+        "running": "Running",
+        "done": "Done",
+        "error": "Error"
+      }
+    },
+    "qualityChecks": {
+      "title": "Quality Checks",
+      "description": "Quality control inspection records",
+      "searchPlaceholder": "Search by name or lot…",
+      "emptyMessage": "No quality checks found.",
+      "columns": {
+        "name": "Reference",
+        "productId": "Product",
+        "qualityState": "Result",
+        "createDate": "Date",
+        "teamId": "QA Team"
+      },
+      "filters": {
+        "qualityState": {
+          "label": "Result",
+          "options": {
+            "none": "Pending",
+            "pass": "Pass",
+            "fail": "Fail"
+          }
+        }
+      },
+      "states": {
+        "none": "Pending",
+        "pass": "Pass",
+        "fail": "Fail"
+      }
+    },
+    "cycleCounts": {
+      "title": "Cycle counts",
+      "description": "Planned and in-progress cycle count programs",
+      "emptyMessage": "No cycle counts found.",
+      "columns": {
+        "name": "Name",
+        "state": "Status",
+        "locationId": "Location",
+        "frequency": "Frequency",
+        "nextCountDate": "Next count"
+      }
+    },
+    "pickingWaves": {
+      "title": "Picking waves",
+      "description": "Batch picking waves",
+      "emptyMessage": "No picking waves found.",
+      "columns": {
+        "name": "Name",
+        "state": "Status",
+        "pickingTypeId": "Operation type",
+        "dateStart": "Started"
+      }
+    },
+    "warehouseTasks": {
+      "title": "Warehouse tasks",
+      "description": "Floor picking and putaway tasks",
+      "emptyMessage": "No warehouse tasks found.",
+      "columns": {
+        "name": "Task",
+        "taskType": "Type",
+        "state": "Status",
+        "priority": "Priority",
+        "quantity": "Qty"
+      }
+    },
+    "stockRoutes": {
+      "title": "Routes",
+      "description": "Stock routes and pull rules overview",
+      "emptyMessage": "No routes found.",
+      "columns": {
+        "name": "Name",
+        "sequence": "Seq",
+        "active": "Active"
+      }
+    },
+    "stockRules": {
+      "title": "Rules",
+      "description": "Individual stock rules linked to routes",
+      "emptyMessage": "No stock rules found.",
+      "columns": {
+        "name": "Name",
+        "action": "Action",
+        "sequence": "Seq",
+        "active": "Active"
+      }
+    },
+    "stockMoves": {
+      "title": "Stock moves",
+      "description": "Individual stock operations and internal transfers",
+      "searchPlaceholder": "Search by name, reference, origin…",
+      "emptyMessage": "No stock moves found.",
+      "columns": {
+        "name": "Name",
+        "state": "Status",
+        "productId": "Product",
+        "locationId": "From",
+        "locationDestId": "To",
+        "productUomQty": "Demand qty"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "draft": "Draft",
+            "confirmed": "Confirmed",
+            "assigned": "Assigned",
+            "done": "Done",
+            "cancel": "Cancelled"
+          }
+        }
+      }
+    },
+    "inventoryValuations": {
+      "title": "Valuations",
+      "description": "Inventory valuation layers (read-only list)",
+      "emptyMessage": "No valuation lines found.",
+      "columns": {
+        "name": "Description",
+        "state": "Status",
+        "productId": "Product",
+        "value": "Value"
+      }
+    },
+    "replenishmentRules": {
+      "title": "Replenishment",
+      "description": "Reorder rules and min/max triggers (read-only)",
+      "emptyMessage": "No replenishment rules found.",
+      "columns": {
+        "name": "Name",
+        "active": "Active",
+        "sequence": "Seq"
+      }
+    },
+    "cycleCountWizard": {
+      "tabLabel": "Count wizard",
+      "title": "Cycle count",
+      "subtitle": "Plan a count, record lines, validate variances, and post adjustments.",
+      "stepPlan": "1. Plan",
+      "stepStart": "2. Start",
+      "stepRecord": "3. Record line",
+      "stepValidate": "4. Validate",
+      "stepPost": "5. Post",
+      "openWizard": "Open wizard",
+      "activeCount": "Active count #{{id}} — state: {{state}}",
+      "planNamePlaceholder": "Optional plan label",
+      "validateHint": "Review counted lines, then validate to lock the session.",
+      "postHint": "Post inventory adjustments for validated variances.",
+      "locationId": "Location",
+      "planName": "Plan name",
+      "countBy": "Count by",
+      "frequency": "Frequency",
+      "tolerancePct": "Tolerance %",
+      "toleranceVal": "Tolerance qty",
+      "createPlan": "Create plan",
+      "startSession": "Start session",
+      "cycleCountId": "Cycle count ID",
+      "productId": "Product",
+      "recordLocationId": "Line location",
+      "qtyCounted": "Counted qty",
+      "uomId": "UOM",
+      "recordLine": "Record line",
+      "validate": "Validate",
+      "post": "Post adjustments"
+    },
+    "productActions": {
+      "confirmDelete": "Delete this product? This cannot be undone.",
+      "addVariant": "Add variant",
+      "addSupplierLine": "Add supplier line",
+      "addPackaging": "Add packaging",
+      "updateSupplierLineById": "Update supplier line…",
+      "supplierLineIdPrompt": "Supplier info row ID",
+      "updatePackagingById": "Update packaging…",
+      "packagingIdPrompt": "Packaging row ID",
+      "updatePricing": "Update pricing…",
+      "standardPricePrompt": "Standard cost",
+      "listPricePrompt": "Sales price",
+      "updateInventoryData": "Update inventory quantities…",
+      "qtyAvailablePrompt": "Quantity on hand",
+      "virtualAvailablePrompt": "Forecast quantity",
+      "updateVariantById": "Update variant…",
+      "variantIdPrompt": "Variant ID",
+      "variantNamePrompt": "Variant name",
+      "manageMenu": "Manage catalog"
+    },
+    "warehouseActions": {
+      "confirmDelete": "Delete this warehouse?",
+      "setGeo": "Set map location…",
+      "geoLatPrompt": "Latitude",
+      "geoLngPrompt": "Longitude",
+      "geoAddressPrompt": "Address (optional)"
+    },
+    "stockMoveActions": {
+      "done": "Mark done",
+      "cancel": "Cancel move",
+      "quantityDonePrompt": "Quantity done",
+      "create": "New stock move",
+      "confirm": "Confirm move",
+      "assign": "Assign move",
+      "namePrompt": "Reference / label",
+      "productIdPrompt": "Product ID",
+      "locationIdPrompt": "Source location ID",
+      "locationDestIdPrompt": "Destination location ID",
+      "uomIdPrompt": "Unit of measure ID",
+      "quantityPrompt": "Quantity"
+    },
+    "transferActions": {
+      "confirm": "Confirm",
+      "assign": "Assign",
+      "assignUser": "Assign user",
+      "validate": "Validate (done)",
+      "cancel": "Cancel"
+    },
+    "stockActions": {
+      "reserve": "Reserve 1",
+      "unreserve": "Unreserve 1",
+      "setQuantity": "Set quantity…",
+      "quantityPrompt": "New on-hand quantity"
+    },
+    "adjustmentActions": {
+      "process": "Post adjustment"
+    },
+    "qualityActions": {
+      "pass": "Pass check",
+      "fail": "Fail check",
+      "failReason": "Reason for failure:",
+      "quarantineLocationPrompt": "Quarantine location ID",
+      "confirmDeleteCheck": "Delete this quality check?",
+      "startCheck": "Start check",
+      "linkDevice": "Link IoT device…",
+      "deviceIdPrompt": "IoT device ID",
+      "checkIdForDevicePrompt": "Quality check ID to link",
+      "openAlertById": "Open alert…",
+      "solveAlertById": "Solve alert…",
+      "alertIdPrompt": "Quality alert ID",
+      "solveDescriptionPrompt": "Resolution notes (optional)",
+      "addAlertReason": "New alert reason…",
+      "alertReasonNamePrompt": "Reason name",
+      "alertReasonDescPrompt": "Description (optional)",
+      "updateAlertReason": "Update alert reason…",
+      "reasonIdPrompt": "Reason ID",
+      "newReasonNamePrompt": "New name (leave empty to skip)",
+      "deleteAlertReason": "Delete alert reason…",
+      "addTeamMember": "Add member to team…",
+      "removeTeamMember": "Remove member from team…",
+      "teamIdPrompt": "Quality team ID",
+      "memberIdentityPrompt": "Member identity (hex)",
+      "updatePoint": "Update quality point…",
+      "pointIdPrompt": "Quality point ID",
+      "pointNamePrompt": "Point name",
+      "testTypePrompt": "Test type",
+      "updateTeam": "Update quality team…",
+      "teamNamePrompt": "Team name",
+      "teamEmailPrompt": "Team email"
+    },
+    "replenishmentActions": {
+      "trigger": "Trigger now",
+      "executeRule": "Stamp rule run",
+      "executeRuleHint": "Updates last_run / next_run for this rule (not the same as “Trigger now”, which evaluates stock).",
+      "scheduleRun": "Schedule automatic runs",
+      "cancelSchedule": "Cancel automatic runs",
+      "cancelRun": "Cancel automatic run",
+      "confirmDelete": "Delete this replenishment rule?"
+    },
+    "pickingWaveActions": {
+      "confirm": "Release wave",
+      "process": "Process wave",
+      "complete": "Complete wave",
+      "confirmDelete": "Delete this picking wave?"
+    },
+    "offlineWarehouse": {
+      "requestReview": "Ask my manager to review this count before I sync it.",
+      "returnToChat": "Send the verified receipt back to the original conversation.",
+      "awaitingApproval": "Waiting for manager approval",
+      "checkApproval": "Check approval and sync",
+      "postingLoad": "Review stock adjustment",
+      "postingImpact": "Count sheet #{{line}} · Expected {{expected}} · Counted {{counted}} · Stock change {{change}}",
+      "postingUnavailable": "Could not verify this single count. Refresh or review the full session before continuing.",
+      "postingUnknown": "The change was not confirmed. Refresh the count before trying again.",
+      "postingDone": "Adjustment posted. Count sheet #{{line}} processed.",
+      "reviews": "Count approvals",
+      "reviewHint": "Approval authorizes this count only. The employee must sync it again to record it.",
+      "reviewEmpty": "No counts await your approval.",
+      "reviewUnavailable": "This count is unavailable in your current company or is no longer waiting for approval.",
+      "reviewError": "Could not verify the review list. Refresh before deciding.",
+      "reviewUnknown": "The decision could not be verified. Check the request before trying again.",
+      "reviewApproved": "Request #{{id}} was approved.",
+      "reviewDone": "Request #{{id}} was rejected or failed to apply.",
+      "reviewSource": "Warehouse #{{warehouse}} · Submitted by {{actor}}",
+      "reviewBaseline": "Expected {{expected}} · Counted {{counted}} · Revision {{revision}}",
+      "reviewLot": "Lot #{{id}}",
+      "reviewApprove": "Approve count",
+      "reviewReject": "Reject count",
+      "title": "Offline warehouse",
+      "hint": "Save observations on this device. Review each one before syncing. Syncing does not post a stock adjustment.",
+      "warehouse": "Warehouse",
+      "scan": "Barcode scan",
+      "count": "Cycle count",
+      "barcode": "Barcode",
+      "cycle": "Count session",
+      "product": "Product",
+      "quantity": "Counted quantity",
+      "save": "Save on device",
+      "saved": "Saved on this device.",
+      "empty": "No saved observations for this account and company.",
+      "noWarehouse": "Load an active warehouse before capturing observations.",
+      "noCount": "Load an in-progress count with available stock records for this warehouse.",
+      "invalid": "Check the warehouse, selected records and entered value.",
+      "offline": "Offline. Reconnect to sync saved observations.",
+      "storageError": "Could not verify local storage. Check site permissions and available space before trying again.",
+      "syncError": "Could not verify the receipt. Check access and reconnect before retrying this observation.",
+      "legacy": "Older observations without a verified owner are held separately for review.",
+      "sync": "Sync observation",
+      "retry": "Check and retry",
+      "busy": "Checking receipt…",
+      "discard": "Discard unsent",
+      "confirmDiscard": "Confirm discard",
+      "cancel": "Cancel",
+      "queued": "Saved locally",
+      "submitting": "Awaiting verification",
+      "unknown": "Receipt unknown",
+      "pending": "Pending on server",
+      "synced": "Confirmed by server",
+      "conflict": "Changed on server. Reconcile before recapturing.",
+      "failed": "Rejected. Review before recapturing.",
+      "receipt": "Receipt #{{id}}",
+      "detail": "Session #{{cycle}} · Product #{{product}} · Location #{{location}} · {{quantity}} units",
+      "unit": "Stock unit #{{id}}"
+    },
+    "categoryActions": {
+      "openSavedReader": "Open saved category reader",
+      "rename": "Rename category",
+      "renameDescription": "Change the shared category name. Product links and source records remain the same.",
+      "confirmDelete": "Delete this product category?",
+      "restoreById": "Restore category…",
+      "categoryIdPrompt": "Category ID"
+    },
+    "routeActions": {
+      "confirmDelete": "Delete this stock route?"
+    },
+    "ruleActions": {
+      "confirmDelete": "Delete this stock rule?"
+    },
+    "barcodeActions": {
+      "confirmDelete": "Delete this barcode rule?",
+      "setWhatsappQualityScore": "Set WhatsApp quality score…",
+      "whatsappAccountIdPrompt": "WhatsApp account ID",
+      "whatsappQualityScorePrompt": "Quality score (0–100)"
+    },
+    "taskActions": {
+      "start": "Start task",
+      "complete": "Complete task",
+      "cancel": "Cancel task",
+      "confirmDelete": "Delete this warehouse task?",
+      "setStatus": "Set status…",
+      "statusPrompt": "New status string (e.g. done, in_progress)"
+    },
+    "forms": {
+      "newProduct": {
+        "title": "New product",
+        "description": "Add a product to the catalog",
+        "sections": {
+          "identity": "Identity",
+          "classification": "Category & units",
+          "pricing": "Pricing"
+        },
+        "fields": {
+          "name": "Product Name",
+          "namePlaceholder": "e.g. Widget Pro",
+          "defaultCode": "Internal Reference (SKU)",
+          "defaultCodePlaceholder": "WGT-001",
+          "type": "Product Type",
+          "standardPrice": "Cost",
+          "standardPricePlaceholder": "0.00",
+          "saleOk": "Can be Sold",
+          "purchaseOk": "Can be Purchased",
+          "options": {
+            "product": "Storable Product",
+            "consu": "Consumable",
+            "service": "Service"
+          },
+          "categId": "Product category",
+          "categIdPlaceholder": "Select a category…",
+          "uomId": "Unit of measure (sales / stock)",
+          "uomIdPlaceholder": "Select UOM…",
+          "uomPoId": "Purchase UOM",
+          "uomPoPlaceholder": "Same as sales UOM",
+          "uomPoSameAsSales": "Same as sales UOM",
+          "pricelistId": "Pricelist (currency)",
+          "pricelistPlaceholder": "Select pricelist…",
+          "description": "Description",
+          "descriptionPlaceholder": "Internal notes about this product…"
+        },
+        "submitLabel": "Create product"
+      },
+      "newTransfer": {
+        "title": "New transfer",
+        "description": "Create a stock movement",
+        "sections": {
+          "transferDetails": "Transfer Details"
+        },
+        "fields": {
+          "pickingTypeId": "Operation type",
+          "locationId": "Source location",
+          "locationDestId": "Destination location",
+          "scheduledDate": "Scheduled Date",
+          "origin": "Source Document",
+          "originPlaceholder": "SO-001",
+          "note": "Notes",
+          "notePlaceholder": "Additional details about this transfer…"
+        }
+      },
+      "newInventoryAdjustment": {
+        "title": "New inventory adjustment",
+        "description": "Start a physical inventory count",
+        "sections": {
+          "adjustmentDetails": "Adjustment Details"
+        },
+        "fields": {
+          "name": "Reference",
+          "namePlaceholder": "INV/2026/001",
+          "date": "Inventory Date",
+          "productId": "Product",
+          "productPlaceholder": "Select product…",
+          "locationId": "Location",
+          "locationPlaceholder": "Select location…",
+          "bookQuantity": "Book quantity (before)",
+          "bookQuantityPlaceholder": "Leave empty to match counted qty",
+          "inventoryQuantity": "Counted quantity",
+          "countQty": "Re-count (optional)",
+          "countQtyPlaceholder": "Overrides counted quantity if set",
+          "standardPrice": "Unit cost",
+          "reasonCode": "Reason code",
+          "reasonCodePlaceholder": "e.g. INV_ADJ",
+          "reasonNotes": "Notes",
+          "reasonNotesPlaceholder": "Optional explanation"
+        }
+      },
+      "newStockLocation": {
+        "title": "New location",
+        "description": "Create a stock location under an optional parent",
+        "sections": {
+          "main": "Location"
+        },
+        "fields": {
+          "name": "Name",
+          "namePlaceholder": "Shelf A-1",
+          "usage": "Usage",
+          "parentLocationId": "Parent location",
+          "parentNone": "Root (no parent)",
+          "barcode": "Barcode"
+        }
+      },
+      "newWarehouse": {
+        "title": "New warehouse",
+        "description": "Copy operational settings from an existing warehouse, then set a unique name and code",
+        "sections": {
+          "identity": "Warehouse"
+        },
+        "fields": {
+          "templateWarehouseId": "Copy settings from",
+          "name": "Name",
+          "code": "Code",
+          "sequence": "Sequence",
+          "active": "Active"
+        }
+      },
+      "editWarehouse": {
+        "title": "Edit warehouse",
+        "description": "Update warehouse details",
+        "sections": {
+          "main": "Details"
+        },
+        "fields": {
+          "name": "Name",
+          "code": "Code",
+          "active": "Active",
+          "sequence": "Sequence",
+          "receptionSteps": "Reception steps",
+          "deliverySteps": "Delivery steps",
+          "manufactureSteps": "Manufacturing steps",
+          "crossdock": "Cross-dock",
+          "buyToResupply": "Buy to resupply",
+          "manufactureToResupply": "Manufacture to resupply",
+          "qcStockLocId": "Quality control location",
+          "qcStockLocPlaceholder": "Select a location…",
+          "qcStockLocNone": "Not configured",
+          "metadata": "Metadata (JSON)"
+        }
+      },
+      "editProduct": {
+        "title": "Edit product",
+        "description": "Update catalog fields",
+        "sections": {
+          "main": "Product"
+        },
+        "fields": {
+          "name": "Name",
+          "standardPrice": "Cost",
+          "listPrice": "Sales price",
+          "description": "Description",
+          "saleOk": "Can be sold",
+          "purchaseOk": "Can be purchased",
+          "active": "Active",
+          "isPublished": "Published"
+        }
+      },
+      "newProductVariant": {
+        "title": "New variant",
+        "description": "Add a variant under this product template",
+        "sections": {
+          "main": "Variant"
+        },
+        "fields": {
+          "name": "Variant name",
+          "standardPrice": "Cost",
+          "lstPrice": "List price",
+          "defaultCode": "SKU",
+          "barcode": "Barcode"
+        }
+      },
+      "assignUserToPicking": {
+        "title": "Assign to user",
+        "description": "Set the responsible user for this transfer",
+        "sections": {
+          "main": "User"
+        },
+        "fields": {
+          "userIdentity": "User"
+        }
+      },
+      "newQualityCheck": {
+        "title": "New quality check",
+        "description": "Create a new quality control check for a product",
+        "sections": {
+          "main": "Check details"
+        },
+        "fields": {
+          "name": "Check name",
+          "namePlaceholder": "e.g., Incoming Inspection",
+          "productId": "Product",
+          "productPlaceholder": "Select product",
+          "pointId": "Control point",
+          "pointPlaceholder": "Select quality control point",
+          "lotId": "Lot/Serial",
+          "lotPlaceholder": "Select lot",
+          "teamId": "Quality team",
+          "teamPlaceholder": "Select team",
+          "testType": "Test type",
+          "qtyTested": "Quantity to test",
+          "testTypes": {
+            "measure": "Measure",
+            "picture": "Picture",
+            "instructions": "Instructions"
+          }
+        }
+      },
+      "newQualityAlert": {
+        "title": "New quality alert",
+        "description": "Create an alert for quality issues",
+        "sections": {
+          "main": "Alert details"
+        },
+        "fields": {
+          "name": "Alert title",
+          "namePlaceholder": "Describe the quality issue",
+          "teamId": "Quality team",
+          "teamPlaceholder": "Select team",
+          "productId": "Product",
+          "productPlaceholder": "Select affected product",
+          "pickingId": "Transfer",
+          "pickingPlaceholder": "Related transfer",
+          "description": "Description",
+          "priority": "Priority",
+          "priorities": {
+            "normal": "Normal",
+            "low": "Low",
+            "high": "High",
+            "critical": "Critical"
+          }
+        }
+      },
+      "assignQualityAlert": {
+        "title": "Assign quality alert",
+        "description": "Assign this alert to a team member for follow-up.",
+        "submitLabel": "Assign",
+        "fields": {
+          "userIdentity": "Assignee",
+          "userPlaceholder": "Select user"
+        }
+      },
+      "solveQualityAlert": {
+        "title": "Resolve quality alert",
+        "description": "Mark the alert solved and record resolution notes.",
+        "submitLabel": "Resolve",
+        "fields": {
+          "description": "Resolution notes",
+          "descriptionPlaceholder": "What was done to close this alert?"
+        }
+      },
+      "blockSerial": {
+        "title": "Block serial number",
+        "description": "Prevent this serial from being used until unblocked.",
+        "submitLabel": "Block serial",
+        "fields": {
+          "reason": "Reason",
+          "reasonPlaceholder": "Why is this serial blocked?"
+        }
+      },
+      "serialDetail": {
+        "title": "Serial detail",
+        "description": "Serialized unit attributes and status."
+      },
+      "lotDetail": {
+        "title": "Lot detail",
+        "description": "Batch lot attributes and expiry."
+      },
+      "newQualityPoint": {
+        "title": "New quality control point",
+        "description": "Define a quality control checkpoint",
+        "sections": {
+          "main": "Control point"
+        },
+        "fields": {
+          "name": "Point name",
+          "namePlaceholder": "e.g., Pre-shipment inspection",
+          "productId": "Product",
+          "productPlaceholder": "Select product (optional)",
+          "productCategId": "Product category",
+          "categoryPlaceholder": "Select category",
+          "teamId": "Team",
+          "teamPlaceholder": "Responsible team",
+          "checkType": "Check type",
+          "checkTypes": {
+            "random": "Random sampling",
+            "all": "All items"
+          }
+        }
+      },
+      "newQualityTeam": {
+        "title": "New quality team",
+        "description": "Create a team responsible for quality control",
+        "sections": {
+          "main": "Team details"
+        },
+        "fields": {
+          "name": "Team name",
+          "namePlaceholder": "e.g., Quality Assurance",
+          "email": "Email",
+          "companyId": "Company",
+          "companyPlaceholder": "Select company"
+        }
+      },
+      "newBarcodeRule": {
+        "title": "New barcode rule",
+        "description": "Define a barcode pattern rule",
+        "sections": {
+          "main": "Rule configuration"
+        },
+        "fields": {
+          "name": "Rule name",
+          "namePlaceholder": "e.g., EAN-13 Product Barcode",
+          "pattern": "Pattern (regex)",
+          "patternPlaceholder": "e.g., ^[0-9]{13}$",
+          "encoding": "Encoding",
+          "encodings": {
+            "any": "Any"
+          },
+          "type": "Barcode type",
+          "types": {
+            "product": "Product",
+            "lot": "Lot/Serial",
+            "package": "Package",
+            "location": "Location"
+          },
+          "sequence": "Sequence"
+        }
+      },
+      "newAdjustmentReason": {
+        "title": "New adjustment reason",
+        "description": "Create a code used on inventory adjustments",
+        "submitLabel": "Create reason",
+        "sections": {
+          "main": "Reason"
+        },
+        "fields": {
+          "code": "Code",
+          "codePlaceholder": "e.g., SHRINK",
+          "description": "Description",
+          "isActive": "Active",
+          "isSystem": "System reason",
+          "metadata": "Metadata (optional)"
+        }
+      },
+      "newTraceabilityRecord": {
+        "title": "New traceability row",
+        "description": "Log serial/lot movement against a document",
+        "submitLabel": "Add row",
+        "sections": {
+          "main": "Line"
+        },
+        "fields": {
+          "productId": "Product ID",
+          "documentType": "Document type",
+          "documentTypePlaceholder": "e.g., picking, move",
+          "documentId": "Document ID",
+          "quantity": "Quantity",
+          "uomId": "UoM ID",
+          "date": "Event date",
+          "serialId": "Serial ID (optional)",
+          "lotId": "Lot ID (optional)",
+          "documentLineId": "Line ID (optional)",
+          "moveId": "Stock move ID (optional)",
+          "partnerId": "Partner ID (optional)",
+          "origin": "Origin (optional)",
+          "notes": "Notes (optional)",
+          "metadata": "Metadata (optional)"
+        }
+      },
+      "newTraceabilityReport": {
+        "title": "New traceability report",
+        "description": "Save filter criteria, then run from the reports tab",
+        "submitLabel": "Save draft report",
+        "sections": {
+          "main": "Scope"
+        },
+        "fields": {
+          "name": "Report name",
+          "dateFrom": "From",
+          "dateTo": "To",
+          "productIds": "Products (optional)",
+          "lotIds": "Lots (optional)",
+          "serialIds": "Serial numbers (optional)",
+          "locationIds": "Locations (optional)",
+          "warehouseIds": "Warehouses (optional)",
+          "partnerIds": "Partners (optional)",
+          "pickingTypeIds": "Operation types (optional)",
+          "metadata": "Metadata (optional)"
+        }
+      },
+      "newReplenishmentRule": {
+        "title": "New replenishment rule",
+        "description": "Set up automatic stock replenishment",
+        "sections": {
+          "main": "Replenishment settings"
+        },
+        "fields": {
+          "productId": "Product",
+          "productPlaceholder": "Select product",
+          "locationId": "Location",
+          "locationPlaceholder": "Stock location",
+          "uomId": "Unit of measure",
+          "uomPlaceholder": "Select UOM",
+          "minQty": "Minimum quantity",
+          "maxQty": "Maximum quantity",
+          "warehouseId": "Warehouse",
+          "warehousePlaceholder": "Select warehouse (optional)",
+          "routeId": "Route",
+          "routePlaceholder": "Select route",
+          "trigger": "Trigger mode",
+          "triggers": {
+            "auto": "Automatic",
+            "manual": "Manual",
+            "scheduled": "Scheduled"
+          },
+          "qtyMultiple": "Quantity multiple",
+          "leadDays": "Lead time (days)",
+          "active": "Active"
+        }
+      },
+      "newPickingWave": {
+        "title": "New picking wave",
+        "description": "Create a batch of pickings to process together",
+        "sections": {
+          "main": "Wave configuration"
+        },
+        "fields": {
+          "name": "Wave name",
+          "namePlaceholder": "e.g., Morning Pick Wave",
+          "scheduledDate": "Scheduled date",
+          "warehouseId": "Warehouse",
+          "warehousePlaceholder": "Select warehouse",
+          "userId": "Assigned to",
+          "userPlaceholder": "Select user",
+          "pickingTypeId": "Operation type",
+          "pickingTypePlaceholder": "e.g., Pick, Pack, Ship"
+        }
+      },
+      "newProductCategory": {
+        "title": "New product category",
+        "description": "Create a category for organizing products",
+        "sections": {
+          "main": "Category details",
+          "stockValuation": "Stock and valuation"
+        },
+        "fields": {
+          "name": "Category name",
+          "namePlaceholder": "e.g., Electronics",
+          "parentId": "Parent category",
+          "parentPlaceholder": "Select parent (optional)",
+          "removalStrategyId": "Removal strategy",
+          "removalStrategyPlaceholder": "FIFO, LIFO, etc.",
+          "costingMethod": "Costing method",
+          "costingMethods": {
+            "standard": "Standard",
+            "fifo": "FIFO",
+            "average": "Average",
+            "lifo": "LIFO"
+          },
+          "propertyValuation": "Valuation",
+          "valuations": {
+            "manualPeriodic": "Manual (periodic)",
+            "realTime": "Real-time"
+          },
+          "sequence": "Sequence"
+        }
+      },
+      "newStockQuant": {
+        "createLabel": "New stock line",
+        "title": "Add stock quant",
+        "description": "Create on-hand quantity at a location",
+        "sections": {
+          "main": "Quant"
+        },
+        "fields": {
+          "productId": "Product",
+          "locationId": "Location",
+          "quantity": "Quantity",
+          "reservedQuantity": "Reserved",
+          "cost": "Unit cost"
+        }
+      },
+      "newWarehouse3dZone": {
+        "title": "Add 3D zone",
+        "description": "Map a stock location to a rack/floor/bin in the viewer",
+        "sections": {
+          "main": "Zone"
+        },
+        "fields": {
+          "warehouseId": "Warehouse",
+          "locationId": "Stock location",
+          "displayType": "Display type",
+          "displayTypes": {
+            "rack": "Rack",
+            "floor": "Floor",
+            "bin": "Bin"
+          },
+          "color": "Color (hex)",
+          "width": "Width",
+          "height": "Height",
+          "depth": "Depth",
+          "rows": "Rows",
+          "columns": "Columns",
+          "levels": "Levels"
+        }
+      },
+      "newProductSupplierLine": {
+        "title": "Supplier line",
+        "description": "Vendor pricing for this product",
+        "sections": {
+          "main": "Details"
+        },
+        "fields": {
+          "productTmplId": "Product template ID",
+          "productTmplIdHint": "Optional; leave blank when linking to a variant via product context",
+          "partnerId": "Vendor / partner ID",
+          "minQty": "Minimum qty",
+          "price": "Price",
+          "currencyId": "Currency",
+          "delay": "Lead time (days)",
+          "sequence": "Sequence"
+        }
+      },
+      "newProductPackaging": {
+        "title": "Packaging",
+        "description": "Carton or inner pack for this product",
+        "sections": {
+          "main": "Details"
+        },
+        "fields": {
+          "name": "Name",
+          "qty": "Units per pack",
+          "uomId": "Unit of measure",
+          "barcode": "Barcode",
+          "length": "Length",
+          "width": "Width",
+          "height": "Height",
+          "weight": "Weight",
+          "maxWeight": "Max weight"
+        }
+      },
+      "actions": {
+        "newTransfer": "Create transfer",
+        "newInventoryAdjustment": "Create inventory adjustment",
+        "newStockLocation": "Create location",
+        "newWarehouse": "Create warehouse",
+        "editWarehouse": "Save warehouse",
+        "editProduct": "Save product",
+        "assignUserToPicking": "Assign user",
+        "newProductVariant": "Create variant",
+        "newQualityCheck": "Create quality check",
+        "newQualityAlert": "Create quality alert",
+        "newQualityPoint": "Create quality control point",
+        "newQualityTeam": "Create quality team",
+        "newBarcodeRule": "Create barcode rule",
+        "newReplenishmentRule": "Create replenishment rule",
+        "newPickingWave": "Create picking wave",
+        "newProductCategory": "Create product category",
+        "newStockQuant": "Add stock line",
+        "newWarehouse3dZone": "Add 3D zone",
+        "newProductSupplierLine": "Add supplier line",
+        "newProductPackaging": "Add packaging"
+      }
+    },
+    "byRecord": {
+      "barcodeRule": "Barcode rule",
+      "category": "Archived category",
+      "color": "Color (hex)",
+      "deactivate": "Deactivate",
+      "destLocation": "Destination location",
+      "device": "IoT device",
+      "email": "Email",
+      "failReason": "Reason for failure",
+      "fromUom": "From unit",
+      "inventoryCount": "Inventory count",
+      "location": "Location",
+      "member": "Member identity",
+      "minQty": "Minimum quantity",
+      "name": "Name",
+      "packagingId": "Packaging ID",
+      "pointId": "Quality point ID",
+      "price": "Price",
+      "product": "Product",
+      "qualityRating": "Quality rating",
+      "quarantineLocation": "Quarantine location",
+      "reasonId": "Alert reason ID",
+      "sourceLocation": "Source location",
+      "standardPrice": "Standard price",
+      "status": "Status",
+      "supplierLineId": "Supplier line ID",
+      "taskCancelled": "Cancelled",
+      "taskDone": "Done",
+      "taskInProgress": "In progress",
+      "taskPending": "Pending",
+      "team": "Quality team",
+      "testType": "Test type",
+      "toUom": "To unit",
+      "uom": "Unit of measure",
+      "uomCategory": "Category",
+      "uomConversionHint": "Both units must be in the same category.",
+      "variantId": "Variant ID",
+      "whatsappAccountId": "WhatsApp account ID",
+      "zone": "Zone",
+      "invalidVariantId": "Enter a valid variant ID."
+    },
+    "inlineEdit": {
+      "nameRequired": "A product needs a name",
+      "priceInvalid": "Enter a price of 0 or more"
+    },
+    "productTabs": {
+      "packaging": {
+        "barcode": "Barcode",
+        "empty": "No packaging defined for this product.",
+        "name": "Packaging",
+        "purchase": "Purchase",
+        "qty": "Contained quantity",
+        "sales": "Sales",
+        "title": "Packaging",
+        "volume": "Volume",
+        "weight": "Weight"
+      },
+      "variants": {
+        "attribute": "Attribute",
+        "empty": "No attributes or variants configured for this product.",
+        "title": "Variants",
+        "valueCount": "Count",
+        "values": "Values",
+        "attributes": "Variant attributes",
+        "noAttributes": "No variant attributes configured.",
+        "noSaved": "No saved variants for this product.",
+        "reference": "Variant reference",
+        "unavailable": "Saved variants are unavailable."
+      },
+      "vendors": {
+        "currency": "Currency",
+        "delay": "Lead time (days)",
+        "empty": "No vendor prices for this product.",
+        "minQty": "Min qty",
+        "price": "Price",
+        "productCode": "Vendor code",
+        "productName": "Vendor product name",
+        "title": "Vendor prices",
+        "validFrom": "Valid from",
+        "validUntil": "Valid until",
+        "vendor": "Vendor"
+      }
+    },
+    "kpi": {
+      "late": "Late",
+      "ready": "Ready to ship",
+      "sourceUnavailable": "Transfer data is unavailable.",
+      "deadlineUnavailable": "Required transfer dates are unavailable.",
+      "waiting": "Waiting"
+    },
+    "stockPackageActions": {
+      "confirm": "Confirm package",
+      "done": "Mark package done"
+    },
+    "stockPackages": {
+      "columns": {
+        "createDate": "Created",
+        "name": "Package",
+        "pickingId": "Transfer",
+        "state": "Status",
+        "volume": "Volume",
+        "weight": "Weight"
+      },
+      "description": "Packed shipments awaiting confirmation or dispatch",
+      "emptyMessage": "No packages found.",
+      "title": "Packages"
+    },
+    "currencyEmpty": "No active currencies are available.",
+    "currencyLoading": "Loading currencies…",
+    "stockReadIncomplete": "Stock data incomplete",
+    "warehouse3d": {
+      "invalidMove": "Choose a different active internal location and enter a quantity within available stock.",
+      "loading": "Loading warehouse data…",
+      "noWarehouses": "No active warehouses in this company.",
+      "noZones": "No 3D zones are set up for this warehouse.",
+      "selectWarehouse": "Select a warehouse"
+    },
+    "catalogReview": {
+      "title": "Review data quality",
+      "description": "Check SKU and product identity before editing the catalog. Similar names need confirmation of the product, variant, and unit.",
+      "duplicateSku": "Shared SKU",
+      "similarName": "Possible duplicate",
+      "historicalSku": "Historical SKU",
+      "missingSku": "Missing SKU",
+      "selectedScope": "{{selected}} selected · {{scanned}} products checked",
+      "scope": "{{scanned}} products checked",
+      "partial": "Partial catalog scan",
+      "empty": "No SKU or product identity issues found in the scanned records.",
+      "moreProducts": "{{count}} more products with this SKU",
+      "findingLimit": "Showing {{shown}} of {{total}} findings. Select specific products to narrow the review."
+    },
+    "historyDraft": {
+      "begin": "Prepare stock adjustment",
+      "invalid": "Choose a current product, internal location and active reason. Enter the physical count in the product stock unit.",
+      "reason": "Adjustment reason"
+    }
+  }
+}

@@ -51,6 +51,7 @@
 //! whether the governed program ultimately acted on the judgment. None of
 //! the three implies the others.
 
+use crate::ai::run_lifecycle::load_active_run;
 use sha2::{Digest, Sha256};
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
@@ -613,6 +614,7 @@ pub fn record_ai_program_checkpoint(
     {
         return Err("program checkpoint identity is invalid".to_string());
     }
+    super::symbolic_runs::runtime::allow_checkpoint(ctx, &run, &params, &checkpoint)?;
     let actual_hash = format!("{:x}", Sha256::digest(params.checkpoint_json.as_bytes()));
     if params.checkpoint_hash != actual_hash {
         return Err("checkpoint_hash does not match checkpoint_json".to_string());
@@ -1072,30 +1074,6 @@ pub fn set_ai_intelligence_event_acceptance(
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-fn load_active_run(
-    ctx: &ReducerContext,
-    organization_id: u64,
-    company_id: u64,
-    run_id: u64,
-) -> Result<(), String> {
-    let run = ctx
-        .db
-        .ai_agent_run()
-        .id()
-        .find(&run_id)
-        .ok_or("Run not found")?;
-    if run.organization_id != organization_id {
-        return Err("Run does not belong to this organization".to_string());
-    }
-    if run.company_id != company_id {
-        return Err("Run does not belong to this company".to_string());
-    }
-    if !matches!(run.status.as_str(), "running" | "pending") {
-        return Err("run is not active".to_string());
-    }
-    Ok(())
-}
-
 fn load_event(
     ctx: &ReducerContext,
     organization_id: u64,
@@ -1110,6 +1088,13 @@ fn load_event(
     if event.organization_id != organization_id {
         return Err("Intelligence event does not belong to this organization".to_string());
     }
+    let run = ctx
+        .db
+        .ai_agent_run()
+        .id()
+        .find(&event.run_id)
+        .ok_or("Run not found")?;
+    super::skills::require_generic_run(ctx, &run)?;
     Ok(event)
 }
 

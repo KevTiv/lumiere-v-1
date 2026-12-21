@@ -8,6 +8,8 @@
 /// | **DocumentVersion** | Immutable version snapshots |
 /// | **KnowledgeArticleCategory** | Article categories |
 /// | **KnowledgeArticle** | Wiki articles with hierarchy and permissions |
+pub mod agreement_reminders;
+pub mod commercial_agreements;
 pub mod documents;
 pub mod drive_sync;
 pub mod esign;
@@ -20,9 +22,11 @@ pub mod knowledge;
 pub mod knowledge_guides;
 pub mod legal_hold;
 pub mod pack_locale;
+pub(crate) mod payment_evidence;
 pub mod presence;
 pub mod regional;
 pub mod templates;
+mod version_recovery;
 
 pub use documents::*;
 pub use drive_sync::*;

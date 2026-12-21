@@ -59,3 +59,14 @@ test("snake-case projections work and duplicate ids fail closed", () => {
     AmbiguousOperationEffectError,
   )
 })
+
+test("a truncated seal or a conflicting status cannot prove publication or retirement", () => {
+  for (const status of ["Published", "Retired"] as const) {
+    const row = published({ status, retiredDate: status === "Retired" ? "2026-10-13T01:00:00Z" : null })
+    for (const contentHash of ["sha256:", HASH.slice(0, -1), HASH + "0", "sha256:" + "z".repeat(64)]) {
+      assert.equal(resolveWorkflowVersionStateEffect([{ ...row, contentHash }], 1n, 7n, status), null)
+    }
+    const ambiguous = { ...row, status: { tag: status, Draft: [] } }
+    assert.equal(resolveWorkflowVersionStateEffect([ambiguous], 1n, 7n, status), null)
+  }
+})

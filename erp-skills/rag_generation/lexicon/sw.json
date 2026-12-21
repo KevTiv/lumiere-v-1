@@ -1,0 +1,119 @@
+{
+  "locale": "sw",
+  "review": "needs native-speaker review",
+  "record_aliases": [
+    {"term": "ingizo la jarida", "entity_type": "account_move", "move_kind": "journal_entry"},
+    {"term": "ankara ya msambazaji", "entity_type": "account_move", "move_kind": "vendor_bill"},
+    {"term": "ankara", "entity_type": "account_move", "move_kind": "invoice"},
+    {"term": "malipo", "entity_type": "account_payment"},
+    {"term": "agizo la mauzo", "entity_type": "sale_order"},
+    {"term": "agizo la ununuzi", "entity_type": "purchase_order"},
+    {"term": "ripoti ya matumizi", "entity_type": "hr_expense_sheet"},
+    {"term": "gharama", "entity_type": "hr_expense"},
+    {"term": "uhamisho wa bidhaa", "entity_type": "stock_picking"},
+    {"term": "mwendo wa bidhaa", "entity_type": "stock_move"},
+    {"term": "hesabu ya bidhaa", "entity_type": "stock_cycle_count"},
+    {"term": "eneo la hifadhi", "entity_type": "stock_location"},
+    {"term": "gari", "entity_type": "fleet_vehicle"},
+    {"term": "ukaguzi wa gari", "entity_type": "fleet_inspection"},
+    {"term": "matengenezo ya gari", "entity_type": "fleet_service_record"},
+    {"term": "bidhaa", "entity_type": "product"},
+    {"term": "mteja", "entity_type": "contact"},
+    {"term": "msambazaji", "entity_type": "contact"},
+    {"term": "mteja mtarajiwa", "entity_type": "lead"},
+    {"term": "fursa", "entity_type": "opportunity"},
+    {"term": "usajili", "entity_type": "subscription"},
+    {"term": "jukumu", "entity_type": "project_task"},
+    {"term": "mradi", "entity_type": "project_project"},
+    {"term": "karatasi ya muda", "entity_type": "project_timesheet"},
+    {"term": "ombi la likizo", "entity_type": "hr_leave"},
+    {"term": "pendekezo", "entity_type": "proposal"},
+    {"term": "toleo la mtiririko wa kazi", "entity_type": "workflow_version"},
+    {"term": "kipindi cha mauzo", "entity_type": "pos_session"},
+    {"term": "agizo la uzalishaji", "entity_type": "mrp_production"}
+  ],
+  "module_aliases": {
+    "sales": [{"term": "agizo", "entity_type": "sale_order"}],
+    "distributor": [{"term": "agizo", "entity_type": "sale_order"}],
+    "purchasing": [{"term": "agizo", "entity_type": "purchase_order"}],
+    "accounting": [{"term": "ingizo", "entity_type": "account_move", "move_kind": "journal_entry"}],
+    "warehouse": [{"term": "uhamisho", "entity_type": "stock_picking"}],
+    "inventory": [{"term": "uhamisho", "entity_type": "stock_picking"}]
+  },
+  "words": {
+    "id": ["nambari"],
+    "named": ["inayoitwa", "linaloitwa", "unaoitwa", "aitwaye"],
+    "label_stop": ["kwa", "na"],
+    "date_filler": ["onyesha", "nionyeshe", "fungua"],
+    "date_trailing_noise": ["gharama"],
+    "posted": ["iliyopitishwa"],
+    "dated": ["ya tarehe"],
+    "on": ["tarehe"],
+    "and": ["na"],
+    "compare": ["linganisha"],
+    "aggregate": ["ngapi"],
+    "single_record_exclusions": ["linganisha", "ngapi"],
+    "read_verbs": ["onyesha", "nionyeshe", "fungua", "tafuta", "soma"],
+    "date_glue": ["ya"]
+  },
+  "months": [
+    ["januari"],
+    ["februari"],
+    ["machi"],
+    ["aprili"],
+    ["mei"],
+    ["juni"],
+    ["julai"],
+    ["agosti"],
+    ["septemba"],
+    ["oktoba"],
+    ["novemba"],
+    ["desemba"]
+  ],
+  "relative_periods": [
+    {"term": "mwezi huu", "unit": "month", "offset": 0},
+    {"term": "mwezi uliopita", "unit": "month", "offset": -1},
+    {"term": "mwaka huu", "unit": "year", "offset": 0},
+    {"term": "mwaka uliopita", "unit": "year", "offset": -1}
+  ],
+  "period": {
+    "range_words": ["kuanzia", "hadi", "kati"],
+    "range_connectors": ["hadi", "na"],
+    "year_prepositions": ["mwaka", "katika"],
+    "as_of": ["kufikia"]
+  },
+  "reference_words": ["hiyo", "hilo"],
+  "guide_triggers": ["jinsi ya", "nawezaje"],
+  "sales": {
+    "shop": ["mauzo ya dukani"],
+    "customer": ["mauzo ya wateja"],
+    "historical": ["mauzo ya zamani"],
+    "totals": ["jumla", "kiasi"],
+    "show_verbs": ["nionyeshe", "onyesha"],
+    "mutation_verbs": ["futa", "unda", "hifadhi", "idhinisha", "badilisha"],
+    "modifiers": ["wastani", "kwa siku", "linganisha"],
+    "label_prepositions": ["kwa"],
+    "all_scope": ["wote"]
+  },
+  "farm": {
+    "batch": ["kundi", "makundi"],
+    "metrics": ["vipimo"],
+    "all": ["yote"],
+    "conjunctions": ["na"],
+    "articles": ["la"],
+    "compare": ["linganisha"]
+  },
+  "support": {
+    "read_prefixes": ["onyesha", "nionyeshe", "soma"],
+    "articles": ["la"],
+    "calendar": ["tukio la kalenda"],
+    "approval": ["ombi la idhini"],
+    "document": ["hati"],
+    "detail_words": ["hali ya"],
+    "id_words": ["nambari"],
+    "suffix_words": ["linaanza"]
+  },
+  "skills": [
+    {"phrase": "kagua ripoti ya fedha", "skill": "finance_report_review"}
+  ]
+}

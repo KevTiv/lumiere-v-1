@@ -1,5 +1,7 @@
 //! HTTP process lifecycle: environment, tracing, listener and serving.
 mod cors;
+#[cfg(test)]
+mod formalities_test;
 mod router;
 
 use crate::{config::Config, state::AppState};
@@ -44,7 +46,9 @@ pub(crate) async fn serve() -> anyhow::Result<()> {
         .parse()
         .context("LUMIERE_API_BIND_IP must be an IP address")?;
     let addr = SocketAddr::new(bind_ip, config.port);
-    let state = Arc::new(AppState::new(config));
+    let worker_provisioning =
+        Arc::new(crate::worker_provisioning::WorkerProvisioningRuntime::from_env()?);
+    let state = Arc::new(AppState::new(config).with_worker_provisioning(worker_provisioning));
     tracing::info!(
         "api-server on {} → STDB {} / {}",
         addr,
@@ -53,6 +57,10 @@ pub(crate) async fn serve() -> anyhow::Result<()> {
     );
 
     crate::tenant_services::start(state.clone())?;
+    tokio::spawn(crate::routes::verify_import_writer_schema());
+    crate::routes::start_import_runs(state.clone());
+    crate::routes::start_workbook_automation(state.clone());
+    crate::routes::start_import_assessments(state.organization_placements.clone());
     let app = router::app(state, cors);
 
     let listener = tokio::net::TcpListener::bind(addr).await?;

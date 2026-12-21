@@ -311,6 +311,30 @@ fn write_hint(
             hint["reversalMoveId"] = id.to_string().into();
         }
     }
+    if let Some(plan) = super::bank_reconciliation::persisted_plan_for_payment(
+        ctx,
+        attempt.organization_id,
+        attempt.company_id,
+        attempt.payment_id,
+    )? {
+        let scale = 10_f64.powi(i32::from(plan.decimal_places));
+        hint["settlementMode"] = serde_json::json!(plan.mode);
+        hint["appliedAmount"] = (plan.total_applied_minor as f64 / scale).into();
+        hint["unappliedAmount"] = (plan.unapplied_minor as f64 / scale).into();
+        hint["perLineApplied"] = plan
+            .lines
+            .iter()
+            .map(|row| {
+                serde_json::json!({
+                    "lineId": row.move_line_id.to_string(),
+                    "moveId": row.invoice_id.to_string(),
+                    "applied": row.applied_minor as f64 / scale,
+                    "residualAfter": row.residual_after_minor as f64 / scale,
+                })
+            })
+            .collect::<Vec<_>>()
+            .into();
+    }
     let mut metadata = metadata_object(line.metadata.as_deref())?;
     metadata.insert(META_KEY.to_string(), hint);
     ctx.db
@@ -329,6 +353,7 @@ pub(super) fn prepare_attempt(
     line: &AccountBankStatementLine,
     line_ids: &[u64],
     partner_id: u64,
+    applied_by_line: Option<&BTreeMap<u64, i64>>,
 ) -> Result<PreparedBankSettlement, String> {
     ensure_accounting_period_open_for_date(ctx, statement.company_id, line.date)?;
     let currency = require_active_currency_id(ctx, statement.currency_id, "bank settlement")?;
@@ -478,9 +503,17 @@ pub(super) fn prepare_attempt(
                     applied_minor: 0,
                     amount_total: order.amount_total,
                 });
+            let applied_for_order = if let Some(applied_map) = applied_by_line {
+                rows.iter().try_fold(0_i64, |sum, row| {
+                    sum.checked_add(applied_map.get(&row.id).copied().unwrap_or(0))
+                        .ok_or_else(|| "bank sale allocation overflow".to_string())
+                })?
+            } else {
+                residual_minor
+            };
             entry.applied_minor = entry
                 .applied_minor
-                .checked_add(residual_minor)
+                .checked_add(applied_for_order)
                 .ok_or("bank sale allocation overflow")?;
             if entry.applied_minor > residual {
                 return Err("bank settlement exceeds the sale order residual".to_string());
@@ -1347,6 +1380,7 @@ pub fn resubmit_bank_statement_settlement(
         &fresh_line,
         &selection.line_ids,
         selection.partner_id,
+        None,
     )?;
     let gate_snapshot = crate::workflow::action_registry::snapshot_guarded_action(
         ctx,

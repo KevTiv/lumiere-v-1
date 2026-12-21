@@ -1,4 +1,5 @@
 'use client';
+import { recordIdFromForm, requiredFormId } from '@lumiere/erp-shared/u64';
 import { useTranslation } from '@lumiere/i18n';
 import { formNumber, formText, useFormDialog } from '@lumiere/ui';
 import type { EntityTableConfig, FormConfig, SelectField } from '@lumiere/ui';
@@ -88,7 +89,7 @@ export function useInventoryCountTabActions({
                   const name = formText(values?.name);
                   if (name == null || operatingCompanyId == null) return;
                   await createStockInventory.mutateAsync({
-                    company_id: Number(operatingCompanyId),
+                    company_id: requiredFormId(operatingCompanyId),
                     name,
                     location_ids: [],
                     product_ids: [],
@@ -168,10 +169,10 @@ export function useInventoryCountTabActions({
                     ],
                   });
                   if (!values) return;
-                  const inventoryId = formText(values.inventoryId);
-                  const productId = formText(values.productId);
-                  const uomId = formText(values.uomId);
-                  const locationId = formText(values.locationId);
+                  const inventoryId = recordIdFromForm(values.inventoryId);
+                  const productId = recordIdFromForm(values.productId);
+                  const uomId = recordIdFromForm(values.uomId);
+                  const locationId = recordIdFromForm(values.locationId);
                   const qty = formNumber(values.qty);
                   if (
                     inventoryId == null ||
@@ -184,10 +185,10 @@ export function useInventoryCountTabActions({
                   await createStockInventoryLine.mutateAsync({
                     inventoryId,
                     params: {
-                      product_id: Number(productId),
+                      product_id: productId,
                       product_variant_id: null,
-                      product_uom_id: Number(uomId),
-                      location_id: Number(locationId),
+                      product_uom_id: uomId,
+                      location_id: locationId,
                       location_name: null,
                       prod_lot_id: null,
                       package_id: null,
@@ -247,7 +248,7 @@ export function useInventoryCountTabActions({
                     ],
                   });
                   if (!values) return;
-                  const inventoryId = formText(values.inventoryId);
+                  const inventoryId = recordIdFromForm(values.inventoryId);
                   const newState = formText(values.newState);
                   if (inventoryId == null || newState == null) return;
                   await updateStockInventoryState.mutateAsync({

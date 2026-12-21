@@ -1,0 +1,1278 @@
+{
+  "common": {
+    "importMenu": "Import",
+    "clearSearch": "Clear search",
+    "actions": "Actions",
+    "name": "Name",
+    "importSource": {
+      "title": "Recorded import source",
+      "description": "File and review details retained with this record.",
+      "file": "Original file",
+      "sourceLine": "Source line",
+      "importRow": "Import row",
+      "sha256": "Recorded file SHA-256",
+      "batch": "Review batch",
+      "item": "Review item",
+      "revision": "Review revision",
+      "reason": "Review decision reason"
+    },
+    "select": {
+      "search": "Search options…",
+      "options": "Options",
+      "noMatches": "No matching options"
+    },
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "confirmAction": "Confirm action",
+    "loading": "Loading…",
+    "search": "Search",
+    "export": "Export",
+    "refresh": "Refresh",
+    "settings": "Settings",
+    "back": "Back",
+    "next": "Next",
+    "actionCompleted": "{{action}} completed",
+    "active": "Active",
+    "inactive": "Inactive",
+    "none": "None",
+    "close": "Close",
+    "submit": "Submit",
+    "create": "Create",
+    "notes": "Notes",
+    "metadata": "Metadata",
+    "saving": "Saving…",
+    "reset": "Reset",
+    "yes": "Yes",
+    "no": "No",
+    "error": {
+      "title": "Error",
+      "generic": "Something went wrong. Please try again."
+    },
+    "success": "Success",
+    "warning": "Warning",
+    "noData": "No data available",
+    "noOrganization": {
+      "title": "No organization selected",
+      "description": "You need to belong to an organization to use this area. Complete onboarding or ask an administrator to invite you.",
+      "goToOnboarding": "Go to onboarding"
+    },
+    "lookup": {
+      "noJournals": "No journals available — create journals in accounting settings first.",
+      "noPartners": "No customers yet — add contacts in CRM first.",
+      "noPricelists": "No price lists available.",
+      "noWarehouses": "No warehouses available.",
+      "noVendors": "No vendors yet — mark contacts as vendors in CRM or add supplier info.",
+      "noStockMoves": "No operation types or locations found — create stock moves or quants first.",
+      "noProducts": "No products in catalog — create a product first.",
+      "noCategories": "No product categories — create categories in Inventory settings first.",
+      "noUoms": "No units of measure — configure UOMs for your organization first.",
+      "noSaleOrders": "No sale orders — create a confirmed sale order first.",
+      "noSubscriptionPlans": "No subscription plans — create a plan first.",
+      "noAccounts": "No GL accounts — set up chart of accounts first.",
+      "noAnalyticAccounts": "No analytic accounts — create an analytic account first.",
+      "noEmployees": "No employees — add employees in HR first.",
+      "noTeams": "No helpdesk teams — configure teams first.",
+      "noStages": "No pipeline stages — configure helpdesk stages first.",
+      "noProjects": "No projects — create a project first.",
+      "noBoms": "No bills of materials — create a BOM first.",
+      "noTaskStages": "No task stages yet — create a task with a stage first, or leave stage empty.",
+      "noLeaveTypes": "No leave types configured — create leave types first.",
+      "noDepartments": "No departments — create departments first.",
+      "noPayrollStructures": "No payroll structures — create a payroll structure first.",
+      "noTasks": "No tasks — create a task first."
+    },
+    "validation": {
+      "required": "This field is required",
+      "minLength": "Must be at least {{min}} characters",
+      "maxLength": "Must be at most {{max}} characters",
+      "min": "Minimum value is {{min}}",
+      "max": "Maximum value is {{max}}",
+      "invalidFormat": "Invalid format",
+      "invalidEmail": "Invalid email address",
+      "invalidUrl": "Invalid web address",
+      "invalidNumber": "Enter a number"
+    },
+    "form": {
+      "unavailableSelection": "Unavailable selection: {{value}}",
+      "multiSelect": {
+        "placeholder": "Add...",
+        "search": "Search...",
+        "empty": "No matches",
+        "remove": "Remove {{value}}"
+      },
+      "setupOpensNewTab": "opens in a new tab",
+      "file": {
+        "chooseMultiple": "Choose files",
+        "remove": "Remove {{name}}",
+        "selected": "Selected for submission",
+        "choose": "Choose file"
+      }
+    },
+    "formPreview": {
+      "label": "Preview"
+    },
+    "formSubmit": {
+      "busy": "Please wait — another request is still in progress.",
+      "validationFailed": "Fix the highlighted fields, then try again.",
+      "noHandler": "This form is not wired to save — contact support.",
+      "failed": "Submit failed",
+      "saved": "Saved successfully."
+    },
+    "paramsMapper": {
+      "invalidConsolidationAccount": "Could not build consolidation account parameters. Check required fields.",
+      "invalidConsolidationJournal": "Could not build consolidation journal parameters. Check required fields.",
+      "invalidEliminationEntry": "Could not build elimination entry parameters. Check required fields.",
+      "periodNotFound": "No fiscal period matches that period name.",
+      "invalidTrialBalanceEntry": "Could not build trial balance entry parameters. Check required fields.",
+      "invalidCompany": "Could not build company parameters. Check required fields.",
+      "invalidWhatsappAccount": "Could not build WhatsApp account parameters. Check required fields.",
+      "invalidSkill": "Could not build skill parameters. Check required fields.",
+      "invalidAgent": "Could not build agent parameters. Check required fields.",
+      "invalidTeamMember": "Could not build team member parameters. Check required fields.",
+      "invalidInsight": "Could not build insight parameters. Check required fields.",
+      "invalidProductivityLog": "Could not build productivity log parameters. Check required fields.",
+      "invalidCustomField": "Could not build custom field parameters. Check required fields.",
+      "invalidAiActionDraft": "Could not build AI action draft parameters.",
+      "invalidAiChatSession": "Could not build AI chat session parameters.",
+      "invalidIotAction": "Could not build IoT action parameters."
+    },
+    "csvImport": {
+      "description": "Choose a UTF-8 CSV file. Headers must match the template expected by SpacetimeDB.",
+      "submit": "Import",
+      "fileLabel": "CSV file"
+    },
+    "importAssistant": {
+      "mappingChoice": {
+        "choose": "Choose a field or skip",
+        "required": "Resolve the highlighted columns before continuing.",
+        "ambiguous_alias": "Several fields match this header.",
+        "stale_target": "The saved field is no longer available.",
+        "read_only_state": "The workflow sets this status. Skip this column.",
+        "duplicate_target": "Only one column can use this field.",
+        "duplicate_header": "Skip all copies or give each column a unique header in the file."
+      },
+      "description": "Upload a CSV, review AI-suggested column mappings, preview transformed rows, then import into ERP.",
+      "stepUpload": "Upload",
+      "stepMap": "Map columns",
+      "stepPreview": "Preview",
+      "uploadHint": "Select a UTF-8 CSV file to begin.",
+      "structureSummary": "{{columns}} columns · {{rows}} data rows detected",
+      "safetyPassed": "File checked. Review the mapping before importing.",
+      "analyze": "Analyze columns",
+      "analyzing": "Analyzing…",
+      "preview": "Preview import",
+      "previewing": "Previewing…",
+      "confirmImport": "Confirm import",
+      "sourceColumn": "Source column",
+      "targetField": "ERP field",
+      "confidence": "Confidence",
+      "skipColumn": "Skip column",
+      "unmappedTargets": "Required ERP fields still unmapped: {{fields}}",
+      "validationErrors": "{{count}} validation error(s) in preview",
+      "previewClean": "Preview looks good for {{count}} row(s)",
+      "row": "Row",
+      "field": "Field",
+      "message": "Message",
+      "targetEntity": "Target entity",
+      "stepDone": "Import status",
+      "jobPending": "Waiting for import job status…",
+      "jobNotFound": "Import started. Job status will appear here once SpacetimeDB finishes processing.",
+      "jobStatusTitle": "Import job status",
+      "jobTotal": "Total rows",
+      "jobImported": "Imported",
+      "jobErrors": "Errors",
+      "downloadErrors": "Download error report (CSV)",
+      "savedTemplateLabel": "Saved mapping template",
+      "savedTemplatePlaceholder": "Choose a saved template (optional)",
+      "noSavedTemplate": "No saved template",
+      "templateUses": "uses",
+      "deleteTemplate": "Delete template",
+      "saveTemplateLabel": "Save this mapping for future imports",
+      "saveTemplatePlaceholder": "Template name",
+      "saveTemplate": "Save template",
+      "savingTemplate": "Saving…",
+      "templateSaved": "Mapping template saved",
+      "templateDeleted": "Mapping template deleted",
+      "bundleModeHint": "This CSV looks like orders with line items. Map header fields first, then line fields.",
+      "lineMappingTitle": "Order line columns",
+      "linePreviewTitle": "Line preview",
+      "bundleActive": "parent + lines",
+      "bundleLinkRequired": "Map an order reference column (client_order_ref) before importing bundled orders.",
+      "retryFailedRows": "Retry {{count}} failed row(s)",
+      "retrySessionHint": "Retrying {{count}} failed row(s) from the previous import.",
+      "jobHistoryTitle": "Recent import jobs",
+      "rollbackImport": "Rollback import",
+      "rollbackComplete": "This import was rolled back.",
+      "rollbackFailed": "Rollback failed",
+      "abandonedDraftsTitle": "Abandoned journal import drafts",
+      "abandonedDraftsDescription": "These imports created journal entry headers but did not complete their line phase. Cleanup removes only unchanged, empty drafts; the server refuses entries with lines or accounting activity.",
+      "parentPhaseOnly": "Parent phase only",
+      "cleanupEmptyDrafts": "Clean up empty drafts",
+      "cleanupRefused": "Cleanup was refused: {{message}}",
+      "cleanupConfirmTitle": "Clean up empty imported drafts?",
+      "cleanupConfirmDescription": "Import job #{{jobId}} will be checked again before cleanup. Only its original empty draft journal entries can be removed. Any changed, posted, secured, paid, or non-empty entry stops the entire cleanup.",
+      "cleanupConfirmAction": "Clean up drafts"
+    },
+    "audit": "Audit",
+    "overview": "Overview",
+    "remove": "Remove",
+    "entityView": {
+      "mixedCurrencies": "This group mixes currencies, so no single total is shown.",
+      "inlineEdit": {
+        "edit": "Edit {{label}}",
+        "saved": "{{label}} updated",
+        "undo": "Undo",
+        "undone": "{{label}} change undone",
+        "notSaved": "{{label}} was not saved",
+        "saveHint": "Press {{shortcut}} to save, Esc to cancel"
+      },
+      "board": "Board",
+      "emptyColumn": "No records",
+      "table": "Table",
+      "toggleLabel": "Switch view",
+      "boardSearch": "Search cards",
+      "list": "List",
+      "otherColumn": "Other",
+      "pivot": "Summary",
+      "pivotChartTitle": "{{measure}} by group",
+      "pivotColumnsBy": "Columns",
+      "pivotCount": "Count",
+      "pivotEmpty": "Not set",
+      "pivotGroupBy": "Group by",
+      "pivotMixedCurrencies": "These records use more than one currency ({{currencies}}). Monetary measures with mixed currencies are omitted from the summary and CSV.",
+      "pivotScope": "Summary of {{recordCount}} available records. List view filters and pagination do not carry over.",
+      "pivotUnknownCurrency": "Amounts are omitted from the summary and CSV because a single currency could not be verified for every record.",
+      "pivotNoData": "No records to summarise",
+      "pivotNone": "None",
+      "pivotTotal": "Total",
+      "pivotExportCsv": "Export CSV",
+      "export": "Export",
+      "exportTruncated": "Export limited to the first {{max}} rows",
+      "exportDone": "Exported {{count}} rows",
+      "exportDone_one": "Exported {{count}} row",
+      "exportDone_other": "Exported {{count}} rows",
+      "firstTime": {
+        "readOnly": "You have read-only access. Ask an administrator to add the first record.",
+        "title": "No records yet",
+        "assistantDraft": "Or let the assistant draft one"
+      },
+      "noResults": {
+        "clear": "Clear filters",
+        "description": "Try a different search or clear the filters.",
+        "title": "No matching records"
+      },
+      "groupBy": "Group by",
+      "showFullValue": "Show full value",
+      "records": "Records",
+      "recordLeftList": "The previous record is no longer in this list.",
+      "loadedRecordCount": "{{shown}} of {{total}} loaded records",
+      "bulkActions": "Bulk actions",
+      "clearAll": "Clear all"
+    },
+    "retry": "Retry",
+    "recordsDenied": "You do not have access to these records.",
+    "recordsPartial": "Some records could not be refreshed. Displayed records may be out of date.",
+    "recordsUnavailable": "Records could not be loaded.",
+    "discardChanges": {
+      "navigate": "You have edits that were not saved. They will be lost if you leave this page.",
+      "description": "You have edits that were not saved. They will be lost if you close this form.",
+      "discard": "Discard",
+      "keep": "Keep editing",
+      "title": "Discard changes?"
+    },
+    "formDraft": {
+      "restored": "Restored unsaved changes from {{time}}",
+      "discard": "Discard draft"
+    },
+    "loadFailed": "Could not load this list",
+    "loadFailedHint": "Try again in a moment.",
+    "csvImportDialog": {
+      "checkResult": "Check results",
+      "correctedFileNotice": "Submit a corrected file as a new submission. Retrying this reference preserves its original result.",
+      "downloadTemplate": "Download template",
+      "errorsRestricted": "Your permissions do not include all row error details.",
+      "exactResult": "Results for this file submission",
+      "failure": "Import failed",
+      "fileLabel": "CSV file",
+      "spreadsheetFileLabel": "CSV or Excel file",
+      "historyEmpty": "No matching import jobs are visible yet. History refreshes while this dialog is open.",
+      "historyFailed": "Import history or row errors could not be loaded. Refresh to try again. The file may already have been imported; do not resubmit it to check.",
+      "historyLimit": "History includes up to 100 recent jobs and 500 recent row errors across the organization. Some errors may no longer be available here.",
+      "historyNotice": "The file was submitted. This organization's recent import history may include other users' imports. Select a job to review its results; jobs are not automatically linked to this file.",
+      "importAnotherFile": "Import another file",
+      "loadingErrors": "Loading row errors…",
+      "manualResultNotice": "This import uses manual history selection. Its results cannot yet be linked automatically to this file.",
+      "missingColumns": "Missing required columns: {{columns}}",
+      "noRows": "The file has a header but no data rows.",
+      "outcomeUnknown": "Import outcome not verified",
+      "outcomeUnknownDescription": "The server accepted {{file}}, but no exact import job was returned. Review import history before you retry.",
+      "recoveryNotice": "The server may already have imported this file. Retry keeps the same submission reference and cannot create a second import. Avoid starting a new submission until this result is known.",
+      "refreshHistory": "Refresh history",
+      "requestReference": "Submission reference: {{requestId}}",
+      "retrySameSubmission": "Retry same submission",
+      "rowCount": "{{count}} rows found",
+      "rowError": "Row {{row}}: {{message}}",
+      "scopeChanged": "The active organization or company changed. Return to the original scope to check this submission.",
+      "selectJob": "Import job",
+      "selectJobPrompt": "Select a job to review",
+      "submit": "Import",
+      "success": "Import submitted",
+      "successDescription": "{{count}} rows from {{file}} were sent. Rows the server rejects are listed in the import job history.",
+      "unknownColumns": "These columns are not used and will be ignored: {{columns}}",
+      "viewJob": "View import job"
+    },
+    "moduleNavigation": {
+      "overview": "Overview",
+      "area": "Task area"
+    },
+    "explainError": "Explain this error",
+    "creationRecovery": {
+      "title": "Review an earlier save",
+      "hint": "An earlier save is retained for this company. Check it before starting a replacement.",
+      "review": "Review entered values",
+      "reviewHint": "These are the entries retained for the earlier save. Your current form stays open. Checking status does not send another save.",
+      "check": "Check save status",
+      "openSaved": "Open saved record in a new tab",
+      "finish": "Finish review",
+      "emptyValue": "Empty",
+      "entriesUnavailable": "The retained entries could not be displayed. Check the save status before starting another record.",
+      "models": {
+        "crm_lead": "Lead",
+        "opportunity": "Opportunity",
+        "contact": "Contact",
+        "sale_order": "Quotation"
+      },
+      "status": {
+        "pending": "Save needs review",
+        "unknown": "No saved result was confirmed. Keep this request and check again.",
+        "saved": "The earlier record is saved. Open it to review, then finish this review. Your current form has not been saved by this check.",
+        "unavailable": "The save could not be checked. The retained request has been kept.",
+        "denied": "Access to this save is unavailable. Its entries are hidden."
+      }
+    },
+    "selectPrompt": "Select",
+    "customFieldCreateAdmission": {
+      "blocked": "This form cannot create a record with these configured fields yet: {{fields}}. Ask an administrator to review them. No record has been created. Your entries are retained.",
+      "reasons": {
+        "unsupportedType": "unsupported field type",
+        "conditionalVisibility": "conditional visibility is not supported during creation",
+        "validationPattern": "this validation pattern is not supported during creation",
+        "unavailableChoices": "no stored selectable options are available",
+        "ambiguousDefinition": "more than one field definition uses this key"
+      }
+    },
+    "historyPeriod": {
+      "all": "All history",
+      "label": "Date range",
+      "invalidFrom": "Enter a valid start date.",
+      "invalidThrough": "Enter a valid end date.",
+      "reversed": "The end date must be on or after the start date.",
+      "custom": "Custom dates",
+      "customDates": "Custom date range",
+      "from": "From",
+      "through": "Through",
+      "apply": "Apply dates",
+      "invalidTimeZone": "This link has an invalid time zone. Clear it to view the records.",
+      "invalidLink": "This link has an invalid date range. Clear it to view the records.",
+      "filteredAll": "Table date range: all dated records ({{timeZone}}).",
+      "filteredRange": "Table date range: {{from}} through {{through}} ({{timeZone}}).",
+      "clear": "Clear date range",
+      "today": "Today",
+      "last7Days": "Last 7 days",
+      "last30Days": "Last 30 days",
+      "last90Days": "Last 90 days",
+      "last180Days": "Last 180 days",
+      "yearToDate": "Year to date",
+      "calendarGroup": "Calendar",
+      "compare": "Compare",
+      "compareHint": "Compare with previous period",
+      "compareUnavailable": "Select a bounded period to compare",
+      "comparingPrevious": "Comparing against previous equivalent window",
+      "emptyPeriodDescription": "{{count}} records exist outside {{from}} through {{through}}.",
+      "emptyPeriodTitle": "No records in this period",
+      "historicalIndicator": "Viewing a previous period",
+      "nextWindow": "Next period (])",
+      "previousPeriod": "Previous period",
+      "previousWindow": "Previous period ([)",
+      "rollingGroup": "Rolling",
+      "showAllTime": "Show all time"
+    },
+    "assistantForm": {
+      "title": "Prepare with AI",
+      "review": "Suggestions are proposals. Review and apply them before saving.",
+      "request": "Your request",
+      "unavailable": "Suggestions are unavailable. Complete the native form or check its required setup.",
+      "suggest": "Suggest values",
+      "apply": "Apply suggestions"
+    },
+    "listToolbar": {
+      "filters": "Filters",
+      "more": "More",
+      "clearSelection": "Clear selection",
+      "selected": "{{count}} selected",
+      "viewSettings": "View settings",
+      "scrollLeft": "Scroll filters left",
+      "scrollRight": "Scroll filters right"
+    },
+    "restore": "Restore",
+    "previous": "Previous",
+    "permissionDenied": "Permission denied",
+    "continue": "Continue",
+    "all": "All",
+    "currency": "Currency",
+    "live": "Live",
+    "moreActions": "More actions",
+    "open": "Open",
+    "related": "Related",
+    "status": "Status",
+    "summary": "Summary",
+    "viewAll": "View all",
+    "reference": "Reference"
+  },
+  "ui": {
+    "datePicker": {
+      "clear": "Clear",
+      "endOfMonth": "End of month",
+      "openCalendar": "Open calendar",
+      "outOfRange": "Date is outside the allowed range",
+      "plus30Days": "+30 days",
+      "plus7Days": "+7 days",
+      "time": "Time",
+      "today": "Today",
+      "tomorrow": "Tomorrow"
+    },
+    "journal": {
+      "actions": {
+        "archive": "Archive",
+        "dragToMove": "Drag to move",
+        "markResolved": "Mark Resolved",
+        "maximize": "Maximize",
+        "minimize": "Minimize",
+        "noteMenu": "Note actions",
+        "reopen": "Reopen",
+        "restore": "Restore",
+        "saveNote": "Save Note",
+        "startRecording": "Start voice recording",
+        "stopRecording": "Stop voice recording",
+        "adjustPosition": "Move or resize Journal",
+        "geometryHelp": "Use arrow keys to move. Hold Shift to resize."
+      },
+      "addTagPlaceholder": "add tag",
+      "allStatuses": "All Status",
+      "allTypes": "All Types",
+      "empty": {
+        "description": "Use the quick actions above to add your first note",
+        "title": "No notes yet"
+      },
+      "filter": "Filter",
+      "linkTaskPlaceholder": "Link to task ID (optional)",
+      "notePlaceholder": "Write your note...",
+      "noteTypes": {
+        "blocker": "Blocker",
+        "decision": "Decision",
+        "idea": "Idea",
+        "meetingNote": "Meeting Note",
+        "observation": "Observation",
+        "question": "Question",
+        "reminder": "Reminder",
+        "taskUpdate": "Task Update"
+      },
+      "other": "Other",
+      "priorities": {
+        "high": "High",
+        "low": "Low",
+        "normal": "Normal",
+        "urgent": "Urgent"
+      },
+      "priority": "Priority:",
+      "quickAdd": "Quick add:",
+      "quickTemplates": {
+        "adminBlocker": {
+          "label": "Critical Issue",
+          "placeholder": "Blocking issue identified..."
+        },
+        "adminDecision": {
+          "label": "Policy Decision",
+          "placeholder": "Decision made regarding..."
+        },
+        "adminObservation": {
+          "label": "System Observation",
+          "placeholder": "Noticed something about the system..."
+        },
+        "defaultIdea": {
+          "label": "Idea",
+          "placeholder": "What if we..."
+        },
+        "defaultObservation": {
+          "label": "Observation",
+          "placeholder": "I noticed..."
+        },
+        "defaultUpdate": {
+          "label": "Task Update",
+          "placeholder": "Progress on..."
+        },
+        "managerDecision": {
+          "label": "Project Decision",
+          "placeholder": "Decided to..."
+        },
+        "managerMeeting": {
+          "label": "Meeting Note",
+          "placeholder": "Key points from meeting..."
+        },
+        "managerUpdate": {
+          "label": "Team Update",
+          "placeholder": "Team progress update..."
+        },
+        "salesObservation": {
+          "label": "Customer Insight",
+          "placeholder": "Customer mentioned..."
+        },
+        "salesReminder": {
+          "label": "Follow-up Reminder",
+          "placeholder": "Remember to follow up on..."
+        },
+        "salesUpdate": {
+          "label": "Deal Update",
+          "placeholder": "Deal status changed..."
+        },
+        "viewerIdea": {
+          "label": "Suggestion",
+          "placeholder": "It would be helpful if..."
+        },
+        "viewerObservation": {
+          "label": "Data Observation",
+          "placeholder": "Noticed in the data..."
+        },
+        "viewerQuestion": {
+          "label": "Question",
+          "placeholder": "Need clarification on..."
+        },
+        "warehouseBlocker": {
+          "label": "Issue Report",
+          "placeholder": "Problem with..."
+        },
+        "warehouseObservation": {
+          "label": "Inventory Note",
+          "placeholder": "Noticed in warehouse..."
+        },
+        "warehouseUpdate": {
+          "label": "Task Complete",
+          "placeholder": "Completed..."
+        }
+      },
+      "searchPlaceholder": "Search notes...",
+      "stats": {
+        "activeNotes": "{{count}} active notes",
+        "activeNotes_one": "{{count}} active note",
+        "activeNotes_other": "{{count}} active notes",
+        "resolvedToday": "{{count}} resolved today",
+        "resolvedToday_one": "{{count}} resolved today",
+        "resolvedToday_other": "{{count}} resolved today"
+      },
+      "status": "Status",
+      "statuses": {
+        "active": "Active",
+        "archived": "Archived",
+        "resolved": "Resolved"
+      },
+      "subtitle": "Quick notes, observations & updates",
+      "time": {
+        "daysAgo": "{{count}}d ago",
+        "daysAgo_one": "{{count}}d ago",
+        "daysAgo_other": "{{count}}d ago",
+        "hoursAgo": "{{count}}h ago",
+        "hoursAgo_one": "{{count}}h ago",
+        "hoursAgo_other": "{{count}}h ago",
+        "justNow": "Just now",
+        "minutesAgo": "{{count}}m ago",
+        "minutesAgo_one": "{{count}}m ago",
+        "minutesAgo_other": "{{count}}m ago"
+      },
+      "title": "Work Notes",
+      "type": "Type",
+      "sessionHint": "Notes stay in this page session. They are not saved to your account.",
+      "restoreError": "Saved browser notes could not be read. Existing storage was left unchanged.",
+      "saveError": "Notes could not be saved in this browser. Your entries are retained. Copy them before closing or repairing browser storage.",
+      "browserHint": "Personal working notes are saved in this browser for this company and user. They do not sync to your account and are not accounting journal entries.",
+      "scopeRequired": "Select an authorized operating company to save personal browser notes. These notes are not accounting journal entries.",
+      "content": "Working note"
+    },
+    "stock3d": {
+      "categories": {
+        "clothing": "Clothing",
+        "electronics": "Electronics",
+        "finishedGoods": "Finished Goods",
+        "food": "Food & Beverage",
+        "furniture": "Furniture",
+        "packaging": "Packaging",
+        "rawMaterials": "Raw Materials",
+        "tools": "Tools",
+        "unavailable": "Category unavailable"
+      },
+      "details": {
+        "actions": "Actions",
+        "close": "Close item details",
+        "editQuantity": "Edit quantity",
+        "lastUpdated": "Last Updated",
+        "location": "Location",
+        "move": "Move",
+        "openLot": "Open lot",
+        "openLotHistory": "View movement history",
+        "quantity": "Quantity",
+        "removeConfirmation": "Remove \"{{name}}\" from inventory?",
+        "saveQuantity": "Save quantity",
+        "stockRange": "Min: {{min}} / Max: {{max}}",
+        "receivedOn": "Received on",
+        "reorderMinimum": "Reorder minimum: {{min}}"
+      },
+      "emptySlot": {
+        "addItemHint": "Click to add item",
+        "title": "Empty Slot"
+      },
+      "floorPlan": {
+        "bin": "{{zone}} · Row {{row}}, column {{column}}",
+        "estimated": "Estimated placement",
+        "noBins": "No bins match this view.",
+        "threeDimensional": "3D",
+        "title": "Floor plan",
+        "unavailable": "This warehouse has no usable floor plan.",
+        "view": "Warehouse view"
+      },
+      "locationCoordinates": "Row {{row}}, Col {{column}}, Level {{level}}",
+      "lowStock": "Low Stock",
+      "quantityAbbreviation": "Qty:",
+      "quantityWithValue": "Qty: {{quantity}}",
+      "search": {
+        "clear": "Clear search",
+        "lowBadge": "Low",
+        "noResults": "No items found matching \"{{query}}\"",
+        "placeholder": "Search items by name or SKU...",
+        "resultLocation": "{{zone}} - Row {{row}}, Col {{column}}, Level {{level}}",
+        "resultsFound": "{{count}} results found",
+        "resultsFound_one": "{{count}} result found",
+        "resultsFound_other": "{{count}} results found"
+      },
+      "sidebar": {
+        "belowMinimum": "{{count}} items below minimum stock level",
+        "belowMinimum_one": "{{count}} item below minimum stock level",
+        "belowMinimum_other": "{{count}} items below minimum stock level",
+        "categories": "Categories",
+        "colorLegend": "Color Legend",
+        "emptySlots": "{{count}} empty",
+        "emptySlots_one": "{{count}} empty",
+        "emptySlots_other": "{{count}} empty",
+        "lowStockAlert": "Low Stock Alert",
+        "subtitle": "3D Warehouse Visualization",
+        "title": "Stock Overview",
+        "totalItems": "Total Items",
+        "units": "{{count}} units",
+        "units_one": "{{count}} unit",
+        "units_other": "{{count}} units",
+        "utilization": "Utilization",
+        "viewLowStock": "View Low Stock",
+        "viewMode": "View Mode",
+        "viewModes": {
+          "all": "All Items",
+          "emptySlots": "Empty Slots",
+          "lowStock": "Low Stock Only"
+        },
+        "zones": "Zones",
+        "controls": "Stock controls"
+      },
+      "zoneTypes": {
+        "bin": "Bin",
+        "coldStorage": "Cold Storage",
+        "floor": "Floor",
+        "rack": "Rack",
+        "shelf": "Shelf"
+      }
+    },
+    "notebook": {
+      "localHint": "Notebook contents are saved only in this browser. Code output is a preview.",
+      "notSaved": "Not saved",
+      "preview": "Local preview",
+      "rename": "Rename notebook",
+      "save": "Save notebook in this browser",
+      "saveError": "Could not save in this browser. Your notebook is still open. Export a copy, or free browser storage and try again.",
+      "saveFailed": "Save failed",
+      "savedLocally": "Saved in this browser",
+      "title": "Notebook",
+      "titleField": "Notebook title",
+      "unsavedChanges": "Unsaved changes",
+      "restoreError": "Saved notebooks could not be read. Your browser data was left unchanged. Export current work before repairing browser storage.",
+      "importError": "This file is not a supported notebook (maximum 2 MB and 100 code or markdown cells). Your current notebook is unchanged.",
+      "deleteError": "The saved copy could not be deleted. Your open notebook is unchanged.",
+      "executionUnavailable": "Code execution is unavailable in this notebook. No code was run and no ERP data was read. Export your code to an appropriate runtime.",
+      "editorOnly": "Editor only",
+      "browserHint": "Saved notebooks stay in this browser for this company and user. They do not sync to your account.",
+      "scopeRequired": "Select an authorized operating company to save and reopen browser notebooks. You can still export this work.",
+      "executionHint": "Code editing only. No Python runtime or live ERP data connection is available here.",
+      "deleteConfirm": "Delete this saved browser copy? It cannot be recovered here. Your currently open edits stay available for export.",
+      "deleteSaved": "Delete saved copy",
+      "replaceUnsaved": "Opening another notebook replaces your unsaved edits. Save or export them first, or confirm discard.",
+      "keepEditing": "Keep editing",
+      "discardAndOpen": "Discard edits and open",
+      "noDataConnection": "No live data connection",
+      "savedNotebooks": "Notebooks saved in this browser for this company and user",
+      "new": "New notebook",
+      "import": "Import notebook JSON",
+      "importFile": "Notebook JSON file",
+      "noSavedNotebooks": "No saved notebooks in this scope. Save a notebook to reopen it here.",
+      "noRuntime": "No runtime is connected. Variables and execution results are unavailable.",
+      "editorMode": "Local notebook editor",
+      "dock": "Dock notebook beside ERP",
+      "fullscreen": "Open notebook full screen"
+    }
+  },
+  "forms": {
+    "aiAssist": {
+      "title": "Fill with AI",
+      "description": "Suggestions only update this form after you apply them.",
+      "hide": "Hide AI",
+      "promptLabel": "Notes for form suggestions",
+      "placeholder": "Paste notes or describe what this form should contain…",
+      "suggest": "Suggest values",
+      "apply": "Apply suggestions"
+    }
+  },
+  "nav": {
+    "overview": "Overview",
+    "tasks": "My work",
+    "forensics": "Forensics",
+    "trackers": "Trackers",
+    "accounting": "Accounting",
+    "sales": "Sales",
+    "crm": "CRM",
+    "purchasing": "Purchasing",
+    "reports": "Reports",
+    "subscriptions": "Subscriptions",
+    "expenses": "Expenses",
+    "inventory": "Inventory",
+    "distributor": "Distributor",
+    "pos": "Point of Sale",
+    "manufacturing": "Manufacturing",
+    "map": "Map",
+    "fleet": "Fleet",
+    "farmBatches": "Production & Jobs",
+    "helpdesk": "Helpdesk",
+    "workflows": "Workflows",
+    "documents": "Documents",
+    "proposals": "Proposals",
+    "calendar": "Calendar",
+    "messages": "Messages",
+    "hr": "HR & People",
+    "projects": "Projects",
+    "iot": "IoT",
+    "settings": "Settings",
+    "journal": "Journal",
+    "notebook": "Notebook",
+    "aiAssistant": "AI Assistant",
+    "noRole": "No Role",
+    "signOut": "Sign out",
+    "signedIn": "Signed in",
+    "erpSystem": "Lumiere ERP",
+    "companySwitcher": {
+      "switchCompany": "Switch company",
+      "current": "Active",
+      "selectCompany": "Select company",
+      "singleCompany": "Company",
+      "loading": "Loading companies…"
+    },
+    "groups": {
+      "analytics": "Analytics",
+      "finance": "Finance",
+      "operations": "Operations",
+      "productivity": "Productivity",
+      "people": "People",
+      "system": "System"
+    }
+  },
+  "navigation": {
+    "overview": "Overview",
+    "sales": "Sales",
+    "inventory": "Inventory",
+    "customers": "Customers",
+    "analytics": "Analytics",
+    "settings": "Settings"
+  },
+  "notifications": {
+    "bell": {
+      "empty": "No notifications.",
+      "label": "Notifications",
+      "markAllRead": "Mark all read",
+      "recent": "Latest notifications",
+      "unread": "Unread notifications",
+      "viewAll": "View all"
+    }
+  },
+  "commandPalette": {
+    "workflows": {
+      "heading": "Workflows",
+      "myWork": "My work",
+      "placeholder": "Search workflows, actions and records...",
+      "failed": "Some workflows could not be searched. Try again.",
+      "proposalReview": {
+        "aliases": "pending bids|pending proposals|proposal review"
+      },
+      "timesheetReview": {
+        "aliases": "validate hours|pending timesheets|time entries"
+      },
+      "leaveReview": {
+        "aliases": "approve leave|pending leave|leave requests"
+      },
+      "deliveryExceptions": {
+        "aliases": "outstanding shipments|credit hold"
+      },
+      "manufacturingOrders": {
+        "aliases": "work orders|production orders|quality check"
+      },
+      "posSessions": {
+        "aliases": "close register|register reconciliation"
+      },
+      "workflowVersions": {
+        "aliases": "workflow simulation|versions"
+      },
+      "users": {
+        "label": "Invite users",
+        "aliases": "invite user|manage members"
+      },
+      "roles": {
+        "label": "Manage roles",
+        "aliases": "manage roles|permissions"
+      },
+      "approvals": {
+        "label": "My approvals",
+        "aliases": "my approvals|review approval"
+      },
+      "failedRuns": {
+        "label": "Failed workflow runs",
+        "aliases": "failed runs|failed workflows|dead letters"
+      },
+      "lowStock": {
+        "label": "Low stock",
+        "aliases": "low stock|stock alerts"
+      },
+      "cycleCount": {
+        "label": "Start a cycle count",
+        "aliases": "count stock|cycle count|inventory count"
+      },
+      "reviewCount": {
+        "label": "Review stock counts",
+        "aliases": "review count|count approvals"
+      },
+      "imports": {
+        "label": "Import data",
+        "aliases": "import data|import job"
+      },
+      "forms": {
+        "label": "Configure forms",
+        "aliases": "edit template|form templates"
+      },
+      "payslips": {
+        "label": "Review payslips",
+        "aliases": "review payslips|payroll"
+      },
+      "farmImport": {
+        "label": "Import flock",
+        "aliases": "import flock|import farm batch"
+      },
+      "farmBatch": {
+        "label": "New farm batch",
+        "aliases": "new batch|new flock"
+      },
+      "documentHolds": {
+        "label": "Review document holds",
+        "aliases": "review hold|legal holds"
+      },
+      "vehicles": {
+        "label": "Vehicle service and inspections",
+        "aliases": "service vehicle|inspect vehicle|maintenance|service|inspect"
+      },
+      "newEvent": {
+        "label": "New calendar event",
+        "aliases": "new event|schedule meeting"
+      },
+      "reports": {
+        "label": "Run report",
+        "aliases": "run report|saved reports"
+      },
+      "overdueInvoices": {
+        "label": "Overdue invoices",
+        "aliases": "overdue invoices|late payments"
+      },
+      "draftBills": {
+        "label": "Draft bills",
+        "aliases": "draft bills|draft vendor bills"
+      },
+      "lateDeliveries": {
+        "label": "Late deliveries",
+        "aliases": "late deliveries|overdue dispatches"
+      },
+      "reviewApproval": {
+        "label": "Review approval",
+        "aliases": "review approval|approval request"
+      },
+      "importJob": {
+        "label": "Open import job",
+        "aliases": "import job|open import job"
+      },
+      "reviewProposal": {
+        "label": "Review proposal",
+        "aliases": "review proposal|open proposal"
+      }
+    },
+    "recent": {
+      "heading": "Recent"
+    },
+    "quickCreate": {
+      "heading": "Quick Create",
+      "invoice": "New customer invoice",
+      "bill": "New vendor bill",
+      "expense": "New expense",
+      "salesOrder": "New sales order",
+      "companyRequired": "Select an active company before creating a record.",
+      "denied": "You do not have permission to create this record.",
+      "busy": "Close the current form or finish the pending operation, then try Quick Create again.",
+      "unavailable": "The create form is unavailable. Check the workspace for required data or setup, then try again."
+    },
+    "preferences": {
+      "heading": "Preferences",
+      "lightMode": "Switch to light mode",
+      "darkMode": "Switch to dark mode",
+      "comfortableDensity": "Switch to comfortable density",
+      "compactDensity": "Switch to compact density"
+    },
+    "placeholder": "Search modules, actions and records...",
+    "records": {
+      "loading": "Searching records...",
+      "failed": "Some records could not be searched. Try again.",
+      "actions": {
+        "service": {
+          "label": "Service history",
+          "aliases": "service|vehicle service|service history"
+        },
+        "inspect": {
+          "label": "Inspections",
+          "aliases": "inspect|vehicle inspections"
+        },
+        "timeEntries": {
+          "label": "Time entries",
+          "aliases": "time entries|project timesheets"
+        },
+        "quality": {
+          "label": "Manufacturing quality",
+          "aliases": "quality check|check quality"
+        },
+        "closeSession": {
+          "label": "Session review",
+          "aliases": "close|close session|close register"
+        },
+        "reschedule": {
+          "label": "Review event",
+          "aliases": "reschedule|reschedule event"
+        },
+        "versions": {
+          "label": "Version history",
+          "aliases": "versions|document versions"
+        }
+      }
+    },
+    "workspaces": {
+      "heading": "Go to workspace",
+      "customerInvoices": "Customer invoices",
+      "vendorBills": "Vendor bills",
+      "quotations": "Quotations and sales orders",
+      "contacts": "Contacts",
+      "purchaseOrders": "Purchase orders",
+      "captureReceipt": "Capture receipt",
+      "expenseReports": "Expense reports",
+      "stockTransfers": "Stock transfers",
+      "productCategories": "Product categories",
+      "subscriptionBilling": "Subscription billing",
+      "documentTemplates": "Document templates"
+    },
+    "addons": {
+      "weighIn": {
+        "label": "Record weigh-in",
+        "aliases": "weigh flock|weigh batch|weigh-in|weigh in"
+      },
+      "flockCosts": {
+        "label": "Open flock costs",
+        "aliases": "flock costs|batch costs"
+      },
+      "creditHold": {
+        "label": "Review credit hold",
+        "aliases": "credit hold|credit block"
+      },
+      "delivery": {
+        "label": "Review delivery exception",
+        "aliases": "delivery exception|delivery issue"
+      }
+    }
+  },
+  "peoplePicker": {
+    "denied": "Organization people access is required. Ask an administrator to manage this assignment.",
+    "failed": "The people directory could not be loaded. Retry before choosing a person.",
+    "loading": "Loading authorized people…",
+    "empty": "No named active organization members are available in your authorized directory.",
+    "hint": "Choose named active members. Access and membership are checked again before saving.",
+    "principal": "Person delegating approval",
+    "delegate": "Person receiving delegation",
+    "unavailable": "Named active people could not be verified. Check organization people access and retry.",
+    "different": "Choose two different people.",
+    "member": "Organization member",
+    "articleRemovalHint": "Choose an existing article member, including a person who has left the organization. Exact member identities distinguish unavailable or same-named profiles. Membership is checked again before removal.",
+    "articleMember": "Existing article member",
+    "articleMembersUnavailable": "This article's current member list is empty, unavailable or restricted. Refresh the article or ask an administrator before removing a member.",
+    "articleAccessChanged": "Your article access changed. Reopen the article before removing a member.",
+    "articleMemberChanged": "The exact article membership could not be verified. Refresh the article and review its current members before retrying."
+  },
+  "recordHeader": {
+    "edit": {
+      "transfer": "Edit transfer",
+      "manufacturing": "Edit manufacturing order",
+      "vehicle": "Edit vehicle"
+    },
+    "origin": "Source reference",
+    "note": "Note",
+    "quantity": "Quantity to produce",
+    "positiveQuantity": "Enter a quantity greater than zero.",
+    "name": "Name",
+    "vehicleType": "Vehicle type",
+    "licensePlate": "License plate",
+    "driverName": "Driver name",
+    "odometerKm": "Odometer (km)",
+    "fuelLevel": "Fuel level (0–1)",
+    "unreserve": "Release reservation",
+    "unreserveDescription": "Release the stock reserved for this transfer? You can check availability again afterwards.",
+    "reset": "Reset to draft",
+    "resetDescription": "Return this cancelled document to draft for editing? Only documents that have never been posted can be reset."
+  },
+  "recordChanges": {
+    "valueAbsent": "Field absent",
+    "valueRestricted": "Restricted",
+    "valueUnavailable": "Value not recorded",
+    "savedChange": "Saved change",
+    "title": "Changes",
+    "permission": "Business change history",
+    "loading": "Loading changes…",
+    "denied": "You do not have access to this record's change history.",
+    "error": "Change history could not be loaded. Previously loaded changes are hidden.",
+    "retry": "Try again",
+    "refresh": "Refresh changes",
+    "partialCoverage": "This history includes captured additions made through the explicit draft journal-item action and ordinary description, debit/credit, partner and analytic-account edits after tracking was enabled. Automatically generated lines, price and quantity corrections, deleted lines, other operations and earlier changes are not included. Values follow your current field access.",
+    "empty": "No recorded line edits are available for this record.",
+    "emptyPage": "No visible line edits in this page. Continue to check the next page.",
+    "lineUpdated": "Line {{id}} updated",
+    "by": "By {{actor}}",
+    "before": "Before",
+    "after": "After",
+    "noValue": "No value",
+    "loadMore": "Load more changes",
+    "fields": {
+      "name": "Description",
+      "debit": "Debit",
+      "credit": "Credit",
+      "partner": "Partner reference",
+      "analyticAccount": "Analytic account reference",
+      "balance": "Balance",
+      "amountCurrency": "Amount in transaction currency",
+      "residual": "Outstanding balance",
+      "residualCurrency": "Outstanding balance in transaction currency",
+      "debitCurrency": "Debit in transaction currency",
+      "creditCurrency": "Credit in transaction currency",
+      "account": "Account",
+      "currency": "Currency",
+      "fileName": "Filename",
+      "fileSize": "File size in bytes",
+      "folder": "Folder ID",
+      "fileType": "File type",
+      "versions": "Version count",
+      "fileVersion": "File version",
+      "retentionDays": "Retention period in days",
+      "locked": "Locked",
+      "deleted": "Deleted",
+      "favorite": "Favorite",
+      "recordType": "Linked record type",
+      "recordId": "Linked record ID",
+      "total": "Total amount",
+      "unitPrice": "Unit price",
+      "quantity": "Ordered quantity"
+    },
+    "valueAdded": "Added",
+    "valueRemoved": "Removed",
+    "valueChanged": "Changed",
+    "fieldCount": "{{count}} fields",
+    "versionAdded": "New document version saved",
+    "documentCreated": "Document created",
+    "previousVersion": "Previous version",
+    "newVersion": "New version",
+    "documentDeleted": "Document moved to the recycle bin",
+    "documentRestored": "Document restored from the recycle bin",
+    "fieldsChanged": "{{fields}} changed",
+    "lineReference": "Line {{id}}",
+    "user": "User {{identity}}",
+    "userIdentity": "User identity",
+    "beforeThisSave": "Before this save",
+    "afterThisSave": "After this save",
+    "coverageLead": "Partial history: captured line additions and edits only.",
+    "coverageDetails": "What this history includes",
+    "refreshing": "Refreshing changes…",
+    "loadingMore": "Loading more changes…",
+    "emptyText": "Empty text",
+    "lineAdded": "Added journal item: {{fields}}"
+  },
+  "recordGraph": {
+    "view": "Graph view",
+    "diagram": "Diagram",
+    "list": "List",
+    "relationships": "Relationships",
+    "relationship": "{{source}} to {{target}}",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit diagram to view",
+    "branch": "Direct links for {{title}}. Open List to see all records.",
+    "viewFlow": "View flow"
+  },
+  "businessHistory": {
+    "allActivity": "All activity",
+    "openChange": "Open change",
+    "eventUnavailable": "This change is unavailable for the current company or your access.",
+    "title": "History & sources",
+    "changes": "Changes",
+    "activity": "Activity",
+    "activityDescription": "Inspect captured changes and their sources for this workspace.",
+    "partial": "Partial history: only captured operations and visible fields are shown.",
+    "coverage": "Earlier changes and operations without captured evidence may be unavailable.",
+    "empty": "No captured changes are available for this record.",
+    "emptyPage": "No visible changes on this page. Continue to inspect the next page.",
+    "recordedOperation": "Recorded: {{operation}}",
+    "recordReference": "{{resource}} · {{id}}",
+    "noComparisons": "This event has no captured before and after values available to your current access.",
+    "sources": "Sources",
+    "sourcesLoading": "Loading sources…",
+    "sourcesDenied": "Source history is unavailable for your current access or company.",
+    "sourcesError": "Source history could not be loaded. Previously loaded sources are hidden.",
+    "sourcesEmpty": "No verified import mapping is available. This does not establish how this record was originally created.",
+    "sourcesEmptyPage": "No visible sources on this page. Continue to inspect the next page.",
+    "sourcesMore": "Load more sources",
+    "sourcesRefresh": "Refresh sources",
+    "fileUnavailable": "Source filename unavailable",
+    "importReference": "Import {{job}} · import row {{row}}",
+    "importStatus": "Import result: {{status}}",
+    "contentHash": "Submitted content hash",
+    "sourceHash": "Original file hash",
+    "sourceDerivative": "The submitted data was prepared from this source file. This relationship does not establish an original file row.",
+    "notConfigured": "History is not configured for this record type.",
+    "legacyCoverage": "Legacy audit activity is limited to the latest 500 organization events. Earlier record activity may be missing, and reported audit rows do not establish trusted before and after values.",
+    "legacyEmpty": "No audit activity for this record is visible in the loaded events.",
+    "openRecord": "Open record",
+    "importedAt": "Imported at {{time}}",
+    "refreshAll": "Refresh history and sources",
+    "reviewReference": "Review item {{item}} · saved revision {{revision}}",
+    "openSourceReview": "Open source review",
+    "pinnedReview": "Inspecting saved review revision {{revision}}. Current review values may differ from this saved revision.",
+    "savedReviewLoading": "Loading the saved review revision…",
+    "savedReviewUnavailable": "This exact saved review revision is unavailable. Current values have not been substituted.",
+    "openImportTask": "Open saved import and ERP results",
+    "coverageDistributor": "Review recorded changes to sales orders. Delivery exceptions open from the distributor workspace.",
+    "coverageHr": "Review leave request status changes. Leave details and payroll are excluded.",
+    "coverageManufacturing": "Review manufacturing order status, product and quantity changes.",
+    "coveragePos": "Review register sessions as they open and close. Payments and cash balances are excluded.",
+    "coverageProjects": "Review project names, task creation and status changes, and timesheet decisions.",
+    "coverageProposals": "Review proposal changes, approvals and links to sales orders.",
+    "coverageWorkflows": "Review workflow version publication, retirement and recorded changes to workflow runs."
+  },
+  "availableHistory": {
+    "showDataset": "Show all rows in this dataset",
+    "verifiedOnly": "Only rows with confirmed facts",
+    "verifiedHint": "Includes partially reviewed rows with confirmed fields. Unconfirmed interpretations remain hidden; original text, dates and row labels remain source context. These observations do not change posted documents or current balances.",
+    "confirmedValue": "Value confirmed",
+    "unconfirmed": "Unconfirmed",
+    "openVerified": "Historical source facts",
+    "loadingCompany": "Loading the current company…",
+    "companyRequired": "Select an operating company to inspect its history.",
+    "changed": "Source history changed while loading. Refresh to see the current rows.",
+    "needsReview": "Needs review",
+    "confirmed": "Confirmed source",
+    "excluded": "Excluded",
+    "noDate": "No known date",
+    "unavailable": "History could not be loaded",
+    "title": "Available source history",
+    "description": "Inspect dates, original rows and review decisions from your onboarding files. Confirmed source values still need their business import before they appear in sales, expenses or stock balances.",
+    "loadingCoverage": "Loading available dates…",
+    "savedRows": "Saved source rows",
+    "coverage": "Known business dates",
+    "dateCounts": "{{dated}} dated · {{undated}} undated · {{invalid}} invalid or ambiguous dates",
+    "calendarDates": "Source dates retain their calendar day. Upload dates do not replace unknown business dates. A gap means no dated source was found; it does not establish a zero balance.",
+    "bucketMeaning": "Year and month counts use each observation's starting date. Period observations are counted once. Coverage describes all saved source rows for this company.",
+    "empty": "No saved source history is available for this company yet. Load a review document or save an import preview below.",
+    "datasets": "Source datasets",
+    "dataset": "Dataset",
+    "rows": "Rows",
+    "undated": "Undated",
+    "inspect": "Inspect rows",
+    "moreDatasets": "Load more datasets",
+    "allDatasets": "All saved datasets",
+    "dateState": "Date quality",
+    "allDates": "All date states",
+    "dated": "Known dates",
+    "invalid": "Invalid or ambiguous dates",
+    "reviewState": "Review status",
+    "allReviews": "All review states",
+    "year": "Jump to year",
+    "chooseYear": "Choose an available year",
+    "month": "Jump to month",
+    "chooseMonth": "Choose a month",
+    "unknownRange": "Rows without a usable business date are shown across all source history.",
+    "rangeHint": "A selected date range includes dated rows that overlap it. Use Undated or Invalid dates to inspect rows without a usable date.",
+    "loadingRows": "Loading source rows…",
+    "loadedRows": "{{count}} source rows loaded",
+    "noMatches": "No saved source rows match these filters.",
+    "businessDate": "Business date",
+    "item": "Item",
+    "source": "Source",
+    "interpretation": "Interpretation",
+    "moreRows": "Load more rows",
+    "unknown": "Unknown",
+    "inspectValues": "Inspect source and values",
+    "field": "Field",
+    "original": "Original source",
+    "current": "Current interpretation",
+    "revision": "Review revision {{revision}}",
+    "importRow": "Import row {{row}}",
+    "sourceRow": "Source row {{row}}",
+    "filterRows": "Filter source rows"
+  },
+  "productVocabulary": {
+    "history": "Vocabulary history",
+    "published": "Revision {{revision}} · Published",
+    "revoked": "Revision {{revision}} · Revoked",
+    "impact": "Review rows using this term and product · {{reviews}}. Unsaved rows affected by revocation · {{drafts}}.",
+    "older": "Show earlier changes",
+    "prepareRestore": "Restore in editor",
+    "restoreDraft": "Restoring the term removed in revision {{revision}}. Check the product and enter a new reason before saving. Previous reviews stay unchanged.",
+    "retryHistory": "Retry history",
+    "historyUnavailable": "History or usage counts could not be verified. Reload the vocabulary to check for changes.",
+    "title": "Vocabulary",
+    "description": "Match exact product names in future Shop Sales imports. Existing reviews and sales stay unchanged.",
+    "evidence": "Product #{{product}} suggested by vocabulary revision {{revision}}.",
+    "remember": "Remember for this company",
+    "scope": "Company #{{company}} · Revision {{revision}} · {{used}}/100 terms",
+    "term": "Exact wording in the source",
+    "product": "Catalog product",
+    "choose": "Select an active product",
+    "reason": "Reason for this change",
+    "publish": "Save company term",
+    "revoke": "Revoke company term",
+    "search": "Search wording or product",
+    "saved": "Vocabulary updated.",
+    "conflict": "The term or product conflicts with current data. Check the latest entry before trying again.",
+    "unverified": "Could not verify the change. Check the current vocabulary before trying again.",
+    "unavailable": "Company vocabulary or products unavailable.",
+    "refresh": "Reload vocabulary"
+  }
+}

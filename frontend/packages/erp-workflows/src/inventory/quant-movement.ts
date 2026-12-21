@@ -1,12 +1,10 @@
-import {
-  firstNonNullKey,
-  type RowValueMap,
-} from "@lumiere/erp-shared/row-values"
+import type { RowValueMap } from "@lumiere/erp-shared/row-values"
 
 import { recordRef } from "../core/record-ref"
 import { rowId } from "../core/row"
 import type { ObservedTransition } from "../core/transition"
 import { defineWorkflow } from "../core/workflow"
+import { numberValue, optionalId, requiredId } from "./quant-values"
 
 export const stockQuantWorkflow = defineWorkflow({
   id: "inventory.stock-quant",
@@ -44,24 +42,6 @@ export interface StockQuantMoveSnapshot {
   destinationLocationId: string
   destinationIdBefore?: string
   destinationQuantityBefore?: number
-}
-
-const optionalId = (row: RowValueMap, camel: string, snake: string): string | undefined => {
-  const value = firstNonNullKey(row, camel, snake)
-  return value == null ? undefined : String(value)
-}
-
-const requiredId = (row: RowValueMap, camel: string, snake: string): string =>
-  optionalId(row, camel, snake) ?? ""
-
-const numberValue = (
-  row: RowValueMap,
-  camel: string,
-  snake: string,
-): number => {
-  const value = firstNonNullKey(row, camel, snake)
-  const parsed = Number(value ?? 0)
-  return Number.isFinite(parsed) ? parsed : 0
 }
 
 function quantIdentity(row: RowValueMap): QuantIdentity {

@@ -23,7 +23,8 @@ describe("role editing", () => {
   ]
   it("can preview every host and shared parent without widening module read access", () => {
     const hosts = pageAccessImpact(["*:*"]).readable
-    expect(hosts).toHaveLength(28)
+    expect(hosts).toHaveLength(29)
+    expect(pageAccessImpact(["farm_batch:read"]).readable).toEqual(["farm-batches"])
     const offered = roleSelection([
       ...new Set(["module:inventory:read", "module:fleet:read", "dashboard:analytics:read"]),
     ])

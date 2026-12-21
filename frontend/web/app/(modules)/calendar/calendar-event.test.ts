@@ -53,6 +53,14 @@ test('status bar runs draft to confirmed, cancelled outside the flow', () => {
   assert.equal(eventStatusBar({ state: 'cancelled' }, t).terminal?.label, 'Cancelled');
 });
 
+test('editing without privacy retains the original visibility or leaves hidden values untouched', () => {
+  const form = { name: 'Review', start: '2026-10-06T09:00', stop: '2026-10-06T10:00' };
+  assert.equal(updateCalendarEventParams(form, 'confirmed', 'UTC', { privacy: 'private' })?.privacy, 'private');
+  assert.equal(updateCalendarEventParams({ ...form, privacy: '' }, 'confirmed', 'UTC', { privacy: 'confidential' })?.privacy, 'confidential');
+  assert.equal(updateCalendarEventParams(form)?.privacy, undefined);
+  assert.equal(updateCalendarEventParams({ ...form, privacy: 'public' }, 'confirmed', 'UTC', { privacy: 'private' })?.privacy, 'public');
+});
+
 test('the edit keeps the given state', () => {
   const form = { name: 'x', start: '2026-10-06T09:00', stop: '2026-10-06T10:00' };
 
@@ -130,4 +138,10 @@ test('all-day start and stop show the occupied date in the active zone', () => {
   assert.equal(eventBoundaryLabel(event, 'start', 'en-US', 'America/New_York'), '10/28/2026');
   assert.equal(eventBoundaryLabel(event, 'stop', 'en-US', 'America/New_York'), '10/28/2026');
   assert.equal(eventBoundaryLabel({ allday: true }, 'stop', 'en-US', 'UTC'), '—');
+});
+
+test('calendar projection keeps the saved recurrence and does not enable a disabled rule', () => {
+  const record = { id: 12, start: 1_000_000, stop: 2_000_000, rrule: { some: 'FREQ=WEEKLY;BYDAY=MO' } };
+  assert.equal(calendarEventForView({ ...record, recurrency: true })?.recurrenceRule, 'FREQ=WEEKLY;BYDAY=MO');
+  assert.equal(calendarEventForView({ ...record, recurrency: false })?.isRecurring, false);
 });

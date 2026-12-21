@@ -1,0 +1,437 @@
+{
+  "$defs": {
+    "Basis": {
+      "enum": [
+        "period.end",
+        "event.date"
+      ],
+      "type": "string"
+    },
+    "ClockPolicy": {
+      "enum": [
+        "earlier",
+        "later",
+        "nextValid"
+      ],
+      "type": "string"
+    },
+    "Condition": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "all": {
+              "items": {
+                "$ref": "#/$defs/Condition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "all"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "any": {
+              "items": {
+                "$ref": "#/$defs/Condition"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "any"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "eq": {
+              "$ref": "#/$defs/Scalar"
+            },
+            "fact": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fact",
+            "eq"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "fact": {
+              "type": "string"
+            },
+            "max": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "min": {
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "unit": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fact",
+            "unit"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DayUnit": {
+      "enum": [
+        "calendar",
+        "working"
+      ],
+      "type": "string"
+    },
+    "Due": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "calendar": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "clockPolicy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClockPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "days": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "exceptions": {
+          "additionalProperties": {
+            "format": "date",
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "extensionDays": {
+          "default": 0,
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "from": {
+          "$ref": "#/$defs/Basis"
+        },
+        "roll": {
+          "$ref": "#/$defs/Roll"
+        },
+        "unit": {
+          "$ref": "#/$defs/DayUnit"
+        },
+        "zone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "days",
+        "unit",
+        "roll",
+        "zone",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Field": {
+      "additionalProperties": false,
+      "properties": {
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "max": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "labels"
+      ],
+      "type": "object"
+    },
+    "MonthEnd": {
+      "enum": [
+        "clamp",
+        "strict",
+        "lastDay"
+      ],
+      "type": "string"
+    },
+    "Period": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor": {
+          "format": "date",
+          "type": "string"
+        },
+        "monthEnd": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MonthEnd"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unit": {
+          "$ref": "#/$defs/PeriodUnit"
+        }
+      },
+      "required": [
+        "unit",
+        "step",
+        "anchor"
+      ],
+      "type": "object"
+    },
+    "PeriodUnit": {
+      "enum": [
+        "month",
+        "quarter",
+        "year",
+        "fiscal",
+        "once"
+      ],
+      "type": "string"
+    },
+    "Reminder": {
+      "additionalProperties": false,
+      "properties": {
+        "daysBefore": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "daysBefore"
+      ],
+      "type": "object"
+    },
+    "Roll": {
+      "enum": [
+        "none",
+        "nextWorkingDay",
+        "priorWorkingDay"
+      ],
+      "type": "string"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "properties": {
+        "backup": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dates": {
+          "default": [],
+          "items": {
+            "format": "date",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "due": {
+          "$ref": "#/$defs/Due"
+        },
+        "effectiveFrom": {
+          "format": "date",
+          "type": "string"
+        },
+        "event": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "period": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Period"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proof": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reminders": {
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "type": "array"
+        },
+        "reviewer": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "targetDaysBefore": {
+          "default": 0,
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "until": {
+          "format": "date",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "when": {
+          "$ref": "#/$defs/Condition"
+        },
+        "workflow": {
+          "$ref": "#/$defs/Template"
+        }
+      },
+      "required": [
+        "key",
+        "source",
+        "effectiveFrom",
+        "when",
+        "due",
+        "reminders",
+        "workflow",
+        "owner",
+        "reviewer",
+        "proof"
+      ],
+      "type": "object"
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "format": "int64",
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "Template": {
+      "enum": [
+        "prepare-review-file",
+        "decide-renewal"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "fields": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Field"
+      },
+      "default": {},
+      "type": "object"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "type": "array"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "rules"
+  ],
+  "title": "Pack",
+  "type": "object"
+}

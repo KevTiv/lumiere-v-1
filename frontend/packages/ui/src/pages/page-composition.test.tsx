@@ -15,7 +15,13 @@ import type {
   PageWidgetCatalogItem,
   PageWidgetPlacement,
 } from "../lib/page-composition"
-import { PageComposition, type PageCompositionProps } from "./page-composition"
+import {
+  PageComposition,
+  PageCompositionEditActionProvider,
+  usePageCompositionOverflowAction,
+  type PageCompositionProps,
+} from "./page-composition"
+import { DashboardHeader } from "./dashboard-header"
 
 const sensor = vi.hoisted(() => ({
   props: undefined as DndContextProps | undefined,
@@ -118,7 +124,7 @@ function props(
 }
 
 function click(name: string) {
-  fireEvent.click(screen.getByRole("button", { name, exact: true }))
+  fireEvent.click(screen.getByRole("button", { name }))
 }
 
 function placementOrder() {
@@ -456,6 +462,24 @@ describe("PageComposition adding and editing", () => {
     )
   })
 
+  it("keeps the exact Assistant request identity on a newly created widget through layout save", async () => {
+    const requestId = "2bf34d57-7c1d-44b2-bf70-5cd3d7a067c6"
+    const onAssistantWidgetPlaced = vi.fn()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<PageComposition {...props({
+      request: { id: requestId, kind: "add_widget", prompt: "Late invoices" },
+      onCreateWidget: vi.fn().mockResolvedValue(saved),
+      onAssistantWidgetPlaced,
+      onSave,
+    })} />)
+    click("Create new widget")
+    const placement = { id: `assistant-${requestId}`, source: "saved", widgetId: "42", width: 6 }
+    await waitFor(() => expect(onAssistantWidgetPlaced).toHaveBeenCalledExactlyOnceWith(requestId, placement))
+    expect(onSave).not.toHaveBeenCalled()
+    click("Done")
+    await waitFor(() => expect(onSave).toHaveBeenCalledExactlyOnceWith([...defaultValue, placement], "4"))
+  })
+
   it("caps manual and harness additions at 64 while leaving removal and reset available", () => {
     const full: PageWidgetPlacement[] = Array.from(
       { length: 64 },
@@ -586,6 +610,43 @@ describe("PageComposition adding and editing", () => {
     ).toHaveLength(2)
     expect(initial.onSave).not.toHaveBeenCalled()
   })
+
+  it("registers Customize page into DashboardHeader overflow menu when wired via PageCompositionEditActionProvider", async () => {
+    function ShellWithOverflow() {
+      const { customizePageAction, onRegisterEditAction } =
+        usePageCompositionOverflowAction()
+      return (
+        <>
+          <DashboardHeader
+            title="Sales"
+            customizePageAction={customizePageAction}
+          />
+          <PageCompositionEditActionProvider value={onRegisterEditAction}>
+            <PageComposition {...props()} />
+          </PageCompositionEditActionProvider>
+        </>
+      )
+    }
+
+    render(<ShellWithOverflow />)
+    expect(screen.queryByRole("button", { name: "Edit page" })).toBeNull()
+
+    const overflow = screen.getByTestId("page-header-overflow")
+    fireEvent.keyDown(overflow, { key: "ArrowDown" })
+    const customizeItem = await screen.findByTestId(
+      "header-overflow-customize-page",
+    )
+    expect(customizeItem.textContent).toContain("Edit page")
+    fireEvent.click(customizeItem)
+
+    expect(screen.getByRole("button", { name: "Done" })).toBeTruthy()
+    expect(screen.queryByTestId("page-header-overflow")).toBeNull()
+
+    click("Cancel")
+    await waitFor(() =>
+      expect(screen.getByTestId("page-header-overflow")).toBeTruthy(),
+    )
+  })
 })
 
 describe("page library and selected widget", () => {
@@ -603,9 +664,7 @@ describe("page library and selected widget", () => {
     expect(
       library.queryByRole("button", { pressed: true, name: /On this page/ }),
     ).toBeNull()
-    fireEvent.change(library.getByRole("combobox", { name: "Placement" }), {
-      target: { value: "top" },
-    })
+    chooseSelectValue(library.getByRole("combobox", { name: "Placement" }), "top")
     fireEvent.click(
       library.getByRole("button", { name: "Show a count or total" }),
     )

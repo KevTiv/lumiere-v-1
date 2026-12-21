@@ -4,6 +4,7 @@ import type { TFunction } from "i18next";
 import type { EntityViewConfig } from "@lumiere/ui/lib/entity-view-types";
 import type { ModuleConfig } from "@lumiere/ui/lib/module-types";
 import { moduleTabDestination } from "@/lib/module-tab-navigation";
+import { catalogQualityReviewHref, scanCatalogQuality } from "./catalog-quality-review";
 import {
   PRODUCT_CATALOG_TAB_IDS,
   productCatalogCategoryRows,
@@ -14,6 +15,66 @@ import {
 } from "./product-catalog";
 
 const t = ((key: string) => key) as TFunction;
+
+test("catalogue review links preserve table filters and remove the review flag on close", () => {
+  assert.equal(
+    catalogQualityReviewHref("tab=product-categories&filter=id%3A41", true),
+    "/products?filter=id%3A41&reviewDataQuality=1",
+  );
+  assert.equal(
+    catalogQualityReviewHref("filter=id%3A41&reviewDataQuality=1", false),
+    "/products?filter=id%3A41",
+  );
+});
+
+test("catalogue review flags relevant spelling variants without conflating sizes or scopes", () => {
+  const base = { organizationId: "4097", categId: "17", uomId: "82", type: "product" };
+  const rows = [
+    { ...base, id: "90071992547409931", name: "Steak fillet", default_code: "ST-F" },
+    { ...base, id: "2", name: "Steak fllet", default_code: { some: "HIST-F" } },
+    { ...base, id: "3", name: "Steak fille", defaultCode: null },
+    { ...base, id: "4", name: "Steak", defaultCode: "ST" },
+    { ...base, id: "5", name: "Steak fillet", uomId: "9", defaultCode: "ST-CASE" },
+    { ...base, id: "6", name: "Tilapia fillet 1KG", defaultCode: "TF-1" },
+    { ...base, id: "7", name: "Tilapia fillet 2KG", defaultCode: "TF-2" },
+    { ...base, id: "8", name: "Steak fillet", organizationId: "4098", defaultCode: "ST-OTHER" },
+    { ...base, id: "9", name: "Cut of pork" },
+    { ...base, id: "10", name: "Filet de tilapia", defaultCode: "TF" },
+    { ...base, id: "11", name: "Tilapia filet de", defaultCode: "TF-B" },
+  ];
+  const review = scanCatalogQuality(rows, 4097n);
+  const issues = review.findings.map(({ kind, products }) => [kind, products.map(({ id }) => id)]);
+  assert.deepEqual(issues, [
+    ["similar-name", ["90071992547409931", "2"]],
+    ["similar-name", ["90071992547409931", "3"]],
+    ["similar-name", ["10", "11"]],
+    ["historical-sku", ["2"]],
+    ["missing-sku", ["3"]],
+  ]);
+  assert.equal(review.scannedCount, 10);
+  assert.ok(review.partial);
+  const selected = scanCatalogQuality(rows, 4097n, ["2"]);
+  assert.deepEqual(selected.findings.map(({ kind }) => kind), ["similar-name", "historical-sku"]);
+  assert.equal(selected.selectedCount, 1);
+});
+
+test("catalogue review surfaces exact code collisions and bounds the scan and displayed findings", () => {
+  const rows = Array.from({ length: 510 }, (_, index) => ({
+    id: String(index + 1),
+    name: `Product ${index}`,
+    defaultCode: index === 0 ? "SKU-1" : index === 501 ? "sku-1" : null,
+  }));
+  const scan = scanCatalogQuality(rows, 4097n);
+  assert.equal(scan.scannedCount, 500);
+  assert.equal(scan.findingCount, 499);
+  assert.equal(scan.findings.length, 60);
+  assert.equal(scan.partial, true);
+  const selected = scanCatalogQuality(rows, 4097n, ["502"]);
+  assert.deepEqual(selected.findings.map(({ kind, products }) => [kind, products.map(({ id }) => id)]), [
+    ["duplicate-sku", ["502", "1"]],
+  ]);
+  assert.equal(scanCatalogQuality([rows[0]!, rows[0]!], 4097n).scannedCount, 0);
+});
 
 test("catalogue joins keep exact IDs, source quantities and prices while accepting both field conventions", () => {
   const source = {

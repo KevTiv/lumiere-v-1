@@ -1,4 +1,12 @@
 "use client"
+import { useSavedImportActions } from "@/lib/use-saved-import-actions"
+import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
+import { WorkcenterBacklogPanel } from "./workcenter-backlog-panel"
+import { ProductionDemandPanel } from "./production-demand-panel"
+import { useErpSession } from "@lumiere/erp-session"
+import { useWarehouseChoice } from "@/lib/use-warehouse-choice"
+import { withFormChoiceSetup } from "@lumiere/ui/lib/form-choice-setup"
+
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 import { canUseModuleData, mergeModuleStates, moduleCollection, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { manufacturingResultLinks, type ManufacturingResultLink } from "@/lib/manufacturing-result-links"
@@ -9,6 +17,7 @@ import { useModuleTab } from "@/hooks/use-module-tab"
 import { useTranslation } from "@lumiere/i18n"
 import {
   ModuleView,
+  useRBAC,
   FormModal,
   CsvImportModal,
   CSV_IMPORT_CONTRACTS,
@@ -22,7 +31,7 @@ import {
 } from "@lumiere/ui"
 import type { ManufacturingCsvImportKind } from "@lumiere/ui"
 import type { EntitySurfacePermission, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
-import type { Product, Warehouse, StockPicking, StockQuant } from "@lumiere/stdb/types"
+import type { Product, StockPicking, StockQuant } from "@lumiere/stdb/types"
 import { manufacturingModuleConfig } from "@/lib/module-dashboard-configs"
 import { useManufacturingModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
@@ -45,7 +54,10 @@ import type {
   MrpWorkorder,
 } from "@lumiere/query-hooks/hooks/manufacturing"
 import Link from "next/link"
-import { manufacturingOrderHref } from "./manufacturing-order"
+import { manufacturingOrderState, manufacturingWorkorderState } from "@lumiere/erp-shared/state-registry"
+import { manufacturingOrderLabels } from "@lumiere/i18n/state-labels"
+import { productionPlanningState, manufacturingCompletionTrend, manufacturingOrderDate, manufacturingOrderHref, producedPercent } from "./manufacturing-order"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { ManufacturingRowDialog } from "./manufacturing-row-dialog"
 import { createBomComponentsField } from "./bom-components-field"
 import { ManufacturingActionResult } from "./manufacturing-action-result"
@@ -64,13 +76,11 @@ import {
   useProducts,
   useStockQuants,
   useStockPickings,
-  useWarehouses,
 } from "@lumiere/query-hooks/hooks/inventory"
 import { useIotDevices } from "@lumiere/query-hooks/hooks/iot"
 import type { IoTDevice } from "@lumiere/query-hooks/hooks/iot"
 import {
   productRowsToSelectOptions,
-  warehouseRowsToSelectOptions,
   pickingTypeOptionsFromTransfers,
   locationOptionsFromQuantsAndTransfers,
   mrpBomRowsToSelectOptions,
@@ -85,7 +95,6 @@ interface ManufacturingClientProps {
   initialRoutingOperations?: MrpRoutingWorkcenter[]
   initialIotDevicesState?: QueryResourceState<IoTDevice>
   initialProducts?: Product[]
-  initialWarehouses?: Warehouse[]
   initialStockPickings?: StockPicking[]
   initialStockQuants?: StockQuant[]
   organizationId?: number
@@ -111,7 +120,6 @@ function ManufacturingClientLoaded({
   initialRoutingOperations,
   initialIotDevicesState,
   initialProducts,
-  initialWarehouses,
   initialStockPickings,
   initialStockQuants,
   organizationId,
@@ -120,16 +128,31 @@ function ManufacturingClientLoaded({
   const { t } = useTranslation()
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
+  const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
   const hasActiveCompany = operatingCompanyId > 0n
+  const { checkPermission, permissionsReady } = useRBAC()
+  const { activeCompanyReady } = useErpSession()
+  const canPlan = (...resources: string[]) => permissionsReady === true && activeCompanyReady && hasActiveCompany &&
+    ["mrp_production", ...resources].every((resource) => checkPermission(resource, "read").allowed)
+  const canCheckDemand = canPlan("mrp_bom", "mrp_bom_line", "stock_quant", "product", "uom")
+  const canCheckBacklog = canPlan("mrp_workorder", "mrp_workcenter")
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
   const [rowPick, setRowPick] = useState<{ tabId: string; row: Record<string, unknown> } | null>(null)
   const [resultLinks, setResultLinks] = useState<ManufacturingResultLink[]>([])
   const [csvKind, setCsvKind] = useState<ManufacturingCsvImportKind | null>(null)
-  useEffect(() => setResultLinks([]), [orgId, operatingCompanyId])
+  useEffect(() => {
+    setResultLinks([])
+    setRowPick(null)
+    setQuickActionForm(null)
+    setCsvKind(null)
+  }, [orgId, operatingCompanyId])
   // activeTab is now URL-synced via useModuleTab below (after moduleConfig is defined)
 
   const productionsRead = moduleCollection(useMrpProductions(orgId, initialProductions))
-  const productions = productionsRead.rows
+  const productions = useMemo(() => productionsRead.rows.filter((row) =>
+    parseStrictU64(row.companyId) === operatingCompanyId &&
+    parseStrictU64(row.organizationId) === orgId,
+  ), [productionsRead.rows, operatingCompanyId, orgId])
   const bomsRead = moduleCollection(useMrpBoms(orgId, initialBoms))
   const boms = bomsRead.rows
   const bomLinesRead = moduleCollection(useMrpBomLines(orgId, initialBomLines))
@@ -141,9 +164,15 @@ function ManufacturingClientLoaded({
   const costRatesState = moduleQueryState(costRatesQuery)
   const costRates = canUseModuleData(costRatesState) ? costRatesQuery.data ?? [] : []
   const workordersRead = moduleCollection(useMrpWorkorders(orgId, initialWorkorders))
-  const workorders = workordersRead.rows
+  const workorders = useMemo(() => workordersRead.rows.filter((row) =>
+    parseStrictU64(row.companyId) === operatingCompanyId &&
+    parseStrictU64(row.organizationId) === orgId,
+  ), [workordersRead.rows, operatingCompanyId, orgId])
   const workcentersRead = moduleCollection(useMrpWorkcenters(orgId, initialWorkcenters))
-  const workcenters = workcentersRead.rows
+  const workcenters = useMemo(() => workcentersRead.rows.filter((row) =>
+    parseStrictU64(row.companyId) === operatingCompanyId &&
+    parseStrictU64(row.organizationId) === orgId,
+  ), [workcentersRead.rows, operatingCompanyId, orgId])
   const routingOperationsRead = moduleCollection(useMrpRoutingWorkcenters(orgId, initialRoutingOperations))
   const routingOperations = routingOperationsRead.rows
   const iotDevicesQuery = useIotDevices(
@@ -163,7 +192,7 @@ function ManufacturingClientLoaded({
   const qualityChecksRead = moduleCollection(useQualityChecks(orgId))
   const qualityChecks = qualityChecksRead.rows
   const { data: products = [] } = useProducts(orgId, initialProducts);
-  const { data: warehouses = [] } = useWarehouses(orgId, initialWarehouses);
+  const { options: warehouseFieldOptions, help: warehouseChoiceHelp } = useWarehouseChoice(orgId, operatingCompanyId);
   const { data: transfers = [] } = useStockPickings(
     orgId,
     initialStockPickings,
@@ -210,12 +239,6 @@ function ManufacturingClientLoaded({
     return [{ value: "", label: t("common.lookup.noBoms"), disabled: true }]
   }, [boms, t])
 
-  const warehouseFieldOptions = useMemo(() => {
-    const fromApi = warehouseRowsToSelectOptions(warehouses)
-    if (fromApi.length > 0) return fromApi
-    return [{ value: "", label: t("common.lookup.noWarehouses"), disabled: true }]
-  }, [warehouses, t])
-
   const pickingAndLocations = useMemo(() => {
     const picking = pickingTypeOptionsFromTransfers(transfers)
     const locs = locationOptionsFromQuantsAndTransfers(stockQuants, transfers)
@@ -230,15 +253,15 @@ function ManufacturingClientLoaded({
 
   const moFormConfig = useMemo(
     () =>
-      mergeSelectOptionsForFields(newManufacturingOrderForm(t), {
+      withFormChoiceSetup(mergeSelectOptionsForFields(newManufacturingOrderForm(t), {
         productId: productFieldOptions,
         bomId: bomFieldOptions,
         warehouseId: warehouseFieldOptions,
         pickingTypeId: pickingAndLocations.picking,
         locationSrcId: pickingAndLocations.locs,
         locationDestId: pickingAndLocations.locs,
-      }),
-    [t, productFieldOptions, bomFieldOptions, warehouseFieldOptions, pickingAndLocations],
+      }), { warehouseId: warehouseChoiceHelp }),
+    [t, productFieldOptions, bomFieldOptions, warehouseFieldOptions, warehouseChoiceHelp, pickingAndLocations],
   )
 
   const bomFormConfig = useMemo(
@@ -266,6 +289,9 @@ function ManufacturingClientLoaded({
     () =>
       productions.map((p) => ({
         ...p,
+        state: manufacturingOrderState.id(p.state),
+        name: (p as Record<string, unknown>).name ?? `MO-${String(p.id).slice(-6)}`,
+        plannedStartDate: manufacturingOrderDate(p.datePlannedStart)?.toISOString().slice(0, 10) ?? "",
         productName: (() => {
           const product = products.find((pr) => String(pr.id) === String(p.productId))
           return product != null ? String(product.name ?? p.productId) : String(p.productId ?? "—")
@@ -286,6 +312,7 @@ function ManufacturingClientLoaded({
     () =>
       workorders.map((wo) => ({
         ...wo,
+        state: manufacturingWorkorderState.id(wo.state),
         workcenterName: (() => {
           const workcenter = workcenters.find((wc) => String(wc.id) === String(wo.workcenterId))
           return workcenter != null ? String(workcenter.name ?? wo.workcenterId) : String(wo.workcenterId ?? "—")
@@ -329,101 +356,109 @@ function ManufacturingClientLoaded({
   )
 
   const liveSections = useMemo(() => {
-    const activeOrders = enrichedProductions.filter(
-      (p) => String(p.state) === "Confirmed" || String(p.state) === "Progress"
+    const activeOrders = enrichedProductions.filter((order) =>
+      productionPlanningState(order.state) === "open",
     )
-    const doneOrders = enrichedProductions.filter((p) => String(p.state) === "Done")
-    const totalOrders = enrichedProductions.length
-    const onTimeRate =
-      totalOrders > 0 ? Math.round((doneOrders.length / totalOrders) * 100) : 0
-
-    const avgOee =
-      workcenters.length > 0
-        ? Math.round(
-          workcenters.reduce((s, wc) => s + Number(wc.oee ?? 0), 0) / workcenters.length
-        )
-        : 0
-
-    const readyWorkorders = workorders.filter((wo) => String(wo.state) === "Ready").length
+    const completedWithDates = enrichedProductions.flatMap((order) => {
+      if (order.state !== "Done") return []
+      const expected = manufacturingOrderDate(order.datePlannedFinished)
+      const actual = manufacturingOrderDate(order.dateFinished)
+      return expected && actual ? [actual <= expected] : []
+    })
+    const onTimeRate = completedWithDates.length
+      ? Math.round((completedWithDates.filter(Boolean).length / completedWithDates.length) * 100)
+      : null
+    const avgOee = workcenters.length
+      ? Math.round(workcenters.reduce((sum, center) => sum + Number(center.oee ?? 0), 0) / workcenters.length)
+      : null
+    const readyWorkorders = enrichedWorkorders.filter((order) => order.state === "Ready").length
 
     return mapDashboardWidgets(moduleConfig, (w) => {
-            if (w.type === "stat-cards") {
-              return {
-                ...w,
-                data: {
-                  stats: [
-                    { label: t("manufacturing.dashboard.activeOrders"), value: activeOrders.length.toString(), icon: "Factory" },
-                    { label: t("manufacturing.dashboard.onTimeRate"), value: `${onTimeRate}%`, icon: "CheckCircle" },
-                    { label: t("manufacturing.dashboard.oeeEfficiency"), value: `${avgOee}%`, icon: "Settings" },
-                    { label: t("manufacturing.dashboard.readyWorkOrders"), value: readyWorkorders.toString(), icon: "Wrench" },
-                  ],
-                },
-              }
-            }
-            if (w.type === "quick-actions") {
-              const handlers: Record<string, () => void> = {
-                create_mo: () => setQuickActionForm({ form: moFormConfig, action: "createManufacturingOrder" }),
-                create_bom: () => setQuickActionForm({ form: bomFormConfig, action: "createBom" }),
-                create_workcenter: () => setQuickActionForm({ form: workcenterFormConfig, action: "createWorkcenter" }),
-                schedule_production: () => setActiveTab("orders"),
-              }
-              return {
-                ...w,
-                data: {
-                  ...w.data,
-                  actions: w.data.actions.map((a) => ({ ...a, onClick: handlers[a.id] })),
-                },
-              }
-            }
-            if (w.id === "mfg-work-centers") {
-              const colors = ["#22c55e", "#6366f1", "#22c55e", "#f59e0b", "#f59e0b"]
-              const metrics = workcenters.slice(0, 5).map((wc, i) => ({
-                label: String(wc.name ?? t("manufacturing.dashboard.workCenterFallback", { number: i + 1 })),
-                value: Math.round(Number(wc.oee ?? 0)),
-                max: 100,
-                color: colors[i] ?? "#6366f1",
-              }))
-              return { ...w, data: { metrics } }
-            }
-            if (w.id === "mfg-orders-table") {
-              const activeOrdersRows = enrichedProductions
-                .filter((p) => {
-                  const s = String(p.state ?? "")
-                  return s === "Confirmed" || s === "Progress" || s === "InProgress"
-                })
-                .slice(0, 4)
-                .map((p) => {
-                  const progress =
-                    Number(p.qtyProducing ?? 0) > 0 && Number(p.qtyProduced ?? 0) >= 0
-                      ? `${Math.round((Number(p.qtyProduced) / Math.max(1, Number(p.qtyProducing ?? 1))) * 100)}%`
-                      : "0%"
-                  const dueDateMs = Number(p.datePlannedFinished ?? 0) / 1000
-                  const dueStr =
-                    dueDateMs > 0
-                      ? new Date(dueDateMs).toLocaleDateString("en", { month: "short", day: "numeric" })
-                      : "—"
-                  return {
-                    ref: String(p.name ?? `MO-${String(p.id).slice(-6)}`),
-                    product: String(p.productName ?? p.productId ?? "—"),
-                    qty: Math.round(Number(p.qtyProducing ?? 0)),
-                    progress,
-                    due: dueStr,
-                    status: String(p.state ?? "Draft"),
-                  }
-                })
-              return { ...w, data: { ...(w.data as Record<string, unknown>), rows: activeOrdersRows } }
-            }
-            return w
-              })
+      if (w.type === "stat-cards") {
+        return {
+          ...w,
+          data: {
+            stats: [
+              { label: t("manufacturing.dashboard.activeOrders"), value: activeOrders.length.toString(), icon: "Factory" },
+              { label: t("manufacturing.dashboard.onTimeRate"), value: onTimeRate == null ? "—" : `${onTimeRate}%`, icon: "CheckCircle" },
+              { label: t("manufacturing.dashboard.oeeEfficiency"), value: avgOee == null ? "—" : `${avgOee}%`, icon: "Settings" },
+              { label: t("manufacturing.dashboard.readyWorkOrders"), value: readyWorkorders.toString(), icon: "Wrench" },
+            ],
+          },
+        }
+      }
+      if (w.type === "quick-actions") {
+        const handlers: Record<string, () => void> = {
+          create_mo: () => setQuickActionForm({ form: moFormConfig, action: "createManufacturingOrder" }),
+          create_bom: () => setQuickActionForm({ form: bomFormConfig, action: "createBom" }),
+          create_workcenter: () => setQuickActionForm({ form: workcenterFormConfig, action: "createWorkcenter" }),
+          schedule_production: () => setActiveTab("orders"),
+        }
+        return {
+          ...w,
+          data: {
+            ...w.data,
+            actions: w.data.actions.map((a) => ({ ...a, onClick: handlers[a.id] })),
+          },
+        }
+      }
+      if (w.id === "mfg-work-centers") {
+        const colors = ["#22c55e", "#6366f1", "#22c55e", "#f59e0b", "#f59e0b"]
+        const metrics = workcenters.slice(0, 5).map((wc, i) => ({
+          label: String(wc.name ?? t("manufacturing.dashboard.workCenterFallback", { number: i + 1 })),
+          value: Math.round(Number(wc.oee ?? 0)),
+          max: 100,
+          color: colors[i] ?? "#6366f1",
+        }))
+        return { ...w, data: { metrics } }
+      }
+      if (w.id === "mfg-output-trend" && w.type === "area-chart") {
+        return {
+          ...w,
+          title: t("manufacturing.dashboard.completions", { defaultValue: "Weekly order completions (UTC)" }),
+          data: {
+            ...w.data,
+            allowDecimals: false,
+            series: [
+              { name: "Planned", color: "#94a3b8" },
+              { name: "Actual", color: "#6366f1" },
+            ],
+            values: manufacturingCompletionTrend(enrichedProductions, new Date()).map(({ week, planned, finished }) => ({
+              week,
+              Planned: planned,
+              Actual: finished,
+            })),
+          },
+        }
+      }
+      if (w.id === "mfg-orders-table" && w.type === "table") {
+        const rows = activeOrders.slice(0, 4).map((order) => {
+          const href = manufacturingOrderHref(order)
+          const reference = String(order.name)
+          const progress = producedPercent(order)
+          return {
+            ref: href ? <Link className="text-primary hover:underline" href={href}>{reference}</Link> : reference,
+            product: String(order.productName ?? "—"),
+            qty: typeof order.productQty === "number" ? order.productQty : "—",
+            progress: progress == null ? "—" : `${progress}%`,
+            due: manufacturingOrderDate(order.datePlannedFinished)?.toISOString().slice(0, 10) ?? "—",
+            status: manufacturingOrderState.isId(order.state) ? manufacturingOrderLabels.label(order.state, t) : "—",
+          }
+        })
+        return { ...w, data: { ...w.data, rows } }
+      }
+      return w
+    })
   }, [
     enrichedProductions,
-    workorders,
+    enrichedWorkorders,
     workcenters,
     t,
     moduleConfig,
     moFormConfig,
     bomFormConfig,
     workcenterFormConfig,
+    setActiveTab,
   ])
 
   const config = useMemo(
@@ -431,11 +466,25 @@ function ManufacturingClientLoaded({
       ({
         ...moduleConfig,
         tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((staticTab) => {
-          const tab = withManufacturingLiveCreateForm(staticTab, {
+          let tab = withManufacturingLiveCreateForm(staticTab, {
             orders: moFormConfig,
             boms: bomFormConfig,
             workcenters: workcenterFormConfig,
           })
+          if (canCheckDemand && (tab.id === "dashboard" || tab.id === "orders")) {
+            tab = {
+              ...tab,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: "manufacturing-material-demand",
+                  title: t("operationalWorkspaces.p2.manufacturing.title", { defaultValue: "Shared material demand" }),
+                  shortcut: t("operationalWorkspaces.p2.manufacturing.checkMaterials", { defaultValue: "Check materials" }),
+                  content: <ProductionDemandPanel scope={{ organizationId: orgId, companyId: operatingCompanyId }} />,
+                }),
+              ],
+            }
+          }
           if (tab.id === "cost-settings") return { ...tab, customContent: <ManufacturingCostSettings organizationId={orgId} companyId={operatingCompanyId} /> }
           if (tab.id === "orders" && tab.entityConfig && tab.entityConfig.view.mode === "table") {
             // The row opens the action form; the order's name opens its page.
@@ -448,6 +497,15 @@ function ManufacturingClientLoaded({
                 view: {
                   ...view,
                   rowSelectionToggleOnClick: false,
+                  filters: [
+                    ...(view.filters ?? []),
+                    {
+                      key: "plannedStartDate",
+                      label: t("manufacturing.page.plannedStartDateFilter", { defaultValue: "Planned start (UTC)" }),
+                      type: "text",
+                      placeholder: "YYYY-MM-DD",
+                    },
+                  ],
                   actions: [
                     {
                       id: "csv-mo",
@@ -455,6 +513,7 @@ function ManufacturingClientLoaded({
                       permission: { resource: CSV_IMPORT_CONTRACTS.manufacturingOrder.resource, action: "create" },
                       onClick: () => setCsvKind("mo"),
                     },
+                    ...savedImport("mrp_production"),
                   ],
                   columns: view.columns.map((column) =>
                     column.key === "name"
@@ -493,6 +552,7 @@ function ManufacturingClientLoaded({
                   permission: { resource: CSV_IMPORT_CONTRACTS.bom.resource, action: "create" },
                   onClick: () => setCsvKind("bom"),
                 },
+                ...savedImport("mrp_bom"),
                 {
                   id: "csv-bom-line",
                   label: t("manufacturing.toolbar.importBomLineCsv"),
@@ -500,6 +560,25 @@ function ManufacturingClientLoaded({
                   onClick: () => setCsvKind("bom_line"),
                 },
               ]),
+            }
+          }
+          if (tab.id === "workorders" && canCheckBacklog) {
+            return {
+              ...tab,
+              insightSections: [
+                ...(tab.insightSections ?? []),
+                createPageContentSection({
+                  id: "manufacturing-workcenter-backlog",
+                  shortcut: t("operationalWorkspaces.p2.manufacturing.backlog", { defaultValue: "Work center backlog" }),
+                  title: t("operationalWorkspaces.p2.manufacturing.backlog", { defaultValue: "Work center backlog" }),
+                  content: (
+                    <WorkcenterBacklogPanel
+                      state={mergeModuleStates([productionsRead.state, workordersRead.state, workcentersRead.state])}
+                      sources={{ organizationId: orgId, companyId: operatingCompanyId, productions, workorders, workcenters }}
+                    />
+                  ),
+                }),
+              ],
             }
           }
           if (tab.id === "workcenters" && tab.entityConfig) {
@@ -513,13 +592,19 @@ function ManufacturingClientLoaded({
                   permission: { resource: CSV_IMPORT_CONTRACTS.workcenter.resource, action: "create" },
                   onClick: () => setCsvKind("workcenter"),
                 },
+                ...savedImport("mrp_workcenter"),
               ]),
             }
           }
           return tab
         }),
       }) as ModuleConfig,
-    [moduleConfig, liveSections, moFormConfig, bomFormConfig, workcenterFormConfig, t, orgId, operatingCompanyId],
+    [
+      savedImport,
+      moduleConfig, liveSections, moFormConfig, bomFormConfig, workcenterFormConfig, t, orgId, operatingCompanyId,
+      canCheckDemand, canCheckBacklog, productions, workorders, workcenters,
+      productionsRead.state, workordersRead.state, workcentersRead.state,
+    ],
   )
 
   const data = useMemo(
@@ -575,6 +660,10 @@ function ManufacturingClientLoaded({
       throw new Error(t("manufacturing.errors.noActiveCompany"))
     }
     if (action === "createManufacturingOrder") {
+      const warehouseId = String(formData.warehouseId ?? "");
+      if (warehouseId && !warehouseFieldOptions.some(choice => choice.value === warehouseId)) {
+        throw new Error(warehouseChoiceHelp.message);
+      }
       const prodRaw = formData.productId
       const matches = products.filter((p) => String(p.id) === String(prodRaw))
       if (matches.length !== 1) throw new Error(t("manufacturing.forms.newBom.components.invalid"))
@@ -704,7 +793,7 @@ function ManufacturingClientLoaded({
       <FormModal
         open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
-        config={quickActionForm?.form ?? moFormConfig}
+        config={quickActionForm?.action === "createManufacturingOrder" ? moFormConfig : quickActionForm?.form ?? moFormConfig}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
           if (quickActionForm) {

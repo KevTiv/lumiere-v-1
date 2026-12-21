@@ -1,0 +1,680 @@
+{
+  "workflows": {
+    "tabs": {
+      "schedules": "Schedules"
+    },
+    "builder": {
+      "fromChat": "Draft a workflow",
+      "choose": "Choose…",
+      "path": "Path",
+      "openBuilder": "Review in Builder",
+      "preview": {
+        "signal": "Start manually and advance each step with a signal.",
+        "wait": "Start manually, wait once, then finish.",
+        "state": "Notify the person who starts the workflow if the status matches. Otherwise, finish."
+      },
+      "Action": "Notify initiator",
+      "title": "Builder",
+      "Start": "Start",
+      "Decision": "Decision",
+      "Timer": "Delay",
+      "End": "End",
+      "signal": "Manual path",
+      "wait": "Wait then finish",
+      "state": "Branch by status",
+      "subject": "Record type",
+      "sale_order": "Sales order",
+      "purchase_order": "Purchase order",
+      "account_move": "Journal entry",
+      "account_payment": "Payment",
+      "stock_picking": "Stock transfer",
+      "add": "Find a step",
+      "layout": "Arrange",
+      "fallback": "Otherwise",
+      "guard": "Status equals",
+      "connect": "Connect to…",
+      "disconnect": "Remove connection",
+      "delay": "Wait time in seconds",
+      "open": "Open a saved draft",
+      "save": "Save draft",
+      "review": "Test and review",
+      "unsaved": "Unsaved draft",
+      "saved": "Saved revision {{revision}}",
+      "undo": "Undo",
+      "redo": "Redo",
+      "copy": "Duplicate step",
+      "remove": "Remove step",
+      "up": "Move up",
+      "down": "Move down",
+      "discard": "Discard unsaved changes?",
+      "replace": "Discard changes",
+      "signalHint": "Each connection waits for a signal. Publishing is a separate step.",
+      "autoHint": "Steps advance automatically after a manual start. Review before publishing.",
+      "conflict": "The draft changed. Reopen the latest revision to continue.",
+      "unavailable": "This revision cannot be edited here. Review it in Versions.",
+      "saveError": "Could not verify the saved draft. Your edits are still here.",
+      "errors": {
+        "title": "Enter a workflow name.",
+        "limit": "Use at most 64 steps and 128 connections.",
+        "step": "Name each step and keep one start and at least one end.",
+        "delay": "Enter a delay of 1 second to 365 days.",
+        "connection": "Connect forward only. Starts and delays have one automatic exit.",
+        "signal": "Use distinct signal keys on each outgoing path.",
+        "branch": "Use one blank fallback and distinct statuses for the other paths.",
+        "missing": "Connect this step to a path from start to finish.",
+        "state": "Choose a valid status code."
+      }
+    },
+    "diagram": {
+      "title": "Diagram",
+      "label": "Workflow version diagram",
+      "loading": "Loading diagram…",
+      "unavailable": "The workflow diagram is unavailable.",
+      "empty": "This version has no workflow steps.",
+      "traceLoading": "Loading simulation path…",
+      "traceUnavailable": "The simulation path is unavailable.",
+      "traceReady": "Simulation highlighted {{steps}} steps and {{transitions}} transitions.",
+      "key": "Key",
+      "step": "Step",
+      "kind": "Type",
+      "split": "Split",
+      "join": "Join",
+      "from": "From",
+      "to": "To",
+      "signal": "Signal",
+      "condition": "Condition",
+      "conditional": "Conditional",
+      "conditionConfigured": "Configured",
+      "outdatedTrace": "This simulation used an earlier revision. Run a new simulation to inspect the current path.",
+      "view": "View diagram",
+      "hide": "Hide diagram",
+      "lastStep": "Last simulated step · {{name}}",
+      "visited": "Visited"
+    },
+    "workflows": {
+      "title": "Workflows",
+      "description": "Business process automation rules",
+      "searchPlaceholder": "Search workflows…",
+      "emptyMessage": "No workflows found.",
+      "columns": {
+        "name": "Name",
+        "description": "Description",
+        "model": "Model",
+        "modelId": "Model",
+        "stateField": "State field",
+        "transitionCount": "Transitions",
+        "isActive": "Active",
+        "onCreate": "On create",
+        "createDate": "Created",
+        "state": "Status",
+        "active": "Active",
+        "companyId": "Company",
+        "key": "Key"
+      },
+      "filters": {
+        "state": {
+          "label": "Status",
+          "options": {
+            "Draft": "Draft",
+            "Active": "Active",
+            "Inactive": "Inactive"
+          }
+        },
+        "isActiveLabel": "Active",
+        "isActive": {
+          "options": {
+            "true": "Yes",
+            "false": "No"
+          }
+        }
+      },
+      "states": {
+        "Draft": "Draft",
+        "Active": "Active",
+        "Inactive": "Inactive"
+      }
+    },
+    "instances": {
+      "title": "Workflow Instances",
+      "description": "Running and completed workflow executions",
+      "searchPlaceholder": "Search instances…",
+      "emptyMessage": "No workflow instances found.",
+      "columns": {
+        "workflowId": "Workflow",
+        "resModel": "Model",
+        "resType": "Resource type",
+        "resId": "Record",
+        "state": "Status",
+        "createDate": "Created",
+        "writeDate": "Updated",
+        "dateStart": "Started",
+        "dateEnd": "Completed",
+        "versionId": "Version"
+      },
+      "filters": {
+        "state": {
+          "label": "Status"
+        },
+        "stateLabel": "Status"
+      },
+      "states": {
+        "Active": "Active",
+        "Complete": "Complete",
+        "Exception": "Exception",
+        "Running": "Running",
+        "Completed": "Completed",
+        "Cancelled": "Cancelled",
+        "Error": "Error",
+        "Failed": "Failed"
+      }
+    },
+    "forms": {
+      "addActivity": {
+        "title": "Add workflow activity",
+        "description": "Define a step (node) in this workflow. Mark one activity as the entry point (flow start).",
+        "sections": {
+          "details": "Activity"
+        },
+        "fields": {
+          "name": "Name",
+          "kind": "Kind",
+          "sequence": "Sequence",
+          "splitMode": "Split mode",
+          "joinMode": "Join mode",
+          "flowStart": "Entry point (flow start)",
+          "flowStop": "Terminal (flow stop)"
+        }
+      },
+      "addTransition": {
+        "title": "Add transition",
+        "description": "Connect two activities. Optional signal name must match when calling signal on an instance.",
+        "sections": {
+          "edge": "Edge"
+        },
+        "fields": {
+          "from": "From activity",
+          "to": "To activity",
+          "sequence": "Sequence",
+          "signal": "Signal name"
+        }
+      },
+      "importCsv": {
+        "title": "Import workflows (CSV)",
+        "description": "Paste CSV with headers including name, model, and optionally state_field, description, on_create, company_id, metadata.",
+        "sections": {
+          "data": "CSV data"
+        },
+        "fields": {
+          "csvData": "CSV content"
+        }
+      },
+      "migrationPlan": {
+        "title": "New migration plan",
+        "description": "Map a published workflow version to its replacement.",
+        "fields": {
+          "workflowId": "Workflow ID",
+          "sourceVersionId": "Source version ID",
+          "targetVersionId": "Target version ID"
+        }
+      },
+      "newWorkflow": {
+        "title": "New Workflow",
+        "description": "Create a business process workflow",
+        "sections": {
+          "workflowDetails": "Workflow Details"
+        },
+        "fields": {
+          "name": "Workflow Name",
+          "namePlaceholder": "e.g. Invoice Approval",
+          "model": "Model",
+          "modelId": "Model",
+          "modelPlaceholder": "e.g. sale.order",
+          "description": "Description",
+          "descriptionPlaceholder": "Describe what this workflow does…",
+          "isActive": "Active",
+          "active": "Active",
+          "onCreate": "Trigger on Create",
+          "stateField": "State Field",
+          "stateFieldPlaceholder": "e.g. state",
+          "schemaVersion": "Schema version",
+          "trigger": "Trigger",
+          "workflowKey": "Workflow key"
+        }
+      }
+    },
+    "dashboard": {
+      "totalWorkflows": "Total Workflows",
+      "active": "Active definitions",
+      "activeInstances": "Active instances",
+      "runningInstances": "Active instances",
+      "completed": "Completed",
+      "exceptions": "Exceptions"
+    },
+    "rowDialog": {
+      "workflowTitle": "Workflow",
+      "instanceTitle": "Instance",
+      "toggleActivate": "Activate",
+      "toggleDeactivate": "Deactivate",
+      "addActivity": "Add activity",
+      "addTransition": "Add transition",
+      "importCsv": "Import CSV",
+      "back": "Back",
+      "signalLabel": "Signal name",
+      "signalPlaceholder": "e.g. approve",
+      "sendSignal": "Send signal",
+      "completeInstance": "Complete instance",
+      "cancelInstance": "Stop instance",
+      "workitems": "Work items",
+      "markException": "Mark exception",
+      "startInstance": "Start on record",
+      "resType": "Resource type",
+      "resId": "Resource id",
+      "start": "Start workflow",
+      "versionTitle": "Version #{{id}}"
+    },
+    "migration": {
+      "plansDescription": "Version-to-version mappings for active instance cutover",
+      "plansEmpty": "No migration plans yet",
+      "plansTitle": "Migration plans",
+      "resultsDescription": "Per-instance migration outcomes",
+      "resultsEmpty": "No migration results yet",
+      "resultsTitle": "Migration results"
+    },
+    "operations": {
+      "outboxDescription": "Failed or ambiguous external deliveries needing operator action",
+      "outboxEmpty": "No dead-letter outbox rows",
+      "outboxTitle": "Dead-letter outbox",
+      "timersDescription": "Pending workflow timers awaiting fire or cancel",
+      "timersEmpty": "No pending timers",
+      "timersTitle": "Pending timers"
+    },
+    "versions": {
+      "description": "Draft, published, and retired workflow versions",
+      "emptyMessage": "No workflow versions yet",
+      "filters": {
+        "statusLabel": "Status"
+      },
+      "searchPlaceholder": "Search versions…",
+      "states": {
+        "Draft": "Draft",
+        "Published": "Published",
+        "Retired": "Retired"
+      },
+      "title": "Versions"
+    },
+    "liveQueueHint": "Live workflow operational queue."
+  },
+  "erpWorkflow": {
+    "createdRecords": "{{count}} linked records created.",
+    "createdRecords_one": "{{count}} linked record created.",
+    "openRecord": "Open record",
+    "applied": "Done",
+    "approvalPending": "Sent for approval",
+    "retry": "Retry",
+    "refreshed": "The list was refreshed.",
+    "hints": {
+      "outcome_unknown": "We couldn't confirm whether this went through. Check the record before trying again.",
+      "already_applied": "This was already done.",
+      "stale_revision": "This record changed since you opened it. Review it before trying again.",
+      "conflict": "The record's current state doesn't allow this.",
+      "retryable_transport": "Nothing was changed."
+    },
+    "confirm": {
+      "description": "This can't be undone.",
+      "confirm": "Confirm",
+      "dismiss": "Keep"
+    },
+    "errors": {
+      "validation": "Action not allowed",
+      "permission_denied": "You don't have permission",
+      "approval_required": "Approval required",
+      "stale_revision": "Record changed",
+      "conflict": "Conflict",
+      "already_applied": "Already applied",
+      "retryable_transport": "Service temporarily unavailable, try again",
+      "outcome_unknown": "Result unknown, check the record before retrying",
+      "not_found": "Record not found",
+      "server_failure": "Something went wrong"
+    }
+  },
+  "workflowRun": {
+    "inspect": "Review decisions, receipts and pending work.",
+    "inspectDelivery": "Review delivery evidence before taking action.",
+    "started": "Started",
+    "ended": "Ended",
+    "seconds": "{{seconds}} s",
+    "history": "Decision history",
+    "empty": "No decisions are available for this run.",
+    "revision": "Version {{version}} · rev. {{revision}}",
+    "receipt": "Receipt recorded on event #{{id}}",
+    "denied": "Authorization denied",
+    "more": "Show older decisions",
+    "unavailable": "Some run details are unavailable.",
+    "loading": "Loading run details…",
+    "reason": "Reason for cancellation",
+    "uncertain": "The change could not be confirmed. Refresh and check its status before trying again.",
+    "back": "Go back",
+    "confirm": "Confirm",
+    "timer": "Timer #{{id}} · Run #{{run}}",
+    "due": "Due",
+    "fire": "Fire timer",
+    "firePreview": "Trigger timer #{{id}} once. The next workflow step may run immediately.",
+    "cancelTimer": "Cancel timer",
+    "cancelTimerPreview": "Stop only timer #{{id}}. The run may remain waiting.",
+    "cancelRun": "Cancel run",
+    "cancelRunPreview": "Stop active steps of run #{{id}}. Completed ERP changes and external deliveries remain in effect.",
+    "deliveryRef": "Run #{{run}} · Delivery #{{id}} · Job #{{job}}",
+    "reconcile": "Delivery needs reconciliation",
+    "exhausted": "Delivery retries exhausted",
+    "verify": "The provider may have processed this action. Check its receipt against the delivery ID before any resend.",
+    "checkProvider": "Check the provider and queue job with an administrator. This delivery has stopped retrying."
+  },
+  "approvals": {
+    "completeTask": "Complete task",
+    "errors": {
+      "actionFailed": "The request could not be completed. Your comment or reason is retained.",
+      "countUnavailable": "Task count unavailable",
+      "loadFailed": "Approval tasks could not be loaded. Retry before making a decision."
+    },
+    "inboxDescription": "Review requests for the selected company. Open a record before you approve or reject it.",
+    "loading": "Loading approval tasks…",
+    "review": {
+      "paymentFiles": {
+        "open": "Review payment",
+        "title": "Payment and supporting files",
+        "effect": "Review the supporting files and post the payment",
+        "explain": "Check the amount and download each submitted version before approving. The final approval posts the payment if the payment and files are still unchanged.",
+        "unavailable": "The files or your access changed. Close this review and check the latest request.",
+        "payment": "Payment #{{id}}",
+        "noAmount": "Amount unavailable",
+        "empty": "No files were submitted with this payment.",
+        "version": "Version {{version}}",
+        "download": "Download for review",
+        "downloadAgain": "Download again",
+        "approve": "Approve payment"
+      },
+      "title": "Approval inbox",
+      "kinds": {
+        "purchaseOrder": "Purchase order",
+        "salesOrder": "Sales order",
+        "accountingDocument": "Accounting document",
+        "payment": "Payment",
+        "expenseReport": "Expense report",
+        "aiDraft": "AI draft",
+        "record": "Business record"
+      },
+      "open": "Review assignment",
+      "sourceHint": "Open the source record to check its current details before deciding. A decision may execute the business action requested by this workflow.",
+      "sourceUnavailable": "A source record link is unavailable for this request. Review the request in its owning workspace before deciding.",
+      "openHint": "This assignment is open. Claim it before deciding if the workflow requires a claimant.",
+      "claimedHint": "This assignment has been claimed. Check the source record and your selected acting principal before deciding.",
+      "detailsRestricted": "Business details are not available through your source-record access. Open the owning workspace for permitted review.",
+      "detailsLoading": "Checking current business record…",
+      "detailsFailed": "Current business details could not be verified. No amount or party is assumed.",
+      "currentDetails": "Current authorized record details; this is not a frozen approval snapshot. Open the source to verify the requested change before deciding.",
+      "detailsMissing": "The exact source record is unavailable or outside your current scope. No substitute record is shown.",
+      "requestedEffect": "Requested effect: {{effect}}",
+      "effectNotExposed": "The exact requested effect is not exposed here. Review the request in its source workspace before approving; approval can execute a business action.",
+      "provenance": "Review provenance",
+      "taskRevision": "Task revision",
+      "workflowRevision": "Workflow revision",
+      "sourceRevision": "Reviewed source revision",
+      "clearRecordFilter": "Show all requests",
+      "linkedRequest": "Linked approval request",
+      "actingAsSelf": "Acting as yourself",
+      "comment": "Evidence comment",
+      "rejectReasonRequired": "Reason for rejection (required)",
+      "rejectReasonOptional": "Reason for rejection (optional)",
+      "rejectReason": "Reason for rejection",
+      "inboxSummary": "Approval inbox summary"
+    },
+    "empty": {
+      "noTasks": "No requests are waiting for approval in this company. New requests appear here when a business action needs review.",
+      "linkedRequest": "This approval request is unavailable in the current company.",
+      "target": "No open approval task matches this record.",
+      "invalidTarget": "This request link does not identify a valid record. Show all requests to browse the company inbox."
+    },
+    "policy": {
+      "title": "Approval rules",
+      "description": "Approval rules determine which business actions need review.",
+      "link": "Manage approval rules"
+    },
+    "countFiltered": "{{shown}} of {{total}} open tasks",
+    "count": "{{count}} open tasks",
+    "companyTaskCount": "{{open}} open and {{claimed}} claimed tasks in this company, across all source records.",
+    "liveQueueHint": "Live approval queue for the active company."
+  },
+  "tasks": {
+    "link": {
+      "title": "Linked task",
+      "review": "Review task changes",
+      "assign": "Assign people",
+      "assignees": "Assignees",
+      "loading": "Loading task…",
+      "error": "The task could not be loaded.",
+      "unavailable": "This task is unavailable in the current company."
+    },
+    "page": {
+      "title": "Tasks",
+      "description": "Cross-project task board backed by live project tasks"
+    },
+    "board": {
+      "createTask": "Create Task",
+      "searchPlaceholder": "Search tasks…",
+      "allProjects": "All projects",
+      "emptyColumn": "No tasks",
+      "stats": {
+        "total": "Total",
+        "inProgress": "In Progress",
+        "done": "Done",
+        "overdue": "Overdue",
+        "summary": "Project task summary",
+        "scope": "Counts cover loaded project tasks, before board filters.",
+        "incompleteFields": "Some required task fields are unavailable.",
+        "unavailable": "Unavailable"
+      },
+      "columns": {
+        "InProgress": "In Progress",
+        "ChangesRequested": "Changes Requested",
+        "Approved": "Approved",
+        "Done": "Done",
+        "Cancelled": "Cancelled"
+      },
+      "changeState": "Move to…",
+      "viewProjects": "Open in Projects",
+      "allMembers": "All Members",
+      "assigneeFilterPlaceholder": "Filter by assignee",
+      "boardView": "Board view",
+      "dropTasksHere": "Drop tasks here",
+      "listView": "List view",
+      "wipLimitReached": "WIP limit reached ({{limit}})",
+      "tableView": "Table",
+      "moveFailed": "Could not move the task"
+    },
+    "actions": {
+      "addComment": "Add comment",
+      "create": "Create Task",
+      "openMenu": "Open actions for {{key}}",
+      "viewDetails": "View Details"
+    },
+    "assignee": {
+      "select": "Select assignee",
+      "unassigned": "Unassigned"
+    },
+    "card": {
+      "storyPoints": "{{count}} SP",
+      "comments": "{{count}} comments",
+      "attachments": "{{count}} attachments",
+      "progress": "Progress"
+    },
+    "create": {
+      "descriptionPlaceholder": "Enter task description",
+      "labelsPlaceholder": "frontend, bug-fix, urgent",
+      "title": "Create New Task",
+      "titlePlaceholder": "Enter task title"
+    },
+    "detail": {
+      "commentPlaceholder": "Add a comment...",
+      "commentsCount": "Comments ({{count}})",
+      "createdOn": "Created: {{date}}",
+      "descriptionPlaceholder": "Add a description...",
+      "noDescription": "No description provided",
+      "noLabels": "No labels",
+      "notSet": "Not set",
+      "updatedOn": "Updated: {{date}}"
+    },
+    "fields": {
+      "assignee": "Assignee",
+      "description": "Description",
+      "dueDate": "Due Date",
+      "key": "Key",
+      "labels": "Labels",
+      "labelsCommaSeparated": "Labels (comma-separated)",
+      "priority": "Priority",
+      "requiredTitle": "Title *",
+      "status": "Status",
+      "storyPoints": "Story Points",
+      "title": "Title",
+      "type": "Type"
+    },
+    "identity": {
+      "currentUser": "Current User"
+    },
+    "priorities": {
+      "high": "High",
+      "low": "Low",
+      "medium": "Medium",
+      "urgent": "Urgent"
+    },
+    "sprint": {
+      "statuses": {
+        "active": "Active",
+        "completed": "Completed",
+        "planning": "Planning"
+      }
+    },
+    "stats": {
+      "completed": "Completed",
+      "totalTasks": "Total Tasks"
+    },
+    "statuses": {
+      "backlog": "Backlog",
+      "done": "Done",
+      "in-progress": "In Progress",
+      "review": "Review",
+      "todo": "To Do"
+    },
+    "types": {
+      "bug": "Bug",
+      "epic": "Epic",
+      "feature": "Feature",
+      "story": "Story",
+      "task": "Task"
+    },
+    "errors": {
+      "incomplete": "Enter a task title and check the task details before saving. Your entries are retained."
+    }
+  },
+  "workBoard": {
+    "source": "Work type",
+    "followUps": "Record follow-ups",
+    "followUp": "Follow-up",
+    "followUpsDescription": "Activities linked to purchase orders, sales orders and accounting entries. Schedule new follow-ups from the source record.",
+    "emptyFollowUps": "No follow-ups match this workspace and filter. Schedule a follow-up from its source record.",
+    "followUpReview": "Completing this follow-up records the activity as done. The source document keeps its own business status.",
+    "followUpCompleted": "Follow-up completed and confirmed.",
+    "title": "My work",
+    "tab": "Work",
+    "kanban": "Work queue",
+    "description": "Track assignments across Finance in your active company.",
+    "scope": "Workspace",
+    "finance": "Finance",
+    "show": "Show",
+    "eligible": "Eligible work",
+    "mine": "Assigned to me",
+    "available": "Available work",
+    "layout": "View layout",
+    "board": "Board",
+    "list": "List",
+    "contextLoading": "Loading your company and permissions…",
+    "denied": "You do not have permission to read workflow assignments.",
+    "team": "Team",
+    "allTeams": "All eligible teams",
+    "loaded": "{{count}} assignments loaded",
+    "refresh": "Refresh",
+    "offline": "You are offline. Reconnect to refresh or update assignments.",
+    "readFailed": "Assignments could not be loaded. Refresh to try again.",
+    "loading": "Loading assignments…",
+    "moreToSearch": "No matching assignments in this page. Load more to continue searching.",
+    "empty": "No assignments match this workspace and filter.",
+    "emptyColumn": "No assignments",
+    "assignment": "Assignment",
+    "statusLabel": "Status",
+    "ownership": "Ownership",
+    "mineBadge": "Assigned to me",
+    "teamWork": "Team work",
+    "loadMore": "Load more",
+    "reviewDescription": "Review the source record before confirming an action. The workflow controls which actions are available.",
+    "openRecord": "Open source record",
+    "actingAs": "Acting as",
+    "selectActor": "Select an eligible principal",
+    "myself": "Myself",
+    "stale": "This assignment changed or is no longer available. Review the latest state before acting.",
+    "reviewLatest": "Review latest state",
+    "noActions": "No actions are available for the selected principal and current task state.",
+    "comment": "Decision comment",
+    "confirmAction": "Requested action: {{action}}",
+    "saving": "Saving…",
+    "updated": "Assignment updated and confirmed.",
+    "outcomeUnknown": "Outcome not confirmed. Check again before starting another action.",
+    "checkOutcome": "Check outcome",
+    "checkingOutcome": "Checking outcome…",
+    "updateFailed": "The update could not be confirmed. Refresh and review the current state before trying again.",
+    "actionDenied": "This action is no longer permitted. Refresh and review the assignment.",
+    "commentRequired": "A comment is required to reject this assignment.",
+    "resubmissionReason": "Reason for resubmission",
+    "resubmissionDescription": "Create a new approval using the current reviewer policy. This cancelled attempt and its previous votes remain in the history.",
+    "refreshing": "Refreshing assignments or confirming an update…",
+    "reviewActions": "Open the assignment to review its status and available actions.",
+    "projectTasks": "Project tasks",
+    "workflowWork": "Workflow assignments",
+    "module": {
+      "purchasing": "Purchasing",
+      "sales": "Sales",
+      "accounting": "Accounting",
+      "expenses": "Expenses"
+    },
+    "status": {
+      "Open": "Open",
+      "Claimed": "Claimed",
+      "Approved": "Approved",
+      "Completed": "Completed",
+      "Rejected": "Rejected",
+      "Invalidated": "Invalidated",
+      "Cancelled": "Cancelled"
+    },
+    "action": {
+      "claim": "Claim",
+      "approve": "Approve",
+      "reject": "Reject",
+      "complete": "Complete",
+      "resubmit": "Resubmit approval"
+    },
+    "teamKind": {
+      "workflow-group": "Workflow group #{{id}}",
+      "department": "Department #{{id}}"
+    },
+    "assigned": "Assigned",
+    "moduleAssignment": "{{module}} assignment",
+    "assignments": {
+      "AnyCandidate": "Any candidate",
+      "SingleCandidate": "Single candidate",
+      "AllCandidates": "All candidates"
+    },
+    "decisions": {
+      "Approve": "Approval",
+      "Reject": "Rejection",
+      "Complete": "Completion"
+    }
+  }
+}

@@ -25,6 +25,14 @@ describe("accounting list canonical filters", () => {
     expect(matchesAccountingListFilters(today, { queue: "overdue" }, "invoice", now)).toBe(false)
     expect(matchesAccountingListFilters(yesterday, { queue: "overdue" }, "invoice", now)).toBe(true)
   })
+  it("never matches missing or malformed move states to payable rows", () => {
+    for (const state of [undefined, "Brouillon", { tag: "Posted", payload: [] }, { Posted: [1] }]) {
+      const move = row({ state, paymentState: "Paid" })
+      expect(accountingListStatus(move, "invoice", now)).toBe("unavailable")
+      expect(matchesAccountingListFilters(move, { queue: "open" }, "invoice", now)).toBe(false)
+      expect(matchesAccountingListFilters(move, { state: "Posted" }, "invoice", now)).toBe(false)
+    }
+  })
   it("normalizes tagged invoice and bill status without losing partial payments", () => {
     expect(accountingListStatus(row({ state: { tag: "Draft" } }), "invoice", now)).toBe("draft")
     expect(accountingListStatus(row({ paymentState: { tag: "Partial" } }), "bill", now)).toBe("partial")

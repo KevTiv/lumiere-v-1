@@ -1,7 +1,7 @@
+import { FormalWork } from "../formalities/work-list"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { AccountingClient } from "./accounting-client"
-import { SourceHistoryLink } from "../../../components/source-history-link"
 
 const SSR_RESOURCES = [
   // Generated company-scoped reads load after active-company resolution in the browser.
@@ -12,15 +12,19 @@ const SSR_RESOURCES = [
 export default async function AccountingPage() {
   const session = await getStdbSession()
   if (!session?.organizationId) {
-    return <AccountingClient />
+    return (
+      <>
+        <FormalWork view="accounting" />
+        <AccountingClient />
+      </>
+    )
   }
 
-  const [fiscalYears, accountPeriods] =
-    await serverPrefetchQueryLists(session, SSR_RESOURCES)
+  const [fiscalYears, accountPeriods] = await serverPrefetchQueryLists(session, SSR_RESOURCES)
 
   return (
     <>
-      <SourceHistoryLink organizationId={session.organizationId} />
+      <FormalWork view="accounting" />
       <AccountingClient
         initialFiscalYears={fiscalYears}
         initialAccountPeriods={accountPeriods}

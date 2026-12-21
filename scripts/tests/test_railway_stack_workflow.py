@@ -55,6 +55,7 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
         phases = [
             "Phase 1 — gate EU infrastructure",
+            "Pre-write gate — recheck superseded main and exact-commit CI + E2E",
             "Phase 2 — publish and verify SpacetimeDB module",
             "Phase 3 — apply PostgreSQL storage migrations",
             "Phase 4 — deploy Chromium worker",
@@ -76,6 +77,18 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         ]
         offsets = [workflow.index(phase) for phase in phases]
         self.assertEqual(offsets, sorted(offsets))
+
+    def test_prewrite_gate_rechecks_superseded_main_and_enforces_exact_commit_gates(self):
+        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        self.assertIn("actions: read", workflow)
+        self.assertIn("require_release_gates:", workflow)
+        prewrite = workflow.split(
+            "- name: Pre-write gate — recheck superseded main and exact-commit CI + E2E", 1
+        )[1].split("- name: Phase 2", 1)[0]
+        self.assertIn("git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main", prewrite)
+        self.assertIn('inputs.require_current_main', prewrite)
+        self.assertIn('scripts/verify-release-gates.py', prewrite)
+        self.assertIn('--mode enforce', prewrite)
 
     def test_all_topology_services_are_explicit(self):
         workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()

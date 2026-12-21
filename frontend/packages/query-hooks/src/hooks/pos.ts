@@ -1,5 +1,6 @@
 'use client';
 
+import { dispatchNamedOperation } from '../operation-dispatch';
 import { decodeOperationDispatch } from '@lumiere/api-client';
 import { stdbBffCommandPost } from '@lumiere/stdb/commands';
 /**
@@ -11,7 +12,7 @@ import { stdbBffCommandPost } from '@lumiere/stdb/commands';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { apiFetch, fetchQueryList, rqBigIntKey } from '../http';
+import { apiFetch, coalesceQueryInitialData, fetchQueryList, rqBigIntKey } from '../http';
 import { stdbParamsToJson } from '@lumiere/erp-shared/stdb-params-json';
 import {
   parseStrictU64,
@@ -30,6 +31,7 @@ import {
   resolvePosConfigStateEffect,
   type PosConfigStateRef,
 } from './pos-config-state-effect';
+import { matchesDrawerChange, type DrawerChange } from './pos-drawer';
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
@@ -45,7 +47,7 @@ export function usePosTerminals(
         'Failed to fetch POS terminals',
       ),
     staleTime: 30_000,
-    initialData,
+    initialData: coalesceQueryInitialData(initialData),
   });
 }
 
@@ -55,7 +57,7 @@ export function usePosConfigs(organizationId: bigint, initialData?: PosConfig[])
     queryFn: () =>
       fetchQueryList('/api/query/pos-configs', 'Failed to fetch POS configs'),
     staleTime: 30_000,
-    initialData,
+    initialData: coalesceQueryInitialData(initialData),
   });
 }
 
@@ -68,7 +70,7 @@ export function usePosSessions(
     queryFn: () =>
       fetchQueryList('/api/query/pos-sessions', 'Failed to fetch POS sessions'),
     staleTime: 15_000,
-    initialData,
+    initialData: coalesceQueryInitialData(initialData),
   });
 }
 
@@ -393,6 +395,55 @@ export function useClosePosSession(
   });
 }
 
+export class StaleDrawerError extends Error {}
+
+export function usePosDrawerChange(organizationId: bigint, companyId: bigint) {
+  const qc = useQueryClient();
+  return useMutation({
+    retry: false,
+    networkMode: 'always',
+    mutationFn: async (change: DrawerChange) => {
+      const matches = async (stage: 'before' | 'after') => {
+        const [configs, sessions] = await Promise.all([
+          fetchQueryList('/api/query/pos-configs', 'Failed to read POS configs'),
+          fetchQueryList('/api/query/pos-sessions', 'Failed to read POS sessions'),
+        ]);
+        return matchesDrawerChange(configs, sessions, { organizationId, companyId }, change, stage);
+      };
+      if (!organizationId || !companyId || !(await matches('before'))) throw new StaleDrawerError();
+      const ref = change.kind === 'limit'
+        ? { resource: 'pos-configs', id: String(change.configId) }
+        : { resource: 'pos-sessions', id: String(change.sessionId) };
+      return requireResolvedOperationEffect(await executeOperationWithCanonicalReadback({
+        resolveBeforeDispatch: false,
+        resolveEffect: async () => await matches('after') ? ref : null,
+        dispatch: () => dispatchDrawerChange(companyId, change),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      }));
+    },
+    onSettled: () => invalidatePosQueries(qc, organizationId),
+  });
+}
+
+function dispatchDrawerChange(companyId: bigint, change: DrawerChange) {
+  if (change.kind === 'limit') {
+    return dispatchNamedOperation('set_pos_cash_variance_limit', {
+      companyId, configId: change.configId, limit: change.limit,
+    }, 'POS drawer change failed');
+  }
+  if (change.kind === 'review') {
+    return dispatchNamedOperation('review_pos_session_close', {
+      companyId, sessionId: change.sessionId, requestId: change.pending.requestId,
+      approve: change.approve, reviewReason: change.reason,
+    }, 'POS drawer change failed');
+  }
+  return dispatchNamedOperation('request_pos_session_close', {
+    companyId, sessionId: change.sessionId, requestId: change.decision.requestId,
+    cashRegisterBalanceEndReal: change.decision.counted, varianceReason: change.decision.reason,
+  }, 'POS drawer change failed');
+}
+
 export function useComputePosSessionTotals(organizationId: bigint) {
   const qc = useQueryClient();
   return useMutation({
@@ -408,6 +459,9 @@ export function useComputePosSessionTotals(organizationId: bigint) {
   });
 }
 
+/** A server rejection guarantees the attempted order was not committed. */
+export class PosOrderRejectedError extends Error {}
+
 export function useCreatePosOrder(organizationId: bigint) {
   const qc = useQueryClient();
   return useMutation<void, Error, CreatePosOrderParams>({
@@ -416,8 +470,22 @@ export function useCreatePosOrder(organizationId: bigint) {
         params: stdbParamsToJson(params as object, 'CreatePosOrderParams'),
       });
       const r = await apiFetch(urlPath, init);
-      if (!r.ok) throw new Error('Failed to create POS order');
+      if (!r.ok) {
+        const outcome = await decodeOperationDispatch(r, 'Failed to create POS order');
+        const message = 'message' in outcome && typeof outcome.message === 'string'
+          ? outcome.message
+          : 'Failed to create POS order';
+        if ([400, 401, 403, 422].includes(r.status)) throw new PosOrderRejectedError(message);
+        throw new Error(message);
+      }
     },
-    onSuccess: () => invalidatePosQueries(qc, organizationId),
+    onSuccess: async () => {
+      invalidatePosQueries(qc, organizationId);
+      const key = rqBigIntKey(organizationId);
+      await Promise.all(['pos-orders', 'stock-quants', 'stock-pickings', 'stock-moves',
+        'products', 'account-moves', 'account-move-lines'].map((resource) =>
+          qc.invalidateQueries({ queryKey: [resource, key] }),
+      ));
+    },
   });
 }

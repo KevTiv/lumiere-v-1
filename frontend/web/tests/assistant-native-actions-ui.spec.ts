@@ -38,6 +38,9 @@ for (const width of [390, 1440]) {
     await page.getByTestId("discard-changes-confirm").click()
     await expect(dialog).not.toBeVisible()
     await expect(
+      page.getByTestId("assistant-native-action").getByRole("status"),
+    ).toHaveText("Form opened")
+    await expect(
       page.getByRole("link", { name: "Canonical order 42", exact: true }),
     ).toHaveAttribute("href", "/sales?tab=orders&filter=id%3A42")
     await expect(
@@ -76,7 +79,7 @@ for (const width of [390, 1440]) {
       .click()
     await expect(
       page.getByTestId("assistant-native-action").getByRole("alert"),
-    ).toContainText("This action could not be opened")
+    ).toHaveText("You do not currently have access to this action.")
     await expect(
       page.getByTestId("form-modal-assistant-fixture-order"),
     ).toHaveCount(0)
@@ -94,7 +97,9 @@ for (const width of [390, 1440]) {
       .click()
     await expect(
       page.getByTestId("assistant-native-action").getByRole("alert"),
-    ).toContainText("This action could not be opened")
+    ).toHaveText(
+      "The company or signed-in user changed. Ask again in the current workspace.",
+    )
     await expect(
       page.getByTestId("form-modal-assistant-fixture-order"),
     ).toHaveCount(0)

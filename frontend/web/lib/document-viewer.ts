@@ -1,4 +1,5 @@
 import { decodeQueryListResponse } from "@lumiere/api-client"
+import { stbTimestampToExactIso } from "@lumiere/erp-shared/stb-timestamp"
 import { CSV_IMPORT_LIMITS } from "@lumiere/erp-shared/csv-import-safety"
 import {
   DOCX_DOCUMENT_MIME,
@@ -72,6 +73,9 @@ export type DocumentViewerSource = {
   documentId: string
   versionId?: string
   versionNumber?: number
+  createdBy?: string
+  createdAt?: string
+  changesDescription?: string
   fileName: string
   mimeType: string
   size: number
@@ -138,6 +142,16 @@ function id(value: unknown): string | null {
     : null
 }
 
+/** Read the company from a listed document. An omitted field is not organization-wide. */
+export function documentViewerCompanyId(
+  row: unknown,
+): bigint | null | undefined {
+  const company = field(row, "companyId", "company_id")
+  if (company === null) return null
+  const companyId = id(company)
+  return companyId ? BigInt(companyId) : undefined
+}
+
 function number(value: unknown): number | undefined {
   const parsed = id(value)
   return parsed !== null && BigInt(parsed) <= BigInt(Number.MAX_SAFE_INTEGER)
@@ -199,12 +213,13 @@ export function resolveDocumentViewerManifest(options: {
   const matches = documents.filter((row) => id(field(row, "id")) === documentId)
   if (matches.length !== 1) throw new DocumentViewerError("unavailable")
   const document = matches[0]
-  const company = field(document, "companyId", "company_id")
+  const companyId = documentViewerCompanyId(document)
   if (
     id(field(document, "organizationId", "organization_id")) !==
       String(scope.organizationId) ||
     field(document, "isDeleted", "is_deleted") !== false ||
-    (company !== null && id(company) !== scope.companyId?.toString())
+    (companyId !== null &&
+      (companyId === undefined || companyId !== scope.companyId))
   ) {
     throw new DocumentViewerError("unavailable")
   }
@@ -259,7 +274,15 @@ export function resolveDocumentViewerManifest(options: {
     ) {
       throw new DocumentViewerError("integrity")
     }
-    choices.push({ ...bytes, versionId: version, versionNumber, isCurrent })
+    choices.push({
+      ...bytes,
+      versionId: version,
+      versionNumber,
+      isCurrent,
+      createdBy: text(field(row, "createdBy", "created_by")),
+      createdAt: stbTimestampToExactIso(field(row, "createdAt", "created_at")) ?? undefined,
+      changesDescription: text(field(row, "changesDescription", "changes_description")),
+    })
   }
   choices.sort((a, b) => (b.versionNumber ?? 0) - (a.versionNumber ?? 0))
   const selected =
@@ -459,17 +482,13 @@ function isWordPreviewBlock(value: unknown): value is WordPreviewBlock {
     : kind === "table" && isPreviewRows(field(value, "rows"))
 }
 
-/** Request bounded display data from the authorized blob route, without transferring Office bytes. */
-export async function readDocumentOfficePreview(
+/** Refresh access to the exact version before accepting any derived text or cells. */
+async function readPinnedPreview(
   source: DocumentViewerSource,
   scope: DocumentViewerScope,
   fetcher: DocumentViewerFetch,
   signal: AbortSignal,
-): Promise<OfficeDocumentPreview> {
-  const kind = documentPreviewKind(source.mimeType)
-  if (kind !== "xlsx" && kind !== "docx")
-    throw new DocumentViewerError("invalid")
-  if (source.size > 5_000_000) throw new DocumentViewerError("tooLarge")
+): Promise<unknown> {
   const url = financeSourceUrl(source.url, scope.organizationId)
   if (!url || !/^[a-f0-9]{64}$/.test(source.checksum))
     throw new DocumentViewerError("invalid")
@@ -503,7 +522,39 @@ export async function readDocumentOfficePreview(
   )
     throw new DocumentViewerError("integrity")
   const preview = field(body, "preview")
-  if (field(preview, "kind") !== kind) throw new DocumentViewerError("invalid")
+  if (field(preview, "kind") !== documentPreviewKind(source.mimeType))
+    throw new DocumentViewerError("invalid")
+  return preview
+}
+
+export async function readDocumentPdfText(
+  source: DocumentViewerSource,
+  scope: DocumentViewerScope,
+  fetcher: DocumentViewerFetch,
+  signal: AbortSignal,
+): Promise<string | null> {
+  if (source.mimeType !== "application/pdf" || !source.versionId)
+    throw new DocumentViewerError("invalid")
+  const preview = await readPinnedPreview(source, scope, fetcher, signal)
+  const value = field(preview, "text")
+  if (value === null) return null
+  if (!isPreviewText(value, 65_536) || !value.trim())
+    throw new DocumentViewerError("invalid")
+  return value
+}
+
+/** Request bounded display data from the authorized blob route, without transferring Office bytes. */
+export async function readDocumentOfficePreview(
+  source: DocumentViewerSource,
+  scope: DocumentViewerScope,
+  fetcher: DocumentViewerFetch,
+  signal: AbortSignal,
+): Promise<OfficeDocumentPreview> {
+  const kind = documentPreviewKind(source.mimeType)
+  if (kind !== "xlsx" && kind !== "docx")
+    throw new DocumentViewerError("invalid")
+  if (source.size > 5_000_000) throw new DocumentViewerError("tooLarge")
+  const preview = await readPinnedPreview(source, scope, fetcher, signal)
   if (kind === "xlsx") {
     const sheets = field(preview, "sheets")
     if (
@@ -679,7 +730,7 @@ export function parseDocumentCsv(value: string): {
   return scanDocumentCsv(value.replace(/^\uFEFF/, ""), ",")
 }
 
-function decodeDocumentCsv(
+export function decodeDocumentCsv(
   bytes: Uint8Array,
   selected?: DocumentCsvOptions["encoding"],
 ) {

@@ -1,11 +1,12 @@
 use chrono::{SecondsFormat, Utc};
+use serde::Deserialize;
 use stdb_client::StdbClient;
 
 use crate::{
     error::ApiError,
     reports::{
-        commercial::IdRow,
         common::{ReportCurrency, ReportEnvelope, ReportKey, SourceRowCount},
+        daily_business_summary::SaleState,
         margin_supply::{
             margin_supply_outlook, MarginProductRow, MarginReplenishmentRow, MarginSaleLineRow,
             MarginStockRow,
@@ -15,9 +16,16 @@ use crate::{
 };
 
 use super::{
-    query_company, query_typed, scope_for, source_watermark, sql_id_list, ReportPreview,
-    ValidatedPreviewRequest, QUERY_LIMIT,
+    query_company, query_company_rows_by_id_column, query_typed, scope_for, source_watermark,
+    ReportPreview, ValidatedPreviewRequest, QUERY_LIMIT,
 };
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SaleOrderIdQueryRow {
+    id: u64,
+    state: SaleState,
+}
 
 pub(super) async fn preview_margin_supply_outlook(
     client: &StdbClient,
@@ -27,26 +35,31 @@ pub(super) async fn preview_margin_supply_outlook(
 ) -> Result<ReportPreview, ApiError> {
     let company = query_company(client, organization_id, request.company_id).await?;
     let window = month_window(request.date, &request.timezone)?;
-    let orders: Vec<IdRow> = query_typed(
+    let orders: Vec<SaleOrderIdQueryRow> = query_typed(
         client,
         "sale_order",
         format!(
-            "SELECT id FROM sale_order WHERE organization_id = {organization_id} AND company_id = {} AND state IN ('Sale', 'Done') AND date_order >= '{}' AND date_order < '{}' LIMIT {QUERY_LIMIT}",
+            "SELECT id, state FROM sale_order WHERE organization_id = {organization_id} AND company_id = {} AND date_order >= '{}' AND date_order < '{}' LIMIT {QUERY_LIMIT}",
             company.id, window.start_sql, window.end_sql
         ),
     )
     .await?;
-    let ids = sql_id_list(&orders.iter().map(|row| row.id).collect::<Vec<_>>());
-    let sales = if ids.is_empty() {
+    let confirmed_order_ids: Vec<u64> = orders
+        .into_iter()
+        .filter(|row| matches!(row.state, SaleState::Sale | SaleState::Done))
+        .map(|row| row.id)
+        .collect();
+    let sales = if confirmed_order_ids.is_empty() {
         vec![]
     } else {
-        query_typed::<MarginSaleLineRow>(
+        query_company_rows_by_id_column::<MarginSaleLineRow>(
             client,
+            organization_id,
+            company.id,
             "sale_order_line",
-            format!(
-                "SELECT product_id, product_template_id, product_uom_qty, price_subtotal, purchase_price, currency_id, is_service, display_type FROM sale_order_line WHERE organization_id = {organization_id} AND company_id = {} AND order_id IN ({ids}) LIMIT {QUERY_LIMIT}",
-                company.id
-            ),
+            "product_id, product_template_id, product_uom_qty, price_subtotal, purchase_price, currency_id, is_service, display_type",
+            "order_id",
+            &confirmed_order_ids,
         )
         .await?
     };

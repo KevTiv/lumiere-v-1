@@ -1,5 +1,6 @@
 "use client"
 
+import { SUBMITTED_ROW_ENTITIES } from "@lumiere/query-hooks/hooks/csv-import-request"
 import { useEffect, useId, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useErpSession } from "@lumiere/erp-session"
@@ -49,6 +50,7 @@ import {
 } from "./import-preparation-editor"
 
 interface Props {
+  defaultDestination?: ImportPreparationSection["targetEntity"]
   task: ChatImportTask
   organizationId: number
   companyId: number
@@ -68,6 +70,7 @@ export function ImportPreparationPanel(props: Props) {
 
 function PreparationEditor({
   task,
+  defaultDestination = "source_observation",
   organizationId,
   companyId,
   onPrepared,
@@ -94,7 +97,12 @@ function PreparationEditor({
     queryFn: () => listImportRecipes(apiFetch, scope),
     enabled: !!actor,
   })
-  const [selectedFile, setSelectedFile] = useState(task.files[0]!.fileName)
+  const [selectedFile, setSelectedFile] = useState(
+    () =>
+      task.coverage?.files.find(
+        (file) => file.status === "held" && file.availableWorksheets?.length,
+      )?.fileName ?? task.files[0]!.fileName,
+  )
   const [rules, setRules] = useState<Record<string, ImportPreparationRules>>(
     () => savedPreparationRules(task),
   )
@@ -192,9 +200,18 @@ function PreparationEditor({
     !alreadySaved &&
     /^[a-z][a-z0-9_-]{0,99}$/.test(recipeKey) &&
     recipeName.trim().length > 0
-  const currentCoverage = task.coverage?.files.find(
-    (file) => file.fileName === selectedFile,
+  const currentCoverage =
+    task.coverage?.files.filter((file) => file.fileName === selectedFile) ?? []
+  const availableWorksheets =
+    currentCoverage.find((file) => file.availableWorksheets)
+      ?.availableWorksheets ?? []
+  const selectedWorksheets = options.worksheetNames ?? []
+  const needsWorksheetSelection =
+    availableWorksheets.length > 0 && selectedWorksheets.length === 0
+  const pendingWorkbook = task.coverage?.files.some(
+    (file) => file.status === "held" && file.availableWorksheets?.length,
   )
+  const sourceIsWorkbook = selectedFile.toLowerCase().endsWith(".xlsx")
 
   return (
     <section
@@ -220,22 +237,46 @@ function PreparationEditor({
               : "settings.importPreparation.partialCoverage",
             {
               defaultValue: task.coverage.complete
-                ? "Every source record is accounted for as review data, a header or a blank record."
+                ? "Every selected source record is accounted for as review data, a header or a blank record."
                 : "Some source files are held. Review their errors before treating the import as complete.",
             },
           )}
         </p>
+      )}
+      {!!task.coverage?.shopSalesTotals?.length && (
+        <div className="space-y-1 text-sm">
+          <h4 className="font-medium">{t("settings.importPreparation.shopSalesTotals", { defaultValue: "Prepared Shop Sales totals" })}</h4>
+          <ul className="space-y-1">
+            {task.coverage.shopSalesTotals.map(({ currency, rows, amount }) => (
+              <li key={currency}>
+                {t("settings.importPreparation.shopSalesTotal", {
+                  defaultValue: "{{currency}} {{amount}} · {{count}} source rows",
+                  currency, amount, count: rows,
+                })}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {task.coverage?.files.some((file) => file.error) && (
         <ul className="list-disc pl-5 text-sm">
           {task.coverage.files
             .filter((file) => file.error)
             .map((file) => (
-              <li key={file.fileName}>
-                {file.fileName}: {file.error}
+              <li key={JSON.stringify([file.fileName, file.worksheet])}>
+                {[file.fileName, file.worksheet].filter(Boolean).join(" · ")} —{" "}
+                {file.error}
               </li>
             ))}
         </ul>
+      )}
+      {task.coverage ? <ReportControls files={task.coverage.files} /> : null}
+      {!!task.coverage?.reconciliation.length && (
+        <ReconciliationCoverage
+          key={task.requestId}
+          groups={task.coverage.reconciliation}
+          files={task.coverage.files}
+        />
       )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -247,7 +288,7 @@ function PreparationEditor({
           {notice}
         </p>
       )}
-      <details>
+      <details open={pendingWorkbook || undefined}>
         <summary className="cursor-pointer font-medium">
           {t("settings.importPreparation.editRules", {
             defaultValue: "Review language and layout rules",
@@ -265,9 +306,55 @@ function PreparationEditor({
               label: file.fileName,
             }))}
           />
-          {currentCoverage && (
-            <SourceCoverage key={selectedFile} coverage={currentCoverage} />
+          {availableWorksheets.length > 0 && (
+            <fieldset className="space-y-2">
+              <legend className="font-medium">
+                {t("settings.importPreparation.worksheets", {
+                  defaultValue: "Worksheets to prepare",
+                })}
+              </legend>
+              <p className="text-sm text-muted-foreground">
+                {t("settings.importPreparation.worksheetHint", {
+                  defaultValue:
+                    "Choose the sheets to include. Each sheet keeps its original rows and can have its own mapping.",
+                })}
+              </p>
+              {availableWorksheets.map((worksheet) => (
+                <IdentityChoice
+                  key={worksheet}
+                  label={worksheet}
+                  checked={selectedWorksheets.includes(worksheet)}
+                  disabled={operation.isPending}
+                  onChange={(checked) => {
+                    const worksheets = availableWorksheets.filter((name) =>
+                      name === worksheet
+                        ? checked
+                        : selectedWorksheets.includes(name),
+                    )
+                    const sections = options.sections?.map((section) => ({
+                      ...section,
+                      worksheetName:
+                        section.worksheetName ??
+                        selectedWorksheets[0] ??
+                        worksheets[0],
+                    }))
+                    change({
+                      worksheetNames:
+                        worksheets.length > 0 ? worksheets : undefined,
+                      sections,
+                      delimiter: undefined,
+                    })
+                  }}
+                />
+              ))}
+            </fieldset>
           )}
+          {currentCoverage.map((coverage) => (
+            <SourceCoverage
+              key={JSON.stringify([selectedFile, coverage.worksheet])}
+              coverage={coverage}
+            />
+          ))}
           {options.expectedLayoutSha256 && (
             <div className="space-y-2 text-sm">
               <p>
@@ -288,52 +375,54 @@ function PreparationEditor({
             </div>
           )}
           <div className="grid gap-3 md:grid-cols-2">
-            <Choice
-              label={t("settings.importPreparation.delimiter", {
-                defaultValue: "Column separator",
-              })}
-              value={options.delimiter ?? "detect"}
-              onChange={(value) =>
-                change({
-                  delimiter:
-                    value === "detect"
-                      ? undefined
-                      : (value as ImportPreparationRules["delimiter"]),
-                })
-              }
-              options={[
-                {
-                  value: "detect",
-                  label: t("settings.importPreparation.detect", {
-                    defaultValue: "Use strict detection",
-                  }),
-                },
-                {
-                  value: ",",
-                  label: t("settings.importPreparation.comma", {
-                    defaultValue: "Comma",
-                  }),
-                },
-                {
-                  value: ";",
-                  label: t("settings.importPreparation.semicolon", {
-                    defaultValue: "Semicolon",
-                  }),
-                },
-                {
-                  value: "\t",
-                  label: t("settings.importPreparation.tab", {
-                    defaultValue: "Tab",
-                  }),
-                },
-                {
-                  value: "|",
-                  label: t("settings.importPreparation.pipe", {
-                    defaultValue: "Vertical bar",
-                  }),
-                },
-              ]}
-            />
+            {!sourceIsWorkbook && (
+              <Choice
+                label={t("settings.importPreparation.delimiter", {
+                  defaultValue: "Column separator",
+                })}
+                value={options.delimiter ?? "detect"}
+                onChange={(value) =>
+                  change({
+                    delimiter:
+                      value === "detect"
+                        ? undefined
+                        : (value as ImportPreparationRules["delimiter"]),
+                  })
+                }
+                options={[
+                  {
+                    value: "detect",
+                    label: t("settings.importPreparation.detect", {
+                      defaultValue: "Use strict detection",
+                    }),
+                  },
+                  {
+                    value: ",",
+                    label: t("settings.importPreparation.comma", {
+                      defaultValue: "Comma",
+                    }),
+                  },
+                  {
+                    value: ";",
+                    label: t("settings.importPreparation.semicolon", {
+                      defaultValue: "Semicolon",
+                    }),
+                  },
+                  {
+                    value: "\t",
+                    label: t("settings.importPreparation.tab", {
+                      defaultValue: "Tab",
+                    }),
+                  },
+                  {
+                    value: "|",
+                    label: t("settings.importPreparation.pipe", {
+                      defaultValue: "Vertical bar",
+                    }),
+                  },
+                ]}
+              />
+            )}
             <Choice
               label={t("settings.importPreparation.decimal", {
                 defaultValue: "Decimal separator",
@@ -422,6 +511,7 @@ function PreparationEditor({
             <SectionEditor
               key={`${selectedFile}:${index}`}
               section={section}
+              worksheetNames={selectedWorksheets}
               onChange={(next) =>
                 change({
                   sections: options.sections!.map((current, position) =>
@@ -441,17 +531,23 @@ function PreparationEditor({
           <Button
             size="sm"
             variant="outline"
-            disabled={(options.sections?.length ?? 0) >= 50}
+            disabled={
+              (options.sections?.length ?? 0) >= 50 || needsWorksheetSelection
+            }
             onClick={() =>
               change({
                 sections: [
                   ...(options.sections ?? []),
                   {
                     key: nextPreparationSectionKey(options.sections ?? []),
+                    worksheetName: selectedWorksheets[0],
                     headerRecord: 1,
                     firstRecord: 2,
-                    lastRecord: Math.max(2, currentCoverage?.recordCount ?? 2),
-                    targetEntity: "source_observation",
+                    lastRecord: Math.max(
+                      2,
+                      currentCoverage[0]?.recordCount ?? 2,
+                    ),
+                    targetEntity: defaultDestination,
                     expectedHeaders: [""],
                   },
                 ],
@@ -469,7 +565,11 @@ function PreparationEditor({
           )}
           <div>
             <Button
-              disabled={!parsed.success || operation.isPending}
+              disabled={
+                !parsed.success ||
+                operation.isPending ||
+                needsWorksheetSelection
+              }
               onClick={() => operation.mutate("prepare")}
             >
               {t("settings.importPreparation.prepare", {
@@ -576,22 +676,18 @@ function PreparationEditor({
           </Button>
         </fieldset>
       </details>
-      {!!task.coverage?.reconciliation.length && (
-        <ReconciliationCoverage
-          key={task.requestId}
-          groups={task.coverage.reconciliation}
-        />
-      )}
     </section>
   )
 }
 
 function SectionEditor({
   section,
+  worksheetNames,
   onChange,
   onRemove,
 }: {
   section: ImportPreparationSection
+  worksheetNames: string[]
   onChange: (next: ImportPreparationSection) => void
   onRemove: () => void
 }) {
@@ -600,12 +696,27 @@ function SectionEditor({
   const change = (patch: Partial<ImportPreparationSection>) =>
     onChange({ ...section, ...patch })
   const fieldLabel = (field: PreparationField) =>
-    t(`settings.importPreparation.fields.${field}`, {
-      defaultValue: preparationFieldLabels[field],
-    })
+    field === "type_" && section.targetEntity === "mrp_bom"
+      ? t("manufacturing.billsOfMaterials.columns.type")
+      : t(`settings.importPreparation.fields.${field}`, {
+          defaultValue: preparationFieldLabels[field],
+        })
   return (
     <div className="space-y-3 rounded border p-3">
       <div className="grid gap-3 md:grid-cols-2">
+        {worksheetNames.length > 0 && (
+          <Choice
+            label={t("settings.importPreparation.worksheet", {
+              defaultValue: "Worksheet",
+            })}
+            value={section.worksheetName ?? worksheetNames[0]!}
+            options={worksheetNames.map((name) => ({
+              value: name,
+              label: name,
+            }))}
+            onChange={(worksheetName) => change({ worksheetName })}
+          />
+        )}
         <TextField
           label={t("settings.importPreparation.sectionName", {
             defaultValue: "Section name",
@@ -639,6 +750,12 @@ function SectionEditor({
           }}
           options={[
             {
+              value: "farm_event",
+              label: t("settings.importPreparation.farmEvents", {
+                defaultValue: "Farm batch events",
+              }),
+            },
+            {
               value: "source_observation",
               label: t("settings.importPreparation.observations", {
                 defaultValue: "Historical source observations",
@@ -662,6 +779,10 @@ function SectionEditor({
                 defaultValue: "Warehouse locations",
               }),
             },
+            ...SUBMITTED_ROW_ENTITIES.map((value) => ({
+              value,
+              label: t(`settings.importTask.nativeEntity.${value}`),
+            })),
           ]}
         />
         <TextField
@@ -813,9 +934,11 @@ function SectionReuseRules({
 }) {
   const { t } = useTranslation()
   const fieldLabel = (field: PreparationField) =>
-    t(`settings.importPreparation.fields.${field}`, {
-      defaultValue: preparationFieldLabels[field],
-    })
+    field === "type_" && section.targetEntity === "mrp_bom"
+      ? t("manufacturing.billsOfMaterials.columns.type")
+      : t(`settings.importPreparation.fields.${field}`, {
+          defaultValue: preparationFieldLabels[field],
+        })
   const textFields = editablePreparationTextFields(section)
   const identityFields = identityPreparationFields(section)
   const selectedIdentities = section.identityFields ?? []
@@ -1189,13 +1312,201 @@ function SourceCoverage({
   )
 }
 
+type CoverageFile = ImportCoverage["files"][number]
+type ReportControl = NonNullable<CoverageFile["controls"]>[number]
+
+function ReportControlAmounts({ control }: { control: ReportControl }) {
+  const { t } = useTranslation()
+  const unknown = t("settings.importReview.unknown")
+  return (
+    <dl className="space-y-1 text-sm">
+      <div className="flex flex-wrap gap-x-2">
+        <dt>
+          {t("settings.importPreparation.reportedTotal", {
+            defaultValue: "Reported",
+          })}
+        </dt>
+        <dd className="tabular-nums">{control.reported ?? unknown}</dd>
+      </div>
+      <div className="flex flex-wrap gap-x-2">
+        <dt>
+          {t("settings.importPreparation.computedTotal", {
+            defaultValue: "Sum of numeric lines",
+          })}
+        </dt>
+        <dd className="tabular-nums">{control.computed}</dd>
+      </div>
+      <div className="flex flex-wrap gap-x-2">
+        <dt>
+          {t("settings.importPreparation.totalDifference", {
+            defaultValue: "Reported minus calculated",
+          })}
+        </dt>
+        <dd
+          className={
+            control.difference != null &&
+            !/^-?0+(?:\.0+)?$/.test(control.difference)
+              ? "font-medium tabular-nums text-destructive"
+              : "tabular-nums"
+          }
+        >
+          {control.difference ?? unknown}
+        </dd>
+      </div>
+      <div className="flex flex-wrap gap-x-2">
+        <dt>
+          {t("settings.importPreparation.controlCurrency", {
+            defaultValue: "Currency",
+          })}
+        </dt>
+        <dd>{control.currency ?? unknown}</dd>
+      </div>
+      {control.missingLineValues > 0 ? (
+        <div className="flex flex-wrap gap-x-2">
+          <dt>
+            {t("settings.importPreparation.missingLineValues", {
+              defaultValue: "Lines with no usable amount",
+            })}
+          </dt>
+          <dd>{control.missingLineValues}</dd>
+        </div>
+      ) : null}
+    </dl>
+  )
+}
+
+function ReportControls({ files }: { files: CoverageFile[] }) {
+  const { t } = useTranslation()
+  const [page, setPage] = useState(0)
+  const controls = files.flatMap((file) =>
+    (file.controls ?? []).map((control) => ({ file, control })),
+  )
+  if (!controls.length) return null
+  const currentPage = Math.min(page, Math.ceil(controls.length / 50) - 1)
+  return (
+    <details className="space-y-2 text-sm">
+      <summary className="cursor-pointer font-medium">
+        {t("settings.importPreparation.reportControls", {
+          defaultValue: "Reported and calculated subtotals ({{count}})",
+          count: controls.length,
+        })}
+      </summary>
+      <p>
+        {t("settings.importPreparation.reportControlPurpose", {
+          defaultValue:
+            "Use these totals to check coverage and investigate differences in the source report.",
+        })}
+      </p>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {controls
+          .slice(currentPage * 50, (currentPage + 1) * 50)
+          .map(({ file, control }) => (
+            <li
+              key={JSON.stringify([
+                file.fileName,
+                file.worksheet,
+                control.row,
+                control.sectionKey,
+              ])}
+              className="min-w-0 space-y-1 rounded border p-2"
+            >
+              <p className="font-medium">{control.label}</p>
+              <p className="break-words text-muted-foreground">
+                {[
+                  file.fileName,
+                  file.worksheet,
+                  t("settings.importPreparation.controlRow", {
+                    defaultValue: "Row {{row}}",
+                    row: control.row,
+                  }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <ReportControlAmounts control={control} />
+            </li>
+          ))}
+      </ul>
+      <CoveragePages
+        page={currentPage}
+        total={controls.length}
+        onPage={setPage}
+      />
+    </details>
+  )
+}
+
+function ReconciliationProductDetails({
+  evidence,
+  conflict,
+}: {
+  evidence?: ImportCoverage["reconciliation"][number]["productEvidence"]
+  conflict?: ImportCoverage["reconciliation"][number]["productConflict"]
+}) {
+  const { t } = useTranslation()
+  const details = evidence ?? conflict
+  if (!details) return null
+
+  const reason = "value" in details ? {
+    source_sku: t("settings.importPreparation.matchingSourceSku", {
+      defaultValue: "Matching source SKU {{value}}", value: details.value,
+    }),
+    source_barcode: t("settings.importPreparation.matchingSourceBarcode", {
+      defaultValue: "Matching source barcode {{value}}", value: details.value,
+    }),
+    reviewed_alias: t("settings.importPreparation.reviewedProductAlias", {
+      defaultValue: "Reviewed product alias · {{value}}", value: details.value,
+    }),
+  }[details.kind] : {
+    unconfirmed_label: t("settings.importPreparation.unconfirmedProductLabel", {
+      defaultValue: "These labels need a matching SKU, barcode, or reviewed product alias.",
+    }),
+    conflicting_identifiers: t("settings.importPreparation.conflictingProductIdentifiers", {
+      defaultValue: "Check the different product identifiers in the source rows.",
+    }),
+    conflicting_variant: t("settings.importPreparation.conflictingProductVariant", {
+      defaultValue: "Check which product variant was sold. The source rows describe different variants.",
+    }),
+  }[details.kind]
+  return (
+    <div className="mt-1 space-y-1">
+      <p className="break-words">{reason}</p>
+      <p className="text-muted-foreground">{t("settings.importPreparation.originalProductLabels", {
+        defaultValue: "Original product labels",
+      })}</p>
+      <ul className="list-disc space-y-1 pl-5">
+        {details.labels.map((label, index) => (
+          <li key={index} className="whitespace-pre-wrap break-words">{label}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function ReconciliationCoverage({
   groups,
+  files,
 }: {
   groups: ImportCoverage["reconciliation"]
+  files: CoverageFile[]
 }) {
   const { t } = useTranslation()
   const [page, setPage] = useState(0)
+  const controlsByReport = new Map<string, ReportControl[]>()
+  for (const file of files) {
+    for (const control of file.controls ?? []) {
+      if (control.reportRow == null) continue
+      const key = JSON.stringify([
+        file.fileName,
+        file.sourceSha256,
+        file.worksheet,
+        control.reportRow,
+      ])
+      const controls = controlsByReport.get(key) ?? []
+      controls.push(control)
+      controlsByReport.set(key, controls)
+    }
+  }
   const statusLabel = (
     status: ImportCoverage["reconciliation"][number]["status"],
   ) =>
@@ -1218,35 +1529,81 @@ function ReconciliationCoverage({
       <summary className="cursor-pointer font-medium">
         {t("settings.importPreparation.reconciliationGroups", {
           defaultValue:
-            "{{count}} source overlap or identity groups need review",
+            "{{count}} source overlap or identity groups",
           count: groups.length,
         })}
       </summary>
       <p>
         {t("settings.importPreparation.reconciliationBoundary", {
           defaultValue:
-            "These comparisons hold source rows for review. They do not establish a payment, overwrite existing records, or combine report totals.",
+            "Matching records with a retained row count once in the proposal. Other groups need review.",
         })}
       </p>
       <ul className="space-y-2">
-        {groups.slice(page * 50, (page + 1) * 50).map((group, index) => (
+        {groups.slice(page * 50, (page + 1) * 50).map(({ retainedSource, sources, status, productEvidence, productConflict }, index) => (
           <li key={page * 50 + index} className="rounded border p-2">
-            <p className="font-medium">{statusLabel(group.status)}</p>
-            <p>
-              {group.sources
-                .slice(0, 10)
-                .map(
-                  (source) =>
-                    `${source.fileName}: ${source.rowStart === source.rowEnd ? source.rowStart : `${source.rowStart}–${source.rowEnd}`}`,
+            <p className="font-medium">{retainedSource
+              ? t("settings.importPreparation.reconciledRecord", { defaultValue: "Matching rows counted once" })
+              : statusLabel(status)}</p>
+            <ReconciliationProductDetails evidence={productEvidence} conflict={productConflict} />
+            <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+              {(retainedSource
+                ? [retainedSource, ...sources.filter(source => JSON.stringify(source) !== JSON.stringify(retainedSource)).slice(0, 9)]
+                : sources.slice(0, 10)
+              ).map((source) => {
+                const key = JSON.stringify([
+                  source.fileName,
+                  source.sourceSha256,
+                  source.worksheet ?? null,
+                  source.rowStart,
+                ])
+                const controls = controlsByReport.get(key) ?? []
+                return (
+                  <li
+                    key={JSON.stringify([
+                      key,
+                      source.rowEnd,
+                      source.sectionKey,
+                      source.itemKey,
+                    ])}
+                    className="min-w-0 space-y-1 rounded border p-2"
+                  >
+                    <p className="break-words font-medium">
+                      {[source.fileName, source.worksheet]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {t("settings.importPreparation.originalRows", {
+                        defaultValue: "Original rows",
+                      })}{" "}
+                      {source.rowStart === source.rowEnd
+                        ? source.rowStart
+                        : `${source.rowStart}–${source.rowEnd}`}
+                      {" · "}
+                      {source.sourceSha256.slice(0, 12)}
+                    </p>
+                    {retainedSource ? <p>{source === retainedSource
+                      ? t("settings.importPreparation.retainedSource", { defaultValue: "Used in the proposal" })
+                      : t("settings.importPreparation.repeatedSource", { defaultValue: "Kept as duplicate evidence" })}</p> : null}
+                    {controls.map((control) => (
+                      <div
+                        key={JSON.stringify([control.sectionKey, control.row])}
+                      >
+                        <p className="font-medium">{control.label}</p>
+                        <ReportControlAmounts control={control} />
+                      </div>
+                    ))}
+                  </li>
                 )
-                .join(" · ")}
-            </p>
-            {group.sources.length > 10 && (
+              })}
+            </ul>
+            {sources.length > 10 && (
               <p>
                 {t("settings.importPreparation.otherRecords", {
                   defaultValue:
                     "Plus {{count}} other source records in this group.",
-                  count: group.sources.length - 10,
+                  count: sources.length - 10,
                 })}
               </p>
             )}

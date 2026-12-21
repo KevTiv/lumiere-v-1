@@ -1,14 +1,19 @@
 "use client"
 
+import { PaymentReviewButton } from "../payment-review-button"
+import { WorkLoadedCount } from "./work-loaded-count"
+
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { KanbanBoard } from "@lumiere/ui/kanban/kanban-board"
 import { KanbanCardContent } from "@lumiere/ui/kanban/kanban-card"
 import { Badge } from "@lumiere/ui/components/badge"
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -50,6 +55,8 @@ import {
 } from "@lumiere/query-hooks/hooks/approvals"
 import {
   humanTaskClaimExpectation,
+  humanTaskCommandReadbackPath,
+  resolveHumanTaskCommandEffect,
   humanTaskDecisionExpectation,
   humanTaskResubmissionExpectation,
   normalizeHumanTaskResubmissionReason,
@@ -60,6 +67,10 @@ import {
   UnresolvedOperationEffectError,
 } from "@lumiere/query-hooks/hooks/operation-effect"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
+import { assistantHistoryReference } from "@/app/api/ai/_lib/history-references"
+import { apiFetch } from "@/lib/api-fetch"
+import { useReferenceInNewErpAiChat } from "@/lib/erp-ai-context"
+import type { AiChatHistoryReference } from "@lumiere/query-hooks/hooks/ai-memory"
 
 const selectClass =
   "h-9 max-w-full"
@@ -89,6 +100,7 @@ export function WorkflowWorkContent({
   onTeamChange: (team: string | null) => void
 }) {
   const { t } = useTranslation()
+  const referenceInChat = useReferenceInNewErpAiChat()
   const taskTitle = (row: WorkTaskRow) => {
     if (row.workSourceTitle?.trim()) return row.workSourceTitle
     const subjectId = row.subjectId ?? row.subject_id
@@ -110,6 +122,35 @@ export function WorkflowWorkContent({
   const commentId = useId()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [approvalReceipt, setApprovalReceipt] = useState<{
+    scopeKey: string; reference: AiChatHistoryReference
+  } | null>(null)
+  const receiptScope = JSON.stringify([scope.organizationId, scope.companyId, scope.actorIdentity, scope.authorizationKey, scope.scope])
+  const currentReceiptScope = useRef(receiptScope)
+  currentReceiptScope.current = receiptScope
+  const currentReceipt = approvalReceipt?.scopeKey === receiptScope ? approvalReceipt.reference : null
+
+  const loadApprovalReceipt = async (expected: HumanTaskCommandExpectation) => {
+    if (expected.commandKind !== "decision" || !referenceInChat) return
+    try {
+      const response = await apiFetch(humanTaskCommandReadbackPath(scope, expected), { cache: "no-store" })
+      if (!response.ok) return
+      const payload: unknown = await response.json()
+      if (!resolveHumanTaskCommandEffect(payload, scope, expected)) return
+      const evidence = (payload as { commandEvidence?: { eventId?: unknown; resultRevision?: unknown } }).commandEvidence
+      const parsed = assistantHistoryReference.safeParse({
+        kind: "approval_receipt", taskId: expected.taskId, eventId: evidence?.eventId,
+        revision: evidence?.resultRevision, idempotencyKey: expected.idempotencyKey,
+        inputHash: expected.inputHash, workScope: scope.scope,
+        ...(expected.actingForIdentityHex ? { actingFor: expected.actingForIdentityHex } : {}),
+      })
+      if (parsed.success && currentReceiptScope.current === receiptScope && mounted.current) {
+        setApprovalReceipt({ scopeKey: receiptScope, reference: parsed.data })
+      }
+    } catch {
+      // The workflow action already reconciled. Reference availability does not change its outcome.
+    }
+  }
   const [unresolved, setUnresolved] =
     useState<HumanTaskCommandExpectation | null>(null)
   const [checkingOutcome, setCheckingOutcome] = useState(false)
@@ -381,6 +422,8 @@ export function WorkflowWorkContent({
       setActor(null)
       setComment("")
       setNotice(t("workBoard.updated"))
+      setApprovalReceipt(null)
+      if (expected?.commandKind === "decision") void loadApprovalReceipt(expected)
     } catch (cause) {
       if (!mounted.current || attempt.current !== (expected ?? preparation))
         return
@@ -515,9 +558,7 @@ export function WorkflowWorkContent({
           </Select>
         </label>
         <div className="flex items-center gap-3">
-          <p className="text-xs text-muted-foreground" role="status">
-            {t("workBoard.loaded", { count: rows.length })}
-          </p>
+          <WorkLoadedCount count={rows.length} isError={query.isError} isPending={query.isPending} />
           <Button
             variant="outline"
             size="sm"
@@ -534,9 +575,14 @@ export function WorkflowWorkContent({
         </p>
       )}
       {notice && (
-        <p role="status" className="text-sm">
-          {notice}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className="text-sm">{notice}</p>
+          {currentReceipt && referenceInChat && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => referenceInChat(currentReceipt, scope.companyId)}>
+              {t("aiChat.history.useInNewChat", { defaultValue: "Use in new chat" })}
+            </Button>
+          )}
+        </div>
       )}
       {query.isError ? (
         <div role="alert" className="rounded-lg border border-destructive p-4">
@@ -548,7 +594,7 @@ export function WorkflowWorkContent({
       ) : (
         <>
           {rows.length === 0 && (
-            <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
+            <p className={workspaceStyles.emptyNotice}>
               {query.hasNextPage
                 ? t("workBoard.moreToSearch")
                 : t("workBoard.empty")}
@@ -679,7 +725,7 @@ export function WorkflowWorkContent({
           }
         }}
       >
-        <SheetContent size="record">
+        <SheetContent size="record" layout="bounded">
           <SheetHeader>
             <SheetTitle>
               {current ? taskTitle(current) : t("workBoard.assignment")}
@@ -689,7 +735,7 @@ export function WorkflowWorkContent({
             </SheetDescription>
           </SheetHeader>
           {review && current && (
-            <div className="space-y-4 p-4">
+            <SheetBody className="space-y-4">
               <p className="text-sm">{current.nodeKey ?? current.node_key}</p>
               <Badge variant="secondary">
                 {t(`workBoard.status.${workStatus(current) ?? "Open"}`)}
@@ -787,7 +833,10 @@ export function WorkflowWorkContent({
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    {actions.map((action) => (
+                    {actions.map((action) => action === "approve" && current.paymentPosting ? (
+                      <PaymentReviewButton key={action} task={current} organizationId={scope.organizationId}
+                        companyId={scope.companyId} actor={actor} disabled={disabled} approve={() => void submit(action)} />
+                    ) : (
                       <Button
                         key={action}
                         variant={action === "reject" ? "outline" : "default"}
@@ -817,7 +866,7 @@ export function WorkflowWorkContent({
                 </p>
               )}
               {!online && <p role="alert">{t("workBoard.offline")}</p>}
-            </div>
+            </SheetBody>
           )}
         </SheetContent>
       </Sheet>

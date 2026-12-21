@@ -1,7 +1,9 @@
+import { manufacturingOrderState, type ManufacturingOrderStateId, type ManufacturingWorkorderStateId } from "@lumiere/erp-shared/state-registry"
+import { manufacturingOrderLabels, manufacturingWorkorderLabels } from "@lumiere/i18n/state-labels"
 import type { TFunction } from "i18next"
 import type { FormConfig, RadioField } from "./form-types"
 
-function moActionRadioOptions(t: TFunction, state: string): RadioField["options"] {
+function moActionRadioOptions(t: TFunction, state: ManufacturingOrderStateId | undefined): RadioField["options"] {
   const o: RadioField["options"] = [
     {
       value: "check_availability",
@@ -14,7 +16,7 @@ function moActionRadioOptions(t: TFunction, state: string): RadioField["options"
   if (state === "Confirmed" || state === "Planned") {
     o.push({ value: "start", label: t("manufacturing.rowActions.start") })
   }
-  if (state === "Progress" || state === "InProgress") {
+  if (state === "Progress") {
     o.push({ value: "produce", label: t("manufacturing.rowActions.recordOutput") })
     o.push({ value: "consume", label: t("manufacturing.rowActions.consumeMaterials") })
     o.push({
@@ -32,7 +34,7 @@ function moActionRadioOptions(t: TFunction, state: string): RadioField["options"
       label: t('manufacturing.rowActions.scrapOutput'),
     });
   }
-  if (state !== 'Done' && state !== 'Cancelled') {
+  if (state && state !== 'Done' && state !== 'Cancelled') {
     o.push({ value: 'cancel', label: t('manufacturing.rowActions.cancel') });
   }
   return o
@@ -53,7 +55,8 @@ export function manufacturingOrderRowActionForm(
   t: TFunction,
   p: ManufacturingOrderRowFormParams,
 ): FormConfig {
-  const moOptions = moActionRadioOptions(t, p.state)
+  const state = manufacturingOrderState.id(p.state)
+  const moOptions = moActionRadioOptions(t, state)
   const defaultMoAction = moOptions[0]?.value ?? "check_availability"
   const wcOpts =
     p.workcenterOptions.length > 0
@@ -71,7 +74,7 @@ export function manufacturingOrderRowActionForm(
     title: t("manufacturing.rowActions.titleOrder"),
     description: t("manufacturing.rowActions.form.moDescription", {
       id: p.recordId,
-      state: p.state,
+      state: state ? manufacturingOrderLabels.label(state, t) : "—",
     }),
     size: "lg",
     icon: "Factory",
@@ -314,7 +317,7 @@ export function manufacturingBomRowActionForm(
 
 export interface ManufacturingWorkorderRowFormParams {
   recordId: string;
-  state: string;
+  state: ManufacturingWorkorderStateId;
   workcenterId: string;
   qualityCheckId?: string;
   qualityState?: string;
@@ -360,7 +363,7 @@ export function manufacturingWorkorderRowActionForm(
     title: t("manufacturing.rowActions.titleWo"),
     description: t("manufacturing.rowActions.form.woDescription", {
       id: p.recordId,
-      state: p.state,
+      state: manufacturingWorkorderLabels.label(p.state, t),
     }),
     size: "md",
     icon: "Wrench",

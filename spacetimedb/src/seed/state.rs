@@ -1,0 +1,163 @@
+//! Shared cross-section identifiers and references threaded through `seed_dev_data`.
+
+use spacetimedb::Identity;
+
+use crate::purchasing::purchase_orders::PurchaseOrder;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct SeedRef {
+    pub(super) id: u64,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct ProductRef {
+    pub(super) id: u64,
+    pub(super) name: String,
+    pub(super) barcode: Option<String>,
+    pub(super) tracking: String,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct SoRef {
+    pub(super) id: u64,
+    pub(super) amount_total: f64,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct AccountRef {
+    pub(super) id: u64,
+    pub(super) code: String,
+    pub(super) name: String,
+}
+
+pub(super) struct SeedState {
+    pub(super) seeder: Identity,
+    pub(super) org_id: u64,
+    pub(super) usd_currency_id: u64,
+    pub(super) eur_currency_id: u64,
+    pub(super) owner_role: SeedRef,
+    pub(super) company_id: u64,
+    pub(super) uom_cat_unit: SeedRef,
+    pub(super) uom_units: SeedRef,
+    pub(super) uom_hours: SeedRef,
+    pub(super) contact_acme: SeedRef,
+    pub(super) contact_globex: SeedRef,
+    pub(super) contact_wayne: SeedRef,
+    pub(super) cat_electronics: SeedRef,
+    pub(super) product_laptop: ProductRef,
+    pub(super) product_mouse: ProductRef,
+    pub(super) wh: SeedRef,
+    pub(super) default_pricelist: SeedRef,
+    pub(super) loc_stock: SeedRef,
+    pub(super) iot_device: SeedRef,
+    pub(super) so1: SoRef,
+    pub(super) po1: Option<PurchaseOrder>,
+    pub(super) acc_ar: AccountRef,
+    pub(super) acc_ap: SeedRef,
+    pub(super) acc_revenue: AccountRef,
+    pub(super) acc_cogs: SeedRef,
+    pub(super) acc_bank: SeedRef,
+    pub(super) journal_sales: SeedRef,
+    pub(super) journal_purchase: SeedRef,
+    pub(super) journal_misc: SeedRef,
+    pub(super) journal_bank: SeedRef,
+    pub(super) invoice1: SeedRef,
+    pub(super) vendor_bill: SeedRef,
+    pub(super) invoice_unpaid1: SeedRef,
+    pub(super) invoice_unpaid1_ar_line: SeedRef,
+    pub(super) payment1: SeedRef,
+    pub(super) analytic_account_sales: SeedRef,
+    pub(super) analytic_account_marketing: SeedRef,
+    pub(super) payment_term_30: SeedRef,
+    pub(super) bank_statement_line: SeedRef,
+    pub(super) dept_sales: SeedRef,
+    pub(super) dept_eng: SeedRef,
+    pub(super) emp_alex: SeedRef,
+    pub(super) emp_jordan: SeedRef,
+    pub(super) emp_casey: SeedRef,
+    pub(super) proj_crm: SeedRef,
+    pub(super) hd_team: SeedRef,
+    pub(super) hd_stage_progress: SeedRef,
+    pub(super) wc_assembly: SeedRef,
+    pub(super) wc_qc: SeedRef,
+    pub(super) bom_laptop: SeedRef,
+    pub(super) folder_contracts: SeedRef,
+    pub(super) agent_ollama: SeedRef,
+    pub(super) message: SeedRef,
+    pub(super) proposal: SeedRef,
+    pub(super) loc_vendor: SeedRef,
+    pub(super) receipt_picking: SeedRef,
+    pub(super) receipt_lot: SeedRef,
+    pub(super) receipt_move_line: SeedRef,
+    pub(super) quality_team_ops: SeedRef,
+    pub(super) quality_reason_demo: SeedRef,
+    pub(super) quality_point_ops: SeedRef,
+}
+
+impl SeedState {
+    pub(super) fn new(seeder: Identity) -> Self {
+        Self {
+            seeder,
+            org_id: 0,
+            usd_currency_id: 0,
+            eur_currency_id: 0,
+            owner_role: Default::default(),
+            company_id: 0,
+            uom_cat_unit: Default::default(),
+            uom_units: Default::default(),
+            uom_hours: Default::default(),
+            contact_acme: Default::default(),
+            contact_globex: Default::default(),
+            contact_wayne: Default::default(),
+            cat_electronics: Default::default(),
+            product_laptop: Default::default(),
+            product_mouse: Default::default(),
+            wh: Default::default(),
+            default_pricelist: Default::default(),
+            loc_stock: Default::default(),
+            iot_device: Default::default(),
+            so1: Default::default(),
+            po1: None,
+            acc_ar: Default::default(),
+            acc_ap: Default::default(),
+            acc_revenue: Default::default(),
+            acc_cogs: Default::default(),
+            acc_bank: Default::default(),
+            journal_sales: Default::default(),
+            journal_purchase: Default::default(),
+            journal_misc: Default::default(),
+            journal_bank: Default::default(),
+            invoice1: Default::default(),
+            vendor_bill: Default::default(),
+            invoice_unpaid1: Default::default(),
+            invoice_unpaid1_ar_line: Default::default(),
+            payment1: Default::default(),
+            analytic_account_sales: Default::default(),
+            analytic_account_marketing: Default::default(),
+            payment_term_30: Default::default(),
+            bank_statement_line: Default::default(),
+            dept_sales: Default::default(),
+            dept_eng: Default::default(),
+            emp_alex: Default::default(),
+            emp_jordan: Default::default(),
+            emp_casey: Default::default(),
+            proj_crm: Default::default(),
+            hd_team: Default::default(),
+            hd_stage_progress: Default::default(),
+            wc_assembly: Default::default(),
+            wc_qc: Default::default(),
+            bom_laptop: Default::default(),
+            folder_contracts: Default::default(),
+            agent_ollama: Default::default(),
+            message: Default::default(),
+            proposal: Default::default(),
+            loc_vendor: Default::default(),
+            receipt_picking: Default::default(),
+            receipt_lot: Default::default(),
+            receipt_move_line: Default::default(),
+            quality_team_ops: Default::default(),
+            quality_reason_demo: Default::default(),
+            quality_point_ops: Default::default(),
+        }
+    }
+}

@@ -49,7 +49,7 @@ def _strip_comments(source: str) -> str:
                 out.append(source[i])
                 i += 1
                 state = "string"
-            elif source[i] == "'":
+            elif source[i] == "'" and not source.startswith("'static", i):
                 out.append(source[i])
                 i += 1
                 state = "char"
@@ -111,7 +111,7 @@ def _matching_brace(source: str, opening: int) -> int:
                 continue
             if char == '"':
                 state = "string"
-            elif char == "'":
+            elif char == "'" and not source.startswith("'static", i):
                 state = "char"
             elif char == "{":
                 depth += 1
@@ -459,7 +459,7 @@ def _validate_conditional_outcomes(repo_root: Path, metadata: dict[str, Any], lo
         if locked.get(entry["operation"]) != entry["operation_id"]:
             raise CoverageError("conditional outcome operation must use its locked identity")
         if entry["target_selector"] != "job.table_name" or set(entry["targets"]) != {
-            "product", "contact", "stock_location", "account_move", "account_move_line"
+            "product", "contact", "stock_location", "account_move", "account_move_line", "sale_order"
         }:
             raise CoverageError("conditional tracked import target scope requires explicit source-owner review")
         source = _relative_source(repo_root, entry["source"]).read_text(encoding="utf-8")
@@ -472,6 +472,14 @@ def _validate_conditional_outcomes(repo_root: Path, metadata: dict[str, Any], lo
         guard = re.search(r'if\s+!matches!\(\s*job\.table_name\.as_str\(\),\s*([^)]*)\)\s*\{\s*return Ok\(\(\)\);', body)
         if guard is None or set(re.findall(r'"([^"\n]+)"', guard.group(1))) != set(entry["targets"]):
             raise CoverageError("conditional import owner must fail out before unadmitted target effects")
+        sales_guard = (
+            'if job.table_name == "sale_order" '
+            '&& metadata[super::sales_imports::SALES_CUSTOM_IMPORT_MARKER].as_u64() != Some(1) '
+            '&& !metadata[super::sales_workbook::RECEIPT_KEY].is_object() { return Ok(()); }'
+        )
+        before_capture = body.partition("RowChange::")[0]
+        if sales_guard not in " ".join(before_capture.split()):
+            raise CoverageError("conditional Sales import requires a marked custom import or workbook receipt")
         if "merge_business_audit_changes(changes, evidence)?" not in body or "audit_matches(" not in body or "found != 1" not in body:
             raise CoverageError("conditional import owner requires exact staged evidence merged with its source outcome")
         for token in ('"correlation_version"', '"request_id"', '"sha256"', '"import_job"', '"import_job_record"', '"import_job_error"'):
@@ -533,7 +541,7 @@ def _validate_dynamic_commit_helpers(
         ):
             raise CoverageError("dynamic helper must be the declared snapshot method")
         signature = _strip_comments(source)[start:].split("{", 1)[0]
-        if not re.search(rf"\b{re.escape(parameter)}\s*:\s*&str\b", signature):
+        if not re.search(rf"\b{re.escape(parameter)}\s*:\s*&(?:'static\s+)?str\b", signature):
             raise CoverageError("dynamic helper must declare its string operation-ID parameter")
         if body.count(COMMIT_CALL) != 1 or OPERATION_RE.findall(body):
             raise CoverageError("dynamic helper must contain one commit call and no literal operation override")

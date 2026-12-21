@@ -13,11 +13,24 @@ pub(crate) mod bounded_windows;
 mod candidate_scope;
 mod company_scope;
 mod definitions;
+mod draft;
 mod human_tasks;
+mod module_schedules;
 mod operations;
+mod simulation;
 mod work_boards;
+mod worker_provisioning;
 
 pub(crate) use company_scope::allowed_company_ids;
+pub(crate) use draft::{read_workflow_draft, DRAFT_RESOURCES};
+pub(crate) use simulation::read_workflow_simulation_trace;
+pub(crate) use worker_provisioning::read_worker_provisioning;
+
+pub(crate) struct WorkflowReadback {
+    pub company_id: Option<u64>,
+    pub response: Value,
+}
+
 pub(crate) use work_boards::{
     read_work_board, work_source_for_model, WorkBoardRequest, WorkScope, WorkSource,
     WorkTaskReadbackRequest,
@@ -25,11 +38,11 @@ pub(crate) use work_boards::{
 
 use candidate_scope::query_human_task_inbox;
 use company_scope::{row_company_allowed, row_optional_company_allowed};
-use definitions::project_workflow_version;
+use definitions::{project_workflow_edge, project_workflow_version};
 use human_tasks::{project_human_task, project_task_event};
 use operations::{
-    project_decision_event, project_migration_plan, project_migration_preflight,
-    project_migration_result, project_outbox,
+    enrich_dead_outbox_rows, project_decision_event, project_migration_plan,
+    project_migration_preflight, project_migration_result, project_outbox,
 };
 
 const HUMAN_TASK_LIST_COLS: &str =
@@ -61,7 +74,7 @@ write_date, metadata";
 
 const WORKFLOW_EDGE_COLS: &str =
     "id, organization_id, company_id, workflow_id, workflow_version_id, \
-edge_key, from_node_key, to_node_key, sequence, signal_key, create_uid, create_date, write_uid, \
+edge_key, from_node_key, to_node_key, sequence, signal_key, condition, create_uid, create_date, write_uid, \
 write_date, metadata";
 
 const WORKFLOW_INSTANCE_COLS: &str =
@@ -78,10 +91,24 @@ const OUTBOX_COLS: &str = "id, organization_id, company_id, instance_id, token_i
 expected_token_revision, edge_id, action_key, semantic_key, delivery_guarantee, queue_job_id, \
 status, revision, error_summary, completed_at, correlation_id, created_at";
 
+const OUTBOX_QUEUE_JOB_COLS: &str =
+    "id, company_id, status, revision, attempt_count, max_attempts, last_retried_at";
+
+const OUTBOX_TOKEN_COLS: &str = "id, company_id, instance_id, node_id, node_key, state";
+
+const OUTBOX_NODE_COLS: &str = "id, name";
+
+const DELIVERY_ATTEMPT_COLS: &str = "id, company_id, object_kind, object_id, attempt_kind, \
+object_revision, queue_job_id, worker_id, response_fingerprint, error_summary, runtime_revision, \
+recorded_at";
+
+const DELIVERY_RECEIPT_COLS: &str = "company_id, kind, object_kind, object_id, object_revision, \
+runtime_revision, queue_job_id, queue_effect_receipt_key, created_at";
+
 const DECISION_EVENT_COLS: &str =
     "id, organization_id, company_id, workflow_id, workflow_version_id, \
 instance_id, token_id, result_token_id, prior_node_key, next_node_key, command_kind, \
-prior_instance_state, next_instance_state, actor, authorization_outcome, action_key, \
+prior_instance_state, next_instance_state, actor, authorization_outcome, condition_result, action_key, \
 prior_revision, next_revision, idempotency_key, domain_receipt, reason, correlation_id, \
 recorded_at";
 
@@ -118,6 +145,8 @@ pub fn is_private_workflow_resource(resource: &str) -> bool {
             | "workflow-migration-preflights"
             | "workflow-migration-results"
             | "workflow-subject-snapshots"
+            | "workflow-module-schedules"
+            | "workflow-worker-provisioning"
             // Legacy keys: fail closed with empty/not-found via early arms below.
             | "approval-requests-inbox"
             | "approval-requests"
@@ -134,8 +163,14 @@ pub async fn execute_private_workflow_query(
     organization_id: u64,
     identity_hex: &str,
     field_access: Option<&FieldAccessContext>,
+    requested_company_id: Option<u64>,
 ) -> Result<Option<Vec<Value>>, ApiError> {
     match resource {
+        "workflow-module-schedules" => {
+            module_schedules::read(owner, organization_id, requested_company_id, field_access)
+                .await
+                .map(Some)
+        }
         "approval-requests-inbox" | "approval-requests" | "approval-rules" => {
             // Replaced by human-task resources; keep keys briefly so clients get [].
             Ok(Some(Vec::new()))
@@ -196,6 +231,16 @@ pub async fn execute_private_workflow_query(
                 .filter(|r| row_optional_company_allowed(r, &company_ids))
                 .map(project_workflow_version)
                 .collect();
+            if rows.iter().any(definitions::has_schedule) {
+                let controls = query_org_table(
+                    owner,
+                    "workflow_schedule_control",
+                    "workflow_version_id, company_id, paused, revision",
+                    organization_id,
+                )
+                .await?;
+                definitions::attach_controls(&mut rows, controls);
+            }
             sort_rows_by_id_desc(&mut rows);
             Ok(Some(rows))
         }
@@ -217,6 +262,7 @@ pub async fn execute_private_workflow_query(
             let mut rows: Vec<Value> = rows
                 .into_iter()
                 .filter(|r| row_optional_company_allowed(r, &company_ids))
+                .map(project_workflow_edge)
                 .collect();
             sort_rows_by_id_desc(&mut rows);
             Ok(Some(rows))
@@ -266,6 +312,33 @@ pub async fn execute_private_workflow_query(
                 })
                 .map(project_outbox)
                 .collect();
+            if !rows.is_empty() {
+                let (queue_jobs, tokens, nodes, attempts, receipts) = tokio::try_join!(
+                    query_org_table(owner, "queue_job", OUTBOX_QUEUE_JOB_COLS, organization_id),
+                    query_org_table(owner, "workflow_token", OUTBOX_TOKEN_COLS, organization_id),
+                    query_org_table(owner, "workflow_node", OUTBOX_NODE_COLS, organization_id),
+                    query_org_table(
+                        owner,
+                        "workflow_delivery_attempt",
+                        DELIVERY_ATTEMPT_COLS,
+                        organization_id
+                    ),
+                    query_org_table(
+                        owner,
+                        "workflow_delivery_receipt",
+                        DELIVERY_RECEIPT_COLS,
+                        organization_id
+                    ),
+                )?;
+                enrich_dead_outbox_rows(
+                    &mut rows,
+                    &queue_jobs,
+                    &tokens,
+                    &nodes,
+                    &attempts,
+                    &receipts,
+                );
+            }
             sort_rows_by_id_desc(&mut rows);
             Ok(Some(rows))
         }
@@ -470,6 +543,8 @@ mod tests {
         assert!(is_private_workflow_resource("workflow-human-tasks-inbox"));
         assert!(is_private_workflow_resource("workflows"));
         assert!(is_private_workflow_resource("workflow-subject-snapshots"));
+        assert!(is_private_workflow_resource("workflow-module-schedules"));
+        assert!(is_private_workflow_resource("workflow-worker-provisioning"));
         assert!(!is_private_workflow_resource("contacts"));
     }
 

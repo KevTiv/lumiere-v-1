@@ -5,6 +5,7 @@ pub mod bank_settlement_lifecycle_test;
 pub mod budgeting_test;
 pub mod business_changes_test;
 pub mod fixed_assets_test;
+pub mod formality_recovery_test;
 pub mod fx_revaluation_test;
 pub mod helpers;
 pub mod ic_consolidation_test;
@@ -20,6 +21,7 @@ pub mod posted_immutability_test;
 pub mod relational_integrity_test;
 pub mod tax_deadline_scheduler_test;
 pub mod trial_balance_test;
+pub mod vat_test;
 
 use spacetimedb::ReducerContext;
 
@@ -58,6 +60,9 @@ pub fn run_all_accounting_tests(ctx: &ReducerContext) -> Result<(), String> {
         .map_err(|error| format!("ACC-RI-022 bank statement: {error}"))?;
     tax_deadline_scheduler_test::test_tax_deadline_status_jobs_are_org_scoped_and_idempotent(ctx)
         .map_err(|error| format!("tax deadline scheduler ownership: {error}"))?;
+    tax_deadline_scheduler_test::test_deadline_refresh(ctx)?;
+    tax_deadline_scheduler_test::test_linked_deadline_cannot_bypass_review(ctx)?;
+    formality_recovery_test::recover(ctx)?;
     log::info!("✅ run_all_accounting_tests complete");
     Ok(())
 }
@@ -146,6 +151,8 @@ pub fn run_accounting_payment_term_update_test(ctx: &ReducerContext) -> Result<(
 pub fn run_accounting_period_lock_test(ctx: &ReducerContext) -> Result<(), String> {
     period_lock_test::test_fiscal_ownership_is_derived_and_tenant_scoped(ctx)
         .map_err(|e| format!("fiscal ownership: {e}"))?;
+    period_lock_test::test_close_rechecks_records_and_preserves_sign_off(ctx)
+        .map_err(|e| format!("period close sign-off: {e}"))?;
     period_lock_test::test_post_blocked_in_closed_period(ctx)
         .map_err(|e| format!("period_lock invoice: {e}"))?;
     period_lock_test::test_post_payment_blocked_in_closed_period(ctx)

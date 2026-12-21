@@ -40,7 +40,7 @@ export function VersionHistoryBar({ versions, activeVersionId, currentSections, 
         <button
           type="button"
           onClick={() => setExpanded(!expanded)}
-          className="w-full flex items-center gap-2 px-4 py-2 hover:bg-muted/40 transition-colors"
+          className="flex w-full flex-wrap items-center gap-2 px-4 py-2 text-left transition-colors hover:bg-muted/40"
         >
           <GitCommit className="h-3.5 w-3.5 text-muted-foreground" />
           <span className="text-xs font-medium text-foreground">{t("proposalWorkspace.versionHistoryBar.title")}</span>
@@ -81,12 +81,12 @@ export function VersionHistoryBar({ versions, activeVersionId, currentSections, 
                     <span className="text-muted-foreground truncate max-w-20">· &quot;{version.message}&quot;</span>
                   )}
                   {version.diff && (
-                    <span className="text-success text-[10px]">
+                    <span className="text-success text-xs">
                       +{version.diff.totalLinesAdded}
                     </span>
                   )}
                   {version.diff && version.diff.totalLinesRemoved > 0 && (
-                    <span className="text-destructive text-[10px]">
+                    <span className="text-destructive text-xs">
                       -{version.diff.totalLinesRemoved}
                     </span>
                   )}

@@ -20,19 +20,21 @@ describe("first-organization Settings exposure", () => {
     }
   })
 
-  it("admits only AI configuration for finance alpha administrators", () => {
+  it("adds AI configuration to role-filtered Settings for first-organization administrators", () => {
     expect(isSettingsSectionVisibleForProfile("ai", true, true)).toBe(true)
     expect(isSettingsSectionVisibleForProfile("ai", false, true)).toBe(false)
     expect(isSettingsSectionAdmitted("users", false)).toBe(false)
-    expect(isSettingsSectionVisibleForProfile("users", true, true)).toBe(false)
-    expect(isSettingsSectionVisibleForProfile("profile", false, true)).toBe(false)
+    expect(isSettingsSectionVisibleForProfile("users", true, true)).toBe(true)
+    expect(isSettingsSectionVisibleForProfile("profile", false, true)).toBe(true)
     expect(isSettingsSectionAdmitted("unclassified-future-setting", true)).toBe(false)
   })
 
-  it("leaves settings unchanged outside the configured alpha organization", () => {
+  it("keeps the standard route available for implemented preferences", () => {
     expect(isSettingsSectionVisibleForProfile("profile", false, false)).toBe(true)
     expect(isSettingsSectionVisibleForProfile("users", true, false)).toBe(true)
+    expect(isSettingsSectionVisibleForProfile("appearance", false, false)).toBe(true)
+    expect(isSettingsSectionVisibleForProfile("notifications", true, false)).toBe(false)
     expect(isSettingsSectionVisibleForProfile("ai", true, false)).toBe(false)
-    expect(isSettingsSectionVisibleForProfile("profile", true, true)).toBe(false)
+    expect(isSettingsSectionVisibleForProfile("profile", true, true)).toBe(true)
   })
 })

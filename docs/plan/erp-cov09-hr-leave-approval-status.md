@@ -87,24 +87,33 @@ Still required for whole-module U5: current-head browser execution of employee �
 payslip → distinct-person approval → post/export, sensitive-field denied-reader proof, and
 the shared responsive/accessibility/reconnect and launch-manifest gates.
 
-Wave 2 adds that browser proof in `cov09-hr-payroll-lifecycle.spec.ts`: the primary employee,
-contract and payslip records are created through visible forms; the seeded `hr-project`
-persona approves and posts; the approval response is deliberately lost after commit and the
-hook converges through exact readback; a duplicate post retains one exact GL relation; and
-the reader persona is denied compensation fields (or the whole payslip feed) and the posting operation. Same-head runtime
-execution and the shared certification gates remain required before promotion.
-## STP fail-closed boundary (2026-10-13)
+In `cov09-hr-payroll-lifecycle.spec.ts` the operator creates an employee, contract and
+payslip through visible forms. The seeded `hr-project` persona approves the payslip.
+The test drops the approval response after commit and checks the exact payslip state.
+The original operator posts the payslip and retries the request. Both attempts
+resolve to the same journal entry. The reader persona cannot read compensation
+fields or post the payslip. The release commit still needs to pass this browser
+test and the shared certification gates.
 
-The prior visible STP action fabricated `stp-stub-*` submission ids, and native
-intent processing could fabricate `stub:<kind>:<id>` result references. Both
-synthetic-success paths are removed. Until a real provider adapter is configured,
-the visible action reports STP as unavailable and dispatches no operation.
+## Single Touch Payroll availability
 
-Native statutory intent processing now persists a canonical `failed` outcome
+The payslip toolbar and chat omit Single Touch Payroll (STP). The HR form mapper
+and integration hook both reject STP before dispatch. Operators with the existing
+payroll grants can still approve payslips, prepare an export and post to the ledger.
+The browser lifecycle checks that the approver sees the enabled export control
+and no STP option. It checks for zero integration requests during approval and posting.
+
+`frontend/web/lib/hr-stp-availability.test.ts` runs the payroll hooks against
+mocked responses. It checks recovery after a lost approval response, repeated
+STP attempts with zero requests, export preparation and one journal entry after
+duplicate posting. It also checks chat choices and typed commands with all HR grants.
+
+The native integration API can still create pending statutory intents.
+Processing an STP intent without a provider persists a `failed` outcome
 with an unavailable-provider error. A statutory result cannot become `sent` or
 `applied` without a non-empty provider `external_ref` or `result_ref`. The native
 test `test_statutory_integration_requires_canonical_provider_result` covers the
 unavailable transition, rejected reference-free success with an unchanged row,
-and exact recovery after a canonical provider receipt. The browser lifecycle
-asserts the unavailable action emits no create-intent request. HR remains non-U5
-until the provider adapter and these proofs run in the release environment.
+and exact recovery after a canonical provider receipt. HR remains at U2 under
+review. Statutory submission requires a configured provider, an acknowledgement
+matching the exact payroll run and tests for rejection and duplicate submission.

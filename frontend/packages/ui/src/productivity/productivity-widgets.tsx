@@ -54,6 +54,7 @@ export interface WorkTaskItem {
   /** Epoch ms. */
   dueAt: number | null
   done: boolean
+  readOnly?: boolean
   priority?: { label: string; tone: KanbanCardTone }
   href?: string
 }
@@ -75,7 +76,7 @@ export function TodayTasksWidget({ data }: { data: TodayTasksData }) {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
 
   const toggle = async (task: WorkTaskItem) => {
-    if (!data.onToggleDone || busy.has(task.id)) return
+    if (!data.onToggleDone || task.readOnly || busy.has(task.id)) return
     setBusy((prev) => new Set(prev).add(task.id))
     try {
       await data.onToggleDone(task.id, !task.done)
@@ -107,7 +108,7 @@ export function TodayTasksWidget({ data }: { data: TodayTasksData }) {
             <li key={task.id} className="flex items-center gap-3 py-2" data-testid={`today-task-${task.id}`}>
               <Checkbox
                 checked={task.done}
-                disabled={!data.onToggleDone || busy.has(task.id)}
+                disabled={!data.onToggleDone || task.readOnly || busy.has(task.id)}
                 onCheckedChange={() => void toggle(task)}
                 aria-label={t("workspace.todayTasks.toggle", { title: task.title })}
               />
@@ -121,7 +122,7 @@ export function TodayTasksWidget({ data }: { data: TodayTasksData }) {
                 {task.projectName ? <p className="truncate text-xs text-muted-foreground">{task.projectName}</p> : null}
               </div>
               {task.priority ? (
-                <Badge variant={TONE_BADGE[task.priority.tone]} className="hidden h-5 px-1.5 text-[10px] sm:inline-flex">
+                <Badge variant={TONE_BADGE[task.priority.tone]} className="hidden h-5 px-1.5 text-[11px] sm:inline-flex">
                   {task.priority.label}
                 </Badge>
               ) : null}

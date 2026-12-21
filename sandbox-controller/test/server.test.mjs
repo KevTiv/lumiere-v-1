@@ -15,6 +15,7 @@ test('HTTP requires a dedicated secret and never admits executable or dataset tr
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const base=`http://127.0.0.1:${server.address().port}`;
   const ready=await fetch(`${base}/health/ready`);
+  assert.equal(ready.status,503);
   assert.equal((await ready.json()).productionExecution,false);
   assert.equal((await fetch(`${base}/v1/datasets`,{method:'POST',body:'{}'})).status,401);
   const headers={'x-lumiere-sandbox-secret':secret};

@@ -43,6 +43,11 @@ on:
         description: Public API-gateway URL to probe after cutover (required for production)
         required: false
         type: string
+      require_release_gates:
+        description: Require passing exact-commit CI and E2E smoke runs on main before production writes
+        required: true
+        default: true
+        type: boolean
 
   workflow_call:
     inputs:
@@ -74,6 +79,10 @@ on:
         description: Refuse an obsolete automatic release before mutating production
         default: false
         type: boolean
+      require_release_gates:
+        description: Require passing exact-commit CI and E2E smoke runs on main before production writes
+        default: true
+        type: boolean
 
 concurrency:
   group: railway-stack-${{ inputs.environment }}
@@ -81,6 +90,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   RAILWAY_PROJECT_ID: cc695d4b-030c-43e3-bbd6-a41095b09257
@@ -134,6 +144,7 @@ jobs:
             exit 1
           }
           : "${RAILWAY_TOKEN:?Configure RAILWAY_TOKEN on the selected GitHub Environment}"
+          : "${API_READINESS_URL:?Configure RAILWAY_API_READINESS_URL on the selected GitHub Environment}"
           if [[ "$RAILWAY_ENVIRONMENT" == production && -z "$EDGE_READINESS_URL" ]]; then
             echo "Production releases require edge_readiness_url" >&2
             exit 1
@@ -216,9 +227,37 @@ jobs:
         shell: bash
         run: bash scripts/railway-stack-release.sh gate qdrant
 
+      - name: Pre-write gate — recheck superseded main and exact-commit CI + E2E
+        if: inputs.environment == 'production'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if [[ '${{ inputs.require_current_main }}' == true && "$RELEASE_SHA" != "$(git rev-parse origin/main)" ]]; then
+            echo "A newer main revision superseded this automatic release before production writes; aborting." >&2
+            exit 1
+          fi
+          if [[ '${{ inputs.require_release_gates }}' == true ]]; then
+            python3 -B scripts/verify-release-gates.py \
+              --repo "$GITHUB_REPOSITORY" \
+              --sha "$RELEASE_SHA" \
+              --branch main \
+              --mode enforce \
+              --github-step-summary "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Phase 2 — publish and verify SpacetimeDB module
         shell: bash
         run: bash scripts/railway-stack-release.sh promote-publisher spacetimedb-publisher
+
+      # Import writes stay paused from before the schema changes until the new
+      # API server serves the expected catalog. A failure in any step between
+      # these two leaves the pause on; it is only lifted by the step below.
+      - name: Phase 2b — pause Sales and Warehouse import writes
+        shell: bash
+        run: bash scripts/railway-stack-release.sh set-import-pause api-server on
 
       - name: Phase 3 — apply PostgreSQL storage migrations from shared runtime image
         shell: bash
@@ -238,9 +277,19 @@ jobs:
         run: bash scripts/railway-stack-release.sh redeploy-source api-server
 
       - name: Phase 5 gate — API readiness
-        if: env.API_READINESS_URL != ''
         shell: bash
         run: bash scripts/railway-stack-release.sh probe "api-server=$API_READINESS_URL"
+
+      - name: Phase 5 gate — served migration catalog version
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(jq -er '.durable_postgres.application_catalog_version' release-compatibility-manifest.json)"
+          bash scripts/railway-stack-release.sh verify-catalog "api-server=$API_READINESS_URL" "$expected"
+
+      - name: Phase 5 resume — lift import pause
+        shell: bash
+        run: bash scripts/railway-stack-release.sh set-import-pause api-server off
 
       - name: Phase 6 — deploy AI gateway from shared runtime image
         if: inputs.enable_ai

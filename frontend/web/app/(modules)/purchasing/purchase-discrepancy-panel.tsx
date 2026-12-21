@@ -31,7 +31,7 @@ export function PurchaseDiscrepancyPanel({ scope, partialQueue, overBilledQueue,
   const result = purchaseDiscrepancies(partialState.status === "ready" ? partialQueue : [],
     overBilledState.status === "ready" ? overBilledQueue : [], states.orders.status === "ready" ? orders : [],
     states.lines.status === "ready" ? lines : [], scope)
-  const entry = (item: PurchaseDiscrepancy, kind: "partial" | "over-billed") => <li key={item.id} className="min-w-0 space-y-3 rounded-lg border p-4" data-testid={`purchase-discrepancy-${kind}-${item.id}`}>
+  const entry = (item: PurchaseDiscrepancy, kind: "partial" | "over-billed") => <li key={item.id} className="min-w-0 space-y-3 rounded-lg border p-(--panel-padding)" data-testid={`purchase-discrepancy-${kind}-${item.id}`}>
     <div className="flex flex-wrap items-start justify-between gap-2">
       <h4 className="font-medium break-words">{item.lineHref ? <Link className="underline underline-offset-2" href={item.lineHref}>{item.label}</Link> : item.label}</h4>
       <Link className="text-sm underline underline-offset-2" href={item.orderHref}>{item.orderLabel}</Link>
@@ -62,7 +62,7 @@ export function PurchaseDiscrepancyPanel({ scope, partialQueue, overBilledQueue,
       : items.length ? <ul className="space-y-3">{items.map((item) => entry(item, kind))}</ul>
       : <p className="text-sm text-muted-foreground">{t("purchasing.discrepancies.empty", { defaultValue: "No verified discrepancies in this queue." })}</p>}
   </section>
-  return <div className="space-y-6 p-4" data-testid="purchase-discrepancies">
+  return <div className="space-y-(--group-gap) p-(--panel-padding)" data-testid="purchase-discrepancies">
     <p className="text-sm text-muted-foreground">{t("purchasing.discrepancies.scopeHint", { defaultValue: "Current company only. Open the exact saved record to review or continue through its existing actions." })}</p>
     {result.unresolved > 0 ? <p role="alert" className="text-sm">{t("purchasing.discrepancies.unresolved", { defaultValue: "Some queued records could not be matched to a current authorized order or line. Refresh the source records before reviewing those cases." })}</p> : null}
     {section("over-billed", t("purchasing.discrepancies.overBilled", { defaultValue: "Over-billed lines" }), overBilledState, result.overBilled)}

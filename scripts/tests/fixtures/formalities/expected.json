@@ -1,0 +1,8 @@
+{
+  "edition": 2,
+  "fields": ["registration", "period", "sales"],
+  "original_notice_due": "2028-11-01",
+  "revised_notice_due": "2028-10-02",
+  "unassigned_deadlines": 1,
+  "periods_needing_duplicate_review": 1
+}

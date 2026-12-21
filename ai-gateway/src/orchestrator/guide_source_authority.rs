@@ -19,10 +19,7 @@ fn cell<'a>(row: &'a Value, camel: &str, snake: &str) -> Option<&'a Value> {
     a.or(b)
 }
 fn id(value: &Value) -> Option<u64> {
-    value
-        .as_u64()
-        .or_else(|| value.as_str()?.parse().ok())
-        .filter(|id| *id > 0)
+    crate::wire_decode::unsigned(value).filter(|id| *id > 0)
 }
 fn row_id(row: &Value, camel: &str, snake: &str) -> Option<u64> {
     id(cell(row, camel, snake)?)

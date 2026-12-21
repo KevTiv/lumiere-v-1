@@ -1,67 +1,58 @@
-import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { humanTaskStatus } from "@lumiere/erp-shared/state-registry"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
+import { approvalRecordId, approvalSubject } from "./approval-controls"
 import type { HumanTaskRow } from "./approvals"
 import { AmbiguousOperationEffectError, type CanonicalRecordRef } from "./operation-effect"
 
 type Scope = { organizationId: bigint; companyId: bigint }
 
-function tag(value: unknown): string {
-  if (typeof value === "string") return value
-  if (value && typeof value === "object") {
-    if ("tag" in value && typeof value.tag === "string") return value.tag
-    const keys = Object.keys(value)
-    if (keys.length === 1) return keys[0]!
-  }
-  return ""
-}
-
-function subjectModel(row: HumanTaskRow): string {
-  return String(row.subjectModel ?? row.subject_model ?? row.summary?.subjectModel ?? row.model ?? "")
-}
-
-function subjectId(row: HumanTaskRow): bigint | null {
-  return parseStrictU64(
-    row.subjectId ?? row.subject_id ?? row.summary?.subjectId ?? row.resId ?? row.res_id,
-  ) ?? null
-}
-
-export interface SaleOrderApprovalTaskRef extends CanonicalRecordRef {
+export interface SalesApprovalTaskRef extends CanonicalRecordRef {
   readonly resource: "workflow-human-tasks"
   readonly href: string
   readonly row: HumanTaskRow
 }
 
-/**
- * Resolve the one active human task guarding a sale order. Subject, tenant and
- * company are all required; duplicate active tasks are an invariant failure.
- */
+export type SaleOrderApprovalTaskRef = SalesApprovalTaskRef
+
 export function resolveSaleOrderApprovalTask(
   rows: readonly HumanTaskRow[],
   scope: Scope,
   orderId: bigint,
 ): SaleOrderApprovalTaskRef | null {
+  return resolveSalesApprovalTask(rows, scope, "sale_order", orderId)
+}
+
+/** A task for a payment and a task for an order can have identical numeric subject IDs. */
+export function resolveSalesApprovalTask(
+  rows: readonly HumanTaskRow[],
+  scope: Scope,
+  model: "sale_order" | "account_payment",
+  recordId: bigint,
+): SalesApprovalTaskRef | null {
   const matches = rows.filter((row) => {
-    const status = tag(row.status)
+    const status = humanTaskStatus.id(row.status)
+    const subject = approvalSubject(row)
     return (
       (status === "Open" || status === "Claimed") &&
-      subjectModel(row) === "sale_order" &&
-      subjectId(row) === orderId &&
-      parseStrictU64(row.organizationId ?? row.organization_id) === scope.organizationId &&
-      parseStrictU64(row.companyId ?? row.company_id) === scope.companyId
+      subject?.model === model &&
+      subject.id === String(recordId) &&
+      approvalRecordId(row.organizationId, row.organization_id) === scope.organizationId &&
+      approvalRecordId(row.companyId, row.company_id) === scope.companyId
     )
   })
   if (matches.length > 1) {
     throw new AmbiguousOperationEffectError(
-      `Expected one active approval task for sale order ${orderId}, found ${matches.length}`,
+      `Expected one active approval task for ${model} ${recordId}, found ${matches.length}`,
     )
   }
   const row = matches[0]
   if (!row) return null
-  const id = parseStrictU64(row.id)
-  if (id == null || id === 0n) throw new Error("Sale-order approval task has no canonical ID")
+  const id = parseRecordId(row.id)
+  if (id == null || id === 0n) throw new Error("Sales approval task has no canonical ID")
   return {
     resource: "workflow-human-tasks",
     id: id.toString(),
-    href: `/approvals?taskId=${encodeURIComponent(id.toString())}`,
+    href: `/approvals?taskId=${id}&taskCompany=${scope.companyId}`,
     row,
   }
 }

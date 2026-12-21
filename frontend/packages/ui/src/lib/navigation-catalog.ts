@@ -27,6 +27,7 @@ import {
   Package,
   Receipt,
   RefreshCw,
+  Sprout,
   Settings,
   ShoppingCart,
   Sparkles,
@@ -59,6 +60,7 @@ export interface NavigationCatalogOptions {
   workspaceProfile?: WorkspaceProfile
   firstOrgProfile?: boolean
   isAdmin?: boolean
+  farmOperationsEnabled?: boolean
 }
 
 /**
@@ -75,6 +77,7 @@ export function buildNavGroups(
       items: [
         { surfaceId: "overview", label: t("nav.overview"), href: "/overview", icon: LayoutDashboard, resource: "dashboard:overview" },
         { surfaceId: "tasks", label: t("nav.tasks"), href: "/tasks", icon: KanbanSquare, resource: "dashboard:tasks" },
+        { surfaceId: "approvals", label: "Approvals", href: "/approvals", icon: ClipboardCheck, resource: "module:workflows" },
       ],
     },
     {
@@ -82,9 +85,9 @@ export function buildNavGroups(
       items: [
         { surfaceId: "forensics", label: t("nav.forensics"), href: "/forensics", icon: FileSearch, resource: "dashboard:analytics" },
         { surfaceId: "trackers", label: t("nav.trackers"), href: "/trackers", icon: Activity, resource: "dashboard:analytics" },
-        { surfaceId: "ai-skills", label: "AI Skills", href: "/ai-skills", icon: Sparkles, resource: "dashboard:analytics" },
-        { surfaceId: "approvals", label: "Approvals", href: "/approvals", icon: ClipboardCheck, resource: "module:workflows" },
-        { surfaceId: "ai-action-drafts", label: "AI Approvals", href: "/ai-action-drafts", icon: Sparkles, resource: "dashboard:analytics" },
+        { surfaceId: "ai-harness", label: "AI Harness", href: "/ai-harness", icon: Activity, resource: "dashboard:analytics" },
+        { surfaceId: "ai-skills", label: "AI Skills", href: "/ai-skills", icon: Sparkles, resource: "ai_skill" },
+        { surfaceId: "ai-action-drafts", label: "AI Approvals", href: "/ai-action-drafts", icon: Sparkles, resource: "ai_action_draft" },
       ],
     },
     {
@@ -104,6 +107,7 @@ export function buildNavGroups(
       items: [
         { surfaceId: "products", label: t("inventory.products.title"), href: "/products", icon: Package, resource: "module:inventory" },
         { surfaceId: "warehouse", label: t("modules.tabGroups.warehouse"), href: "/warehouse", icon: Warehouse, resource: "module:inventory" },
+        ...(options.farmOperationsEnabled ? [{ surfaceId: "farm-batches", label: t("nav.farmBatches"), href: "/farm-batches", icon: Sprout, resource: "farm_batch" }] : []),
         { surfaceId: "inventory", label: t("nav.inventory"), href: "/inventory", icon: Package, resource: "module:inventory" },
         { surfaceId: "distributor", label: t("nav.distributor"), href: "/distributor", icon: Store, resource: "module:inventory" },
         { surfaceId: "pos", label: t("nav.pos"), href: "/pos", icon: ShoppingCart, resource: "module:pos" },

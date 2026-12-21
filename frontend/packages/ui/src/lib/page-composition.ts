@@ -89,17 +89,22 @@ export function createPageContentSection({
   title,
   content,
   kind,
+  shortcut,
+  onShortcut,
   width = "full",
 }: {
   id: string
   title: string
   content: ReactNode
   kind?: PageWidgetCatalogItem["kind"]
+  shortcut?: string
+  onShortcut?: () => void
   width?: GridWidth
 }): DashboardSection {
   return {
     id: `${id}-section`,
     title,
+    ...(shortcut ? { shortcut, onShortcut } : {}),
     widgets: [
       {
         id,

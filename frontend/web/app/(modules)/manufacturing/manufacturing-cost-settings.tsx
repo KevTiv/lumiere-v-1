@@ -56,7 +56,7 @@ export function ManufacturingCostSettings({ organizationId, companyId }: { organ
   }
   const referencesReady = journalsState.status === "ready" && accountsState.status === "ready" && journalOptions.length > 0 && accountOptions.length > 0
   return (
-    <div className="space-y-6" data-testid="manufacturing-cost-settings">
+    <div className="space-y-(--group-gap)" data-testid="manufacturing-cost-settings">
       <section className="space-y-3">
         <p className="text-sm text-muted-foreground">Rates are saved in company currency. Productivity records retain the rate used when time is logged; missing rates remain explicitly unconfigured.</p>
         <ModuleDataNotice state={ratesState} />

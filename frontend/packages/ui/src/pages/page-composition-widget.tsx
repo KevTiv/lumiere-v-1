@@ -46,7 +46,7 @@ export function PageCompositionWidgetBody({
   const { t } = useTranslation()
   if (preview && item?.widget?.type === "custom") {
     return (
-      <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+      <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-center text-sm text-muted-foreground">
         <LayoutDashboard aria-hidden="true" className="size-8" />
         <p>
           {t("pageComposition.gallery.pageBlock", {
@@ -59,7 +59,7 @@ export function PageCompositionWidgetBody({
   if (!item?.widget || item.unavailableReason) {
     return (
       <div
-        className="flex h-full min-h-28 flex-col justify-center gap-2 rounded-xl border border-dashed p-4"
+        className="flex h-full min-h-28 flex-col justify-center gap-2 rounded-(--panel-radius) border border-dashed p-(--panel-padding)"
         data-testid={testId}
       >
         <h3 className="text-sm font-medium">
@@ -206,7 +206,7 @@ export function PageCompositionSortableWidget({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "group/tile relative min-w-0 scroll-mt-32 rounded-xl ring-offset-background hover:ring-1 hover:ring-primary/60 focus-within:z-10 hover:z-10",
+        "group/tile relative min-w-0 scroll-mt-32 rounded-(--panel-radius) ring-offset-background hover:ring-1 hover:ring-primary/60 focus-within:z-10 hover:z-10",
         pageWidgetWidthClasses[span ?? placement.width],
         (selected || span || isOver) &&
           "ring-2 ring-primary ring-offset-2 hover:ring-2 hover:ring-primary",

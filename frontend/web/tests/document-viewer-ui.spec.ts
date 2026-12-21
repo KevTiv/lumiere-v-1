@@ -158,6 +158,12 @@ const malformed = managedFile(
   "text/csv",
   'Name,Amount\n"unterminated,1200\n',
 )
+const acceptance = managedFile(
+  "12",
+  "acceptance.csv",
+  "text/csv",
+  "Name,Amount\nCassava,850\n",
+)
 const currentFiles = [
   current,
   pdf,
@@ -168,6 +174,7 @@ const currentFiles = [
   malformed,
   officeWorkbook,
   word,
+  acceptance,
 ]
 const previousFiles = [older, olderWorkbook]
 const allFiles = [...currentFiles, ...previousFiles]
@@ -221,7 +228,7 @@ function versionCount(documentId: string) {
 const documents = currentFiles.map(({ bytes: _bytes, ...source }) => ({
   ...source,
   organizationId: 7,
-  companyId: 3,
+  companyId: source.id === acceptance.id ? 4 : 3,
   name: source.fileName,
   isDeleted: false,
   currentVersionId: Number(source.id) + 10,
@@ -262,10 +269,16 @@ async function expectDialogFitsViewport(page: Page, dialog: Locator) {
   if (!viewport) throw new Error("Test requires a fixed viewport")
   const bounds = await dialog.boundingBox()
   if (!bounds) throw new Error("Dialog is outside the viewport")
-  expect(bounds.x).toBeGreaterThanOrEqual(0)
-  expect(bounds.y).toBeGreaterThanOrEqual(0)
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width)
-  expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height)
+  // Chromium can report fractional coordinates at the viewport edges.
+  const subpixelTolerance = 0.5
+  expect(bounds.x).toBeGreaterThanOrEqual(-subpixelTolerance)
+  expect(bounds.y).toBeGreaterThanOrEqual(-subpixelTolerance)
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(
+    viewport.width + subpixelTolerance,
+  )
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(
+    viewport.height + subpixelTolerance,
+  )
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
@@ -279,15 +292,29 @@ async function setup(page: Page) {
     workbookParseFailed: false,
     blobReads: [] as string[],
     workbookReads: [] as URL[],
+    metadataReads: [] as Array<{ resource: string; companyId: string | null }>,
   }
-  await page.route("**/api/query/documents?*", (route) =>
-    state.denied
-      ? route.fulfill({ status: 403, json: { error: "denied" } })
-      : route.fulfill({ json: { data: documents } }),
-  )
-  await page.route("**/api/query/document-versions?*", (route) =>
-    route.fulfill({ json: { data: versions } }),
-  )
+  await page.route(/\/api\/query\/(documents|document-versions)\?/, (route) => {
+    const url = new URL(route.request().url())
+    const resource = url.pathname.split("/").at(-1)!
+    const companyId = url.searchParams.get("companyId")
+    state.metadataReads.push({ resource, companyId })
+    if (state.denied && resource === "documents")
+      return route.fulfill({ status: 403, json: { error: "denied" } })
+    const matching = documents.filter(
+      (row) => companyId === null || String(row.companyId) === companyId,
+    )
+    return route.fulfill({
+      json: {
+        data:
+          resource === "documents"
+            ? matching
+            : versions.filter((version) =>
+                matching.some((row) => Number(row.id) === version.documentId),
+              ),
+      },
+    })
+  })
   await page.route("**/api/documents/spreadsheet/**", (route) => {
     const url = new URL(route.request().url())
     const { searchParams } = url
@@ -390,12 +417,63 @@ async function setup(page: Page) {
     })
   })
   await page.goto("/document-viewer", { waitUntil: "domcontentloaded" })
+  // The dev server's page bundles can take several seconds to load in CI.
   await expect(page.getByTestId("document-viewer-disclosure")).toHaveAttribute(
     "data-hydrated",
     "true",
+    { timeout: test.info().timeout },
   )
   return state
 }
+
+test("Documents opens and downloads a listed CSV in its owning company", async ({
+  page,
+}) => {
+  const state = await setup(page)
+  const session = page.getByTestId("document-viewer-disclosure")
+  await expect(session).toHaveAttribute("data-active-company", "3")
+  await page
+    .getByRole("region", { name: "Documents entry point" })
+    .getByRole("button", { name: "Acceptance records", exact: true })
+    .click()
+  const viewer = page.getByRole("dialog", { name: "File preview" })
+  await expect(
+    viewer.getByRole("grid").getByText("Cassava", { exact: true }),
+  ).toBeVisible()
+  const download = page.waitForEvent("download")
+  await viewer.getByRole("button", { name: "Download file" }).click()
+  expect(await downloadedBytes(await download)).toEqual(acceptance.bytes)
+  expect(state.metadataReads).toEqual(
+    expect.arrayContaining([
+      { resource: "documents", companyId: "4" },
+      { resource: "document-versions", companyId: "4" },
+    ]),
+  )
+  expect(state.metadataReads.every(({ companyId }) => companyId === "4")).toBe(
+    true,
+  )
+  await expect(session).toHaveAttribute("data-active-company", "3")
+  await viewer.getByRole("button", { name: "Close", exact: true }).click()
+
+  state.metadataReads.length = 0
+  state.blobReads.length = 0
+  await page
+    .getByRole("region", { name: "ERP attachment entry point" })
+    .getByRole("button", { name: "Acceptance records", exact: true })
+    .click()
+  await expect(
+    viewer.getByText(
+      "This file or version is unavailable in your current access scope.",
+    ),
+  ).toBeVisible()
+  expect(state.metadataReads).toEqual(
+    expect.arrayContaining([
+      { resource: "documents", companyId: "3" },
+      { resource: "document-versions", companyId: "3" },
+    ]),
+  )
+  expect(state.blobReads).toEqual([])
+})
 
 for (const width of [390, 1440]) {
   test(`file cards keep distinct original names at ${width}px`, async ({
@@ -700,6 +778,24 @@ for (const width of [390, 1440]) {
     expect(state.blobReads).toHaveLength(0)
   })
 }
+
+test("a short document modal keeps the workbook grid reachable", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 340 })
+  await setup(page)
+  const trigger = page.getByRole("region", { name: "Documents entry point" })
+    .getByRole("button", { name: "Season workbook", exact: true })
+  await trigger.click()
+  const dialog = page.getByRole("dialog", { name: "File preview" })
+  const grid = dialog.getByRole("grid")
+  const cell = grid.getByText("Coffee", { exact: true })
+
+  await expectDialogFitsViewport(page, dialog)
+  await cell.scrollIntoViewIfNeeded()
+  await expect(cell).toBeInViewport()
+  expect(await grid.evaluate((element) => element.clientHeight)).toBeGreaterThan(32)
+  await page.keyboard.press("Escape")
+  await expect(trigger).toBeFocused()
+})
 
 test("overrides the detected CSV delimiter without fetching the file again", async ({
   page,

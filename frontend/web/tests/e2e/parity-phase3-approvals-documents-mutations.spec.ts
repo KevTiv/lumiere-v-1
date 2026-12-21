@@ -1,30 +1,25 @@
-import { bootstrapFixtureAccountSession } from './fixture-account'
+import { provisionIndependentApprover, retireApprovalFixture } from "./purchase-approval-fixture"
 import { matchesOperationResponse } from "./operation-response"
 /**
  * Requires `seed_dev_data` (via `make e2e-smoke` / `pnpm run e2e-seed-fixture`).
  *
  * Seeded records: vendor partner `Globex Corp`, product `Lumiere Dev Laptop`.
  */
-import { expect, request as playwrightRequest, test, type Browser, type Page } from "@playwright/test"
+import { expect, test } from "@playwright/test"
 
 import {
   selectModuleTab,
   chooseFirstEnabledOption,
   chooseSelectOptionByLabel,
-  callReducerBff,
   expectNoAppError,
-  fetchAdminRoleId,
-  fetchDefaultCompanyId,
   fetchPurchaseOrderIdByExactOrigin,
   fetchPurchaseOrderSelectLabel,
-  fetchSessionOrganizationId,
   fetchVendorPartnerIdByName,
   fillField,
   gotoModule,
   rejectApprovalRequestViaUi,
   seedPurchaseOrderApprovalWorkflow,
   selectEntityRowById,
-  signIn,
   smokeName,
   submitForm,
   waitForEntityActionEnabled,
@@ -33,48 +28,6 @@ import {
 } from "./helpers"
 
 const VENDOR_NAME = "Globex Corp"
-const APPROVER_PASSWORD = "Password123$"
-
-async function provisionIndependentApprover(page: Page, browser: Browser) {
-  const email = `${smokeName("approval-reviewer")}@example.test`
-  const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3100"
-  const signup = await playwrightRequest.newContext({ baseURL })
-  let identity: string
-  try {
-    identity = await bootstrapFixtureAccountSession(signup, email, APPROVER_PASSWORD)
-  } finally {
-    await signup.dispose()
-  }
-
-  const organizationId = await fetchSessionOrganizationId(page)
-  const companyId = await fetchDefaultCompanyId(page)
-  const adminRoleId = await fetchAdminRoleId(page)
-  await callReducerBff(page, "add_org_member", [
-    identity,
-    organizationId,
-    {
-      role_name: "admin",
-      company_id: companyId,
-      job_title: null,
-      department_id: null,
-      employee_id: null,
-      is_active: true,
-      is_default: true,
-      metadata: null,
-    },
-  ])
-  await callReducerBff(page, "assign_role", [
-    identity,
-    adminRoleId,
-    organizationId,
-    { expires_at_micros: null, metadata: null },
-  ])
-
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
-  const approverPage = await context.newPage()
-  await signIn(approverPage, email, APPROVER_PASSWORD)
-  return { context, page: approverPage }
-}
 
 test.describe(
   "Parity phase 3 — approvals and documents mutations",
@@ -148,11 +101,7 @@ test.describe(
 
         await expectNoAppError(page)
       } finally {
-        await callReducerBff(page, "retire_workflow_version", [
-          approvalWorkflow.organizationId,
-          approvalWorkflow.versionId,
-          approvalWorkflow.revision,
-        ])
+        await retireApprovalFixture(page, approvalWorkflow)
       }
     })
   },

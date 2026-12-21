@@ -590,6 +590,18 @@
       "name": "cancel_ai_agent_run",
       "shape_fingerprint": "sha256:e206d5d7e8ddc3f6b88c1619b5d0a529f526fff6bf0d8d2363375e980f55ec98"
     },
+    "erp.cancel_ai_embedding_job": {
+      "name": "cancel_ai_embedding_job",
+      "shape_fingerprint": "sha256:61f80ab3d154bd33891b5b4739ce5592b963dc41700648c5f69209ce22465413"
+    },
+    "erp.cancel_ai_symbolic_run": {
+      "name": "cancel_ai_symbolic_run",
+      "shape_fingerprint": "sha256:27298f901dbe3823526d32bace180fe52809c4ee514b8f8b3e8c9736f9caa77a"
+    },
+    "erp.cancel_approved_leave": {
+      "name": "cancel_approved_leave",
+      "shape_fingerprint": "sha256:da22ae6bf66dc3ebacd700be1aec7d8ca54466797239a123b4ed308869cb8053"
+    },
     "erp.cancel_budget": {
       "name": "cancel_budget",
       "shape_fingerprint": "sha256:489a0d7d4383c4bdbb8939cb077943a5ca66b98989952a0a0e89564e9da6a195"
@@ -690,6 +702,18 @@
       "name": "cancel_workflow_timer",
       "shape_fingerprint": "sha256:ae8158f455ad0cbee1052d91fda9d11994426c7327a0074276c3cd1a9ebf4e81"
     },
+    "erp.change_formality": {
+      "name": "change_formality",
+      "shape_fingerprint": "sha256:f3d5b819e5edcbfcaf6eb9b6a48e8bc1c54cec6eb16d7ba01a80b6b366cb756e"
+    },
+    "erp.change_formality_rule": {
+      "name": "change_formality_rule",
+      "shape_fingerprint": "sha256:5e60dd265edb5964b2b337023d45603a255c48c4d038a9a65f98c00cf1ecccd9"
+    },
+    "erp.check_ai_agent_activation": {
+      "name": "check_ai_agent_activation",
+      "shape_fingerprint": "sha256:325ae57fbf992252df2f760f124b96e8cf51fb746998b0d8b638edeed59cc8b7"
+    },
     "erp.check_mo_availability": {
       "name": "check_mo_availability",
       "shape_fingerprint": "sha256:47179d1ac938dda3e46befefa6fd5b7e655347f24b24342631e26e574d67c0b5"
@@ -706,9 +730,17 @@
       "name": "claim_ai_skill_certification",
       "shape_fingerprint": "sha256:b43bd1bbaab2432f113ac15b8c4ee7f5780042fc64aea6445523dd6b0b2f8dc9"
     },
+    "erp.claim_ai_symbolic_run": {
+      "name": "claim_ai_symbolic_run",
+      "shape_fingerprint": "sha256:7780bd3b81cfc817ab699415aec2c8de6c1127fe5736a48caf362804319be7df"
+    },
     "erp.claim_hub_with_token": {
       "name": "claim_hub_with_token",
       "shape_fingerprint": "sha256:dd51f85d90d3a948fd786d1e2f2e77d8e53d9f0ab7b09ff025aabef6b54d5c49"
+    },
+    "erp.claim_project_delivery": {
+      "name": "claim_project_delivery",
+      "shape_fingerprint": "sha256:26f371c8aee6f32a9d33d4c94fe83d2c78b87ed509ba04f1d2949f3658f18472"
     },
     "erp.claim_queue_job": {
       "name": "claim_queue_job",
@@ -922,6 +954,10 @@
       "name": "configure_ai_spend",
       "shape_fingerprint": "sha256:34a4557661ac13c1deff746c65206a7f353d57dc32dace4d5fb27be98027ff47"
     },
+    "erp.configure_ai_symbolic_endpoint": {
+      "name": "configure_ai_symbolic_endpoint",
+      "shape_fingerprint": "sha256:6b0ccf8ab006254fd9c28e4699e60fbe804ae38b18fd071a4440e45c1427ad54"
+    },
     "erp.configure_contact_identity_verification_authority": {
       "name": "configure_contact_identity_verification_authority",
       "shape_fingerprint": "sha256:35d1d80a4c02e423a0af644dcdfc71532331771207d3c330851e610776b8a3c6"
@@ -937,6 +973,10 @@
     "erp.confirm_account_asset": {
       "name": "confirm_account_asset",
       "shape_fingerprint": "sha256:ded18d9752f5605598f60747c2999537db2132a5e4f4d31e105fd086cd7adf65"
+    },
+    "erp.confirm_ai_symbolic_run": {
+      "name": "confirm_ai_symbolic_run",
+      "shape_fingerprint": "sha256:2d84306eb2dec161e7b2ca57a38f815c632b4ae951ea4029b12deaf1f7254b38"
     },
     "erp.confirm_budget": {
       "name": "confirm_budget",
@@ -982,6 +1022,10 @@
       "name": "consume_mo_materials",
       "shape_fingerprint": "sha256:3f46f03c75892079af40aa91259323ec796d5cd148e67b7024fc4154e451b990"
     },
+    "erp.control_workflow_schedule": {
+      "name": "control_workflow_schedule",
+      "shape_fingerprint": "sha256:cbd4c25335bf69ed76af84828d17155db87807296f610046221b24ee24f60654"
+    },
     "erp.convert_lead_to_customer": {
       "name": "convert_lead_to_customer",
       "shape_fingerprint": "sha256:75cbc5df07510290eda49ef74e03adf96d9c82d06d252b4601e1fbf882077ce9"
@@ -1005,6 +1049,10 @@
     "erp.correct_ai_decision_case": {
       "name": "correct_ai_decision_case",
       "shape_fingerprint": "sha256:07e90af63394cbf609437d6a89a8626390a0487ee750d216b76ef4f31202ecd3"
+    },
+    "erp.correct_withheld_ai_agent_runs": {
+      "name": "correct_withheld_ai_agent_runs",
+      "shape_fingerprint": "sha256:cee3c0d07b99edb327db8dbdeaaf125d3c11f54927d44e7f8aba51225683ddb8"
     },
     "erp.create_account_account": {
       "name": "create_account_account",
@@ -1197,6 +1245,10 @@
     "erp.create_company": {
       "name": "create_company",
       "shape_fingerprint": "sha256:a9a101463d6e7448c868a305af8b1d0a089587b56a544faab2d220b4c766af89"
+    },
+    "erp.create_company_fleet_service_type": {
+      "name": "create_company_fleet_service_type",
+      "shape_fingerprint": "sha256:5a1ffd76bd61d97b5b9ef64116de4253d4bfa9b9798b62a2725e45db023cba87"
     },
     "erp.create_company_stock_location": {
       "name": "create_company_stock_location",
@@ -1602,6 +1654,10 @@
       "name": "create_payment_account",
       "shape_fingerprint": "sha256:e3d08d90b2d60ce2aa098070ada6f66dd4e587165b004881cf97b6f3a5f40fba"
     },
+    "erp.create_payment_collection_intent": {
+      "name": "create_payment_collection_intent",
+      "shape_fingerprint": "sha256:56d140c5b6fdabec0d61300658a0a1f8d3c68a8f6bba9ed659206d014bb4f77e"
+    },
     "erp.create_payment_fee": {
       "name": "create_payment_fee",
       "shape_fingerprint": "sha256:2ef1750ffd5624e5f3368c4209d0c48dd7221eaee7c5a690b7ed86802cae7306"
@@ -1817,6 +1873,10 @@
     "erp.create_revenue_recognition_rule": {
       "name": "create_revenue_recognition_rule",
       "shape_fingerprint": "sha256:f9cc9b57db7520ff3283518a0ce1d218fcfe3a9735055f7aba35847ccbf7ef62"
+    },
+    "erp.create_reviewed_stock_draft": {
+      "name": "create_reviewed_stock_draft",
+      "shape_fingerprint": "sha256:5a59e65d27095ecee7a378dd7f594007fa3ec5d8c5504aa40aad3ea0ea5e2980"
     },
     "erp.create_role": {
       "name": "create_role",
@@ -2090,6 +2150,10 @@
       "name": "deactivate_subscription_plan",
       "shape_fingerprint": "sha256:0f52b4b71b5e26abd3ae6ae2e14d4e0e75b7fcc5a2b10bacd28258e8e731efd8"
     },
+    "erp.decide_ai_symbolic_proposal": {
+      "name": "decide_ai_symbolic_proposal",
+      "shape_fingerprint": "sha256:089e49d41e71a0faad900623c08746eb78e55df04fa9ae2f172ae7cd1ad94061"
+    },
     "erp.decide_workflow_human_task": {
       "name": "decide_workflow_human_task",
       "shape_fingerprint": "sha256:66a0e0ca04598edcc244ea06304f9dd9fdeceae7f037903331e3ddede86a1214"
@@ -2229,6 +2293,10 @@
     "erp.delete_partner_bank": {
       "name": "delete_partner_bank",
       "shape_fingerprint": "sha256:07e6e288974aaee6d4f8dfad98abb7325748dddc181383cee8391a16239390a5"
+    },
+    "erp.delete_payment_provider_connection": {
+      "name": "delete_payment_provider_connection",
+      "shape_fingerprint": "sha256:fa22f6ad522702c5a0a2e43e91e922e4d54ca42ee0a2773aac9c5eda689c009e"
     },
     "erp.delete_payment_term": {
       "name": "delete_payment_term",
@@ -2374,6 +2442,10 @@
       "name": "dismiss_insight",
       "shape_fingerprint": "sha256:0ecb04c8ee25076e6f098a92382b532892aa680ca5e20d52416deb315b110166"
     },
+    "erp.dispatch_cycle_count_rotation": {
+      "name": "dispatch_cycle_count_rotation",
+      "shape_fingerprint": "sha256:c39f56c154407be4e217b4084198220f231ff9b18ad227c11a35fb7f33658d22"
+    },
     "erp.dispatch_due_owner_reports": {
       "name": "dispatch_due_owner_reports",
       "shape_fingerprint": "sha256:f39e4dbe236f71051ccd9ad9ed371b2358cb441c64c9c9a2bd94aed3a038cd01"
@@ -2426,6 +2498,10 @@
       "name": "enroll_ai_company_defaults",
       "shape_fingerprint": "sha256:e36f1b0a57db537789d543659726ea97de76921cb5c513608707de89dd6cd2c1"
     },
+    "erp.enroll_persistent_platform_operator": {
+      "name": "enroll_persistent_platform_operator",
+      "shape_fingerprint": "sha256:4b6eab3d00017d741b9cf9448dc396e93ba5f7902e1450b9b837825f21f553c6"
+    },
     "erp.ensure_ai_managed_allowance": {
       "name": "ensure_ai_managed_allowance",
       "shape_fingerprint": "sha256:366d62ab08bf96a1ad6cc00826b5928d745e79553e513b06a352a1ff9bd204df"
@@ -2437,6 +2513,10 @@
     "erp.error_intercompany_transaction": {
       "name": "error_intercompany_transaction",
       "shape_fingerprint": "sha256:f7246241573286a9de25b30609ec270c06d3b7f1ee4cec05337d5743b816faab"
+    },
+    "erp.evaluate_ai_work_program_recipe": {
+      "name": "evaluate_ai_work_program_recipe",
+      "shape_fingerprint": "sha256:6dbcdf32a26198766b5dfeea2f78494d20042983d4de83fbdd01b24cd19e0a56"
     },
     "erp.evaluate_dynamic_segment": {
       "name": "evaluate_dynamic_segment",
@@ -2458,6 +2538,10 @@
       "name": "execute_retention_purge",
       "shape_fingerprint": "sha256:87d00c6a55f052ee12f454b7d20acae811fca56466f25e9cab628cbf80ce0ac4"
     },
+    "erp.execute_reviewed_sale_step": {
+      "name": "execute_reviewed_sale_step",
+      "shape_fingerprint": "sha256:50f0073a527029177b25ad3724c933d14228c8c4c10bd823d038dda9c7180026"
+    },
     "erp.expire_ai_action_drafts": {
       "name": "expire_ai_action_drafts",
       "shape_fingerprint": "sha256:5b967e80be70ed7da264c41e30445e724a86daea4dcb546821969ff49a3c9296"
@@ -2477,6 +2561,10 @@
     "erp.fail_ai_skill_certification": {
       "name": "fail_ai_skill_certification",
       "shape_fingerprint": "sha256:54d2a36f664c5a77f9d1f55fbcd4313fc5ad78e7df69b47e238bb02805d23392"
+    },
+    "erp.fail_ai_symbolic_run": {
+      "name": "fail_ai_symbolic_run",
+      "shape_fingerprint": "sha256:68f3ec3eb45ece009cdfef2b78f9a2272ae8faef3099c638463ac1d65ffa0309"
     },
     "erp.fail_expense_integration_intent": {
       "name": "fail_expense_integration_intent",
@@ -2546,6 +2634,10 @@
       "name": "finish_workorder",
       "shape_fingerprint": "sha256:18f7642243d30cdffbefdd49a4cd8d0a942003c320c20eb53c6a5941e8853005"
     },
+    "erp.fire_ai_draft_review": {
+      "name": "fire_ai_draft_review",
+      "shape_fingerprint": "sha256:84f305dde1a02de2031d1cf703600deb2374c7f44fbc2e122b58de10a1197005"
+    },
     "erp.fire_ai_run_budget_resume": {
       "name": "fire_ai_run_budget_resume",
       "shape_fingerprint": "sha256:b454456b2228605fe8ebff11aa6cd595112f3c4faef3261a7a1310ba0d4fc2e2"
@@ -2573,6 +2665,14 @@
     "erp.generate_subscription_invoice": {
       "name": "generate_subscription_invoice",
       "shape_fingerprint": "sha256:14634daeba1b82c7ce36c9e497a0671ded505c455e0aead7f8f2852d1ba0fdd5"
+    },
+    "erp.get_ai_symbolic_report_run": {
+      "name": "get_ai_symbolic_report_run",
+      "shape_fingerprint": "sha256:1fddf82cd5a5e3db30ee81fd2a1e307fbf13582f7d291fd2682d537eff8b70b0"
+    },
+    "erp.get_ai_symbolic_run": {
+      "name": "get_ai_symbolic_run",
+      "shape_fingerprint": "sha256:dbacd94057b9a3eebbb39a1f570f09dd13d595a8cedd77d9bcca3f74ffb50297"
     },
     "erp.get_form_configuration": {
       "name": "get_form_configuration",
@@ -2926,6 +3026,14 @@
       "name": "link_subcontractor_cost_to_project",
       "shape_fingerprint": "sha256:4ba43338c7a371a5509a9ff476cb1e706d9d9b6f210b5c58b047f3a49df01a6e"
     },
+    "erp.list_ai_symbolic_consent": {
+      "name": "list_ai_symbolic_consent",
+      "shape_fingerprint": "sha256:fac7944f0bfd11784a1859ff88d7a5a96ff490d748c15fa3253ad52c3c360f76"
+    },
+    "erp.list_ai_symbolic_proposals": {
+      "name": "list_ai_symbolic_proposals",
+      "shape_fingerprint": "sha256:bf2fb464b63a7a571c6fd0678fb6870d6843c3bf1f2af91175000e3eab70f28a"
+    },
     "erp.lock_document": {
       "name": "lock_document",
       "shape_fingerprint": "sha256:e2959a44ea4ff12c430d8d8651a0af53a5e8f8739d7211f2e360c82173b410ae"
@@ -3005,6 +3113,10 @@
     "erp.match_expense_card_statement_line": {
       "name": "match_expense_card_statement_line",
       "shape_fingerprint": "sha256:2a85117d1b24228c1afc5b168357fc8c32088739921cde5a4de903d458e15597"
+    },
+    "erp.materialize_payment_collection_intent": {
+      "name": "materialize_payment_collection_intent",
+      "shape_fingerprint": "sha256:f591a43a4fad832e1badd97d1eef4160ac9648265904cd9873ee0b312c139c11"
     },
     "erp.merge_contacts": {
       "name": "merge_contacts",
@@ -3089,6 +3201,10 @@
     "erp.pay_subscription_invoice": {
       "name": "pay_subscription_invoice",
       "shape_fingerprint": "sha256:d81c5d6231579c78d65eb30f7ef738257bc45cdd6f21c29a70a09ff3742cce26"
+    },
+    "erp.pin_ai_symbolic_observation": {
+      "name": "pin_ai_symbolic_observation",
+      "shape_fingerprint": "sha256:d9c2fff166dbec27501dbef5bfabe0d4535a097132f6e964cfccd20ef6da8ad1"
     },
     "erp.post_account_bank_statement": {
       "name": "post_account_bank_statement",
@@ -3198,6 +3314,10 @@
       "name": "publish_ai_platform_skill",
       "shape_fingerprint": "sha256:70e99e5641cb187f7b99a74c66e388872d045bf9b68a3020a648bd91ccd6a099"
     },
+    "erp.publish_dashboard": {
+      "name": "publish_dashboard",
+      "shape_fingerprint": "sha256:d577476fdde4f91964d3cb70e85cc09ea2f0b8cf123ebec3ee9f57fccba1a215"
+    },
     "erp.publish_form_configuration": {
       "name": "publish_form_configuration",
       "shape_fingerprint": "sha256:e77d804e42c073d2b3b2b03a60aba13a7b714b969a3e97ea768df8b92494a328"
@@ -3221,6 +3341,10 @@
     "erp.queue_mail_from_template": {
       "name": "queue_mail_from_template",
       "shape_fingerprint": "sha256:0554a4074fcdba9f9e42bb7d58887ffaf8140ca607e44e1db3d0e4f3abbf9620"
+    },
+    "erp.queue_project_delivery": {
+      "name": "queue_project_delivery",
+      "shape_fingerprint": "sha256:827dd3e0be2de6a92dd73ad0d9b02dfaaa28691808704d0fc2f1e8096f7708a0"
     },
     "erp.rate_subscription_usage_events": {
       "name": "rate_subscription_usage_events",
@@ -3430,6 +3554,18 @@
       "name": "record_message_copied",
       "shape_fingerprint": "sha256:30f54d4805aa8932bc631415ba31628a1fa518b28ae4b959c1066c2d4e75be64"
     },
+    "erp.record_payment_collection_intent_submission": {
+      "name": "record_payment_collection_intent_submission",
+      "shape_fingerprint": "sha256:fce717463aabd4feb6b8f9d5e7b4e2ea4e012cc43c22e7a81c6b3bed3b701d08"
+    },
+    "erp.record_payment_provider_health": {
+      "name": "record_payment_provider_health",
+      "shape_fingerprint": "sha256:e8594c5b517fc37475f5751d55b15fde954a15866a3c4fb52382125f1515db96"
+    },
+    "erp.record_payment_provider_verification": {
+      "name": "record_payment_provider_verification",
+      "shape_fingerprint": "sha256:3a5102e977a207e35ba32b0e327967015a091f3a27ae0154775abbd83bbd1010"
+    },
     "erp.record_payroll_export_result": {
       "name": "record_payroll_export_result",
       "shape_fingerprint": "sha256:4b947e8624abc1d3b803783e299b47ac3d224f811b55bffa00a33099ed56fd52"
@@ -3441,6 +3577,10 @@
     "erp.record_privacy_consent": {
       "name": "record_privacy_consent",
       "shape_fingerprint": "sha256:1f7b33ef914fa30f6a4fd69ee70df8a06204491329104e8a0e96fcfbbfd752b0"
+    },
+    "erp.record_project_delivery": {
+      "name": "record_project_delivery",
+      "shape_fingerprint": "sha256:da7d9fe75ab6355dccacf6897a173120d71b196d8ac544032a509458a851f5ed"
     },
     "erp.record_proposal_bid_decision": {
       "name": "record_proposal_bid_decision",
@@ -3542,6 +3682,10 @@
       "name": "register_ai_calibration_profile",
       "shape_fingerprint": "sha256:64b05a263b2191635ef4f1559e3eae4bb72870941f80a4a056b4f35222a0544a"
     },
+    "erp.register_ai_chat_acceptance_fixture": {
+      "name": "register_ai_chat_acceptance_fixture",
+      "shape_fingerprint": "sha256:8d335e5281014615be367cbdd6715b07e735fc30997b792ed84d4cf9e0a5ccee"
+    },
     "erp.register_ai_decision_type": {
       "name": "register_ai_decision_type",
       "shape_fingerprint": "sha256:7e6a045a06d0374fda41236bb2b3e2c941bc7ca7cb4677713f64e3bcceb0f7e9"
@@ -3561,6 +3705,10 @@
     "erp.register_ai_skill_certification_runtime_profile": {
       "name": "register_ai_skill_certification_runtime_profile",
       "shape_fingerprint": "sha256:8d556825088dea9703a7e5917f3eecb045cd70b6ea5fc2e55832a415fcd8f74d"
+    },
+    "erp.register_ai_symbolic_report": {
+      "name": "register_ai_symbolic_report",
+      "shape_fingerprint": "sha256:701063f7e37fb8db0e7b6f264a76011f4a0c4707e686cbe2a81b98acf2bf0020"
     },
     "erp.register_ai_work_program_recipe": {
       "name": "register_ai_work_program_recipe",
@@ -3585,6 +3733,10 @@
     "erp.register_payment_on_invoice": {
       "name": "register_payment_on_invoice",
       "shape_fingerprint": "sha256:464b91b11abf0fdfe6c7df9c9f5b6622f54a30f0d08819e4cada138a94be9f3e"
+    },
+    "erp.register_payment_provider_principal": {
+      "name": "register_payment_provider_principal",
+      "shape_fingerprint": "sha256:7508e390b010033d34edc0047266b6ca75715f3c8e08f36103db1f5b0e2d39bf"
     },
     "erp.register_queue_worker": {
       "name": "register_queue_worker",
@@ -3702,6 +3854,10 @@
       "name": "request_expense_policy_exception",
       "shape_fingerprint": "sha256:628ed92461861363397072a9b82bf7c700c0f838eadfb520131d65802cefd917"
     },
+    "erp.request_pos_session_close": {
+      "name": "request_pos_session_close",
+      "shape_fingerprint": "sha256:4f9a6ff2c1677c5b23721fcc07bf97899e1f34beefe50d459c4aa35711cfbd34"
+    },
     "erp.request_workflow_subject_snapshot": {
       "name": "request_workflow_subject_snapshot",
       "shape_fingerprint": "sha256:5495da63ae66197c23b96b11d0ce55bdc10d9c936aef805d4077b423c69e84c1"
@@ -3713,6 +3869,10 @@
     "erp.reserve_ai_spend": {
       "name": "reserve_ai_spend",
       "shape_fingerprint": "sha256:7356e80c83ec5d1fbed3b1f4f883d3d8e321dbd5ebe1c56b2cf68a0608682c19"
+    },
+    "erp.reserve_ai_symbolic_run": {
+      "name": "reserve_ai_symbolic_run",
+      "shape_fingerprint": "sha256:ecab03ad298de715e0034d1f2b35563383c0a3d3fdc8906138044b1ef467d0e2"
     },
     "erp.reserve_serial": {
       "name": "reserve_serial",
@@ -3737,6 +3897,10 @@
     "erp.resolve_ai_run_budget_park": {
       "name": "resolve_ai_run_budget_park",
       "shape_fingerprint": "sha256:f3b4021e4b0b729f309f0857cf71e0df1c298236e8c4cf9b6ac2d910729aafb9"
+    },
+    "erp.resolve_ai_symbolic_intake_grant": {
+      "name": "resolve_ai_symbolic_intake_grant",
+      "shape_fingerprint": "sha256:47a29a1e6e8042a550886cb84f5764053196b55e0eac1a0f2522bb3fb289ba1a"
     },
     "erp.resolve_inventory_audit_violation": {
       "name": "resolve_inventory_audit_violation",
@@ -3790,6 +3954,10 @@
       "name": "resume_subscription",
       "shape_fingerprint": "sha256:fc8e7757e737e3c77372adb791f4da210f15f0842a1ae1cf2dd1172f554dd374"
     },
+    "erp.retire_payment_provider_principal": {
+      "name": "retire_payment_provider_principal",
+      "shape_fingerprint": "sha256:7718b4591907a625d32fcef5ba3b8cea5ff75188046baa46545c7e75e2245442"
+    },
     "erp.retire_workflow_version": {
       "name": "retire_workflow_version",
       "shape_fingerprint": "sha256:f686e66619cf7db24ea3a3464c2e1bee181d42f7d146e0674d62769ce25ea6c0"
@@ -3841,6 +4009,10 @@
     "erp.review_message_batch": {
       "name": "review_message_batch",
       "shape_fingerprint": "sha256:2699545202ed4be2a1b62be3b16bb9c3221d4cc1c1664a62e911d0eac2f4b8a2"
+    },
+    "erp.review_pos_session_close": {
+      "name": "review_pos_session_close",
+      "shape_fingerprint": "sha256:31fe41dccb037eaaf0c423917c866d4bac214302cd303c8daf5d1ba0d2eef3ee"
     },
     "erp.review_supplier_intake": {
       "name": "review_supplier_intake",
@@ -4218,6 +4390,10 @@
       "name": "run_fleet_wave_a_test",
       "shape_fingerprint": "sha256:a82760f7f78241f5e744dd1adb006efcc240db44fbe9eb1cf08987ef6aaac35a"
     },
+    "erp.run_formality_job": {
+      "name": "run_formality_job",
+      "shape_fingerprint": "sha256:f46f248e46e6fea33b279bf087a37b7cb4165fa5982ebec831cc2b2f74a65815"
+    },
     "erp.run_forms_custom_field_invalid_model_test": {
       "name": "run_forms_custom_field_invalid_model_test",
       "shape_fingerprint": "sha256:105fb6bc5290a2fc6a9c95abb09d84bac94b73c0df285a846f3bf8d2c9c16258"
@@ -4540,7 +4716,7 @@
     },
     "erp.run_owner_report_schedule": {
       "name": "run_owner_report_schedule",
-      "shape_fingerprint": "sha256:bb7861e7e475e03efd6011d1cb92f85c3c68bd14ed686fc66e5652f9a7805d77"
+      "shape_fingerprint": "sha256:f8feb9e92644f12c31a83a6b7e0d572aa21ffe5889654f7116f643443ec6d667"
     },
     "erp.run_pos_order_finalize_test": {
       "name": "run_pos_order_finalize_test",
@@ -4822,6 +4998,10 @@
       "name": "run_workflow_runtime_tests",
       "shape_fingerprint": "sha256:1e1735d61a21517c67effd1e78e16a73a38333b57398f2e3556e24281bf9bfd5"
     },
+    "erp.run_workflow_schedule": {
+      "name": "run_workflow_schedule",
+      "shape_fingerprint": "sha256:8f29057274eefa32fc02a2464213f8089adad84ff5da0f9380fca43e712d6e15"
+    },
     "erp.run_workflow_subject_snapshot_tests": {
       "name": "run_workflow_subject_snapshot_tests",
       "shape_fingerprint": "sha256:018a23d399143380aa9cc6006c880bcaaa66e570c099d18b3891b775fef88cff"
@@ -4849,6 +5029,14 @@
     "erp.save_proposal_version": {
       "name": "save_proposal_version",
       "shape_fingerprint": "sha256:e2aacebd7ff15e0b03dc04ba6ad1ee5bb271179b605a2cb3123a406943dcd399"
+    },
+    "erp.save_workflow_builder_draft": {
+      "name": "save_workflow_builder_draft",
+      "shape_fingerprint": "sha256:e5e250138cfde1246ea5b0a07fdb48957bd785682f1f286bb69988bb7141ef12"
+    },
+    "erp.save_workflow_design": {
+      "name": "save_workflow_design",
+      "shape_fingerprint": "sha256:702be3eeb71b701f032194efdbba05667d3df42660531e74870311bb2949b260"
     },
     "erp.schedule_document_retention_purge": {
       "name": "schedule_document_retention_purge",
@@ -4913,6 +5101,10 @@
     "erp.set_ai_agent_active": {
       "name": "set_ai_agent_active",
       "shape_fingerprint": "sha256:89941af3704d234685720c079ecc5f79872e9955729b583a3514d2c998ebb9fe"
+    },
+    "erp.set_ai_agent_model": {
+      "name": "set_ai_agent_model",
+      "shape_fingerprint": "sha256:c2981eaed7a09e7a7758f809e943afbf06e7c8c7be1945207b2de4c84c2ba354"
     },
     "erp.set_ai_agent_run_wait_state": {
       "name": "set_ai_agent_run_wait_state",
@@ -4990,6 +5182,14 @@
       "name": "set_ai_skill_active",
       "shape_fingerprint": "sha256:ad210fcc1ed07c1a6a83ee385d99be45c94b25d29938b16d7e28ed89ad9c2aca"
     },
+    "erp.set_ai_symbolic_endpoint_enabled": {
+      "name": "set_ai_symbolic_endpoint_enabled",
+      "shape_fingerprint": "sha256:a88edf7485a89f1ee6623fd536cd5bd0a1f583db47528eab01024d54ea8592ad"
+    },
+    "erp.set_ai_symbolic_grant": {
+      "name": "set_ai_symbolic_grant",
+      "shape_fingerprint": "sha256:f145a309430ffdb783582049b91751d60689073aa08d4848f3020bd1397d7b93"
+    },
     "erp.set_analytic_account_active": {
       "name": "set_analytic_account_active",
       "shape_fingerprint": "sha256:9ec12a4e1755a84eb8ba02ba0a117a28764f9bbb16cd544758828f2629007401"
@@ -5034,6 +5234,10 @@
       "name": "set_contact_segment_rules",
       "shape_fingerprint": "sha256:d152e875fffa729f69fdaebf5a208141553bc0e10dd2a60df3d8862e0ab3a57e"
     },
+    "erp.set_cycle_count_rotation_paused": {
+      "name": "set_cycle_count_rotation_paused",
+      "shape_fingerprint": "sha256:1fa78f00e115bf0ff24a18520ff0afc32e18d868662347b7d25f5c587efeac07"
+    },
     "erp.set_document_retention": {
       "name": "set_document_retention",
       "shape_fingerprint": "sha256:2da9e6723fc850d32533e1bcc04322f83c31c98b1fca1490570397668ee3cd33"
@@ -5073,6 +5277,10 @@
     "erp.set_member_access": {
       "name": "set_member_access",
       "shape_fingerprint": "sha256:f71c62a02309ec8fa82c1eacabdd7610a51727c5835782ba64cfeb85bb2948af"
+    },
+    "erp.set_pos_cash_variance_limit": {
+      "name": "set_pos_cash_variance_limit",
+      "shape_fingerprint": "sha256:49458cc4734e9b20dd1ca55da74844d45963ceae333b4d27a0f6414f0d12a1d9"
     },
     "erp.set_project_active": {
       "name": "set_project_active",
@@ -5193,6 +5401,10 @@
     "erp.stop_timesheet_timer": {
       "name": "stop_timesheet_timer",
       "shape_fingerprint": "sha256:396463b84b0cc1c11541949955e8e3545943340cf15cbd9d1a14fdcd817dc267"
+    },
+    "erp.submit_ai_symbolic_proposal": {
+      "name": "submit_ai_symbolic_proposal",
+      "shape_fingerprint": "sha256:3d66f8903ff440ec2631e30b7990b7072d35c44a7e68c446967ccbd4b026592d"
     },
     "erp.submit_expense": {
       "name": "submit_expense",
@@ -5400,7 +5612,7 @@
     },
     "erp.update_ai_chat_session_title": {
       "name": "update_ai_chat_session_title",
-      "shape_fingerprint": "sha256:3f698b057a074fd7d2917d1e04b6c9eced61b28ebea24a026b013995b43365af"
+      "shape_fingerprint": "sha256:6b9ce2f52ac94855a321e8484c0bc2e91e3aaec289f1223c4358b1f5229dabf4"
     },
     "erp.update_ai_reducer_allowlist": {
       "name": "update_ai_reducer_allowlist",
@@ -5696,7 +5908,7 @@
     },
     "erp.update_owner_report_schedule": {
       "name": "update_owner_report_schedule",
-      "shape_fingerprint": "sha256:6a37454d183839d948a3ec4e7223d812a8b1f4a6e05877db3e34ed0304ab9e03"
+      "shape_fingerprint": "sha256:b7c52db9cd9bf5aeb06c45e3d57e919f5712a2690ecc0b98136a9b0a54b2424a"
     },
     "erp.update_partner_bank": {
       "name": "update_partner_bank",
@@ -6025,6 +6237,10 @@
     "erp.upsert_partner_credit_control": {
       "name": "upsert_partner_credit_control",
       "shape_fingerprint": "sha256:db9142c8b3bfe708e34599fdbe47b839a5a67dc0e09cb8531edcd8f252f33387"
+    },
+    "erp.upsert_payment_provider_connection": {
+      "name": "upsert_payment_provider_connection",
+      "shape_fingerprint": "sha256:23f607cfdbc25858cc798e94db7d77698bb160f56dcadbe7e9dcf21722508961"
     },
     "erp.upsert_proposal_compliance_requirement": {
       "name": "upsert_proposal_compliance_requirement",
@@ -6504,6 +6720,142 @@
       "current_operations_fingerprint": "sha256:d0417740e2d77583323e992302a8ada2dffe2eb2dd0c812cb3612d09db6116ad",
       "operation_count": 1528,
       "reason": "release on top of v0.3.175: add enroll_ai_company_defaults, ensure_ai_managed_allowance, publish_ai_platform_skill, register_ai_platform_template, set_ai_platform_default; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.178",
+      "previous_ir_sha256": "sha256:f1bc3cce4749d409789d8cc75d59f0516c847704fb04e62e8a56e18c92095679",
+      "previous_operations_fingerprint": "sha256:d0417740e2d77583323e992302a8ada2dffe2eb2dd0c812cb3612d09db6116ad",
+      "current_operations_fingerprint": "sha256:a24a818d98b80c6a9b9a2c8603b4d8c209a870fc06068dd7be92cc741350e79a",
+      "operation_count": 1530,
+      "reason": "Add same-agent model capability repair and a no-mutation native activation authority probe; preserve tenant scope and spend history"
+    },
+    {
+      "previous_release": "v0.3.179",
+      "previous_ir_sha256": "sha256:8a84c022af77ea62f73c805d07e29fb26685deda6e5129aa591096a003520c3d",
+      "previous_operations_fingerprint": "sha256:a24a818d98b80c6a9b9a2c8603b4d8c209a870fc06068dd7be92cc741350e79a",
+      "current_operations_fingerprint": "sha256:f93aaef84c3abb0e0fc2e9943bbe015a641385699900492660469658b5e19a7c",
+      "operation_count": 1531,
+      "reason": "Add deployment-bound persistent nonhuman operator enrollment; preserve lease checks, tenant ownership and monetary history"
+    },
+    {
+      "previous_release": "v0.3.180",
+      "previous_ir_sha256": "sha256:127179da29bc9dda4f3eba38fb0511bed8ff14bfdadc9f20a9c4b7af345465ec",
+      "previous_operations_fingerprint": "sha256:f93aaef84c3abb0e0fc2e9943bbe015a641385699900492660469658b5e19a7c",
+      "current_operations_fingerprint": "sha256:a764569d9d1ed3daa08801c2d6d78551a3c4315e779a174bccf4b070bcb43d2c",
+      "operation_count": 1532,
+      "reason": "Add private embedding lease-proof cancellation; preserve generic queue authority and monetary holds"
+    },
+    {
+      "previous_release": "v0.3.183",
+      "previous_ir_sha256": "sha256:e3cca665e99811dfedd12a3967d50a6b21ab657c85f94194169c6b6b0798006d",
+      "previous_operations_fingerprint": "sha256:a764569d9d1ed3daa08801c2d6d78551a3c4315e779a174bccf4b070bcb43d2c",
+      "current_operations_fingerprint": "sha256:a980137af154cfbbb8e8f13fb71e1ea32e5175df4a1b3f1f6d3e66e36885168a",
+      "operation_count": 1532,
+      "reason": "release on top of v0.3.183: add none; change the shape of update_ai_chat_session_title"
+    },
+    {
+      "previous_release": "v0.3.184",
+      "previous_ir_sha256": "sha256:982be608c3ad8903579d14b658d8d99b1790847a70982ca618d64ee0f5e6d07d",
+      "previous_operations_fingerprint": "sha256:a980137af154cfbbb8e8f13fb71e1ea32e5175df4a1b3f1f6d3e66e36885168a",
+      "current_operations_fingerprint": "sha256:fa13f43d8903ee75b4091a5ba76a907a7a8a5a5a381a6075248dfab3ee7e77a7",
+      "operation_count": 1533,
+      "reason": "release on top of v0.3.184: add correct_withheld_ai_agent_runs; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.185",
+      "previous_ir_sha256": "sha256:a95f8f4cb3ba0a9a021bb5805d02fea2af3e6e094b96e147bc920f0a4307cb2b",
+      "previous_operations_fingerprint": "sha256:fa13f43d8903ee75b4091a5ba76a907a7a8a5a5a381a6075248dfab3ee7e77a7",
+      "current_operations_fingerprint": "sha256:2f6b5b3529d7866c65be543eecff5f0f91fb081b3d49647bc233e70a4b67a4dc",
+      "operation_count": 1534,
+      "reason": "PR #458: add the private SpaceTimeDB grounded chat acceptance fixture registry and its native registration reducer."
+    },
+    {
+      "previous_release": "v0.3.186",
+      "previous_ir_sha256": "sha256:24bff7fc7045ad420d3bcce7507939b1d56764c5cce59cc6209921ba3d93a08f",
+      "previous_operations_fingerprint": "sha256:2f6b5b3529d7866c65be543eecff5f0f91fb081b3d49647bc233e70a4b67a4dc",
+      "current_operations_fingerprint": "sha256:127a82cc6613ef62305e40ba37bc22d5b95203b9f35d5218b93f9de85d6de485",
+      "operation_count": 1535,
+      "reason": "release on top of v0.3.186: add create_company_fleet_service_type; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.188",
+      "previous_ir_sha256": "sha256:729ce59f109832f8907726f4ea184efe3cef0caaeaa6f0a7db211070cf11dd37",
+      "previous_operations_fingerprint": "sha256:127a82cc6613ef62305e40ba37bc22d5b95203b9f35d5218b93f9de85d6de485",
+      "current_operations_fingerprint": "sha256:adf153496d4728fb6c04a442d78f4bc6fe619006fffcfdf8de471daf9e970dd6",
+      "operation_count": 1536,
+      "reason": "release on top of v0.3.188: add evaluate_ai_work_program_recipe; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.189",
+      "previous_ir_sha256": "sha256:cdf61804f9a84d64e47325901a485238b4b65f9e59665770eea6e7ad28b32093",
+      "previous_operations_fingerprint": "sha256:adf153496d4728fb6c04a442d78f4bc6fe619006fffcfdf8de471daf9e970dd6",
+      "current_operations_fingerprint": "sha256:aa54be9f1b779acba23aebdfbe13d6dc09afcfc0a106f98f32ee914ae33b2712",
+      "operation_count": 1543,
+      "reason": "release on top of v0.3.189: add cancel_approved_leave, claim_project_delivery, queue_project_delivery, record_project_delivery, request_pos_session_close, review_pos_session_close, set_pos_cash_variance_limit; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.190",
+      "previous_ir_sha256": "sha256:55520c279db61d939f8e57e904789458c688e3106ac435a53b8c235bc0f501b7",
+      "previous_operations_fingerprint": "sha256:aa54be9f1b779acba23aebdfbe13d6dc09afcfc0a106f98f32ee914ae33b2712",
+      "current_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
+      "operation_count": 1545,
+      "reason": "Add reviewed stock drafts and versioned dashboard publication."
+    },
+    {
+      "previous_release": "v0.3.195",
+      "previous_ir_sha256": "sha256:4deed375f701e62e85f30aa37ec7b93d257fa651919c965686052fdfb2b0b6cb",
+      "previous_operations_fingerprint": "sha256:6bbc71e1ffc6fa11bbb0b79a29e60521648d832ed3eb6f7b8e1d66d2de3e5e80",
+      "current_operations_fingerprint": "sha256:0da10dcf288bdf18796041186132a0d2370a965f1c705d12e90be28570eeaaa1",
+      "operation_count": 1548,
+      "reason": "release on top of v0.3.195: add dispatch_cycle_count_rotation, save_workflow_builder_draft, set_cycle_count_rotation_paused; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.197",
+      "previous_ir_sha256": "sha256:d97f94aefc90b037d66581c8c2ac0c99501e8310f9de0dee9344843f2ec038a4",
+      "previous_operations_fingerprint": "sha256:0da10dcf288bdf18796041186132a0d2370a965f1c705d12e90be28570eeaaa1",
+      "current_operations_fingerprint": "sha256:2f6d80a48ce32935758c6e29d4db2546b2513da408bf580e82515026c76fb4dc",
+      "operation_count": 1551,
+      "reason": "release on top of v0.3.197: add control_workflow_schedule, run_workflow_schedule, save_workflow_design; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.200",
+      "previous_ir_sha256": "sha256:6f44e1990d96d3b4fe87699969d943d3fd5b3adae4c95cf6a171d94dddde11c1",
+      "previous_operations_fingerprint": "sha256:2f6d80a48ce32935758c6e29d4db2546b2513da408bf580e82515026c76fb4dc",
+      "current_operations_fingerprint": "sha256:e1099b8cbd4eeac9167063e9575bfadda5d9383d4df5ce86507ea30c5f4b8132",
+      "operation_count": 1553,
+      "reason": "PR #588: add execute_reviewed_sale_step and fire_ai_draft_review with approved v0.3.200->v0.3.203 migration 0069 recovery"
+    },
+    {
+      "previous_release": "v0.3.203",
+      "previous_ir_sha256": "sha256:44ce709274e37919b6be84d439c82335ce10d47e1d38ec9c41f453d085c83783",
+      "previous_operations_fingerprint": "sha256:e1099b8cbd4eeac9167063e9575bfadda5d9383d4df5ce86507ea30c5f4b8132",
+      "current_operations_fingerprint": "sha256:9eab7a1c2b0c3736afe5b2c7209ead29fa522db1c821fbca75787f230abae2a7",
+      "operation_count": 1556,
+      "reason": "PR #590: add formalities register, scheduling and workflow reminders on top of v0.3.203 (migration 0070)"
+    },
+    {
+      "previous_release": "v0.3.204",
+      "previous_ir_sha256": "sha256:b8d88edcdb3a6d0e43763e2b2bc9fb00cae735c3e6776b481664bab5b0937d7b",
+      "previous_operations_fingerprint": "sha256:9eab7a1c2b0c3736afe5b2c7209ead29fa522db1c821fbca75787f230abae2a7",
+      "current_operations_fingerprint": "sha256:a2c557dd8c21f2f4fada8fd34aedb3e313bf29cf275be64299d1acdb3b2c3e27",
+      "operation_count": 1573,
+      "reason": "PR #594: add symbolic expense continuation tables and operations on top of v0.3.204 (migration 0071)"
+    },
+    {
+      "previous_release": "v0.3.205",
+      "previous_ir_sha256": "sha256:47ff5e2a9ae193c293d9fc728d747ddc2b4956778bad7c75e6bcd69fde981ab0",
+      "previous_operations_fingerprint": "sha256:a2c557dd8c21f2f4fada8fd34aedb3e313bf29cf275be64299d1acdb3b2c3e27",
+      "current_operations_fingerprint": "sha256:a2291c93959e7e54fab984e02bea62ffab7853ef6729173a3e353063230f6896",
+      "operation_count": 1573,
+      "reason": "PR #598: promote run_owner_report_schedule and update_owner_report_schedule to session exposure on top of v0.3.205"
+    },
+    {
+      "previous_release": "v0.3.206",
+      "previous_ir_sha256": "sha256:031be2531c54f7812dbae95e495b45f0e6d4b586155391471ef1e1e19e6f9e02",
+      "previous_operations_fingerprint": "sha256:a2291c93959e7e54fab984e02bea62ffab7853ef6729173a3e353063230f6896",
+      "current_operations_fingerprint": "sha256:84e0c3b62391c5b2731783d55fd07b2e353c8624ff3b9d7662635a8e569adeef",
+      "operation_count": 1582,
+      "reason": "PR #596 adds nine MTN MoMo Rwanda payment provider and collection operations on top of v0.3.206"
     }
   ]
 }

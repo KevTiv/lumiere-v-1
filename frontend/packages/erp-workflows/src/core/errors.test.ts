@@ -17,12 +17,62 @@ test("statuses map onto the taxonomy", () => {
   }
   assert.equal(classifyHttpFailure(600, "x"), "server_failure")
 })
+
 test("response bodies surface the server message", () => {
   const json = workflowErrorFromResponse(422, '{"error":"Order has expired"}', "fallback")
   assert.equal(json.message, "Order has expired")
   assert.equal(json.kind, "validation")
   assert.equal(workflowErrorFromResponse(500, "", "fallback").message, "fallback")
   assert.equal(workflowErrorFromResponse(422, "plain text", "fallback").message, "plain text")
+})
+
+test("operation codes survive translated wording and override legacy replay phrases", () => {
+  for (const [status, code, error] of [
+    [422, "already_applied", "Le paiement a déjà été comptabilisé"],
+    [409, "stale_revision", "Deze versie is verouderd"],
+    [422, "approval_required", "Requires approval for an already posted invoice"],
+    [422, "validation", "Unknown field: already confirmed"],
+    [422, "permission_denied", "Refusé"],
+    [422, "not_found", "Introuvable"],
+    [409, "conflict", "This customer already confirmed another order"],
+  ] as const) {
+    const failure = workflowErrorFromResponse(status, JSON.stringify({ code, error }), "fallback")
+    assert.equal(failure.message, error)
+    assert.equal(failure.status, status)
+    assert.equal(failure.kind, code)
+    assert.equal(failure.needsReadback, code === "already_applied")
+    assert.equal(failure.viewIsStale, ["stale_revision", "conflict", "not_found"].includes(code))
+    assert.equal(failure.retryable, false)
+  }
+  const legacy = workflowErrorFromResponse(422, '{"error":"Invoice already posted"}', "fallback")
+  assert.equal(legacy.kind, "already_applied")
+})
+
+test("invalid codes use the status alone and cannot authorize a retry", () => {
+  for (const code of [null, {}, false, ["already_applied"], "ALREADY_APPLIED", "future", "retryable_transport"]) {
+    const body = JSON.stringify({ code, error: "Invoice already posted" })
+    assert.equal(workflowErrorFromResponse(422, body, "fallback").kind, "validation")
+    assert.equal(workflowErrorFromResponse(409, body, "fallback").kind, "conflict")
+  }
+  for (const body of [
+    "",
+    "null",
+    '{"details":{"code":"already_applied","error":"Invoice already posted"}}',
+    '{"code":"validation","error":"Invoice already posted"',
+  ]) {
+    assert.equal(workflowErrorFromResponse(422, body, "Invoice already posted").kind, "validation")
+  }
+})
+
+test("codes cannot override permission, resource, precondition or dispatch status", () => {
+  for (const code of ["already_applied", "approval_required", "validation", "retryable_transport"]) {
+    const body = JSON.stringify({ code, error: "Order already confirmed" })
+    for (const status of [401, 403, 404, 410, 412, 429, 500, 503]) {
+      const error = workflowErrorFromResponse(status, body, "failure")
+      assert.equal(error.kind, classifyHttpFailure(status, "failure"))
+      assert.equal(error.retryable, false)
+    }
+  }
 })
 
 test("a dropped connection is outcome_unknown unless the write is idempotent", () => {

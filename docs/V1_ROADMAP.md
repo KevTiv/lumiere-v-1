@@ -31,7 +31,7 @@ Codebase research corrected many "missing feature" claims. **Wave 1–3 tracks a
 |------|----------------|------------------------------|-----------|
 | Auth | Session security gaps | **Done** — JWT-only identity, no server-token fallback, `auth-permission-enforcement.spec.ts` @p0 | **Verify** gate |
 | Lead-to-cash | SO line E2E, delivery exceptions | **Done** — `mvp-lead-to-cash.spec.ts`, partial/cancel picking, invoice correction E2E | **Verify** gate |
-| Params | Mapper cohesion | **Done** — 0 `as unknown as Create*` in module clients; CI floor 70% | **Verify** CI |
+| Params | Mapper cohesion | **Done** (CI floor `100%` in `.github/workflows/params-cohesion.yml`; `17` `as unknown as Create*` remaining in `frontend/web/app/(modules)/`) | **Verify** CI & burn down remaining casts |
 | Sales returns | RMA domain missing | **Done** — `return_order` tables/reducers, `mvp-sales-returns.spec.ts` | **Verify** gate |
 | Purchasing | 3-way match missing | **Done** — `compute_line_match_state`, P2P mismatch E2E | **Verify** gate |
 | Accounting | GL drilldown gap | **Done** — `AccountGlDrilldownPanel`, period close checklist, fiscal lock on `post_payment` | **Verify** gate |
@@ -149,8 +149,8 @@ Each wedge maps to pilot buyer value. **P0** = must ship for V1; **Verify** = ex
 | Chart, journals, moves, invoices, payments | Shipped | Verify |
 | Bank recon, fixed assets, payment terms | Shipped | Verify UI, no greenfield backend |
 | VAT report lifecycle | Backend shipped, UI partial | Polish `[accounting-close]` Phase 4 |
-| GL drilldown | **Gap** | Build |
-| Period close UX | **Gap** | Build |
+| GL drilldown | **Done** *(was Gap — see status table above)* | Verify |
+| Period close UX | **Done** *(was Gap — see status table above)* | Verify |
 
 ### Inventory
 
@@ -168,7 +168,7 @@ Each wedge maps to pilot buyer value. **P0** = must ship for V1; **Verify** = ex
 | SO, lines, confirm, invoice | Golden path proven | Verify |
 | Price lists | Shipped | Verify |
 | Backorder fields | Shipped | Polish exception UI |
-| Returns / RMA | **Gap** | Build `[sales-returns-rma]` |
+| Returns / RMA | **Done** *(was Gap — see status table above)* | Verify `[sales-returns-rma]` |
 
 ### Purchasing
 
@@ -176,7 +176,7 @@ Each wedge maps to pilot buyer value. **P0** = must ship for V1; **Verify** = ex
 |------------|-------|-----|
 | PO, receive, bill | P2P proven | Verify |
 | Vendors, landed costs, approvals | Shipped | Verify |
-| 3-way match | **Gap** | Build |
+| 3-way match | **Done** *(was Gap — see status table above)* | Verify |
 
 ### CRM
 
@@ -184,60 +184,60 @@ Each wedge maps to pilot buyer value. **P0** = must ship for V1; **Verify** = ex
 |------------|-------|-----|
 | Contacts, leads, opps, convert | Golden path proven | Verify |
 | Chatter / messages | Shipped | Verify |
-| Duplicate merge | **Gap** | Phase 4 backlog |
+| Duplicate merge | **Backlog** *(backend + UI exist; E2E stub — see status table above)* | Phase 4 backlog |
 
 ---
 
-## Cross-module foundations
+## Cross-module foundations *(2026-07-05 baseline — updated 2026-07-07)*
 
-These span all wedges. Several are **real P0 gaps**.
+These span all wedges. Several were P0 gaps in the 2026-07-05 baseline; Wave 1–3 tracks have since landed (see status table above).
 
 | Foundation | State | Track |
 |------------|-------|-------|
-| **Auth / session** | Critical fallback gap | `[auth-hardening]` |
-| **Params cohesion** | Phase A done; ~50% mapper gap | `[params-cohesion-v2]` |
+| **Auth / session** | **Done** *(was critical fallback gap — see status table above)* | `[auth-hardening]` |
+| **Params cohesion** | **Done** *(was ~50% mapper gap — see status table above)* | `[params-cohesion-v2]` |
 | **Form system** | 23 `FormConfig` modules in `packages/ui` | Convention — all new UI uses FormModal |
-| **Reducer allowlist** | Global strict in prod | Verify; not per-role at gateway |
+| **Reducer allowlist** | Replaced by generated `Exposure` contracts | See `SECURITY.md` |
 | **Audit log** | MVP P0/P1 largely done | Verify on new reducers |
 | **Approvals inbox** | Shipped | Verify PO/SO gates |
 | **Domain tests + E2E** | Harness wired | Expand with each wedge |
-| **Import pipeline** | API + partial wizard | `[import-wizard-v1]` |
-| **AI guardrails** | Draft flow proven; execution narrow | `[ai-guardrails]` |
-| **Ops / metrics / backup** | Gaps | `[prod-ops]` |
+| **Import pipeline** | **Done** *(was API + partial wizard — see status table above)* | `[import-wizard-v1]` |
+| **AI guardrails** | **Done** *(was narrow execution — see status table above)* | `[ai-guardrails]` |
+| **Ops / metrics / backup** | **Partial** *(was gaps — see status table above)* | `[prod-ops]` |
 
 ---
 
 ## Execution order
 
-### Wave 1 — Parallel (no cross-track file dependencies)
+### Wave 1 — Parallel (no cross-track file dependencies) *(Completed — see status table above)*
 
 Run via [.cursor/skills/erp-v1-coordinator/SKILL.md](../.cursor/skills/erp-v1-coordinator/SKILL.md).
 
 | Handle | Mission | Wedge |
 |--------|---------|-------|
-| `[auth-hardening]` | [auth-hardening-mission.md](../.cursor/plans/auth-hardening-mission.md) | E |
-| `[lead-to-cash-gaps]` | [lead-to-cash-gaps-mission.md](../.cursor/plans/lead-to-cash-gaps-mission.md) | A |
-| `[params-cohesion-v2]` | [params-cohesion-v2-mission.md](../.cursor/plans/params-cohesion-v2-mission.md) | Foundation |
-| `[prod-ops]` | [prod-ops-mission.md](../.cursor/plans/prod-ops-mission.md) | E |
+| `[auth-hardening]` | `.cursor/plans/auth-hardening-mission.md` (removed) | E |
+| `[lead-to-cash-gaps]` | `.cursor/plans/lead-to-cash-gaps-mission.md` (removed) | A |
+| `[params-cohesion-v2]` | `.cursor/plans/params-cohesion-v2-mission.md` (removed) | Foundation |
+| `[prod-ops]` | `.cursor/plans/prod-ops-mission.md` (removed) | E |
 
-**Wave 1 gate:** unauthenticated API returns 401; `E2E_CLEAR_DB=1 make e2e-mvp-golden` green; zero `as unknown as Create*` in module clients; `/metrics` counters increment.
+**Wave 1 gate:** unauthenticated API returns 401; `E2E_CLEAR_DB=1 make e2e-mvp-golden` green; zero `as unknown as Create*` in module clients *(see status table above for current count)*; `/metrics` counters increment.
 
-### Wave 2 — After Wave 1
+### Wave 2 — After Wave 1 *(Completed — see status table above)*
 
 | Handle | Mission | Wedge |
 |--------|---------|-------|
-| `[sales-returns-rma]` | [sales-returns-rma-mission.md](../.cursor/plans/sales-returns-rma-mission.md) | A |
-| `[purchasing-3way-match]` | [purchasing-3way-match-mission.md](../.cursor/plans/purchasing-3way-match-mission.md) | B |
-| `[accounting-close]` | [accounting-close-mission.md](../.cursor/plans/accounting-close-mission.md) | C |
+| `[sales-returns-rma]` | `.cursor/plans/sales-returns-rma-mission.md` (removed) | A |
+| `[purchasing-3way-match]` | `.cursor/plans/purchasing-3way-match-mission.md` (removed) | B |
+| `[accounting-close]` | `.cursor/plans/accounting-close-mission.md` (removed) | C |
 
 **Wave 2 gate:** return workflow E2E; P2P mismatch scenario in spec; GL drilldown smoke; fiscal lock on `post_payment`.
 
-### Wave 3 — After Wave 2
+### Wave 3 — After Wave 2 *(Completed — see status table above)*
 
 | Handle | Mission | Wedge |
 |--------|---------|-------|
-| `[import-wizard-v1]` | [import-wizard-v1-mission.md](../.cursor/plans/import-wizard-v1-mission.md) | D |
-| `[ai-guardrails]` | [ai-guardrails-mission.md](../.cursor/plans/ai-guardrails-mission.md) | D |
+| `[import-wizard-v1]` | `.cursor/plans/import-wizard-v1-mission.md` (removed) | D |
+| `[ai-guardrails]` | `.cursor/plans/ai-guardrails-mission.md` (removed) | D |
 
 **Wave 3 gate:** mapping template save/load; AI draft diff preview; expanded import entity list; `mvp-ai-action-draft.spec.ts` still green.
 
@@ -245,7 +245,7 @@ Run via [.cursor/skills/erp-v1-coordinator/SKILL.md](../.cursor/skills/erp-v1-co
 
 | Item | Rationale |
 |------|-----------|
-| CRM duplicate detection / merge | No backend today |
+| CRM duplicate detection / merge | Backend + UI exist; E2E still stub *(was "No backend today" — see status table above)* |
 | Manufacturing inline params + tier-3 module sweep | Partial — MO/BOM/workcenter mappers added |
 | Mapper coverage → 85%+ | After `[params-cohesion-v2]` CI floor |
 | CRM structured activity timeline (beyond chatter) | Product differentiation |
@@ -276,15 +276,15 @@ V1 is **done** when a pilot tenant can:
 
 | Handle | Index | Mission |
 |--------|-------|---------|
-| `[auth-hardening]` | [auth-hardening.md](../.cursor/plans/auth-hardening.md) | [auth-hardening-mission.md](../.cursor/plans/auth-hardening-mission.md) |
-| `[lead-to-cash-gaps]` | [lead-to-cash-gaps.md](../.cursor/plans/lead-to-cash-gaps.md) | [lead-to-cash-gaps-mission.md](../.cursor/plans/lead-to-cash-gaps-mission.md) |
-| `[params-cohesion-v2]` | [params-cohesion-v2.md](../.cursor/plans/params-cohesion-v2.md) | [params-cohesion-v2-mission.md](../.cursor/plans/params-cohesion-v2-mission.md) |
-| `[prod-ops]` | [prod-ops.md](../.cursor/plans/prod-ops.md) | [prod-ops-mission.md](../.cursor/plans/prod-ops-mission.md) |
-| `[sales-returns-rma]` | [sales-returns-rma.md](../.cursor/plans/sales-returns-rma.md) | [sales-returns-rma-mission.md](../.cursor/plans/sales-returns-rma-mission.md) |
-| `[purchasing-3way-match]` | [purchasing-3way-match.md](../.cursor/plans/purchasing-3way-match.md) | [purchasing-3way-match-mission.md](../.cursor/plans/purchasing-3way-match-mission.md) |
-| `[accounting-close]` | [accounting-close.md](../.cursor/plans/accounting-close.md) | [accounting-close-mission.md](../.cursor/plans/accounting-close-mission.md) |
-| `[import-wizard-v1]` | [import-wizard-v1.md](../.cursor/plans/import-wizard-v1.md) | [import-wizard-v1-mission.md](../.cursor/plans/import-wizard-v1-mission.md) |
-| `[ai-guardrails]` | [ai-guardrails.md](../.cursor/plans/ai-guardrails.md) | [ai-guardrails-mission.md](../.cursor/plans/ai-guardrails-mission.md) |
+| `[auth-hardening]` | `.cursor/plans/auth-hardening.md` (removed) | `.cursor/plans/auth-hardening-mission.md` (removed) |
+| `[lead-to-cash-gaps]` | `.cursor/plans/lead-to-cash-gaps.md` (removed) | `.cursor/plans/lead-to-cash-gaps-mission.md` (removed) |
+| `[params-cohesion-v2]` | `.cursor/plans/params-cohesion-v2.md` (removed) | `.cursor/plans/params-cohesion-v2-mission.md` (removed) |
+| `[prod-ops]` | `.cursor/plans/prod-ops.md` (removed) | `.cursor/plans/prod-ops-mission.md` (removed) |
+| `[sales-returns-rma]` | `.cursor/plans/sales-returns-rma.md` (removed) | `.cursor/plans/sales-returns-rma-mission.md` (removed) |
+| `[purchasing-3way-match]` | `.cursor/plans/purchasing-3way-match.md` (removed) | `.cursor/plans/purchasing-3way-match-mission.md` (removed) |
+| `[accounting-close]` | `.cursor/plans/accounting-close.md` (removed) | `.cursor/plans/accounting-close-mission.md` (removed) |
+| `[import-wizard-v1]` | `.cursor/plans/import-wizard-v1.md` (removed) | `.cursor/plans/import-wizard-v1-mission.md` (removed) |
+| `[ai-guardrails]` | `.cursor/plans/ai-guardrails.md` (removed) | `.cursor/plans/ai-guardrails-mission.md` (removed) |
 
 **Coordinator:** [.cursor/skills/erp-v1-coordinator/SKILL.md](../.cursor/skills/erp-v1-coordinator/SKILL.md)
 

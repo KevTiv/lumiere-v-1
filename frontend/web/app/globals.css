@@ -1,7 +1,7 @@
-@import 'tailwindcss';
-@import 'tw-animate-css';
-@import '@lumiere/ui/app-theme.css';
+@import '@lumiere/ui/globals.css';
 
 @source "../../packages/ui/src";
 
-@custom-variant dark (&:is(.dark *));
+/* Browser traces change on every interaction. Watching them reloads the form under test. */
+@source not "../test-results";
+@source not "../playwright-report";

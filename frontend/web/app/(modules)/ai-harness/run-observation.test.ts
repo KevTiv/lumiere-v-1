@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { mapRunObservation } from './run-observation'
+import { compareObservedSteps, mapRunObservation } from './run-observation'
 
 test('maps and orders the bounded redacted run transcript', () => {
   const view = mapRunObservation({
@@ -62,6 +62,29 @@ test('deduplicates transcript ids before sorting', () => {
   })
   assert.ok(view)
   assert.deepEqual(view.transcript.map((step) => step.toolName), ['first'])
+})
+
+test('compares visible results and input hashes only for an unambiguous step of the same tool', () => {
+  const step = { id: 1, stepNo: 0, toolName: 'report.read', inputHash: 'a'.repeat(64), outputRowCount: 0, durationMs: 1 }
+  const run = { runId: 7, stepCount: 5, tokensUsed: 0, claims: [{ statement: 'private' }],
+    claimIds: [4, 4, -1, 'private'], contributionIds: [9, { private: true }] }
+  const left = mapRunObservation({ ...run, transcript: [
+    step, ...[1, 2, 3, 4, 5].map((stepNo) => ({ ...step, id: stepNo + 1, stepNo })),
+  ] })
+  const right = mapRunObservation({ ...run, runId: 8, transcript: [
+    { ...step, id: 7 }, { ...step, id: 8, stepNo: 1, inputHash: 'b'.repeat(64), outputRowCount: 3 },
+    { ...step, id: 9, stepNo: 2, toolName: 'other.read' },
+    { ...step, id: 10, stepNo: 3, inputHash: step.inputHash + 'private' },
+    { ...step, id: 11, stepNo: 4 }, { ...step, id: 12, stepNo: 4 },
+  ] })
+  assert.ok(left && right)
+  assert.deepEqual(left.claimIds, [4])
+  assert.deepEqual(left.contributionIds, [9])
+  const rows = compareObservedSteps(left, right)
+  assert.deepEqual(rows.map((row) => row.inputMatch), [true, false, null, null, null, null])
+  assert.equal(rows[1].left[0].resultSummary, '0 row(s)')
+  assert.equal(rows[1].right[0].resultSummary, '3 row(s)')
+  assert.ok(!JSON.stringify({ left, right, rows }).includes('private'))
 })
 
 const settledEconomics = {

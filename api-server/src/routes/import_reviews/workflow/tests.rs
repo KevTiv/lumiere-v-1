@@ -66,7 +66,62 @@ fn saved(definition: Definition) -> SavedProposal {
         last_error: None,
         created_at: "2026-11-07T12:00:00Z".into(),
         approved_at: Some("2026-11-07T12:01:00Z".into()),
+        prepared_by: None,
+        approved_by: None,
+        dispatched_by: None,
     }
+}
+
+#[test]
+fn current_posting_status_is_separate_from_the_verified_draft_receipt() -> Result<()> {
+    let scope = scoped();
+    let task = "d".repeat(32);
+    let rows = (0..11)
+        .map(|index| {
+            let amount = if index == 10 { "82400" } else { "50000" };
+            reviewed(index + 1, index as u32 + 2, amount)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let proposal = saved(build_definition(&rows, &configuration(), 0)?);
+    let mut moves = proposal
+        .definition
+        .entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            json!({
+                "id": (100 + index).to_string(),
+                "organization_id": "42",
+                "company_id": "5",
+                "state": if index < 6 { "Posted" } else { "Draft" },
+                "move_type": "Entry",
+                "metadata": json!({
+                    "lumiere_import_proposal": native::source_binding(scope, &task, &proposal, entry, "header")
+                }).to_string()
+            })
+        })
+        .collect::<Vec<_>>();
+    let result = VerifiedResult {
+        verified_at: "2026-11-07T12:02:00Z".into(),
+        company_id: "5".into(),
+        currency_id: "2".into(),
+        record_count: 11,
+        line_count: 22,
+        total_debit: "582400".into(),
+        total_credit: "582400".into(),
+        record_ids: (100..111).map(|id| id.to_string()).collect(),
+        line_ids: (200..222).map(|id| id.to_string()).collect(),
+        posted_count: 0,
+    };
+    let status = native::posting_status(scope, &task, &proposal, &result, &moves)?;
+    ensure!(status["postedCount"] == 6 && status["draftCount"] == 5);
+    ensure!(result.posted_count == 0);
+    moves[0]["company_id"] = json!("7");
+    moves[1]["metadata"] = json!("{}");
+    moves.push(moves[2].clone());
+    let changed = native::posting_status(scope, &task, &proposal, &result, &moves)?;
+    ensure!(changed["postedCount"] == 3 && changed["unavailableCount"] == 3);
+    Ok(())
 }
 
 #[test]
@@ -84,6 +139,92 @@ fn partial_confirmation_uses_only_known_facts_and_exact_decimal_totals() -> Resu
         .entries
         .iter()
         .all(|entry| !entry.description.contains("MOMO")));
+    Ok(())
+}
+
+#[test]
+fn worksheet_provenance_distinguishes_rows_and_survives_a_native_retry() -> Result<()> {
+    let sheet = |id, name: &str, amount| -> Result<ReviewedRow> {
+        let mut row = reviewed(id, 8, amount)?;
+        row.source.source.file = "farm.xlsx".into();
+        row.source.source.sheet = Some(name.into());
+        row.source.source.multi_worksheet = true;
+        Ok(row)
+    };
+    let mut renamed_upload = sheet(3, "Kicukiro", "30")?;
+    renamed_upload.source.source.file = "renamed.xlsx".into();
+    let definition = build_definition(
+        &[
+            sheet(1, "Kicukiro", "100")?,
+            sheet(2, "Kimironko", "200")?,
+            renamed_upload,
+        ],
+        &configuration(),
+        0,
+    )?;
+    ensure!(definition.entries.len() == 2);
+    ensure!(definition.issues[0].code == "repeated_source");
+    let [first, second] = definition.entries.as_slice() else {
+        anyhow::bail!("expected both worksheets in the proposal");
+    };
+    ensure!(first.reference != second.reference);
+    ensure!(first.source_sheet.as_deref() == Some("Kicukiro"));
+    let proposal = saved(definition);
+    let restored = saved(serde_json::from_value(serde_json::to_value(
+        &proposal.definition,
+    )?)?);
+    let task = "a".repeat(32);
+    let original = native::header_request(scoped(), &task, &proposal)?;
+    let retry = native::header_request(scoped(), &task, &restored)?;
+    ensure!(original.request_id == retry.request_id && original.csv == retry.csv);
+    ensure!(original.csv.contains("sourceSheet") && original.csv.contains("Kimironko"));
+    Ok(())
+}
+
+#[test]
+fn legacy_sheet_claims_keep_their_identity_and_guard_against_double_writes() -> Result<()> {
+    let mut legacy = reviewed(1, 8, "100")?;
+    legacy.source.source.sheet = Some("Kicukiro".into());
+    let legacy_only = build_definition(&[legacy], &configuration(), 0)?;
+    let entry = &legacy_only.entries[0];
+    let bare_key =
+        hash(format!("{KIND}\0{}\0{}", entry.source_sha256, entry.source_row).as_bytes());
+    ensure!(claim_key(entry) == bare_key);
+    let serialized = serde_json::to_value(entry)?;
+    ensure!(serialized.get("sourceSheet").is_none());
+    let restored = serde_json::from_value::<Entry>(serialized)?;
+    ensure!(claim_key(&restored) == bare_key);
+    ensure!(native::source_binding(
+        scoped(),
+        "task",
+        &saved(legacy_only.clone()),
+        &restored,
+        "header"
+    )
+    .get("sourceSheet")
+    .is_none());
+
+    let mut qualified = reviewed(2, 8, "200")?;
+    qualified.source.source.multi_worksheet = true;
+    let missing_sheet =
+        build_definition(&[reviewed(10, 9, "100")?, qualified], &configuration(), 0)?;
+    ensure!(missing_sheet.issues[0].code == "worksheet_scope_missing");
+    let mut qualified = reviewed(2, 8, "200")?;
+    qualified.source.source.sheet = Some("Kicukiro".into());
+    qualified.source.source.multi_worksheet = true;
+    let qualified = build_definition(&[qualified], &configuration(), 0)?;
+    ensure!(compatible_claim_key(&qualified.entries[0]) == Some(bare_key));
+    ensure!(compatible_claim_key(entry) == Some(claim_key(&qualified.entries[0])));
+
+    let mut both = legacy_only;
+    both.entries.extend(qualified.entries);
+    both.sources.extend(qualified.sources);
+    overlap::apply_candidate_holds(scoped(), &mut both, BTreeMap::new())?;
+    ensure!(both.entries.is_empty());
+    ensure!(both
+        .issues
+        .iter()
+        .all(|issue| issue.resolution.is_none() && issue.candidates[0].reason == "same_source"));
     Ok(())
 }
 
@@ -220,20 +361,98 @@ fn receipt_ids_require_exact_outcomes_and_never_use_order_or_latest_job() -> Res
     receipt["records"][1]["rowNumber"] = json!(3);
     ensure!(native::receipt_ids(&receipt, 2).is_err());
     receipt["status"] = json!("partial");
-    ensure!(native::receipt_ids(&receipt, 2).is_err());
+    ensure!(matches!(
+        native::receipt_ids(&receipt, 2),
+        Err(ApiError::Conflict(_))
+    ));
+    receipt["status"] = json!("pending");
+    ensure!(matches!(
+        native::receipt_ids(&receipt, 2),
+        Err(ApiError::Unavailable(_))
+    ));
     Ok(())
 }
 
-fn record_fixture(proposal: &SavedProposal) -> (Vec<Value>, Vec<Value>) {
-    let entry = &proposal.definition.entries[0];
-    let binding = |side| {
-        json!({"lumiere_import_proposal":native::source_binding(scoped(),"task",proposal,entry,side)}).to_string()
-    };
-    let timestamp = json!({"microsSinceUnixEpoch":1_704_412_800_000_000_i64});
-    let parent = json!({"id":100,"organizationId":42,"companyId":5,"journalId":7,"currencyId":2,"companyCurrencyId":2,"amountTotal":1234.0,"autoPost":false,"postedBefore":false,"date":timestamp,"state":"Draft","moveType":"Entry","ref":entry.reference,"metadata":binding("header")});
-    let debit = json!({"id":200,"organizationId":42,"companyId":5,"moveId":100,"accountId":8,"journalId":7,"currencyId":2,"companyCurrencyId":2,"date":timestamp,"parentState":"Draft","debit":1234.0,"credit":0.0,"metadata":binding("debit")});
-    let credit = json!({"id":201,"organizationId":42,"companyId":5,"moveId":100,"accountId":9,"journalId":7,"currencyId":2,"companyCurrencyId":2,"date":timestamp,"parentState":"Draft","debit":0.0,"credit":1234.0,"metadata":binding("credit")});
-    (vec![parent], vec![debit, credit])
+fn record_fixture(proposal: &SavedProposal) -> Result<(Vec<Value>, Vec<Value>)> {
+    let mut moves = Vec::new();
+    let mut lines = Vec::new();
+    for (index, entry) in proposal.definition.entries.iter().enumerate() {
+        let move_id = 100 + index;
+        let debit_id = 200 + index * 2;
+        let binding = |side| {
+            json!({"lumiere_import_proposal":native::source_binding(scoped(),"task",proposal,entry,side)}).to_string()
+        };
+        let timestamp = json!({"microsSinceUnixEpoch":1_704_412_800_000_000_i64});
+        let amount = entry.amount.parse::<f64>()?;
+        moves.push(json!({"id":move_id,"organizationId":42,"companyId":5,"journalId":7,"currencyId":2,"companyCurrencyId":2,"amountTotal":amount,"autoPost":false,"postedBefore":false,"date":timestamp,"state":"Draft","moveType":"Entry","ref":entry.reference,"metadata":binding("header")}));
+        lines.push(json!({"id":debit_id,"organizationId":42,"companyId":5,"moveId":move_id,"accountId":8,"journalId":7,"currencyId":2,"companyCurrencyId":2,"date":timestamp,"parentState":"Draft","debit":amount,"credit":0.0,"metadata":binding("debit")}));
+        lines.push(json!({"id":debit_id+1,"organizationId":42,"companyId":5,"moveId":move_id,"accountId":9,"journalId":7,"currencyId":2,"companyCurrencyId":2,"date":timestamp,"parentState":"Draft","debit":0.0,"credit":amount,"metadata":binding("credit")}));
+    }
+    Ok((moves, lines))
+}
+
+#[test]
+fn durable_accounting_verifies_11_entries_22_lines_and_582400_per_side() -> Result<()> {
+    use super::super::durable_runs::SourceRevision;
+
+    let mut reviewed_rows = (0..11)
+        .map(|index| {
+            let amount = if index == 10 { "82400" } else { "50000" };
+            reviewed(index + 1, index as u32 + 2, amount)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut held = reviewed(12, 13, "500")?;
+    held.confirmed.remove("amount");
+    reviewed_rows.push(held);
+    let proposal = saved(build_definition(&reviewed_rows, &configuration(), 0)?);
+    ensure!(proposal.definition.summary.blocked_count == 1);
+    let mut sources = reviewed_rows
+        .iter()
+        .take(11)
+        .map(|row| SourceRevision {
+            batch_id: row.batch,
+            item_id: row.id,
+            revision: row.revision,
+        })
+        .collect::<Vec<_>>();
+    durable::validate_sources(&proposal, &sources)?;
+    sources.push(SourceRevision {
+        batch_id: 11,
+        item_id: 12,
+        revision: 3,
+    });
+    ensure!(durable::validate_sources(&proposal, &sources).is_err());
+    sources.pop();
+    sources.swap(0, 1);
+    ensure!(durable::validate_sources(&proposal, &sources).is_err());
+    sources.swap(0, 1);
+    sources[0].revision += 1;
+    ensure!(durable::validate_sources(&proposal, &sources).is_err());
+
+    let headers = native::header_request(scoped(), "task", &proposal)?;
+    let header_ids = (100..111).collect::<Vec<_>>();
+    let line_ids = (200..222).collect::<Vec<_>>();
+    let journal_lines = native::line_request(scoped(), "task", &proposal, &header_ids)?;
+    let resumed_lines = native::line_request(scoped(), "task", &proposal, &header_ids)?;
+    ensure!(headers.csv.lines().count() == 12);
+    ensure!(journal_lines.csv.lines().count() == 23);
+    ensure!(
+        journal_lines.request_id == resumed_lines.request_id
+            && journal_lines.csv == resumed_lines.csv
+    );
+    let (moves, lines) = record_fixture(&proposal)?;
+    let result = native::verify_records(
+        scoped(),
+        "task",
+        &proposal,
+        &header_ids,
+        &line_ids,
+        &moves,
+        &lines,
+    )?;
+    ensure!(result.record_count == 11 && result.line_count == 22 && result.posted_count == 0);
+    ensure!(result.total_debit == "582400" && result.total_credit == "582400");
+    Ok(())
 }
 
 #[test]
@@ -244,7 +463,7 @@ fn authoritative_readback_checks_source_scope_dates_accounts_amounts_and_draft_s
         &configuration(),
         0,
     )?);
-    let (moves, lines) = record_fixture(&proposal);
+    let (moves, lines) = record_fixture(&proposal)?;
     let result = native::verify_records(
         scoped(),
         "task",
@@ -384,6 +603,7 @@ async fn postgres_workflow_keeps_revisions_claims_and_receipts_durable() -> Resu
     let pool = pg_pool::build_pool(&config)?;
     let result = async {
         exercise_storage(&pool).await?;
+        exercise_shared_execution(&pool).await?;
         approved_ready_rows_are_independent_from_held_rows(&pool).await?;
         competing_changed_exports_cannot_both_acquire_approval(&pool).await
     }
@@ -409,6 +629,10 @@ async fn exercise_storage(pool: &deadpool_postgres::Pool) -> Result<()> {
         include_str!("../../../cold_tier/import_review_fields_expand.sql"),
         include_str!("../../../cold_tier/import_tasks_expand.sql"),
         include_str!("../../../cold_tier/import_workflow_expand.sql"),
+        include_str!("../../../cold_tier/import_task_inspection_expand.sql"),
+        include_str!("../../../cold_tier/import_native_requests_expand.sql"),
+        include_str!("../../../cold_tier/import_task_handoff_expand.sql"),
+        include_str!("../../../cold_tier/import_workflow_actors_expand.sql"),
     ] {
         client.batch_execute(sql).await?;
     }
@@ -597,10 +821,22 @@ async fn exercise_storage(pool: &deadpool_postgres::Pool) -> Result<()> {
     .await
     .is_err());
     storage::validate_sources(&tx, scoped(), &task, &stored, 0).await?;
-    // A changed export cannot evade company-wide admission by getting a new
-    // hash, task, actor or row number. It is a candidate hold, never a merge.
+    // Even with a changed amount, a saved legacy claim holds the source row.
+    let mut worksheet = reviewed(98, 8, "1235")?;
+    worksheet.source.source.sheet = Some("Kicukiro".into());
+    worksheet.source.source.multi_worksheet = true;
+    let mut legacy_overlap = build_definition(&[worksheet], &configuration(), 0)?;
+    overlap::hold_candidates(&tx, scoped(), &mut legacy_overlap, None).await?;
+    ensure!(legacy_overlap.entries.is_empty());
+    ensure!(legacy_overlap.issues[0].candidates[0].reason == "same_source");
+    ensure!(legacy_overlap.issues[0].resolution.is_none());
+
+    // A regenerated workbook remains a candidate if the source period and
+    // amount overlap, even when its hash, task, actor, sheet and row change.
     let mut changed = reviewed(99, 21, "1234")?;
     changed.source.source.sha256 = "1".repeat(64);
+    changed.source.source.sheet = Some("Renamed worksheet".into());
+    changed.source.source.multi_worksheet = true;
     let mut candidate = build_definition(&[changed], &configuration(), 0)?;
     let unchanged = candidate.clone();
     overlap::hold_candidates(
@@ -709,6 +945,151 @@ async fn exercise_storage(pool: &deadpool_postgres::Pool) -> Result<()> {
         )
         .await
         .is_err());
+    Ok(())
+}
+
+async fn exercise_shared_execution(pool: &deadpool_postgres::Pool) -> Result<()> {
+    let clerk = StorageScope {
+        actor: "review-clerk",
+        ..scoped()
+    };
+    let owner = "company-owner";
+    let task = "0".repeat(32);
+    let digest = "0".repeat(64);
+    let mut client = pool.get().await?;
+    client.execute(
+        "INSERT INTO lumiere_platform.import_task (organization_id,company_id,actor_identity,request_id,conversation_key,request_sha256,state,approved_mode,decision_request)
+         VALUES (42,5,$1,$2,'reviewed-by-clerk',$3,'needs_review','prepare_import','{}')",
+        &[&clerk.actor,&task,&digest],
+    ).await?;
+    let batch: i64 = client.query_one(
+        "INSERT INTO lumiere_platform.import_review_batch (organization_id,company_id,title,target_entity,source_file,source_sha256,created_by)
+         VALUES (42,5,'Shared expenses','source_observation','shared.csv',$1,$2) RETURNING id",
+        &[&digest,&clerk.actor],
+    ).await?.get(0);
+    client.execute("INSERT INTO lumiere_platform.import_task_review (organization_id,company_id,actor_identity,request_id,batch_id)
+        VALUES (42,5,$1,$2,$3)",&[&clerk.actor,&task,&batch]).await?;
+    let mut row = reviewed(1, 601, "42")?;
+    row.source.source.sha256.clone_from(&digest);
+    let item: i64 = client.query_one(
+        "INSERT INTO lumiere_platform.import_review_item (organization_id,company_id,batch_id,source_key,source_json,proposed_json,confirmed_fields,revision)
+         VALUES (42,5,$1,'shared-601',$2,$3,$4,3) RETURNING id",
+        &[&batch,&serde_json::to_value(&row.source)?,&serde_json::to_value(&row.values)?,&serde_json::to_value(&row.confirmed)?],
+    ).await?.get(0);
+    let body = PrepareBody {
+        company_id: clerk.company,
+        request_key: "0".repeat(32),
+        rows: vec![RowSelection {
+            item_id: item.to_string(),
+            expected_revision: 3,
+        }],
+        configuration: configuration(),
+    };
+    let tx = client.transaction().await?;
+    ensure!(
+        super::super::tasks::handoff::lock_grant(&tx, clerk, owner, &task)
+            .await
+            .is_err()
+    );
+    tx.rollback().await?;
+    client
+        .execute(
+            "INSERT INTO lumiere_platform.import_task_handoff
+        (organization_id,company_id,actor_identity,request_id,recipient_identity,revision)
+         VALUES (42,5,$1,$2,$3,1)",
+            &[&clerk.actor, &task, &owner],
+        )
+        .await?;
+    let tx = client.transaction().await?;
+    super::super::tasks::handoff::lock_grant(&tx, clerk, owner, &task).await?;
+    let rows = storage::reviews(&tx, clerk, &task, &body.rows).await?;
+    let definition = build_definition(&rows, &body.configuration, 0)?;
+    let mut proposal = storage::insert(
+        &tx,
+        clerk,
+        &task,
+        &body,
+        &hash(&serde_json::to_vec(&body)?),
+        &definition,
+    )
+    .await?;
+    storage::approve(&tx, clerk, &task, &mut proposal, 0).await?;
+    tx.execute("UPDATE lumiere_platform.import_workflow_proposal SET prepared_by=$2,approved_by=$2 WHERE id=$1", &[&proposal.id,&owner]).await?;
+    let action = ActionBody {
+        company_id: clerk.company,
+        expected_revision: proposal.revision,
+        expected_digest: proposal.digest.clone(),
+    };
+    let request = native::header_request(clerk, &task, &proposal)?;
+    tx.commit().await?;
+
+    let tx = client.transaction().await?;
+    storage::bind_executor(&tx, clerk, &task, proposal.id, &action, owner).await?;
+    storage::bind_executor(&tx, clerk, &task, proposal.id, &action, clerk.actor).await?;
+    let saved = storage::load(&tx, clerk, &task, proposal.id).await?;
+    ensure!(saved.prepared_by.as_deref() == Some(owner));
+    ensure!(saved.approved_by.as_deref() == Some(owner));
+    ensure!(saved.dispatched_by.as_deref() == Some(owner));
+    ensure!(native::header_request(clerk, &task, &saved)?.request_id == request.request_id);
+    let receipt = json!({"jobId":"1901","status":"success","rowsImported":1,"totalRows":1,
+        "errorRows":0,"records":[{"rowNumber":2,"recordId":"1100"}]});
+    for _ in 0..2 {
+        storage::record_receipt(
+            &tx,
+            clerk,
+            proposal.id,
+            "headers",
+            &request.request_id,
+            &hash(request.csv.as_bytes()),
+            &receipt,
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    let owner_record = binding::read_saved_binding(
+        &client,
+        42,
+        5,
+        owner,
+        &request.request_id,
+        "account_move",
+        &hash(request.csv.as_bytes()),
+        1901,
+        1100,
+        2,
+    )
+    .await?
+    .ok_or_else(|| anyhow::anyhow!("shared execution receipt lost its source task"))?;
+    ensure!(owner_record["taskRequestId"] == task && owner_record["itemId"] == item.to_string());
+    ensure!(binding::read_saved_binding(
+        &client,
+        42,
+        5,
+        clerk.actor,
+        &request.request_id,
+        "account_move",
+        &hash(request.csv.as_bytes()),
+        1901,
+        1100,
+        2
+    )
+    .await?
+    .is_none());
+
+    client
+        .execute(
+            "UPDATE lumiere_platform.import_task_handoff SET recipient_identity=NULL,revision=2
+        WHERE organization_id=42 AND company_id=5 AND actor_identity=$1 AND request_id=$2",
+            &[&clerk.actor, &task],
+        )
+        .await?;
+    let tx = client.transaction().await?;
+    ensure!(
+        storage::bind_executor(&tx, clerk, &task, proposal.id, &action, owner)
+            .await
+            .is_err()
+    );
+    tx.rollback().await?;
     Ok(())
 }
 

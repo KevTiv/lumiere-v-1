@@ -1,13 +1,939 @@
 {
-  "moduleInsights": {
-    "workspaces": {
-      "lines": "Imirongo ya order",
-      "trial-balance": "Igereranya ry’imibare ya account",
-      "scheduled-reports": "Report zateganyijwe"
+  "accounting": {
+    "bankMatchingGuide": {
+      "select": "Ibikurikira: hitamo invoice z'abakiriya cyangwa z'abagemuzi zirebwa n'iki gikorwa cya banki. Guhitamo inyandiko ntibyandika ubwishyu mu ibaruramari."
+    },
+    "workflowGuide": {
+      "billHint": "Huza ubwishyu bwanditswe muri Ubwishyu, cyangwa ufungure Ubwishyu kugira ngo wandike ubundi. Guhuza ubwishyu bivugurura umwenda usigaye kuri iyi invoice y'umugemuzi; ntibyohereza amafaranga ku mugemuzi wawe.",
+      "invoiceHint": "Huza ubwishyu bwanditswe muri Ubwishyu, cyangwa ufungure Ubwishyu kugira ngo wandike ubundi. Guhuza ubwishyu bivugurura umwenda usigaye kuri iyi invoice; ntibikata amafaranga umukiriya wawe.",
+      "emailHint": "Koresha Suzuma email kugira ngo utegure ubutumwa bw'umukiriya. Imiterere yo kwandika mu ibaruramari n'ubwishyu ntiyemeza ko email yagezeyo.",
+      "postBill": "Andika invoice y'umugemuzi",
+      "postInvoice": "Andika invoice"
+    },
+    "insights": {
+      "openInvoices": "Amadeni ya invoice z'abakiriya atarishyurwa",
+      "openBills": "Amadeni ya invoice z'abagemuzi atarishyurwa",
+      "postedInvoices": "Igiteranyo cya invoice zanditswe",
+      "postedBills": "Igiteranyo cya invoice z'abagemuzi zanditswe",
+      "cashHint": "Umubare usoza w'inyandiko ya banki iheruka kuri account za banki {{count}}, guhera ku itariki ya {{date}}.",
+      "bankBalanceHint": "Igiteranyo cy'umubare usoza w'inyandiko ya banki iheruka kuri buri account ya banki, ku mpera za buri kwezi.",
+      "dsoHint": "Amadeni ya invoice z'abakiriya atarishyurwa ugereranyije na invoice zanditswe mu minsi {{count}} ishize.",
+      "dpoHint": "Amadeni ya invoice z'abagemuzi atarishyurwa ugereranyije na invoice z'abagemuzi zanditswe mu minsi {{count}} ishize.",
+      "historyTrendHint": "Ibiteranyo bya invoice z'abakiriya n'iz'abagemuzi zanditswe mu byiciro bya kalendari ya report bihinduka. Buri cyanditswe cy'amateka gifite itariki mu gihe cyatoranyijwe kirabikwa.",
+      "historyBankHint": "Umubare usoza uheruka kuri buri account ya banki ku mpera za buri cyiciro cya kalendari ya report gihinduka; inyandiko za banki z'igihe kizaza ntizibariwemo.",
+      "basisHint": "Ibiteranyo bya invoice z'abakiriya n'iz'abagemuzi bibarirwamo imisoro kandi ntibibarirwamo inyandiko zisubiza amafaranga. Ibi ni ibipimo by'inyandiko, si inyungu yemejwe, amafaranga yasohotse, imyenda yo mu gitabo cy'ibaruramari cyangwa urujya n'uruza rw'amafaranga. Amafaranga atandukanye ntashobora guteranywa.",
+      "invoices": "Invoice",
+      "bills": "Invoice z'abagemuzi",
+      "trendTitle": "Imigendekere ya invoice z'abakiriya n'iz'abagemuzi zanditswe",
+      "agingTitle": "Igihe invoice z'abakiriya n'iz'abagemuzi zimaze zitarishyurwa (AR/AP)",
+      "agingHint": "Invoice z'abakiriya n'iz'abagemuzi zanditswe zitarishyurwa hakurikijwe iminsi ya UTC yarengeje igihe. Ibitaragera igihe birimo n'inyandiko zigeze igihe uyu munsi. Inyandiko zisubiza amafaranga ntizibarirwamo; iyi mbonerahamwe ntigendera ku gihe cyatoranyijwe.",
+      "browseInvoices": "Shakisha invoice muri iri faranga",
+      "browseBills": "Shakisha invoice z'abagemuzi muri iri faranga"
+    },
+    "overview": {
+      "billsDue": "Invoice z'abagemuzi zigiye kugera igihe",
+      "billsDueHint": "Invoice z'abagemuzi zitarishyurwa zarengeje igihe cyangwa zizagera igihe mu minsi irindwi iri imbere",
+      "allBills": "Invoice zose z'abagemuzi",
+      "overdueHint": "Invoice zanditswe zifite umwenda usigaye",
+      "draftInvoices": "Inyandiko z'ibanze za invoice z'abakiriya",
+      "draftBills": "Inyandiko z'ibanze za invoice z'abagemuzi",
+      "unlinkedPayments": "Ubwishyu budafite invoice buhujweho",
+      "unlinkedPaymentsHint": "Ubwishyu bwanditswe budafite invoice y'umukiriya cyangwa y'umugemuzi ihujweho",
+      "activityInvoices": "Invoice z’abakiriya",
+      "activityBills": "Invoice z’abatanga ibicuruzwa",
+      "activityPeriodHint": "Ibyiciro bihinduka by'ingengabihe ya report mu gihe cy'isesengura cyahiswemo; iyemeza ry'igihe kizaza ntiribarwa. Imirongo y'akazi iriho n'imyenda ikiriho ntibihinduka.",
+      "newBill": "Invoice nshya y’utanga ibicuruzwa",
+      "newInvoice": "Invoice nshya",
+      "glAccounts": "Account za GL",
+      "totalAccounts": "Umubare wose wa account"
+    },
+    "manualInvoice": {
+      "invoiceTitle": "Invoice",
+      "billTitle": "Invoice y’utanga ibicuruzwa"
+    },
+    "csvImport": {
+      "toolbarAccounts": "Tumiza account (CSV)",
+      "accountsTitle": "Tumiza igishushanyo cya account (CSV)",
+      "movesBundleDescription": "Ohereza file imwe ya CSV irimo nimero z'inyandiko zisubiramo hamwe n'imirongo ya debi na keredi bingana. Koresha move_name ku izina ry'inyandiko y'ibaruramari na line_name ku nyito ya buri murongo. Buri nimero irema inyandiko imwe y'ibanziriza, hanyuma imirongo yayo igahuzwa mu buryo bwikora; irangira ritangazwa gusa nyuma y'uko imirimo yombi yo gutumiza ikurikiranwa itunganye.",
+      "historicalDocumentsForPaymentReplayDescription": "Tumiza kandi wemeze mu ibaruramari buri invoice y'umwimerere ku giteranyo cyayo cyose cy'umwimerere, hanyuma ushyireho amafaranga yishyuwe kugeza ubu uvuye kuri payment_transaction_id yemejwe igaragara mu Bikorwa byo Kwishyura. Alpha yemera igikorwa kimwe gikusanyije cy'ubwishyu bwa kera kuri buri nyandiko; igikorwa kimwe gishobora guhuza imirongo igera kuri 500. Ubwishyu bugomba gukoresha inkomoko ya historical_accounting_import, bufite nimero y'itsinda ry'iyimuramakuru y'imibare irenga zero yatanzwe n'ukora, butarenga itariki y'inyandiko zabwo kandi bungana n'igiteranyo cy'ayishyuwe kugeza ubu ku mirongo yabwo. Niba invoice y'ugemura ikeneye kwemezwa, birangize maze wongere ugerageze ya file nyirizina. Huza buri musigazwa w'ifungura mbere yo kwemeza ihinduranya.",
+      "analyticTitle": "Tumiza account z'isesengura (CSV)",
+      "toolbarAnalytic": "Tumiza account z'isesengura (CSV)"
+    },
+    "dashboard": {
+      "keyAccountOpeningBalances": "Amafaranga atangirirwaho ya account z'ingenzi",
+      "postedInvoiceTotal": "Igiteranyo cya invoice zanditswe"
+    },
+    "accounts": {
+      "title": "Urutonde rwa account",
+      "searchPlaceholder": "Shakisha account...",
+      "noResults": "Nta account zabonetse",
+      "coasTab": "Account",
+      "rowActions": {
+        "deprecate": "Hagarika ikoreshwa rya account",
+        "deprecateConfirm": "Account zahagaritswe zishyirwaho ikimenyetso cy'uko zitagikoreshwa. Ushobora kuzongera kuyikoresha nyuma.",
+        "noCompany": "Nta kigo kiboneka kuri iyi account.",
+        "reactivate": "Ongera ukoreshe account",
+        "edit": "Hindura account"
+      },
+      "edit": {
+        "internalType": "Ubwoko bwa account"
+      },
+      "create": {
+        "purpose": "Intego ya account",
+        "reconciliationEnabled": "Ihuza ry'imyenda rizafungurwa kuri iyi account.",
+        "classificationSaved": "Iyi ntego igena ibyiciro bya account igihe iremwa."
+      }
+    },
+    "glDrilldown": {
+      "titleFallback": "Imirongo y'inyandiko za account",
+      "empty": "Nta mirongo y'inyandiko iri kuri iyi account mu gihe cyahiswemo."
+    },
+    "periodClose": {
+      "steps": {
+        "trialBalance": {
+          "title": "Igereranya ry’imibare ya account ryakozwe",
+          "description": "Kora urutonde rw'imibare ya account yo gusuzuma neza mbere yo gufunga."
+        },
+        "vatReport": {
+          "title": "Report ya TVA yakozwe"
+        }
+      },
+      "exactPeriod": "Isuzuma ry'ikigo {{company}} · kuva {{from}} kugeza {{to}}. Ibimenyetso bya report bigomba kuba bikubiyemo aya matariki nyirizina.",
+      "review": {
+        "consequence": "Gufunga iki gihe bibuza iyemeza rishya ry'inyandiko z'ibaruramari ku matariki ari muri iki cyiciro. Ntibyemeza inyandiko z'ibanziriza, ntibihuza imirongo ya banki, kandi ntibikora report."
+      }
+    },
+    "chartStructure": {
+      "tabLabel": "Imiterere y'urutonde rwa account",
+      "typesTitle": "Ubwoko bwa account",
+      "typesDescription": "Ubwoko bw'ibyiciro buhujwe n'urutonde rwa account (amategeko y'umubare utangira, itsinda ry'imbere).",
+      "groupsTitle": "Amatsinda ya account",
+      "newType": "Ubwoko bushya bwa account",
+      "newGroup": "Itsinda rishya rya account",
+      "emptyTypes": "Nta bwoko bwa account buraboneka.",
+      "emptyGroups": "Nta tsinda rya account riraboneka."
+    },
+    "journalEntries": {
+      "types": {
+        "inInvoice": "Invoice y’utanga ibicuruzwa",
+        "outInvoice": "Invoice y’umukiriya"
+      }
+    },
+    "invoices": {
+      "title": "Invoice",
+      "pdfHint": "Kuramo file ya PDF kugira ngo ubone inyandiko icapwa.",
+      "ar": "Invoice z’abakiriya",
+      "ap": "Invoice z’abatanga ibicuruzwa",
+      "searchPlaceholder": "Shakisha za invoice...",
+      "noResults": "Nta invoice zabonetse",
+      "totalInvoices": "Za invoice zose",
+      "totalInvoiced": "Igiteranyo cyishyujwe kuri invoice",
+      "billTo": "Invoice yohererezwa",
+      "invoiceCreated": "Invoice yakozwe",
+      "invoiceActions": {
+        "sendInvoice": "Ohereza invoice",
+        "createExchange": "Kora order yo guhinduranya",
+        "reviewEmail": "Suzuma email"
+      },
+      "postMissingCogsAccounts": "Ntibishobora kwemezwa mu ibaruramari: urutonde rwa account rubura account za GL za COGS n'iz'ububiko. Banza wongereho account z'ibisohoka (COGS) n'iz'umutungo (ububiko).",
+      "backToInvoices": "Subira kuri za invoice",
+      "purchaseOrder": "Order y’amasoko",
+      "saleOrder": "Order y’umukiriya",
+      "paymentStates": {
+        "invoicingLegacy": "Invoice ya kera"
+      },
+      "emptyState": {
+        "description": "Za invoice zishyuza abakiriya bawe kandi zikagaburira amakuru y'amadeni n'inyungu. Kora iya mbere kugira ngo utangire kwishyurwa.",
+        "title": "Nta invoice ziraboneka"
+      },
+      "billPostedToast": "Invoice y'umugemuzi yemejwe mu ibaruramari",
+      "invoicePostedToast": "Invoice yemejwe mu ibaruramari",
+      "nextStep": {
+        "postBillDesc": "Soza iyi invoice y'ibanze y'umugemuzi kugira ngo wemeze inyandiko z'ibaruramari kandi ufungure ubwishyu.",
+        "reviewEmailDesc": "Suzuma kandi wohereze umukiriya email y'inyandiko yemejwe.",
+        "reviewEmailTitle": "Suzuma email y'umukiriya"
+      }
+    },
+    "bills": {
+      "title": "Invoice z’abatanga ibicuruzwa (amadeni)",
+      "searchPlaceholder": "Shakisha za invoice z'abagemuzi...",
+      "noResults": "Nta invoice z'abagemuzi zabonetse",
+      "totalBills": "Za invoice z'abagemuzi zose",
+      "billNumber": "Invoice y'umugemuzi #",
+      "billDate": "Itariki ya invoice",
+      "billActions": {
+        "payBill": "Ishyura invoice"
+      },
+      "emptyState": {
+        "description": "Za invoice z'abagemuzi zandika ibyo ubereyemo abagemuzi kugira ngo amadeni n'ibisohoka bigume ari byo. Ongeraho iya mbere utangire kuyikurikirana.",
+        "title": "Nta invoice z'abagemuzi ziraboneka"
+      }
+    },
+    "worklists": {
+      "savedLocally": "Amashusho abikwa muri uyu muyoboro wa murandasi kuri account yawe n'ikigo cyawe."
+    },
+    "taxGroups": {
+      "description": "Shyira imisoro mu matsinda ukurikije ubwoko kugira ngo ikorerwe report kandi ikurikiranwe",
+      "columns": {
+        "taxPayableAccountId": "Account y’amadeni ku batanga ibicuruzwa",
+        "taxReceivableAccountId": "Account y’amadeni y’abakiriya",
+        "advanceTaxPaymentAccountId": "Account yo kwishyura mbere",
+        "advanceAccount": "Account y'umusoro wishyurwa mbere",
+        "payableAccount": "Account y'umusoro ugomba kwishyurwa",
+        "receivableAccount": "Account y'umusoro utegerejwe kwakirwa"
+      }
+    },
+    "taxDeadlines": {
+      "deadlineTypes": {
+        "Report": "Report"
+      },
+      "form": {
+        "types": {
+          "Report": "Report"
+        }
+      }
+    },
+    "budgets": {
+      "workspace": {
+        "postsDescription": "Shyira account za GL mu byiciro kugira ngo zifashishwe mu igenamigambi na report.",
+        "colAnalytic": "Account y’isesengura",
+        "accountIdsHint": "ID za account (zitandukanyijwe n'akitso)",
+        "lineFormDescription": "Ongeramo cyangwa uhindure umurongo w'ingengo y'imari w'iyi account y'isesengura."
+      }
+    },
+    "fxRevaluation": {
+      "invalidForm": "Uzuza ifaranga, igitabo cy'ibaruramari, account, n'umubare w'ihinduka utari zeru.",
+      "invalidBatchForm": "Uzuza ifaranga, igipimo cy'ivunjisha, igitabo cy'ibaruramari, na account z'inyungu/igihombo.",
+      "invalidRealizedForm": "Uzuza ubwishyu, invoice, amafaranga, igitabo cy'ibaruramari, na account.",
+      "form": {
+        "fields": {
+          "accountId": "Account yavuguruwe agaciro",
+          "gainAccountId": "Account y'inyungu y'ivunjisha itaraboneka",
+          "lossAccountId": "Account y'igihombo cy'ivunjisha kitaraboneka"
+        }
+      },
+      "realizedForm": {
+        "description": "Andika inyungu cyangwa igihombo igihe invoice y'amafaranga y'amahanga yishyuwe ku gipimo gitandukanye.",
+        "fields": {
+          "invoiceMoveId": "Invoice",
+          "invoiceResidualFunctional": "Asigaye kuri invoice (mu ifaranga rikoreshwa)",
+          "clearingAccountId": "Account yo kuringaniza"
+        }
+      }
+    },
+    "creditControl": {
+      "invalidWriteOffForm": "Uzuza umufatanyabikorwa, invoice, umubare w'amafaranga, igitabo cy'ibaruramari, na account.",
+      "writeOffForm": {
+        "fields": {
+          "moveId": "Invoice / inyandiko y'ibaruramari",
+          "receivableAccountId": "Account y’amadeni y’abakiriya",
+          "writeOffAccountId": "Account y'ikiguzi cy'imyenda yakuweho"
+        }
+      }
+    },
+    "amortization": {
+      "invalidForm": "Uzuza ubwoko, amafaranga, amatariki, ikaye y'ibaruramari na account.",
+      "form": {
+        "fields": {
+          "balanceSheetAccountId": "Account y'imbonerahamwe y'umutungo",
+          "plAccountId": "Account y'inyungu n'igihombo"
+        }
+      }
+    },
+    "consolidation": {
+      "accounts": {
+        "title": "Account zo guhuriza hamwe ibaruramari",
+        "description": "Sobanura account zikoreshwa mu ihurizwa n'ikurwaho ry'imikoranire hagati y'amasosiyete.",
+        "newAccount": "Account nshya",
+        "editAccount": "Hindura account",
+        "empty": "Nta account z'ihurizwa ziraboneka."
+      },
+      "elimination": {
+        "colAccount": "Account"
+      },
+      "forms": {
+        "newAccount": {
+          "title": "Account nshya y'ihurizwa",
+          "description": "Kora account y'ihurizwa hagati y'amasosiyete.",
+          "fields": {
+            "code": "Kode ya account",
+            "accountType": "Ubwoko bwa account",
+            "isIntercompany": "Account yo hagati y'amasosiyete"
+          }
+        },
+        "editAccount": {
+          "title": "Hindura account y'ihurizwa"
+        },
+        "newElimination": {
+          "fields": {
+            "accountId": "ID ya account",
+            "accountCode": "Kode ya account",
+            "accountName": "Izina rya account"
+          }
+        }
+      }
+    },
+    "nav": {
+      "accounts": "Urutonde rwa account",
+      "customerInvoices": "Invoice z’abakiriya",
+      "vendorBills": "Invoice z’abatanga ibicuruzwa"
+    },
+    "tabs": {
+      "analyticAccounts": "Account z’isesengura"
+    },
+    "messages": {
+      "accountNotFound": "Account ntiyabonetse.",
+      "invoiceNotFound": "Invoice ntiyabonetse.",
+      "billNotFound": "Invoice yo kwishyura ntiyabonetse.",
+      "backToAccounts": "Subira ku rutonde rwa account",
+      "backToInvoices": "Subira kuri invoice z'abakiriya",
+      "backToBills": "Subira kuri invoice z'abatanga ibicuruzwa"
+    },
+    "entities": {
+      "bankStatements": {
+        "description": "Inyandiko z'ibyakozwe kuri account ya banki zo guhuza",
+        "emptyMessage": "Nta nyandiko za account ya banki zabonetse."
+      },
+      "reconciliationWidgets": {
+        "searchPlaceholder": "Shakisha ukoresheje uburyo cyangwa account…",
+        "columns": {
+          "accountId": "Account"
+        }
+      },
+      "analyticLines": {
+        "description": "Inyandiko zanditswe kuri account z'isesengura",
+        "columns": {
+          "accountId": "Account y’isesengura"
+        }
+      },
+      "fixedAssets": {
+        "form": {
+          "assetAccount": "Account y'umutungo",
+          "depreciationAccount": "Account y'igabanuka ry'agaciro riteranyijwe",
+          "disposalAccount": "Account yo gukuraho umutungo (si itegeko)",
+          "expenseAccount": "Account y'ikiguzi cy'igabanuka ry'agaciro",
+          "gainAccount": "Account y'inyungu mu gukuraho umutungo (si itegeko)",
+          "invalidAccounts": "Hitamo ikaye rusange y'ibaruramari, account y'umutungo n'iy'igabanuka ry'agaciro mu itsinda ry'Umutungo, na account y'ikiguzi mu itsinda ry'Ibiguzi.",
+          "invalidDisposal": "Account zo gukuraho umutungo zigomba kuba account y'inyungu ku nyungu, account y'ikiguzi ku gihombo na account y'umutungo ku ikurwaho ry'umutungo.",
+          "lossAccount": "Account y'igihombo mu kugurisha umutungo (bitari itegeko)",
+          "showDisposalAccounts": "Erekana amagenamiterere ya account zo kugurisha cyangwa kurekura umutungo (bitari itegeko)",
+          "showDisposalAccountsHint": "Koresha izi account igihe umutungo utanzwe cyangwa ugurishijwe. Guhisha ibi bisate bigumisha amahitamo yawe.",
+          "waitForLookups": "Tegereza account, jurnali n'amafaranga birangize gupakurura, hanyuma ufungure fomu.",
+          "refreshLookups": "Vugurura account, jurnali cyangwa amafaranga bitaboneka mbere yo gufungura fomu y'umutungo."
+        }
+      },
+      "payments": {
+        "description": "Kwishyura kw'abakiriya n'abatanga serivisi (inyandiko fatizo → kwemeza mu ibaruramari → guhuza na invoice)",
+        "actions": {
+          "linkInvoices": "Huza na invoice…"
+        }
+      },
+      "moveLines": {
+        "searchPlaceholder": "Shakisha hakurikijwe inyito cyangwa account…",
+        "columns": {
+          "accountId": "Account"
+        }
+      },
+      "intercompanyRules": {
+        "columns": {
+          "autoGenerateInvoice": "Kora invoice mu buryo bwikora",
+          "autoGenerateBill": "Kora invoice y'ugemura mu buryo bwikora"
+        }
+      },
+      "intercompanyTransactions": {
+        "searchPlaceholder": "Shakisha hakurikijwe file cyangwa isosiyete…",
+        "columns": {
+          "originDocumentId": "File y'ifatizo"
+        }
+      }
+    },
+    "forms": {
+      "operationalPaymentAccount": {
+        "title": "Account nshya yo kwishyura",
+        "description": "Tegura isanduku y'amafaranga, account ya banki, cyangwa umufuka wa mobile money uhujwe n'igitabo gikuru cy'ibaruramari.",
+        "submit": "Kora account",
+        "name": "Izina rya account",
+        "reference": "Nimero ya account cyangwa iya telefoni",
+        "primary": "Account y'ibanze"
+      },
+      "operationalPaymentTransaction": {
+        "evidenceFiles": "File zishyigikira",
+        "evidenceUnavailable": "File zimwe zishyigikira ntiziboneka. Genzura isosiyete yawe, uburenganzira na verisiyo z'amadosiye.",
+        "account": "Account yo kwishyura",
+        "net": "Umubare nyakuri kuri account"
+      },
+      "allocateOperationalPayment": {
+        "description": "Huza ubu bwishyu bwemejwe mu ibaruramari n'umurongo wa invoice itarishyurwa.",
+        "moveLine": "Umurongo wa invoice y'umukiriya cyangwa uw'ugemura"
+      },
+      "bankStatementImport": {
+        "title": "Tegura report ya banki ya CSV",
+        "description": "Suzuma imirongo yasomwe mbere y'uko ikora report ya banki cyangwa igikorwa cyo guhuza.",
+        "fileName": "Izina rya file"
+      },
+      "momoSetup": {
+        "accountHolderName": "Izina ry'nyir'ikonti (rigaragara kuri invoice)",
+        "showOnInvoices": "Erekana kuri invoice z'abakiliya",
+        "autoProvision": "Kurema mu buryo bwikora igitabo cy'ibaruramari na account za GL"
+      },
+      "newInvoice": {
+        "title": "Invoice nshya",
+        "createTitle": "Kurema invoice nshya",
+        "description": "Kurema invoice y'umukiliya",
+        "submitLabel": "Kurema invoice",
+        "lineItems": "Imirongo ya invoice",
+        "sections": {
+          "header": "Ibisobanuro bya invoice"
+        },
+        "fields": {
+          "invoiceDate": "Itariki ya invoice",
+          "refPlaceholder": "Nomero ya order yo kugura cyangwa nomero iranga"
+        },
+        "noJournalsHint": "Ongeramo nibura igitabo kimwe cy'ibaruramari (Ibaruramari → Igenamiterere) mbere yo kurema za invoice."
+      },
+      "newBill": {
+        "title": "Invoice nshya y'utanga ibicuruzwa",
+        "createTitle": "Kurema invoice y'utanga ibicuruzwa",
+        "description": "Kurema invoice y'utanga ibicuruzwa",
+        "submitLabel": "Kurema invoice y'utanga ibicuruzwa",
+        "noJournalsHint": "Ongeramo nibura igitabo kimwe cy'ibaruramari (Ibaruramari → Igenamiterere) mbere yo kwandika invoice z'abatanga ibicuruzwa.",
+        "sections": {
+          "header": "Ibisobanuro bya invoice y'utanga ibicuruzwa"
+        },
+        "fields": {
+          "billDate": "Itariki ya invoice"
+        }
+      },
+      "newAccount": {
+        "title": "Account nshya",
+        "createTitle": "Kurema account nshya",
+        "description": "Ongeramo account mu gitabo gikuru cy'ibaruramari",
+        "submitLabel": "Kurema account",
+        "sections": {
+          "identity": "Umwirondoro wa account"
+        },
+        "fields": {
+          "code": "Kode ya account",
+          "name": "Izina rya account",
+          "internalType": "Ubwoko bwa account"
+        }
+      },
+      "budgetPost": {
+        "description": "Gukomatanya account za GL ku nyandiko z'ingengo y'imari.",
+        "fields": {
+          "accountIds": "Account",
+          "accountIdsPlaceholder": "Ongeramo account..."
+        }
+      },
+      "accountAccountType": {
+        "title": "Ubwoko bushya bwa account",
+        "editTitle": "Hindura ubwoko bwa account",
+        "description": "Gena ubwoko bwa account bugaragarira ukoresha (inyito y'icyiciro n'itsinda rya bilani)."
+      },
+      "accountGroup": {
+        "title": "Itsinda rishya rya account",
+        "editTitle": "Hindura itsinda rya account",
+        "description": "Tunganya account mu rwego rukurikirana; itsinda rikuru rishyirwaho igihe itsinda riremywe."
+      },
+      "createCreditNote": {
+        "description": "Sohora note ya keredi yuzuye isubiza inyuma iyi invoice y'umukiriya yanditswe.",
+        "fields": {
+          "confirmed": "Ndemeza ko iyi note ya keredi igomba gusubiza inyuma invoice yahiswemo"
+        }
+      },
+      "recordPayment": {
+        "description": "Shyira ubwishyu ku mwenda usigaye kuri iyi invoice."
+      },
+      "newPaymentTermLine": {
+        "fields": {
+          "days": "Iminsi uhereye ku itariki ya invoice"
+        }
+      },
+      "addAccountMoveLine": {
+        "fields": {
+          "accountId": "Account"
+        }
+      },
+      "newIntercompanyRule": {
+        "fields": {
+          "autoGenerateInvoice": "Kora invoice mu buryo bwikora",
+          "autoGenerateBill": "Kora invoice y'ugemura mu buryo bwikora",
+          "accountId": "Account y'igitabo gikuru (GL)"
+        }
+      },
+      "newIntercompanyTransaction": {
+        "fields": {
+          "originDocumentModels": {
+            "saleOrder": "Order y’umukiriya"
+          }
+        }
+      },
+      "registerPaymentInvoices": {
+        "title": "Huza za invoice",
+        "description": "Huza ubwishyu bwanditswe n'ama-ID y'inyandiko za invoice z'umukiriya cyangwa uwagemura.",
+        "fields": {
+          "invoiceIds": "Ama-ID y'inyandiko za invoice (atandukanyijwe na koma)",
+          "isBill": "Izi ni invoice z'abagemura (AP)"
+        }
+      },
+      "reconcilePaymentInvoice": {
+        "title": "Huza ubwishyu na invoice",
+        "description": "Huza inyandiko y'ubwishyu yanditswe n'inyandiko ya invoice y'umukiriya yanditswe.",
+        "fields": {
+          "invoiceMoveId": "Invoice y'umukiriya / y'uwagemura",
+          "noInvoiceMoves": "Nta invoice zanditswe zikiriho zigifite umwenda usigaye."
+        }
+      },
+      "analyticAccount": {
+        "createTitle": "Account nshya y’isesengura",
+        "submitLabel": "Kora account y'isesengura",
+        "editTitle": "Hindura account y'isesengura",
+        "sections": {
+          "main": "Account"
+        }
+      },
+      "analyticLine": {
+        "createDescription": "Andika umubare w'amafaranga kuri account y'isesengura.",
+        "fields": {
+          "accountId": "Account y’isesengura"
+        }
+      },
+      "analyticDistribution": {
+        "createDescription": "Shyira 100% kuri account imwe y'isesengura.",
+        "fields": {
+          "analyticAccountId": "Account y'isesengura igambiriwe"
+        }
+      },
+      "bankStatementLine": {
+        "fields": {
+          "accountNumber": "Account / imibare igaragaza"
+        }
+      },
+      "reconciliationWidget": {
+        "createTitle": "Igikoresho gishya cyo guhuza account",
+        "createDescription": "Fata account ya GL n'urutonde rw'imirongo y'inyandiko kugira ngo uhuze imibare.",
+        "editTitle": "Hindura igikoresho cyo guhuza account",
+        "fields": {
+          "accountId": "Account y'igitabo gikuru (GL)"
+        },
+        "picker": {
+          "selectionHint": "Shakisha kandi wongereho ibikorwa byo mu gitabo cy'ibaruramari bivuye kuri account n'umufatanyabikorwa wahiswemo.",
+          "chooseAccount": "Banza uhitemo account. Ibikorwa byo mu gitabo cy'ibaruramari bizahuza n'iyo account ndetse n'umufatanyabikorwa wahiswemo.",
+          "staleLines": "Ibikorwa bimwe byatoranyijwe ntibikijyanye na account, umufatanyabikorwa cyangwa ikigo cy'ubu. Bikuremo cyangwa wongere uhitemo ibijyanye mbere yo kubika.",
+          "invalidAccount": "Hitamo account iboneka mu kigo cy'ubu.",
+          "invalidMode": "Hitamo uburyo bwo guhuza account buri ku rutonde.",
+          "staleWidget": "Iki gikoresho cyo guhuza account ntikiboneka mu kigo cy'ubu. Funga ifishi maze uvugurure urutonde."
+        }
+      }
+    },
+    "bankStatementDetail": {
+      "emptyLines": "Nta murongo urabaho. Ongeraho umurongo kugira ngo ukore report ya banki.",
+      "balanceMismatch": "Umubare usigaye ku musozo ntuhuye n'igiteranyo cyabazwe — tunganya ibiteranyo kuri report mbere yo kuyishyira mu bitabo.",
+      "postedHint": "Iyi report yashyizwe mu bitabo; ntihashobora kongerwaho cyangwa gukurwaho imirongo.",
+      "deleteStatementConfirm": "Gusiba iyi report ya banki? Ibi ntibisubirwaho.",
+      "deleteLineConfirm": "Gusiba uyu murongo wa report?"
+    },
+    "reconciliation": {
+      "description": "Guhuza imibare ya banki na account"
+    },
+    "actions": {
+      "newAccount": "Account nshya",
+      "newAnalyticAccount": "Account nshya y’isesengura",
+      "newBill": "Invoice nshya y’utanga ibicuruzwa",
+      "newInvoice": "Invoice nshya"
+    },
+    "bankStatementImportLines": {
+      "empty": "Nta mirongo yinjijwe kuri iyi report."
+    },
+    "bankStatements": {
+      "actions": {
+        "edit": "Hindura report",
+        "new": "Report nshya",
+        "noBankJournal": "Banza ukore ijurinari ya banki; report zifungurwa ku majurinari ya banki.",
+        "postedLocked": "Report yashyizwe mu bitabo ntishobora kongera guhindurwa."
+      }
+    },
+    "billCorrection": {
+      "action": "Kosora ingano / igiciro cya invoice",
+      "quantity": "Ingano yo kuri invoice",
+      "unavailable": "Uyu murongo wa invoice nta soko nyakuri ya order yo kugura ufite. Vugurura kandi ugenzure inkomoko yawo.",
+      "description": "Suzuma invoice y'uwagemuye maze ukosore agaciro kayo k'ubukungu. Igiciro ku gicuruzwa kimwe kuri order: {{price}}; ingano yakiriwe: {{received}}. Ibikoresho byishyuwe, imyenda y'abagemura, ibiteranyo bya invoice n'ingano zishyujwe kuri order bivugururirwa hamwe. Ibabanirwa bisanzwe bigumishwaho. Imirongo y'imisoro igendanye ku ijanisha n'amafaranga mu mahanga byongera kubarwa hakoreshejwe igipimo cy'ivunjisha cyo ku itariki ya invoice. Ibimenyetso by'imisoro cyangwa by'amafaranga bitavugana bigomba gusuzumwa; ntiwagure imipaka y'ihuzanzira kugira ngo usibe ikinyuranyo."
+    },
+    "importReview": {
+      "invalid": "Kosora amakosa y'inkomoko mbere yo kuzana file. Ibiteranyo ntibyuzuye mu gihe amakosa agihari.",
+      "moreIssues": "Andi makosa {{count}} ari muri file y'inkomoko.",
+      "scopeChanged": "Umuryango, ikigo cyangwa aho file yoherezwa byahindutse. Ongera uhitemo kandi ugenzure file y'inkomoko mbere yo kuzana."
+    },
+    "billIntake": {
+      "issues": {
+        "invoiceDate": "Shyiraho itariki ya invoice",
+        "lines": "Ongeraho imirongo ya invoice",
+        "lineValues": "Suzuma account n'amafaranga by'imirongo",
+        "total": "Ongera ubare igiteranyo cya invoice"
+      },
+      "title": "Igenzura rya invoice zakiriwe",
+      "description": "Suzuma amafagitire y'ibanze, inkomoko n'imirongo y'ijurinari mbere yo gushyira mu bitabo. Ibyakiriwe kuri order yo kugura n'amakosa y'ihuzanzira biboneka mu Gura.",
+      "empty": "Nta invoice y'ibanze iri muri iki kigo.",
+      "openBill": "Suzuma invoice"
+    },
+    "billDocuments": {
+      "scopeUnavailable": "Ihuza ry'inyandiko cyangwa nyirazo ntibyashoboye kugenzurwa. Vugurura mbere yo komekaho file.",
+      "empty": "Nta nyandiko y'uwagemuye ihujwe n'iyi invoice.",
+      "invalidFile": "Hitamo file ya PDF itari ubusa kugeza kuri 16 MiB, cyangwa PNG, JPEG cyangwa WebP kugeza kuri 20 MiB.",
+      "uploading": "Komekaho file…",
+      "attach": "Ongeraho kuri iyi invoice",
+      "unknown": "Iyoherezwa rya file yometseho ntirigenzuwe. Vugurura inyandiko kugira ngo ugenzure iri gerageza mbere yo kongera kohereza."
+    },
+    "bankRecovery": {
+      "restored": "Iyandikwa rihwanye ryashyizwe mu bitabo, imyenda yo kuri invoice y'ubu bwishyu yasubijweho, kandi inyandiko ya banki irafunguye ifite umurongo wa banki udahujwe.",
+      "retired": "Ubwishyu butanditswe mu bitabo bwakuweho kandi imyenda y'umwimerere kuri invoice ntijahindutse. Suzuma ubwishyu bushya igihe witeguye.",
+      "abandonEffect": "Kuraho iyi nyandiko y'agateganyo y'ubwishyu yafunzwe kandi itanditswe mu bitabo. Imyenda ya invoice iguma idahindutse kandi ubwishyu bushya bushobora gusuzumwa nyuma.",
+      "resubmitEffect": "Kuraho inyandiko y'agateganyo yafunzwe maze wohereze icyifuzo gishya cyo kwemeza ubwishyu kuri invoice nshya zasuzumwe. Umurongo wa banki uguma udahujwe kugeza ubwishyu bwemejwe burangiye.",
+      "selectResubmissionItem": "Ongera wohereze ikintu cya invoice",
+      "resubmitExact": "Hitamo buri ngingo ifunguye iriho ya buri invoice yahiswemo ku mukiriya cyangwa umufatanyabikorwa umwe. Igiteranyo kigomba guhura neza n'amafaranga y'umwimerere ya banki.",
+      "resubmitUnavailable": "Amakuru ya invoice zujuje ibisabwa ubu ntaboneka. Vugurura amakuru mbere yo gusuzuma iyoherezwa rishya.",
+      "reviewAuthorization": "Nasuzumye ubwishyu bw'umwimerere, invoice zatoranyijwe, impamvu n'ingaruka z'imari z'iri garurwa."
+    },
+    "authoring": {
+      "account": "Account",
+      "bill": "Invoice yo kwishyura",
+      "exampleInvoiceAmount": "Urugero rw'amafaranga ya invoice",
+      "exampleInvoiceDate": "Urugero rw'itariki ya invoice",
+      "invoice": "Invoice",
+      "invoiceExample": "Invoice y'urugero",
+      "taxExampleOnly": "Urugero rw'umusoro umwe gusa. Aya mafaranga ntabitswe. Ibarura rya invoice niryo rigena imisoro n'iyuzuzanya.",
+      "taxPreviewLimited": "Andika umubare w'amafaranga n'ijanisha ryemewe kugira ngo urebe urugero. Imisoro ihamye n'iy'igabanya ikenera ibarura rya invoice.",
+      "accountingSelectionHint": "Suzuma igitabo na account mbere yo kubika. Igitabo nicyo kigena ifaranga.",
+      "choicesChanged": "Amahitamo y'ibaruramari yahindutse. Ibyo wahisemo byagumishijweho. Suzuma igitabo na account mbere yo kubika.",
+      "unsupportedCustomFields": "Iyi fomu irimo umwanya wihariye iyinjiza rya invoice ritarashobora kubika. Saba umuyobozi wa sisitemu gusuzuma ubwoko bwawo, amahitamo, igenzura n'uburyo ugaragara. Nta nyandiko yaremwe.",
+      "journalAccountSource": "Biva kuri account isanzwe yagenwe mu gitabo cyatoranyijwe. Ushobora kuyihindura kuri iyi nyandiko.",
+      "productAccountSource": "Biva kuri account yagenwe y'igicuruzwa cyatoranyijwe. Ushobora kuyihindura kuri iyi nyandiko.",
+      "singleAccountSuggestion": "Yatoranyijwe kuko ari yo account yonyine yujuje ibisabwa. Iki ni icyifuzo, si igenamiterere risanzwe ry'ikigo ryagenwe.",
+      "unavailableLineAccount": "Account y'ikintu cyatoranyijwe ntaboneka kuri iki gitabo n'iri faranga. Hitamo account yujuje ibisabwa; andi makuru y'ikintu agumishijweho.",
+      "chooseCounterpart": "Hari account nyinshi zujuje ibisabwa ziboneka. Hitamo account y'ibyishyuzwa cyangwa ibyishyurwa kuri iyi nyandiko.",
+      "unavailableCounterpart": "Account y'ibyishyuzwa cyangwa ibyishyurwa yatoranyijwe ntaboneka kuri iki gitabo n'iri faranga. Hitamo account yujuje ibisabwa; ibyo wanditse byagumishijweho.",
+      "customValidation": {
+        "unsupported": "Uyu mwanya wagenwe ntiwemererwa n'iyinjiza rya invoice.",
+        "email": "Andika aderesi ya email yemewe."
+      },
+      "invoiceDate": "Itariki ya invoice"
+    },
+    "workflowTools": {
+      "importReview": "Isuzuma ry'inyandiko ya account",
+      "envelope": "Amafaranga yo gutangiriraho, impinduka cyangwa ayo gusozeraho arenze urugero rw'amafaranga rwemewe. Kosora igenamigambi cyangwa file mbere yo gutegura.",
+      "reviewFirst": "Hitamo file ya CSV n'igenamigambi ry'inyandiko ya account, hanyuma uhitemo Suzuma CSV. Nta mirongo yoherezwa kuri seriveri muri iri suzuma.",
+      "noOpenItems": "Nta bicuruzwa bya invoice yanditswe mu bitabo byabonetse bihura n'umufatanyabikorwa, ifaranga n'ubwoko bwa account busabwa kuri ubu bwishyu.",
+      "invalidWriteOff": "Injiza ikurwaho ry'umwenda riri hejuru ya zeru kandi uhitemo account yemewe yo gukuraho umwenda, cyangwa uhagarike ikurwaho ry'umwenda.",
+      "reviewAgain": "Suzuma file n'igenamigambi bigezweho mbere yo gutegura.",
+      "importKeyConflict": "Iyinjiza rifite iyi ndangamiterere ya file rifite amakuru yabitswe atandukanye. Suzuma iyinjiza ryabitswe mbere yo gukomeza.",
+      "stageFailed": "Ntibishoboka gutegura iyinjiza ry'inyandiko ya account",
+      "importSetup": "Hitamo file ya CSV, igitabo cy'ibaruramari, ifaranga n'amafaranga yo gutangiriraho afite agaciro kamenyekanye.",
+      "importEmpty": "Shyiramo file ya CSV ya banki kugira ngo usuzume imirongo n'imibare isigaye mbere yo gutegura."
+    },
+    "bankMatchingExceptions": {
+      "mixedAccounts": "Ibi byahiswemo birenga account imwe y'ibishyuzwa cyangwa ibyishyurwa. Kwishyura bihuye neza bisaba account imwe gusa.",
+      "writeOffNext": "Niba amafaranga asigaye ari ikurwaho ry'umwenda ryemewe, koresha ikurwaho ry'umwenda ukwaryo muri Ibikorwa by'ubwishyu iyo hari igikorwa cyanditswe mu bitabo gihura nabyo. Ha umubaruramari izi nomero ndangamikorere ngo agenzure igikorwa na account yo gukuraho umwenda. Iryo saranganya risiga umurongo wa banki udahuwe."
+    },
+    "ledger": {
+      "selectVersion": "Hitamo verisiyo ya file"
+    },
+    "history": {
+      "unlinked": "Ihuza kuri report ntiryashoboye kugenzurwa. Suzuma inyandiko y'ibanze isanzwe mbere yo gukora indi."
     }
   },
-  "workspaceShell": {
-    "accountAndPreferences": "Account n’ibyifuzo"
+  "aiHarness": {
+    "reportReadiness": {
+      "release_not_ready": "Isoko y'ubushobozi bwa report irabura, ntiyemewe cyangwa yararengejwe igihe. Inkomoko yayo yemejwe igomba guhura n'iyi mikorere mbere y'uko isesengura ritangira.",
+      "skill_binding": "Isesengura rya report ryahagaritswe cyangwa ihuza ry'umukozi wa AI na politiki yaryo ribura kuri iki kigo.",
+      "model_policy": "Politiki ya moderi irabura cyangwa ntihura n'uruhererekane rw'imikorere ya report rwemewe.",
+      "calibration": "Umwirondoro wo kuringaniza report urabura cyangwa ntuboneka ukora.",
+      "decision_type": "Ibisobanuro by'icyemezo cya report birabura cyangwa ntibikora."
+    },
+    "reportAnalysis": {
+      "title": "Isesengura rya report",
+      "description": "Baza ikibazo kuri report z'ikigo. Umukozi wa AI wemewe akoresha ubushobozi bwa report bugenzurwa.",
+      "run": "Sesengura report"
+    },
+    "description": "Kora report za AI, suzuma ububiko bw'ibicuruzwa kandi usuzume ibikorwa byatanzwe na AI hamwe n'ibimenyetso byabyo",
+    "tabs": {
+      "reportComposer": "Itegura rya report"
+    },
+    "searchIndex": {
+      "kinds": {
+        "sale_order": "Order z'igurisha",
+        "purchase_order": "Order z'igura"
+      }
+    },
+    "reportComposer": {
+      "title": "Umutegura-report",
+      "description": "Koresha ubushobozi bw'icyatsi bwemejwe buvana report y'ubwoko bwihariye ya nyir'ikigo, bukayisuzuma binyuze muri moteri y'amabwiriza, bugatanga incamake ihishiriye hamwe n'ibimenyetso.",
+      "formTitle": "Tegura report",
+      "formDescription": "Hitamo report ishobora kurebwa mbere n'ikigero cyayo. Imiterere y'ikigo ituruka mu gihe cyawe cyo gukora.",
+      "reportLabel": "Report",
+      "reportPlaceholder": "Hitamo report…",
+      "runButton": "Koresha umutegura-report",
+      "errorTitle": "Gutegura report byanze",
+      "errorDescription": "Ntibyashobotse gutegura report. Ongera ugerageze.",
+      "browserTimezone": "Ikoresha isaha y'akarere y'iyi mbuga ya murandasi. Report z'imari zishobora gukoresha indi saha y'akarere mu itangwa rya report.",
+      "catalogEmpty": "Nta report ziboneka zo gutegurwa.",
+      "catalogUnavailable": "Urutonde rwa report ntirwashoboye gufungurwa."
+    },
+    "redAction": {
+      "description": "Kora order y'igurisha yifuzwa izemezwa n'umuntu wigenga. Uru rukurikirane ntirwigera rukoresha mu buryo butaziguye igice gishyira mu bikorwa order y'igurisha.",
+      "formTitle": "Tanga icyifuzo cya order y'igurisha",
+      "customerReferencePlaceholder": "Order cyangwa nomero iranga y'umukiriya (bitari itegeko)",
+      "previewSummary": "Order y'igurisha yifuzwa itegereje kwemezwa n'umuntu wigenga."
+    },
+    "finance": {
+      "reportKey": "Report",
+      "date": "Itariki ya report",
+      "timezone": "Isaha fatizo ya report",
+      "recordId": "ID y'inyandiko, igihe cyangwa file",
+      "expenseRecordId": "ID y'amafaranga yasohotse cyangwa invoice y'utanga serivisi",
+      "actualDate": "Itariki nyayo ya report",
+      "requiredInputs": "Injiza agaciro kemewe kuri {{fields}}. Kuri report zishingiye ku itariki, hitamo mu buryo bweruye isaha fatizo ya report.",
+      "bill": "Invoice y'utanga ibicuruzwa"
+    },
+    "ux": {
+      "reportAnalysis": {
+        "description": "Baza ikibazo kuri report z'iki kigo, uhitemo umufasha uhari, hanyuma ugenzure igisubizo ubigereranyije n'amasoko yacyo."
+      },
+      "reportComposer": {
+        "description": "Hitamo report, ikigo n'itariki kugira ngo utegure incamake ya AI iriho imibare y'isoko ushobora kugenzura.",
+        "nextStep": "Genzura incamake uyigereranyije n'imibare y'isoko mbere yo kuyikoresha. Kugira ngo utegure indi report, hindura ibisabwa hejuru hanyuma uyitangize ku buryo bweruye."
+      },
+      "lowStock": {
+        "nextStep": "Suzuma ingano n'ibipimo byo kongera ububiko mbere yo gufata icyemezo cy'ibyo gutumiza. Iri sesengura ntirikora order kandi ntirihindura ububiko."
+      },
+      "finance": {
+        "description": "Hitamo igikorwa cy'isuzuma ry'imari, isosiyete n'umufasha. Shiraho imbibi za report cyangwa file shingiro, hanyuma usuzume ibyagaragaye mbere yo gufata icyemezo cy'ubucuruzi."
+      }
+    }
+  },
+  "aiChat": {
+    "recovery": {
+      "chooseSavedImport": "Hitamo file yabitswe yo kwinjiza amakuru y’iyi sosiyete kugira ngo ukomeze ku ntambwe ikurikira."
+    },
+    "attachments": {
+      "empty": "Nta file yometse kuri iki kibazo.",
+      "help": "Kugeza kuri file 3 z'inyandiko za UTF-8 (.txt, .md, .csv, .tsv, .json), buri imwe itarengeje 4 KB. Zoherezwa hamwe n'ikibazo cyawe gikurikira nk'amakuru yatanzwe n'umukoresha, atari amadosiye ya ERP yinjijwe. Amateka abika amazina ya file gusa.",
+      "invalid": "Hitamo kugeza kuri file 3 z'inyandiko zirimo amakuru (.txt, .md, .csv, .tsv, .json), buri imwe itarengeje 4 KB."
+    },
+    "workspace": {
+      "addFiles": "Ongeraho file za CSV cyangwa XLSX",
+      "noFiles": "Nta file yometseho.",
+      "clearSelection": "Kura file yahiswemo mu kiganiro",
+      "clearFiles": "Kura file muri ubu butumwa",
+      "focusedFiles": "File {{count}} muri ubu butumwa"
+    },
+    "deck": {
+      "draftDescription": "Tegura file nshya ya ERP kugira ngo isuzumwe.",
+      "findDescription": "Shaka abakiriya, order n'amadosiye.",
+      "reportDescription": "Tegura report uhereye ku makuru yawe ya ERP."
+    },
+    "import": {
+      "unavailable": "Kwinjiza file ntibikora muri iki cyumba cyo gukoreramo.",
+      "tooManyFiles": "Hitamo file zitarengeje 20 icyarimwe.",
+      "unsupportedFile": "{{fileName}} si file ya CSV cyangwa XLSX.",
+      "emptyFile": "{{fileName}} irimo ubusa. Hitamo file irimo amakuru.",
+      "fileTooLarge": "{{fileName}} irenze umupaka wa 5 MB kuri buri file.",
+      "totalTooLarge": "File zahiswemo zirenze umupaka rusange wa 20 MB.",
+      "dropFiles": "Shyiramo file za CSV cyangwa XLSX kugira ngo uzomekeho",
+      "preparing": "File zawe zemejwe zirimo gutunganywa…",
+      "chooseFiles": "Hitamo file zo kwinjiza",
+      "noFiles": "Nta file yo kwinjiza yongewemo.",
+      "attachFiles": "Ongeraho file za CSV cyangwa XLSX",
+      "uncertain": "Igikorwa cyo kohereza ntikirabona igisubizo cyemejwe. Ongera ugenzure, cyangwa uhitemo za file z'umwimerere mu rwego ruzikurikiranya kugira ngo wongere ugerageze ubusabe bwabitswe.",
+      "preparationFailed": "File zabitswe · itegura rikeneye kwitabwaho",
+      "saved": "File zabitswe · itegura rishobora gukomeza",
+      "identicalEarlierSource": "Igikorwa cyabitswe mbere kirimo file ifite ibiyirimo bisa neza. Genzura niba hari isuzuma cyangwa inyemezabwishyu yo kwinjiza mbere yo gukomeza.",
+      "changedEarlierSource": "Igikorwa cyabitswe mbere kirimo file ifite izina rimwe ariko ibiyirimo bitandukanye. Gereranya amadosiye mbere yo gukomeza.",
+      "downloadEarlierSource": "Kuramo file ya mbere ({{fileName}})",
+      "savingTask": "Kubika file cyangwa kugenzura igikorwa cyahiswemo…",
+      "awaitingDecision": "File zabitswe · hitamo igikurikira",
+      "inspectionSaved": "File zabitswe · isuzuma rishobora gukomeza",
+      "assessmentPending": "File zabitswe · itegura ry'isuzuma ririmo gukorwa",
+      "inspectionTitle": "Suzuma file shingiro zabitswe"
+    },
+    "output": {
+      "html": "Report ya HTML",
+      "openFile": "Fungura file yabitswe"
+    },
+    "quickActions": {
+      "generateReport": "Kora report",
+      "reportPrompt": "Mfasha gutegura report ivuye muri iyi mikorere ya ERP. Mbaza igihe n'ibipimo bigomba kujyamo."
+    },
+    "history": {
+      "inputTooLarge": "Gabanya ubutumwa bwawe mbere yo kubwohereza. Ushobora komeka file ukwayo."
+    },
+    "turn": {
+      "notConfigured": "Ubufasha bwa AI ntibuboneka. Ushobora gukomeza gukoresha amafishi na report za ERP."
+    },
+    "native": {
+      "recordHint": "Reba file iriho muri ERP.",
+      "workflowHint": "Suzuma iyi mpinduka kuri file mbere yo kuyohereza.",
+      "workflowReady": "Fungura file nyayo kugira ngo usuzume intambwe z'imikorere ziboneka. Nta gikorwa cy'ubucuruzi cyakozwe.",
+      "clarify": {
+        "ambiguous_target": "Ni ikihe gice cyangwa iyihe file ushaka kuvuga? Shyiramo izina ry'igice na nimero ya file.",
+        "record_required": "Ni iyihe file ngomba gufungura? Shyiramo nimero yayo, cyangwa ubanze uyihitemo muri ERP."
+      }
+    },
+    "starters": {
+      "fulfillmentHelp": {
+        "label": "Sobanukirwa ishyirwa mu bikorwa rya order",
+        "prompt": "Sobanura intambwe kuva kuri order yemejwe kugeza ku itangwa no gutanga invoice, harimo n'ibikeneye gusuzumwa."
+      },
+      "invoiceHelp": {
+        "label": "Suzuma invoice",
+        "prompt": "Sobanura ibyo gusuzuma kuri invoice y'umukiriya cyangwa iy'utanga ibicuruzwa mbere yo kuyishyira mu ibaruramari."
+      },
+      "reportHelp": {
+        "label": "Hitamo report y'imari",
+        "prompt": "Mfasha guhitamo report y'imari kandi usobanure igihe, ifaranga n'amadosiye y'inkomoko ngomba kugenzura."
+      },
+      "fileHelp": {
+        "label": "Shaka kandi usuzume file"
+      }
+    },
+    "draft": {
+      "intent": {
+        "createSalesOrder": "Kora order yo kugurisha",
+        "createPurchaseOrder": "Kora order yo kugura"
+      },
+      "createdRecord": "File yahanzwe #{{id}}"
+    }
+  },
+  "auth": {
+    "forms": {
+      "newAuditRule": {
+        "resourceTypes": {
+          "invoice": "Invoice"
+        }
+      },
+      "newUserInvite": {
+        "fields": {
+          "email": "Aderesi ya email"
+        }
+      }
+    },
+    "fields": {
+      "email": "Email"
+    },
+    "signIn": {
+      "description": "Andika email yawe n'ijambobanga ryawe",
+      "descriptionWorkOs": "Koresha aderesi ya email iri ku butumire bwawe.",
+      "continueWithWorkOs": "Komeza ukoresheje email",
+      "workOsProvidersHint": "Andika kode yohererejwe kuri email yawe.",
+      "noAccount": "Nta account ufite?"
+    },
+    "signUp": {
+      "title": "Fungura account",
+      "description": "Tunganya account yawe ya Lumiere ERP",
+      "descriptionWorkOs": "Koresha aderesi ya email iri ku butumire bwawe.",
+      "submit": "Kora account",
+      "submitting": "Gufungura account birimo gukorwa…",
+      "continueWithWorkOs": "Komeza ukoresheje email",
+      "hasAccount": "Usanganywe account?"
+    },
+    "forgotPassword": {
+      "description": "Andika email yawe maze tukoherereze umurongo wo gusubizaho ijambobanga.",
+      "descriptionWorkOs": "Andika kode yohererejwe kuri email yawe.",
+      "openWorkOsReset": "Komeza ukoresheje email",
+      "workOsResetHint": "Andika kode yohererejwe kuri email yawe.",
+      "successTitle": "Reba kuri email yawe",
+      "successDescription": "Niba hari account ya <bold>{{email}}</bold>, twohereje umurongo wo gusubizaho ijambobanga. Reba mu bubiko bwa spam niba utawubona."
+    },
+    "resetPassword": {
+      "descriptionWorkOs": "Andika kode yohererejwe kuri email yawe."
+    },
+    "acceptInvite": {
+      "description": "Shyiraho ijambobanga kugira ngo urangize gutunganya account yawe.",
+      "descriptionWorkOs": "Koresha aderesi ya email iri ku butumire bwawe, hanyuma wandike kode yawe.",
+      "continueWithWorkOs": "Komeza ukoresheje email",
+      "workOsInviteHint": "Ugomba gukoresha aderesi ya email imwe n'iyo ubutumire bwoherejweho.",
+      "emailPlaceholder": "Email ubutumire bwawe bwoherejweho",
+      "hasAccount": "Usanganywe account?"
+    }
+  },
+  "demo": {
+    "dashboards": {
+      "sales": {
+        "widgets": {
+          "orders": {
+            "label": "Order"
+          }
+        },
+        "rings": {
+          "orderTarget": "Intego ya order"
+        },
+        "actions": {
+          "newOrder": "Order nshya",
+          "reports": "Report"
+        }
+      },
+      "trackers": {
+        "rings": {
+          "orderTarget": "Intego ya order"
+        },
+        "tiles": {
+          "orders": "Order",
+          "avgOrder": "Order mpuzandengo"
+        },
+        "actions": {
+          "newOrder": "Order nshya",
+          "reports": "Report"
+        }
+      }
+    },
+    "tables": {
+      "customers": {
+        "columns": {
+          "email": "Email"
+        },
+        "form": {
+          "email": "Aderesi ya email"
+        }
+      }
+    },
+    "forms": {
+      "newOrder": {
+        "title": "Kora order nshya",
+        "description": "Andika amakuru ya order nshya y’umukiriya",
+        "submit": "Kora order",
+        "sections": {
+          "orderDetails": "Amakuru ya order"
+        },
+        "fields": {
+          "email": "Aderesi ya email",
+          "orderNotes": "Ibisobanuro bya order"
+        }
+      },
+      "newCustomer": {
+        "fields": {
+          "email": "Email"
+        },
+        "options": {
+          "contactMethod": {
+            "email": "Email"
+          }
+        }
+      },
+      "generateReport": {
+        "title": "Kora report",
+        "description": "Tegura kandi ukore report yihariye",
+        "fields": {
+          "reportType": "Ubwoko bwa report"
+        },
+        "options": {
+          "reportTypes": {
+            "inventory": "Report y’ububiko"
+          },
+          "formats": {
+            "csv": "File ya CSV"
+          }
+        }
+      }
+    }
   },
   "common": {
     "importSource": {
@@ -26,8 +952,8 @@
     },
     "form": {
       "file": {
-        "choose": "Hitamo file",
-        "chooseMultiple": "Hitamo file"
+        "chooseMultiple": "Hitamo file",
+        "choose": "Hitamo file"
       }
     },
     "paramsMapper": {
@@ -54,213 +980,135 @@
       "exactResult": "Ibisubizo by’iyi file yoherejwe",
       "fileLabel": "File ya CSV",
       "spreadsheetFileLabel": "File ya CSV cyangwa Excel",
-      "importAnotherFile": "Injiza indi file",
-      "noRows": "File ifite umutwe ariko nta mirongo y’amakuru.",
       "historyFailed": "Ntibyashobotse kuzana amateka cyangwa amakosa y’imirongo. Vugurura wongere ugerageze. File ishobora kuba yaramaze kwinjizwa; ntuyongere kohereza kugira ngo ugenzure.",
       "historyNotice": "File yoherejwe. Amateka ya vuba y’umuryango ashobora kubamo ibyinjijwe n’abandi bakoresha. Hitamo igikorwa kugira ngo urebe ibisubizo byacyo; ibikorwa ntibihuzwa n’iyi file byikora.",
+      "importAnotherFile": "Injiza indi file",
       "manualResultNotice": "Uku kwinjiza gusaba guhitamo amateka ubwawe. Ibisubizo byako ntibirashobora guhuzwa n’iyi file byikora.",
+      "noRows": "File ifite umutwe ariko nta mirongo y’amakuru.",
       "recoveryNotice": "Seriveri ishobora kuba yaramaze kwinjiza iyi file. Kongera kugerageza bigumana ikimenyetso kimwe cy’ubusabe kandi ntibishobora gukora irindi yinjiza. Ntutangire ubusabe bushya utaramenya iki gisubizo."
+    },
+    "creationRecovery": {
+      "openSaved": "Fungura file yabitswe mu rundi rugi",
+      "entriesUnavailable": "Amakuru yabitswe ntiyashoboye kugaragazwa. Genzura uko kubika bihagaze mbere yo gutangira indi file.",
+      "status": {
+        "saved": "File ya mbere yabitswe. Yifungure uyisuzume, hanyuma urangize iri suzuma. Fomu yawe iriho ntiyabitswe n'iri genzura."
+      }
+    },
+    "customFieldCreateAdmission": {
+      "blocked": "Iyi fomu ntishobora gukora file irimo ibi byiciro byashyizweho: {{fields}}. Saba umuyobozi wa sisitemu abisuzume. Nta file yakozwe. Ibyo wanditse birabitswe.",
+      "reasons": {
+        "conditionalVisibility": "kugaragara gushingiye ku bisabwa ntigushyigikiwe mu gihe cyo gukora file",
+        "validationPattern": "ubu buryo bwo kugenzura ntibushyigikiwe mu gihe cyo gukora file"
+      }
+    }
+  },
+  "ui": {
+    "journal": {
+      "quickTemplates": {
+        "warehouseBlocker": {
+          "label": "Report y'ikibazo"
+        }
+      },
+      "sessionHint": "Inyandiko ziguma muri iki cyiciro cy'urupapuro gusa. Ntizibikwa kuri account yawe.",
+      "browserHint": "Inyandiko bwite z'akazi zibikwa muri iyi mushakisha kuri iki kigo n'uyu mukoresha. Ntizihuzwa na account yawe kandi si inyandiko z'ibaruramari."
+    },
+    "notebook": {
+      "importError": "Iyi file si ikayi yemewe (ntarengwa ni 2 MB n'uduce 100 twa kode cyangwa Markdown). Ikayi yawe iriho ntacyo yahindutseho.",
+      "browserHint": "Amakayi abitswe aguma muri iyi mushakisha ku bw'iki kigo n'uyu mukoresha. Ntahuzwa na account yawe.",
+      "importFile": "File ya JSON y'ikayi"
     }
   },
   "nav": {
     "reports": "Report"
   },
-  "accounting": {
-    "insights": {
-      "invoices": "Invoice"
-    },
-    "overview": {
-      "activityInvoices": "Invoice z’abakiriya",
-      "activityBills": "Invoice z’abatanga ibicuruzwa",
-      "newBill": "Invoice nshya y’utanga ibicuruzwa",
-      "newInvoice": "Invoice nshya"
-    },
-    "manualInvoice": {
-      "invoiceTitle": "Invoice",
-      "billTitle": "Invoice y’utanga ibicuruzwa"
-    },
-    "accounts": {
-      "title": "Urutonde rwa account",
-      "coasTab": "Account",
-      "rowActions": {
-        "edit": "Hindura account"
-      }
-    },
-    "periodClose": {
-      "steps": {
-        "trialBalance": {
-          "title": "Igereranya ry’imibare ya account ryakozwe"
-        },
-        "vatReport": {
-          "title": "Report ya TVA yakozwe"
-        }
-      }
-    },
-    "journalEntries": {
-      "types": {
-        "inInvoice": "Invoice y’utanga ibicuruzwa"
-      }
-    },
-    "invoices": {
-      "title": "Invoice",
-      "ar": "Invoice z’abakiriya",
-      "ap": "Invoice z’abatanga ibicuruzwa",
-      "purchaseOrder": "Order y’amasoko",
-      "saleOrder": "Order y’umukiriya"
-    },
-    "bills": {
-      "title": "Invoice z’abatanga ibicuruzwa (amadeni)"
-    },
-    "taxGroups": {
-      "columns": {
-        "taxPayableAccountId": "Account y’amadeni ku batanga ibicuruzwa",
-        "taxReceivableAccountId": "Account y’amadeni y’abakiriya"
-      }
-    },
-    "taxDeadlines": {
-      "deadlineTypes": {
-        "Report": "Report"
+  "commandPalette": {
+    "workflows": {
+      "reports": {
+        "label": "Kora report",
+        "aliases": "kora report|report zabitswe"
       },
-      "form": {
-        "types": {
-          "Report": "Report"
-        }
-      }
-    },
-    "budgets": {
-      "workspace": {
-        "colAnalytic": "Account y’isesengura"
-      }
-    },
-    "fxRevaluation": {
-      "realizedForm": {
-        "fields": {
-          "invoiceMoveId": "Invoice"
-        }
-      }
-    },
-    "creditControl": {
-      "writeOffForm": {
-        "fields": {
-          "receivableAccountId": "Account y’amadeni y’abakiriya"
-        }
-      }
-    },
-    "consolidation": {
-      "accounts": {
-        "title": "Account zo guhuriza hamwe ibaruramari",
-        "newAccount": "Account nshya",
-        "editAccount": "Hindura account"
+      "overdueInvoices": {
+        "label": "Invoice zarengeje igihe cyo kwishyurwa",
+        "aliases": "invoice zarengeje igihe|ubwishyu bwatinze"
       },
-      "elimination": {
-        "colAccount": "Account"
-      },
-      "forms": {
-        "newAccount": {
-          "fields": {
-            "code": "Kode ya account"
-          }
-        },
-        "newElimination": {
-          "fields": {
-            "accountCode": "Kode ya account"
-          }
-        }
+      "draftBills": {
+        "label": "Imbanzirizamushinga za invoice z’abatanga ibicuruzwa",
+        "aliases": "invoice zitaranozwa|invoice z’abatanga ibicuruzwa zitaranozwa"
       }
     },
-    "nav": {
-      "accounts": "Urutonde rwa account",
+    "quickCreate": {
+      "invoice": "Invoice nshya y’umukiriya",
+      "bill": "Invoice nshya y’utanga ibicuruzwa",
+      "salesOrder": "Order nshya y’umukiriya"
+    },
+    "workspaces": {
       "customerInvoices": "Invoice z’abakiriya",
-      "vendorBills": "Invoice z’abatanga ibicuruzwa"
-    },
-    "tabs": {
-      "analyticAccounts": "Account z’isesengura"
-    },
-    "entities": {
-      "reconciliationWidgets": {
-        "columns": {
-          "accountId": "Account"
-        }
-      },
-      "analyticLines": {
-        "columns": {
-          "accountId": "Account y’isesengura"
-        }
-      },
-      "moveLines": {
-        "columns": {
-          "accountId": "Account"
-        }
-      }
-    },
-    "forms": {
-      "newInvoice": {
-        "title": "Invoice nshya"
-      },
-      "newAccount": {
-        "title": "Account nshya",
-        "fields": {
-          "code": "Kode ya account"
-        }
-      },
-      "budgetPost": {
-        "fields": {
-          "accountIds": "Account"
-        }
-      },
-      "addAccountMoveLine": {
-        "fields": {
-          "accountId": "Account"
-        }
-      },
-      "newIntercompanyTransaction": {
-        "fields": {
-          "originDocumentModels": {
-            "saleOrder": "Order y’umukiriya"
-          }
-        }
-      },
-      "analyticAccount": {
-        "createTitle": "Account nshya y’isesengura",
-        "sections": {
-          "main": "Account"
-        }
-      },
-      "analyticLine": {
-        "fields": {
-          "accountId": "Account y’isesengura"
-        }
-      }
-    },
-    "actions": {
-      "newAccount": "Account nshya",
-      "newAnalyticAccount": "Account nshya y’isesengura",
-      "newBill": "Invoice nshya y’utanga ibicuruzwa",
-      "newInvoice": "Invoice nshya"
-    },
-    "billIntake": {
-      "title": "Igenzura rya invoice zakiriwe"
-    },
-    "authoring": {
-      "account": "Account",
-      "invoice": "Invoice"
+      "vendorBills": "Invoice z’abatanga ibicuruzwa",
+      "quotations": "Ibiciro bitanzwe na order z'igurisha",
+      "purchaseOrders": "Order z'igura",
+      "expenseReports": "Report z’amafaranga yasohotse"
     }
   },
+  "recordHeader": {
+    "edit": {
+      "manufacturing": "Hindura order y'ikora ry'ibicuruzwa"
+    }
+  },
+  "recordChanges": {
+    "partialCoverage": "Aya mateka arimo ibyongereweho binyuze mu gikorwa cyihariye cy'inyandiko y'ibanze y'ibaruramari n'impinduka zisanzwe z'ibisobanuro, debit/credit, umufatanyabikorwa na account isesengura nyuma y'uko gukurikirana bitangiye. Imirongo ikozwe mu buryo bwikora, ikosora ry'ibiciro n'imibare, imirongo yasibwe, ibindi bikorwa n'impinduka za mbere ntibirimo. Agaciro gakurikiza uburenganzira bwawe bw'ubu ku byiciro.",
+    "fields": {
+      "analyticAccount": "Referansi ya account isesengura",
+      "account": "Account",
+      "fileName": "Izina rya file",
+      "fileSize": "Ingano ya file mu mabayiti",
+      "fileType": "Ubwoko bwa file",
+      "fileVersion": "Verisiyo ya file"
+    }
+  },
+  "businessHistory": {
+    "fileUnavailable": "Izina rya file y’inkomoko ntiriboneka",
+    "sourceHash": "Ikimenyetso cya file y’umwimerere",
+    "sourceDerivative": "Amakuru yoherejwe yateguwe ahereye kuri iyi file. Iri sano ntirigaragaza umurongo wa file y’umwimerere."
+  },
+  "availableHistory": {
+    "description": "Genzura amatariki, imirongo y'umwimerere n'ibyemezo by'isuzuma bivuye muri file zawe z'itangira. Agaciro k'inkomoko kemejwe gakomeza gukenera iyinjiza ry'ubucuruzi mbere y'uko kagaragara mu magurisha, amafaranga yasohotse cyangwa mu bubiko.",
+    "calendarDates": "Amatariki y'inkomoko agumana umunsi wayo ku ngengabihe. Amatariki yo kohereza file ntasimbura amatariki y'ubucuruzi atazwi. Icyuho bisobanura ko nta nkomoko ifite itariki yabonetse; ntibyemeza ko umusigire ari zeru."
+  },
   "crm": {
+    "attribution": {
+      "mediaHint": "Imiyoboro nka email, imbuga nkoranyambaga, cyangwa gushakisha kwishyurwa."
+    },
     "chatter": {
+      "attachmentIdsPlaceholder": "ID za file zometseho (zitandukanyijwe n'akitso, si ngombwa)",
+      "attachmentIdsInvalid": "ID z'ibyometseho zigomba kuba ID za file ziri mu mibare.",
       "activityTypes": {
         "email": "Email"
-      }
+      },
+      "attachFiles": "Ongeraho file",
+      "attachmentsFailed": "File zimwe ntizashoboye koherezwa. Zikureho cyangwa wongere ugerageze.",
+      "chooseFiles": "Hitamo file"
     },
     "leads": {
+      "searchPlaceholder": "Shakisha ku izina, email, cyangwa ikigo…",
       "columns": {
         "emailFrom": "Email"
       }
     },
     "contacts": {
+      "searchPlaceholder": "Shakisha ku izina cyangwa email…",
       "columns": {
         "email": "Email"
+      },
+      "emptyState": {
+        "hint": "Imyirondoro ni abantu n'ibigo mugurisha; abakiliya bashakishwa, order na invoice bihuzwa na bo."
       }
+    },
+    "actions": {
+      "convertToSaleOrder": "Hindura order y'igurisha",
+      "convertOppNeedsPartner": "Shyiraho umukiliya (umufatanyabikorwa) kuri aya mahirwe mbere yo kuyahindura order y'igurisha."
+    },
+    "duplicates": {
+      "description": "Suzuma imyirondoro ishobora kuba ari iy'umuntu umwe cyangwa ikigo kimwe (bihujwe na email cyangwa izina + telefoni)."
     },
     "forms": {
       "newLead": {
@@ -269,224 +1117,145 @@
         }
       },
       "newContact": {
+        "sections": {
+          "details": "Email na telefoni"
+        },
         "fields": {
           "email": "Email"
         }
+      },
+      "assignContactRole": {
+        "description": "Ha iyi kontakte uruhare rw'ubucuruzi cyangwa rw'imirimo utagombye gukora file ebyiri."
+      },
+      "convertLead": {
+        "description": "Hitamo icyo guhanga uhereye kuri iki kibazo. Umukiriya witezwe azashyirwaho ikimenyetso cy'uko yahinduwe. Gukora order y'igurisha ni intambwe itandukanye ku mahirwe."
+      },
+      "convertToSaleOrder": {
+        "title": "Hindura order y'igurisha",
+        "description": "Kora order y'igurisha y'inyandiko y'ibanze uhereye kuri aya mahirwe kandi ugaragaze amahirwe nk'Ayatsindiwe. Suzuma order mbere yo kuyemeza.",
+        "submit": "Kora order yo kugurisha"
+      },
+      "mergeContacts": {
+        "description": "Hitamo file ya kontakte igomba kugumaho. Indi izabikwa mu bubiko bw'amakuru ashaje kandi inyandiko zijyanye nayo zihuzwe n'iyi."
       },
       "editContact": {
         "fields": {
           "email": "Email"
         }
-      }
-    }
-  },
-  "purchasing": {
-    "handoffs": {
-      "title": "Ibyakiriwe na invoice z’abatanga ibicuruzwa",
-      "bill": "Invoice y’utanga ibicuruzwa"
-    },
-    "purchaseOrders": {
-      "title": "Order z’amasoko",
-      "columns": {
-        "fulfillment": "Kuzuza order"
       },
-      "filters": {
-        "state": {
-          "options": {
-            "Approved": "Order y’amasoko"
-          }
-        }
-      },
-      "states": {
-        "Approved": "Order y’amasoko",
-        "Purchase": "Order y’amasoko"
-      }
-    },
-    "orderLines": {
-      "title": "Imirongo ya order"
-    },
-    "rfqs": {
-      "columns": {
-        "purchaseOrderId": "Order y’amasoko"
-      }
-    },
-    "vendors": {
-      "columns": {
-        "email": "Email"
-      }
-    },
-    "landedCosts": {
-      "columns": {
-        "vendorBillId": "Invoice y’utanga ibicuruzwa"
-      }
-    },
-    "supplierIntakes": {
-      "columns": {
-        "email": "Email"
-      }
-    },
-    "tabs": {
-      "partnerBanks": "Account za banki z’abatanga ibicuruzwa",
-      "createPartnerBank": "Account nshya ya banki"
-    },
-    "partnerBanks": {
-      "title": "Account za banki z’abatanga ibicuruzwa",
-      "columns": {
-        "account": "Account"
-      }
-    },
-    "forms": {
-      "newPartnerBank": {
-        "sections": {
-          "main": "Account"
-        }
-      },
-      "editPartnerBank": {
-        "sections": {
-          "main": "Account"
-        }
-      },
-      "addPurchaseOrderLine": {
-        "sections": {
-          "order": "Order y’amasoko"
-        }
-      },
-      "receivePurchaseOrderLine": {
+      "editContactDetails": {
         "fields": {
-          "lineId": "Umurongo wa order"
+          "emailSecondary": "Email ya kabiri"
         }
       },
-      "invoicePurchaseOrderLine": {
-        "fields": {
-          "lineId": "Umurongo wa order"
-        }
-      },
-      "newSupplierIntake": {
-        "fields": {
-          "email": "Email"
-        }
-      },
-      "editSupplierIntake": {
-        "fields": {
-          "email": "Email"
-        }
-      },
-      "createBillFromOrder": {
-        "fields": {
-          "payableAccountId": "Account y’amadeni ku batanga ibicuruzwa"
-        }
-      },
-      "editPurchaseOrder": {
-        "fields": {
-          "orderId": "Order y’amasoko"
-        }
-      },
-      "fields": {
-        "expenseAccount": "Account y’amafaranga asohoka",
-        "payableAccount": "Account y’amadeni ku batanga ibicuruzwa",
-        "purchaseOrder": "Order y’amasoko"
-      }
+      "customFieldsCreateUnavailable": "Kubika ibisabwa byihariye mu gihe cyo guhanga ntibirakunda. Ibyo wanditse birabitswe kandi nta file yaremwe.",
+      "customFieldsCreateReadiness": "Iyi fomu irimo ibisabwa byihariye bidashobora kubikwa mu gihe cyo guhanga kugeza ubu. Guhanga byahagaritswe mbere y'uko file iyo ari yo yose iremwa. Saba umuyobozi wa sisitemu gukoresha fomu itagira ibisabwa byihariye. Ibyo wanditse birabitswe."
     },
-    "purchaseReturns": {
-      "columns": {
-        "purchaseOrderId": "Order y’amasoko"
-      }
+    "relationships": {
+      "hierarchyTitle": "Urutonde rw'imikoranire ya account"
     },
-    "order": {
-      "bills": "Invoice z’abatanga ibicuruzwa",
-      "status": {
-        "purchase": "Order y’amasoko"
-      }
+    "paymentHistory": {
+      "description": "Suzuma ubwishyu bw'iyi kontakte, igabanya kuri za invoice, n'ibiciro by'utanga serivisi.",
+      "unmatched": "Ntibirahuzwa n'umurongo wa invoice.",
+      "messagesTitle": "Ibibutsa bya invoice n'ubutumwa",
+      "messagesEmptyHint": "Ibibutsa bya invoice n'ibice by'ubutumwa byohererejwe iyi kontakte bizagaragara hano."
     },
-    "blanket": {
-      "release": {
-        "title": "Hindura amasezerano rusange mo order y’amasoko"
-      }
+    "inlineEdit": {
+      "emailInvalid": "Andika aderesi ya email yemewe"
     },
-    "configuration": {
-      "fields": {
-        "purchaseOrder": "Order y’amasoko"
-      }
-    }
-  },
-  "sales": {
-    "order": {
-      "invoices": "Invoice",
-      "status": {
-        "sale": "Order y’umukiriya"
-      }
-    },
-    "ops": {
-      "expenseAccount": "Account y’amafaranga asohoka",
-      "payableAccount": "Account y’amadeni ku batanga ibicuruzwa"
-    },
-    "salesOrders": {
-      "title": "Order z’abakiriya",
-      "columns": {
-        "invoiceStatus": "Invoice"
+    "workflow": {
+      "lifecycle": "Ubusabe bushya → Umukiliya utegerejwe wemejwe → Amahirwe y'ubucuruzi → Byatsindiwe cyangwa Byatakaye. Amakontakte abitse amakuru y'imikoranire; za order z'igurisha zikorwa zivuye ku mahirwe y'ubucuruzi.",
+      "actions": {
+        "createOrder": "Kora order yo kugurisha"
       },
-      "cashSummary": {
-        "invoice": {
-          "posted": "Byakorewe invoice"
-        }
-      },
-      "invoiceStates": {
-        "Invoiced": "Byakorewe invoice"
-      }
-    },
-    "orderLines": {
-      "title": "Imirongo ya order",
-      "columns": {
-        "qtyInvoiced": "Byakorewe invoice"
-      }
-    },
-    "fulfillment": {
-      "title": "Kuzuza order"
-    },
-    "tabs": {
-      "invoices": "Invoice",
-      "fulfillment": "Kuzuza order"
-    },
-    "forms": {
-      "newSaleOrder": {
-        "fields": {
-          "invoicePolicy": "Amabwiriza ya invoice"
-        }
-      },
-      "newDeliveryCarrier": {
-        "fields": {
-          "invoicePolicy": "Amabwiriza ya invoice"
-        }
-      },
-      "newShippingMethod": {
-        "fields": {
-          "invoicePolicy": "Amabwiriza ya invoice"
-        }
-      },
-      "createInvoiceFromOrder": {
-        "fields": {
-          "receivableAccountId": "Account y’amadeni y’abakiriya"
-        }
-      },
-      "editSaleOrderLine": {
-        "sections": {
-          "line": "Umurongo wa order"
-        },
-        "fields": {
-          "lineId": "Umurongo wa order"
-        }
+      "reasons": {
+        "customerRequired": "Koresha Hindura amakuru kugira ngo uhuze umukiriya mbere yo gukora order y'igurisha.",
+        "orderSetupRequired": "Gukora order y'igurisha bisaba ko urutonde rw'ibiciro, ububiko n'icyiciro cy'intsinzi mu bucuruzi biba byafungutse. Genzura igenamiterere ry'igurisha, ububiko n'ibyiciro by'ubucuruzi."
       }
     }
   },
   "documents": {
+    "library": {
+      "unfiled": "Bitarashyirwa muri file",
+      "unavailable": "Amadosiye yawe ntaboneka kuri iyi account cyangwa kuri iki kigo."
+    },
+    "documents": {
+      "searchPlaceholder": "Shakisha izina, file cyangwa ibirimo byashyizwe ku rutonde…",
+      "columns": {
+        "fileName": "File"
+      }
+    },
     "forms": {
+      "newDocument": {
+        "fields": {
+          "namePlaceholder": "Report y’imari y’igihembwe cya 4",
+          "file": "File",
+          "fileName": "Izina rya file",
+          "fileNamePlaceholder": "report-q4-2024.pdf",
+          "mimetype": "Ubwoko bwa file"
+        }
+      },
+      "newProcessingJob": {
+        "fields": {
+          "documentTypePlaceholder": "urugero: invoice, amasezerano"
+        }
+      },
+      "errors": {
+        "folderIncomplete": "Andika izina rya file kandi ugenzure ibisobanuro byayo. Ibyo wanditse birabitswe."
+      },
+      "fiscalKinds": {
+        "taxInvoicePdf": "Invoice y'umusoro (PDF)"
+      },
       "recordTypes": {
         "purchaseOrder": "Order y’amasoko",
         "salesOrder": "Order y’umukiriya"
+      },
+      "actions": {
+        "newDocumentFolder": "Kurema file"
       }
     },
+    "page": {
+      "openFile": "Gufungura file",
+      "move": "Kwimura muri file",
+      "signatureSignersHint": "Email imwe kuri buri murongo.",
+      "signatureSignersInvalid": "Andika email zemewe, imwe kuri buri murongo",
+      "folderUnavailable": "File ntiboneka",
+      "standalone": "File yigenga",
+      "summary": "Ibisobanuro bya file"
+    },
+    "knowledgeActions": {
+      "retentionPurgeHint": "Nyuma y'icyo gihe, kuraho burundu inyandiko zajugunywe igihe cyazo cyo kubikwa cyarangiye. File zibitswe zisaba isuku yihariye igenzuwe."
+    },
     "browser": {
-      "upload": "Ohereza file"
+      "allFiles": "File zose",
+      "noFolders": "Nta ma file arahari. Rema imwe kugira ngo utunganye file zawe.",
+      "search": "Shakisha file…",
+      "upload": "Ohereza file",
+      "fileCount": "File {{count}}",
+      "fileCount_one": "File {{count}}",
+      "layout": "Imigaragarire ya file",
+      "empty": "Nta file zirahari hano",
+      "noMatches": "Nta file ihuye n'ishakisha ryawe",
+      "dropHint": "Shyira file hano cyangwa ukoreshe Kohereza.",
+      "openUploaded": "Gufungura file",
+      "checkUploadOutcome": "Ibintu bimwe byoherejwe ntibyashoboye kwemezwa. Genzura urutonde rwa file mbere yo kongera kuzihitamo.",
+      "filesLoaded": "File {{count}} zapakuruwe",
+      "filesLoaded_one": "File {{count}} yafunguwe",
+      "foldersLoading": "Gupakurura amadosiye. Ibikorwa byo kohereza no kurema file nshya bizaboneka amadosiye namara gutegurwa.",
+      "foldersDenied": "Nta burenganzira ufite bwo kugera ku madosiye. Ushobora ariko kugenzura file zihari.",
+      "foldersUnavailable": "Ntibyakunze gupakurura amadosiye. Ushobora ariko kugenzura file zihari. Ongera ugerageze amadosiye kugira ngo usubizeho kohereza no kurema file nshya.",
+      "uploadFiles": "Kohereza file"
+    },
+    "studio": {
+      "fields": {
+        "customer_email": "Email y'umukiliya"
+      }
+    },
+    "receipts": {
+      "indexDisallowed": "Gushyira iyi file mu ishakiro rya AI ntibishoboka"
+    },
+    "compare": {
+      "details": "Ibisobanuro bya file"
     },
     "viewer": {
       "open": "Reba file",
@@ -511,81 +1280,106 @@
     "fileManagement": {
       "trashDescription": "Ubu bubiko n’iburimo bizahishwa kugeza igihe bugaruriwe. Amaverisiyo ya file asanzwe azagumaho.",
       "restoreDescription": "Garura ububiko kugira ngo file zabugumyemo zongere kuboneka. Hitamo aho bwari buri cyangwa ahandi wemerewe.",
-      "scopeChanged": "Aho ukorera file cyangwa uburenganzira bwawe byahindutse. Ongera ufungure iki gikorwa."
+      "scopeChanged": "Aho ukorera file cyangwa uburenganzira bwawe byahindutse. Ongera ufungure iki gikorwa.",
+      "moveFolder": "Imura file"
     },
-    "receipts": {
-      "indexDisallowed": "Gushyira iyi file mu ishakiro rya AI ntibishoboka"
-    }
-  },
-  "subscriptions": {
-    "actions": {
-      "generateInvoice": "Kora invoice"
+    "attachments": {
+      "choose": "Hitamo file"
     },
-    "forms": {
-      "newSubscription": {
-        "fields": {
-          "saleOrderId": "Order y’umukiriya"
-        }
-      },
-      "generateInvoice": {
-        "title": "Kora invoice",
-        "sections": {
-          "main": "Invoice"
-        },
-        "fields": {
-          "incomeAccountId": "Account y’amafaranga yinjira",
-          "receivableAccountId": "Account y’amadeni y’abakiriya"
-        }
-      },
-      "amend": {
-        "fields": {
-          "incomeAccountId": "Account y’amafaranga yinjira",
-          "receivableAccountId": "Account y’amadeni y’abakiriya"
-        }
-      },
-      "payInvoice": {
-        "fields": {
-          "invoiceMoveId": "Invoice",
-          "receivableAccountId": "Account y’amadeni y’abakiriya"
-        }
+    "fileIdentity": {
+      "original": "Izina ry'umwimerere rya file",
+      "type": "Ubwoko bwa file",
+      "kind": {
+        "other": "File"
       }
     },
-    "dueToBill": {
-      "tabLabel": "Ibitegereje invoice",
-      "title": "Ibitegereje invoice"
-    },
-    "workflow": {
-      "queues": {
-        "due": {
-          "title": "Ibigomba gukorerwa invoice"
-        },
-        "paused": {
-          "title": "Gukora invoice byahagaritswe"
-        }
-      },
-      "steps": {
-        "order": "Order y’umukiriya"
-      },
-      "invoice": "Invoice",
-      "labels": {
-        "generate-invoice": "Kora invoice"
-      }
+    "spreadsheet": {
+      "previewRecovery": "Ongera ufungure iyerekanambere kugira ngo ugerageze, cyangwa ukurure file y'umwimerere.",
+      "csvEncodingError": "File ya CSV ntiyashoboye gusomwa. Hitamo indi myandikire ya kode.",
+      "csvQuoteError": "Utumenyetso twa CSV tutemewe ku murongo wa {{row}}, inkingi ya {{column}}. Suzuma ikimenyetso gitandukanya cyangwa ukurure file y'umwimerere."
     }
   },
   "expenses": {
+    "csvImport": {
+      "sheetTitle": "Injiza report z'amafaranga yasohotse (CSV)",
+      "toolbarSheets": "Injiza report (CSV)"
+    },
     "expenses": {
+      "description": "Report z'amafaranga yasohotse n'inyemezabwishyu z'abakozi",
       "columns": {
         "sheetId": "Report"
+      },
+      "emptyState": {
+        "description": "Amafaranga yasohotse yandika ibyo abakozi bakoresheje kugira ngo byemezwe, bisubizwe kandi byandikwe kuri account zikwiye.",
+        "hint": "Shyira hamwe amafaranga yasohotse muri report kugira ngo uyohereze kwemezwa."
       }
     },
     "expenseReports": {
       "title": "Report z’amafaranga yasohotse",
+      "description": "Incamake ya report z'amafaranga yasohotse zo kwemezwa",
+      "searchPlaceholder": "Shakisha report z'amafaranga yasohotse…",
+      "emptyMessage": "Nta report z'amafaranga yasohotse zabonetse.",
       "columns": {
         "name": "Izina rya report"
       }
     },
+    "workflow": {
+      "reportTitle": "Report y’amafaranga yakoreshejwe",
+      "addToReport": "Ongeraho kuri report",
+      "confirmApprove": "Emeza iyi report y'amafaranga yasohotse?",
+      "confirmRefuse": "Anga iyi report y'amafaranga yasohotse? Imirongo irasubira mu nyandiko y'agateganyo kugira ngo ihindurwe.",
+      "refuseReasonPlaceholder": "Kuki iyi report yanzwe?",
+      "confirmSubmit": "Ohereza iyi report y'amafaranga yasohotse kwemezwa? Igiteranyo kibarwa uhereye ku mirongo yomekweho.",
+      "noDraftSheets": "Hitamo report z'agateganyo z'amafaranga yasohotse zo kohereza.",
+      "noSubmittedSheets": "Hitamo report zoherejwe zo kwemeza cyangwa kwanga.",
+      "noApprovedSheets": "Hitamo report zemejwe zo kwandika mu ibaruramari.",
+      "noPostedSheets": "Hitamo report zanditswe mu ibaruramari zo gusubiza amafaranga.",
+      "noApprovalRequests": "Nta busabe bwo kwemezwa mu rukurikirane rw'imirimo kuri iyi report buraboneka.",
+      "projectRebill": "Invoice yo kongera kwishyuza umushinga",
+      "financeFailed": "Igikorwa kuri report y'amafaranga yasohotse cyananiranye",
+      "refuseReasonRequired": "Andika impamvu mbere yo kwanga iyi report.",
+      "approvedToast": "Report y'amafaranga yasohotse yemejwe",
+      "postedToast": "Report y'amafaranga yasohotse yanditswe mu ibaruramari",
+      "submittedToast": "Report y'amafaranga yasohotse yoherejwe",
+      "expenseReport": "Report y’ibyakoreshejwe"
+    },
+    "capture": {
+      "attachments": {
+        "originalFile": "Hitamo file y'umwimerere y'inyemezabwishyu ifite izina rimwe, ubunini bumwe, ubwoko bumwe n'itariki imwe yahinduriweho.",
+        "unverifiedOwner": "Account y’igikorwa cyabitswe kera ntishobora kugenzurwa kuri iki gikoresho. Banza urebe amafaranga yakoreshejwe yabitswe mbere yo kongera kukinjiza.",
+        "persistenceLimit": "Inyemezabwishyu zitegereje zibikwa muri iyi mushakisha kugeza igihe koherezwa kwabyo byemejwe. Niba ububiko bwarahanaguwe, ongera wongereho file y’umwimerere mbere yo guhuza amakuru.",
+        "attachedPreview": "Gucomeka inyemezabuguzi byemejwe. Iyi mbonerahamwe ikoresha file yo kuri iki gikoresho.",
+        "localPreview": "Imbonerahamwe yo kuri iki gikoresho. Iyi file ntabwo iracomekwa ku kiguzi cyabitswe."
+      }
+    },
+    "inbox": {
+      "approved": "Report yemejwe.",
+      "refused": "Report yanzwe."
+    },
+    "ops": {
+      "description": "Kwinjiza imirongo ya releve y'ikarita, kuyihuza n'ibiguzi, no gusohora ibiteganyijwe bya OCR/email.",
+      "flushIntents": "Emeza ibiteganyijwe bya OCR/email bitegereje"
+    },
+    "admin": {
+      "advancesDescription": "Kora iyandikwa ryemejwe ry'amafaranga/yishyuwe mbere, hanyuma ushyire asigaye kuri report y'ibiguzi y'inyandiko y'ibanze cyangwa yoherejwe.",
+      "cashAccountId": "ID ya account y'isanduku/banki",
+      "advanceAccountId": "ID ya account ya avansi (yishyuwe mbere)",
+      "sheetId": "ID ya report y'ibiguzi",
+      "applyAdvance": "Shyira avansi kuri report y'ibiguzi",
+      "advanceApplied": "Avansi yashyizwe kuri report y'ibiguzi."
+    },
     "forms": {
+      "recovery": {
+        "scopeChanged": "Ubu busabe ni ubw’ikindi kigo cyangwa indi account. Subira ku kigo cyangwa kuri account byakoreshejwe kugira ngo ubusuzume.",
+        "receiptMissing": "Inyemezabwishyu: {{fileName}}. File ntiboneka kuri iki gikoresho. Ongera wongereho iy’umwimerere kugira ngo ukomeze."
+      },
+      "newExpense": {
+        "fields": {
+          "receiptFile": "File y'inyemezabuguzi"
+        }
+      },
       "newExpenseSheet": {
+        "title": "Report nshya y'ibiguzi",
         "sections": {
           "sheetDetails": "Ibisobanuro bya report"
         },
@@ -594,32 +1388,311 @@
         }
       },
       "newExpenseReport": {
+        "title": "Report nshya y'ibiguzi",
+        "description": "Bika ibisobanuro bya report mbere yo gusaba kwemezwa.",
         "sections": {
           "reportDetails": "Ibisobanuro bya report"
         },
         "fields": {
           "name": "Izina rya report"
+        },
+        "submitLabel": "Bika report y'ibiguzi"
+      },
+      "editExpense": {
+        "fields": {
+          "receiptFile": "File y'inyemezabuguzi"
         }
       },
       "addToReport": {
+        "title": "Ongeraho kuri report y'ibiguzi",
+        "description": "Huza uyu murongo w'inyandiko y'ibanze na report y'inyandiko y'ibanze y'ikigo kimwe.",
         "sections": {
           "sheet": "Report"
-        }
+        },
+        "fields": {
+          "sheetId": "Report y’amafaranga yakoreshejwe",
+          "sheetPlaceholder": "Hitamo report y'inyandiko y'ibanze"
+        },
+        "emptySheets": "Nta report z'inyandiko y'ibanze zihari kuri uyu mukozi — banza ukore report."
       },
       "postReport": {
+        "title": "Andika report y'ibiguzi mu ibaruramari",
+        "description": "Kora iyandikwa mu gitabo cy'ibaruramari (ikiguzi / ibyo umukozi agomba kwishyurwa) kuri iyi report yemejwe.",
         "fields": {
-          "defaultExpenseAccountId": "Account y’amafaranga asohoka"
+          "defaultExpenseAccountId": "Account y’amafaranga asohoka",
+          "payableAccountId": "Account y'imyenda ku bakozi",
+          "defaultTaxAccountId": "Account y'umusoro ugaruzwa (si itegeko)",
+          "advanceAccountId": "Account yo guhagarika avansi (niba avansi zakoreshejwe)",
+          "fxFeeAccountId": "Account y'ibiguzi by'ikiguzi cy'ivunjisha ry'ikarita"
+        },
+        "accountsHint": "Hitamo igitabo cy'ibaruramari na account z'iyi report. Kwandika mu gitabo bikora inyandiko z'ibaruramari; ntibyishyura umukozi.",
+        "adjustmentsHint": "Koresha izi account gusa igihe iyi report irimo imisoro, ibyishyuwe n'ikarita y'ikigo, avansi cyangwa ikiguzi cy'ivunjisha."
+      },
+      "reimburseReport": {
+        "title": "Kwishyura report y'amafaranga yakoreshejwe",
+        "description": "Andika ubwishyu bwo gusubiza amafaranga kuri iyi report yashyizwe mu ibaruramari.",
+        "fields": {
+          "payableAccountId": "Account y'imyenda ku bakozi",
+          "liquidityAccountId": "Account y'isanduku / banki",
+          "amountHint": "Siga aho hantu harimo ubusa kugira ngo wishyure amafaranga yose asabwa. Kwishyura igice bituma report iguma ku rwego rwa Yashyizwe mu ibaruramari."
+        },
+        "accountsHint": "Andika ubwishyu bwo gusubiza amafaranga ku byakoreshejwe byashyizwe mu ibaruramari. Hitamo igitabo cy'ubwishyu, account yo kwishyura umukozi na account ya banki cyangwa y'isanduku."
+      },
+      "setAllocations": {
+        "description": "Gabanya aya mafaranga yakoreshejwe ari mu nyandiko shusho hagati ya account z'isesengura na/cyangwa imishinga. Igiteranyo cy'imigabane kigomba kuba 100% (kugeza ku mirongo 4).",
+        "fields": {
+          "analyticAccountId1": "Account y'isesengura (umurongo wa 1)",
+          "billable1": "Bishyirwa kuri invoice (umurongo wa 1)",
+          "analyticAccountId2": "Account y'isesengura (umurongo wa 2)",
+          "billable2": "Bishyirwa kuri invoice (umurongo wa 2)",
+          "analyticAccountId3": "Account y'isesengura (umurongo wa 3)",
+          "billable3": "Bishyirwa kuri invoice (umurongo wa 3)",
+          "analyticAccountId4": "Account y'isesengura (umurongo wa 4)",
+          "billable4": "Bishyirwa kuri invoice (umurongo wa 4)"
         }
       },
       "projectRebill": {
+        "title": "Kwishyuza umushinga kuri invoice",
+        "description": "Kora invoice y'umukiriya uhereye ku migabane y'umushinga yishyuzwa iri kuri iyi report yashyizwe mu ibaruramari.",
+        "sections": {
+          "accounts": "Account za invoice"
+        },
         "fields": {
+          "invoiceDate": "Itariki ya invoice",
           "receivableAccountId": "Account y’amadeni y’abakiriya",
           "incomeAccountId": "Account y’amafaranga yinjira"
         }
+      },
+      "capture": {
+        "productEligibility": "Hitamo igicuruzwa. Kureba niba byemererwa muri report y'amafaranga yakoreshejwe bigenzurwa igihe ubika.",
+        "receiptRequired": "Hitamo file y'inyemezabuguzi cyangwa ukuremo akamenyetso k'inyemezabuguzi.",
+        "financeRequired": "Uzuza amakuru akenewe y'itariki, igitabo cy'ibaruramari na account.",
+        "employeeUnavailable": "Hitamo umukozi uboneka muri iki kigo. Account yawe winjiriyeho ntihita ihitamo umukozi ku buryo bwikora.",
+        "contextRequired": "Suzuma umukozi n'urutonde rw'ibiciro mbere yo kubika iyi report. Ibyo wanditse byagumishijweho.",
+        "employeeHint": "Hitamo umukozi wakoresheje aya mafaranga. Ibi bitandukanye na account yawe winjiriyeho.",
+        "reportContext": "Nyir'iyi report n'ifaranga",
+        "financeSourcesRequired": "Ibitabo by'ibaruramari cyangwa account ntibyashoboye gupakururwa. Ongera ushakishe mbere yo gukomeza. Ibyo wanditse byagumishijweho.",
+        "financeSourcesDenied": "Ntabwo ufite uburenganzira ku bitabo by'ibaruramari cyangwa account bikenewe kuri iki gikorwa. Saba umuyobozi wa sisitemu gusuzuma uburenganzira bwawe.",
+        "financeSourcesLoading": "Gupakurura ibitabo by'ibaruramari na account birimo gukorwa. Ibyo wanditse byagumishijweho.",
+        "employeeDefaultHint": "Yahiswemo uhereye ku nyandiko y'umukozi ikora ihujwe na account yawe winjiriyeho muri iki kigo. Bihindure niba uri kwandika amafaranga yakoreshejwe ku wundi muntu."
+      },
+      "actions": {
+        "addExpenseToReport": "Ongeraho kuri report y'ibiguzi",
+        "projectRebillExpenseReport": "Kora invoice yo kwishyuza umukiriya"
+      }
+    },
+    "page": {
+      "backToReports": "Subira kuri report z'amafaranga yakoreshejwe",
+      "moreInListHint": "Gushyira mu ibaruramari, gusubiza amafaranga no kongera gukora invoice bisaba ibisobanuro birambuye kandi bikorerwa mu rutonde.",
+      "notFound": "Report y'amafaranga yakoreshejwe ntiyabonetse",
+      "nextStep": {
+        "approveTitle": "Emeza report y'amafaranga yakoreshejwe",
+        "postDesc": "Shyira iyi report yemejwe mu ibaruramari mbere yo gusubiza amafaranga.",
+        "reimburseDesc": "Andika ubwishyu bwo gusubiza amafaranga kuri iyi report yashyizwe mu ibaruramari.",
+        "submitDesc": "Ohereza iyi report y'inyandiko shusho ku murongo wo kwemezwa."
+      },
+      "summary": "Incamake ya report"
+    },
+    "workflowUi": {
+      "createReport": "Kora report y'amafaranga yakoreshejwe",
+      "reviewReport": "Suzuma report y'amafaranga yakoreshejwe",
+      "cashAccount": "Account y'isanduku",
+      "advanceAccount": "Account y'amafaranga yatanzwe mbere",
+      "report": "Report y’amafaranga yakoreshejwe",
+      "submitEffect": "Iyoherereza iyi report ngo yemezwe. Ntabwo ishyira inyandiko mu ibaruramari cyangwa ngo yandike ubwishyu bwo gusubiza amafaranga.",
+      "approveEffect": "Yemeza iyi report. Gushyira mu ibaruramari ni igikorwa gitandukanye.",
+      "refuseEffect": "Yanga iyi report iherekejwe n'impamvu yawe maze igasubiza ibyakoreshejwe ku rwego rw'inyandiko shusho ngo bikosorwe."
+    },
+    "allocations": {
+      "analyticAccount": "Account y’isesengura",
+      "noChoices": "Nta mushinga w'ikigo cyangwa account y'isesengura ikora iboneka. Saba umuyobozi wa sisitemu kurangiza gutunganya imigabane.",
+      "noAnalyticAccount": "Nta account y'isesengura",
+      "accountUnavailable": "Account y'isesengura yahiswemo ntiboneka. Yikuremo cyangwa uhitemo account ikora y'ikigo.",
+      "invalidRow": "Buri mugabane ugomba kugira umushinga ugezweho w'ikigo cyangwa account y'isesengura ikora, umugabane uri hejuru ya 0 kandi utarengeje 100, n'amahitamo yo kwishyuza. Kosora ibyahiswemo bitemewe cyangwa bitaboneka; imirongo yawe yagumishijweho."
+    },
+    "history": {
+      "unlinked": "Ikiguzi cyabitswe. Ihuza na report ntiyashoboye kugenzurwa. Reba ikiguzi gisanzwe mbere yo guhanga ikindi."
+    }
+  },
+  "hr": {
+    "employees": {
+      "searchPlaceholder": "Shakisha ukoresheje izina, email cyangwa nimero y'umukozi…",
+      "columns": {
+        "workEmail": "Email"
+      }
+    },
+    "orgChart": {
+      "description": "Inzego z'amashami n'imirongo y'itangwa rya report"
+    },
+    "recruitment": {
+      "emailPlaceholder": "Email"
+    },
+    "csvImport": {
+      "description": "Hitamo file ya CSV UTF-8. Imitwe y’inkingi igomba guhura n’icyitegererezo cya SpacetimeDB.",
+      "fileLabel": "File ya CSV"
+    },
+    "forms": {
+      "newEmployee": {
+        "fields": {
+          "workEmail": "Email y'akazi"
+        }
+      }
+    },
+    "operationsTabDescription": "Imirongo yo kwemeza no kohereza report, igenamigambi ry'abakozi",
+    "documents": {
+      "attachDescription": "Bika ID y'inyandiko yomekwa gusa — ohereza file ukoresheje DMS ukwayo.",
+      "empty": "Nta nyandiko ziri muri file."
+    },
+    "history": {
+      "absence": "Iyi report isobanura gusiba akazi. Suzuma inyandiko z'ibiruhuko aho gukora iyinjira ry'igihe.",
+      "confirm": "Hitamo umukozi kandi ugenzure amasaha y'aho uherereye. Kubika byandika igihe cyo kwitabira akazi gihujwe na report yemejwe.",
+      "unlinked": "Kwitabira akazi kwabitswe. Ihuza na report ntiryashoboye kugenzurwa. Genzura iyandikwa ry'igihe rihari mbere yo kongeraho irindi."
+    }
+  },
+  "inventory": {
+    "warehouseWorkspace": {
+      "scopeChanged": "Ikigo cyawe, account cyangwa uburenganzira byahindutse. Ongera ufungure aho ukorera mbere yo gukomeza."
+    },
+    "tabs": {
+      "traceabilityReports": "Report z'ikurikirana"
+    },
+    "products": {
+      "emptyState": {
+        "hint": "Ibicuruzwa ni ibyo ugura, ubika kandi ugurisha: buri murongo wa order, iyimurwa na invoice werekeza kuri kimwe muri byo."
+      }
+    },
+    "transfers": {
+      "backorderOf": "Igice gisigaye cya order ya",
+      "purchaseOrder": "Order yo kugura",
+      "saleOrder": "Order yo kugurisha",
+      "backorders": "Ibice bisigaye bya order"
+    },
+    "traceabilityReports": {
+      "title": "Report z'ikurikirana",
+      "searchPlaceholder": "Shakisha report…",
+      "emptyMessage": "Nta report yabonetse."
+    },
+    "qualityActions": {
+      "teamEmailPrompt": "Email y'itsinda"
+    },
+    "offlineWarehouse": {
+      "empty": "Nta byagaragaye byabitswe kuri iyi account n'iki kigo."
+    },
+    "barcodeActions": {
+      "whatsappAccountIdPrompt": "ID ya account ya WhatsApp"
+    },
+    "forms": {
+      "newQualityTeam": {
+        "fields": {
+          "email": "Email"
+        }
+      },
+      "newTraceabilityReport": {
+        "title": "Report nshya y'ikurikirana",
+        "description": "Bika ibisabwa byo gushungura, hanyuma ukoreshe mu gice cya report",
+        "submitLabel": "Bika report y'agateganyo",
+        "fields": {
+          "name": "Izina rya report"
+        }
+      }
+    },
+    "byRecord": {
+      "email": "Email",
+      "whatsappAccountId": "ID ya account ya WhatsApp"
+    }
+  },
+  "manufacturing": {
+    "dashboard": {
+      "activeOrders": "Order zikora",
+      "completions": "Order zarangiye mu cyumweru (UTC)"
+    },
+    "manufacturingOrders": {
+      "title": "Order z'ikora ry'ibicuruzwa",
+      "description": "Order z'umusaruro n'imimerere yazo",
+      "emptyMessage": "Nta order z'ikora zabonetse.",
+      "emptyState": {
+        "description": "Order z'ikora zikoresha ibikoresho by'ibanze zigatanga ibicuruzwa birangiye, bikajyanisha ububiko n'ibiciro n'imirimo yo mu ruganda.",
+        "hint": "Banza ushyireho urutonde rw'ibigize igicuruzwa kugira ngo order zimenye ibyo zikoresha."
+      }
+    },
+    "workOrders": {
+      "title": "Order z'imirimo",
+      "searchPlaceholder": "Shakisha order z'imirimo…",
+      "emptyMessage": "Nta order z'imirimo zabonetse.",
+      "columns": {
+        "productionId": "Order y'ikora"
+      }
+    },
+    "rowActions": {
+      "form": {
+        "moDescription": "Order #{{id}} — imimerere: {{state}}",
+        "moParamsHint": "Umubare w'umusaruro ukoreshwa kuri “Kwandika umusaruro”. Ibisabwa by'ikigo cy'imirimo bikoreshwa kuri “Kurema order y'imirimo”.",
+        "woDescription": "Order y'imirimo #{{id}} — imimerere: {{state}}",
+        "wcParamsHint": "Izina rikoreshwa kuri “Bika izina”. Impamvu ikoreshwa kuri “Hagarika”. Order y'imirimo / igihe / igihombo bikoreshwa kuri “Andika umusaruro”. ID y'inyandiko ikoreshwa kuri “Rangiza inyandiko y'umusaruro”. Ibisabwa by'inzira y'imirimo bikoreshwa kuri “Ongeraho igikorwa cy'inzira”. Igikoresho gikoreshwa kuri “Huza igikoresho cya IoT”.",
+        "workorderId": "ID ya order y'imirimo",
+        "csvFile": "File ya CSV"
+      },
+      "titleWo": "Order y'imirimo",
+      "createWorkorderSection": "Ongeraho order y'imirimo",
+      "addWorkorder": "Kurema order y'imirimo"
+    },
+    "csvImport": {
+      "description": "Hitamo file ya CSV ya UTF-8. Imitwe y'inkingi igomba guhura n'icyitegererezo cyo kwinjiza cyitezwe na SpacetimeDB.",
+      "importMoCsvTitle": "Kwinjiza order zo gukora ibicuruzwa (CSV)"
+    },
+    "toolbar": {
+      "importMoCsv": "Kwinjiza order z'ikorwa (CSV)"
+    },
+    "forms": {
+      "newManufacturingOrder": {
+        "title": "Order nshya yo gukora ibicuruzwa",
+        "description": "Kurema order nshya y'umusaruro"
+      }
+    },
+    "page": {
+      "backToOrders": "Subira kuri order zo gukora ibicuruzwa",
+      "notFound": "Order yo gukora ibicuruzwa ntibonetse",
+      "actions": {
+        "cancel": "Hagarika order",
+        "cancelConfirm": "Uhagarike iyi order yo gukora ibicuruzwa? Order yarangiye ntishobora guhagarikwa.",
+        "consumeConfirm": "Kura mu bubiko ibigize iyi order biri ku rutonde rw'ibigize igicuruzwa."
+      },
+      "workorderActions": {
+        "finish": "Rangiza order y'akazi",
+        "finishConfirm": "Hagarika isaha kandi ugaragaze ko iyi order y'akazi yarangiye. Igenzura ry'ubuziranenge ritararangira rigomba kuba ryatsinze.",
+        "start": "Tangira order y'akazi"
+      },
+      "stockMoves": {
+        "empty": "Nta igenda ry'ububiko ry'ibikoresho cyangwa umusaruro ryanditswe kuri iyi order.",
+        "unavailable": "Amwe mu magenda yanditswe ntiyashoboye kugenzurwa kuri iyi order."
       }
     }
   },
+  "farmBatches": {
+    "unavailableUntilPostedInvoicesAndCreditNotes": "Ntibiboneka kugeza invoice n’inyandiko zo kugabanya umwenda bihujwe n’amatsinda yagejejwe ku bakiriya n’ayagaruwe hamwe n’ikiguzi cyayo.",
+    "vendorBill": "Invoice y’uwatanze ibicuruzwa",
+    "expenseReport": "Report y’amafaranga yakoreshejwe",
+    "expenseReportID": "Ikiranga report y’amafaranga yakoreshejwe",
+    "switchToTheOperatingCompanyForThis": "Hindura ujye ku kigo gikora kijyanye n’iyi file yatumijwe cyangwa iri genzura ry’inkomoko.",
+    "saveACSVOrExcelSourceAnd": "Bika file ya CSV cyangwa Excel maze utegure ibyabaye ku matsinda y’amatungo kugira ngo bigenzurwe. Shyiramo ikiranga umukumbi, ikiranga icyabaye, ubwoko bwacyo n’itariki y’igikorwa."
+  },
+  "batchFlow": {
+    "source_invoice": "Invoice y’umukiriya yanditswe mu ibaruramari",
+    "auto_invoice": "Kora umushinga wa invoice",
+    "explain_invoice": "Iki cyiciro gikora umushinga wa invoice y’ibishobora kwishyuzwa byose ku itumiza ryemejwe. Abashinzwe ibaruramari barayisuzuma bakayandika.",
+    "explain_payroll": "Iki cyiciro cyandika mu ibaruramari umushahara wose wemejwe n’abakozi ku itariki y’icyiciro. Hitamo account y’ibikurwa ku mushahara niba hari itandukaniro hagati y’umushahara mbumbe n’usigara. Nta mafaranga yoherezwa.",
+    "incomeAccountId": "Account y’ibyinjiye",
+    "receivableAccountId": "Account y’amafaranga agomba kwinjira",
+    "expenseAccountId": "Account y’ikiguzi cy’imishahara",
+    "payableAccountId": "Account y’imishahara igomba kwishyurwa",
+    "withholdingAccountId": "Account y’ibikurwa ku mushahara (iyo bikenewe)",
+    "mapRequired": "Hitamo igitabo na account zikenewe kuri buri gikorwa cyikora.",
+    "receipt_invoice": "Invoice y’umukiriya"
+  },
   "messages": {
+    "dashboard": {
+      "emails": "Email"
+    },
     "messages": {
       "filters": {
         "messageType": {
@@ -637,38 +1710,1285 @@
         "fields": {
           "options": {
             "email": "Email"
-          }
+          },
+          "messageTypeHint": "Ishyira mu byiciro ubutumwa bubitswe. Iyi fomu ntihitamo ababwakira kandi ntiyohereza email."
         }
       },
+      "messageTemplate": {
+        "variablesHint": "Bitandukanyijwe n'akitso. Kwibutsa invoice byemera customer_name, invoice_number, amount_due, na invoice_total."
+      },
       "invoiceReminder": {
-        "invoices": "Invoice"
+        "title": "Itsinda rishya ryo kwibutsa invoice",
+        "description": "Hitamo invoice zemejwe zitarishyurwa. Sisitemu ihitamo abazakira, igategura inyandiko, kandi igakuramo abo umuyoboro wahiswemo udashobora kubageraho.",
+        "invoices": "Invoice",
+        "invoicesHint": "Hitamo invoice imwe cyangwa nyinshi z'abakiriya zitarishyurwa."
       },
       "recordChoice": {
+        "placeholder": "Shakisha invoice y'umukiriya, invoice y'utanga serivisi, inyandiko y'ibaruramari cyangwa umuntu muvugana",
         "invoice": "Invoice",
         "bill": "Invoice y’utanga ibicuruzwa"
       }
+    },
+    "batchReview": {
+      "searchChoices": "Shakisha abagenerwabutumwa cyangwa invoice ziboneka",
+      "invoice": "Invoice",
+      "exclusionReasons": {
+        "invoice_unavailable": "Invoice ntiboneka.",
+        "invoice_not_outstanding_posted_customer_invoice": "Invoice iri hanze y'ibyahiswemo cyangwa si invoice y'umukiliya yemejwe itarishyurwa.",
+        "invoice_has_no_contact": "Invoice nta kontakte y'umukiliya ifite."
+      }
+    },
+    "channels": {
+      "Email": "Email"
+    },
+    "capture": {
+      "cash": "Ku mibare yo mu isanduku, omeka report mu Isuzuma ry'amafaranga ku gice cya POS.",
+      "excerpt": "Report yatoranyijwe",
+      "file": "Fungura file ya .txt yemewe itarimo amashusho cyangwa amajwi (kugeza kuri 2 MB)",
+      "invalid": "Genzura ubunini bwa file n'imiterere y'iyoherezwa. Ushobora komeka report imwe aho kubikora.",
+      "paste": "Cyangwa omeka report cyangwa igice cy'ikiganiro",
+      "report": "Koporora report",
+      "title": "Fata report ya WhatsApp"
+    },
+    "inbox": {
+      "cashReview": "Suzuma iyi report mu gice cya POS"
+    },
+    "meta": {
+      "copy": "Koporora ihuza rya report",
+      "discovery": "Hitamo amatsinda ya API ashobora gusangiza iyi sosiyete report nshya z'inyandiko zemejwe. Amateka ya WhatsApp yabanje aguma muri WhatsApp.",
+      "emptyAccounts": "Nta nimero y'ubucuruzi ikora yashyizweho kuri iyi sosiyete. Umuyobozi wa sisitemu agomba guhuza account no gukoresha webhooks.",
+      "ineligible": "Meta ntiyafunguye API y'amatsinda kuri iyi nimero. Genzura imiterere ya account yayo yemewe y'ubucuruzi.",
+      "link": "Ihuza rya report",
+      "prepare": "Kurema ihuza rya report",
+      "privacy": "Umuntu wese ufite iri huza ashobora kuvugana n'iyi nimero. Genzura imiterere ya webhook kandi wemeze telefoni ya buri muyobozi muri CRM mbere yo kwiringira report.",
+      "scope": "Hitamo nimero y'ubucuruzi kuri report bwite z'isanduku cyangwa ugenzure amatsinda yayo ya API. Amatsinda yaremwe muri porogaramu ya telefoni aguma ari bwite.",
+      "trigger": "Amahuza ya report n'amatsinda ya API",
+      "allowDetail": "Emerera abakozi babifitiye uburenganzira gusubiza report za vuba? Itsinda ryose rishobora kubona buri gisubizo.",
+      "copyManually": "Hitamo kandi ukoporore report n'intoki.",
+      "noHistory": "Nta report yemejwe yakiriwe kuva igihe cyo gusoma cyatangira.",
+      "stopDetail": "Komeza kwakira report nshya no gufunga ibisubizo?"
+    },
+    "send": {
+      "failed": "Meta yagaragaje ko byanze. Genzura uwo wohereza na account mbere yo kugerageza ubundi butumwa.",
+      "unavailable": "Ntibyashobotse kwemeza iki gikorwa. Genzura account kandi uvugurure."
+    },
+    "history": {
+      "approvalScope": "Genzura uwohereje n'imibare mu buryo bwigenga. Kwemeza bituma ibi bitekerezo biboneka kugira ngo biherekezwe kandi bishobora gutanga inama kuri uyu muntu cyangwa iri duka kuri report zizaza zituruka mu kiganiro kimwe no ku wohereje umwe. Uzakenera kurangiza uruhererekane rw'imirimo rwoherejweho.",
+      "completed": "Hinjijwe ubutumwa {{inserted}}. Hasimbuwe ubutumwa busubirwamo {{duplicates}}. Hongewe file {{updated}} zaburaga ku butumwa butegereje.",
+      "download": "Kuramo file",
+      "failedDownload": "Ntibishoboye gukurura file. Suzuma uburenganzira bwawe wongere ugerageze.",
+      "file": "Hitamo file ya WhatsApp y’inyandiko cyangwa ZIP",
+      "invalid": "Ntibishoboye gusoma file yasohowe. Suzuma imiterere n’ingano yayo, cyangwa wongere usohore ikiganiro udashyizemo amafoto n’amavidewo.",
+      "local": "File yasohowe ifungurwa kuri iki gikoresho. Hitamo kugeza ku butumwa 10,000 kuri buri kwinjiza, ntarenge 20 MiB zose hamwe. Suzuma ibyo wahisemo mbere yo kohereza.",
+      "mappingHint": "Ongera ukoreshe izina nyaryo ry’ikiganiro kugira ngo hatangwe ibyifuzo by’amakontakiti n’amaduka uhereye kuri report zemejwe mbere.",
+      "stale": "Report imwe yahindutse. Suzuma verisiyo yayo iriho mbere yo kongera kuyisuzuma.",
+      "tooLarge": "Ibyatoranyijwe birenze 20 MiB. Hitamo ubutumwa buke cyangwa ukuremo file.",
+      "uploadSummary": "Ikigo {{company}} kizakira ubutumwa {{count}} na file {{files}}. Abakozi bafite uburenganzira ku mateka muri iki kigo bashobora gusoma inyandiko y’umwimerere, uwohereje, igihe n’imyanya yasabwe kandi bakurure file zatsinze igenzura rya virusi.",
+      "warning": "Izi file zitangwa n’abakoresha. Amazina y’abohereje, amasaha n’inyandiko ntibyagenzuwe. Ku butumwa buza ako kanya buvuye kuri WhatsApp, fungura Ubutumwa bwakiriwe.",
+      "scanInfected": "Hagaragaye virusi. File yahagaritswe.",
+      "scanInvalid": "File itemewe. File yahagaritswe.",
+      "scanUnavailable": "Igenzura rya virusi ntiriboneka. File yahagaritswe.",
+      "ocrTruncated": "Inyandiko ntiruzuye. Suzuma file y’umwimerere maze wandike agaciro ubwawe.",
+      "includeScanned": "Shyiramo file z’ubutumwa bwatoranyijwe (3 MiB kuri buri imwe). Seriveri igomba kwemeza ko buri file nta virusi ifite mbere yo gukurura, gukuramo inyandiko cyangwa kwemeza."
+    },
+    "historyBridge": {
+      "conflict": "Ntibishoboye gufata iyi report. Vugurura kugira ngo urebe impinduka cyangwa irindi suzuma riri gukorwa.",
+      "gone": "Iyi report ntiboneka. Suzuma ikigo cyawe, uburenganzira n’isuzuma riheruka mu Butumwa.",
+      "review": "Suzuma niba hari inyandiko isanzweho mbere yo gukora indi. Gutangira inyandiko y’ibanze bifata iyi report iminota 20.",
+      "title": "Report ya WhatsApp yemejwe"
+    },
+    "localAI": {
+      "privacy": "Saba AI iri muri iyi mucukumbuzi isuzume ubu butumwa gusa. File ntizinjizwa mu isesengura. Suzuma buri gitekerezo ugereranyije n’umwimerere."
+    },
+    "stockReportSaved": "Inyandiko y’ibanze yabitswe kandi yahujwe na report ya WhatsApp.",
+    "stockReportUnavailable": "Suzuma ikigo, uburenganzira n’urutonde rusabwa mbere yo gukoresha iyi report yemejwe.",
+    "whatsapp": {
+      "missingReports": {
+        "empty": "Amaduka n’amasanduku y’amafaranga byose byari biteganyijwe byatanze report z’umunsi.",
+        "title": "Gukurikirana report zibura z’amaduka n’amasanduku y’amafaranga"
+      }
     }
   },
-  "overview": {
-    "dashboard": {
-      "stats": {
-        "openSalesOrders": "Order z’abakiriya zitararangira",
-        "openPurchaseOrders": "Order z’amasoko zitararangira"
+  "calendar": {
+    "workspace": {
+      "timezoneSource": {
+        "account": "Amasaha yerekanywe muri {{timezone}} (igenamiterere rya account)"
       },
-      "widgets": {
-        "openPurchaseOrders": "Order z’amasoko zitararangira"
+      "timezoneFallback": {
+        "profileUnavailable": "Isaha y'akarere ya account yawe ntiyashoboye kuboneka. Hakoreshejwe iy'inyunganizi yagaragajwe; igenamiterere ryawe ryabitswe ntiryahindutse.",
+        "missingSetting": "Nta saha y'akarere ya account yabitswe. Hakoreshejwe isaha y'akarere ya navigateur.",
+        "browserUnavailable": "Isaha y'akarere ya account yawe n'iya navigateur ntiziboneka. Hakoreshejwe UTC."
+      }
+    },
+    "import": {
+      "file": "File ya iCalendar (.ics)",
+      "invalid": "Hitamo file ya .ics yemewe irimo ibikorwa kuva kuri 1 kugeza kuri 300.",
+      "large": "Hitamo file ya iCalendar itarengeje 1 MB.",
+      "reading": "Gusoma file…",
+      "stopped": "Kwinjiza byahagaze. Reba kalendari yawe mbere yo kongera kugerageza. Iyi file ishobora kuba irimo igikorwa cyamaze kwinjizwa munsi y'undi mutwe cyangwa irindi saha.",
+      "unreadable": "Ntibishoboka kugaragaza iyi file mbere yo kuyinjiza. Genzura file yawe n'umuyoboro wawe utekanye."
+    },
+    "sync": {
+      "workspaceHint": "Bigenzura buri minota ibiri kuri iyi account n'iyi sosiyete igihe aho ukorera hafunguye. Suzuma ibihurirana byose muri Kalendari.",
+      "backgroundConsent": "Emerera Lumière gukora mu izina ryawe nyuma yo gufunga mushakisha ya interineti cyangwa gusohoka muri account. Lumière izagenzura amasaha ufite akazi kandi ihuze ibice by'ibikorwa byawe bwite muri iki kigo hamwe na {{provider}}."
+    }
+  },
+  "pos": {
+    "receipt": {
+      "orderNumber": "Order: {{number}}"
+    },
+    "admin": {
+      "terminals": {
+        "columns": {
+          "openOrders": "Order zifunguye"
+        }
+      },
+      "sessions": {
+        "columns": {
+          "orderCount": "Order"
+        }
+      },
+      "forms": {
+        "fields": {
+          "openOrders": "Order zifunguye"
+        }
+      }
+    },
+    "session": {
+      "orders": "Order"
+    },
+    "orders": {
+      "emptyMessage": "Nta order iri muri iyi sesiyo",
+      "error": "Ntibishoboye gupakira order",
+      "linesUnavailable": "Imirongo ya order n'ubwishyu ntibiboneka hano.",
+      "loadMoreHint": "Nta order z'iyi sesiyo ziri mu mapaji amaze gufungurwa.",
+      "title": "Order",
+      "details": "Ibisobanuro bya order",
+      "states": {
+        "Invoiced": "Byakorewe invoice"
+      }
+    },
+    "register": {
+      "reviewSession": "Suzuma order za sesiyo"
+    },
+    "effects": {
+      "issued": "Byakorewe invoice",
+      "invoicePending": "Invoice itarakemurwa",
+      "invoiceUnknown": "Imiterere ya invoice ntizwi",
+      "partial": "Iyi report ikubiyemo gusa inyemezabwishyu zagaragajwe kugeza ubu."
+    },
+    "cash": {
+      "paste": "Shyiramo report y'amafaranga ya WhatsApp",
+      "report": "Report imwe y'amafaranga",
+      "conflict": "Report yahindutse cyangwa ubu butumwa bwakoreshejwe ku yindi sesiyo. Ongera upakurure kandi ugenzure ivugurura ririho.",
+      "empty": "Nta report yabitswe kuri iyi sesiyo.",
+      "history": "Amateka ya report",
+      "linkSource": "Kubika bihuzanya ubu butumwa na report. Genzura uwabwohereje, itariki, isanduku n'umubare.",
+      "noPostSaved": "Kubika byandika imibare mu mateka ya report. Isanduku iguma ifunguye kandi igitabo cy'ibaruramari ntigihinduka.",
+      "offline": "Ububiko bwa report ntibuboneka. Igikoresho cy'agateganyo cyo kubara gusa ni cyo kiboneka.",
+      "refresh": "Ongera upakurure report",
+      "saved": "Amateka ya report yavuguruwe.",
+      "selectSession": "Hitamo sesiyo ifunguye y'iyi report ya WhatsApp. Genzura iduka n'isanduku mbere yo kubika.",
+      "stale": "Report yabitswe ntigihura n'iyi sesiyo. Genzura ibyanditswe mbere yo kubika ikosora.",
+      "submit": "Bika report",
+      "selectHistoricalSession": "Hitamo sesiyo y'isanduku ihuye n'iyi report yatanzwe n'ukoresha. Genzura iduka, itariki n'isanduku. Sesiyo zafunzwe zemera gusa ibimenyetso bya kera."
+    }
+  },
+  "helpdesk": {
+    "tickets": {
+      "columns": {
+        "partnerEmail": "Email"
+      }
+    },
+    "forms": {
+      "newTicket": {
+        "fields": {
+          "partnerEmail": "Email y'umukiriya"
+        }
+      },
+      "newStage": {
+        "fields": {
+          "template": "Izina ry'icyitegererezo cy'email"
+        }
+      }
+    }
+  },
+  "fleet": {
+    "workspace": {
+      "recovery": {
+        "expenseAccount": "Nta account y’ibisohoka ikora iboneka kuri iki kigo.",
+        "offsetAccount": "Nta account ikora y’umutungo cyangwa imyenda iboneka yo kwandika uruhande rwa kabiri.",
+        "openAccounts": "Fungura urutonde rwa account mu gice gishya",
+        "choicesChanged": "Mbere yo kubika, hitamo ubwoko bwa serivisi, igitabo cy’ibaruramari, account y’ibisohoka na account y’uruhande rwa kabiri biboneka."
+      }
+    },
+    "lifecycle": {
+      "expenseAccount": "Account y’amafaranga asohoka",
+      "offsetAccount": "Account yo guhura nayo"
+    }
+  },
+  "iot": {
+    "forms": {
+      "newHub": {
+        "description": "Kora file ya hub n'intoki (ubundi buryo busimbura guhuza hakoreshejwe agatokoni)."
+      }
+    }
+  },
+  "projects": {
+    "csvImport": {
+      "description": "Hitamo file ya CSV UTF-8. Imitwe y’inkingi igomba guhura n’icyitegererezo cya SpacetimeDB.",
+      "fileLabel": "File ya CSV"
+    },
+    "forms": {
+      "logTimesheet": {
+        "fields": {
+          "timesheetInvoiceType": "Ubwoko bwa invoice"
+        }
+      }
+    },
+    "delivery": {
+      "digestHelp": "Andika inyuguti n'imibare 64 ntoya za hegisadesimali ziva mu ncamake ya file yateguwe."
+    }
+  },
+  "proposals": {
+    "proposals": {
+      "columns": {
+        "saleOrderId": "Order y'igurisha"
+      }
+    },
+    "actions": {
+      "convertToSaleOrder": "Hindura order y'igurisha",
+      "saleOrderCreated": "Order y'igurisha yarakozwe"
+    }
+  },
+  "proposalWorkspace": {
+    "documentInputPanel": {
+      "supportedFormats": "Byemera file za .txt, .md cyangwa gukomeka umwandiko usanzwe — inyandiko za PDF na Word: banza ukuremo umwandiko",
+      "uploadFile": "Ohereza file",
+      "pasteRfp": "Komeka hano file y'isoko, incamake y'ipiganwa cyangwa inyandiko shingiro…"
+    },
+    "aiPanel": {
+      "helpText": "Ohereza file y'isoko hanyuma ukande Sesengura kugira ngo ukurikire ibisabwa n'imiterere."
+    }
+  },
+  "purchasing": {
+    "checks": {
+      "line": "Umurongo wa order",
+      "scope": "Suzuma order, sosiyete n’inkomoko."
+    },
+    "csvImport": {
+      "ordersTitle": "Injiza order zo kugura (CSV)",
+      "toolbarOrders": "Injiza order (CSV)",
+      "orderLinesTitle": "Injiza imirongo ya order zo kugura (CSV)",
+      "toolbarOrderLines": "Injiza imirongo ya order (CSV)"
+    },
+    "dashboard": {
+      "openPOs": "Order zo kugura zifunguye",
+      "confirmedOrderValue": "Agaciro ka order zemejwe",
+      "vendorValueByCurrency": "Agaciro ka order zemejwe hakurikijwe umugemura n'ifaranga",
+      "orderValue": "Agaciro ka order"
+    },
+    "handoffs": {
+      "title": "Ibyakiriwe na invoice z’abatanga ibicuruzwa",
+      "loading": "Gupakira inyandiko z'iyakira na invoice z'abagemura...",
+      "error": "Kwakira ibicuruzwa na invoice z'abagemura ntibishoboye gufunguka.",
+      "empty": "Nta kwakira ibicuruzwa cyangwa invoice z'abagemura bibonetse.",
+      "bill": "Invoice y’utanga ibicuruzwa"
+    },
+    "purchaseOrders": {
+      "title": "Order z’amasoko",
+      "description": "Order zose zo kugura",
+      "emptyMessage": "Nta order zo kugura zibonetse.",
+      "emptyState": {
+        "title": "Nta order zo kugura zirahari",
+        "description": "Kora order yawe ya mbere yo kugura kugira ngo ukurikirane amafaranga asohoka ku bagemura.",
+        "actionLabel": "Order nshya yo kugura",
+        "hint": "Order zo kugura zemejwe zifasha mu kwakira ibicuruzwa no gukora invoice z'abagemura, kugira ngo amafaranga akoreshejwe akurikiranwe neza."
+      },
+      "columns": {
+        "dateOrder": "Itariki ya order",
+        "fulfillment": "Kuzuza order"
+      },
+      "invoiceStatus": {
+        "No": "Ntibyakorewe invoice",
+        "Partial": "Byakorewe invoice igice",
+        "Invoiced": "Byakorewe invoice byose"
+      },
+      "states": {
+        "Purchase": "Order y’amasoko"
+      }
+    },
+    "orderLines": {
+      "title": "Imirongo ya order",
+      "description": "Ibintu biri ku mirongo ya buri order yo kugura",
+      "emptyMessage": "Nta mirongo ya order ibonetse.",
+      "columns": {
+        "orderId": "Order"
+      },
+      "matchStatus": {
+        "tooltips": {
+          "over_billed": "Ishyujwe riruta ibyakiriwe — gabanya ingano kuri invoice cyangwa wakire ibicuruzwa (ikinyuranyo {{variance}}).",
+          "unavailable": "Amakuru y'ingano ntiyuzuye cyangwa ntiyemewe. Suzuma order yo kugura mbere yo gukomeza."
+        }
+      },
+      "recovery": {
+        "reviewBill": "Suzuma invoice ihujwe muri tabo y'Amakuru ahererekanywa ya order. Kwakira ibicuruzwa bindi ntibishobora gukemura iki kibazo cya invoice mu buryo bwizewe.",
+        "receiveOrReviewBill": "Niba ibicuruzwa byabuze byahageze, andika ko byakiriwe. Niba atari byo, suzuma invoice hamwe n'Ishami ry'Ibaruramari.",
+        "reviewReceipt": "Ingano yakiriwe iruta order. Suzuma ukwakira maze ukoreshe uburyo busanzwe bwo gusubiza ibicuruzwa aho bikwiye.",
+        "reviewUnbilled": "Hari ibicuruzwa byakiriwe bitarakorerwa invoice. Suzuma invoice zihari mbere yo gukora indi.",
+        "quantityAligned": "Ingano yakiriwe n'iyishyujwe birahura. Ibiciro bya invoice n'aho bikomoka bigenzurwa mu gihe cyo kwandika mu bitabo.",
+        "awaitReceipt": "Andika ibicuruzwa ari uko bimaze kuhagera gusa. Suzuma ibyakiriwe bya order ku bijyanye n'ibigeze ari ibice.",
+        "reviewOrder": "Suzuma order na invoice zihujwe",
+        "confirmReceipt": "Emeza ko ibi bicuruzwa byageze mu bubiko koko. Suzuma ingano kandi wandike nimero y'ikiciro aho bikenewe; ntukandike ko byakiriwe gusa kugira ngo ukureho ikibazo cya invoice."
+      }
+    },
+    "rfqs": {
+      "columns": {
+        "purchaseOrderId": "Order y’amasoko"
+      }
+    },
+    "purchaseAgreements": {
+      "description": "Order zifunguye n'amasezerano yo kugura",
+      "columns": {
+        "orderingDate": "Itariki yo gutanga order",
+        "orderCount": "Order"
+      }
+    },
+    "blanketOrders": {
+      "release": "Sohora order ifunguye"
+    },
+    "vendors": {
+      "searchPlaceholder": "Shakisha ku izina, email cyangwa nimero y'umusoro…",
+      "columns": {
+        "email": "Email"
+      }
+    },
+    "landedCosts": {
+      "columns": {
+        "vendorBillId": "Invoice y’utanga ibicuruzwa"
+      }
+    },
+    "supplierIntakes": {
+      "columns": {
+        "email": "Email"
+      }
+    },
+    "tabs": {
+      "partnerBanks": "Account za banki z’abatanga ibicuruzwa",
+      "createPartnerBank": "Account nshya ya banki"
+    },
+    "partnerBanks": {
+      "title": "Account za banki z’abatanga ibicuruzwa",
+      "description": "Account za banki zihujwe n'abagemura n'abafatanyabikorwa",
+      "searchPlaceholder": "Shakisha account cyangwa umufatanyabikorwa…",
+      "emptyMessage": "Nta account za banki zirahari.",
+      "editForm": "Hindura account…",
+      "deleteConfirm": "Gusiba account za banki {{count}}?",
+      "columns": {
+        "account": "Account",
+        "holder": "Nyiri account"
+      }
+    },
+    "actions": {
+      "invoiceQtyForm": "Shyira ingano kuri invoice…",
+      "createBillsFromSelected": "Kora invoice…",
+      "refreshInvoiceStatus": "Vugurura imiterere ya invoice",
+      "convertToPo": "Hindura muri order yo kugura"
+    },
+    "forms": {
+      "newPartnerBank": {
+        "title": "Account nshya ya banki y'umugemura",
+        "description": "Andikisha account ya banki y'umufatanyabikorwa / umugemura",
+        "sections": {
+          "main": "Account"
+        },
+        "fields": {
+          "accNumber": "Nimero ya account / IBAN",
+          "accHolderName": "Nyiri account"
+        }
+      },
+      "editPartnerBank": {
+        "title": "Hindura account ya banki",
+        "description": "Vugurura amakuru ya account cyangwa uyihagarike",
+        "sections": {
+          "main": "Account"
+        },
+        "fields": {
+          "bankId": "Account ya banki",
+          "bankPlaceholder": "Hitamo account…",
+          "accNumber": "Nimero ya account / IBAN",
+          "accHolderName": "Nyiri account"
+        }
+      },
+      "newPurchaseOrder": {
+        "title": "Order nshya yo kugura",
+        "description": "Kora order nshya yo kugura",
+        "fields": {
+          "partnerRefPlaceholder": "Nimero ya order y'umugemura",
+          "originPlaceholder": "urugero: Order y'igurisha #001"
+        }
+      },
+      "newPurchaseRequisition": {
+        "description": "Kora icyifuzo cyo kugura / order rusange",
+        "fields": {
+          "orderingDate": "Itariki yo gutanga order"
+        }
+      },
+      "editPurchaseOrderLine": {
+        "title": "Hindura umurongo wa order yo kugura"
+      },
+      "addPurchaseOrderLine": {
+        "title": "Ongeraho umurongo kuri order yo kugura",
+        "description": "Ongeraho umurongo w'igicuruzwa kuri order yo kugura y'inyandiko y'ibanze.",
+        "sections": {
+          "order": "Order y’amasoko"
+        },
+        "fields": {
+          "orderId": "Order yo kugura y'inyandiko y'ibanze",
+          "orderPlaceholder": "Hitamo order yo kugura y'inyandiko y'ibanze…"
+        }
+      },
+      "receivePurchaseOrderLine": {
+        "description": "Andika umubare w'ibyakiriwe bijyanye n'umurongo wa order yo kugura.",
+        "fields": {
+          "lineId": "Umurongo wa order"
+        }
+      },
+      "invoicePurchaseOrderLine": {
+        "title": "Kora invoice y'umubare waguzwe",
+        "description": "Andika umubare washyizwe kuri invoice yo kwishyura uwagemuye (ku murongo wa order yo kugura).",
+        "fields": {
+          "lineId": "Umurongo wa order",
+          "linePlaceholder": "Hitamo umurongo ufite umubare wo gushyirwa kuri invoice…",
+          "qty": "Umubare wo gushyirwa kuri invoice"
+        }
+      },
+      "newSupplierIntake": {
+        "fields": {
+          "email": "Email"
+        }
+      },
+      "reviewSupplierIntake": {
+        "title": "Suzuma file yo kwakira umugemuzi"
+      },
+      "editSupplierIntake": {
+        "title": "Hindura file yo kwakira umugemuzi",
+        "fields": {
+          "email": "Email"
+        }
+      },
+      "createBillFromOrder": {
+        "title": "Kora invoice ivuye kuri order yo kugura",
+        "description": "Shyira kuri invoice umubare wakiriwe mu ifaranga rya order yo kugura. Itariki ya invoice igena igipimo cy'ivunjisha. Hitamo umusoro wo kugura uhura na order; itsinda ry'umusoro waryo rigomba kuba rifite account y'umusoro winjira.",
+        "submitLabel": "Kora invoice",
+        "fields": {
+          "defaultExpenseAccountId": "Account y'ibikoreshwa isanzwe",
+          "payableAccountId": "Account y’amadeni ku batanga ibicuruzwa",
+          "invoiceDate": "Itariki ya invoice",
+          "taxHint": "Bikoreshwa ku mirongo yose ishyirwa kuri invoice kandi bigomba guhura n'imisoro iri kuri order yo kugura.",
+          "narration": "Inyandiko za invoice",
+          "narrationPlaceholder": "Bifata inyandiko za order yo kugura niba hasigajwe ubusa…",
+          "expenseExcludeFromInvoiceTab": "Kura imirongo y'ibikoreshwa mu gice cya invoice",
+          "payableExcludeFromInvoiceTab": "Kura umurongo w'umwenda wo kwishyura mu gice cya invoice"
+        },
+        "noPayableAccounts": "Nta account z'imyenda yo kwishyura zihari — banza ukore urutonde rwa account",
+        "noAccounts": "Nta account za GL zihari — banza ukore urutonde rwa account"
+      },
+      "editPurchaseOrder": {
+        "description": "Vugurura amakuru yo ku mutwe wa order yo kugura y'inyandiko y'ibanze.",
+        "fields": {
+          "orderId": "Order y’amasoko"
+        },
+        "title": "Hindura order yo kugura"
+      },
+      "fields": {
+        "expenseAccount": "Account y’amafaranga asohoka",
+        "payableAccount": "Account y’amadeni ku batanga ibicuruzwa",
+        "purchaseOrder": "Order y’amasoko"
+      },
+      "placeholders": {
+        "expenseAccount": "Hitamo account y'ibikoreshwa",
+        "payableAccount": "Hitamo account y'umwenda wo kwishyura",
+        "purchaseOrder": "Hitamo order yo kugura"
+      },
+      "intakeApproval": {
+        "title": "Emeza file yo kwakira umugemuzi"
+      },
+      "refinement": {
+        "pricelistHelp": "Birakenewe. Urutonde rw'ibiciro rutanga ifaranga kuri iyi order yo kugura.",
+        "datePlannedHelp": "Itariki iteganijwe yo kugeza ibicuruzwa bya order.",
+        "notes": "Inyandiko za order",
+        "createDraftBill": "Kora invoice y'ibicuruzwa y'agateganyo",
+        "billDetails": "Itariki ya invoice n'ibikosorwa",
+        "billDetailsHelp": "Bikora invoice y'agateganyo y'umucuruzi kuri iyi order yo kugura. Suzuma itariki, umusoro n'igabanyirizwa mbere yo kuyikora.",
+        "billAccounts": "Igitabo cy'ibigurwa na account",
+        "billAccountsHelp": "Suzuma igitabo, account y'amafaranga asohoka na account y'ibyo ugomba umucuruzi. Amahitamo akenewe akomeza kugaragara.",
+        "billNotes": "Ibisobanuro bya invoice n'inyandiko yo mu gitabo cy'ibaruramari",
+        "customFieldsBlocked": "Imyanya yihariye ntishobora kubikanwa n'iyi order yo kugura ubu. Nta order yo kugura yakozwe. Ibyo wanditse byabitswe.",
+        "requiredLineContext": "Hitamo order, igicuruzwa n'urugero rwo gupima, hanyuma usuzume umubare n'ikiguzi cya buri gice. Ibyo wanditse byabitswe.",
+        "requiredInvoiceContext": "Hitamo umurongo wo kugura wakiriwe maze wandike umubare wasohorewe invoice urenga zeru. Ibyo wanditse byabitswe.",
+        "requiredBillContext": "Hitamo igitabo cy'ibigurwa, account y'amafaranga asohoka na account y'ibyo ugomba umucuruzi, hanyuma usuzume itariki ya invoice n'ibikosorwa. Ibyo wanditse byabitswe.",
+        "customFieldsCreateReadiness": "Iyi fomu irimo imyanya yihariye idashobora kubikanwa na order nshya yo kugura ubu. Gukora order byahagaritswe mbere y'uko igikorwa. Saba umuyobozi wa sisitemu gukoresha fomu itarimo imyanya yihariye. Ibyo wanditse byabitswe."
+      },
+      "actions": {
+        "editPurchaseOrder": "Bika order yo kugura",
+        "addPurchaseOrderLine": "Ongeraho umurongo kuri order yo kugura",
+        "invoicePurchaseOrderLine": "Andika umubare wasohorewe invoice",
+        "editPurchaseOrderLine": "Bika umurongo wa order yo kugura",
+        "newPartnerBank": "Ongeraho account ya banki y'umucuruzi",
+        "editPartnerBank": "Bika account ya banki",
+        "editSupplierIntake": "Bika file yo kwakira umucuruzi"
+      }
+    },
+    "ops": {
+      "advancedHelp": "Order nini z'igihe kirekire, amasezerano, report z'imikorere, ibicuruzwa byo kugurisha ku masezerano n'imigambi ya gasutamo/invoice y'ikoranabuhanga (ntibirafata ifatabuguzi ry'urutonde).",
+      "createBlanket": "Kora order nini y'igihe kirekire",
+      "createIntent": "Kora umugambi wa gasutamo/invoice y'ikoranabuhanga",
+      "noPendingApproval": "Nta cyifuzo cyo kwemeza gitegereje kuri iyi order.",
+      "prompt": {
+        "blanketId": "ID ya order nini",
+        "blanketName": "Izina rya order nini",
+        "creditExpenseAccountId": "ID ya account y'amafaranga asohoka",
+        "creditPayableAccountId": "ID ya account y'imyenda",
+        "intentPoId": "ID ya order yo kugura",
+        "returnPoId": "ID ya order yo kugura"
+      },
+      "releaseBlanket": "Sohora order nini → PO",
+      "toApproveHelp": "Emeza cyangwa wange ibyifuzo by'imikorere kuri order zo kugura zitegereje kwemezwa (SoD).",
+      "toApproveTitle": "Order zo kugura zitegereje kwemezwa",
+      "upsertScorecard": "Ongeraho cyangwa uvugurure report y'imikorere y'umucuruzi",
+      "noOrder": "Nta order yo kugura",
+      "vendorScorecard": "Report y'imikorere y'umucuruzi"
+    },
+    "purchaseReturns": {
+      "columns": {
+        "purchaseOrderId": "Order y’amasoko"
+      }
+    },
+    "operationsTabDescription": "Ibyifuzo by'ibiciro (RFQ), amasubizwa, order nini n'igenamiterere ry'abacuruzi",
+    "order": {
+      "backToOrders": "Subira kuri order zo kugura",
+      "bills": "Invoice z’abatanga ibicuruzwa",
+      "createBill": "Kora invoice",
+      "handoffs": "Inyemezabwakira na invoice z'abacuruzi",
+      "notFound": "Order yo kugura ntiyabonetse",
+      "status": {
+        "purchase": "Order y’amasoko"
+      },
+      "removeLinesDescription": "Imirongo irasibwa muri iyi order kandi igiteranyo cyayo cyongere kibarwe.",
+      "noBills": "Nta invoice z'abacuruzi zihujwe ziraboneka",
+      "confirmedToast": "Order yo kugura yemejwe",
+      "nextStep": {
+        "billDesc": "Kora invoice y'umucuruzi uhereye ku mubare wemejwe kuri iyi order.",
+        "billTitle": "Kora invoice y'umucuruzi",
+        "confirmDesc": "Emeza iyi order kugira ngo ufunge ibiciro kandi wemerere kwakira ibicuruzwa.",
+        "confirmTitle": "Emeza order yo kugura",
+        "receiveDesc": "Imirongo {{count}} ya order iracyafite umubare utarakirwa."
+      },
+      "summary": "Incamake ya order"
+    },
+    "blanket": {
+      "actions": {
+        "create": "Kora order nini y'igihe kirekire",
+        "createShort": "Kora order nini",
+        "openPo": "Fungura order #{{id}}",
+        "release": "Sohora muri order yo kugura"
+      },
+      "description": "Emeza ibiciro by'umucuruzi maze usohore umubare usigaye muri order zo kugura.",
+      "empty": "Nta order nini ziraboneka.",
+      "errors": {
+        "noEligibleOrder": "Nta order rusange yemerewe gutangwa muri iki gihe.",
+        "notEligible": "Iyi order rusange ntiyemerewe gutangwa."
+      },
+      "fallback": {
+        "blanket": "Order rusange {{id}}",
+        "order": "Order rusange"
+      },
+      "newOrder": "Order rusange nshya",
+      "orders": "Order",
+      "placeholders": {
+        "eligibleBlanket": "Hitamo order rusange yemerewe"
+      },
+      "release": {
+        "chooseOrder": "Hitamo order rusange yemerewe kugira ngo winjize umubare wo gutanga.",
+        "eligibleBlanket": "Order rusange yemerewe",
+        "emptyHistory": "Nta makomande yo kugura yatanzwe avuye kuri iyi order rusange.",
+        "historyEntry": "Order #{{id}} · {{date}}",
+        "title": "Hindura amasezerano rusange mo order y’amasoko",
+        "windowClosed": "Iyi order rusange ntabwo iri mu gihe cyayo cyo gutanga muri iki gihe."
+      },
+      "selectOrder": "Hitamo order rusange kugira ngo urebe ibiyiranga."
+    },
+    "configuration": {
+      "fields": {
+        "asOfDate": "Itariki ya report",
+        "purchaseOrder": "Order y’amasoko"
+      },
+      "kinds": {
+        "scorecard": "Report y'imikorere y'umucuruzi"
+      }
+    },
+    "discrepancies": {
+      "billed": "Byandikiwe invoice",
+      "reviewBillHint": "Suzuma invoice n'ibicuruzwa byakiriwe mu by'ukuri. Ikinyuranyo mu mubare nticyemerera kwakira ibindi byongeye.",
+      "partialHint": "Ibicuruzwa bimwe byatumijwe ntibirakirwa. Suzuma imirongo ya order n'inyemezabwakira zihari mbere yo gukomeza.",
+      "reviewLines": "Suzuma imirongo ya order",
+      "reviewHandoffs": "Suzuma ibyakiriwe kuri order na invoice z'abatanga amasoko",
+      "orderRecords": "Inyandiko zijyanye n'iyi order",
+      "unresolved": "Inyandiko zimwe ziri ku rutonde ntizashoboye guhuzwa na order cyangwa umurongo wemewe ubu. Ongera usubiremo inyandiko shingiro mbere yo gusuzuma izo file."
+    }
+  },
+  "purchasing.discrepancies.billed": "Byandikiwe invoice",
+  "purchasing.discrepancies.reviewBillHint": "Suzuma invoice n'ibicuruzwa byakiriwe mu by'ukuri. Ikinyuranyo mu mubare nticyemerera kwakira ibindi byongeye.",
+  "purchasing.discrepancies.partialHint": "Ibicuruzwa bimwe byatumijwe ntibirakirwa. Suzuma imirongo ya order n'inyemezabwakira zihari mbere yo gukomeza.",
+  "purchasing.discrepancies.reviewLines": "Suzuma imirongo ya order",
+  "purchasing.discrepancies.reviewHandoffs": "Suzuma ibyakiriwe kuri order na invoice z'abatanga amasoko",
+  "purchasing.discrepancies.orderRecords": "Inyandiko zijyanye n'iyi order",
+  "purchasing.discrepancies.unresolved": "Inyandiko zimwe ziri ku rutonde ntizashoboye guhuzwa na order cyangwa umurongo wemewe ubu. Ongera usubiremo inyandiko shingiro mbere yo gusuzuma izo file.",
+  "purchasing.dashboard.confirmedOrderValue": "Agaciro ka order zemejwe",
+  "purchasing.dashboard.vendorValueByCurrency": "Agaciro ka order zemejwe hakurikijwe umugemura n'ifaranga",
+  "purchasing.dashboard.orderValue": "Agaciro ka order",
+  "reports": {
+    "workspace": {
+      "run": "Kora report",
+      "catalog": "Urutonde rwa report",
+      "runHint": "Hitamo report, ushyireho igihe n'ifaranga, hanyuma usuzume ibyavuyemo byabitswe.",
+      "generate": "Kora report",
+      "reportTypes": "Ubwoko bwa report",
+      "readOnly": "Ushobora gusuzuma report zabitswe. Guhanga report bisaba uburenganzira bwo guhanga no kwandika report.",
+      "back": "Subira kuri report zabitswe",
+      "open": "Fungura report",
+      "saved": "Report zabitswe",
+      "authoring": "Gutegura report",
+      "unavailable": "Iyi report ntiboneka ku kigo cyangwa igihe cyahiswemo. Subira kuri report zabitswe kugira ngo uhitemo report iboneka.",
+      "draft": "Iyi report ni imbanziriza. Yikore mbere yo gusuzuma cyangwa gukuramo ibyavuyemo.",
+      "overview": "Incamake ya report",
+      "actionFailed": "Igikorwa kuri report cyananiranye. Report yawe yabitswe iracyaboneka.",
+      "accountTotals": "Igiteranyo cya account",
+      "outputHint": "Igiteranyo cya account cyabitswe kuri iyi report gusa.",
+      "currencyUnavailable": "Amafaranga ntiyashoboye kugenzurwa. Ongera usubiremo amakuru y'amafaranga mbere yo gukora report. Ibyo wanditse byabitswe.",
+      "emptyOutput": "Iyi report yakozwe nta mirongo y'ibyavuyemo yabitswe ifite. Genzura igihe cyahiswemo n'uburyo bw'ibaruramari mbere yo kongera kuyikora.",
+      "descriptions": {
+        "trialBalance": "Suzuma amafaranga atangira, ibyakozwe mu gihe cyahiswemo n'amafaranga asoza kuri buri account.",
+        "generalLedger": "Suzuma ibyakozwe kuri account mu gihe cyahiswemo."
+      }
+    },
+    "moduleTitle": "Report",
+    "moduleDescription": "Report z'imari, inyandikorugero, gahunda n'ibipimo",
+    "csvImport": {
+      "templateTitle": "Kwinjiza inyandikorugero za report"
+    },
+    "dashboard": {
+      "quickActions": {
+        "generate": "Kora report",
+        "scheduleReport": "Teganya report"
+      },
+      "kpis": {
+        "totalReports": "Report zose"
+      }
+    },
+    "tabs": {
+      "financialReports": "Report z’imari",
+      "trialBalance": "Igereranya ry’imibare ya account",
+      "reportTemplates": "Ibyitegererezo bya report",
+      "vatReport": "Report ya TVA",
+      "ownerReports": "Report za nyir’ubucuruzi"
+    },
+    "queryBuilder": {
+      "widgetNamePlaceholder": "urug. Order zifunguye ukurikije imiterere"
+    },
+    "ownerReports": {
+      "title": "Report za nyir’ubucuruzi",
+      "description": "Report za buri munsi zisobanutse kandi zigenwe ku banyiri ibigo.",
+      "previewTitle": "Igaragaza rya report",
+      "previewErrorDescription": "Ntibyashobotse gukora igaragaza rya report. Ongera ugerageze.",
+      "noCompanyDescription": "Hitamo ikigo kugira ngo urebe igaragaza ry'iyi report.",
+      "catalogErrorDescription": "Katalogi ya report ntiyashoboye kuboneka. Ongera ugerageze.",
+      "emptyCatalogTitle": "Nta report ziboneka",
+      "emptyCatalogDescription": "Katalogi ya report irimo ubusa.",
+      "cutoffLabel": "Igihe cya report",
+      "ordersCount": "Order {{count}}"
+    },
+    "createButton": {
+      "generateReport": "Kora report",
+      "scheduleReport": "Teganya report"
+    },
+    "financialReports": {
+      "title": "Report z’imari",
+      "description": "Report z'imari zakozwe kandi zoherezwa",
+      "emptyMessage": "Nta report z'imari ziraboneka."
+    },
+    "trialBalance": {
+      "title": "Igereranya ry’imibare ya account",
+      "description": "Amakonti n'ibisigaye byayo ku report yahiswemo",
+      "selectReportHint": "Jya muri Report z'imari maze ukande ku murongo kugira ngo werekane gusa imirongo y'isuzumamibare ry'iyo report.",
+      "filteredHint": "Byayunguruwe kuri report #{{id}}.",
+      "searchPlaceholder": "Shakisha account…",
+      "columns": {
+        "accountName": "Account"
+      }
+    },
+    "reportTemplates": {
+      "title": "Ibyitegererezo bya report",
+      "description": "Imiterere y'impapuro ishobora gukoreshwa kenshi mu kohereza no guteganya report",
+      "emptyMessage": "Nta ngero za report ziraboneka."
+    },
+    "scheduledReports": {
+      "title": "Report zateganyijwe",
+      "description": "Kohereza report mu buryo bwikora",
+      "emptyMessage": "Nta report ziteganyijwe."
+    },
+    "actions": {
+      "edit": "Hindura report"
+    },
+    "forms": {
+      "generateReport": {
+        "title": "Kora report",
+        "description": "Tunganya kandi ukore report y'imari",
+        "sections": {
+          "reportParameters": "Report n'igihe"
+        },
+        "fields": {
+          "name": "Izina rya report",
+          "reportType": "Ubwoko bwa report",
+          "reportTypes": {
+            "trialBalance": "Igereranya ry’imibare ya account"
+          }
+        },
+        "hierarchyHint": "Urwego rw'amakuru arambuye ya account agaragara muri report.",
+        "targetMoveHint": "Hitamo niba report ishyiramo gusa inyandiko zemejwe cyangwa inyandiko zose.",
+        "submit": "Kora report",
+        "lockedPeriodHint": "Ubwoko bwa report, amatariki n'ishingiro ry'ibyanditswe byemejwe bigenwa n'igihe cy'ibaruramari cyahiswemo. Subira ku ifunga ry'igihe kugira ngo uhitemo ikindi gihe."
+      },
+      "reportTemplate": {
+        "title": "Inyandikorugero nshya ya report",
+        "description": "Shyiraho imiterere y'urupapuro ikoreshwa kenshi kuri report ziteguye cyangwa zikorwa",
+        "sections": {
+          "layout": "File n'imiterere y'urupapuro"
+        }
+      },
+      "scheduledReport": {
+        "title": "Teganya report",
+        "sections": {
+          "main": "Ibikubiye muri report",
+          "delivery": "Abakira na file"
+        },
+        "fields": {
+          "reportTemplateId": "Inyandikorugero ya report",
+          "recipientsPlaceholder": "Aderesi za email zitandukanyijwe n'akitso"
+        },
+        "templateHint": "Hitamo inyandikorugero ya report isanzweho. Kora imwe mu Nyandikorugero za report niba ntayihari.",
+        "sourceUnavailable": "Inyandikorugero za report ntizashoboye kugenzurwa. Ongera ugerageze Inyandikorugero za report mbere yo kubika iyi gahunda. Ibyo wanditse birabitswe."
+      },
+      "recordScheduledRun": {
+        "description": "Koresha nyuma y'uko itegurwa rya report rirangiye. Andika iyoherezwa kandi ushyireho igihe gikurikira."
+      },
+      "trialBalanceEntry": {
+        "title": "Ongeramo umurongo wa report y'igerageza ry'imibare",
+        "description": "Ongeramo n'intoki umurongo wa account muri report y'igerageza ry'imibare",
+        "fields": {
+          "reportId": "ID ya report",
+          "accountId": "ID ya account",
+          "accountCode": "Kode ya account",
+          "accountName": "Izina rya account",
+          "isLeaf": "Account y'ibanze"
+        }
+      },
+      "dashboard": {
+        "description": "Kora imbonerahamwe nshya ya report n'isesengura"
+      },
+      "updateFinancialReport": {
+        "title": "Vugurura report y'imari",
+        "description": "Hindura amagenamiterere ya report y'imbanziriza (amatariki, imigaragarire n'amakuru nyirizina). Report z'imbanziriza gusa ni zo zishobora kuvugururwa.",
+        "sections": {
+          "update": "Ibisobanuro bya report"
+        },
+        "fields": {
+          "name": "Izina rya report"
+        }
+      },
+      "reportSource": {
+        "label": "Isoko ya report",
+        "accountingDocuments": "Inyandiko z'ibaruramari (invoice z'abakiliya, iz'abatanga ibicuruzwa n'ibyanditswe mu gitabo)",
+        "customHint": "Andika indangantego y'isoko ya ERP yemewe n'ihuza ryawe rya report."
+      },
+      "sourceUnavailable": "Inyandiko za report zikenewe ntizashoboye kugenzurwa. Ongera ugerageze urutonde rw'isoko yazo mbere yo kubika. Ibyo wanditse birabitswe.",
+      "actions": {
+        "newTrialBalanceEntry": "Ongeramo umurongo wa report y'igerageza ry'imibare",
+        "updateFinancialReport": "Bika amagenamiterere ya report"
+      }
+    },
+    "pivot": {
+      "sourceReport": "Report y'imari y'isoko",
+      "sourceReportPlaceholder": "Hitamo report yakozwe",
+      "noSourceReports": "Kora report y'imari kugira ngo urebe imbonerahamwe ihindagurika.",
+      "empty": "Hitamo report yakozwe kugira ngo urebe imbonerahamwe ihindagurika."
+    },
+    "vat": {
+      "description": "Kora incamake ya invoice zemejwe, ibyagurishijwe muri kesi n'amafaranga yasubijwe ku gihe cyahiswemo.",
+      "name": "Izina rya report",
+      "generate": "Kora report ya VAT",
+      "empty": "Nta report za VAT zirahari.",
+      "searchPlaceholder": "Shakisha report za VAT…",
+      "errors": {
+        "exportRequiresGenerated": "Report za VAT zakozwe gusa ni zo zishobora koherezwa hanze.",
+        "archiveRequiresExported": "Report za VAT zoherejwe hanze gusa ni zo zishobora gushyirwa mu bubiko.",
+        "alreadyArchived": "Report zashyizwe mu bubiko ntizishobora guhindurwa.",
+        "generateFailed": "Kugenera report byanze"
+      }
+    },
+    "statements": {
+      "basisExplanation": "Imibare ikomoka ku mirongo yabitswe muri iyi report. Hitamo umurongo wa account kugira ngo urebe ibyanditswe biwugize.",
+      "empty": "Iyi report nta mirongo y'imibare y'ibaruramari ibitswe ifite. Suzuma igihe cyayo n'ishingiro ry'ibaruramari mbere yo kongera kuyikora.",
+      "noReports": "Nta report z'inyungu n'igihombo, umutungo n'imyenda, cyangwa urujya n'uruza rw'amafaranga zirahari. Banza ukore imwe muri Report z'imari.",
+      "report": "Report",
+      "viewJournalItems": "Reba ibyanditswe mu gitabo cy'ibaruramari biriho ubu mu mbago z'iyi report",
+      "exportBlockedEmpty": "Ntibishoboka kohereza iyi report kuko nta mirongo ifite.",
+      "exportBlockedError": "Ntibishoboka kohereza report kuko imirongo yayo yanze gufunguka.",
+      "exportBlockedLoading": "Kohereza report byahagaritswe mu gihe imirongo yayo igifunguka."
+    },
+    "periodContext": {
+      "title": "Igenzura rya report zo gufunga igihe",
+      "scope": "Ikigo {{company}} · igihe {{period}} · kuva {{from}} kugeza {{to}}. Ibisubizo bya report n'amatariki ya report nshya bikoresha neza iki gihe.",
+      "loading": "Gusuzuma nyir'igihe n'inkomoko za report…",
+      "denied": "Nta burenganzira ufite ku gihe cyangwa ku nkomoko za report zikenewe kuri iri suzuma.",
+      "clear": "Reba report zose"
+    },
+    "authoring": {
+      "account": "Account",
+      "accountRows": "Imirongo ya account",
+      "chooseTemplate": "Hitamo inyandikorugero ya report.",
+      "journalDocuments": "Invoice z'abakiriya, invoice z'abatanga ibicuruzwa n'ibyanditswe mu gitabo cy'ibaruramari",
+      "metric": {
+        "sourceHint": "Inyandiko z'ibaruramari zikubiyemo invoice z'abakiriya, invoice z'abatanga ibicuruzwa, n'ibyanditswe mu gitabo cy'ibaruramari. Nta muyunguruzi w'ubwoko bw'inyandiko wakoreshejwe."
+      },
+      "reportContent": "Ibikubiye muri report",
+      "structureOnly": "Igaragaza ry'imiterere gusa. Imibare y'imari ibarwa na serivisi ya report nyuma yo kuyikora."
+    },
+    "layout": {
+      "bindingLimit": "Iki gikoresho gihindura imiterere kibika ikode y'imiterere y'urupapuro. Ihuza rya report yawe ritanga amakuru ako kanya. Ingero z'uduciro zigaragara gusa mu igaragaza.",
+      "previewTitle": "Igaragaza ry'imiterere y'inyandikorugero ya report"
+    },
+    "drilldown": {
+      "scopeUnavailable": "Imbago za report yabitswe ntizishoboye kugenzurwa. Subira kuri report hanyuma wongere ufungure ibyanditswe mu gitabo cy'ibaruramari byayo.",
+      "scope": "Report #{{report}} · ikigo {{company}} · account {{account}} · {{period}} · {{basis}}",
+      "currentRows": "Ibi ni ibyanditswe mu gitabo cy'ibaruramari byemewe biriho ubu mu mbago za report yabitswe. Impinduka zakozwe nyuma, imibare itangira igihe, ihindura ry'ifaranga n'ishyirwa mu byiciro ry'urujya n'uruza rw'amafaranga bishobora gusobanura itandukaniro n'imbonerahamwe yabitswe.",
+      "return": "Subira kuri report yabitswe",
+      "invalid": "Iyi huza ya report ntiruzuye cyangwa ntikora. Nta gitabo kinini cy'ibaruramari cyagutse cyagaragajwe. Fungura report yabitswe maze wongere ugerageze ihuza ryayo ry'ibyanditswe mu gitabo cy'ibaruramari."
+    }
+  },
+  "forensics": {
+    "view": {
+      "title": "Report z'iperereza",
+      "newReport": "Report nshya",
+      "totalReports": "Report zose",
+      "tabReports": "Report",
+      "searchPlaceholder": "Shakisha report...",
+      "noReportsFound": "Nta report yabonetse",
+      "noReportsHint": "Gerageza guhindura muyunguruzi zawe cyangwa ukore report nshya",
+      "chartByStatus": "Report ukurikije imiterere",
+      "chartBySeverity": "Report ukurikije uburemere",
+      "chartByCategory": "Report ukurikije icyiciro",
+      "chartByDepartment": "Report ukurikije ishami"
+    },
+    "createModal": {
+      "titleTemplate": "Kora report y'ikibazo",
+      "titleDetails": "Ibisobanuro bya report",
+      "createReport": "Kora report"
+    },
+    "detailModal": {
+      "printReport": "Sohora report",
+      "reportingRequired": "Report irakenewe"
+    }
+  },
+  "financeReview": {
+    "sourceUnavailable": "File y'isoko ntishoboye gupakirwa.",
+    "sourceLoading": "Igaragaza ririmo gupakirwa cyangwa ntiriboneka kuri ubu bwoko bwa file. Koresha umurongo wo gukurura igihe uboneka.",
+    "queues": {
+      "overdueInvoices": {
+        "action": "Fungura invoice"
+      },
+      "unreconciledPayments": {
+        "description": "Huza ibikorwa by’abatanze serivisi byanditswe na invoice z’abakiriya cyangwa iz’abatanga ibicuruzwa."
+      },
+      "pendingMessageApprovals": {
+        "description": "Emeza cyangwa wange ibibutsa bya invoice n’ibyiciro by’abakiriya."
+      },
+      "draftBills": {
+        "title": "Inyandiko z'ibanze za invoice z'abagemuzi",
+        "action": "Suzuma invoice z’abatanga ibicuruzwa"
+      },
+      "expenseApprovals": {
+        "title": "Report z’amafaranga yakoreshejwe zo gusuzuma",
+        "description": "Fungura report zatanzwe kandi usuzume inyemezabuguzi n’amateka yo kwemezwa.",
+        "action": "Suzuma report"
+      }
+    },
+    "openOwnerReports": "Suzuma report za ba nyirazo"
+  },
+  "sales": {
+    "relatedRecords": {
+      "order": "Order y’umukiriya",
+      "invoice": "Invoice",
+      "creditNote": "Inyandiko ikosora invoice",
+      "pendingBackorder": "order isigaye itegereje",
+      "pendingBackorders": "order zisigaye zitegereje",
+      "paidInvoice": "invoice yishyuwe",
+      "paidInvoices": "invoice zishyuwe"
+    },
+    "order": {
+      "handoffs": "Amagemura na invoice",
+      "backToOrders": "Subira kuri order",
+      "invoices": "Invoice",
+      "notFound": "Order ntibonetse",
+      "status": {
+        "sale": "Order y’umukiriya"
+      },
+      "optionalProductsEmpty": "Nta bicuruzwa byo guhitamo bitangwa kuri iyi order.",
+      "options": {
+        "added": "Byongewe kuri order"
+      },
+      "confirmedToast": "Order y’igurisha yemejwe",
+      "summary": "Incamake ya order"
+    },
+    "dashboard": {
+      "ordersByState": "Order ukurikije uko zihagaze"
+    },
+    "ops": {
+      "accrueMissingRate": "Order zatoranyijwe zikeneye igipimo cya komisiyo.",
+      "expenseAccount": "Account y’amafaranga asohoka",
+      "payableAccount": "Account y’amadeni ku batanga ibicuruzwa",
+      "drillTitle": "Isesengura ryimbitse rya order",
+      "selectOrder": "Hitamo order y’igurisha mu rutonde kugira ngo uyisuzume.",
+      "noPendingApproval": "Nta cyifuzo cyo kwemeza gitegereje kuri iyi order.",
+      "prompt": {
+        "intentOrderId": "ID ya order y’igurisha"
+      },
+      "noOrder": "Nta order y’igurisha"
+    },
+    "csvImport": {
+      "ordersTitle": "Tumiza order z’igurisha (CSV)",
+      "toolbarOrders": "Injiza order (CSV)",
+      "orderLinesTitle": "Tumiza imirongo ya order z’igurisha (CSV)",
+      "toolbarOrderLines": "Injiza imirongo ya order (CSV)"
+    },
+    "salesOrders": {
+      "title": "Order z’abakiriya",
+      "description": "Order zose z’igurisha",
+      "emptyMessage": "Nta order z’igurisha zabonetse.",
+      "emptyState": {
+        "title": "Nta order z’igurisha ziraboneka",
+        "description": "Kora order yawe ya mbere y’igurisha kugira ngo utangire gukurikirana amafaranga yinjira.",
+        "hint": "Tangira n’inyandiko y’ibiciro: kuyemeza biyihindura order y’igurisha, amagemura na invoice."
+      },
+      "columns": {
+        "reference": "Nimero ya order",
+        "invoiceStatus": "Invoice",
+        "dateOrder": "Itariki ya order",
+        "invoiceSummary": "Gutanga invoice"
+      },
+      "cashSummary": {
+        "invoice": {
+          "draft": "Invoice y’agateganyo",
+          "posted": "Byakorewe invoice",
+          "credited": "Yasubijwe kuri account"
+        }
+      },
+      "invoiceStates": {
+        "ToInvoice": "Gukorerwa invoice",
+        "Invoiced": "Byakorewe invoice"
+      }
+    },
+    "orderLines": {
+      "title": "Imirongo ya order",
+      "description": "Ibintu biri ku murongo umwe umwe muri order zose z’igurisha",
+      "emptyMessage": "Nta mirongo ya order ibonetse.",
+      "columns": {
+        "orderId": "ID ya order",
+        "qtyInvoiced": "Byakorewe invoice"
+      },
+      "priceHelp": "Siga igiciro kirimo ubusa kugira ngo ukoreshe urutonde rw’ibiciro rwa order. Imisoro ishyirwaho igihe umurongo ubitswe.",
+      "removeDescription": "Igiteranyo cya order gikorerwa ibarura bushya kitayirimo."
+    },
+    "fulfillment": {
+      "title": "Kuzuza order",
+      "description": "Impapuro zo gusohora ibicuruzwa mu bubiko zihujwe na order z'igurisha"
+    },
+    "returnOrders": {
+      "description": "Order zo kugarura kw'abakiriya n'inzira ya noti y'inguzanyo",
+      "searchPlaceholder": "Shakisha order zo kugarura…",
+      "emptyMessage": "Nta order zo kugarura zirabaho.",
+      "columns": {
+        "saleOrderId": "Order y'igurisha fatizo"
+      },
+      "actions": {
+        "createExchange": "Kora order yo guhinduranya"
+      }
+    },
+    "returnOrderLines": {
+      "description": "Imirongo ya order yo kugarura yatoranyijwe",
+      "emptyMessage": "Hitamo order yo kugarura kugira ngo urebe imirongo.",
+      "columns": {
+        "saleOrderLineId": "Umurongo wa order"
+      }
+    },
+    "tabs": {
+      "invoices": "Invoice",
+      "fulfillment": "Kuzuza order"
+    },
+    "forms": {
+      "newSaleOrder": {
+        "sections": {
+          "orderDetails": "Amakuru ya order"
+        },
+        "fields": {
+          "clientOrderRefPlaceholder": "Nimero yawe ya order yo kugura",
+          "invoicePolicy": "Amabwiriza ya invoice"
+        }
+      },
+      "newReturnOrder": {
+        "title": "Order nshya yo kugarura",
+        "fields": {
+          "saleOrderId": "Order y'igurisha fatizo"
+        }
+      },
+      "newDeliveryCarrier": {
+        "fields": {
+          "invoicePolicy": "Amabwiriza ya invoice"
+        }
+      },
+      "newShippingMethod": {
+        "fields": {
+          "invoicePolicy": "Amabwiriza ya invoice"
+        }
+      },
+      "newPosPaymentMethod": {
+        "fields": {
+          "receivableAccountId": "ID ya account y'imyenda abakiriya babereyemo ikigo",
+          "outstandingAccountId": "ID ya account y'amafaranga ategereje"
+        }
+      },
+      "createInvoiceFromOrder": {
+        "title": "Kora invoice uvuye kuri order",
+        "description": "Kora invoice y'umukiriya kuri order y'ubucuruzi yemejwe yahiswemo.",
+        "submitLabel": "Kora invoice",
+        "fields": {
+          "defaultIncomeAccountId": "Account y'inyungu isanzwe",
+          "receivableAccountId": "Account y’amadeni y’abakiriya",
+          "narration": "Ibisobanuro bya invoice",
+          "narrationPlaceholder": "Bifata ibisobanuro bya order y'ubucuruzi niba hasigajwe ubusa…",
+          "incomeExcludeFromInvoiceTab": "Kura imirongo y'inyungu mu gice cya invoice",
+          "receivableExcludeFromInvoiceTab": "Kura umurongo w'imyenda yishyurwa mu gice cya invoice"
+        },
+        "noReceivableAccounts": "Nta account z'imyenda yishyurwa zihari — banza ukore urutonde rwa account",
+        "noAccounts": "Nta account za GL zihari — banza ukore urutonde rwa account"
+      },
+      "addSaleOrderLine": {
+        "title": "Ongeraho umurongo wa order y'ubucuruzi",
+        "description": "Ongeraho umurongo w'igicuruzwa kuri order y'ubucuruzi y'icyitegererezo.",
+        "sections": {
+          "order": "Order y'igurisha"
+        },
+        "fields": {
+          "orderId": "Order y'ubucuruzi y'icyitegererezo",
+          "orderPlaceholder": "Hitamo order y'ubucuruzi y'icyitegererezo…"
+        }
+      },
+      "editSaleOrderLine": {
+        "title": "Hindura umurongo wa order y'ubucuruzi",
+        "description": "Vugurura umurongo wa order y'ubucuruzi wahiswemo.",
+        "sections": {
+          "line": "Umurongo wa order"
+        },
+        "fields": {
+          "lineId": "Umurongo wa order",
+          "linePlaceholder": "Hitamo umurongo wa order…"
+        }
+      },
+      "partialDelivery": {
+        "fields": {
+          "createBackorder": "Kora order y'inyuma ku mibare ituzuye"
+        }
+      },
+      "editSaleOrder": {
+        "title": "Hindura order y'ubucuruzi"
+      },
+      "refinement": {
+        "newOrderHelp": "Bika devis y'icyitegererezo, hanyuma wongeremo ibicuruzwa, ingano n'ibiciro mbere yo kwemeza order.",
+        "customerHelp": "Hitamo umukiriya kuri iyi devis. Abahabwa invoice n'abakira ibicuruzwa babanza gukoresha uyu mukiriya.",
+        "pricing": "Ibiciro n'itangwa rya invoice",
+        "pricingHelp": "Urutonde rw'ibiciro rutanga ifaranga. Suzuma amategeko yo kwishyura n'ingano zikoreshwa mu gutanga invoice.",
+        "invoicePolicy": "Tanga invoice ukurikije",
+        "deliveryHelp": "Hitamo ububiko n'igihe cyo gutanga ibicuruzwa kuri iyi order.",
+        "warehouseHelp": "Birakenewe. Hitamo ububiko bukoreshwa mu gutunganya iyi order.",
+        "notes": "Inyandiko za order",
+        "commissionHelp": "Amagenamiterere ya komisiyo atari ngombwa kuri iyi order. Itunganywa rikurikiza gahunda ya komisiyo yashyizweho.",
+        "order": "Devis cyangwa order",
+        "lineNameHelp": "Ibisobanuro bitari ngombwa bigaragara ku murongo wa order.",
+        "linePricingHelp": "Ibiciro bikoresha ifaranga rya order yahiswemo.",
+        "createDraftInvoice": "Kora umushinga wa invoice",
+        "invoiceAccounts": "Igitabo cya invoice na account",
+        "invoiceAccountsHelp": "Suzuma igitabo, account y'ubucuruzi na account y'imyenda y'umukiriya mbere yo gukora invoice y'icyitegererezo.",
+        "invoiceDetails": "Ibisobanuro bya invoice n'inyito mu gitabo cy'ibaruramari",
+        "ledgerOptionsHelp": "Ibi byifashishwa bigira ingaruka ku kugaragara kw'imirongo ya invoice n'ihuzwa rya account. Guma ku bisanzwe keretse umubaruramari wawe asabye impinduka.",
+        "requiredLineContext": "Hitamo order, igicuruzwa n'igipimo, hanyuma ugenzure ingano n'igiciro. Ibyo wanditse byabitswe.",
+        "requiredInvoiceAccounts": "Hitamo igitabo cya invoice, account y'ubucuruzi na account y'imyenda y'umukiriya. Ibyo wanditse byabitswe."
+      },
+      "actions": {
+        "editSaleOrderLine": "Bika umurongo wa order",
+        "newReturnOrder": "Kora order yo gusubiza"
+      }
+    },
+    "actions": {
+      "editOrder": "Hindura order",
+      "editOrderLine": "Hindura umurongo wa order",
+      "cancelOrders": "Hagarika za order",
+      "createInvoice": "Kora invoice…",
+      "exportCommercialPacket": "Sohora file y'ubucuruzi"
+    },
+    "kpi": {
+      "revenueOrders": "Order zemejwe: {{count}} · Ukwezi kuriho",
+      "revenueThisMonth": "Agaciro ka order zemejwe muri uku kwezi",
+      "toInvoice": "Order zo gukorerwa invoice",
+      "missingAmounts": "Order {{count}} ntizifite umubare w'amafaranga wemewe",
+      "unresolvedCurrencies": "Order {{count}} zakuweho kuko ifaranga ryazo ritaboneka",
+      "deliveryRiskHint": "Order zarengeje igihe cyo gutangwa kandi zigifite ibicuruzwa bitaratangwa"
+    },
+    "quotationDocument": {
+      "loadError": "Imiterere ya file yanze gufunguka.",
+      "previewTitle": "Irebero ry'ibanze rya file ya devisi",
+      "saved": "PDF yabitswe muri File kandi yometse kuri iyi devisi.",
+      "viewDocuments": "Fungura File",
+      "generationError": "PDF ntiyashoboye kwemezwa. Genzura muri File mbere yo kongera kugerageza.",
+      "readOnly": "Ushobora kureba mbere iyi devisi. Kubika PDF bisaba uburenganzira bwo gusoma no gukora file."
+    },
+    "workspace": {
+      "unlockRequired": "Fungura iyi order mbere yo gukomeza.",
+      "quotationsAndOrders": "Devisi na order",
+      "attentionHelp": "Hitamo umurongo, hitamo file, hanyuma usuzume ibikorwa biboneka.",
+      "linkedRecords": "Ibicuruzwa byatanzwe, invoice n'ubwishyu",
+      "orderDetails": "Ibisobanuro bya order",
+      "orderReadFailed": "Order yanze gufunguka. Vugurura kugira ngo wongere ugerageze.",
+      "linesReadFailed": "Imirongo ya order ntiboneka. Tegereza ko gupakurura birangira cyangwa uvugurure kugira ngo wongere ugerageze.",
+      "handoffsUnavailable": "File zijyanye ntiziboneka. Tegereza ko gupakurura birangira cyangwa uvugurure kugira ngo wongere ugerageze.",
+      "savedOpenQuotation": "Devisi yabitswe. Yifungure muri Devisi na order kugira ngo wongeremo ibicuruzwa.",
+      "steps": {
+        "accept": {
+          "description": "Andika uwemeye devisi, hanyuma wemeze order."
+        },
+        "confirm": {
+          "title": "Emeza order y'ugurisha"
+        },
+        "approval": {
+          "description": "Suzuma ubusabe bwo kwemeza mbere yo gukomeza iyi order."
+        },
+        "invoice": {
+          "title": "Kora invoice y'umukiriya",
+          "description": "Suzuma ingano zo gukorerwa invoice n'amahitamo y'ibaruramari akenewe."
+        },
+        "delivery": {
+          "title": "Rangiza gutanga ibicuruzwa mbere yo gukora invoice",
+          "description": "Iyi order ikora invoice ku ngano zatanzwe. Fungura itangwa ryayo kugira ngo ukomeze."
+        },
+        "review": {
+          "title": "Suzuma itangwa ry'ibicuruzwa na invoice",
+          "description": "Kurikira file zijyanye kugira ngo umenye aho itangwa rigeze, imiterere ya invoice n'ubwishyu.",
+          "action": "Reba file zijyanye"
+        },
+        "cancelled": {
+          "title": "Iyi order yahagaritswe",
+          "description": "Suzuma amateka yayo na file zijyanye kugira ngo urebe ibikorwa byabanje."
+        },
+        "locked": {
+          "title": "Iyi order irafunzwe",
+          "description": "Fungura order mbere yo kugira ibyo uhindura, niba uruhare rwawe rubyemera."
+        },
+        "unavailable": {
+          "title": "Imirongo ya order ntiboneka"
+        }
       }
     }
   },
   "settings": {
+    "workbookWriteback": {
+      "title": "Andika indangamuntu z’amakomande muri file y’imbonerahamwe",
+      "savedOriginal": "Koresha file y’umwimerere yabitswe",
+      "savedSourceUnavailable": "File y’umwimerere yemejwe ntiyashoboye gusomwa.",
+      "originalFile": "File y’umwimerere",
+      "checking": "File iri kugenzurwa…",
+      "download": "Manura file yasuzumwe"
+    },
+    "importTrace": {
+      "fileFingerprint": "Isubiramo rya file · {{fingerprint}}",
+      "outcome": {
+        "conflict": "File yabitswe igongana n'iyindi"
+      }
+    },
+    "importOperator": {
+      "inspect": "Suzuma file z’isoko"
+    },
     "page": {
       "description": "Gena account yawe n’imikorere ya sisitemu"
     },
     "import": {
-      "file": "File ya CSV cyangwa Excel"
+      "productReviewHash": "File n’ihuzwa ry’inkingi byasuzumwe · SHA-256 {{hash}}",
+      "duplicateReason": {
+        "repeated_sku": "Kode y’igicuruzwa isubirwamo muri iyi file"
+      },
+      "formulaReview": {
+        "explanation": "Aya makuru yabazwe na Excel igihe file yabikwaga. Yagereranye n’amaforimile mbere yo kuyinjiza.",
+        "vba": "Iyi file irimo VBA. Ushobora kugenzura amakuru yayo. Bika kopi itarimo amakoro kugira ngo uyinjize.",
+        "fileHint": "Hitamo CSV, .xlsx cyangwa .xlsm. Niba file ifite impapuro nyinshi zigaragara, hitamo urwo winjiza. File zirimo VBA ushobora kuzigenzura."
+      },
+      "file": "File ya CSV cyangwa Excel",
+      "workbook": {
+        "connection": "Ihuza rya file y’imbonerahamwe",
+        "connectNew": "Huza file nshya y’imbonerahamwe",
+        "connectionHint": "Ohereza file y’umwimerere cyangwa verisiyo nshya. Suzuma impinduka mbere yo kuzemeza mu byagurishijwe.",
+        "name": "Izina rya file",
+        "keyHint": "Koresha ikiranga buri order gikomeza kuba kimwe nubwo imirongo ihindura umwanya.",
+        "usingKey": "Iyi file ikoresha {{column}} kugira ngo ihuze amakomande.",
+        "preview": "Gereranya verisiyo ya file",
+        "previewTitle": "Isuzuma rya verisiyo ya file",
+        "apply": "Emeza verisiyo ya file",
+        "pendingProposal": "Hari isuzuma rya file ryabitswe. Ongera ufungure aha kugira ngo urisuzume.",
+        "sourceChanged": "Verisiyo yasabwe itandukanye na file yasuzumwe."
+      },
+      "customFieldSourceRequired": "Ohereza file y’umwimerere ya order z’abakiriya mbere yo guhuza imyanya yihariye.",
+      "customFieldSetup": "Tangaza umwanya usangiwe ku ifishi ya order y’umukiriya mu igenamiterere ry’amafishi kugira ngo winjize inkingi y’inyongera.",
+      "savedOrders": "Order z’abakiriya zabitswe",
+      "savedOrderLink": "Umurongo watanzwe {{row}} · Order y’umukiriya #{{id}}",
+      "stepUpload": "1. Shyiraho file",
+      "templateLayoutChanged": "Inkingi zitandukanye n'inyandikorugero yabitswe. Suzuma ihuza ry'iyi file."
+    },
+    "formConfig": {
+      "import": {
+        "description": "Injiza igenamiterere ry'ifishi uvuye kuri file ya JSON"
+      }
+    },
+    "ai": {
+      "memoryRecordTypes": {
+        "sale_order": "Order y'igurisha",
+        "purchase_order": "Order yo kugura"
+      },
+      "memoryTestPlaceholder": "urugero: order z'igurisha za vuba...",
+      "allowlistDescription": "Genzura za reducer zishobora kugaragara mu nyandiko z'ibanze z'ibikorwa bya AI. Iyo ari ubusa, ibisanzwe byashyizwemo birakoreshwa: kora igikorwa, kora order yo kugurisha, kora order yo kugura."
+    },
+    "auditLog": {
+      "orders": "Order"
     },
     "users": {
       "email": "Email"
+    },
+    "sso": {
+      "description": "Imiterere ya WorkOS AuthKit no guhuza account n'intoki ku bayobozi.",
+      "linkDescription": "Umukoresha mukuru gusa. Huza ID y'umukoresha wa WorkOS n'umwirondoro wa SpacetimeDB usanzweho (email imwe).",
+      "linkSubmit": "Huza account"
+    },
+    "adminOps": {
+      "reference": {
+        "cardDescription": "Kora imirongo rusange y'ibihugu n'amafaranga (umukoresha mukuru). Hitamo kwinjiza file ya CSV ku makuru menshi."
+      }
     },
     "profile": {
       "email": "Email",
@@ -686,8 +3006,23 @@
       "languageHint": "Ururimi ruhinduka umaze kubika amakuru yawe kandi rugakurikira account yawe ku bindi bikoresho.",
       "emailVerificationHint": "Guhindura email bisaba kwemezwa n’uguha umwirondoro n’umuyobozi."
     },
+    "customFields": {
+      "personalHint": "Ibi byiciro ni ibyawe bwite. Ku byiciro bya invoice cyangwa abakiriya bateganywa ku rwego rw'ikigo cyose, koresha Igenamiterere → Igenamiterere ry'amafishi."
+    },
+    "formConfigSettings": {
+      "description": "Gena ibyiciro byo kwinjizamo amakuru ya report z'ikinyamakuru n'iperereza"
+    },
     "organization": {
-      "email": "Email"
+      "email": "Email",
+      "csvImport": {
+        "sectionDescription": "Injiza icyarimwe amakuru fatizo y'iki kigo. Buri kwinjiza kugenzura uburenganzira bwa SpacetimeDB ku mutungo ugamijwe. Koresha file ya CSV ya UTF-8 ifite imitwe y'inkingi iteganywa na modire.",
+        "successDescription": "File ya CSV yoherejwe. Reba imirimo yo kwinjiza cyangwa inyandiko za seriveri kugira ngo ubone ibyavuye kuri buri murongo."
+      },
+      "integrations": {
+        "whatsapp": {
+          "inlineDisabledNotice": "Kubika urufunguzo rwa API rudatunganyije mu buryo buziguye byahagaritswe kuko imyirondoro isaba indangamibanga ku ruhande rwa seriveri (inzira y'ububiko bw'ibanga ku myirondoro n'ibanga rya webhook) n'ID isanzwe ya account ya WhatsApp Business. Rema cyangwa uvugurure account muri Igenamiterere → Ihuza."
+        }
+      }
     },
     "groups": {
       "account": "Account"
@@ -702,112 +3037,520 @@
       "form-config": {
         "description": "Gena imyanya y’igitabo n’iya report y’igenzura"
       }
+    },
+    "importReview": {
+      "meaning": {
+        "mobileMoney": "Isoko rivuga amafaranga kuri telefone (mobile money). Account, nimero iranga igikorwa n'iyishyura ryagenzuwe biracyakenewe.",
+        "headOffice": "Icyicaro gikuru (HQ) cyatangajwe nk'aho ubwishyu bwoherejwe. Emeza account niba kandi ari iyoherezanya ry'imbere mu kigo."
+      },
+      "decisionSummary": {
+        "files": "Verisiyo za file y'isoko ({{count}})"
+      },
+      "search": "Shakisha ikintu cyangwa file y'inkomoko",
+      "grouped": {
+        "previewBoundary": "Umwanya wahiswemo wonyine ni wo uhinduka. Buri murongo urebwa ugumana file yawo n'umurongo by'umwimerere. Inkosora yose irahagarara niba hari umurongo wasuzumwe wahindutse nyuma y'iyi ncamake."
+      },
+      "replaceDraftHint": "File yawe iriho, ihuza n'incamake bizasimburwa n'inkomoko yasuzumwe."
+    },
+    "importWorkflow": {
+      "companySetup": "Igenamiterere ry’ikigo kuri iyi file",
+      "debitAccount": "Account ya debi y'amafaranga yasohotse",
+      "creditAccount": "Account ya keredi",
+      "savedNativeFile": "File y'iyinjiza yabitswe"
+    },
+    "importTask": {
+      "savedBytes": "File y'umwimerere yabitswe · bayiti {{bytes}}",
+      "noSavedTasks": "Nta murimo wa file urabikwa kugeza ubu. Hitamo amadosiye y'inkomoko hejuru cyangwa uyomeke mu mufasha kugira ngo utangire."
+    },
+    "importPreparation": {
+      "fields": {
+        "email": "Email",
+        "email_secondary": "Email ya kabiri",
+        "invoice_date": "Itariki ya invoice"
+      },
+      "file": "File shingiro",
+      "matchFile": "File ikoreshwa kuri {{source}}",
+      "overlappingPeriod": "Ibihe bya report bigongana",
+      "pinnedLayout": "Aya mategeko afatiye ku miterere y'umutwe yabitswe. Niba file nshya yoherejwe yarahindutse, genzura imitwe yayo y'umwimerere maze uhindure amategeko kugira ngo utegure isuzuma rishya.",
+      "recipeSaved": "Verisiyo y'imikorere yabitswe. Kuyikoresha ku yindi file yoherejwe bizarema isuzuma rishya ry'inkomoko.",
+      "reportControlPurpose": "Koresha ibi biteranyo kugira ngo ugenzure imirongo yabazwe kandi usuzume ibinyuranyo biri muri report y’umwimerere.",
+      "recordHint": "Nomero z'inyandiko zibara imirongo yo muri file yabitswe, harimo imitwe n'imirongo irimo ubusa. Isuzuma ry'inkomoko ribika nomero z'impapuro z'imibare cyangwa iz'imirongo y'umwimerere.",
+      "sectionsHint": "Kuri report ifite imbonerahamwe nyinshi, sobanura buri gice n'imitwe yacyo nyayo. Inyandiko n'utuzu turi hanze y'ibice biguma bigaragara nk'ibimenyetso."
     }
   },
-  "reports": {
-    "moduleTitle": "Report",
-    "dashboard": {
-      "quickActions": {
-        "generate": "Kora report",
-        "scheduleReport": "Teganya report"
-      }
-    },
-    "tabs": {
-      "financialReports": "Report z’imari",
-      "trialBalance": "Igereranya ry’imibare ya account",
-      "reportTemplates": "Ibyitegererezo bya report",
-      "vatReport": "Report ya TVA",
-      "ownerReports": "Report za nyir’ubucuruzi"
-    },
-    "ownerReports": {
-      "title": "Report za nyir’ubucuruzi"
-    },
-    "createButton": {
-      "generateReport": "Kora report",
-      "scheduleReport": "Teganya report"
-    },
-    "financialReports": {
-      "title": "Report z’imari"
-    },
-    "trialBalance": {
-      "title": "Igereranya ry’imibare ya account",
-      "searchPlaceholder": "Shakisha account…",
+  "subscriptions": {
+    "subscriptions": {
       "columns": {
-        "accountName": "Account"
+        "recurringNextDate": "Invoice ikurikira"
+      },
+      "emptyState": {
+        "description": "Amafatabuguzi yishyuza abakiliya hakurikijwe ingengabihe kandi akagenga report z'inyungu zihoraho."
       }
     },
-    "reportTemplates": {
-      "title": "Ibyitegererezo bya report"
+    "plans": {
+      "edit": {
+        "invalidInvoiceDay": "Umunsi wa invoice ugomba kuba umubare wuzuye kuva kuri 1 kugera kuri 28.",
+        "invalidPaymentMode": "Hitamo uburyo bwo kwishyura: invoice y'inyandiko fatizo cyangwa kwishyura byikora.",
+        "recurringInvoiceDay": "Umunsi wa invoice (1-28)"
+      }
     },
-    "scheduledReports": {
-      "title": "Report zateganyijwe"
+    "actions": {
+      "generateInvoice": "Kora invoice",
+      "pause": "Hagarika by'agateganyo ibarura rya invoice",
+      "resume": "Subukura ibarura rya invoice"
     },
     "forms": {
-      "generateReport": {
-        "title": "Kora report",
+      "newSubscription": {
+        "sections": {
+          "subscriptionDetails": "Order na porogaramu y'ifatabuguzi"
+        },
         "fields": {
-          "name": "Izina rya report",
-          "reportTypes": {
-            "trialBalance": "Igereranya ry’imibare ya account"
+          "recurringInvoiceDay": "Umunsi w'ukwezi invoice itangirwaho",
+          "saleOrderId": "Order y’umukiriya",
+          "saleOrderPlaceholder": "Hitamo order y'igurisha",
+          "paymentMode": "Uburyo bwo gutunganya invoice",
+          "options": {
+            "manual": "Invoice y’agateganyo"
           }
         },
-        "submit": "Kora report"
+        "saleOrderHint": "Order yahiswemo itanga umukiriya, abashinzwe invoice n'iyohereza, ifaranga n'urutonde rw'ibiciro.",
+        "paymentModeHint": "Hitamo uko invoice zizajya zitunganywa igihe iri fatabuguzi rishyujwe.",
+        "invoiceDayHint": "Umunsi w'ukwezi ukoreshwa kuri invoice zihoraho.",
+        "intervalHint": "Umubare w'ibihe by'ishyuza byahiswemo hagati ya invoice.",
+        "orderHint": "Hitamo order y'igurisha yemejwe y'uyu mukiriya, hanyuma uhitemo gahunda y'ifatabuguzi.",
+        "invalidSelection": "Hitamo order y'igurisha y'ikigo gikora, gahunda n'itariki y'itangiriro ikwiye. Ibyo wanditse birabitswe."
       },
-      "scheduledReport": {
-        "title": "Teganya report"
-      },
-      "trialBalanceEntry": {
-        "fields": {
-          "accountCode": "Kode ya account"
-        }
-      },
-      "updateFinancialReport": {
+      "newPlan": {
         "sections": {
-          "update": "Ibisobanuro bya report"
+          "invoicing": "Igenamiterere ry'igicuruzwa na invoice"
         },
         "fields": {
-          "name": "Izina rya report"
+          "journalId": "Igazeti ya invoice"
+        },
+        "invalidSelection": "Andika izina rya gahunda maze uhitemo urutonde rw'ibiciro rufite ifaranga, igazeti ya invoice n'igicuruzwa."
+      },
+      "deferredSchedule": {
+        "fields": {
+          "revenueAccountId": "Account y'inyungu",
+          "deferredAccountId": "Account y'inyungu zishyizwe imbere (imyenda)"
         }
+      },
+      "recognitionRule": {
+        "fields": {
+          "recognitionAccountId": "Account y'inyungu",
+          "deferredAccountId": "Account y'ibishyizwe imbere",
+          "expenseAccountId": "Account ya COGS / ibyakoreshejwe (si ngombwa)"
+        }
+      },
+      "closeSubscription": {
+        "fields": {
+          "closeReasonIdPlaceholder": "ID ya file y'impamvu (si ngombwa)",
+          "noCharge": "Funga nta invoice ya nyuma (nta kiguzi)"
+        }
+      },
+      "generateInvoice": {
+        "title": "Kora invoice",
+        "sections": {
+          "main": "Invoice"
+        },
+        "fields": {
+          "invoiceDate": "Itariki ya invoice",
+          "incomeAccountId": "Account y’amafaranga yinjira",
+          "receivableAccountId": "Account y’amadeni y’abakiriya",
+          "taxAccountId": "Account y'umusoro wo kwishyura (si ngombwa)"
+        }
+      },
+      "recognizeLine": {
+        "description": "Huza uyu murongo n'iyandikwa rya account ryemejwe ryandika inyungu"
+      },
+      "importSubscriptionCsv": {
+        "description": "Shyiramo CSV ifite imitwe ihura n'iyinjiza rya seriveri. Imirongo ikora file z'ifatabuguzi kuri iki kigo."
+      },
+      "amend": {
+        "fields": {
+          "incomeAccountId": "Account y’amafaranga yinjira",
+          "receivableAccountId": "Account y’amadeni y’abakiriya"
+        }
+      },
+      "cancel": {
+        "description": "Funga iri fatabuguzi ako kanya kandi uhagarike uburenganzira kuri serivisi. Ushobora no gukora inyemezabwishyu igabanya kuri invoice yemejwe yahiswemo.",
+        "fields": {
+          "createCreditNote": "Kora inyemezabwishyu igabanya kuri invoice yemejwe yahiswemo",
+          "invoiceMoveId": "Invoice igomba kugabanywa"
+        }
+      },
+      "commitment": {
+        "description": "Igipimo fatizo gishyirwaho iyo ikoreshwa riri munsi y'uyu mubare igihe cyo gukora invoice."
+      },
+      "payInvoice": {
+        "description": "Andika ubwishyu bwamaze kwakirwa. Invoice y'imbanziriza izabanza kwemezwa. Ubwishyu bugabanya umwenda wa invoice; iki gikorwa ntigikata umukiriya amafaranga.",
+        "fields": {
+          "bankAccountId": "Account ya banki",
+          "cogsAccountId": "Account ya COGS (yo kwemeza imbanziriza)",
+          "inventoryAccountId": "Account y'ububiko (yo kwemeza imbanziriza)",
+          "invoiceMoveId": "Invoice",
+          "receivableAccountId": "Account y’amadeni y’abakiriya"
+        }
+      },
+      "renew": {
+        "description": "Kwimura itariki ya invoice ikurikira imbereho ibihe N byo kwishyuza."
+      },
+      "actions": {
+        "generateSubscriptionInvoice": "Kora invoice"
       }
     },
-    "vat": {
-      "name": "Izina rya report"
+    "dueToBill": {
+      "description": "Amasezerano akora afite itariki ya invoice ikurikira yageze",
+      "tabLabel": "Ibitegereje invoice",
+      "title": "Ibitegereje invoice"
     },
-    "statements": {
-      "report": "Report"
+    "entitlements": {
+      "description": "Uburenganzira bw’umukiriya (bitari account yo kwishyuza ya SaaS y’urubuga)"
     },
-    "periodContext": {
-      "title": "Igenzura rya report zo gufunga igihe"
+    "page": {
+      "billing": "Invoice n’ubwishyu",
+      "moreInListHint": "Gufunga, kwishyuza invoice, kuvugurura, kongera igihe n’ibindi bikorwa bisaba ibisobanuro biri ku rutonde.",
+      "unpaidInvoices": "Invoice zitarishyurwa",
+      "viewInvoices": "Reba invoice"
     },
-    "authoring": {
-      "account": "Account"
+    "paymentIntent": {
+      "invalid": "Hitamo ubwoko bwa gahunda n’ifaranga, wandike umubare uri hejuru ya zeru (na ID y’iyandika rya invoice yemewe, niba ihari).",
+      "invoiceMoveId": "ID y’iyandika rya invoice (si itegeko)"
+    },
+    "workflow": {
+      "queues": {
+        "due": {
+          "title": "Ibigomba gukorerwa invoice"
+        },
+        "paused": {
+          "title": "Gukora invoice byahagaritswe"
+        }
+      },
+      "steps": {
+        "order": "Order y’umukiriya"
+      },
+      "customer": "Umukiriya uvuye kuri order",
+      "orderTotal": "Igiteranyo cya order y’igurisha",
+      "checkOrder": "Suzuma order y’igurisha ku bijyanye n’ibiciro n’ifaranga.",
+      "draftExplanation": "Birema inyandiko y’ibanze hakoreshejwe umukiriya, abahagarariye, ifaranga n’urutonde rw’ibiciro bya order yemejwe. Suzuma imirongo yayo, hanyuma uyitangize. Nta bwishyu bukusanywa mu gihe cyo kurema.",
+      "inspectOrder": "Reba order y’igurisha",
+      "missingOrder": "Order y’igurisha yemejwe irakenewe kuri iki kigo. Kora cyangwa wemeze order y’umukiriya mu Igurisha, hanyuma uvugurure hano.",
+      "openSales": "Order z'igurisha",
+      "currentNextInvoice": "Itariki y’ubu ya invoice ikurikira",
+      "invoice": "Invoice",
+      "chooseCreditInvoice": "Hitamo invoice y’iyandikisha yemejwe igomba gukurwaho igabanywa.",
+      "closeVsCancel": "Ibikorwa byombi birangiza amasezerano kandi bigahagarika ako kanya uburenganzira kuri serivisi. Guhagarika bishobora no gukora inyandiko yo gukuraho amafaranga; Gufunga ntibikora. Invoice zitarishyurwa ziriho ziguma zigomba kwishyurwa keretse zishyuriwe cyangwa zivanyweho. Inyandiko yo gukuraho amafaranga ntiyohereza amafaranga mu ntoki.",
+      "noLines": "Iyi nyandiko y’ibanze ikeneye imirongo y’amasezerano mbere y’uko itangizwa. Suzuma order y’igurisha y’inkomoko n’ikirekezo cy’Imirongo cy’iyandikisha.",
+      "noUnpaidInvoices": "Nta invoice y’iyandikisha itarishyurwa ihari. Suzuma Invoice n’ubwishyu mbere yo kwandika ubwishyu.",
+      "invalidPayment": "Hitamo invoice itarishyurwa kandi wandike umubare uri hejuru ya zeru utarenze umwenda usigaye.",
+      "reviewBilling": "Suzuma invoice n’ubwishyu",
+      "next": {
+        "resume": "Suzuma itariki ya invoice ikurikira, hanyuma usubukure kwishyuza ukoresheje igikorwa kiri hejuru.",
+        "pay-invoice": "Hari invoice ifite umwenda utarishyurwa. Andika ubwishyu bwamaze kwakirwa, cyangwa usabe umukiriya ubwishyu.",
+        "generate-invoice": "Itariki ikurikira yo kwishyuza yageze. Kora invoice, hanyuma uyigenzure mbere y’ubwishyu.",
+        "scheduled": "Suzuma gahunda yo kwishyuza iriho ubu na invoice bijyana. Ibindi bikorwa by’ubuzima bw’amasezerano biri munsi ya Kuyobora iyandikisha."
+      },
+      "labels": {
+        "pause": "Hagarika by'agateganyo ibarura rya invoice",
+        "resume": "Subukura ibarura rya invoice",
+        "generate-invoice": "Kora invoice"
+      },
+      "effects": {
+        "activate": "Tangiza iri yandikisha kandi utange uburenganzira kuri serivisi bwateguwe. Iki gikorwa ntigikora invoice kandi nticyakira ubwishyu.",
+        "pause": "Hagarika by’agateganyo ako kanya iyishyuza rihoraho. Invoice ziriho ziguma zigomba kwishyurwa. Uburenganzira kuri serivisi ntibuhagarikwa no guhagarika iyishyuza.",
+        "resume": "Subukura kwishyuza bihoraho ukoresheje itariki iriho ya invoice ikurikira. Suzuma iyo tariki mbere yo kwemeza.",
+        "generate-invoice": "Kora invoice y'inyandiko y'ibanze y'igihe cyo kwishyuza gikurikira. Ikoreshwa, imisoro n'izindi mpinduka bibarwa igihe bibitswe. Iki gikorwa ntikishyuza amafaranga.",
+        "pay-invoice": "Andika ubwishyu bwamaze kwakirwa. Invoice y'imbanziriza izabanza kwemezwa. Ubwishyu bugabanya umwenda wa invoice; iki gikorwa ntigikata umukiriya amafaranga.",
+        "renew": "Imura imbere itariki ya invoice ikurikira hakurikijwe umubare w'ibihe byo kwishyuza wahiswemo. Kongera igihe cy'ifatabuguzi ntikwishyuza amafaranga.",
+        "cancel": "Funga iri fatabuguzi ako kanya kandi uhagarike uburenganzira kuri serivisi. Ushobora no gukora inyemezabwishyu igabanya kuri invoice yemejwe yahiswemo.",
+        "rate-usage": "Bara amafaranga yishyurwa ku bikorwa by'ikoreshwa bitegereje bigera ku 100. Iki gikorwa ntigikora invoice."
+      },
+      "completed": {
+        "generate-invoice": "Invoice iriteguye gusuzumwa"
+      },
+      "accountingSetup": "Igenamiterere ry'ibaruramari ntiriruzura kuri iki kigo. Tunganya ibitabo by'ibaruramari na account bikora, hanyuma wongere ugerageze iki gikorwa. Ibyo wanditse birabitswe.",
+      "planSetup": "Gahunda y'ifatabuguzi ikenera igicuruzwa, urutonde rw'ibiciro n'igitabo cya invoice gikora. Uzuza igenamiterere ribura mu rutonde rw'ibicuruzwa no mu ibaruramari, hanyuma uvugurure. Ibyo wanditse birabitswe.",
+      "inheritedCustomer": "Byakomotse kuri order y'umukiriya yahiswemo"
+    },
+    "lifecycle": {
+      "renewalEffect": "Kongera igihe kwimura imbere itariki ya invoice ikurikira hakurikijwe ibihe byo kwishyuza byahiswemo. Ntikushyiraho itariki ntarengwa y'amasezerano kandi ntikwishyuza amafaranga.",
+      "dateMeaning": "Itariki ya invoice ikurikira ni yo igenga kwishyuza. Si itariki ntarengwa y'amasezerano cyangwa itariki yemejwe yo kwishyura."
     }
   },
-  "auth": {
+  "workflows": {
+    "builder": {
+      "sale_order": "Order yo kugurisha",
+      "purchase_order": "Order yo kugura"
+    },
     "forms": {
-      "newAuditRule": {
-        "resourceTypes": {
-          "invoice": "Invoice"
+      "newWorkflow": {
+        "fields": {
+          "namePlaceholder": "urugero: Kwemeza invoice"
         }
       }
     },
-    "fields": {
-      "email": "Email"
+    "rowDialog": {
+      "startInstance": "Tangira kuri file yanditswe"
+    }
+  },
+  "erpWorkflow": {
+    "hints": {
+      "outcome_unknown": "Ntitwashoboye kwemeza niba iki gikorwa cyakunze. Genzura file mbere yo kongera kugerageza.",
+      "stale_revision": "Iyi file yahindutse nyuma y'uko uyifunguye. Yisuzume mbere yo kongera kugerageza.",
+      "conflict": "Imiterere y'iyi file muri iki gihe ntiyemera iki gikorwa."
+    },
+    "errors": {
+      "stale_revision": "File yahindutse",
+      "outcome_unknown": "Icyavuyemo ntikizwi, genzura file mbere yo kongera kugerageza",
+      "not_found": "File ntiyabonetse"
+    }
+  },
+  "approvals": {
+    "inboxDescription": "Suzuma ubusabe bw'ikigo wahisemo. Fungura file mbere yo kuyemeza cyangwa kuyanga.",
+    "review": {
+      "kinds": {
+        "purchaseOrder": "Order yo kugura",
+        "salesOrder": "Order yo kugurisha",
+        "expenseReport": "Report y’amafaranga yakoreshejwe",
+        "record": "File y'ubucuruzi"
+      },
+      "sourceHint": "Fungura file y'inkomoko kugira ngo ugenzure amakuru yayo agezweho mbere yo gufata umwanzuro. Umwanzuro ushobora gushyira mu bikorwa igikorwa cy'ubucuruzi gisabwa n'uru ruhererekane rw'akazi.",
+      "sourceUnavailable": "Ihuza rya file y'inkomoko ntiriboneka kuri ubu busabe. Suzuma ubu busabe mu rubuga rwabwo mbere yo gufata umwanzuro.",
+      "claimedHint": "Uyu murimo wafashwe. Genzura file y'inkomoko n'uhagarariye wahisemo mbere yo gufata umwanzuro.",
+      "detailsRestricted": "Amakuru y'ubucuruzi ntaboneka binyuze ku burenganzira ufite kuri file y'inkomoko. Fungura urubuga rwayo kugira ngo usuzume ibyo wemerewe.",
+      "detailsLoading": "Kugenzura file y'ubucuruzi igezweho…",
+      "currentDetails": "Amakuru agezweho yemewe ya file; iyi si ifoto ifashwe y'icyemezo. Fungura inkomoko kugira ngo ugenzure impinduka yasabwe mbere yo gufata umwanzuro.",
+      "detailsMissing": "File y'inkomoko nyayo ntiboneka cyangwa iri hanze y'uburenganzira bwawe bw'ubu. Nta yindi file y'umusimbura yerekanywe."
+    },
+    "empty": {
+      "target": "Nta murimo ufunguye wo kwemezwa uhura n'iyi file.",
+      "invalidTarget": "Iri huza ry'ubusabe ntirigaragaza file yemewe. Erekana ubusabe bwose kugira ngo ushakishe mu gasanduku k'ikigo."
+    },
+    "companyTaskCount": "Imirimo ifunguye {{open}} n'iyafashwe {{claimed}} muri iki kigo, kuri file zose z'inkomoko."
+  },
+  "workBoard": {
+    "followUps": "Ikurikirana rya file",
+    "followUpsDescription": "Ibikorwa bifitanye isano na order zo kugura, order zo kugurisha n'inyandiko z'ibaruramari. Teganya ikurikirana rishya uturutse kuri file y'inkomoko.",
+    "emptyFollowUps": "Nta kurikirana rihura n'uru rubuga n'aka kayunguruzo. Teganya ikurikirana uturutse kuri file y'inkomoko."
+  },
+  "workspace": {
+    "actions": {
+      "upload": "Ohereza file"
+    },
+    "dailyWork": {
+      "coverage": "Imirimo y'uruhererekane rw'akazi ikubiyemo Ibaruramari, Amagurisha, Ibigurwa n'Ibikoreshwa. Izindi ntonde zerekana ikurikirana rya CRM ryafunguwe, ifatabuguzi rigeze igihe cyo kwishyuzwa na gahunda za report z'ikigo wemerewe kugeraho.",
+      "subscriptionBilling": "Ifatabuguzi rigeze igihe cyo gutangwa invoice",
+      "reportSchedules": "Gahunda za report",
+      "openSource": {
+        "billing": "Fungura urutonde rwo gutanga invoice",
+        "schedules": "Fungura gahunda za report"
+      },
+      "sourceEmpty": {
+        "billing": "Nta fatabuguzi rigeze igihe cyo gutangwa invoice mu nyandiko zafunguwe.",
+        "schedules": "Nta gahunda ya report y'ikigo igeze igihe mu nyandiko zafunguwe."
+      },
+      "sourceReason": {
+        "billing": "Invoice ikurikira igeze igihe"
+      },
+      "sourceOwner": {
+        "reportingQueue": "Urutonde rwa report z'ikigo"
+      },
+      "reviewRecord": {
+        "billing": "Suzuma invoice ya {{record}}"
+      }
+    }
+  },
+  "workspaceShell": {
+    "accountAndPreferences": "Account n’ibyifuzo"
+  },
+  "operationalWorkspaces": {
+    "availability": {
+      "dated": "Order zemejwe hakurikijwe itariki ya order · Byasomwe saa {{time}} UTC"
+    },
+    "purchasing": {
+      "scope": "Order zo kugura zemejwe z'iki kigo · Amatariki yose ari muri UTC",
+      "pricesHint": "Ibiciro by'ikintu kimwe bipimwe ku ngano ku matariki abiri ya nyuma ya order agereranywa, mu ifaranga rimwe n'igipimo kimwe.",
+      "noPrices": "Harasabwa amatariki abiri ya order agereranywa.",
+      "counts": "{{onTime}} kuri {{eligible}} imirongo yujuje ibisabwa yageze ku gihe · {{total}} imirongo ya order yasuzumwe"
+    },
+    "p1": {
+      "deliveryBasis": "Order zemejwe zatangijwe muri iki gihe zifite itariki yo kwiyemeza yarenze n'ibicuruzwa bitaratangwa. Amatariki yerekana igihe ntarengwa cyo gutanga.",
+      "repeatBasis": "Order ebyiri za nyuma zemejwe kuri buri mukiriya n'iminsi isanzwe iri hagati yazo. Bishingiye kuri order zatangijwe muri iki gihe.",
+      "salesActivity": "Order z'abakiriya n'ibyago byo gutinda gutanga",
+      "timingBasis": "Invoice z'abakiriya n'iz'abatanga ibicuruzwa zifunguye zigomba kwishyurwa mu minsi 30 uhereye ku wa {{date}}. Ntibibariyemo ibyakererewe n'ibitagira itariki. Kwishyura kw'abakiriya gusa ni ko kwimurwa muri iri suzuma.",
+      "receiptsDue": "Invoice zitegerejwe kwishyurwa",
+      "paymentsDue": "Invoice zo kwishyura",
+      "scenarioBalance": "Amafaranga ari kuri account ya banki {{opening}} kugeza ku wa {{date}} hongeweho ikinyuranyo giteganywa = {{closing}}"
+    },
+    "p2": {
+      "pos": {
+        "noSales": "Nta nyemezabuguzi yishyuwe muri order zafunguwe."
+      },
+      "delivery": {
+        "confirmed": "Order yemejwe",
+        "openInvoice": "Suzuma invoice itarishyurwa"
+      },
+      "manufacturing": {
+        "scope": "Order zifunguye mbere y'ikoreshwa, zishyizwe hamwe hakurikijwe inkomoko. Buri mubare usigaye w'igice ubarwa rimwe gusa.",
+        "review": "Ntibibariyemo mu biteranyo. Genzura urutonde rw'ibikoresho, ibipimo, ikurikirana n'iyimura kuri izi order.",
+        "orders": "Order bireba",
+        "empty": "Nta order ifunguye itegereje ikoreshwa ry'ibikoresho fatizo.",
+        "backlogHint": "Iminota yateganyijwe ikubiyemo imirimo itegereje n'iteguye kuri order zasohowe. Imirimo iri gukorwa ibarwa ukwacyo.",
+        "incomplete": "Order zo gukora ibicuruzwa ntizashoboye guhuzwa n'igenamigambi ry'umusaruro ry'ubu.",
+        "noWork": "Nta murimo utararangira uri kuri order zasohowe."
+      }
+    },
+    "p3": {
+      "contactOrders": "Ibikorwa by'abantu bavugana n'ikigo byafunguwe na order zemejwe · UTC",
+      "sale": "Order yo kugurisha",
+      "needsOrder": "Bitegereje order",
+      "orderCohort": "{{linked}} kuri {{awards}} byemejwe bigaragara byakozwe hagati ya {{from}} – {{to}} bifitanye isano na order.",
+      "calendar": "Kalendari yo gukora invoice",
+      "past": "Itariki yo gukora invoice yararenze",
+      "basis": "Amasezerano akora yashyizwemo · Itariki ya invoice ikurikira muri UTC · Amafaranga y'amasezerano mbere yo kwishyuzwa"
+    },
+    "supply": {
+      "noVendor": "Nta giciro cyagenzuwe mu gipimo cy'ububiko kuri iyi tariki ya order."
+    },
+    "reviewDraft": {
+      "extra": "Order ntoya yongeraho {{quantity}} hejuru y'ibibura.",
+      "notice": "Kubika birema inyandiko y'ibanze imwe. Order ziguma zitaremejwe kandi ububiko buguma aho buri.",
+      "openPurchase": "Fungura order yo kugura #{{id}}",
+      "materialsHint": "Genzura ibisabwa n'itariki ugereranyije na order bireba. Kuramo ibikenewe byose byamaze kugaragara mu ngendo z'ububiko."
+    }
+  },
+  "moduleInsights": {
+    "recentHint": "Kugeza ku nyandiko eshanu za nyuma hakurikijwe itariki yo gukorwa cyangwa ya order, harimo imiterere yose muri uru rwego. Ntibigarukira ku gihe cy'isesengura.",
+    "workspaces": {
+      "lines": "Imirongo ya order",
+      "statements": "Report z'imari",
+      "trial-balance": "Igereranya ry’imibare ya account",
+      "scheduled-reports": "Report zateganyijwe"
+    },
+    "modules": {
+      "sales": {
+        "description": "Sobanukirwa imikorere ya order, hanyuma wihutishe icyemezo gikurikira cy'umukiriya.",
+        "periodValue": "Agaciro ka order zemejwe",
+        "periodCount": "Order zemejwe zatanzwe",
+        "trend": "Imigendekere ya order zemejwe",
+        "measure": "Agaciro ka order",
+        "distribution": "Order hakurikijwe imiterere iriho ubu",
+        "trendHint": "Igiteranyo cya order zemejwe n'izarangiye buri kwezi kwa order, bigarukira ku gihe cyahiswemo. Amezi atuzuye ntabarwa nk'ayuzuye.",
+        "basis": "Igiteranyo cya order kirimo imisoro. Inyandiko z'ibiciro ni order ziri mu nyandiko y'ibanze cyangwa zoherejwe. Agaciro ka order zemejwe gahurizwa hamwe hakurikijwe itariki ya order n'imiterere iriho ubu, ntabwo ari ifoto y'amateka y'ibyanditswe, inyungu yemewe mu ibaruramari, invoice z'abakiriya cyangwa amafaranga yakiriwe. Amafaranga atandukanye ntabwo avangwa.",
+        "browse": "Shakisha order muri iri faranga"
+      },
+      "purchasing": {
+        "currentValue": "Agaciro ka order zo kugura zemejwe zifunguye",
+        "currentCount": "Order zo kugura zemejwe zifunguye",
+        "periodValue": "Agaciro ka order zo kugura zemejwe zatanzwe",
+        "periodCount": "Order zo kugura zemejwe zatanzwe",
+        "trend": "Imigendekere ya order zo kugura",
+        "measure": "Agaciro ka order yo kugura",
+        "distribution": "Order zo kugura hakurikijwe imiterere iriho ubu",
+        "trendHint": "Igiteranyo cya order zo kugura zemejwe n'izarangiye buri kwezi kwa order, bigarukira ku gihe cyahiswemo. Amezi atuzuye ntabarwa nk'ayuzuye.",
+        "basis": "Igiteranyo cya order zo kugura kirimo imisoro. Order zo kugura zemejwe zifunguye ubu ziri mu cyiciro cyo kugura. Ibi ni ibyiyemejwe mu nyandiko biriho ubu bihurizwa hamwe hakurikijwe itariki ya order, ntabwo ari amafaranga yasohotse yishyuriwe invoice, ayishyuwe mu ntoki cyangwa ibyiyemejwe bya kera. Imirongo y'ibyakirwa bitinze ntiyinjizamo order zakiriwe zose; nta gipimo cyo kugezwaho ku gihe kibarwa. Amafaranga atandukanye ntabwo avangwa.",
+        "browse": "Shakisha order zo kugura muri iri faranga"
+      },
+      "expenses": {
+        "description": "Sobanukirwa imikorere ya report z'amafaranga yasohotse kandi wihutishe ubusabe bw'abakozi.",
+        "currentValue": "Agaciro ka report z'amafaranga yasohotse zatanzwe",
+        "currentCount": "Report z'amafaranga yasohotse zatanzwe",
+        "periodValue": "Agaciro ka report z'amafaranga yasohotse zakozwe",
+        "periodCount": "Report z'amafaranga yasohotse zakozwe",
+        "trend": "Imigendekere ya report z'ibyakozweho amafaranga",
+        "measure": "Agaciro ka report",
+        "distribution": "Report z'ibyakozweho amafaranga ukurikije uko zihagaze ubu",
+        "trendHint": "Igiteranyo cya report zoherejwe, izemejwe, izanditswe mu ibaruramari n'izarangiye buri kwezi zakorewemo. Report z'agateganyo n'izanzwe ntizibarirwamo; amezi ataruzura ntiyongerwamo ibigereranyo.",
+        "basis": "Imibare ikoresha gusa imitwe ya report z'ibyakozweho amafaranga, ntikoresha imitwe wongeyeho imirongo y'ibyakozwe. Igaragaza uko inyandiko zihagaze ubu zishyizwe hamwe ukurikije itariki zakoreweho, atari amateka y'itariki zemejweho, ibyanditswe mu gitabo cy'ibaruramari cyangwa amafaranga yasubijwe. Igenzura ry'inyemezabwishyu n'amakarita riguma mu gice cy'ibikorwa. Amoko y'amafaranga ntabwo avangwa na rimwe.",
+        "browse": "Reba report muri ubu bwoko bw'ifaranga"
+      },
+      "reports": {
+        "title": "Incamake ya report",
+        "description": "Reba ibikorwa byo gukora report kandi ubone inyandiko z'agateganyo cyangwa ibisohoka byateguwe byo gusuzuma.",
+        "periodValue": "Report z'amafaranga yasohotse zakozwe",
+        "periodCount": "Report zateguwe zakozwe",
+        "trend": "Imigendekere y'ikorwa rya report",
+        "measure": "Report z'amafaranga yasohotse zakozwe",
+        "distribution": "Report ukurikije uko zihagaze ubu",
+        "trendHint": "Umubare w'imitwe ya report z'imari ukurikije ukwezi zakorewemo, atari ibihe by'ibaruramari report zireba. Amezi ataruzura ntiyongerwamo ibigereranyo.",
+        "basis": "Ibisohoka byateguwe ni report zikorwa cyangwa zoherezwa hanze ubu. Imibare ireba amoko yose y'amafaranga mu kigo cyahiswemo; nta mafaranga, ibihe bitandukanye bya report, amafoto y'ibiharuro cyangwa imirongo y'ibaruramari biteranyirizwa hamwe. Koherezwa hanze ni imiterere yanditswe, si gihamya ko byageze ku wo bigenewe. Inyandiko z'imari, imbonerahamwe z'ibaruramari, imbonerahamwe zisobanura n'imbonerahamwe zibitswe bigumana ibice byabyo bisanzwe.",
+        "browse": "Reba report z'imari"
+      }
     }
   },
   "modules": {
     "workspaces": {
+      "orders": "Order",
       "fulfillment": "Kuzuza order",
       "financial": "Report z’imari",
       "expenseReports": "Report z’amafaranga yasohotse"
     },
     "tabGroups": {
-      "fulfillment": "Kuzuza order"
+      "fulfillment": "Kuzuza order",
+      "invoicing": "Gutanga invoice",
+      "orders": "Order"
     }
   },
-  "businessHistory": {
-    "fileUnavailable": "Izina rya file y’inkomoko ntiriboneka",
-    "sourceHash": "Ikimenyetso cya file y’umwimerere",
-    "sourceDerivative": "Amakuru yoherejwe yateguwe ahereye kuri iyi file. Iri sano ntirigaragaza umurongo wa file y’umwimerere."
+  "overview": {
+    "dashboard": {
+      "stats": {
+        "openSalesOrders": "Order z’abakiriya zitararangira",
+        "openPurchaseOrders": "Order z’amasoko zitararangira"
+      },
+      "widgets": {
+        "openPurchaseOrders": "Order z’amasoko zitararangira"
+      }
+    },
+    "financial": {
+      "noConfirmedOrders": "Nta order zemejwe zihari",
+      "confirmedOrderValue": "Agaciro ka order zemejwe · ku bwoko bw'ifaranga",
+      "confirmedOrderTrend": "Order zemejwe · amezi atandatu ashize",
+      "orders": "Order zemejwe",
+      "meaning": "Agaciro ka order zemejwe kagaragazwa ku buryo butandukanye ukurikije ubwoko bw'ifaranga bwakoreshejwe; ntabwo ari inyungu y'ibaruramari. Invoice zakererewe ni invoice z'abakiriya zanditswe mu ibaruramari zifite umwenda utarishyurwa kandi zikaba zifite itariki ntarengwa izwi iri mbere y'uyu munsi.",
+      "selectedOrderTrend": "Order zemejwe · igihe cyahiswemo"
+    },
+    "createMenu": {
+      "invoice": "Invoice",
+      "purchaseOrder": "Order yo kugura"
+    }
+  },
+  "dashboard": {
+    "sales": {
+      "widgets": {
+        "orders": "Order zose hamwe"
+      },
+      "metrics": {
+        "ordersTarget": "Intego ya order"
+      }
+    }
+  },
+  "activation": {
+    "tasks": {
+      "reports": "Suzuma report"
+    },
+    "guidance": {
+      "accounting": "Ibaruramari rigenzura imyaka y'ingengo y'imari, ibihe bifunguye, ibitabo by'ibaruramari, account n'imisoro. Kurikiza ibikorwa byo gutunganya kugira ngo wuzuze amakuru abura mbere yo kwemeza.",
+      "reports": "Fungura Report maze uhitemo sosiyete yawe, igihe cy'ibaruramari na report. Genzura inkomoko yayo n'aho igarukira mbere yo gukoresha igaragarira mu ifatwa ry'icyemezo cy'imari."
+    }
+  },
+  "workbookDrive": {
+    "automation": {
+      "hint": "File ihujwe ikomeza kugenzurwa na nyuma yo gufunga uru rupapuro. Suzuma buri mpinduka mbere yo kuyemeza mu igurisha.",
+      "unchanged": "File y’umwimerere ihuye na verisiyo yemejwe.",
+      "needsReview": "Zana file iheruka kugira ngo usuzume inkomoko yayo cyangwa uko inkingi zahujwe."
+    },
+    "watch": {
+      "title": "Amakuru y’impinduka muri file y’umwimerere"
+    }
+  },
+  "workbookActivity": {
+    "remote_change_reported": "Impinduka kuri file y’umwimerere yamenyeshejwe",
+    "remote_linked": "File y’umwimerere yahujwe",
+    "remote_pulled": "File y’umwimerere yabonetse",
+    "remote_published": "File y’umwimerere yavuguruwe yatangajwe",
+    "reviewOnly": "Hitamo file ukurikije izina na ID. Gutegura isuzuma ntabwo bihindura Ubugurisha.",
+    "reviewFailed": "Ntibyashobotse kugenzura iri subiramo. Vugurura urutonde maze wongere uhitemo file.",
+    "unchanged": "Iyi file ihura n'isubiramo ryemejwe.",
+    "backToFiles": "Subira kuri file"
   }
 }

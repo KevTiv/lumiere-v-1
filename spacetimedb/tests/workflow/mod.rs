@@ -7,11 +7,17 @@ mod calendar_test;
 mod cancellation_repair_test;
 mod definitions_test;
 mod delivery_test;
+mod designer_test;
 mod evaluator_simulation_test;
 mod human_tasks_test;
 mod migration_test;
+mod parallel_test;
+mod payment_review_test;
+mod record_event_test;
 mod recovery_test;
 mod runtime_test;
+mod sales_event_test;
+mod schedule_test;
 mod subject_snapshot_test;
 mod task_mutation_authorization_test;
 
@@ -20,6 +26,12 @@ use spacetimedb::ReducerContext;
 #[spacetimedb::reducer]
 pub fn run_all_workflow_foundation_tests(ctx: &ReducerContext) -> Result<(), String> {
     definitions_test::test_workflow_definitions(ctx)?;
+    designer_test::test_scheduled_design(ctx)?;
+    designer_test::test_purchase_gate(ctx)?;
+    parallel_test::test_parallel_escalation(ctx)?;
+    schedule_test::test_overdue_receivables_schedule(ctx)?;
+    sales_event_test::test_sales_event(ctx)?;
+    record_event_test::test_record_events(ctx)?;
     calendar_test::test_foundation_asset_covers_pilot_markets()?;
     calendar_test::test_dst_gap_overlap_and_quarter_hour_zone()?;
     calendar_test::test_deadline_uses_observed_and_local_overlays()?;
@@ -59,6 +71,8 @@ pub fn run_workflow_action_registry_tests(ctx: &ReducerContext) -> Result<(), St
 #[spacetimedb::reducer]
 pub fn run_workflow_human_task_tests(ctx: &ReducerContext) -> Result<(), String> {
     human_tasks_test::test_workflow_human_tasks(ctx)?;
+    payment_review_test::joint_payment_review(ctx)
+        .map_err(|error| format!("joint payment review: {error}"))?;
     cancellation_repair_test::test_cancelled_workflow_task_repair(ctx)?;
     task_mutation_authorization_test::test_task_mutation_authorization(ctx)?;
     recovery_test::test_workflow_recovery(ctx)
@@ -67,6 +81,8 @@ pub fn run_workflow_human_task_tests(ctx: &ReducerContext) -> Result<(), String>
 #[spacetimedb::reducer]
 pub fn run_all_workflow_human_effect_tests(ctx: &ReducerContext) -> Result<(), String> {
     human_tasks_test::test_workflow_human_tasks(ctx)?;
+    payment_review_test::joint_payment_review(ctx)
+        .map_err(|error| format!("joint payment review: {error}"))?;
     cancellation_repair_test::test_cancelled_workflow_task_repair(ctx)?;
     task_mutation_authorization_test::test_task_mutation_authorization(ctx)?;
     recovery_test::test_workflow_recovery(ctx)?;

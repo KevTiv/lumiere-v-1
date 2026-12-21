@@ -1,3 +1,4 @@
+use crate::wire_decode::valid_sha256;
 use anyhow::{Context, Result};
 use stdb_config::{env_stdb_host_or_next_public, normalize_stdb_http_host, runtime_is_production};
 
@@ -64,13 +65,6 @@ pub struct Config {
     pub worker_poll_secs: u64,
     /// Max jobs to process per poll cycle
     pub worker_batch_size: u32,
-    // Kaggle integration (optional — routes return 503 if not set)
-    pub kaggle_username: Option<String>,
-    pub kaggle_api_key: Option<String>,
-    /// Local directory for cached dataset files
-    pub dataset_cache_dir: String,
-    /// Kaggle search cache TTL in seconds
-    pub kaggle_cache_ttl_secs: u64,
 
     // ── Embeddings (unified Qdrant pipeline) ─────────────────────────────────
     /// Embedding provider: production defaults to Mistral; explicit disabled is respected.
@@ -163,11 +157,6 @@ impl Config {
         )?;
         let ai_execution_envelope_key =
             validate_execution_envelope_key(std::env::var("AI_EXECUTION_ENVELOPE_KEY").ok())?;
-        if runtime_is_production() && ai_certification_stdb_token.is_none() {
-            anyhow::bail!(
-                "AI_CERTIFICATION_STDB_TOKEN and AI_CERTIFICATION_RUNTIME_HASH are required in production"
-            );
-        }
         if runtime_is_production() && ai_execution_envelope_key.is_none() {
             anyhow::bail!("AI_EXECUTION_ENVELOPE_KEY is required in production");
         }
@@ -248,14 +237,6 @@ impl Config {
                 .unwrap_or_else(|_| "20".to_string())
                 .parse()
                 .context("WORKER_BATCH_SIZE must be a valid number")?,
-            kaggle_username: std::env::var("KAGGLE_USERNAME").ok(),
-            kaggle_api_key: std::env::var("KAGGLE_KEY").ok(),
-            dataset_cache_dir: std::env::var("DATASET_CACHE_DIR")
-                .unwrap_or_else(|_| "/tmp/lumiere_datasets".to_string()),
-            kaggle_cache_ttl_secs: std::env::var("KAGGLE_CACHE_TTL_SECS")
-                .unwrap_or_else(|_| "3600".to_string())
-                .parse()
-                .context("KAGGLE_CACHE_TTL_SECS must be a valid number")?,
 
             embedding_provider,
             ollama_url: std::env::var("OLLAMA_URL")
@@ -428,15 +409,6 @@ fn validate_execution_envelope_key(value: Option<String>) -> Result<Option<Strin
         anyhow::bail!("AI_EXECUTION_ENVELOPE_KEY must contain at least 32 bytes");
     }
     Ok(Some(value))
-}
-
-fn valid_sha256(value: &str) -> bool {
-    value.strip_prefix("sha256:").is_some_and(|digest| {
-        digest.len() == 64
-            && digest
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
 }
 
 fn ensure_dedicated_certification_token(

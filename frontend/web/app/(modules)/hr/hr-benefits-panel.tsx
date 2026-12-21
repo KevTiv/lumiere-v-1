@@ -1,5 +1,6 @@
 "use client"
 
+import { rowNumber } from "@/lib/row-number"
 import { useState } from "react"
 
 import { useTranslation } from "@lumiere/i18n"
@@ -17,14 +18,6 @@ import {
 
 function rowId(row: Record<string, unknown>): number {
   return Number(row.id ?? row.Id ?? 0)
-}
-
-function rowNum(row: Record<string, unknown>, ...keys: string[]): number {
-  for (const key of keys) {
-    const v = row[key]
-    if (v != null && v !== "") return Number(v)
-  }
-  return 0
 }
 
 interface HrBenefitsPanelProps {
@@ -217,8 +210,8 @@ export function HrBenefitsPanel({ organizationId, companyId, employees }: HrBene
                 <span>
                   {t("hr.benefits.enroll.summary", {
                     defaultValue: "Employee {{employeeId}} → plan {{planId}}",
-                    employeeId: rowNum(r, "employeeId", "employee_id"),
-                    planId: rowNum(r, "planId", "plan_id"),
+                    employeeId: rowNumber(r, "employeeId", "employee_id"),
+                    planId: rowNumber(r, "planId", "plan_id"),
                   })}
                 </span>
                 <Button

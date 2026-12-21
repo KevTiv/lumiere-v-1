@@ -268,3 +268,24 @@ test("an RFQ award prepares the bid's rfq and id and only offers submitted bids"
   assert.ok(!action.canPresent({ id: 2, state: "awarded" }))
   assert.deepEqual(action.prepare?.({ id: 2, rfqId: 4, state: "submitted" }), { rfqId: "4", bidId: "2" })
 })
+
+test("scoped wire variants work without admitting labels, malformed tags or unknown actions", () => {
+  assert.ok(isRequisitionApprovable({ state: { in_progress: [] } }))
+  assert.ok(isPurchaseOrderConfirmable({ state: "to_approve" }))
+  assert.ok(isPurchaseOrderBillable({ state: { purchase: {} }, invoice_status: { partial: [] } }))
+  assert.ok(!isPurchaseOrderBillable({ state: "Purchase" }))
+  assert.ok(!isPurchaseOrderBillable({ state: "Purchase", invoiceStatus: "Maybe" }))
+  assert.ok(!isPurchaseOrderCancellable({ state: "Approved" }))
+  for (const state of [null, "Inconnu", "Brouillon", { tag: "Draft", payload: [] }, { Draft: ["x"] }]) {
+    const row = { id: 8, state }
+    assert.ok(!isRequisitionClosable(row))
+    assert.ok(!isPurchaseOrderSendable(row))
+    assert.ok(!isPurchaseOrderCancellable(row))
+    assert.ok(!isPurchaseLineReceivable({ ...row, productQty: 4 }))
+    assert.deepEqual(observeSentPurchaseOrder("8", [row]), {})
+    assert.deepEqual(observeConfirmedPurchaseOrder("8", [row]), {})
+  }
+  assert.ok(isPurchaseLineReceivable({ productQty: 4, state: { confirmed: [] } }))
+  assert.ok(!isPurchaseLineReceivable({ productQty: 4, state: "Cancelled" }))
+  assert.deepEqual(observeConfirmedPurchaseOrder("8", [{ id: 8, state: "Cancel" }]), {})
+})

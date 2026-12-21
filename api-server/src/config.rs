@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use std::{fmt, path::PathBuf};
+use std::{collections::BTreeSet, fmt, path::PathBuf, sync::Arc};
 use stdb_config::{
     env_stdb_host_or_next_public, env_stdb_module_or_next_public, normalize_stdb_http_host,
     runtime_is_production, DEFAULT_STDB_MODULE_DEV,
@@ -13,6 +13,8 @@ use crate::organization_placement::{
 
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// Optional explicit offline-read policy. Debug output redacts the signing key.
+    pub offline_grants: Option<std::sync::Arc<crate::offline::grant::OfflineGrantSigner>>,
     pub port: u16,
     pub stdb_host: String,
     pub stdb_module: String,
@@ -46,6 +48,8 @@ pub struct Config {
     pub report_artifact_store: ReportArtifactStoreConfig,
     /// Backend for document uploads, immutable generated files and branding.
     pub document_blob_store: DocumentBlobStoreConfig,
+    /// Explicit (organization, company, standalone template) export opt-ins.
+    pub document_git_exports: Arc<BTreeSet<(u64, u64, u64)>>,
     /// Bounded polling interval for the scheduled owner-report worker.
     pub owner_report_worker_poll_secs: u64,
     /// Stable worker name used for queue registration and heartbeats.
@@ -56,7 +60,7 @@ pub struct Config {
     pub workflow_worker_poll_secs: u64,
     pub workflow_worker_name: String,
     pub workflow_worker_port: u16,
-    /// Organization shard for the worker; empty = discover from due timers.
+    /// Organization shard for the worker. Empty discovers pending timers and enabled outboxes.
     pub workflow_worker_org_ids: Vec<u64>,
     pub workflow_worker_lease_ttl_secs: u64,
     /// When false (default), timers still fire but outbox jobs are not claimed.
@@ -66,8 +70,7 @@ pub struct Config {
     /// When non-empty and dispatch is on, only these action keys are claimed.
     /// Empty with a webhook URL configured rejects all HTTP claims (fail closed).
     pub workflow_external_dispatch_action_keys: Vec<String>,
-    /// Optional webhook for real external adapters. When unset, a deterministic
-    /// fingerprint adapter is used (dev/test).
+    /// An unset webhook leaves outbox jobs pending. Only confirmed delivery can advance a run.
     pub workflow_external_webhook_url: Option<String>,
     /// HTTP timeout for the webhook adapter; must stay below lease TTL.
     pub workflow_external_webhook_timeout_ms: u64,
@@ -261,7 +264,7 @@ impl Config {
             std::env::var("AI_GATEWAY_URL")
                 .context("AI_GATEWAY_URL must be set in production (internal AI gateway base URL, no trailing slash)")?
         } else {
-            std::env::var("AI_GATEWAY_URL").unwrap_or_else(|_| "http://localhost:3001".to_string())
+            std::env::var("AI_GATEWAY_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
         }
         .trim_end_matches('/')
         .to_string();
@@ -418,6 +421,7 @@ impl Config {
         }
 
         Ok(Config {
+            offline_grants: crate::offline::grant::OfflineGrantSigner::from_env()?,
             port,
             stdb_host,
             stdb_module,
@@ -437,6 +441,9 @@ impl Config {
             report_renderer_url,
             report_artifact_store,
             document_blob_store,
+            document_git_exports: Arc::new(parse_document_git_exports(
+                &std::env::var("LUMIERE_DOCUMENT_GIT_EXPORTS").unwrap_or_default(),
+            )?),
             owner_report_worker_poll_secs,
             owner_report_worker_name,
             owner_report_worker_port,
@@ -688,8 +695,49 @@ fn parse_projection_lag_budget(raw: Option<&str>) -> Result<u64> {
     Ok(value)
 }
 
+fn parse_document_git_exports(raw: &str) -> Result<BTreeSet<(u64, u64, u64)>> {
+    if raw.trim().is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    const ERROR: &str =
+        "LUMIERE_DOCUMENT_GIT_EXPORTS expects comma-separated org/company/document positive IDs";
+    let invalid = || anyhow::anyhow!(ERROR);
+    raw.split(',')
+        .map(|entry| {
+            let mut parts = entry.trim().split('/');
+            let mut id = || {
+                let value = parts.next().ok_or_else(invalid)?;
+                value
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|id| *id != 0 && id.to_string() == value)
+                    .ok_or_else(invalid)
+            };
+            let triple = (id()?, id()?, id()?);
+            if parts.next().is_some() {
+                return Err(invalid());
+            }
+            Ok(triple)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn document_git_exports_require_exact_scopes() {
+        use super::parse_document_git_exports as parse;
+        assert!(parse("").unwrap().is_empty());
+        let enabled = parse("7/3/21, 7/4/31").unwrap();
+        assert!(enabled.contains(&(7, 3, 21)));
+        assert!(!enabled.contains(&(7, 4, 21)));
+        for input in [
+            "*", "1/*/1", "1/0/1", "2/2/", "1/2/3/4", "1/2/3,", "1/2/03", "1/2/3,*",
+        ] {
+            assert!(parse(input).is_err());
+        }
+    }
+
     use super::{
         parse_document_blob_store, parse_projection_lag_budget, parse_report_artifact_store,
         validate_dedicated_worker_token, DocumentBlobStoreConfig, ReportArtifactStoreConfig,

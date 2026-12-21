@@ -6,12 +6,10 @@ import { Check, Pin, ShieldCheck, SlidersHorizontal } from "lucide-react"
 import { Button } from "../components/button"
 import {
   Dialog,
-  DialogBody,
-  DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
 } from "../components/dialog"
+import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { useRBAC } from "../lib/rbac-context"
 import { cn } from "../lib/utils"
 import type { ModuleConfig } from "../lib/module-types"
@@ -138,16 +136,16 @@ export function useWorkspaceTools(
           if (!open) setPanel(null)
         }}
       >
-        <DialogContent>
-          <DialogHeader>
+        <ErpModalContent size="form">
+          <ErpModalHeader>
             <DialogTitle>{panel === "pins" ? "Pinned shortcuts" : `My access · ${config.title}`}</DialogTitle>
             <DialogDescription>
               {panel === "pins"
                 ? "Choose up to five destinations in the order you use them. Press Alt + 1–5 to open a pinned destination."
                 : `Company ${options.companyId} · Your current permissions are shown below. Company, record and workflow rules still apply.`}
             </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
+          </ErpModalHeader>
+          <ErpModalBody>
             {panel === "pins" ? (
               <>
                 {eligible.map((item) => {
@@ -222,8 +220,8 @@ export function useWorkspaceTools(
                 )
               })
             )}
-          </DialogBody>
-        </DialogContent>
+          </ErpModalBody>
+        </ErpModalContent>
       </Dialog>
     </>
   )

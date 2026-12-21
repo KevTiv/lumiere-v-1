@@ -2,6 +2,7 @@
 export * from "./components/missing-organization";
 export * from "./components/button";
 export * from "./components/dialog";
+export * from "./components/erp-modal";
 export * from "./components/input";
 export * from "./components/label";
 export * from "./components/theme-provider";
@@ -13,6 +14,10 @@ export { Form, FormItem, FormLabel, FormControl, FormDescription, FormMessage } 
 export * from "./components/toast";
 export * from "./components/toaster";
 export { Toaster as SonnerToaster } from "./components/sonner";
+export * from "./components/contextual-help";
+export * from "./components/workflow-progress-bar";
+export * from "./components/document-chain";
+export * from "./reports/report-context-bar";
 export * from "./hooks/use-mobile";
 export * from "./lib/utils";
 export * from "./lib/theme-colors";
@@ -197,7 +202,6 @@ export type {
 export {
   defaultJournalFormConfig,
   defaultForensicFormConfig,
-  sampleUserCustomFields,
   getMergedFormFields,
 } from "./lib/form-config-types";
 // notebook-types: exclude ReportTemplate/reportTemplates (already in forensic-report-types)
@@ -219,6 +223,7 @@ export { mlSnippets, reportTemplates as notebookReportTemplates } from "./lib/no
 
 // Feature components
 export * from "./ai-chat/ai-chat-panel";
+export * from "./ai-chat/chat-history-panel";
 export * from "./ai-chat/action-skill-list";
 export * from "./ai-chat/chat-decision-card";
 export * from "./lib/chat-decision-types";
@@ -227,7 +232,6 @@ export * from "./ai-chat/ai-action-draft-diff-panel";
 export * from "./entry-table/entry-table-viewer";
 export * from "./entry-table/entry-detail-modal";
 export * from "./entry-table/entry-table-cell";
-export * from "./forensics/forensics-view";
 export * from "./forensics/report-card";
 export * from "./forensics/report-detail-modal";
 export * from "./forensics/create-report-modal";
@@ -241,12 +245,10 @@ export * from "./settings/settings-module";
 export * from "./settings/user-management";
 export * from "./settings/role-management";
 export * from "./settings/profile-settings";
-export * from "./settings/user-switcher";
 export * from "./settings/company-switcher";
 export * from "./settings/audit-log";
 export * from "./settings/field-permissions-editor";
 export * from "./settings/sso-settings";
-export * from "./settings/form-config-settings";
 export * from "./settings/user-custom-fields";
 export * from "./settings/country-pack-readiness";
 export * from "./settings/country-pack-readiness-panel";

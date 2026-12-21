@@ -9,23 +9,23 @@ import { describe, it } from "node:test"
  *
  * This package has no React test harness (tests are plain `node:test` over pure
  * functions), so the hook's `onSuccess` cannot be invoked directly. Instead this
- * asserts against the actual source text of `crm.ts`: it extracts the
+ * asserts against the actual source text of `crm/contacts.ts`: it extracts the
  * `useMergeContacts` `onSuccess` block and checks the resource keys it passes to
  * `invalidateResourceQueries`. Deleting or renaming an invalidation in the source
  * fails this test, which is the regression CRM-RI-013 is about.
  */
 
 const SOURCE = readFileSync(
-  fileURLToPath(new URL("./crm.ts", import.meta.url)),
+  fileURLToPath(new URL("./crm/contacts.ts", import.meta.url)),
   "utf8",
 )
 
 /**
  * Every hook source in this package. Invalidation is keyed by resource + org on
- * the shared query client, so a resource invalidated from `crm.ts` may legally
- * be *read* by a hook in another file (e.g. `sale-orders` lives in `sales.ts`).
+ * the shared query client, so a resource invalidated from `crm/contacts.ts` may legally
+ * be *read* by a hook in another file (e.g. `sale-orders` lives in `sales/queries.ts`).
  */
-const ALL_HOOK_SOURCES = readdirSync(fileURLToPath(new URL(".", import.meta.url)))
+const ALL_HOOK_SOURCES = readdirSync(fileURLToPath(new URL(".", import.meta.url)), { recursive: true, encoding: "utf8" })
   .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
   .map((f) => readFileSync(fileURLToPath(new URL(`./${f}`, import.meta.url)), "utf8"))
   .join("\n")
@@ -52,7 +52,7 @@ const EXPECTED_MERGE_RESOURCES = [
 /** Extract the `onSuccess` body of a named exported hook from the source text. */
 function onSuccessBodyOf(hookName: string): string {
   const start = SOURCE.indexOf(`export function ${hookName}(`)
-  assert.notEqual(start, -1, `${hookName} not found in crm.ts`)
+  assert.notEqual(start, -1, `${hookName} not found in crm/contacts.ts`)
 
   // Bound the search at the next top-level export so we cannot read a
   // neighbouring hook's handler by accident.

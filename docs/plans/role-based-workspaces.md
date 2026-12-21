@@ -1,6 +1,6 @@
 # Role-based workspaces and configuration
 
-**Status** · The first implementation covers role editing, personal layouts across all 28 hosts, and an opt-in Power view for Accounting and Reports. The rest of this document describes the longer-term design.
+**Status** · The first implementation covers role editing, personal layouts across all 29 hosts, and an opt-in Power view for Accounting and Reports. The rest of this document describes the longer-term design.
 
 **TODO · Consultants** remain outside this release. There is no consultant role, engagement, setup workspace or new access path. Shared publishing and default assignments are also future work.
 
@@ -138,7 +138,7 @@ Use one registry of existing page, tab, widget and operation identifiers. Reuse 
 
 | Stage | Work | Exit condition |
 | --- | --- | --- |
-| 1 · Inventory and access preview | Map all 28 hosts to real page permissions, sources and sensitive commands. Trace Accounting and Reports end to end. Preserve unknown grants and wildcards in the role editor. Add a read-only effective access preview | A role opened and saved unchanged retains every grant. A proposed edit shows its exact impact, including denials, expiry and delegated scope |
+| 1 · Inventory and access preview | Map all 29 hosts to real page permissions, sources and sensitive commands. Trace Accounting and Reports end to end. Preserve unknown grants and wildcards in the role editor. Add a read-only effective access preview | A role opened and saved unchanged retains every grant. A proposed edit shows its exact impact, including denials, expiry and delegated scope |
 | 2 · Separate view and edit | Add the personal save permission and scope-aware session decisions. Compare existing and proposed decisions without changing access. Let each tenant review migration impact before enforcement | A viewer can read an authorized page and cannot save or reset it through any path. An authorized editor can save and reopen the same page. Existing personal pages survive |
 | 3 · Accountant pilot | Introduce Everyday and Power views, responsibility-based home, queue links, column presets and contextual configuration for Accounting and Reports | An accountant can move from an exception to its source, change the view and return without losing context. Switching detail levels changes no grants |
 | 4 · TODO, consultant pilot | Extend atomic member editing with expiry and engagement controls. Add the metadata-only setup workspace and synthetic designer | An external consultant can inspect assigned setup and draft a page without live records. Expiry, revocation and wrong-company requests block reads and writes immediately |

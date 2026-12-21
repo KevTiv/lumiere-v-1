@@ -17,6 +17,7 @@ pub fn test_workflow_definitions(ctx: &ReducerContext) -> Result<(), String> {
     ensure_test_superuser(ctx)?;
     test_hash_publish_and_immutability(ctx)?;
     test_stale_draft_revision(ctx)?;
+    test_atomic_builder_edits(ctx)?;
     test_invalid_graphs(ctx)?;
     Ok(())
 }
@@ -335,4 +336,84 @@ fn row_edge(
         write_date: timestamp,
         metadata: None,
     }
+}
+
+fn test_atomic_builder_edits(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::workflow::definitions::{
+        save_workflow_builder_draft, SaveWorkflowBuilderDraftParams, WorkflowBuilderEdge,
+        WorkflowBuilderNode,
+    };
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let mut params = SaveWorkflowBuilderDraftParams {
+        workflow_key: "wf.builder".into(),
+        model: "purchase_order".into(),
+        name: "Inspect order".into(),
+        version_id: 0,
+        expected_revision: 0,
+        automatic: false,
+        nodes: ["Start", "End"]
+            .into_iter()
+            .map(|kind| WorkflowBuilderNode {
+                key: kind.to_lowercase(),
+                name: kind.into(),
+                kind: kind.into(),
+                delay_seconds: 0,
+            })
+            .collect(),
+        edges: vec![WorkflowBuilderEdge {
+            key: "review".into(),
+            source: "start".into(),
+            target: "end".into(),
+            signal: "review".into(),
+            state: String::new(),
+        }],
+    };
+    let save = |input| save_workflow_builder_draft(ctx, org, company, input);
+    save(params.clone())?;
+    save(params.clone())?;
+    let workflow = ctx
+        .db
+        .workflow()
+        .workflow_by_key()
+        .filter("wf.builder")
+        .find(|row| row.organization_id == org && row.company_id == Some(company))
+        .ok_or("builder workflow missing")?;
+    let version = ctx
+        .db
+        .workflow_version()
+        .workflow_version_by_workflow()
+        .filter(workflow.id)
+        .next()
+        .ok_or("builder draft missing")?;
+    if version.draft_revision != 5 || version.status != WorkflowVersionStatus::Draft {
+        return Err("duplicate builder creation changed the draft".into());
+    }
+    params.version_id = version.id;
+    params.expected_revision = version.draft_revision;
+    params.nodes[1].name = "Reviewed".into();
+    save(params.clone())?;
+    save(params.clone())?;
+    params.nodes[1].name = "Stale".into();
+    if save(params).is_ok() {
+        return Err("stale builder edit overwrote a newer draft".into());
+    }
+    let current = ctx
+        .db
+        .workflow_version()
+        .id()
+        .find(&version.id)
+        .ok_or("draft removed")?;
+    let count = ctx
+        .db
+        .workflow_node()
+        .workflow_node_by_version()
+        .filter(version.id)
+        .filter(|row| row.node_key == "end" && row.name == "Reviewed")
+        .count();
+    if current.draft_revision != 9 || current.status != WorkflowVersionStatus::Draft || count != 1 {
+        return Err("builder retries must preserve a single edited, unpublished graph".into());
+    }
+    Ok(())
 }

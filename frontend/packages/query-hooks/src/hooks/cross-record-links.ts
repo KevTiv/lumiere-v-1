@@ -45,7 +45,27 @@ interface PaymentRow extends ScopedRow {
   readonly reconciledInvoiceIds?: Raw
   readonly reconciled_invoice_ids?: Raw
 }
-export type CrossRecordLink = { id: string; kind: "receipt" | "bill" | "invoice" | "payment" | "order"; href: string; label: string }
+export interface ExpenseSheetRow extends ScopedRow {
+  readonly state?: Raw
+  readonly accountMoveId?: Raw
+  readonly account_move_id?: Raw
+  readonly reimbursementMoveId?: Raw
+  readonly reimbursement_move_id?: Raw
+  readonly rebillMoveId?: Raw
+  readonly rebill_move_id?: Raw
+}
+export interface ExpenseRow extends ScopedRow {
+  readonly state?: Raw
+  readonly sheetId?: Raw
+  readonly sheet_id?: Raw
+}
+export type CrossRecordSourceStatus = "ready" | "loading" | "denied" | "error" | "partial"
+export type CrossRecordLink = {
+  id: string
+  kind: "receipt" | "bill" | "invoice" | "payment" | "order" | "journal" | "reimbursement" | "rebill"
+  href: string
+  label: string
+}
 export type CrossRecordLinks =
   | { status: "ready"; links: CrossRecordLink[]; paymentNotice?: { status: "unavailable" | "invariant_failure"; reason: string } }
   | { status: "unavailable" | "invariant_failure"; links: []; reason: string }
@@ -162,4 +182,87 @@ export function subscriptionRecordLinks(parent: ScopedRow, scope: OrderToCashSco
   return paymentLinks.status === "ready"
     ? { status: "ready", links: [...invoices.links, ...paymentLinks.links] }
     : { ...invoices, paymentNotice: { status: paymentLinks.status, reason: paymentLinks.reason } }
+}
+
+function optionalId(raw: Raw): { status: "none" } | { status: "id"; id: bigint } | { status: "invalid" } {
+  const parsed = parseStrictU64(raw)
+  if (parsed != null) return { status: "id", id: parsed }
+  if (raw == null || raw === "" || (typeof raw === "object" && "none" in raw)) return { status: "none" }
+  return { status: "invalid" }
+}
+
+function sourceUnavailable(status: CrossRecordSourceStatus | undefined, label: string): CrossRecordLinks | null {
+  if (status === "denied") return unavailable(`Access to linked ${label} is denied`)
+  if (status === "loading") return unavailable(`Linked ${label} are loading`)
+  if (status === "error" || status === "partial") return unavailable(`Linked ${label} are unavailable`)
+  return null
+}
+
+/** Canonical accounting journal entries produced by an expense report, gated by scope and move access. */
+export function expenseSheetJournalLinks(
+  sheet: ExpenseSheetRow,
+  scope: OrderToCashScope,
+  moves: readonly ScopedRow[] | undefined,
+  access?: { moves?: CrossRecordSourceStatus },
+): CrossRecordLinks {
+  if (parseStrictU64(sheet.id) == null || !scoped(sheet, scope)) {
+    return unavailable("Expense report is outside the current scope")
+  }
+  const fields: ReadonlyArray<{ kind: "journal" | "reimbursement" | "rebill"; raw: Raw }> = [
+    { kind: "journal", raw: sheet.accountMoveId ?? sheet.account_move_id },
+    { kind: "reimbursement", raw: sheet.reimbursementMoveId ?? sheet.reimbursement_move_id },
+    { kind: "rebill", raw: sheet.rebillMoveId ?? sheet.rebill_move_id },
+  ]
+  const references: Array<{ kind: "journal" | "reimbursement" | "rebill"; id: bigint }> = []
+  for (const field of fields) {
+    const parsed = optionalId(field.raw)
+    if (parsed.status === "invalid") return invariant("Invalid expense report journal relation")
+    if (parsed.status === "id") references.push({ kind: field.kind, id: parsed.id })
+  }
+  const sheetState = stateName(sheet.state)
+  const expectsJournal = sheetState === "posted" || sheetState === "done"
+  if (references.length === 0) {
+    if (expectsJournal) {
+      const blocked = sourceUnavailable(access?.moves, "journal entries")
+      if (blocked) return blocked
+      return unavailable("Posted expense report journal relation is unavailable")
+    }
+    return { status: "ready", links: [] }
+  }
+  const blocked = sourceUnavailable(access?.moves, "journal entries")
+  if (blocked) return blocked
+  if (moves == null) return unavailable("Linked journal entries are unavailable")
+  const links: CrossRecordLink[] = []
+  for (const ref of references) {
+    const resolved = targets([ref.id], moves, scope, ref.kind, accountMoveHref)
+    if (resolved.status !== "ready") return resolved
+    links.push(...resolved.links)
+  }
+  return { status: "ready", links }
+}
+
+/** An expense opens its canonical journal entries only through its scoped parent expense report. */
+export function expenseJournalLinks(
+  expense: ExpenseRow,
+  scope: OrderToCashScope,
+  sheets: readonly ExpenseSheetRow[] | undefined,
+  moves: readonly ScopedRow[] | undefined,
+  access?: { sheets?: CrossRecordSourceStatus; moves?: CrossRecordSourceStatus },
+): CrossRecordLinks {
+  if (parseStrictU64(expense.id) == null || !scoped(expense, scope)) {
+    return unavailable("Expense is outside the current scope")
+  }
+  if (!("sheetId" in expense) && !("sheet_id" in expense)) {
+    return unavailable("Expense report relation is unavailable")
+  }
+  const sheetRef = optionalId(expense.sheetId ?? expense.sheet_id)
+  if (sheetRef.status === "invalid") return invariant("Invalid expense report relation")
+  if (sheetRef.status === "none") return { status: "ready", links: [] }
+  const blockedSheets = sourceUnavailable(access?.sheets, "expense reports")
+  if (blockedSheets) return blockedSheets
+  if (sheets == null) return unavailable("Linked expense reports are unavailable")
+  const matches = sheets.filter((row) => parseStrictU64(row.id) === sheetRef.id && scoped(row, scope))
+  if (matches.length > 1) return invariant(`Multiple canonical records for expense report #${sheetRef.id}`)
+  if (matches.length === 0) return unavailable(`Canonical expense report #${sheetRef.id} is not available in this scope`)
+  return expenseSheetJournalLinks(matches[0]!, scope, moves, { moves: access?.moves })
 }

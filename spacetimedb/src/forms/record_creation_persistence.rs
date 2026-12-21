@@ -1,6 +1,7 @@
 //! Exact complete-row durable capture for the admitted create owners.
 use super::record_creation::record_creation_receipt;
 use crate::core::audit::audit_log;
+use crate::core::business_changes::{capture_private_business_audit, merge_business_audit_changes};
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
 use crate::core::reference::document_sequence;
 use crate::crm::contacts::contact;
@@ -8,6 +9,7 @@ use crate::crm::leads::lead;
 use crate::crm::opportunities::opportunity;
 use crate::documents::documents::{doc_folder, document, document_version};
 use crate::forms::record_custom_field_value;
+use crate::helpers::AuditLogParams;
 use crate::sales::sales_core::{sale_order, sale_order_line};
 use spacetimedb::{ReducerContext, Table};
 
@@ -122,9 +124,9 @@ fn append_sequence(
 pub(crate) fn record_document_creation(
     ctx: &ReducerContext,
     organization_id: u64,
-    company_id: u64,
+    company_id: Option<u64>,
     record_id: u64,
-    receipt_id: &str,
+    receipt_id: Option<&str>,
 ) -> Result<(), String> {
     let row = ctx
         .db
@@ -132,7 +134,7 @@ pub(crate) fn record_document_creation(
         .id()
         .find(&record_id)
         .ok_or("created document missing")?;
-    if row.organization_id != organization_id || row.company_id != Some(company_id) {
+    if row.organization_id != organization_id || row.company_id != company_id {
         return Err("created document scope mismatch".into());
     }
     let version_id = row
@@ -171,30 +173,59 @@ pub(crate) fn record_document_creation(
             &folder,
         )?);
     }
-    append_custom_values_and_audits(
+    let correlation_id = if let Some(receipt_id) = receipt_id {
+        let company_id = company_id.ok_or("document receipt requires a company")?;
+        append_custom_values_and_audits(
+            ctx,
+            organization_id,
+            company_id,
+            "document",
+            record_id,
+            &mut changes,
+        )?;
+        append_creation_receipt(
+            ctx,
+            organization_id,
+            company_id,
+            "document",
+            record_id,
+            receipt_id,
+            &mut changes,
+        )?;
+        receipt_id.to_owned()
+    } else {
+        format!("document:{record_id}:version:1")
+    };
+    let evidence = capture_private_business_audit(
         ctx,
         organization_id,
-        company_id,
-        "document",
-        record_id,
-        &mut changes,
-    )?;
-    append_creation_receipt(
-        ctx,
-        organization_id,
-        company_id,
-        "document",
-        record_id,
-        receipt_id,
-        &mut changes,
+        "create_document",
+        AuditLogParams {
+            company_id,
+            table_name: "document",
+            record_id,
+            action: "CREATE",
+            old_values: None,
+            new_values: Some(
+                serde_json::json!({
+                    "name": row.name,
+                    "file_name": version.file_name,
+                    "current_version_id": version.id,
+                    "version_count": version.version_number,
+                })
+                .to_string(),
+            ),
+            changed_fields: vec!["name".into(), "current_version_id".into()],
+            metadata: None,
+        },
     )?;
     record_organization_commit(
         ctx,
         OrganizationCommitInput {
             organization_id,
             operation_id: "erp.create_document".into(),
-            correlation_id: receipt_id.into(),
-            changes,
+            correlation_id,
+            changes: merge_business_audit_changes(changes, evidence)?,
         },
     )?;
     Ok(())

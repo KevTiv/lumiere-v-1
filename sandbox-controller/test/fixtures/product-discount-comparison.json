@@ -1,0 +1,61 @@
+[
+  {
+    "case": "ranks percentage room above larger absolute room",
+    "rows": [
+      {"id":"1","name":"Small","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":89,"standardPrice":43},
+      {"id":"2","name":"Large","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"4","uomPoId":"4","listPrice":773,"standardPrice":563},
+      {"id":"18446744073709551615","name":"Winner & Authorized","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":123,"standardPrice":31}
+    ],
+    "expected": {"outcome":"winner","product":{"id":"18446744073709551615","name":"Winner & Authorized"}}
+  },
+  {
+    "case": "withholds a tied winner to basis-point precision",
+    "rows": [
+      {"id":"1","name":"A","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":10,"standardPrice":7},
+      {"id":"2","name":"B","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":10,"standardPrice":7.00001},
+      {"id":"3","name":"C","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":5,"standardPrice":4}
+    ],
+    "expected": {"outcome":"tie"}
+  },
+  {
+    "case": "withholds results when even one cost is missing or zero",
+    "rows": [
+      {"id":"1","name":"A","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":10,"standardPrice":null},
+      {"id":"2","name":"B","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":4,"standardPrice":0},
+      {"id":"3","name":"C","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":5,"standardPrice":2}
+    ],
+    "expected": {"outcome":"unavailable"}
+  },
+  {
+    "case": "withholds results for mixed currencies",
+    "rows": [
+      {"id":"1","name":"A","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":10,"standardPrice":4},
+      {"id":"2","name":"B","organizationId":"1","active":true,"saleOk":true,"currencyId":"8","uomId":"3","uomPoId":"3","listPrice":5,"standardPrice":2}
+    ],
+    "expected": {"outcome":"unavailable"}
+  },
+  {
+    "case": "withholds results for unverified unit conversion",
+    "rows": [
+      {"id":"1","name":"A","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"4","uomPoId":"3","listPrice":10,"standardPrice":4},
+      {"id":"2","name":"B","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":5,"standardPrice":2}
+    ],
+    "expected": {"outcome":"unavailable"}
+  },
+  {
+    "case": "withholds a winner when the selected products are already at or below cost",
+    "rows": [
+      {"id":"1","name":"A","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":10,"standardPrice":10},
+      {"id":"2","name":"B","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":5,"standardPrice":8}
+    ],
+    "expected": {"outcome":"unavailable"}
+  },
+  {
+    "case": "withholds results when a selected product is inactive",
+    "rows": [
+      {"id":"1","name":"A","organizationId":"1","active":false,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":10,"standardPrice":3},
+      {"id":"2","name":"B","organizationId":"1","active":true,"saleOk":true,"currencyId":"2","uomId":"3","uomPoId":"3","listPrice":5,"standardPrice":2}
+    ],
+    "expected": {"outcome":"unavailable"}
+  }
+]
