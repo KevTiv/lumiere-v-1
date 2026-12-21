@@ -33,6 +33,12 @@ The tests measure visibility before a click or screenshot can scroll a hidden an
 | 11. Close ticket was immediately visible while Save and Cancel required scrolling. | [Helpdesk](../../app/%28modules%29/helpdesk/helpdesk-ticket-dialog.tsx) keeps form actions visible during editing. Ticket actions contains Close and Reopen. Check both states, open the menu by keyboard, verify unsaved edits block status changes and dismiss it without losing the subject. |
 | 12. Projects displayed the raw value `InProgress`. | Look up existing task state translations. Assert “In Progress” in the same row as the deadline and progress. Keep an unrecognized status readable via the original text. |
 
+## Dashboard follow-up
+
+**13. Shortcuts looked like a second row of metrics.** On revision `f41b5152b`, the Inventory dashboard gave four shortcuts equal columns and 90 px of height on desktop. In module insights, large queue counts and record links came before the shortcuts.
+
+The [shared widget](../../../packages/ui/src/pages/widgets/quick-actions-widget.tsx) now lays out compact buttons with leading icons. [Module insights](../../components/module-insights.tsx) places shortcuts first and groups filters with their records. The [dashboard checks](dashboard-actions.spec.ts) capture the Inventory shortcuts and metrics together, verify at least 44 px of touch height, then exercise queue selection and keyboard order in Sales.
+
 ## Limits and further coverage
 
 The checks use English, light mode, Linux Chromium and synthetic data. They exercise selected axe rules and emulated touch. The Forensics fixture renders the activity component in isolation. Signed-in shells, access checks, production writes, screen readers, physical devices, Safari, dark mode and longer translations still need separate validation.

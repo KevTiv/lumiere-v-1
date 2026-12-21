@@ -1,6 +1,7 @@
 @import "../../../app/globals.css";
 @source "../../../../packages/ui/src";
 @source "../../../app/(modules)/accounting";
+@source "../../../components/module-insights.tsx";
 
 body { margin: 0; }
 @source "../../../app/(modules)/subscriptions";

@@ -13,17 +13,25 @@ test("zero-valued financial series can state their domain meaning without changi
   expect(original).toContain("No data for this period yet.")
 })
 
-test("tile groups keep a single outer treatment unless explicitly framed", () => {
-  const tiles: DashboardWidget[] = [
+test("metrics and shortcuts show one title and respect explicit card framing", () => {
+  const widgets: DashboardWidget[] = [
     { id: "stats", type: "stat-cards", title: "Metrics", width: "full", data: { stats: [{ label: "Orders", value: 4 }] } },
     { id: "actions", type: "quick-actions", title: "Actions", width: "full", data: { actions: [{ id: "new", label: "Create order", icon: "plus" }] } },
   ]
-  for (const widget of tiles) {
+  for (const widget of widgets) {
     const unframed = renderToStaticMarkup(<DashboardWidgetRenderer widget={widget} widthClass="" />)
     expect(unframed).not.toContain('data-slot="card"')
-    expect(unframed).toContain(widget.title)
+    expect(unframed.split(widget.title)).toHaveLength(2)
     const framed = renderToStaticMarkup(<DashboardWidgetRenderer widget={{ ...widget, useCard: true }} widthClass="" />)
     expect(framed).toContain('data-slot="card"')
+    expect(framed.split(widget.title)).toHaveLength(2)
+  }
+})
+
+test("empty shortcuts leave no heading, frame or grid cell", () => {
+  const widget: DashboardWidget = { id: "actions", type: "quick-actions", title: "Actions", width: "full", data: { actions: [] } }
+  for (const useCard of [false, true]) {
+    expect(renderToStaticMarkup(<DashboardWidgetRenderer widget={{ ...widget, useCard }} widthClass="" />)).toBe("")
   }
 })
 

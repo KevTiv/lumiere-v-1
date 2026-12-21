@@ -105,14 +105,17 @@ const CHART_WIDGET_TYPES = new Set<WidgetType>([
 
 export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading = false, exportProvenance, emptyMessage }: WidgetRendererProps) {
   const chartRef = useRef<HTMLDivElement>(null)
-  // Tile groups already frame each action or value. Preserve explicit layout choices.
+  // Metric strips and action rows provide their own layout unless explicitly framed.
   const useCard = widget.useCard ?? (widget.type !== "stat-cards" && widget.type !== "quick-actions")
   const isChart = CHART_WIDGET_TYPES.has(widget.type)
   const canExportCsv = (isChart && widget.type !== "radial-gauge") || widget.type === "table" || widget.type === "tabbed-table"
 
-  const showHeader = Boolean(widget.title) || isChart || canExportCsv
+  const inlineTitle = widget.type === "quick-actions" && !useCard
+  const showHeader = (Boolean(widget.title) && !inlineTitle) || isChart || canExportCsv
   const source = isLoading ? undefined : widget.sourceRecords
   const [selection, setSelection] = useState<{ scope: string; category: string } | null>(null)
+  if (widget.type === "quick-actions" && !widget.data.actions.length) return null
+
   const selected = selection && selection.scope === source?.scopeKey ? selection.category : null
   const selectCategory = source
     ? (name: string | null) => setSelection(name && source.byCategory.has(name)
@@ -195,7 +198,7 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
       case "ios-tiles":
         return <IosTileWidget data={widget.data} />
       case "quick-actions":
-        return <QuickActionsWidget data={widget.data} />
+        return <QuickActionsWidget data={widget.data} title={inlineTitle ? widget.title : undefined} />
       case "combo-chart":
         return <ComboTrendChart {...widget.data} />
       case "step-chart":

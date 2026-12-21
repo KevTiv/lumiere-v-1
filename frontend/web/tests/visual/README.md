@@ -13,7 +13,7 @@ The runner starts the fixture on port 3111 and can reuse a local instance. A col
 
 ## Coverage
 
-The suite has 58 regular tests and 41 reference images. The fixture helper checks for horizontal page overflow. Individual tests also check for clipping inside cards, scroll containers and form fields. Some tables and the month grid intentionally scroll inside their own containers.
+The suite has 63 regular tests and 46 reference images. The fixture helper checks for horizontal page overflow. Individual tests also check for clipping inside cards, scroll containers and form fields. Some tables and the month grid intentionally scroll inside their own containers.
 
 | Area | What the tests check |
 | --- | --- |
@@ -22,6 +22,7 @@ The suite has 58 regular tests and 41 reference images. The fixture helper check
 | Products, Warehouse and Fleet | Search hint, readable words in populated tables, empty results and recovery |
 | Sales and Subscriptions | Form labels and spacing, description lists, aligned card actions with distinct names and destinations |
 | Workspace, widget gallery and Reports | Search label, mobile scrolling and footer actions, inactive tab contrast |
+| Dashboard shortcuts and queues | Button heights, inline icons, wrapping next to KPIs, keyboard order, queue selection and matching records |
 | Module insights | Trend captions against the actual date buckets in the chart data |
 | POS | First and last product, category visibility, session selection, cart and filter state, quantity, totals, cash tender, change and pending payment recovery |
 | Proposals | Product names, aligned amounts, discounts, keyboard focus, reorder targets and checklist states |
@@ -34,9 +35,10 @@ The suite has 58 regular tests and 41 reference images. The fixture helper check
 
 ## Run a focused check
 
-[The module review](MODULE-AUDIT.md) links the 12 findings to fixes and regression checks. All checks run as ordinary Playwright assertions. A failure in a previously affected layout fails the suite.
+[The module review](MODULE-AUDIT.md) links the findings to fixes and regression checks. All checks run as ordinary Playwright assertions. A failure in a previously affected layout fails the suite.
 
 - `layout.spec.ts` covers shared layouts and workflows including accounting and productivity.
+- `dashboard-actions.spec.ts` compares Inventory shortcuts with the adjacent metrics at 320, 390 and 1080 px and exercises Sales queue filters with touch and keyboard.
 - `modules.spec.ts` exercises production views in the module and navigation fixtures.
 - `module-layout.spec.ts` checks responsive layouts, control geometry and keyboard and touch interactions. Run a specific case with `pnpm test:visual module-layout.spec.ts --grep "register categories"`.
 
