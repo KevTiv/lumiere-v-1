@@ -1,3 +1,4 @@
+import { HttpResponseError } from "@lumiere/api-client/response-error"
 import type { AiChatSessionRow } from "@lumiere/query-hooks/hooks/ai-memory"
 import { WITHHELD_VERIFICATION_OUTCOMES, isWithheldAnswerNotice } from "@lumiere/erp-shared/ai-withheld-notice"
 
@@ -26,20 +27,38 @@ export function scopedAssistantSession(storage: Pick<Storage, "getItem" | "setIt
   return next
 }
 
+/** The same words can belong to different runs. A conflicting receipt is
+ * neither an acknowledgement nor permission to append another copy. */
+export function hasSavedChatMessage(rows: HistoryRow[], role: "user" | "assistant", content: string, metadata: string | null) {
+  const row = rows.find(row => row.role === role)
+  if (!row) return false
+  if (row.content !== content || row.metadata !== metadata) throw new Error("Chat receipt does not match the turn")
+  return true
+}
+
 /** A history failure must not discard the answer or replay a partially saved exchange. */
-export async function saveAssistantHistory({ ensureSession, appendUser, appendAssistant, isCurrent }: {
+export async function saveAssistantHistory({ ensureSession, appendUser, appendAssistant, isCurrent, saved }: {
   ensureSession: () => Promise<void>
   appendUser: () => Promise<void>
   appendAssistant: () => Promise<void>
   isCurrent: () => boolean
+  saved?: (role: "user" | "assistant") => Promise<boolean>
 }): Promise<AssistantHistoryResult> {
   try {
     if (!isCurrent()) return "scope-changed"
     await ensureSession()
-    if (!isCurrent()) return "scope-changed"
-    await appendUser()
-    if (!isCurrent()) return "scope-changed"
-    await appendAssistant()
+    for (const [role, append] of [["user", appendUser], ["assistant", appendAssistant]] as const) {
+      if (!isCurrent()) return "scope-changed"
+      try {
+        await append()
+      } catch (error) {
+        // Only a lost acknowledgement is ambiguous. The database enforces
+        // identical content per actor, company, session, turn and role.
+        if (!saved || !isCurrent() || !(error instanceof TypeError ||
+          (error instanceof HttpResponseError && (error.status === 408 || error.status >= 500)))) throw error
+        if (!await saved(role) && isCurrent()) await append()
+      }
+    }
     return isCurrent() ? "saved" : "scope-changed"
   } catch {
     return isCurrent() ? "failed" : "scope-changed"

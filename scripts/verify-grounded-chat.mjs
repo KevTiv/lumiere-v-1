@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Authenticated release acceptance for indexed documents, an optional live journal and optional scenarios.
+import { randomUUID } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { setTimeout as pause } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
@@ -276,6 +277,8 @@ async function readRegistryFixtures(env, stage, { fetcher, wait, onPending, now 
   return { origin, config: authenticateRegistryFixtures(original.fixtures, accessTokens, preflightOnly, credentialFor, now) }
 }
 
+const hasGenerationMetadata = body => body.run_id != null || body.agent_id != null || body.provider != null || body.model != null
+
 function verifyProviderReply(body) {
   requireValue(body.retrieval_degraded === false && text(body.provider) && text(body.model)
     && positive(body.run_id), 'chat did not return a completed provider response with healthy retrieval')
@@ -308,7 +311,7 @@ function hasFact(value, fact) {
 }
 
 function verifyJournalReply(body, fixture) {
-  const generated = body.provider != null || body.model != null || body.run_id != null
+  const generated = hasGenerationMetadata(body)
   if (generated) verifyProviderReply(body)
   else requireValue(body.retrieval_degraded === false && Array.isArray(body.verification?.methods)
     && body.verification.methods.includes('deterministic'), 'journal answer lacks deterministic read verification')
@@ -334,29 +337,32 @@ function verifyJournalReply(body, fixture) {
 
 function verifyUngroundedReply(body) {
   requireValue(Array.isArray(body.sources) && body.sources.length === 0
-    && body.run_id == null && body.provider == null && body.model == null
+    && !hasGenerationMetadata(body)
     && body.verification == null && body.provenance == null,
   'journal lookup should stop without generation or evidence')
 }
 
+// Independent release assertion against the public AG-UI wire contract.
 function completedStream(raw) {
-  let metadata, done = false
+  let run, messageId, result
   const answer = []
   for (const block of raw.split(/\r?\n\r?\n/)) {
-    const event = /^event: *(.*)$/m.exec(block)?.[1]
-    if (!event) continue
-    requireValue(!done, 'chat sent events after completion')
     const data = [...block.matchAll(/^data: ?(.*)$/gm)].map(match => match[1]).join('\n')
-    if (event === 'delta') answer.push(data)
-    if (event === 'sources') {
-      requireValue(!metadata, 'chat sent duplicate source metadata')
-      try { metadata = JSON.parse(data) } catch { throw new Error('chat returned invalid source metadata') }
-    }
-    if (event === 'error') throw new Error('chat returned a stream error')
-    if (event === 'done') done = true
+    if (!data) continue
+    requireValue(!result, 'chat sent events after completion')
+    let chunk
+    try { chunk = JSON.parse(data) } catch { throw new Error('chat returned invalid event data') }
+    if (chunk.type === 'RUN_STARTED' && !run) run = chunk
+    else if (chunk.type === 'TEXT_MESSAGE_START' && run && !messageId) messageId = chunk.messageId
+    else if (chunk.type === 'TEXT_MESSAGE_CONTENT' && messageId && chunk.messageId === messageId) answer.push(chunk.delta)
+    else if (chunk.type === 'TEXT_MESSAGE_END' && chunk.messageId === messageId) continue
+    else if (chunk.type === 'RUN_FINISHED' && run && run.runId === chunk.runId && run.threadId === chunk.threadId) result = chunk.result
+    else throw new Error('chat returned an unexpected event')
   }
-  requireValue(done && metadata && typeof metadata === 'object', 'chat stream did not complete with source metadata')
-  return { ...metadata, answer: answer.join('') }
+  const content = answer.join('')
+  requireValue(result?.version === 1 && result.route === 'rag' && result.metadata && result.length === content.length
+    && messageId === `${result.turnId}:assistant`, 'chat stream did not complete with source metadata')
+  return { ...result.metadata, answer: content }
 }
 
 async function requestChat(origin, fetcher, label, session, query, uiContext, extra) {
@@ -366,7 +372,10 @@ async function requestChat(origin, fetcher, label, session, query, uiContext, ex
   try {
     return await fetcher(`${origin}/api/ai/rag/stream`, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(chatTimeoutMs),
-      headers: { Origin: origin, ...authentication, 'Content-Type': 'application/json' },
+      headers: {
+        Origin: origin, ...authentication, 'Content-Type': 'application/json',
+        'x-lumiere-chat-turn': randomUUID(), 'x-lumiere-chat-thread': randomUUID(), 'x-lumiere-chat-run': randomUUID(),
+      },
       body: JSON.stringify({ companyId: session.companyId, query, ...(uiContext && { ui_context: uiContext }), ...extra }),
     })
   } catch {
@@ -410,7 +419,7 @@ const isWithheld = body => ['requires_review', 'blocked'].includes(body.verifica
 // Run status, verification outcome and sources; never only the reply text.
 function verifyRunReply(body, { requireVerification = true } = {}) {
   requireValue(body.retrieval_degraded === false && Array.isArray(body.sources), 'chat did not return healthy retrieval and sources')
-  const generated = body.provider != null || body.model != null || body.run_id != null
+  const generated = hasGenerationMetadata(body)
   if (generated) verifyProviderReply(body)
   if (requireVerification || body.verification != null) {
     requireValue(['admitted', 'qualified'].includes(body.verification?.outcome), 'chat did not release a verified answer')
@@ -497,7 +506,11 @@ async function runScenarios(origin, fetcher, config, result) {
         const response = await requestChat(origin, fetcher, label, session, query, uiContext, extra)
         let skipped = false
         await checkStream(response, label, (body, raw) => {
-          if (countWithheld && withholdable && isWithheld(body)) { skipped = true; return }
+          if (countWithheld && withholdable && isWithheld(body)) {
+            requireValue(positive(body.run_id), 'withheld answer is missing its model run ID')
+            skipped = true
+            return
+          }
           check(body, raw)
         })
         withheld ||= skipped

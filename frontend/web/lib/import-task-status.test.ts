@@ -8,7 +8,8 @@ import {
   readChatImportTaskStatus,
   scopedImportTaskStatuses,
 } from "./import-task-status"
-import { assistantAnswerMetadata, readAssistantStream } from "./assistant-turn"
+import { assistantAnswerMetadata } from "./assistant-turn"
+import { replay } from "../tests/fixtures/assistant-chat"
 
 const now = Date.parse("2026-11-07T12:00:00Z")
 const status = {
@@ -510,14 +511,8 @@ test("completed chat streams preserve deterministic cards alongside withheld pro
     sources: [],
     import_task_statuses: [{ ...status, nativeResults: [nativeResult] }],
   }
-  const response = new Response(
-    `event: delta\ndata: This answer was withheld.\n\nevent: sources\ndata: ${JSON.stringify(metadata)}\n\nevent: done\ndata: {}\n\n`,
-    { headers: { "content-type": "text/event-stream" } },
-  )
-  const result = await readAssistantStream(response, (raw) =>
-    assistantAnswerMetadata(JSON.parse(raw)),
-  )
-  assert.equal(result.answer, "This answer was withheld.")
+  const result = await replay({ ...metadata, answer: "Raw withheld text", run_id: 7, verification: { outcome: "blocked", methods: [] } })
+  assert.equal(result.answer, "This answer could not be verified and was withheld.")
   assert.equal(
     result.importTasks?.[0]?.proposals[0]?.verifiedResult?.recordCount,
     2,

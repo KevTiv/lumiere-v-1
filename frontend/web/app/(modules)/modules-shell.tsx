@@ -48,7 +48,6 @@ import {
   resolveAiSourceHref,
 } from "@lumiere/query-hooks/ai-ui-context"
 import {
-  chatActionsToMetadata,
   requestedOrderReducer,
   parseStoredChatActions,
   parseStoredChatRunId,
@@ -58,8 +57,8 @@ import {
   useUpdateAiChatSession,
   type AiChatHistoryReference,
   useAppendAiChatMessage,
+  savedChatTurn,
   useCreateAiChatSession,
-  useAiMemoryRag,
   type AiRagSource,
 } from "@lumiere/query-hooks/hooks/ai-memory"
 import {
@@ -99,15 +98,16 @@ import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection
 import { performSignOut } from "@/lib/auth-sign-out"
 import { revokeOfflineReaders } from "@/lib/offline-lifecycle"
 import {
-  turnFailure, assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantRagPath, assistantSetupFailure, coordinateAssistantTurn,
-  parseStoredAssistantRecovery, parseStoredContextRecovery, readAssistantReply, withAssistantRecoveryMetadata, type AssistantTurnFailure,
+  turnFailure, assistantAnswer, assistantHistoryResult, assistantOutputWithheld, assistantSetupFailure, coordinateAssistantTurn,
+  parseStoredAssistantRecovery, parseStoredContextRecovery, withAssistantRecoveryMetadata, type AssistantTurnFailure,
 } from "@/lib/assistant-turn"
 import { i18n } from "@lumiere/i18n"
 import { discoverRunners, followRunnerTurn, startRunnerTurn } from "@/lib/local-runner-client"
 import { localRunnerOptions, LocalRunnerControls, type RunnerView } from "@/lib/local-runner-controls"
 import { initialRunnerActivity, readRunnerReceipt, type RunnerReceipt } from "@/lib/local-runner-state"
 import { readChatAttachments, readStoredChatAttachmentNames } from "@/lib/ai-chat-attachments"
-import { MAX_ASSISTANT_PINS, assistantHistoryScope, assistantSessionDate, saveAssistantHistory } from "@/lib/assistant-history"
+import { MAX_ASSISTANT_PINS, assistantHistoryScope, assistantSessionDate, hasSavedChatMessage, saveAssistantHistory } from "@/lib/assistant-history"
+import { useAssistantChat } from "@/lib/use-assistant-chat"
 import { assistantHistoryLink, useAssistantChatHistory } from "@/lib/use-assistant-chat-history"
 import { useAssistantHistoryReferences } from "@/lib/use-assistant-history-references"
 import { useChatImportTasks } from "@/lib/chat-import-tasks"
@@ -200,9 +200,9 @@ type InFlightTurn = {
   controller: AbortController
   progress?: TurnProgress
   canStop?: boolean
-  stopped?: boolean
+  slot: 0 | 1
+  stopped?: string
   projection?: Extract<TurnProjection, { settled: false }>
-  frame?: number
 }
 const MAX_RECENT_CHAT_TURNS = 4
 
@@ -280,14 +280,17 @@ function ErpAiChatPanel({
   const requestedAgentId = chatAgents.some(({ value }) => value === selectedAgent)
     ? Number(selectedAgent)
     : undefined
-  const rag = useAiMemoryRag()
   const actionDraft = useAiActionDraft()
   const readScope = { actor: identity, organizationId: orgId, companyId: operatingCompanyId }
   const history = useAssistantChatHistory(readScope, props.open, onRevealChat)
   const actorHistoryScope = history.scope
   const sessionKey = history.sessionKey
-  const historyScope = JSON.stringify([identity, organizationId, operatingCompanyId, sessionKey])
-  const runnerReceiptKey = `lumiere:local-runner:v1:${historyScope}`
+  const access = useMemo(() => assistantAccess(rbac, actionScope, {
+    workspaceProfile, farmOperationsEnabled, firstOrgProfile,
+  }), [rbac, actionScope, workspaceProfile, farmOperationsEnabled, firstOrgProfile])
+  const sessionScope = JSON.stringify([identity, organizationId, operatingCompanyId, sessionKey])
+  const historyScope = JSON.stringify([sessionScope, access.authorizationKey])
+  const runnerReceiptKey = `lumiere:local-runner:v1:${sessionScope}`
   const runnerQuery = useQuery({
     queryKey: ["assistant-local-runner", actorHistoryScope],
     enabled: Boolean(props.open && actorHistoryScope && operatingCompanyId && operatingCompanyId > 0),
@@ -304,26 +307,16 @@ function ErpAiChatPanel({
   const availableHistory = !history.unavailable && (!history.session.isError || Boolean(history.session.data))
   const [failedHistoryScope, setFailedHistoryScope] = useState<string | null>(null)
   const [, refreshSending] = useState(0)
+  // A second SDK owner lets a background conversation finish independently.
+  const owner = JSON.stringify([actorHistoryScope, access.authorizationKey])
+  const primary = useAssistantChat(owner)
+  const secondary = useAssistantChat(owner)
   const inFlight = useRef(new Map<string, InFlightTurn>())
   const recentTurns = useRef(new Map<string, TurnProjection>())
   // Set when the user dismisses "Using: ..."; held until an answer with sources lands.
   const clearFollowUpAnchors = useRef<string | null>(null)
   const currentHistoryScope = useRef(historyScope)
   currentHistoryScope.current = historyScope
-  const currentActorHistory = useRef({ scope: actorHistoryScope })
-  if (currentActorHistory.current.scope !== actorHistoryScope) currentActorHistory.current = { scope: actorHistoryScope }
-  useEffect(() => {
-    const requests = inFlight.current
-    const recent = recentTurns.current
-    return () => {
-      for (const { controller, frame } of requests.values()) {
-        controller.abort()
-        if (frame !== undefined) cancelAnimationFrame(frame)
-      }
-      requests.clear()
-      recent.clear()
-    }
-  }, [actorHistoryScope])
   const updateChatSession = useUpdateAiChatSession(readScope)
   const [rename, setRename] = useState<{ scope: string; title: string } | null>(null)
   const [historyCommandError, setHistoryCommandError] = useState<{ scope: string; message: string } | null>(null)
@@ -362,10 +355,20 @@ function ErpAiChatPanel({
   revealWorkspace.current = onRevealWorkspace
   const activeScope = useRef<string | null>(null)
   activeScope.current = actorHistoryScope
-  const access = useMemo(() => assistantAccess(rbac, actionScope, {
-    workspaceProfile, farmOperationsEnabled, firstOrgProfile,
-  }), [rbac, actionScope, workspaceProfile, farmOperationsEnabled, firstOrgProfile])
   const { contextOptions, allowedModules: allowedActionModules, canOpenSkillSetup } = access
+  const currentActorHistory = useRef({ scope: actorHistoryScope, authorizationKey: access.authorizationKey })
+  if (currentActorHistory.current.scope !== actorHistoryScope || currentActorHistory.current.authorizationKey !== access.authorizationKey) {
+    currentActorHistory.current = { scope: actorHistoryScope, authorizationKey: access.authorizationKey }
+  }
+  useEffect(() => {
+    const requests = inFlight.current
+    const recent = recentTurns.current
+    return () => {
+      for (const { controller } of requests.values()) controller.abort()
+      requests.clear()
+      recent.clear()
+    }
+  }, [actorHistoryScope, access.authorizationKey])
   const reviewedActions = useMemo(() => reviewedActionsFor(access), [access])
   const [proposal, setProposal] = useState<{ scope: string; text: string } | null>(null)
   const canPropose = access.canPrepareWorkflow && props.open && !history.archived && !history.unavailable
@@ -511,6 +514,7 @@ function ErpAiChatPanel({
       model?: string | null
       actions?: ChatAction[]
       runId?: number
+      requestId?: string
       guides?: GuideReference[]
       importTaskIds?: string[]
       recoveryPath?: ChatMessage["recoveryPath"]
@@ -522,44 +526,39 @@ function ErpAiChatPanel({
       if (!sessionKey || !orgReady || operatingCompanyId == null || operatingCompanyId <= 0) return
       const { actorRequest } = args
       if (currentActorHistory.current !== actorRequest) return
-      const result = await saveAssistantHistory({
-        ensureSession: async () => undefined,
-        isCurrent: () => currentActorHistory.current === actorRequest,
-        appendUser: async () => { await appendMessage.mutateAsync({
-          session_key: sessionKey,
-          role: "user",
+      const drafts = args.actions?.filter(action => action.type === "draft" && action.draft != null)
+      const actions = withNativeActionsMetadata(drafts?.length ? JSON.stringify({ actions: drafts }) : null, args.actions)
+      const references = withGuideReferencesMetadata(actions, args.guides)
+      const recovery = withAssistantRecoveryMetadata(references, args.recoveryPath, args.contextRecovery)
+      const turn = withStoredTurnMetadata(args.turnId, args.earlierContextUnavailable, recovery, args.importTaskIds, args.retryOfTurnId, args.outputRequest)
+      const messages = {
+        user: {
           content: args.userText,
-          ui_context_json: JSON.stringify(args.uiContext ?? null),
-          metadata: JSON.stringify({ turnId: args.turnId, ...(args.retryOfTurnId && { retryOfTurnId: args.retryOfTurnId }), ...(args.attachmentNames?.length ? { attachmentNames: args.attachmentNames } : {}), ...(args.historyRefs?.length ? { historyRefs: args.historyRefs } : {}) }),
-        }) },
-        appendAssistant: async () => { await appendMessage.mutateAsync({
-          session_key: sessionKey,
-          role: "assistant",
+          metadata: JSON.stringify({
+            turnId: args.turnId, retryOfTurnId: args.retryOfTurnId,
+            attachmentNames: args.attachmentNames, historyRefs: args.historyRefs,
+          }),
+        },
+        assistant: {
           content: args.assistantText,
           sources_json: JSON.stringify(args.sources),
-          ui_context_json: JSON.stringify(args.uiContext ?? null),
           model: args.model ?? null,
           duration_ms: args.durationMs ?? null,
-          ...assistantHistoryResult(args.verification, withStoredTurnMetadata(args.turnId, args.earlierContextUnavailable, withAssistantRecoveryMetadata(
-            withGuideReferencesMetadata(
-              withNativeActionsMetadata(
-                args.actions?.length || args.runId != null
-                  ? chatActionsToMetadata(
-                      (args.actions ?? []).filter(
-                        (action): action is Extract<ChatAction, { type: "draft" }> =>
-                          action.type === "draft" && action.draft != null,
-                      ),
-                      args.runId,
-                    )
-                  : null,
-                args.actions,
-              ),
-              args.guides,
-            ),
-            args.recoveryPath,
-            args.contextRecovery,
-          ), args.importTaskIds, args.retryOfTurnId, args.outputRequest)),
-        }) },
+          ...assistantHistoryResult(args.verification, turn, args),
+        },
+      }
+      const append = (role: keyof typeof messages) => appendMessage.mutateAsync({
+        session_key: sessionKey, role, ui_context_json: JSON.stringify(args.uiContext ?? null), ...messages[role],
+      })
+      const result = await saveAssistantHistory({
+        ensureSession: async () => undefined,
+        saved: async role => {
+          const rows = await savedChatTurn(operatingCompanyId, sessionKey, args.turnId)
+          return hasSavedChatMessage(rows, role, messages[role].content, messages[role].metadata)
+        },
+        isCurrent: () => currentActorHistory.current === actorRequest,
+        appendUser: () => append("user"),
+        appendAssistant: () => append("assistant"),
       })
       if (result === "failed") setFailedHistoryScope(historyScope)
     },
@@ -728,7 +727,7 @@ function ErpAiChatPanel({
       input: string | ChatSkillTurn | CashConfirmation,
       signal: AbortSignal,
       setProgress: (progress: TurnProgress, canStop?: boolean) => void,
-      onDelta?: (delta: string) => void,
+      ask: ReturnType<typeof useAssistantChat>["ask"],
       guideRefs?: GuideReference[],
       questionGuide?: GuideDraft,
       hasUnsavedGuideEdits = false,
@@ -894,6 +893,11 @@ function ErpAiChatPanel({
       }
       await ensureSession(userText)
       if (!isCurrent()) throw new Error("The conversation company changed.")
+      const requireSelectedAgent = () => {
+        if (selectedAgent !== "default" && requestedAgentId == null) {
+          throw new Error("The selected AI agent is no longer available. Choose another agent.")
+        }
+      }
       const selectedDocument = !questionGuide && scopedSelectionDraft && userText.includes(scopedSelectionDraft.text)
         ? scopedSelectionDraft
         : null
@@ -902,24 +906,20 @@ function ErpAiChatPanel({
         if (!documentSelectionMatchesScope(selectedDocument.selection, orgId, operatingCompanyId)) {
           throw new Error("The company changed. Reopen the file before asking.")
         }
-        if (selectedAgent !== "default" && requestedAgentId == null) {
-          throw new Error("The selected AI agent is no longer available. Choose another agent.")
-        }
+        requireSelectedAgent()
         try {
-          setProgress("answering", Boolean(onDelta))
-          const answer = assistantAnswer(await rag.mutateAsync({
+          const answer = await ask({
             // The authorized spreadsheet route accepts only these exact questions and no history context.
             query: selectedDocument.action === "explain"
               ? "Explain the selected spreadsheet cells."
               : "Check the selected spreadsheet cells for issues.",
             companyId: operatingCompanyId,
-            signal,
             spreadsheet_selection: documentSelectionAnalysisReference(selectedDocument.selection),
             ...(requestedAgentId ? { agent_id: requestedAgentId } : {}),
-          }))
+          }, turnId, signal)
           if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
           const sources = answer.sources.map(mapRagSourceToChatSource)
-          await saveReply({ userText, assistantText: answer.answer, sources, uiContext: null, runId: answer.run_id, verification: answer.verification })
+          await saveReply({ userText, assistantText: answer.answer, sources, uiContext: null, runId: answer.run_id, model: answer.model, requestId: answer.requestId, verification: answer.verification })
           if (selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
           return { content: answer.answer, sources, runId: answer.run_id, earlierContextUnavailable: answer.earlierContextUnavailable, outputRequest, outputUnavailable: assistantOutputWithheld(answer.verification) }
         } catch (error) {
@@ -927,8 +927,6 @@ function ErpAiChatPanel({
           const setup = assistantSetupFailure(error)
           if (!setup) throw error
           return { content: setup.message, recoveryPath: setup.recoveryPath, sources: [] as ChatMessageSourceRef[] }
-        } finally {
-          setProgress(undefined)
         }
       }
       const { includeTypes, uiContext } = buildRequestContext(userText, questionGuide)
@@ -1056,51 +1054,17 @@ function ErpAiChatPanel({
         isCurrent,
         answer: async () => {
           if (orderReducer) return undefined
-          try {
-            if (selectedAgent !== "default" && requestedAgentId == null) {
-              throw new Error("The selected AI agent is no longer available. Choose another agent.")
-            }
-            setProgress("answering", Boolean(onDelta))
-            if (!onDelta) return assistantAnswer(await rag.mutateAsync({
-              query: generationQuery, companyId: operatingCompanyId,
-              ...continuity,
-              signal,
-              include_types: includeTypes, ui_context: uiContext, guide_refs: guideRefs, import_task_refs: importTaskRefs,
-              attachments,
-              ...(requestedAgentId ? { agent_id: requestedAgentId } : {}),
-            }))
-            const explicitRecord = uiContext?.explicit_record === true
-            // The live-record path already returns a verified complete reply.
-            // Pick JSON before dispatch so a lost stream never reruns the turn.
-            const response = await fetch(assistantRagPath(explicitRecord), {
-              signal,
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                query: generationQuery, companyId: operatingCompanyId,
-                ...continuity,
-                ...(requestedAgentId ? { agent_id: requestedAgentId } : {}),
-                ...(includeTypes.length ? { include_types: includeTypes } : {}),
-                ...(uiContext ? { ui_context: uiContext } : {}),
-                ...(guideRefs?.length ? { guide_refs: guideRefs } : {}),
-                ...(importTaskRefs?.length ? { import_task_refs: importTaskRefs } : {}),
-                ...(attachments.length ? { attachments } : {}),
-              }),
-            })
-            // A missing reply does not establish the gateway outcome, so do not redispatch.
-            return await readAssistantReply(response, explicitRecord ? "json" : "sse", (delta) => {
-              if (isCurrent()) onDelta(delta)
-            })
-          } finally {
-            setProgress(undefined)
-          }
+          requireSelectedAgent()
+          return ask({
+            query: generationQuery, companyId: operatingCompanyId, ...continuity,
+            agent_id: requestedAgentId ?? undefined, include_types: includeTypes, ui_context: uiContext,
+            guide_refs: guideRefs, import_task_refs: importTaskRefs, attachments,
+          }, turnId, signal)
         },
         drafts: orderReducer ? async () => {
+          requireSelectedAgent()
           setProgress("preparing_draft")
           try {
-            if (selectedAgent !== "default" && requestedAgentId == null) {
-              throw new Error("The selected AI agent is no longer available. Choose another agent.")
-            }
             const result = await resolveActionDrafts(userText, orderReducer, retryOfTurnId ?? turnId, Boolean(retryOfTurnId))
             draftRunId = result.runId
             return result.actions
@@ -1144,7 +1108,7 @@ function ErpAiChatPanel({
       const runId = draftRunId ?? out?.run_id
       await saveReply({
         userText, attachmentNames, assistantText: content, sources, uiContext, guides, importTaskIds,
-        earlierContextUnavailable: out?.earlierContextUnavailable,
+        earlierContextUnavailable: out?.earlierContextUnavailable, requestId: out?.requestId,
         durationMs: Math.round(performance.now() - started), model: out?.model ?? null,
         actions: actions.length ? actions : undefined, runId, recoveryPath,
         verification: out?.verification, contextRecovery: out?.contextRecovery,
@@ -1152,18 +1116,21 @@ function ErpAiChatPanel({
       if (out && selectedReferences?.length && isCurrent()) clearReferences(sessionKey)
       return { content, outputRequest, outputUnavailable: !orderReducer && (!out || assistantOutputWithheld(out.verification)), attachmentsConsumed: turn.answer.kind === "ready" && !out?.contextRecovery, runId, sources, guides, recoveryPath, contextRecovery: out?.contextRecovery, importTaskIds, importTasks: taskStatuses, actions: actions.length ? actions : undefined, earlierContextUnavailable: out?.earlierContextUnavailable }
     },
-    [plannerEnabled, pendingReview, reviewScope, mayReview, reviewCash, access, lowStockUnavailable, orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, rag, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
+    [plannerEnabled, pendingReview, reviewScope, mayReview, reviewCash, access, lowStockUnavailable, orgId, orgReady, identity, operatingCompanyId, selectedAgent, requestedAgentId, companiesQuery.isLoading, sessionKey, actorHistoryScope, history.archived, availableHistory, historyRefs, clearReferences, ensureSession, buildRequestContext, resolveActionDrafts, persistExchange, actionScope, workspaceScope, module, allowedActionModules, pageComposition?.page, importTasks.focusedTask, scopedSelectionDraft, farmOperationsEnabled, runnerDiscovery?.enabled, selectedRunner, runnerReceiptKey, historyScope],
   )
-  const sendTurn = useCallback(async (text: string | ChatSkillTurn | CashConfirmation, onDelta?: (delta: string) => void, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => {
+  const sendTurn = useCallback(async (text: string | ChatSkillTurn | CashConfirmation, turnId?: string, guideRefs?: GuideReference[], guide?: GuideDraft, hasUnsavedGuideEdits = false, files: readonly File[] = [], restoredRunner?: RunnerReceipt, retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => {
     if (inFlight.current.has(historyScope) || inFlight.current.size >= 2) {
       throw new Error(i18n.t("aiChat.history.waitForReply", { defaultValue: "Wait for an Assistant response to finish before sending another message." }))
     }
     if (!restoredRunner && selectedAgent.startsWith("local:") && storedRunnerReceipt(runnerReceiptKey)) {
       throw new Error("Reconnect to the existing local run before sending another message.")
     }
+    const slot = [...inFlight.current.values()].some(turn => turn.slot === 0) ? 1 : 0
+    const chat = slot === 0 ? primary : secondary
     const request: InFlightTurn = {
+      slot,
       controller: new AbortController(),
-      projection: (onDelta || restoredRunner || typeof text !== "string") && turnId ? { id: turnId, userText: typeof text === "string" ? text : text.question, content: "", timestamp: new Date(), settled: false } : undefined,
+      projection: turnId ? { id: turnId, userText: typeof text === "string" ? text : text.question, content: "", timestamp: new Date(), settled: false } : undefined,
     }
     const setProgress = (progress: TurnProgress, canStop = false) => {
       if (request.controller.signal.aborted || inFlight.current.get(historyScope) !== request) return
@@ -1171,21 +1138,6 @@ function ErpAiChatPanel({
       request.canStop = canStop
       refreshSending(version => version + 1)
     }
-    const deliverDelta = onDelta ? (delta: string) => {
-      if (inFlight.current.get(historyScope) !== request) return
-      const projection = request.projection
-      if (projection) {
-        // readAssistantStream bounds reply size before emitting any delta.
-        request.projection = { ...projection, content: projection.content + delta }
-        if (request.frame === undefined) {
-          request.frame = requestAnimationFrame(() => {
-            request.frame = undefined
-            if (currentHistoryScope.current === historyScope) refreshSending(version => version + 1)
-          })
-        }
-      }
-      onDelta(delta)
-    } : undefined
     const rememberTurn = (outcome: { reply: Awaited<ReturnType<typeof runTurn>> & { stopped?: boolean } } | { error: string }) => {
       if (!request.projection || inFlight.current.get(historyScope) !== request) return
       const recent = recentTurns.current
@@ -1197,46 +1149,44 @@ function ErpAiChatPanel({
     inFlight.current.set(historyScope, request)
     refreshSending(version => version + 1)
     try {
-      const result = await runTurn(text, request.controller.signal, setProgress, deliverDelta, guideRefs, guide, hasUnsavedGuideEdits, turnId, files, restoredRunner, retryOfTurnId, outputRequest)
-      const reply = request.stopped ? { content: "", sources: [], stopped: true } : result
+      const result = await runTurn(text, request.controller.signal, setProgress, chat.ask, guideRefs, guide, hasUnsavedGuideEdits, turnId, files, restoredRunner, retryOfTurnId, outputRequest)
+      const reply = request.stopped !== undefined ? { content: request.stopped, sources: [], stopped: true } : result
       rememberTurn({ reply })
       return reply
     } catch (error) {
       rememberTurn({ error: error instanceof Error ? error.message : String(error) })
       throw error
     } finally {
-      if (request.frame !== undefined) cancelAnimationFrame(request.frame)
       if (inFlight.current.get(historyScope) === request) {
         inFlight.current.delete(historyScope)
+        chat.clear()
         refreshSending(version => version + 1)
       }
     }
-  }, [historyScope, runTurn, selectedAgent, runnerReceiptKey])
+  }, [historyScope, runTurn, selectedAgent, runnerReceiptKey, primary, secondary])
   const reattachRunner = useCallback((receipt: RunnerReceipt) => {
     setReattachedAttempt(receipt.attemptId)
-    void sendTurn(receipt.prompt, undefined, receipt.turnId, undefined, undefined, false, [], receipt).catch(() => undefined)
+    void sendTurn(receipt.prompt, receipt.turnId, undefined, undefined, false, [], receipt).catch(() => undefined)
   }, [sendTurn])
   useEffect(() => {
     if (!props.open || !sessionKey || !availableHistory || history.archived || !runnerDiscovery?.enabled || inFlight.current.has(historyScope)) return
     const receipt = storedRunnerReceipt(runnerReceiptKey)
     if (receipt && receipt.attemptId !== reattachedAttempt) reattachRunner(receipt)
   }, [props.open, sessionKey, availableHistory, history.archived, runnerDiscovery?.enabled, historyScope, runnerReceiptKey, reattachedAttempt, reattachRunner])
-  const stopReply = useCallback(() => {
-    if (currentHistoryScope.current !== historyScope) return
-    const request = inFlight.current.get(historyScope)
-    if (!request?.canStop) return
-    request.stopped = true
-    request.canStop = false
-    request.progress = undefined
-    request.controller.abort()
-    refreshSending(version => version + 1)
-  }, [historyScope])
   const pendingTurn = inFlight.current.get(historyScope)
-  const onSendMessage = useCallback((text: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => sendTurn(text, undefined, turnId, undefined, undefined, false, files, undefined, retryOfTurnId, outputRequest), [sendTurn])
-  const onStreamMessage = useCallback<NonNullable<ComponentProps<typeof AIChatPanel>["onStreamMessage"]>>(
-    (text, handlers, files) => sendTurn(text, handlers.onDelta, handlers.turnId, undefined, undefined, false, files, undefined, handlers.retryOfTurnId, handlers.outputRequest), [sendTurn],
-  )
-
+  const activeChat = pendingTurn?.slot === 1 ? secondary : primary
+  const projection = pendingTurn?.projection
+  const visibleTurn = projection
+    ? { ...projection, content: activeChat.text(projection.id) }
+    : recentTurns.current.get(historyScope)
+  const canStop = pendingTurn && !pendingTurn.controller.signal.aborted && (activeChat.isLoading || pendingTurn.canStop)
+  const stopReply = () => {
+    if (!canStop || inFlight.current.get(historyScope) !== pendingTurn) return
+    pendingTurn.stopped = visibleTurn?.content ?? ""
+    pendingTurn.controller.abort()
+    refreshSending(version => version + 1)
+  }
+  const onSendMessage = useCallback((text: string, turnId?: string, files?: readonly File[], retryOfTurnId?: string, outputRequest?: ChatOutputRequest) => sendTurn(text, turnId, undefined, undefined, false, files, undefined, retryOfTurnId, outputRequest), [sendTurn])
   const onGuideSaved = useCallback(async (guide: GuideDocument) => {
     const scope = currentActorHistory.current
     if (scope.scope !== actorHistoryScope || currentHistoryScope.current !== historyScope ||
@@ -1266,7 +1216,7 @@ function ErpAiChatPanel({
       references = [{ guideId: guide.guideId, revision: guide.revision }]
     }
     if (draftOverride) currentGuide = guideQuestionEdits(currentGuide, draftOverride)
-    const reply = await sendTurn(question, undefined, undefined, references, currentGuide, Boolean(draftOverride))
+    const reply = await sendTurn(question, undefined, references, currentGuide, Boolean(draftOverride))
     if (activeScope.current !== scope) throw new Error("The company changed while answering. Reopen the guide in the current company.")
     if (("stopped" in reply && reply.stopped) || ("outputUnavailable" in reply && reply.outputUnavailable)) throw new Error(i18n.t("aiChat.output.missing"))
     return reply.content
@@ -1346,7 +1296,7 @@ function ErpAiChatPanel({
 
   return (
     <AIChatPanel
-      key={JSON.stringify([identity, organizationId, operatingCompanyId])}
+      key={JSON.stringify([identity, organizationId, operatingCompanyId, access.authorizationKey])}
       {...props}
       {...(canPropose ? { onPrepareWorkflow: prepareWorkflow } : {})}
       config={chatConfig}
@@ -1356,10 +1306,10 @@ function ErpAiChatPanel({
       draft={history.draft}
       allowOutputRequests={!scopedSelectionDraft || !history.draft.value.includes(scopedSelectionDraft.text)}
       sendPending={Boolean(pendingTurn)}
-      turnProjection={pendingTurn?.projection ?? recentTurns.current.get(historyScope)}
-      turnProgress={pendingTurn?.progress}
+      turnProjection={visibleTurn}
+      turnProgress={pendingTurn && activeChat.isLoading ? "answering" : pendingTurn?.progress}
       canOpenSkillSetup={canOpenSkillSetup}
-      onStopReply={pendingTurn?.canStop ? stopReply : undefined}
+      onStopReply={canStop ? stopReply : undefined}
       renderMessageActions={renderMessageActions}
       renderImportTask={importTasks.renderReceipt}
       renderCitation={renderCitation}
@@ -1368,7 +1318,7 @@ function ErpAiChatPanel({
         {mayReview && pendingReview?.scope === reviewScope && !pendingTurn &&
           <AssistantCashReview review={pendingReview} onCancel={() => setPendingReview(null)}
             onConfirm={confirmation => {
-              void sendTurn(confirmation, undefined, crypto.randomUUID()).catch(() => {
+              void sendTurn(confirmation, crypto.randomUUID()).catch(() => {
                 // In-flight turn errors are shown in the same conversation projection.
               })
             }} />}
@@ -1479,9 +1429,8 @@ function ErpAiChatPanel({
       agentOptions={runnerAgents.length ? [...chatAgents, ...runnerAgents] : chatAgents}
       selectedAgent={selectedAgent}
       onAgentChange={setSelectedAgent}
-      lowStock={{ unavailableReason: lowStockUnavailable, run: (turn, turnId) => sendTurn(turn, undefined, turnId) }}
+      lowStock={{ unavailableReason: lowStockUnavailable, run: (turn, turnId) => sendTurn(turn, turnId) }}
       onSendMessage={onSendMessage}
-      onStreamMessage={onStreamMessage}
       enableChatAttachments
       onImportFiles={importTasks.onImportFiles}
       onOpenSavedImports={importTasks.openSavedImports}

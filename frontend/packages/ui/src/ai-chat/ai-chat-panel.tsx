@@ -97,9 +97,10 @@ export type ChatTurnProjection = {
   userText: string
   content: string
   timestamp: Date
+  duration?: number
 } & ({ settled: false } | { settled: true; reply: ChatReply } | { settled: true; error: string })
 
-function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalChatMessage[] {
+function projectedMessages(turn: ChatTurnProjection, companyId?: number): [LocalChatMessage, LocalChatMessage] {
   const { id, userText, timestamp } = turn
   const reply = turn.settled && "reply" in turn ? turn.reply : undefined
   const final = reply && !reply.stopped ? reply : undefined
@@ -109,7 +110,7 @@ function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalC
     {
       id: `${id}:assistant`,
       role: "assistant",
-      content: error ?? final?.content ?? turn.content,
+      content: error ?? final?.content ?? (turn.content || reply?.content || ""),
       timestamp,
       sources: final?.sources,
       actions: final?.actions,
@@ -119,7 +120,7 @@ function projectedMessages(turn: ChatTurnProjection, companyId?: number): LocalC
       importTasks: final?.importTasks,
       importTaskIds: final?.importTaskIds,
       stopped: reply?.stopped,
-      metadata: { companyId, turnId: id, runId: final?.runId, outputRequest: final?.outputRequest, outputUnavailable: !final || final.outputUnavailable },
+      metadata: { companyId, turnId: id, duration: turn.duration, runId: final?.runId, outputRequest: final?.outputRequest, outputUnavailable: !final || final.outputUnavailable || final.attachmentsConsumed === false },
     },
   ]
 }
@@ -205,18 +206,6 @@ interface AIChatPanelProps {
   showWorkbench?: boolean
   /** The host can include actor and organization when the panel is not remounted on scope changes. */
   importScopeKey?: string
-  onStreamMessage?: (
-    userText: string,
-    handlers: {
-      onDelta: (delta: string) => void
-      turnId: string
-      retryOfTurnId?: string
-      outputRequest?: ChatOutputRequest
-      onSources: (sources: ChatMessageSourceRef[]) => void
-      onActions?: (actions: ChatAction[]) => void
-    },
-    files?: readonly File[],
-  ) => Promise<ChatReply>
 }
 
 const iconMap: Record<string, React.ReactNode> = {
@@ -328,7 +317,6 @@ function AIChatConversation({
   onClearImportFocus,
   showWorkbench,
   importScopeKey,
-  onStreamMessage,
   skillDraft,
   personal,
 }: AIChatPanelProps & {
@@ -380,7 +368,6 @@ function AIChatConversation({
   const pendingCaret = useRef<number | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const sendAttempt = useRef<object | null>(null)
-  const [streamingTurnId, setStreamingTurnId] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
   const [showJumpToLatest, setShowJumpToLatest] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
@@ -488,7 +475,7 @@ function AIChatConversation({
   const selectedSkills = skillDraft.selected
   const unavailable = selectionUnavailable(selectedSkills, catalog)
   const stock = selectedSkills.find(isLowStockChoice)
-  const canRequestOutput = Boolean(!stock && allowOutputRequests && config?.onOpenGuide && context?.companyId && !selectedAgent?.startsWith("local:") && (onStreamMessage || onSendMessage))
+  const canRequestOutput = Boolean(!stock && allowOutputRequests && config?.onOpenGuide && context?.companyId && !selectedAgent?.startsWith("local:") && onSendMessage)
   useEffect(() => { setOutputFormat("answer") }, [conversationKey, context?.companyId, canRequestOutput])
   const threshold = stock && stockThreshold(stock.threshold)
   const incompatible = stock && (selectedSkills.length !== 1 || Boolean(input.trim()) || attachmentFiles.length > 0)
@@ -758,7 +745,7 @@ function AIChatConversation({
   const handleSend = async (retry?: { turnId: string; question: string }) => {
     const submittedInput = retry?.question ?? input
     const hasContent = Boolean(submittedInput.trim()) || (!retry && selectedSkills.length > 0)
-    if (readOnly || history?.loading || !hasContent || isLoading || sendPending || sendAttempt.current || (!retry && (slash || blocked))) return
+    if (readOnly || history?.loading || !hasContent || pending || sendAttempt.current || (!retry && (slash || blocked))) return
     const turnId = crypto.randomUUID()
     const skillTurn: ChatSkillTurn | undefined = !retry && stock && threshold !== undefined ? {
       skillKey: "low_stock",
@@ -806,147 +793,25 @@ function AIChatConversation({
     if (!retry) setInput("")
     setIsLoading(true)
 
-    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now()
+    const t0 = performance.now()
 
-    let streamFrame: number | undefined
     try {
-      let assistantMessage: ChatMessage
-
-      if (onStreamMessage && !skillTurn) {
-        const assistantId = `${turnId}:assistant`
-        setStreamingTurnId(turnId)
-        let streamedContent = ""
-        let streamedSources: ChatMessageSourceRef[] = []
-        let streamedActions: ChatAction[] = []
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: assistantId,
-            role: "assistant",
-            content: "",
-            timestamp: new Date(),
-            metadata: { turnId },
-          },
-        ])
-
-        const handlers = {
-          turnId,
-          ...(retry && { retryOfTurnId: retry.turnId }),
-          ...(outputRequest && { outputRequest }),
-          onDelta: (delta: string) => {
-            if (!isCurrentSubmission()) return
-            streamedContent += delta
-            if (streamFrame !== undefined) return
-            streamFrame = requestAnimationFrame(() => {
-              streamFrame = undefined
-              if (!active.current) return
-              const content = streamedContent
-              setMessages((prev) => prev.map((message) =>
-                message.id === assistantId ? { ...message, content } : message,
-              ))
-            })
-          },
-          onSources: (sources: ChatMessageSourceRef[]) => {
-            if (!isCurrentSubmission()) return
-            streamedSources = sources
-          },
-          onActions: (actions: ChatAction[]) => {
-            if (!isCurrentSubmission()) return
-            streamedActions = actions
-          },
-        }
-        const reply = submittedFiles.length
-          ? await onStreamMessage(userMessage.content, handlers, submittedFiles)
-          : await onStreamMessage(userMessage.content, handlers)
-        finishDraft(reply)
-        if (!isCurrentSubmission()) return
-        if (reply.stopped) {
-          if (active.current) {
-            setMessages((prev) => prev.map((message) =>
-              message.id === assistantId ? { ...message, content: streamedContent, stopped: true } : message,
-            ))
-          }
-          return
-        }
-        setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
-        const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
-        assistantMessage = {
-          id: assistantId,
-          role: "assistant",
-          content: reply.content,
-          timestamp: new Date(),
-          sources:
-            reply.sources && reply.sources.length > 0
-              ? reply.sources
-              : streamedSources.length > 0
-                ? streamedSources
-                : undefined,
-          actions:
-            reply.actions && reply.actions.length > 0
-              ? reply.actions
-              : streamedActions.length > 0
-                ? streamedActions
-                : undefined,
-          guides: reply.guides,
-          recoveryPath: reply.recoveryPath,
-          contextRecovery: reply.contextRecovery,
-          importTasks: reply.importTasks,
-          importTaskIds: reply.importTaskIds,
-          metadata: {
-            duration: Math.round(t1 - t0),
-            turnId,
-            runId: reply.runId,
-            outputRequest,
-            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
-            companyId: context?.companyId,
-          },
-        }
-        setMessages((prev) =>
-          prev.map((message) => (message.id === assistantId ? assistantMessage : message)),
-        )
-        return
-      } else if (dispatch) {
+      let reply: ChatReply = { content: t("aiChat.turn.notConfigured") }
+      if (dispatch) {
         const sendArgs: Parameters<NonNullable<typeof onSendMessage>> = [userMessage.content]
         if (conversationKey || submittedFiles.length || retry || outputRequest) sendArgs.push(turnId)
         if (submittedFiles.length || retry || outputRequest) sendArgs.push(submittedFiles)
         if (retry || outputRequest) sendArgs.push(retry?.turnId)
         if (outputRequest) sendArgs.push(outputRequest)
-        const reply = await dispatch(...sendArgs)
+        reply = await dispatch(...sendArgs)
         finishDraft(reply)
         if (!isCurrentSubmission()) return
         setEarlierContextUnavailable(Boolean(reply.earlierContextUnavailable))
-        const t1 = typeof performance !== "undefined" ? performance.now() : Date.now()
-        assistantMessage = {
-          id: `${turnId}:assistant`,
-          role: "assistant",
-          content: reply.content,
-          timestamp: new Date(),
-          sources: reply.sources && reply.sources.length > 0 ? reply.sources : undefined,
-          actions: reply.actions && reply.actions.length > 0 ? reply.actions : undefined,
-          guides: reply.guides,
-          recoveryPath: reply.recoveryPath,
-          contextRecovery: reply.contextRecovery,
-          importTasks: reply.importTasks,
-          importTaskIds: reply.importTaskIds,
-          metadata: {
-            duration: Math.round(t1 - t0),
-            turnId,
-            runId: reply.runId,
-            outputRequest,
-            outputUnavailable: reply.outputUnavailable || reply.stopped || reply.attachmentsConsumed === false,
-            companyId: context?.companyId,
-          },
-        }
-      } else {
-        assistantMessage = {
-          id: `${turnId}:assistant`,
-          role: "assistant",
-          content: t("aiChat.turn.notConfigured"),
-          timestamp: new Date(),
-        }
       }
-
-      if (!isCurrentSubmission()) return
+      const [, assistantMessage] = projectedMessages({
+        id: turnId, userText: userMessage.content, content: reply.content, timestamp: new Date(),
+        duration: Math.round(performance.now() - t0), settled: true, reply: { ...reply, outputRequest },
+      }, context?.companyId)
       setMessages((prev) => [...prev, assistantMessage])
     } catch (err) {
       if (!retry && (active.current || draft)) setInput((current) => current === "" ? submittedInput : current)
@@ -961,10 +826,8 @@ function AIChatConversation({
         metadata: { turnId, outputUnavailable: true },
       }])
     } finally {
-      if (streamFrame !== undefined) cancelAnimationFrame(streamFrame)
       if (isCurrentSubmission()) {
         setIsLoading(false)
-        setStreamingTurnId(null)
         setStopping(false)
       }
       if (sendAttempt.current === attempt) sendAttempt.current = null
@@ -1296,7 +1159,7 @@ function AIChatConversation({
             ) : (
               <div className="space-y-(--group-gap) pb-2">
                 {messages.map((message) => {
-                  const inFlightId = streamingTurnId ?? (turnProjection?.settled === false ? turnProjection.id : null)
+                  const inFlightId = turnProjection?.settled === false ? turnProjection.id : null
                   const streaming = message.role === "assistant" && inFlightId !== null
                     && message.id === `${inFlightId}:assistant`
                   const provisional = streaming || message.stopped === true
@@ -1362,7 +1225,7 @@ function AIChatConversation({
                               {t("aiChat.recovery.attachSource", { defaultValue: "Attach source" })}
                             </Button>
                           )}
-                          {originalQuestion && turnId && (onStreamMessage || onSendMessage) && (
+                          {originalQuestion && turnId && onSendMessage && (
                             <Button type="button" size="sm" variant="outline" disabled={isLoading || sendPending || history?.loading} onClick={() => void handleSend({ turnId, question: originalQuestion })}>
                               {attachmentFiles.length
                                 ? t("aiChat.recovery.retryAttached", { defaultValue: "Retry with attached source" })

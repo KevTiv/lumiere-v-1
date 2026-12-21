@@ -82,7 +82,7 @@ describe("chat skills", () => {
       .fn()
       .mockResolvedValueOnce({ content: "", stopped: true })
       .mockResolvedValue({ content: "OK" })
-    render(<AIChatPanel open onClose={vi.fn()} onStreamMessage={stream} />)
+    render(<AIChatPanel open onClose={vi.fn()} onSendMessage={stream} />)
     selectDraft()
     fireEvent.change(input(), { target: { value: "A sale" } })
     fireEvent.click(send())
@@ -151,10 +151,9 @@ describe("chat skills", () => {
 describe("governed chat skills", () => {
   it("submits a standalone typed scan and never sends it as a prompt", async () => {
     const run = vi.fn(async () => ({ content: "Checked stock" }))
-    const stream = vi.fn()
     const chat = vi.fn()
     render(
-      <AIChatPanel open onClose={vi.fn()} lowStock={{ run }} onSendMessage={chat} onStreamMessage={stream} />,
+      <AIChatPanel open onClose={vi.fn()} lowStock={{ run }} onSendMessage={chat} />,
     )
     fireEvent.change(input(), { target: { value: "Hello /low_stock" } })
     fireEvent.keyDown(input(), { key: "Enter" })
@@ -183,7 +182,6 @@ describe("governed chat skills", () => {
       ),
     )
     expect(screen.queryByRole("spinbutton")).toBeNull()
-    expect(stream).not.toHaveBeenCalled()
     expect(chat).not.toHaveBeenCalled()
   })
 

@@ -156,10 +156,12 @@ const statusSchema = z
     }
   })
 
+export const importTaskStatuses = z.array(statusSchema).max(4)
+
 export function parseImportTaskStatuses(
   raw: unknown,
 ): ChatImportTaskStatus[] | undefined {
-  return raw === undefined ? undefined : z.array(statusSchema).max(4).parse(raw)
+  return raw === undefined ? undefined : importTaskStatuses.parse(raw)
 }
 
 export function parseStoredImportTaskIds(

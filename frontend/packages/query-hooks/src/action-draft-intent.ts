@@ -86,13 +86,3 @@ export function parseStoredChatRunId(metadata?: string | null): number | undefin
     return undefined
   }
 }
-
-export function chatActionsToMetadata(
-  actions: ActionDraftChatAction[],
-  runId?: number,
-): string {
-  return JSON.stringify({
-    ...(actions.length > 0 ? { actions } : {}),
-    ...(runId != null && Number.isSafeInteger(runId) && runId > 0 ? { runId } : {}),
-  })
-}

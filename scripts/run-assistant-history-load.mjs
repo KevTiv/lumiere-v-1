@@ -523,6 +523,9 @@ async function main() {
   for (const path of ["/api/ai/rag", "/api/ai/rag/stream"]) {
     const result = await request(web, path, {
       actor: admin,
+      headers: path.endsWith("/stream") ? {
+        "x-lumiere-chat-turn": randomUUID(), "x-lumiere-chat-thread": randomUUID(), "x-lumiere-chat-run": randomUUID(),
+      } : undefined,
       body: { query: "Which mapping did we confirm?", companyId, chat_session_key: sessionKey },
       expected: 503,
     })

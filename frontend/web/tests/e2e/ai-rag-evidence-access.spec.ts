@@ -45,7 +45,7 @@ type RagSource = {
 
 type SseMetadata = Pick<
   RagBody,
-  "verification" | "provenance" | "provider" | "model" | "retrieval_degraded"
+  "verification" | "provenance" | "provider" | "model" | "retrieval_degraded" | "run_id"
 > & { sources: RagSource[] }
 
 type RagBody = {
@@ -361,15 +361,26 @@ test.describe("AI RAG evidence access", { tag: ["@p0", "@ai-live"] }, () => {
       )
       await page.getByTestId("erp-ai-chat-input").fill(question)
       await page.getByTestId("erp-ai-chat-send").click()
-      const raw = await (await streamed).text()
+      const response = await streamed
+      const raw = await response.text()
+      const headers = response.headers()
+      expect(headers["content-type"]).toContain("text/event-stream")
 
       let deltas = ""
       let metadata: SseMetadata = { sources: [] }
       for (const block of raw.split(/\r?\n\r?\n/)) {
-        const event = /^event:\s*(.+)$/m.exec(block)?.[1]?.trim()
         const data = [...block.matchAll(/^data:\s?(.*)$/gm)].map((match) => match[1]).join("\n")
-        if (event === "delta") deltas += data
-        if (event === "sources") metadata = JSON.parse(data)
+        if (!data) continue
+        const chunk = JSON.parse(data)
+        if (chunk.type === "TEXT_MESSAGE_CONTENT") deltas += chunk.delta
+        if (chunk.type === "RUN_FINISHED") {
+          const sent = response.request().headers()
+          expect(chunk.runId).toBe(sent["x-lumiere-chat-run"])
+          expect(chunk.threadId).toBe(sent["x-lumiere-chat-thread"])
+          expect(chunk.result.requestId).toBe(headers["x-lumiere-ai-request-id"])
+          expect(chunk.result.turnId).toBe(sent["x-lumiere-chat-turn"])
+          metadata = chunk.result.metadata
+        }
       }
       expect(deltas, "the raw candidate is never streamed").not.toContain("supportRefs")
       expect(deltas).not.toContain('"claims"')
@@ -383,6 +394,9 @@ test.describe("AI RAG evidence access", { tag: ["@p0", "@ai-live"] }, () => {
     const { deltas, metadata } = sse!
     expect(deltas.length).toBeGreaterThan(0)
     expect(metadata.retrieval_degraded).toBe(false)
+    expect(metadata.run_id, "a generated stream carries the durable model run").toBeGreaterThan(0)
+    await expect(page.getByTestId("erp-ai-chat-message-assistant").last().getByRole("link", { name: "Inspect run" }))
+      .toHaveAttribute("href", `/ai-harness?runId=${metadata.run_id}&companyId=${companyId}`)
     expect(metadata.provider, "stream metadata records the live routed LLM provider").toBeTruthy()
     expect(metadata.model, "stream metadata records the live generation model").toBeTruthy()
     expect(metadata.provenance?.persisted).toBe(true)

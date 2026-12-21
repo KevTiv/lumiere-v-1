@@ -1,0 +1,36 @@
+{
+  "turnId": "11111111-1111-4111-8111-111111111111",
+  "requestId": "22222222-2222-4222-8222-222222222222",
+  "request": {
+    "query": "Who approves a refund above €700 under the sample policy?",
+    "companyId": 12,
+    "include_types": ["document"],
+    "ui_context": { "module": "documents", "route": "/documents" },
+    "chat_session_key": "sample-thread",
+    "locale": "en"
+  },
+  "json": {
+    "answer": "The finance lead approves refunds above €700.",
+    "sources": [{
+      "kind": "passage", "trust": "persisted", "instruction_trust": "untrusted",
+      "passage_id": 42, "score": 0.9, "source_key": "document:21", "source_version": "3",
+      "passage_key": "policy:refunds", "label": "Sample policy", "text_snippet": "Above €700, ask the finance lead."
+    }],
+    "run_id": 31, "agent_id": 8, "provider": "fixture", "model": "offline",
+    "retrieval_degraded": false, "guide_retrieval_degraded": false, "earlier_context_unavailable": false,
+    "verification": { "outcome": "admitted", "methods": ["passage"] },
+    "provenance": {
+      "persisted": true, "claimIds": [9], "contributionId": 10,
+      "citations": [{ "kind": "passage", "id": "42" }],
+      "claims": [{
+        "text": "The finance lead approves refunds above €700.",
+        "supportRefs": [{ "kind": "passage", "id": "42" }],
+        "passageSupport": [{ "kind": "passage", "id": "42", "source_version": "3", "passage_key": "policy:refunds" }],
+        "verificationMethod": "passage", "verificationOutcome": "supported"
+      }]
+    }
+  },
+  "sseDeltas": ["The finance lead ", "approves refunds ", "above €700."],
+  "failure": { "status": 503, "body": { "code": "ai_default_agent_not_provisioned", "error": "Select an agent", "recovery_path": "/ai-skills" }, "completedAnswers": 0 },
+  "receipt": { "runId": 31, "roles": ["user", "assistant"], "status": "completed", "dispatches": 1, "writesToERP": 0 }
+}

@@ -74,24 +74,19 @@ describe("chat document outputs", () => {
   it("never exposes a stopped stream as a document, even after a complete-looking fence", async () => {
     const content = "Summary\n```html\n<h1>Shipment</h1>\n```"
     let finish!: (value: { content: string; stopped: boolean }) => void
-    render(
-      <AIChatPanel
-        open
-        onClose={vi.fn()}
-        context={context}
-        config={{ onOpenGuide: vi.fn() }}
-        onStreamMessage={async (_, handlers) => {
-          expect(handlers.outputRequest).toEqual({ ...request, format: "html" })
-          handlers.onDelta(content)
-          return new Promise((resolve) => {
-            finish = resolve
-          })
-        }}
-      />,
+    let id!: string
+    const props = { open: true, onClose: vi.fn(), context, config: { onOpenGuide: vi.fn() } }
+    const { rerender } = render(
+      <AIChatPanel {...props} onSendMessage={async (_, turnId, _files, _retry, output) => {
+        id = turnId!
+        expect(output).toEqual({ ...request, format: "html" })
+        return new Promise(resolve => { finish = resolve })
+      }} />,
     )
     chooseSelectValue(screen.getByRole("combobox", { name: "aiChat.output.format" }), "html")
     fireEvent.change(screen.getByTestId("erp-ai-chat-input"), { target: { value: "Prepare HTML." } })
     fireEvent.click(screen.getByTestId("erp-ai-chat-send"))
+    rerender(<AIChatPanel {...props} turnProjection={{ id, userText: "Prepare HTML.", content, timestamp: new Date(), settled: false }} />)
     await waitFor(() =>
       expect(screen.getByTestId("erp-ai-chat-message-assistant").textContent).toContain("Shipment"),
     )
