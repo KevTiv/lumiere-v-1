@@ -818,4 +818,81 @@ while IFS= read -r config_path; do
   test ! -e "$config_path"
 done < "$TEST_PUBLISHER_CONFIG_LOG"
 
+# Verify partial-rollout revision inspection and safe non-destructive recovery.
+expected_digest="ghcr.io/kevtiv/lumiere-v-1-rust-runtime@sha256:$(printf 'b%.0s' {1..64})"
+stale_digest="ghcr.io/kevtiv/lumiere-v-1-rust-runtime@sha256:$(printf 'c%.0s' {1..64})"
+cat >"$TMP/status-skew.json" <<EOF
+{
+  "id": "project-test",
+  "environments": {
+    "edges": [
+      {
+        "node": {
+          "id": "environment-test",
+          "name": "production",
+          "serviceInstances": {
+            "edges": [
+              {
+                "node": {
+                  "serviceId": "service-api-id",
+                  "serviceName": "api-server",
+                  "environmentId": "environment-test",
+                  "activeDeployments": [
+                    {"id": "dep-api", "status": "SUCCESS", "meta": {"image": "$expected_digest"}}
+                  ],
+                  "latestDeployment": {"id": "dep-api", "status": "SUCCESS", "meta": {"image": "$expected_digest"}}
+                }
+              },
+              {
+                "node": {
+                  "serviceId": "service-wf-id",
+                  "serviceName": "workflow-worker",
+                  "environmentId": "environment-test",
+                  "activeDeployments": [
+                    {"id": "dep-wf", "status": "SUCCESS", "meta": {"image": "$stale_digest"}}
+                  ],
+                  "latestDeployment": {"id": "dep-wf", "status": "SUCCESS", "meta": {"image": "$stale_digest"}}
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
+EOF
+
+if env \
+  "PATH=$TMP:$PATH" \
+  RAILWAY_PROJECT_ID=project-test \
+  RAILWAY_ENVIRONMENT=production \
+  TEST_RAILWAY_STATUS_FILE="$TMP/status-skew.json" \
+  bash "$ROOT/scripts/railway-stack-release.sh" verify-revisions \
+    "api-server=$expected_digest" \
+    "workflow-worker=$expected_digest" >"$TMP/verify-skew.log" 2>&1; then
+  echo "verify-revisions accepted skewed service digests" >&2
+  exit 1
+fi
+grep -Fq 'workflow-worker: MISMATCH' "$TMP/verify-skew.log"
+
+env \
+  "PATH=$TMP:$PATH" \
+  RAILWAY_PROJECT_ID=project-test \
+  RAILWAY_ENVIRONMENT=production \
+  TEST_RAILWAY_STATUS_FILE="$TMP/status-skew.json" \
+  bash "$ROOT/scripts/railway-stack-release.sh" verify-revisions \
+    "api-server=$expected_digest" >/dev/null
+
+if env \
+  "PATH=$TMP:$PATH" \
+  RAILWAY_PROJECT_ID=project-test \
+  RAILWAY_ENVIRONMENT=production \
+  bash "$ROOT/scripts/railway-stack-release.sh" recover-services \
+    "spacetimedb-publisher=$expected_digest" >"$TMP/recover-refused.log" 2>&1; then
+  echo "recover-services allowed destructive/schema service rollback" >&2
+  exit 1
+fi
+grep -Fq 'refuses destructive or schema-mutating service spacetimedb-publisher' "$TMP/recover-refused.log"
+
 echo "railway stack release tests passed"

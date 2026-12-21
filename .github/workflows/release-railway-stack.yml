@@ -43,6 +43,11 @@ on:
         description: Public API-gateway URL to probe after cutover (required for production)
         required: false
         type: string
+      require_release_gates:
+        description: Require passing exact-commit CI and E2E smoke runs on main before production writes
+        required: true
+        default: true
+        type: boolean
 
   workflow_call:
     inputs:
@@ -74,6 +79,10 @@ on:
         description: Refuse an obsolete automatic release before mutating production
         default: false
         type: boolean
+      require_release_gates:
+        description: Require passing exact-commit CI and E2E smoke runs on main before production writes
+        default: true
+        type: boolean
 
 concurrency:
   group: railway-stack-${{ inputs.environment }}
@@ -81,6 +90,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   RAILWAY_PROJECT_ID: cc695d4b-030c-43e3-bbd6-a41095b09257
@@ -216,6 +226,27 @@ jobs:
         if: inputs.enable_ai
         shell: bash
         run: bash scripts/railway-stack-release.sh gate qdrant
+
+      - name: Pre-write gate — recheck superseded main and exact-commit CI + E2E
+        if: inputs.environment == 'production'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if [[ '${{ inputs.require_current_main }}' == true && "$RELEASE_SHA" != "$(git rev-parse origin/main)" ]]; then
+            echo "A newer main revision superseded this automatic release before production writes; aborting." >&2
+            exit 1
+          fi
+          if [[ '${{ inputs.require_release_gates }}' == true ]]; then
+            python3 -B scripts/verify-release-gates.py \
+              --repo "$GITHUB_REPOSITORY" \
+              --sha "$RELEASE_SHA" \
+              --branch main \
+              --mode enforce \
+              --github-step-summary "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Phase 2 — publish and verify SpacetimeDB module
         shell: bash

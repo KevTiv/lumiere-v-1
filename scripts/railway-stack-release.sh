@@ -29,6 +29,10 @@ Commands:
                          Set LUMIERE_IMPORTS_PAUSED on the API service and wait for its redeploy.
   verify-catalog NAME=URL VERSION
                          Require the served readiness report to show migration catalog VERSION.
+  verify-revisions SERVICE=IMAGE...
+                         Compare each service's active deployed digest against expected images.
+  recover-services SERVICE=IMAGE...
+                         Restore compatible immutable service digests sequentially without destructive DB writes.
 
 Required environment:
   RAILWAY_PROJECT_ID, RAILWAY_ENVIRONMENT
@@ -742,6 +746,52 @@ promote_publisher() {
     'SpacetimeDB publish and schema verification passed' "$deployment_id"
 }
 
+verify_revisions() {
+  (( $# > 0 )) || die "verify-revisions requires at least one SERVICE=IMAGE pair"
+  local mismatches=0
+  local spec service expected snapshot actual_id actual_image status
+  for spec in "$@"; do
+    service="${spec%%=*}"
+    expected="${spec#*=}"
+    [[ -n "$service" && "$expected" != "$spec" ]] || die "invalid specification $spec; expected SERVICE=IMAGE"
+    [[ "$expected" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] \
+      || die "verify-revisions requires an immutable GHCR digest for $service"
+    if ! snapshot="$(existing_service_snapshot "$service" 2>/dev/null)"; then
+      echo "[railway-release] $service: MISMATCH (could not inspect service snapshot)" >&2
+      mismatches=$((mismatches + 1))
+      continue
+    fi
+    actual_id="$(jq -r '(.activeDeployments[0].id // .latestDeployment.id // "")' <<<"$snapshot")"
+    actual_image="$(jq -r '(.activeDeployments[0].meta.image // .latestDeployment.meta.image // "")' <<<"$snapshot")"
+    status="$(jq -r '(.activeDeployments[0].status // .latestDeployment.status // "")' <<<"$snapshot")"
+    if [[ "$status" == SUCCESS && "$actual_image" == "$expected" ]]; then
+      echo "[railway-release] $service: OK ($actual_id -> $actual_image)"
+    else
+      echo "[railway-release] $service: MISMATCH (status=${status:-<none>} deployment=${actual_id:-<none>} actual=${actual_image:-<empty>} expected=$expected)" >&2
+      mismatches=$((mismatches + 1))
+    fi
+  done
+  if (( mismatches > 0 )); then
+    echo "[railway-release] $mismatches service(s) do not match expected release digests" >&2
+    return 1
+  fi
+}
+
+recover_services() {
+  (( $# > 0 )) || die "recover-services requires at least one SERVICE=IMAGE pair"
+  local spec service image
+  for spec in "$@"; do
+    service="${spec%%=*}"
+    image="${spec#*=}"
+    [[ -n "$service" && "$image" != "$spec" ]] || die "invalid specification $spec; expected SERVICE=IMAGE"
+    [[ "$service" != "spacetimedb" && "$service" != "spacetimedb-publisher" && "$service" != "storage-migrate" ]] \
+      || die "recover-services refuses destructive or schema-mutating service $service; keep additive migrations forward-only"
+    echo "[railway-release] recovery: restoring $service to $image"
+    promote_image_one "$service" "$image"
+  done
+  verify_revisions "$@"
+}
+
 main() {
   require_base_environment
   local command="${1:-}"
@@ -799,6 +849,12 @@ main() {
     redeploy-storage)
       [[ $# -eq 1 ]] || die "redeploy-storage requires exactly one migration service"
       redeploy_storage "$1"
+      ;;
+    verify-revisions)
+      verify_revisions "$@"
+      ;;
+    recover-services)
+      recover_services "$@"
       ;;
     -h|--help|help)
       usage
