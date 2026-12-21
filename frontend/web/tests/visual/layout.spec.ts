@@ -1,6 +1,35 @@
 import { expect, test } from "@playwright/test"
 import { checkAccessibility, open, phone, sameRow } from "./support"
 
+test("collapsed sidebar shows a single route label on hover and keyboard focus", async ({ page }) => {
+  await open(page, "/sidebar-preview", "sidebar-preview-ready")
+  await page.getByTestId("workspace-navigation-toggle").click()
+  const reports = page.getByRole("link", { name: "Reports", exact: true })
+  const tooltip = page.getByRole("tooltip")
+  await expect(reports).toHaveAttribute("href", "/reports")
+  await reports.hover()
+  await expect(tooltip).toHaveText("Reports")
+  await expect(tooltip).toHaveAttribute("data-side", "right")
+  const link = (await reports.boundingBox())!
+  const label = (await tooltip.boundingBox())!
+  expect(label.x).toBeGreaterThan(link.x + link.width)
+  expect(label.height).toBeLessThanOrEqual(link.height)
+  expect(Math.abs(label.y + label.height / 2 - link.y - link.height / 2)).toBeLessThanOrEqual(1)
+  await expect(page).toHaveScreenshot("sidebar-reports-label.png", {
+    clip: { x: link.x - 8, y: link.y, width: label.x + label.width - link.x + 8, height: link.height },
+  })
+
+  await page.mouse.move(600, 300)
+  await expect(tooltip).toBeHidden()
+  await reports.press("Shift+Tab")
+  await page.keyboard.press("Tab")
+  await expect(reports).toBeFocused()
+  await expect(tooltip).toHaveText("Reports")
+  await page.keyboard.press("Escape")
+  await expect(tooltip).toBeHidden()
+  await expect(reports).toBeFocused()
+})
+
 test("calendar and files align toolbar controls", async ({ page }) => {
   await open(page, "/productivity?panel=calendar&date=2026-10-28&view=agenda", "productivity-disclosure")
   const calendar = page.getByTestId("calendar-workspace")

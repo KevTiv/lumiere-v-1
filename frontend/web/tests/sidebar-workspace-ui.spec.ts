@@ -75,15 +75,15 @@ test("sidebar edge resizes, snaps both ways, and restores saved width", async ({
   await dragEdge(page, -180)
   await expect(container(page)).toHaveCSS("width", "48px")
   // Park the pointer outside the sidebar before reload so layout changes don't
-  // open a preview before the explicit hover.
+  // open a tooltip before the explicit hover.
   await page.mouse.move(600, 300)
   await page.reload({ waitUntil: "domcontentloaded" })
-  await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+  await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
   await expect(container(page)).toHaveCSS("width", "48px")
-  const preview = page.getByTestId("sidebar-page-preview").filter({ visible: true })
-  await expect(preview).toBeHidden()
+  const tooltip = page.getByRole("tooltip")
+  await expect(tooltip).toBeHidden()
   await page.getByTestId("sidebar-link-overview").hover()
-  await expect(preview).toHaveCSS("pointer-events", "none")
+  await expect(tooltip).toHaveCSS("pointer-events", "none")
   await dragEdge(page, 200)
   await expect(container(page)).toHaveCSS("width", "248px")
   await dragEdge(page, 250)

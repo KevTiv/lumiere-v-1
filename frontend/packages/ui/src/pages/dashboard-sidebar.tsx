@@ -10,8 +10,6 @@ import { useTranslation } from "@lumiere/i18n"
 import { CompanySwitcher } from "../settings/company-switcher"
 import {
   ChevronDown,
-  ChevronLeft,
-  Menu,
   X,
   Lock,
   BookOpen,
@@ -23,8 +21,7 @@ import { useWorkspaceProfile } from "../lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible } from "../lib/workspace-profile"
 import { isFirstOrgSurfaceAdmitted } from "../lib/product-surface-catalog"
 import { Sidebar, SidebarProvider, SidebarResizeHandle, useSidebar } from "../components/sidebar"
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "../components/hover-card"
-import { NavigationPagePreview } from "./navigation-page-preview"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/tooltip"
 import { DashboardWorkspaceContext, WorkspaceAccountMenu, useWorkspaceAccount } from "./dashboard-workspace"
 import { readPreference, writePreference } from "../lib/theme-storage"
 
@@ -60,7 +57,7 @@ function DashboardSidebarContent({
   navBadges,
 }: DashboardSidebarProps) {
   const inWorkspace = useContext(DashboardWorkspaceContext)
-  const { state, isMobile, toggleSidebar, setOpenMobile, forceCollapsed } = useSidebar()
+  const { state, isMobile, toggleSidebar, setOpenMobile } = useSidebar()
   const { checkPermission, isAdmin } = useRBAC()
   const pathname = usePathname()
   const router = useRouter()
@@ -187,18 +184,17 @@ function DashboardSidebarContent({
                     </Link>
                   )
                   return isCollapsed ? (
-                    <HoverCard key={item.href}>
-                      <HoverCardTrigger render={link} delay={250} closeDelay={100} />
-                      <HoverCardContent side="right" align="start" alignOffset={0} sideOffset={8}
-                        positionerClassName="pointer-events-none"
-                        className="pointer-events-none w-80 overflow-hidden p-0" data-testid="sidebar-page-preview">
-                        <div className="flex items-center gap-2 px-3 py-2.5">
-                          <Icon className="size-4 shrink-0 text-muted-foreground" />
-                          <span className="truncate font-medium">{item.label}</span>
-                        </div>
-                        <NavigationPagePreview item={item} />
-                      </HoverCardContent>
-                    </HoverCard>
+                    <Tooltip key={item.href} disableHoverablePopup>
+                      <TooltipTrigger render={link} delay={250} />
+                      <TooltipContent
+                        role="tooltip"
+                        side="right"
+                        sideOffset={8}
+                        className="max-w-64 px-2.5 text-[13px] font-medium [overflow-wrap:anywhere]"
+                      >
+                        {item.label}
+                      </TooltipContent>
+                    </Tooltip>
                   ) : link
                 }
 

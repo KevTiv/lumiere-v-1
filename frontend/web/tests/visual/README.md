@@ -13,7 +13,7 @@ The runner starts the fixture on port 3111 and can reuse a local instance. A col
 
 ## Coverage
 
-The suite has 63 regular tests and 46 reference images. The fixture helper checks for horizontal page overflow. Individual tests also check for clipping inside cards, scroll containers and form fields. Some tables and the month grid intentionally scroll inside their own containers.
+The suite has 64 regular tests and 47 reference images. The fixture helper checks for horizontal page overflow. Individual tests also check for clipping inside cards, scroll containers and form fields. Some tables and the month grid intentionally scroll inside their own containers.
 
 | Area | What the tests check |
 | --- | --- |
@@ -22,6 +22,7 @@ The suite has 63 regular tests and 46 reference images. The fixture helper check
 | Products, Warehouse and Fleet | Search hint, readable words in populated tables, empty results and recovery |
 | Sales and Subscriptions | Form labels and spacing, description lists, aligned card actions with distinct names and destinations |
 | Workspace, widget gallery and Reports | Search label, mobile scrolling and footer actions, inactive tab contrast |
+| Collapsed sidebar | A single route name beside the hovered icon, keyboard focus and Escape dismissal |
 | Dashboard shortcuts and queues | Button heights, inline icons, wrapping next to KPIs, keyboard order, queue selection and matching records |
 | Module insights | Trend captions against the actual date buckets in the chart data |
 | POS | First and last product, category visibility, session selection, cart and filter state, quantity, totals, cash tender, change and pending payment recovery |
