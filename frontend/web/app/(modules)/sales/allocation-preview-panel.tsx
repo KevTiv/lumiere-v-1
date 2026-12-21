@@ -5,6 +5,13 @@ import { useTranslation } from '@lumiere/i18n';
 import { Button } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@lumiere/ui/components/select';
+import {
   ALLOCATION_CHANNEL_OPTIONS,
   type AllocationChannel,
   type AllocationPreviewPlan,
@@ -145,23 +152,33 @@ export function AllocationPreviewPanel({
 
       {editable && !compact && onChannelChange ? (
         <div className="flex flex-wrap items-center gap-4 border-y border-border/60 py-2.5 text-xs">
-          <label className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <span className="font-medium text-muted-foreground">
               {t('sales.allocation.channelLabel', { defaultValue: 'Channel' })}
             </span>
-            <select
+            <Select
               value={channel}
-              onChange={(event) => onChannelChange(event.target.value as AllocationChannel)}
-              className="rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground"
-              data-testid="sale-order-allocation-channel"
+              onValueChange={(value) => {
+                const option = ALLOCATION_CHANNEL_OPTIONS.find((item) => item.value === value);
+                if (option) onChannelChange(option.value);
+              }}
             >
-              {ALLOCATION_CHANNEL_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger
+                aria-label={t('sales.allocation.channelLabel', { defaultValue: 'Channel' })}
+                className="w-auto gap-2 text-xs"
+                data-testid="sale-order-allocation-channel"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {ALLOCATION_CHANNEL_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           {onAllowSplitChange ? (
             <label className="flex items-center gap-1.5 text-foreground">
               <input
