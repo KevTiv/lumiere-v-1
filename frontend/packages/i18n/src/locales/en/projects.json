@@ -1,0 +1,734 @@
+{
+  "projects": {
+    "dashboard": {
+      "activeProjects": "Active Projects",
+      "openTasks": "Open Tasks",
+      "overdueTasks": "Overdue Tasks",
+      "hoursLogged": "Hours Logged",
+      "projectFallback": "Project {{number}}"
+    },
+    "csvImport": {
+      "description": "Choose a UTF-8 CSV file. Headers must match the template expected by SpacetimeDB.",
+      "submit": "Import",
+      "fileLabel": "CSV file",
+      "projectTitle": "Import projects (CSV)",
+      "taskTitle": "Import tasks (CSV)",
+      "timesheetTitle": "Import timesheets (CSV)"
+    },
+    "toolbar": {
+      "importProjectCsv": "Import projects (CSV)",
+      "importTaskCsv": "Import tasks (CSV)",
+      "importTimesheetCsv": "Import timesheets (CSV)"
+    },
+    "projects": {
+      "title": "Projects",
+      "description": "All active and completed projects",
+      "searchPlaceholder": "Search projects…",
+      "emptyMessage": "No projects found.",
+      "columns": {
+        "name": "Project",
+        "lastUpdateStatus": "Status",
+        "partnerId": "Customer",
+        "dateStart": "Start",
+        "dateEnd": "Deadline",
+        "allocatedHours": "Budget (h)",
+        "taskCount": "Tasks",
+        "partner": "Customer",
+        "pricelist": "Pricelist"
+      },
+      "filters": {
+        "lastUpdateStatus": {
+          "label": "Status",
+          "options": {
+            "InProgress": "In Progress",
+            "Paused": "Paused",
+            "Done": "Done",
+            "Cancelled": "Cancelled"
+          }
+        }
+      },
+      "states": {
+        "InProgress": "In Progress",
+        "Paused": "Paused",
+        "Done": "Done",
+        "Cancelled": "Cancelled"
+      },
+      "emptyState": {
+        "description": "Projects group tasks, timesheets and billing for a piece of work, so progress and profitability are visible.",
+        "hint": "Add tasks to a project, then log time against them."
+      }
+    },
+    "tasks": {
+      "page": {
+        "title": "Tasks",
+        "description": "Manage sprints and workitems"
+      },
+      "title": "Tasks",
+      "description": "All project tasks",
+      "searchPlaceholder": "Search tasks…",
+      "emptyMessage": "No tasks found.",
+      "columns": {
+        "name": "Task",
+        "projectId": "Project",
+        "kanbanState": "Status",
+        "priority": "Priority",
+        "plannedHours": "Planned (h)",
+        "effectiveHours": "Spent (h)",
+        "dateDeadline": "Deadline"
+      },
+      "filters": {
+        "kanbanState": {
+          "label": "Status",
+          "options": {
+            "InProgress": "In Progress",
+            "Changes": "Changes Requested",
+            "Approved": "Approved",
+            "Done": "Done",
+            "Cancelled": "Cancelled"
+          }
+        }
+      },
+      "states": {
+        "InProgress": "In Progress",
+        "Changes": "Changes Requested",
+        "Approved": "Approved",
+        "Done": "Done",
+        "Cancelled": "Cancelled",
+        "ChangesRequested": "Changes requested"
+      },
+      "priority": {
+        "0": "Normal",
+        "1": "Low",
+        "2": "High",
+        "3": "Urgent"
+      }
+    },
+    "timesheets": {
+      "title": "Timesheets",
+      "description": "Time entries logged against projects and tasks",
+      "searchPlaceholder": "Search timesheets…",
+      "emptyMessage": "No timesheet entries found.",
+      "columns": {
+        "date": "Date",
+        "projectId": "Project",
+        "taskId": "Task",
+        "name": "Description",
+        "unitAmount": "Hours",
+        "amount": "Amount"
+      },
+      "awaitingReview": "To validate",
+      "rejected": "Rejected",
+      "reviewDescription": "Draft timesheets awaiting manager validation.",
+      "reviewEmpty": "No timesheets are awaiting validation.",
+      "reviewTab": "Review timesheets",
+      "validated": "Validated"
+    },
+    "gantt": {
+      "title": "Gantt View",
+      "description": "Task timeline by project and deadline",
+      "emptyMessage": "No tasks with deadlines to display.",
+      "columns": {
+        "task": "Task",
+        "project": "Project",
+        "deadline": "Deadline",
+        "status": "Status",
+        "progress": "Progress"
+      }
+    },
+    "resourceAllocation": {
+      "title": "Resource Allocation",
+      "description": "Hours logged per employee across projects",
+      "emptyMessage": "No timesheet data yet.",
+      "columns": {
+        "employee": "Employee",
+        "hours": "Hours Logged",
+        "projects": "Projects",
+        "tasks": "Tasks"
+      }
+    },
+    "forms": {
+      "newProject": {
+        "title": "New Project",
+        "description": "Create a new project",
+        "sections": {
+          "projectDetails": "Project Details"
+        },
+        "fields": {
+          "name": "Project Name",
+          "namePlaceholder": "Website Redesign",
+          "pricelistId": "Pricelist",
+          "pricelistPlaceholder": "Select a pricelist",
+          "partnerId": "Customer",
+          "partnerIdPlaceholder": "Select a customer",
+          "billType": "Billing type",
+          "billTypes": {
+            "customer_task": "Billable by task",
+            "customer_project": "Billable by project",
+            "no": "Non-billable"
+          },
+          "pricingType": "Pricing type",
+          "pricingTypes": {
+            "task_rate": "Task rate",
+            "fixed_rate": "Fixed rate",
+            "employee_rate": "Employee rate"
+          },
+          "allocatedHours": "Budget (hours)",
+          "allocatedHoursPlaceholder": "0",
+          "dateStart": "Start Date",
+          "dateEnd": "Deadline",
+          "description": "Description",
+          "descriptionPlaceholder": "Project scope and objectives…"
+        }
+      },
+      "newTask": {
+        "title": "New Task",
+        "description": "Add a task to a project",
+        "sections": {
+          "taskDetails": "Task Details"
+        },
+        "fields": {
+          "name": "Task Name",
+          "namePlaceholder": "Design homepage mockup",
+          "projectId": "Project",
+          "projectIdPlaceholder": "Select a project",
+          "stageId": "Stage",
+          "stagePlaceholder": "Reuse a stage from this project",
+          "priority": "Priority",
+          "plannedHours": "Planned Hours",
+          "plannedHoursPlaceholder": "0",
+          "dateDeadline": "Deadline",
+          "description": "Description",
+          "descriptionPlaceholder": "Task details and acceptance criteria…",
+          "options": {
+            "0": "Normal",
+            "1": "Low",
+            "2": "High",
+            "3": "Urgent"
+          }
+        }
+      },
+      "editProject": {
+        "title": "Edit project",
+        "description": "Update project details and settings",
+        "sections": {
+          "projectDetails": "Project Details"
+        },
+        "fields": {
+          "name": "Project Name",
+          "namePlaceholder": "Website Redesign",
+          "pricelistId": "Pricelist",
+          "pricelistPlaceholder": "Select a pricelist",
+          "partnerId": "Customer",
+          "partnerIdPlaceholder": "Select a customer",
+          "billType": "Billing type",
+          "billTypes": {
+            "customer_task": "Billable by task",
+            "customer_project": "Billable by project",
+            "no": "Non-billable"
+          },
+          "pricingType": "Pricing type",
+          "pricingTypes": {
+            "task_rate": "Task rate",
+            "fixed_rate": "Fixed rate",
+            "employee_rate": "Employee rate"
+          },
+          "allocatedHours": "Budget (hours)",
+          "allocatedHoursPlaceholder": "0",
+          "dateStart": "Start Date",
+          "dateEnd": "Deadline",
+          "description": "Description",
+          "descriptionPlaceholder": "Project scope and objectives…",
+          "active": "Active"
+        }
+      },
+      "editTask": {
+        "title": "Edit task",
+        "description": "Update task details",
+        "sections": {
+          "taskDetails": "Task Details"
+        },
+        "fields": {
+          "name": "Task Name",
+          "namePlaceholder": "Design homepage mockup",
+          "projectId": "Project",
+          "projectIdPlaceholder": "Select a project",
+          "stageId": "Stage",
+          "stagePlaceholder": "Reuse a stage from this project",
+          "priority": "Priority",
+          "plannedHours": "Planned Hours",
+          "plannedHoursPlaceholder": "0",
+          "dateDeadline": "Deadline",
+          "description": "Description",
+          "descriptionPlaceholder": "Task details and acceptance criteria…",
+          "kanbanState": "Board status",
+          "options": {
+            "0": "Normal",
+            "1": "Low",
+            "2": "High",
+            "3": "Urgent"
+          },
+          "states": {
+            "normal": "Normal",
+            "done": "Done",
+            "blocked": "Blocked"
+          }
+        }
+      },
+      "logTimesheet": {
+        "title": "Log time",
+        "description": "Record hours against a project and task",
+        "sections": {
+          "details": "Time entry"
+        },
+        "fields": {
+          "projectId": "Project",
+          "projectIdPlaceholder": "Select a project",
+          "taskId": "Task",
+          "taskIdPlaceholder": "Select a task",
+          "employeeId": "Employee",
+          "employeeIdPlaceholder": "Select an employee",
+          "currencyId": "Currency",
+          "currencyIdPlaceholder": "Select a currency",
+          "date": "Date",
+          "hours": "Hours",
+          "hoursPlaceholder": "0",
+          "employeeCost": "Cost rate",
+          "employeeCostPlaceholder": "0",
+          "encodingUomId": "Unit of measure",
+          "encodingUomIdPlaceholder": "Select hours UOM",
+          "timesheetInvoiceType": "Invoice type",
+          "invoiceTypes": {
+            "billable": "Billable",
+            "non_billable": "Non-billable",
+            "timesheet_revenues": "Timesheet revenues"
+          },
+          "description": "Description",
+          "descriptionPlaceholder": "What did you work on?"
+        }
+      },
+      "subcontractorCost": {
+        "currencyUnavailable": "Currencies are unavailable. Refresh currency data before linking this cost.",
+        "currencyRequired": "Choose an available currency before linking this cost. Your entries are retained."
+      }
+    },
+    "page": {
+      "backToProjects": "Back to projects",
+      "discussion": "Discussion",
+      "edit": "Edit",
+      "notFound": "Project not found",
+      "notFoundHint": "It may have been deleted, or belong to another organization.",
+      "openTasksBoard": "Open tasks board",
+      "board": "Board",
+      "archive": "Archive",
+      "archiveConfirm": "Archive this project?",
+      "archived": "Project archived",
+      "duplicate": "Duplicate",
+      "duplicated": "Project duplicated",
+      "moreActions": "More",
+      "unarchive": "Unarchive",
+      "unarchived": "Project unarchived",
+      "allocatedHours": "Allocated",
+      "allProjects": "All projects",
+      "archivedBadge": "Archived",
+      "billType": "Billing",
+      "endDate": "End date",
+      "hoursLogged": "Hours logged",
+      "startDate": "Start date",
+      "state": "State"
+    },
+    "inlineEdit": {
+      "nameRequired": "A project needs a name"
+    },
+    "resources": {
+      "title": "Resources"
+    },
+    "title": "Projects",
+    "delivery": {
+      "action": "Queue delivery",
+      "submit": "Authorize and queue",
+      "description": "This authorizes one delivery to the configured provider. Unclaimed requests expire after 15 minutes. Keep credentials and personal information out of all fields.",
+      "overview": "Saving a request does not send data. Queue a new delivery to authorize sending. Check earlier requests with the provider before resubmitting.",
+      "document": "Staged document ID",
+      "digest": "Document SHA-256",
+      "summary": "Calendar summary",
+      "start": "Start (UTC)",
+      "end": "End (UTC)",
+      "key": "Idempotency key",
+      "project": "Project",
+      "type": "Type",
+      "queued": "Queued",
+      "claimed": "Processing",
+      "verified": "Verified",
+      "waiting": "Awaiting pickup",
+      "checking": "Checking provider acceptance",
+      "accepted": "Provider accepted",
+      "review": "Review required",
+      "unverified": "Delivery unverified",
+      "notSent": "Not sent",
+      "saved": "Saved without sending",
+      "keyHelp": "Use a new key for each delivery. Keep the same key if checking a retry.",
+      "documentHelp": "Use the ID of an immutable document already reviewed and staged at the gateway.",
+      "digestHelp": "Enter the 64 lowercase hexadecimal characters from the staged file digest."
+    }
+  },
+  "proposals": {
+    "proposals": {
+      "title": "Proposals",
+      "description": "Business proposals and RFP responses",
+      "searchPlaceholder": "Search proposals…",
+      "emptyMessage": "No proposals found.",
+      "columns": {
+        "title": "Title",
+        "clientName": "Client",
+        "status": "Status",
+        "value": "Value",
+        "deadline": "Deadline",
+        "ownerId": "Owner",
+        "versionCount": "Versions",
+        "writeDate": "Updated",
+        "projectId": "Project",
+        "saleOrderId": "Sale order"
+      },
+      "filters": {
+        "status": {
+          "label": "Status",
+          "options": {
+            "Draft": "Draft",
+            "Review": "Review",
+            "Submitted": "Submitted",
+            "Awarded": "Awarded",
+            "Rejected": "Rejected",
+            "Archived": "Archived"
+          }
+        }
+      },
+      "states": {
+        "Draft": "Draft",
+        "Review": "Review",
+        "Submitted": "Submitted",
+        "Awarded": "Awarded",
+        "Rejected": "Rejected",
+        "Archived": "Archived"
+      }
+    },
+    "templates": {
+      "title": "Proposal Templates",
+      "description": "Reusable proposal templates",
+      "searchPlaceholder": "Search templates…",
+      "emptyMessage": "No templates found.",
+      "columns": {
+        "name": "Name",
+        "category": "Category",
+        "sectionCount": "Sections",
+        "description": "Description",
+        "usageCount": "Uses",
+        "createdAt": "Created"
+      }
+    },
+    "actions": {
+      "edit": "Edit proposal",
+      "submitForReview": "Submit for review",
+      "open": "Open",
+      "convertToSaleOrder": "Convert to sale order",
+      "submit": "Submit",
+      "award": "Award",
+      "reject": "Reject",
+      "archive": "Archive",
+      "approveForAward": "Approve for award",
+      "openSaleOrder": "Open sales order",
+      "saleOrderCreated": "Sales order created"
+    },
+    "forms": {
+      "newProposal": {
+        "title": "New Proposal",
+        "description": "Create a new business proposal",
+        "sections": {
+          "proposalDetails": "Proposal Details"
+        },
+        "fields": {
+          "title": "Proposal Title",
+          "titlePlaceholder": "e.g. ERP Implementation Proposal",
+          "clientName": "Client Name",
+          "clientNamePlaceholder": "Client company or person",
+          "description": "Description",
+          "descriptionPlaceholder": "Describe the proposal…",
+          "type": "Proposal Type",
+          "value": "Estimated Value",
+          "deadline": "Deadline",
+          "options": {
+            "commercial": "Commercial",
+            "grant": "Grant",
+            "internal": "Internal",
+            "other": "Other",
+            "partnership": "Partnership",
+            "tender": "Tender"
+          }
+        }
+      },
+      "editProposal": {
+        "title": "Edit Proposal",
+        "description": "Update proposal details"
+      }
+    },
+    "review": {
+      "loaded": "Review proposals ({{total}})",
+      "description": "Check the proposal before submitting or rejecting it.",
+      "empty": "No proposals are awaiting review."
+    }
+  },
+  "proposalWorkspace": {
+    "status": {
+      "label": "Status",
+      "draft": "Draft",
+      "review": "In Review",
+      "submitted": "Submitted",
+      "awarded": "Awarded",
+      "rejected": "Rejected",
+      "archived": "Archived"
+    },
+    "you": "You",
+    "export": "Export",
+    "exportPdf": "Export as PDF",
+    "exportMarkdown": "Export as Markdown",
+    "exportText": "Export as Text",
+    "addSourceDocument": "Add Source Document",
+    "analyze": "Analyze",
+    "analyzing": "Analyzing…",
+    "analysisFailed": "Analysis failed",
+    "showAiPanel": "Show AI panel",
+    "hideAiPanel": "Hide AI panel",
+    "sourceDocs": "Source docs",
+    "hideSourceDocs": "Hide source docs",
+    "sectionSidebar": {
+      "sections": "Sections",
+      "addSection": "Add section",
+      "chooseTemplate": "Choose template",
+      "customSection": "+ Custom section...",
+      "noSectionsYet": "No sections yet.",
+      "addFromTemplate": "Add from template",
+      "untitled": "Untitled",
+      "sourceDocs": "Source Docs ({{count}})",
+      "addDocument": "Add document",
+      "proposalValue": "Proposal value",
+      "customSectionAdd": "Add section",
+      "customSectionDescription": "Name the new proposal section.",
+      "customSectionPlaceholder": "Section title",
+      "customSectionTitle": "Section title"
+    },
+    "sectionEditor": {
+      "statusEmpty": "Empty",
+      "statusDraft": "Draft",
+      "statusComplete": "Complete",
+      "statusReviewed": "Reviewed",
+      "selectSection": "Select a section to begin editing",
+      "addFromSidebar": "Add a new section from the left sidebar",
+      "sectionTitle": "Section Title",
+      "contentPlaceholder": "Write content for \"{{sectionName}}\"…",
+      "sectionDefaultName": "Section",
+      "linkProductService": "Link a product or service",
+      "noProductsFound": "No products found",
+      "dismissEsc": "Press Esc to dismiss",
+      "saving": "Saving…"
+    },
+    "commentThread": {
+      "resolved": "Resolved",
+      "reply": "Reply",
+      "resolve": "Resolve",
+      "replyingToComment": "Replying to comment",
+      "writeReply": "Write a reply...",
+      "cancel": "Cancel",
+      "comments": "Comments",
+      "commentsCount": "{{count}} comment",
+      "commentsCountPlural": "{{count}} comments",
+      "addComment": "Add a comment... (⌘Enter to submit)",
+      "comment": "Comment"
+    },
+    "productLineItems": {
+      "productsAndServices": "Products & Services",
+      "qty": "Qty",
+      "unitPrice": "@",
+      "collapse": "▲",
+      "expand": "▼",
+      "discountPercent": "Discount %",
+      "saved": "saved {{amount}}",
+      "notes": "Notes",
+      "additionalNotes": "Additional notes...",
+      "moveDown": "Move down",
+      "moveUp": "Move up"
+    },
+    "presenceBar": {
+      "activeCollaborators": "Active collaborators",
+      "you": "You",
+      "youWithSection": "You — {{section}}",
+      "userWithSection": "{{name}} — {{section}}"
+    },
+    "documentInputPanel": {
+      "sourceDocuments": "Source Documents",
+      "pasteOrUploadRfp": "Paste or upload your RFP / brief",
+      "docCount": "{{count}} doc · {{words}} words",
+      "docCountPlural": "{{count}} docs · {{words}} words",
+      "addDoc": "Add Doc",
+      "documentName": "Document {{count}}",
+      "pasteOrDropDocument": "Paste or drop your document",
+      "supportedFormats": "Supports .txt, .md files or paste plain text — PDFs and Word docs: extract text first",
+      "pasteFromClipboard": "Paste from clipboard",
+      "uploadFile": "Upload file",
+      "wordCount": "{{count}} words",
+      "pasteRfp": "Paste your RFP, tender brief, or source document here…",
+      "analysing": "Analysing…",
+      "analyseWithAI": "Analyse with AI"
+    },
+    "versionHistoryBar": {
+      "title": "Version History",
+      "noSavedVersions": "No saved versions",
+      "versionCount": "{{count}} version",
+      "versionCountPlural": "{{count}} versions",
+      "collapse": "↑",
+      "expand": "↓",
+      "versionNumber": "v{{count}}",
+      "describeVersion": "Describe your changes...",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saveVersion": "Save Version v{{count}}",
+      "justNow": "just now",
+      "minutesAgo": "{{count}}m ago",
+      "hoursAgo": "{{count}}h ago",
+      "daysAgo": "{{count}}d ago"
+    },
+    "versionDiffModal": {
+      "noDescription": "No description",
+      "by": "by {{author}} · {{date}}",
+      "noDifferences": "No differences — this version matches the current draft.",
+      "newSection": "+ New section: {{title}}",
+      "restoreWarning": "Restoring will replace the current draft with this version.",
+      "close": "Close",
+      "restore": "Restore v{{number}}"
+    },
+    "aiPanel": {
+      "expandPanel": "Expand AI panel",
+      "aiAnalysis": "AI Analysis",
+      "collapsePanel": "Collapse panel",
+      "analysingContent": "Analysing document content...",
+      "helpText": "Upload an appel d'offre and click Analyze to extract requirements and structure.",
+      "analysedAt": "Analysed {{date}}",
+      "applySuggestedStructure": "Apply suggested structure ({{count}} sections)",
+      "requirements": "Requirements ({{addressed}}/{{total}})",
+      "keyFindings": "Key Findings",
+      "evaluationCriteria": "Evaluation Criteria",
+      "keyConcepts": "Key Concepts",
+      "required": "Required"
+    },
+    "aiAnalysisPanel": {
+      "aiAnalysis": "AI Analysis",
+      "findingsRequirements": "{{findings}} findings · {{requirements}} requirements",
+      "analysisFailed": "Analysis failed",
+      "noAnalysisYet": "No analysis yet",
+      "helpText": "Paste your source document, then click \"Analyse with AI\" to extract findings, requirements, and concepts.",
+      "summary": "Summary",
+      "keyFindings": "Key Findings",
+      "requirements": "Requirements",
+      "evaluationCriteria": "Evaluation Criteria",
+      "keyConcepts": "Key Concepts",
+      "insertIntoDraft": "Insert into draft",
+      "mandatory": "Mandatory",
+      "applyStructureToDraft": "Apply Structure to Draft",
+      "prefillsNote": "Pre-fills draft with suggested sections based on the analysis"
+    },
+    "tenderEditorPanel": {
+      "statusEmpty": "Empty",
+      "statusDraft": "Draft",
+      "statusComplete": "Complete",
+      "statusReviewed": "Reviewed",
+      "tenderDraft": "Tender Draft",
+      "noSectionsYet": "No sections yet",
+      "stats": "{{sections}} sections · {{completed}} complete · {{words}} words",
+      "emptyTitle": "No sections yet",
+      "helpText": "Add a section below, or run AI analysis and click \"Apply Structure to Draft\"",
+      "addSection": "Add Section",
+      "customSection": "Custom section…",
+      "contentPlaceholder": "Write content for \"{{title}}\"…",
+      "aiSuggestion": "AI Suggestion",
+      "insert": "Insert"
+    },
+    "compliance": {
+      "empty": "No compliance requirements yet — run Analyze to materialize.",
+      "title": "Compliance"
+    },
+    "requestPdf": "Queue PDF render",
+    "bidDecision": {
+      "bid": "Bid",
+      "button": "Bid / no bid",
+      "decision": "Decision",
+      "description": "A bid decision is required before this proposal can be submitted.",
+      "done": "Bid decision recorded",
+      "failed": "Record bid decision failed",
+      "invalid": "Choose bid or no bid and give a rationale.",
+      "noBid": "No bid",
+      "rationale": "Rationale",
+      "title": "Record bid decision"
+    },
+    "convertToProject": {
+      "billType": "Billing",
+      "button": "Convert to project",
+      "description": "Creates a project from this awarded proposal. A proposal can only be converted once.",
+      "done": "Project created from proposal",
+      "failed": "Convert to project failed",
+      "invalid": "Choose a billing type and a pricing type.",
+      "pricingType": "Pricing",
+      "title": "Convert to project",
+      "unavailable": "Only an awarded proposal without a project can be converted."
+    },
+    "procurementScores": {
+      "add": "Add score",
+      "addTitle": "Add procurement score",
+      "countryPackKey": "Country pack key",
+      "description": "A score is identified by its country pack and score kind; saving an existing pair updates it.",
+      "done": "Procurement score saved",
+      "edit": "Edit",
+      "editTitle": "Edit procurement score",
+      "empty": "No procurement scores yet.",
+      "failed": "Save procurement score failed",
+      "invalidKeys": "Country pack key and score kind are required.",
+      "invalidNumbers": "Score and maximum must be numbers.",
+      "maxValue": "Maximum",
+      "notes": "Notes",
+      "scoreKind": "Score kind",
+      "scoreValue": "Score",
+      "title": "Procurement scores"
+    },
+    "reorderLineItems": {
+      "failed": "Reorder line items failed"
+    },
+    "saveAsTemplate": {
+      "button": "Save as template",
+      "category": "Category",
+      "countryPackKey": "Country pack key (optional)",
+      "description": "Saves this proposal's sections (titles and content) to the template library.",
+      "done": "Template saved",
+      "failed": "Save as template failed",
+      "invalid": "Template name, category and locale are required.",
+      "locale": "Locale",
+      "name": "Template name",
+      "noSections": "Add at least one section first.",
+      "title": "Save as template"
+    },
+    "sectionConflict": {
+      "description": "Your save was not applied. Keep your version to overwrite theirs, or keep theirs to discard your edits.",
+      "discarded": "Your edits were discarded; showing the server version",
+      "fieldAiSuggestion": "AI suggestion",
+      "fieldContent": "Content",
+      "fieldSequence": "Order",
+      "fieldStatus": "Status",
+      "fieldTitle": "Title",
+      "identical": "The server version already matches your edits.",
+      "keepMine": "Keep mine",
+      "keepTheirs": "Keep theirs",
+      "mine": "Your version",
+      "resolved": "Your version was saved",
+      "resolveFailed": "Could not save your version",
+      "revision": "Revision",
+      "theirs": "Server version",
+      "title": "This section was changed by someone else"
+    }
+  }
+}

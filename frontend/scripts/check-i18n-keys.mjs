@@ -21,10 +21,10 @@ import { readFileSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { generateStateLabels } from "./generate-state-labels.mjs"
+import { EN_LOCALE_DIR, loadEnLocale } from "./load-en-locale.mjs"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const FRONTEND_ROOT = join(__dirname, "..")
-const EN_JSON = join(FRONTEND_ROOT, "packages/i18n/src/locales/en.json")
 
 const SKIP_DIR_NAMES = new Set([
   "node_modules",
@@ -218,8 +218,7 @@ function main() {
   const jsonOut = process.argv.includes("--json")
   const showUnused = process.argv.includes("--unused")
 
-  const raw = readFileSync(EN_JSON, "utf8")
-  const en = JSON.parse(raw)
+  const en = loadEnLocale()
   const leafSet = new Set(collectLeafKeys(en))
   /** Every static key string seen in code (valid or not). */
   const usedStaticKeys = generateStateLabels({ check: true })
@@ -295,7 +294,7 @@ function main() {
   const dynamicOther = dynamic.filter((d) => fileArea(d.file) === "other")
 
   const report = {
-    localeFile: relative(FRONTEND_ROOT, EN_JSON),
+    localeFile: relative(FRONTEND_ROOT, EN_LOCALE_DIR),
     leafKeyCount: leafSet.size,
     filesScanned: files.length,
     missing: serializeKeyMap(missing),
@@ -346,7 +345,7 @@ function main() {
     return
   }
 
-  console.log(`i18n key check — ${report.leafKeyCount} leaf keys in en.json, ${report.filesScanned} files scanned\n`)
+  console.log(`i18n key check — ${report.leafKeyCount} leaf keys in en/*.json, ${report.filesScanned} files scanned\n`)
 
   if (missing.size === 0 && nonLeaf.size === 0) {
     console.log("No missing or non-leaf key usages found (static literals).\n")

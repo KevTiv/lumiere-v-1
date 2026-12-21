@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import en from "../../../i18n/src/locales/en.json";
+import en from "../../../i18n/src/locales/en";
 import type { AccountMoveHistoryEntry } from "@lumiere/query-hooks/hooks/account-move-history-model";
 import { HistoryFieldDiff } from "./history-field-diff";
 import type { BusinessHistoryEntry } from "@lumiere/query-hooks/hooks/business-history-model";

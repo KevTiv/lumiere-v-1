@@ -153,7 +153,10 @@ test("Fleet casing and legacy HR and task keys resolve within their field", () =
   assert.deepEqual(catalogs.fleetVehicleLabels.resolve("À l’arrêt", ["fr"]).candidates, [
     { id: "Idle", sources: [{ key: "fleet.workspace.status.idle", locale: "fr" }] },
   ])
-  assert.deepEqual(catalogs.fleetInspectionLabels.resolve("Attention required", ["rw"]).candidates, [
+  assert.deepEqual(catalogs.fleetInspectionLabels.resolve("Bikeneye kwitabwaho", ["rw"]).candidates, [
+    { id: "AttentionRequired", sources: [{ key: "fleet.lifecycle.outcomes.attentionRequired", locale: "rw" }] },
+  ])
+  assert.deepEqual(catalogs.fleetInspectionLabels.resolve("Attention required", ["pt-BR"]).candidates, [
     { id: "AttentionRequired", sources: [{ key: "fleet.lifecycle.outcomes.attentionRequired", locale: "en" }] },
   ])
   assert.deepEqual(catalogs.hrLeaveLabels.resolve("Cancelled", ["pt-BR"]).candidates, [
@@ -190,7 +193,10 @@ test("lowercase keys map to canonical IDs and new English labels preserve fallba
   assert.deepEqual(catalogs.manufacturingOrderLabels.resolve("Planned", ["pt-BR"]).candidates, [
     { id: "Planned", sources: [{ key: "manufacturing.manufacturingOrders.states.Planned", locale: "en" }] },
   ])
-  assert.deepEqual(catalogs.posOrderLabels.resolve("Paid", ["fr"]).candidates, [
+  assert.deepEqual(catalogs.posOrderLabels.resolve("Payé", ["fr"]).candidates, [
+    { id: "Paid", sources: [{ key: "pos.orders.states.Paid", locale: "fr" }] },
+  ])
+  assert.deepEqual(catalogs.posOrderLabels.resolve("Paid", ["pt-BR"]).candidates, [
     { id: "Paid", sources: [{ key: "pos.orders.states.Paid", locale: "en" }] },
   ])
 })

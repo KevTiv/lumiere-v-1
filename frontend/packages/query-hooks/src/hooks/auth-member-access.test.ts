@@ -20,29 +20,26 @@ function memberMutation() {
       useQuery: (options: unknown) => options,
     },
     "@lumiere/erp-session": { useErpSession: () => session },
-    "../http": {
+    "../../http": {
       apiFetch: async (url: string, init: RequestInit) => {
         calls.push({ url, body: JSON.parse(String(init.body)) })
         return new Response('{"ok":true}')
       },
     },
-    "../operation-dispatch": {
+    "../../operation-dispatch": {
       dispatchNamedOperation: async (...[name, input]: Parameters<typeof stdbBffCommandPost>) => {
         const { urlPath, init } = stdbBffCommandPost(name, input)
         calls.push({ url: urlPath, body: JSON.parse(String(init.body)) })
       },
     },
-    "../subscription-query": {},
+    "../../subscription-query": {},
     "@lumiere/erp-shared/settings-create-params": {},
     "@lumiere/erp-shared/stdb-params-json": paramsJson,
     "@lumiere/erp-shared/u64": scalar,
-    "./auth-role-assignment": {},
+    "../auth-role-assignment": {},
   }
-  const compiled = ts.transpileModule(readFileSync(new URL("./auth.ts", import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText
   type Mutation = { mutationFn(input: unknown): Promise<void> }
-  const module = { exports: {} as {
+  type AuthHooks = {
     useCurrentUserProfile(enabled?: boolean): { queryKey: readonly unknown[]; enabled: boolean }
     useUpdateUserProfile(org: bigint): Mutation & { onSuccess(): Promise<void> }
     useSetMemberAccess(org: bigint): Mutation
@@ -51,15 +48,24 @@ function memberMutation() {
     useUpdateRole(org: bigint): Mutation
     useAddOrgMember(org: bigint): Mutation
     useAddUserToOrganization(org: bigint): Mutation
-  } }
-  runInNewContext(compiled, {
-    module, exports: module.exports, Response,
-    require: (name: string) => {
-      assert.ok(name in dependencies, `Unexpected dependency ${name}`)
-      return dependencies[name]
-    },
-  })
-  return { calls, session, invalidations, mutation: module.exports.useSetMemberAccess(1n), hooks: module.exports }
+  }
+  // Exercise the real auth exports and shared helpers with only external dependencies mocked.
+  function loadAuthModule(name: string): unknown {
+    if (Object.hasOwn(dependencies, name)) return dependencies[name]
+    assert.match(name, /^\.\/[a-z-]+$/, `Unexpected dependency ${name}`)
+    const source = readFileSync(new URL(`./auth/${name.slice(2)}.ts`, import.meta.url), "utf8")
+    const compiled = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText
+    const loaded = { exports: {} }
+    dependencies[name] = loaded.exports
+    runInNewContext(compiled, {
+      module: loaded, exports: loaded.exports, Response, require: loadAuthModule,
+    })
+    return loaded.exports
+  }
+  const hooks = loadAuthModule("./index") as AuthHooks
+  return { calls, session, invalidations, mutation: hooks.useSetMemberAccess(1n), hooks }
 }
 
 test("saving French refreshes the account profile without restarting authority queries", async () => {

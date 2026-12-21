@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createInstance } from "i18next"
-import en from "../../../i18n/src/locales/en.json"
+import en from "../../../i18n/src/locales/en"
 import { ModularForm } from "../forms/modular-form"
 import { newLeadForm, newActivityForm, convertLeadForm } from "../lib/crm-form-configs"
 import { mergeFieldDefaultValues } from "../lib/form-config-merge"

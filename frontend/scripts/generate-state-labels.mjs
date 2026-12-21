@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { readStateRegistry } from "./generate-state-registry.mjs"
+import { loadEnLocale } from "./load-en-locale.mjs"
 
 const source = new URL("../packages/i18n/src/", import.meta.url)
 const output = new URL("generated-state-labels.json", source)
@@ -136,8 +137,8 @@ export function generateStateLabels({ check = false } = {}) {
     if (!Object.hasOwn(namespaces, name)) throw new Error(`Missing label namespace for ${name}`)
   }
   // Read actual translations before i18next fills gaps with English.
-  const packs = {}
-  for (const file of ["en", "fr", "rw", "rw-x-en", "sw", "pt-BR-templates"]) {
+  const packs = { en: loadEnLocale() }
+  for (const file of ["fr", "rw", "rw-x-en", "sw", "pt-BR-templates"]) {
     packs[file.replace("-templates", "")] = JSON.parse(
       readFileSync(new URL(`locales/${file}.json`, source), "utf8"),
     )

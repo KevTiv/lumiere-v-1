@@ -9,11 +9,8 @@
  */
 
 import { readFileSync, readdirSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
-
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const DEFAULT_FILE = join(__dirname, "../packages/i18n/src/locales/en.json")
+import { join } from "node:path"
+import { LOCALES_DIR, listEnLocaleFiles } from "./load-en-locale.mjs"
 
 /**
  * @param {string} str
@@ -185,9 +182,17 @@ export function findDuplicateJsonKeys(str) {
 }
 
 function main() {
-  const files = process.argv[2]
-    ? [process.argv[2]]
-    : readdirSync(dirname(DEFAULT_FILE)).filter(name => name.endsWith(".json")).map(name => join(dirname(DEFAULT_FILE), name))
+  const explicitFile = process.argv[2]
+  const enFiles = explicitFile ? [] : listEnLocaleFiles()
+  const files = explicitFile
+    ? [explicitFile]
+    : [
+        ...enFiles,
+        ...readdirSync(LOCALES_DIR)
+          .filter((name) => name.endsWith(".json"))
+          .sort()
+          .map((name) => join(LOCALES_DIR, name)),
+      ]
   let failed = false
   for (const file of files) {
     try {
@@ -206,6 +211,26 @@ function main() {
     } catch (e) {
       console.error(`Failed to parse ${file}:`, /** @type {Error} */ (e).message)
       failed = true
+    }
+  }
+  if (!explicitFile) {
+    /** @type {Map<string, string>} */
+    const topLevelOwners = new Map()
+    for (const file of enFiles) {
+      try {
+        const parsed = JSON.parse(readFileSync(file, "utf8"))
+        for (const key of Object.keys(parsed)) {
+          const prev = topLevelOwners.get(key)
+          if (prev) {
+            console.error(`Top-level key collision "${key}" across ${prev} and ${file}`)
+            failed = true
+          } else {
+            topLevelOwners.set(key, file)
+          }
+        }
+      } catch {
+        // Parse errors are already reported above.
+      }
     }
   }
   process.exitCode = failed ? 1 : 0

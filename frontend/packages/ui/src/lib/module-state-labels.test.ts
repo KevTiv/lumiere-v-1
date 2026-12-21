@@ -24,8 +24,9 @@ describe("localized states preserve each module's values", () => {
       "active", "idle", "maintenance", "offline",
     ])
     const outcome = inspections.columns.find(({ key }) => key === "outcome")
+    expect(outcome?.searchValues?.("Attention requise")).toEqual(["attention_required"])
     expect(outcome?.searchValues?.("Attention required")).toEqual(["attention_required"])
-    expect(outcome?.badgeLabels?.attention_required).toBe("Attention required")
+    expect(outcome?.badgeLabels?.attention_required).toBe("Attention requise")
   })
 
   it("uses the same HR labels for filters, search and badges, including cancelled leave", () => {
@@ -34,7 +35,7 @@ describe("localized states preserve each module's values", () => {
       if (view.mode !== "table") throw new Error("expected table view")
       const column = view.columns.find(({ key }) => key === "state")
       const options = view.filters?.find(({ key }) => key === "state")?.options
-      expect(options).toContainEqual({ value: "Cancelled", label: "Cancelled" })
+      expect(options).toContainEqual({ value: "Cancelled", label: "Annulé" })
       for (const { value, label } of options ?? []) {
         expect(column?.badgeLabels?.[value]).toBe(label)
         expect(column?.searchValues?.(label)).toContain(value)
@@ -45,8 +46,8 @@ describe("localized states preserve each module's values", () => {
   it("matches localized filters, badges and search while preserving the report URL format", () => {
     for (const [create, value, label] of [
       [financialReportsTableConfig, "generated", "Généré"],
-      [posOrdersTableConfig, "Paid", "Paid"],
-      [manufacturingOrdersTableConfig, "Planned", "Planned"],
+      [posOrdersTableConfig, "Paid", "Payé"],
+      [manufacturingOrdersTableConfig, "Planned", "Planifié"],
     ] as const) {
       const { view } = create(t)
       if (view.mode !== "table") throw new Error("expected table view")

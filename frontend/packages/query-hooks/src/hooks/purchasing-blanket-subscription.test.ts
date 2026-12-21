@@ -1,14 +1,13 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import { describe, it } from "node:test"
 
 import { RELEASE_BLANKET_AFFECTS } from "@lumiere/erp-workflows"
 
-const SOURCE = readFileSync(
-  fileURLToPath(new URL("./purchasing.ts", import.meta.url)),
-  "utf8",
-)
+const SOURCE = [
+  readFileSync(new URL("./purchasing/queries.ts", import.meta.url), "utf8"),
+  readFileSync(new URL("./purchasing/agreements-and-integration.ts", import.meta.url), "utf8"),
+].join("\n")
 
 function hookBody(name: string): string {
   const start = SOURCE.indexOf(`export function ${name}(`)
