@@ -52,7 +52,7 @@ import type {
   EntityTableViewState,
   SavedTableFilter,
 } from "../../lib/entity-table-view"
-import { EntityTableViewSettings } from "./entity-table-view-settings"
+import { EntityTableViewSettings, useEntityPowerTools } from "./entity-table-view-settings"
 import {
   allFilterLabel,
   type ActiveFilterChip,
@@ -185,6 +185,12 @@ export function EntityTableToolbar({
   setDensity,
 }: EntityTableToolbarProps) {
   const { t } = useTranslation()
+  const settings = {
+    config, search, setSearch, filters, setPersistedFilters, savedFilters, setSavedFilters,
+    newFilterName, setNewFilterName, view, setView, permittedColumns, permittedColumnKeys,
+    groupableFilters, financeProfile, densityOverride, setDensity,
+  }
+  const powerTools = useEntityPowerTools(settings, initialFilters)
   const pendingToolbarActionRef = useRef<EntityAction | undefined>(undefined)
 
   // Filters with no toolbar control (e.g. `id` from a record link) would otherwise be invisible
@@ -359,9 +365,9 @@ export function EntityTableToolbar({
 
   const exportLabel = t("common.entityView.export", { defaultValue: "Export" })
   const showExport = canExport && sortedLength > 0
-  const listActions = (canClearFilters || showExport || toolbarActions.length > 0) && (
+  const listActions = ((!powerTools && canClearFilters) || showExport || toolbarActions.length > 0) && (
     <ListToolbarActions>
-      {canClearFilters && (
+      {!powerTools && canClearFilters && (
         <Button
           variant="ghost"
           size="sm"
@@ -447,9 +453,7 @@ export function EntityTableToolbar({
     </ListToolbarActions>
   )
 
-  return (
-    <>
-      {activeFilterChips.length > 0 && (
+  const chips = activeFilterChips.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" data-testid="entity-active-filters">
           {activeFilterChips.map((chip) => (
             <button
@@ -467,11 +471,18 @@ export function EntityTableToolbar({
             </button>
           ))}
         </div>
-      )}
-
+      )
+  return (
+    <>
+      {!powerTools && chips}
       {(config.searchable || (config.filters?.length ?? 0) > 0 || hasActions || hasViewSettings || canExport) && (
         <ListToolbar data-testid="entity-table-toolbar">
           <ListToolbarFields
+            powerTools={powerTools && {
+              ...powerTools,
+              activeFilters: chips,
+              onClearFilters: canClearFilters ? clearAllFilters : undefined,
+            }}
             leading={statusSegmentsControl}
             searchHasValue={Boolean(search)}
             search={config.searchable && (
@@ -507,7 +518,7 @@ export function EntityTableToolbar({
               </ListToolbarField>
             )}
             settings={hasViewSettings && <ListToolbarSettingsTrigger />}
-            activeFilterCount={config.filters?.filter(({ key }) => filters[key] && filters[key] !== "__all__").length}
+            activeFilterCount={(powerTools ? remainingFilters : config.filters ?? []).filter(({ key }) => filters[key] && filters[key] !== "__all__").length}
             pinFilters={!onInitialFilterClear && config.filters?.some(({ key }) => Boolean(initialFilters?.[key]))}
             actions={listActions}
           >
@@ -565,27 +576,7 @@ export function EntityTableToolbar({
               )
             })}
           </ListToolbarFields>
-          {hasViewSettings ? (
-            <EntityTableViewSettings
-              config={config}
-              search={search}
-              setSearch={setSearch}
-              filters={filters}
-              setPersistedFilters={setPersistedFilters}
-              savedFilters={savedFilters}
-              setSavedFilters={setSavedFilters}
-              newFilterName={newFilterName}
-              setNewFilterName={setNewFilterName}
-              view={view}
-              setView={setView}
-              permittedColumns={permittedColumns}
-              permittedColumnKeys={permittedColumnKeys}
-              groupableFilters={groupableFilters}
-              financeProfile={financeProfile}
-              densityOverride={densityOverride}
-              setDensity={setDensity}
-            />
-          ) : null}
+          {hasViewSettings && !powerTools && <EntityTableViewSettings {...settings} />}
         </ListToolbar>
       )}
     </>

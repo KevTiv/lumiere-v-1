@@ -585,6 +585,10 @@
       }
     },
     "worklists": {
+      "outstanding": "Imyenda isigaye",
+      "totals": "Ibiteranyo by’inyandiko",
+      "balanceHint": "Harimo inyandiko zarengeje igihe cyo kwishyura n’izishyuwe igice zigifite umwenda.",
+      "matchingRecord": "inyandiko ihuye",
       "scopeRequired": "Hitamo umuryango n'ikigo kugira ngo urebe izi nyandiko.",
       "incompleteScope": "Indangamimerere y'inyandiko cyangwa imipaka y'ikigo ntiboneka. Vugurura inyandiko zose mbere yo gukoresha uru rutonde rw'imirimo.",
       "openStatus": "Birafunguye",
@@ -5514,6 +5518,17 @@
       "apply": "Koresha ibyifuzo"
     },
     "listToolbar": {
+      "columns": "Inkingi",
+      "savedViews": "Amashusho yabitswe",
+      "noSaved": "Amashusho wabitse azagaragara hano.",
+      "saveCurrent": "Bika ishusho iriho ubu",
+      "viewName": "Izina ry'ishusho",
+      "deleteSaved": "Siba {{name}}",
+      "replace": "Simbuza",
+      "presets": "Amatsinda y’inkingi yateguwe",
+      "allColumns": "Inkingi zose",
+      "visibleColumns": "Inkingi {{visible}} muri {{total}}",
+      "savesLayout": "Harimo ibyo washakishije, muyunguruzi n’inkingi zigaragara.",
       "filters": "Muyunguruzi",
       "more": "Ibindi",
       "clearSelection": "Kuraho ibyo wahisemo",

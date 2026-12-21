@@ -585,6 +585,10 @@
       }
     },
     "worklists": {
+      "outstanding": "Salio linalodaiwa",
+      "totals": "Jumla za hati",
+      "balanceHint": "Inajumuisha hati zilizochelewa kulipwa na zilizolipwa kwa sehemu ambazo bado zina salio.",
+      "matchingRecord": "rekodi inayolingana",
       "scopeRequired": "Chagua shirika na kampuni ili kuona rekodi hizi.",
       "incompleteScope": "Utambulisho wa rekodi au wigo wa kampuni haupatikani. Onyesha upya rekodi kamili kabla ya kutumia orodha hii ya kazi.",
       "openStatus": "Wazi",
@@ -5514,6 +5518,17 @@
       "apply": "Tumia mapendekezo"
     },
     "listToolbar": {
+      "columns": "Safu wima",
+      "savedViews": "Mionekano iliyohifadhiwa",
+      "noSaved": "Mionekano uliyohifadhi itaonekana hapa.",
+      "saveCurrent": "Hifadhi mwonekano wa sasa",
+      "viewName": "Jina la mwonekano",
+      "deleteSaved": "Futa {{name}}",
+      "replace": "Badilisha",
+      "presets": "Mipangilio ya safu wima",
+      "allColumns": "Safu wima zote",
+      "visibleColumns": "Safu wima {{visible}} kati ya {{total}}",
+      "savesLayout": "Inajumuisha utafutaji wako, vichujio na safu wima zinazoonekana.",
       "filters": "Vichujio",
       "more": "Zaidi",
       "clearSelection": "Ondoa uteuzi",

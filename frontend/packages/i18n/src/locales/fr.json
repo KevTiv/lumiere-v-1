@@ -585,6 +585,10 @@
       }
     },
     "worklists": {
+      "outstanding": "Soldes dus",
+      "totals": "Totaux des documents",
+      "balanceHint": "Inclut les documents en retard ou partiellement réglés dont le solde reste dû.",
+      "matchingRecord": "enregistrement correspondant",
       "scopeRequired": "Sélectionnez une organisation et une société pour afficher ces enregistrements.",
       "incompleteScope": "L'identité de l'enregistrement ou le périmètre de la société est indisponible. Actualisez les enregistrements complets avant d'utiliser cette liste de travail.",
       "openStatus": "Ouvert",
@@ -5514,6 +5518,17 @@
       "apply": "Appliquer les suggestions"
     },
     "listToolbar": {
+      "columns": "Colonnes",
+      "savedViews": "Vues enregistrées",
+      "noSaved": "Vos vues enregistrées apparaîtront ici.",
+      "saveCurrent": "Enregistrer la vue actuelle",
+      "viewName": "Nom de la vue",
+      "deleteSaved": "Supprimer {{name}}",
+      "replace": "Remplacer",
+      "presets": "Préréglages de colonnes",
+      "allColumns": "Toutes les colonnes",
+      "visibleColumns": "{{visible}} colonnes sur {{total}}",
+      "savesLayout": "Inclut la recherche, les filtres et les colonnes visibles.",
       "filters": "Filtres",
       "more": "Plus",
       "clearSelection": "Effacer la sélection",

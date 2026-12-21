@@ -158,6 +158,7 @@ export * from "./lib/export-csv";
 // Module view (config-driven tabs + entity views + forms)
 export * from "./lib/module-types";
 export * from "./pages/module-view";
+export { PowerListToolbar, type PowerListTools } from "./composed/power-list-toolbar";
 export { useWorkspaceView, type WorkspaceView } from "./lib/power-view";
 export type { WorkspaceToolsConfig, WorkspaceDuty, WorkspaceShortcut, ColumnPreset } from "./lib/workspace-access";
 

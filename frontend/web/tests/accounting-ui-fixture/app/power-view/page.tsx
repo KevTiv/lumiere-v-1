@@ -18,10 +18,30 @@ import {
 import type { ModuleConfig } from "../../../../../packages/ui/src/lib/module-types"
 import { accountingWorkspace, reportsWorkspace } from "../../../../lib/finance-workspace-tools"
 
+// Include open and settled records so a saved view can be verified against a mixed worklist.
+function sampleInvoices(scope: { organizationId: bigint; companyId: bigint }) {
+  const day = (offset: number) => ({
+    microsSinceUnixEpoch: BigInt((Math.floor(Date.now() / 86_400_000) + offset) * 86_400_000) * 1000n,
+  })
+  return [
+    { id: 188, customer: "Northstar Supply", total: 3420, due: 3420, days: 28, payment: "NotPaid" },
+    { id: 187, customer: "Cedar & Co.", total: 1980, due: 0, days: 23, payment: "Paid" },
+    { id: 186, customer: "Linden Studio", total: 2750, due: 950, days: 14, payment: "Partial" },
+    { id: 185, customer: "Harbor Foods", total: 4650, due: 4650, days: 8, payment: "NotPaid" },
+    { id: 184, customer: "Aster Market", total: 835, due: 0, days: -2, payment: "Paid" },
+    { id: 183, customer: "Brookfield Trading", total: 1240, due: 380, days: -9, payment: "Partial" },
+  ].map(row => ({
+    ...scope, id: String(row.id), name: `INV-0${row.id}`, state: "Posted",
+    paymentState: row.payment, amountTotal: row.total, amountResidual: row.due,
+    invoicePartnerDisplayName: row.customer, currencyId: 9n,
+    invoiceDate: day(row.days - 30), invoiceDateDue: day(row.days),
+  }))
+}
+
 function Preview() {
   const { t } = useTranslation()
   const params = useSearchParams()
-  const [accounting, setAccounting] = useState(false)
+  const [accounting, setAccounting] = useState(params.get("module") === "accounting")
   const [limited, setLimited] = useState(false)
   const [userId, setUserId] = useState("alex")
   const [companyId, setCompanyId] = useState(7n)
@@ -60,17 +80,7 @@ function Preview() {
               <InvoiceListView
                 worklistScope={{ ...scope, userId }}
                 currencyOptions={[{ value: "9", code: "USD", label: "US Dollar" }]}
-                invoices={[
-                  {
-                    ...scope,
-                    id: "10",
-                    name: "INV-0183",
-                    state: "Posted",
-                    amountTotal: 1240,
-                    amountResidual: 380,
-                    currencyId: 9n,
-                  },
-                ]}
+                invoices={sampleInvoices(scope)}
               />
             ),
           },

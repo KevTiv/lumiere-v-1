@@ -572,10 +572,11 @@ function AccountingWorklistTable({
         <CardContent className="min-w-0 space-y-2">
           <p className={workspaceStyles.sectionDescription}>
             {filtered.length}{" "}
-            {t("accounting.worklists.matchingRecords", {
-              defaultValue:
-                "matching records · totals reflect the current filters, across all pages",
-            })}
+            {filtered.length === 1
+              ? t("accounting.worklists.matchingRecord", { defaultValue: "matching record" })
+              : t("accounting.worklists.matchingRecords", {
+                  defaultValue: "matching records · totals reflect the current filters, across all pages",
+                })}
           </p>
           {filtered.length === 0 ? (
             <div className="min-w-0 [&_button]:min-h-11">
@@ -645,13 +646,13 @@ function AccountingWorklistTable({
                         key={column.key}
                         className={cn(
                           "whitespace-normal break-words p-0",
-                          column.key === "name" || column.key === "partner"
-                            ? "min-w-40"
-                            : "w-px",
+                          column.key === "name" && "min-w-28 @min-[32rem]/worklist:min-w-40",
+                          column.key === "partner" && "min-w-40",
+                          column.key !== "name" && column.key !== "partner" && "w-px",
                           column.type === "date" && "min-w-28",
                           isMoneyColumn(column.key) && "min-w-28 text-right",
-                          column.key === "currency" && "min-w-20",
-                          column.key === "status" && "min-w-24",
+                          column.key === "currency" && "min-w-24",
+                          column.key === "status" && "min-w-28",
                         )}
                         aria-sort={
                           engine.sortedBy?.id === column.key
@@ -749,7 +750,7 @@ function AccountingWorklistTable({
                             className={cn(
                               "whitespace-normal [overflow-wrap:anywhere]",
                               column.key === "name" && density === "compact" && "py-0",
-                              column.type === "date" && "whitespace-nowrap",
+                              (column.type === "date" || column.key === "status") && "whitespace-nowrap",
                               isMoneyColumn(column.key) && "text-right whitespace-nowrap tabular-nums",
                             )}
                           >

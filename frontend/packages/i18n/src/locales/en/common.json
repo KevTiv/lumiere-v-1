@@ -409,6 +409,17 @@
       "apply": "Apply suggestions"
     },
     "listToolbar": {
+      "columns": "Columns",
+      "savedViews": "Saved views",
+      "noSaved": "Your saved views will appear here.",
+      "saveCurrent": "Save current view",
+      "viewName": "View name",
+      "deleteSaved": "Delete {{name}}",
+      "replace": "Replace",
+      "presets": "Column presets",
+      "allColumns": "All columns",
+      "visibleColumns": "{{visible}} of {{total}} columns",
+      "savesLayout": "Includes your search, filters and visible columns.",
       "filters": "Filters",
       "more": "More",
       "clearSelection": "Clear selection",

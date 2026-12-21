@@ -1,3 +1,4 @@
+import { WorkspaceViewContext } from "../lib/power-view"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -75,6 +76,45 @@ describe("EntityTable saved view", () => {
   afterEach(() => {
     cleanup()
     window.localStorage.clear()
+  })
+
+  it("uses the same Power tools for an orders table and protects the last column", async () => {
+    const button = (name: string) => screen.getByRole("button", { name, exact: true })
+    const mounted = render(
+      <WorkspaceViewContext.Provider value={{
+        power: true, listScope: "orders",
+        presets: [{ label: "References", columns: ["reference"] }, { label: "Missing field", columns: ["private"] }],
+      }}>
+        <RBACProvider>
+          <EntityTable config={config} data={rows} initialFilters={{ id: "1" }} />
+        </RBACProvider>
+      </WorkspaceViewContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Columns" }))
+    expect(screen.queryByText("Missing field")).toBeNull()
+    fireEvent.click(button("References"))
+    expect(screen.getByRole("checkbox", { name: "Reference" }).getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(button("Saved views"))
+    fireEvent.change(screen.getByPlaceholderText("View name"), { target: { value: "Orders" } })
+    fireEvent.click(button("Save"))
+    const savedKey = LIST_VIEW_KEY + ":saved-filters"
+    expect(JSON.parse(window.localStorage.getItem(savedKey)!)).toEqual([
+      { name: "Orders", filters: {}, search: "", hiddenColumns: ["id", "status"] },
+    ])
+    fireEvent.click(button("Columns"))
+    fireEvent.click(button("All columns"))
+    expect(screen.getByRole("columnheader", { name: "Status" })).toBeTruthy()
+    fireEvent.click(button("Saved views"))
+    fireEvent.click(button("Orders"))
+    expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull()
+    fireEvent.click(button("Saved views"))
+    fireEvent.click(button("Delete Orders"))
+    fireEvent.click(button("Cancel"))
+    expect(button("Orders")).toBeTruthy()
+    fireEvent.click(button("Delete Orders"))
+    fireEvent.click(button("Delete"))
+    expect(JSON.parse(window.localStorage.getItem(savedKey)!)).toEqual([])
+    mounted.unmount()
   })
 
   it("restores hidden columns from this browser's saved view", async () => {
