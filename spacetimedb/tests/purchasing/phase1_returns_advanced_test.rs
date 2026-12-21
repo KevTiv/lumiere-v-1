@@ -69,7 +69,7 @@ fn enable_phase1_actions(ctx: &ReducerContext, scope: &PurchasingIntegrityScope)
 }
 
 pub fn test_phase1_returns_credits_and_integrations(ctx: &ReducerContext) -> Result<(), String> {
-    let fixture = PurchasingIntegrityFixture::seed(ctx)?;
+    let fixture = PurchasingIntegrityFixture::seed_for_posting(ctx)?;
     let scope = &fixture.primary;
     enable_phase1_actions(ctx, scope);
 
@@ -417,7 +417,7 @@ pub fn test_phase1_returns_credits_and_integrations(ctx: &ReducerContext) -> Res
 /// FIN-03 in-module proof: taxed vendor bill (100 + 18 tax) -> half return credit (50 + 9),
 /// exact accounts from posted bill, repeat-return cap, and posting via `post_invoice`.
 pub fn test_fin03_taxed_bill_linked_vendor_credit(ctx: &ReducerContext) -> Result<(), String> {
-    let fixture = PurchasingIntegrityFixture::seed(ctx)?;
+    let fixture = PurchasingIntegrityFixture::seed_for_posting(ctx)?;
     let scope = &fixture.primary;
     enable_phase1_actions(ctx, scope);
 

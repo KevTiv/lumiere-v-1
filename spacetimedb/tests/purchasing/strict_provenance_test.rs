@@ -1,12 +1,7 @@
 //! COV-05f1 domain evidence only; parent registers these callable helpers.
 //! Requires COV-05f0 capture before execution. No browser/operator claim.
 use spacetimedb::{ReducerContext, Table};
-use std::time::Duration;
 
-use crate::accounting::fiscal_periods::{
-    account_fiscal_year, account_period, create_account_period, create_fiscal_year,
-    open_account_period, open_fiscal_year, CreateAccountPeriodParams, CreateFiscalYearParams,
-};
 use crate::accounting::journal_entries::{
     account_move, account_move_line, create_bill_from_purchase_order, delete_account_move_line,
     post_account_move_impl, post_invoice, update_account_move_line, AccountMove, AccountMoveLine,
@@ -31,61 +26,8 @@ struct ProvenanceFixture {
 }
 
 fn seed(ctx: &ReducerContext) -> Result<ProvenanceFixture, String> {
-    let scope = PurchasingIntegrityFixture::seed(ctx)?;
+    let scope = PurchasingIntegrityFixture::seed_for_posting(ctx)?;
     let s = &scope.primary;
-    // Primary purchasing company is distinct from the harness baseline company.
-    let date_from = ctx.timestamp - Duration::from_secs(86400);
-    let date_to = ctx.timestamp + Duration::from_secs(86400);
-    create_fiscal_year(
-        ctx,
-        s.organization_id,
-        s.company_id,
-        CreateFiscalYearParams {
-            name: "Strict provenance FY".into(),
-            date_from,
-            date_to,
-            type_: "standard".into(),
-            is_adjustment: false,
-            notes: None,
-            metadata: None,
-        },
-    )?;
-    let years: Vec<_> = ctx
-        .db
-        .account_fiscal_year()
-        .fiscal_year_by_company()
-        .filter(&s.company_id)
-        .collect();
-    if years.len() != 1 {
-        return Err("strict fixture expected exactly one fiscal year".into());
-    }
-    let fiscal_year_id = years[0].id;
-    create_account_period(
-        ctx,
-        s.organization_id,
-        s.company_id,
-        CreateAccountPeriodParams {
-            name: "Strict provenance period".into(),
-            code: "STRICT".into(),
-            date_from,
-            date_to,
-            fiscal_year_id,
-            is_adjustment: false,
-            notes: None,
-            metadata: None,
-        },
-    )?;
-    let periods: Vec<_> = ctx
-        .db
-        .account_period()
-        .period_by_fiscal_year()
-        .filter(&fiscal_year_id)
-        .collect();
-    if periods.len() != 1 {
-        return Err("strict fixture expected exactly one accounting period".into());
-    }
-    open_fiscal_year(ctx, s.organization_id, s.company_id, fiscal_year_id)?;
-    open_account_period(ctx, s.organization_id, s.company_id, periods[0].id)?;
     create_purchase_order(
         ctx,
         s.organization_id,
