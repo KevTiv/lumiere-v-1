@@ -8,6 +8,8 @@
 /// | **DocumentVersion** | Immutable version snapshots |
 /// | **KnowledgeArticleCategory** | Article categories |
 /// | **KnowledgeArticle** | Wiki articles with hierarchy and permissions |
+pub mod agreement_reminders;
+pub mod commercial_agreements;
 pub mod documents;
 pub mod drive_sync;
 pub mod esign;
