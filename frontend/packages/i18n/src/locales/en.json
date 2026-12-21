@@ -13905,7 +13905,10 @@
       "postedToast": "Expense report posted",
       "reimbursedToast": "Reimbursement recorded",
       "submittedToast": "Expense report submitted",
-      "viewAccounting": "View accounting"
+      "viewAccounting": "View accounting",
+      "expenseReport": "Expense report",
+      "linkedJournalEntries": "Linked accounting entries",
+      "noLinkedJournals": "No posted journal entries yet"
     },
     "capture": {
       "title": "Receipt capture",
@@ -20285,7 +20288,10 @@
       "report": "Report",
       "subtotal": "Total {{name}}",
       "viewJournalItems": "View current journal items for this report scope",
-      "lines": "Statement lines"
+      "lines": "Statement lines",
+      "exportBlockedEmpty": "Export is blocked because this statement has no lines.",
+      "exportBlockedError": "Export is blocked because statement lines could not be loaded.",
+      "exportBlockedLoading": "Export is blocked while statement lines are loading."
     },
     "periodContext": {
       "title": "Period close report review",
