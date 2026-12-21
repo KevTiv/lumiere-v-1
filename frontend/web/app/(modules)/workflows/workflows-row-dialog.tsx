@@ -28,6 +28,7 @@ import type {
   WorkflowSimulationInput,
 } from "@lumiere/query-hooks/hooks/workflows"
 import type {
+  CancelWorkflowOutboxParams,
   CancelWorkflowParams,
   CancelWorkflowTimerParams,
   FireWorkflowTimerParams,
@@ -137,6 +138,7 @@ export interface WorkflowMutationsBundle {
   migrateInstance: UseMutationResult<unknown, Error, MigrateWorkflowInstanceParams, unknown>
   fireTimer: UseMutationResult<unknown, Error, FireWorkflowTimerParams, unknown>
   cancelTimer: UseMutationResult<unknown, Error, CancelWorkflowTimerParams, unknown>
+  cancelOutbox: UseMutationResult<unknown, Error, CancelWorkflowOutboxParams, unknown>
 }
 
 export interface WorkflowsRowDialogProps {
@@ -644,8 +646,13 @@ export function WorkflowsRowDialog({
                   onExpandedChange={setDiagramOpen} outdated={false} simulation={null} traceScope={null}
                   visitedNodes={activity.visited.size ? activity.visited : undefined} t={t} />
               ) : null}
-              <WorkflowRunPanel {...recovery} runtime={runtime} activity={activity}
-                canManageTimers={can("workflow_timer", "write")} />
+              <WorkflowRunPanel
+                {...recovery}
+                runtime={runtime}
+                activity={activity}
+                canManageTimers={can("workflow_timer", "write")}
+                canManageOutbox={can("workflow_outbox", "write")}
+              />
 
               {target && !designerInstance && canEditInstance && workflowVersionId && subjectId && signalKeys.length > 0 ? (
                 <div className="space-y-3 rounded border p-3">
@@ -773,7 +780,12 @@ export function WorkflowsRowDialog({
               writable={runtime.timers.state.status === "ready" && can("workflow_timer", "write")} />
           ) : null}
 
-          {tabId === "deadLetters" ? <DeliveryProblem row={row} /> : null}
+          {tabId === "deadLetters" ? (
+            <DeliveryProblem
+              {...recovery}
+              writable={runtime.deliveries.state.status === "ready" && can("workflow_outbox", "write")}
+            />
+          ) : null}
 
           {tabId === "migrations" && canEditWorkflows ? (
             <div className="flex flex-wrap gap-2">

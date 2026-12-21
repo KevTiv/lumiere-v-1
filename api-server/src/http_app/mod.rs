@@ -46,7 +46,9 @@ pub(crate) async fn serve() -> anyhow::Result<()> {
         .parse()
         .context("LUMIERE_API_BIND_IP must be an IP address")?;
     let addr = SocketAddr::new(bind_ip, config.port);
-    let state = Arc::new(AppState::new(config));
+    let worker_provisioning =
+        Arc::new(crate::worker_provisioning::WorkerProvisioningRuntime::from_env()?);
+    let state = Arc::new(AppState::new(config).with_worker_provisioning(worker_provisioning));
     tracing::info!(
         "api-server on {} → STDB {} / {}",
         addr,

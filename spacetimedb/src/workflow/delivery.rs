@@ -16,6 +16,7 @@ use crate::core::queue::{
 };
 use crate::helpers::check_permission;
 use crate::types::{QueueAttemptOutcome, QueueCompletionOutcome, QueueJobStatus};
+use crate::workflow::authorization::require_workflow_company_access;
 use crate::workflow::definitions::workflow_edge;
 use crate::workflow::runtime::{
     apply_runtime_event, workflow_instance, workflow_token, RuntimeEventContext, RuntimeMutation,
@@ -427,12 +428,71 @@ pub(crate) fn create_workflow_timer_internal(
 fn require_delivery_writer(
     ctx: &ReducerContext,
     organization_id: u64,
+    company_id: u64,
     resource: &str,
 ) -> Result<(), String> {
     if is_active_cold_tier_service_identity(ctx, organization_id, WORKFLOW_WORKER_SERVICE) {
         crate::core::reconstruction::require_writes_unfenced(ctx, organization_id)
     } else {
-        check_permission(ctx, organization_id, resource, "write")
+        check_permission(ctx, organization_id, resource, "write")?;
+        require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
+        Ok(())
+    }
+}
+
+fn ensure_timer_transition_ready(
+    status: &WorkflowTimerStatus,
+    current_revision: u64,
+    expected_revision: u64,
+) -> Result<u64, String> {
+    if *status != WorkflowTimerStatus::Pending {
+        return Err("workflow timer is not pending".to_string());
+    }
+    require_revision(current_revision, expected_revision, "workflow timer")?;
+    current_revision
+        .checked_add(1)
+        .ok_or_else(|| "workflow timer revision overflow".to_string())
+}
+
+fn ensure_outbox_cancellable(status: &WorkflowOutboxStatus) -> Result<(), String> {
+    match status {
+        WorkflowOutboxStatus::AwaitingDelivery
+        | WorkflowOutboxStatus::DeadLettered
+        | WorkflowOutboxStatus::ReconciliationRequired => Ok(()),
+        WorkflowOutboxStatus::Completed | WorkflowOutboxStatus::Cancelled => {
+            Err("workflow outbox is already terminal".to_string())
+        }
+    }
+}
+
+fn ensure_outbox_accepts_result(
+    status: &WorkflowOutboxStatus,
+    guarantee: &WorkflowDeliveryGuarantee,
+    has_operator_retry: bool,
+) -> Result<(), String> {
+    match status {
+        WorkflowOutboxStatus::AwaitingDelivery => Ok(()),
+        WorkflowOutboxStatus::DeadLettered => {
+            if *guarantee != WorkflowDeliveryGuarantee::ExternallyIdempotent {
+                return Err(
+                    "non-idempotent dead-lettered outbox requires reconciliation and cannot be replayed"
+                        .to_string(),
+                );
+            }
+            if !has_operator_retry {
+                return Err(
+                    "dead-lettered outbox requires an explicit operator retry before delivery"
+                        .to_string(),
+                );
+            }
+            Ok(())
+        }
+        WorkflowOutboxStatus::ReconciliationRequired => Err(
+            "reconciliation-required outbox cannot accept automatic delivery results".to_string(),
+        ),
+        WorkflowOutboxStatus::Completed | WorkflowOutboxStatus::Cancelled => {
+            Err("workflow outbox is not awaiting delivery".to_string())
+        }
     }
 }
 
@@ -442,7 +502,7 @@ pub fn fire_workflow_timer(
     organization_id: u64,
     params: FireWorkflowTimerParams,
 ) -> Result<(), String> {
-    require_delivery_writer(ctx, organization_id, "workflow_timer")?;
+    require_delivery_writer(ctx, organization_id, params.company_id, "workflow_timer")?;
     fire_workflow_timer_internal(ctx, organization_id, params)?;
     Ok(())
 }
@@ -461,13 +521,10 @@ pub(crate) fn fire_workflow_timer_internal(
     }
 
     let timer = require_timer(ctx, organization_id, params.company_id, params.timer_id)?;
-    if timer.status != WorkflowTimerStatus::Pending {
-        return Err("workflow timer is not pending".to_string());
-    }
-    require_revision(
+    let next_revision = ensure_timer_transition_ready(
+        &timer.status,
         timer.revision,
         params.expected_timer_revision,
-        "workflow timer",
     )?;
     if timer.due_at > ctx.timestamp {
         return Err("workflow timer is not due".to_string());
@@ -526,10 +583,6 @@ pub(crate) fn fire_workflow_timer_internal(
             &input_hash,
         )?
     };
-    let next_revision = timer
-        .revision
-        .checked_add(1)
-        .ok_or("workflow timer revision overflow")?;
     ctx.db.workflow_timer().id().update(WorkflowTimer {
         status: WorkflowTimerStatus::Fired,
         revision: next_revision,
@@ -575,6 +628,7 @@ pub fn cancel_workflow_timer(
     params: CancelWorkflowTimerParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "workflow_timer", "write")?;
+    require_workflow_company_access(ctx, organization_id, params.company_id, ctx.sender())?;
     cancel_workflow_timer_internal(ctx, organization_id, params)?;
     Ok(())
 }
@@ -594,18 +648,11 @@ pub(crate) fn cancel_workflow_timer_internal(
         return Ok(receipt);
     }
     let timer = require_timer(ctx, organization_id, params.company_id, params.timer_id)?;
-    if timer.status != WorkflowTimerStatus::Pending {
-        return Err("workflow timer is not pending".to_string());
-    }
-    require_revision(
+    let next_revision = ensure_timer_transition_ready(
+        &timer.status,
         timer.revision,
         params.expected_timer_revision,
-        "workflow timer",
     )?;
-    let next_revision = timer
-        .revision
-        .checked_add(1)
-        .ok_or("workflow timer revision overflow")?;
     ctx.db.workflow_timer().id().update(WorkflowTimer {
         status: WorkflowTimerStatus::Cancelled,
         revision: next_revision,
@@ -762,6 +809,7 @@ pub fn cancel_workflow_outbox(
     params: CancelWorkflowOutboxParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "workflow_outbox", "write")?;
+    require_workflow_company_access(ctx, organization_id, params.company_id, ctx.sender())?;
     cancel_workflow_outbox_internal(ctx, organization_id, params)?;
     Ok(())
 }
@@ -785,9 +833,7 @@ pub(crate) fn cancel_workflow_outbox_internal(
         params.expected_outbox_revision,
         "workflow outbox",
     )?;
-    if outbox.status != WorkflowOutboxStatus::AwaitingDelivery {
-        return Err("workflow outbox is not awaiting delivery".to_string());
-    }
+    ensure_outbox_cancellable(&outbox.status)?;
     let job = ctx
         .db
         .queue_job()
@@ -852,7 +898,7 @@ pub fn record_workflow_outbox_result(
     organization_id: u64,
     params: RecordWorkflowOutboxResultParams,
 ) -> Result<(), String> {
-    require_delivery_writer(ctx, organization_id, "workflow_outbox")?;
+    require_delivery_writer(ctx, organization_id, params.company_id, "workflow_outbox")?;
     record_workflow_outbox_result_internal(ctx, organization_id, params)?;
     Ok(())
 }
@@ -880,9 +926,6 @@ pub(crate) fn record_workflow_outbox_result_internal(
         params.expected_outbox_revision,
         "workflow outbox",
     )?;
-    if outbox.status != WorkflowOutboxStatus::AwaitingDelivery {
-        return Err("workflow outbox is not awaiting delivery".to_string());
-    }
     if outbox.queue_job_id != params.queue_job_id {
         return Err("queue job does not match workflow outbox".to_string());
     }
@@ -893,6 +936,11 @@ pub(crate) fn record_workflow_outbox_result_internal(
         .find(&params.queue_job_id)
         .ok_or("outbox queue job not found")?;
     verify_queue_link(&outbox, &job)?;
+    ensure_outbox_accepts_result(
+        &outbox.status,
+        &outbox.delivery_guarantee,
+        job.last_retried_at.is_some(),
+    )?;
 
     // Commit the queue receipt, outbox evidence and token transition in one
     // reducer transaction. Older callers may already have completed the job.
@@ -958,7 +1006,14 @@ pub(crate) fn reconcile_expired_outbox(
         .workflow_outbox()
         .workflow_outbox_by_queue_job()
         .filter(&job.id)
-        .find(|row| row.status == WorkflowOutboxStatus::AwaitingDelivery)
+        .find(|row| {
+            ensure_outbox_accepts_result(
+                &row.status,
+                &row.delivery_guarantee,
+                job.last_retried_at.is_some(),
+            )
+            .is_ok()
+        })
     else {
         return Ok(());
     };
@@ -991,19 +1046,28 @@ pub(crate) fn reconcile_expired_outbox(
         outbox.company_id,
         outbox.organization_id,
     );
-    insert_receipt(
-        ctx,
-        receipt_scope(outbox.organization_id, "outbox-expired", outbox.id),
-        WorkflowDeliveryReceiptKind::OutboxResult,
-        WorkflowDeliveryObjectKind::Outbox,
-        outbox.id,
-        &outbox.semantic_key,
-        outbox.input_hash,
-        revision,
-        None,
-        Some(job.id),
-        None,
-    );
+    let expired_scope = receipt_scope(outbox.organization_id, "outbox-expired", outbox.id);
+    if ctx
+        .db
+        .workflow_delivery_receipt()
+        .scope_key()
+        .find(expired_scope.clone())
+        .is_none()
+    {
+        insert_receipt(
+            ctx,
+            expired_scope,
+            WorkflowDeliveryReceiptKind::OutboxResult,
+            WorkflowDeliveryObjectKind::Outbox,
+            outbox.id,
+            &outbox.semantic_key,
+            outbox.input_hash,
+            revision,
+            None,
+            Some(job.id),
+            None,
+        );
+    }
     Ok(())
 }
 
@@ -1772,5 +1836,91 @@ mod envelope_tests {
         params.action_key = "legacy.action".into();
         let (legacy_queue, legacy_outbox) = outbox_envelopes(&params, 3).unwrap();
         assert_eq!(legacy_queue, legacy_outbox);
+    }
+
+    #[test]
+    fn timer_fire_vs_cancel_transition_fencing_allows_single_winner() {
+        let mut status = WorkflowTimerStatus::Pending;
+        let mut revision = 0_u64;
+
+        // Fire wins from revision 0 -> transitions to Fired at revision 1.
+        let next = ensure_timer_transition_ready(&status, revision, 0).expect("fire wins");
+        assert_eq!(next, 1);
+        status = WorkflowTimerStatus::Fired;
+        revision = next;
+
+        // Competing cancel observing stale revision 0 is rejected.
+        let err = ensure_timer_transition_ready(&status, revision, 0).unwrap_err();
+        assert!(err.contains("not pending"));
+
+        // Reverse order: cancel wins first -> competing fire is rejected.
+        let mut cancel_status = WorkflowTimerStatus::Pending;
+        let next_cancel = ensure_timer_transition_ready(&cancel_status, 0, 0).expect("cancel wins");
+        assert_eq!(next_cancel, 1);
+        cancel_status = WorkflowTimerStatus::Cancelled;
+        let fire_err = ensure_timer_transition_ready(&cancel_status, next_cancel, 0).unwrap_err();
+        assert!(fire_err.contains("not pending"));
+
+        // Pending timer with wrong expected revision is rejected.
+        let stale_err =
+            ensure_timer_transition_ready(&WorkflowTimerStatus::Pending, 2, 1).unwrap_err();
+        assert!(stale_err.contains("stale workflow timer revision"));
+    }
+
+    #[test]
+    fn outbox_recovery_enforces_non_idempotent_and_operator_retry_guards() {
+        assert!(ensure_outbox_accepts_result(
+            &WorkflowOutboxStatus::AwaitingDelivery,
+            &WorkflowDeliveryGuarantee::ExternallyIdempotent,
+            false
+        )
+        .is_ok());
+        assert!(ensure_outbox_accepts_result(
+            &WorkflowOutboxStatus::AwaitingDelivery,
+            &WorkflowDeliveryGuarantee::NonIdempotent,
+            false
+        )
+        .is_ok());
+
+        // Dead-lettered ExternallyIdempotent requires explicit operator retry.
+        assert!(ensure_outbox_accepts_result(
+            &WorkflowOutboxStatus::DeadLettered,
+            &WorkflowDeliveryGuarantee::ExternallyIdempotent,
+            false
+        )
+        .is_err());
+        assert!(ensure_outbox_accepts_result(
+            &WorkflowOutboxStatus::DeadLettered,
+            &WorkflowDeliveryGuarantee::ExternallyIdempotent,
+            true
+        )
+        .is_ok());
+
+        // Non-idempotent and reconciliation-required outboxes can NEVER be replayed.
+        assert!(ensure_outbox_accepts_result(
+            &WorkflowOutboxStatus::DeadLettered,
+            &WorkflowDeliveryGuarantee::NonIdempotent,
+            true
+        )
+        .is_err());
+        assert!(ensure_outbox_accepts_result(
+            &WorkflowOutboxStatus::ReconciliationRequired,
+            &WorkflowDeliveryGuarantee::NonIdempotent,
+            true
+        )
+        .is_err());
+        assert!(ensure_outbox_accepts_result(
+            &WorkflowOutboxStatus::ReconciliationRequired,
+            &WorkflowDeliveryGuarantee::ExternallyIdempotent,
+            true
+        )
+        .is_err());
+
+        // Explicit cancellation is allowed for active, dead-lettered, and reconciliation-required outboxes only.
+        assert!(ensure_outbox_cancellable(&WorkflowOutboxStatus::AwaitingDelivery).is_ok());
+        assert!(ensure_outbox_cancellable(&WorkflowOutboxStatus::DeadLettered).is_ok());
+        assert!(ensure_outbox_cancellable(&WorkflowOutboxStatus::ReconciliationRequired).is_ok());
+        assert!(ensure_outbox_cancellable(&WorkflowOutboxStatus::Completed).is_err());
+        assert!(ensure_outbox_cancellable(&WorkflowOutboxStatus::Cancelled).is_err());
     }
 }

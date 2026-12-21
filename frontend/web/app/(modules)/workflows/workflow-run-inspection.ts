@@ -95,19 +95,153 @@ export function runDecisions(instance: RunRow, rows: readonly RunRow[]) {
   return { decisions, visited, tokenNodes }
 }
 
+export interface DeliveryAttemptInspection {
+  id: string
+  attemptKind: string
+  objectRevision?: string
+  queueJobId?: string
+  workerId?: string
+  errorCategory: string | null
+  hasResponseFingerprint: boolean
+  runtimeRevision?: string
+  when: Date | null
+}
+
+export interface DeliveryReceiptInspection {
+  kind: string
+  objectRevision?: string
+  runtimeRevision?: string
+  queueJobId?: string
+  hasQueueEffectReceipt: boolean
+  when: Date | null
+}
+
+function rowObject(value: unknown): RunRow | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as RunRow)
+    : null
+}
+
+function deliveryAttempts(row: RunRow): DeliveryAttemptInspection[] {
+  const raw = field(row, "attempts")
+  if (!Array.isArray(raw)) return []
+  const out: DeliveryAttemptInspection[] = []
+  for (const item of raw) {
+    const entry = rowObject(item)
+    if (!entry) continue
+    const id = parseRecordId(entry.id)
+    const attemptKind = enumTag(field(entry, "attemptKind"))
+    if (!id || !attemptKind) continue
+    out.push({
+      id: id.toString(),
+      attemptKind,
+      objectRevision: parseStrictU64(field(entry, "objectRevision"))?.toString(),
+      queueJobId: parseRecordId(field(entry, "queueJobId"))?.toString(),
+      workerId: parseRecordId(field(entry, "workerId"))?.toString(),
+      errorCategory: text(field(entry, "errorCategory")),
+      hasResponseFingerprint: entry.hasResponseFingerprint === true,
+      runtimeRevision: parseStrictU64(field(entry, "runtimeRevision"))?.toString(),
+      when: workflowDate(entry, "recordedAt"),
+    })
+  }
+  return out
+}
+
+function deliveryReceipts(row: RunRow): DeliveryReceiptInspection[] {
+  const raw = field(row, "receipts")
+  if (!Array.isArray(raw)) return []
+  const out: DeliveryReceiptInspection[] = []
+  for (const item of raw) {
+    const entry = rowObject(item)
+    if (!entry) continue
+    const kind = enumTag(field(entry, "kind"))
+    if (!kind) continue
+    out.push({
+      kind,
+      objectRevision: parseStrictU64(field(entry, "objectRevision"))?.toString(),
+      runtimeRevision: parseStrictU64(field(entry, "runtimeRevision"))?.toString(),
+      queueJobId: parseRecordId(field(entry, "queueJobId"))?.toString(),
+      hasQueueEffectReceipt: entry.hasQueueEffectReceipt === true,
+      when: workflowDate(entry, "createdAt"),
+    })
+  }
+  return out
+}
+
 export function deliveryProblem(row: RunRow) {
-  const status = enumTag(row.status)
+  const status = enumTag(field(row, "statusTag") ?? row.status)
   if (status !== "ReconciliationRequired" && status !== "DeadLettered") return null
-  const http = /^Webhook HTTP ([1-5]\d\d)$/.exec(text(field(row, "errorSummary")) ?? "")?.[1]
+  const guarantee = enumTag(field(row, "deliveryGuaranteeTag") ?? field(row, "deliveryGuarantee"))
+  const queueStatus = enumTag(field(row, "queueStatus"))
+  const summary = text(field(row, "errorSummary"))
+  const http = /^Webhook HTTP ([1-5]\d\d)$/.exec(summary ?? "")?.[1]
+  const outboxRevision = parseStrictU64(row.revision)
+  const queueRevision = parseStrictU64(field(row, "queueRevision"))
+  const attemptCount = parseStrictU64(field(row, "attemptCount"))
+  const maxAttempts = parseStrictU64(field(row, "maxAttempts"))
+  const attempts = deliveryAttempts(row)
+  const receipts = deliveryReceipts(row)
+  const canRetry =
+    status === "DeadLettered" &&
+    guarantee === "ExternallyIdempotent" &&
+    queueStatus === "DeadLettered" &&
+    queueRevision !== undefined
+  const canCancel =
+    outboxRevision !== undefined &&
+    queueRevision !== undefined &&
+    queueStatus !== "Completed" &&
+    queueStatus !== "Cancelled"
   return {
     id: parseRecordId(row.id)?.toString(),
     instanceId: parseRecordId(field(row, "instanceId"))?.toString(),
     job: parseRecordId(field(row, "queueJobId"))?.toString(),
     action: text(field(row, "actionKey")),
+    step: text(field(row, "stepName")) ?? text(field(row, "nodeKey")),
+    nodeKey: text(field(row, "nodeKey")),
     token: parseRecordId(field(row, "tokenId"))?.toString(),
     when: workflowDate(row, "completedAt") ?? workflowDate(row, "createdAt"),
     reconciliation: status === "ReconciliationRequired",
+    deliveryGuarantee: guarantee,
+    nonIdempotent: guarantee === "NonIdempotent",
+    queueStatus,
+    outboxRevision,
+    queueRevision,
+    attemptCount: attemptCount?.toString(),
+    maxAttempts: maxAttempts?.toString(),
+    attempts,
+    receipts,
+    canRetry,
+    canCancel,
     http,
+    errorCategory:
+      http != null
+        ? `Webhook HTTP ${http}`
+        : summary === "Final lease expired without delivery confirmation"
+          ? summary
+          : null,
+  }
+}
+
+export function deliveryCancelTarget(row: RunRow, company: number | null | undefined) {
+  const companyId = parseRecordId(company)
+  const outboxId = parseRecordId(row.id)
+  const problem = deliveryProblem(row)
+  if (
+    !companyId ||
+    parseRecordId(field(row, "companyId")) !== companyId ||
+    !outboxId ||
+    !problem ||
+    !problem.canCancel ||
+    problem.outboxRevision === undefined ||
+    problem.queueRevision === undefined
+  ) {
+    return null
+  }
+  return {
+    companyId,
+    outboxId,
+    expectedOutboxRevision: problem.outboxRevision,
+    expectedQueueRevision: problem.queueRevision,
   }
 }
 
