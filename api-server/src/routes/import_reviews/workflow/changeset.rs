@@ -1,15 +1,17 @@
 //! Saved-task comparison and explicit, revision-bound historical sales commands.
 mod execute;
 mod insights;
+mod journals;
 mod plan;
 mod review;
 #[cfg(test)]
 mod tests;
+mod worker;
 
 use super::super::{
     full_administrator,
     module_backfill::{self, changeset::ShopSales},
-    rollout_guard,
+    pg_pool, rollout_guard, scope, tasks, ApiError, AppState, OrgSession, StorageScope,
 };
 use crate::{
     platform_control,
@@ -18,10 +20,7 @@ use crate::{
 use review::{Command, Snapshot};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-mod journals;
-mod worker;
 
-use super::super::{pg_pool, scope, tasks, ApiError, AppState, OrgSession, StorageScope};
 use axum::{
     extract::{Path, Query, State},
     routing::get,
@@ -75,7 +74,16 @@ async fn collect(
     Ok(result)
 }
 
-type CoverageRow = (i64, i64, i64, String, String, Value);
+#[derive(Clone, PartialEq, Serialize)]
+struct CoverageRow {
+    record: i64,
+    batch: i64,
+    item: i64,
+    revision: i32,
+    product: String,
+    day: String,
+    facts: Value,
+}
 
 fn digest(value: &impl Serialize) -> Result<String, ApiError> {
     Ok(hex::encode(Sha256::digest(

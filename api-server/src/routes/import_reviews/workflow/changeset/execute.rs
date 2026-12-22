@@ -96,8 +96,8 @@ impl Execution<'_> {
                 }
             }
         }
-        evidence.sort_by_key(|row| row.0);
-        if evidence.is_empty() || evidence.windows(2).any(|p| p[0].0 == p[1].0) {
+        evidence.sort_by_key(|row| row.record);
+        if evidence.is_empty() || evidence.windows(2).any(|p| p[0].record == p[1].record) {
             return Err(stale());
         }
         let readback = coverage_digest(&bundle.journal, &evidence)?;
@@ -119,13 +119,15 @@ impl Execution<'_> {
             return Err(stale());
         }
         let mut records = Vec::new();
-        for (record, batch, item, product, _, _) in evidence {
-            let revision = bundle
-                .details
-                .iter()
-                .find(|d| d.item == item)
-                .ok_or_else(stale)?
-                .revision;
+        for CoverageRow {
+            record,
+            batch,
+            item,
+            product,
+            revision,
+            ..
+        } in evidence
+        {
             let inserted=tx.execute("INSERT INTO lumiere_platform.import_changeset_detail
                 (organization_id,company_id,operation_id,group_id,journal_id,record_id,batch_id,item_id,product_id,source_revision)
                 VALUES ($1::text::numeric,$2::text::numeric,$3,$4,$5::text::numeric,$6,$7,$8,$9::text::numeric,$10)
@@ -166,7 +168,15 @@ impl Execution<'_> {
             return Err(stale());
         }
         let product = facts["productId"].as_str().ok_or_else(stale)?.to_owned();
-        Ok((record, detail.batch, detail.item, product, day, facts))
+        Ok(CoverageRow {
+            record,
+            batch: detail.batch,
+            item: detail.item,
+            revision: detail.revision,
+            product,
+            day,
+            facts,
+        })
     }
 
     // Only unclaimed items enter a new, terminal run. Never enqueue work which

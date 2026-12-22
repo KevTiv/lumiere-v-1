@@ -22,7 +22,6 @@ pub(super) struct Line {
     pub journal: String,
     pub readback: String,
     pub verified: String,
-    pub revision: i32,
     pub evidence: CoverageRow,
 }
 
@@ -37,15 +36,15 @@ impl Line {
             journal,
             readback: row.get("readback"),
             verified: row.get("verified"),
-            revision: row.get::<_, Option<i32>>("source_revision")?,
-            evidence: (
-                row.get::<_, Option<i64>>("record_id")?,
-                row.get::<_, Option<i64>>("batch_id")?,
-                row.get::<_, Option<i64>>("item_id")?,
-                row.get::<_, Option<String>>("product_id")?,
-                row.get::<_, Option<String>>("day")?,
-                row.get::<_, Option<Value>>("facts")?,
-            ),
+            evidence: CoverageRow {
+                record: row.get::<_, Option<i64>>("record_id")?,
+                batch: row.get::<_, Option<i64>>("batch_id")?,
+                item: row.get::<_, Option<i64>>("item_id")?,
+                revision: row.get::<_, Option<i32>>("source_revision")?,
+                product: row.get::<_, Option<String>>("product_id")?,
+                day: row.get::<_, Option<String>>("day")?,
+                facts: row.get::<_, Option<Value>>("facts")?,
+            },
         })
     }
 }
@@ -85,7 +84,9 @@ fn project(lines: &[Line], projection: Projection, with_task: bool) -> Option<Va
             return None;
         }
         as_of = as_of.max(Some(head.verified.as_str()));
-        let (_, _, _, _, day, first) = &head.evidence;
+        let CoverageRow {
+            day, facts: first, ..
+        } = &head.evidence;
         calendar_date(day).ok()?;
         let currency = first["currency"].as_str()?;
         if currency.len() != 3 || !currency.bytes().all(|c| c.is_ascii_uppercase()) {
@@ -103,7 +104,15 @@ fn project(lines: &[Line], projection: Projection, with_task: bool) -> Option<Va
         total.through = total.through.max(day);
 
         for line in group {
-            let (record, batch, item, product_id, date, facts) = &line.evidence;
+            let CoverageRow {
+                record,
+                batch,
+                item,
+                product: product_id,
+                day: date,
+                facts,
+                revision,
+            } = &line.evidence;
             let shop = facts["shop"].as_str()?;
             let product = facts["canonicalProductName"].as_str()?;
             let sku = facts["sku"].as_str()?.trim();
@@ -116,7 +125,7 @@ fn project(lines: &[Line], projection: Projection, with_task: bool) -> Option<Va
             if line.journal != head.journal
                 || line.readback != head.readback
                 || line.verified != head.verified
-                || line.revision <= 0
+                || *revision <= 0
                 || date != day
                 || [record, batch, item].iter().any(|id| **id <= 0)
                 || !records.insert(record)
@@ -141,7 +150,7 @@ fn project(lines: &[Line], projection: Projection, with_task: bool) -> Option<Va
                 details.push(json!({
                     "recordId":record.to_string(), "journalId":line.journal, "productId":product_id,
                     "batchId":with_task.then(||batch.to_string()), "itemId":with_task.then(||item.to_string()),
-                    "revision":with_task.then_some(line.revision),
+                    "revision":with_task.then_some(revision),
                     "day":day, "shop":shop, "product":product, "sku":sku, "unit":unit,
                     "quantity":quantity, "unitPrice":price, "amount":amount, "currency":currency,
                 }));

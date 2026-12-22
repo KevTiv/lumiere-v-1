@@ -240,6 +240,82 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
     );
     let mut merge = command("merge", 2);
     merge["selection"] = json!(state.selection().map_err(failure)?);
+    // A changed recipient revision invalidates the approval, even for the creator.
+    let mut reassigned = super::tests::task();
+    reassigned.grant = 2;
+    ensure!(
+        Snapshot::load(&tx, &reassigned, &revision)
+            .await
+            .map_err(failure)?
+            .public("owner")["status"]
+            == "stale"
+    );
+
+    // Cancellation wins under the same lock as submit. Roll this scenario back
+    // so the test can exercise a second failure at the final detail write.
+    let mut cancelled = tx.transaction().await?;
+    let mut cancelled_state = Snapshot::load(&cancelled, &task, &revision)
+        .await
+        .map_err(failure)?;
+    let mut cancel = command("cancel", 2);
+    cancel["requestKey"] = json!("f".repeat(32));
+    cancelled_state
+        .change(&mut cancelled, context(), serde_json::from_value(cancel)?)
+        .await
+        .map_err(failure)?;
+    ensure!(cancelled_state
+        .change(
+            &mut cancelled,
+            context(),
+            serde_json::from_value(merge.clone())?
+        )
+        .await
+        .is_err());
+    cancelled.rollback().await?;
+
+    // Fail on the second link, after facts, claims and a receipt have been
+    // written. The journal savepoint must remove every one of those effects.
+    let mut partial = tx.transaction().await?;
+    partial
+        .batch_execute(
+            "CREATE FUNCTION lumiere_platform.reject_test_detail() RETURNS trigger LANGUAGE plpgsql
+        AS $$ BEGIN RETURN NULL; END $$;
+        CREATE TRIGGER reject_test_detail BEFORE INSERT ON lumiere_platform.import_changeset_detail
+        FOR EACH ROW WHEN (NEW.item_id=2) EXECUTE FUNCTION lumiere_platform.reject_test_detail()",
+        )
+        .await?;
+    let mut partial_state = Snapshot::load(&partial, &task, &revision)
+        .await
+        .map_err(failure)?;
+    partial_state
+        .change(
+            &mut partial,
+            context(),
+            serde_json::from_value(merge.clone())?,
+        )
+        .await
+        .map_err(failure)?;
+    let outcome = partial_state.public("owner");
+    ensure!(outcome["status"] == "partial" && outcome["outcomes"][0]["status"] == "blocked");
+    for table in [
+        "import_changeset_receipt",
+        "import_changeset_detail",
+        "module_backfill_record",
+        "import_run",
+        "import_run_source_claim",
+    ] {
+        let row = partial
+            .query_one(
+                &format!("SELECT count(*) FROM lumiere_platform.{table}"),
+                &[],
+            )
+            .await?;
+        ensure!(
+            row.get::<_, i64>(0) == 0,
+            "failed group leaked rows into {table}"
+        );
+    }
+    partial.rollback().await?;
     tx.commit().await?;
     // Two connections submit the same approved command. Both see one receipt.
     let submit = || async {
@@ -258,6 +334,19 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
         Ok::<_, anyhow::Error>(())
     };
     tokio::try_join!(submit(), submit())?;
+    // A retry after losing the original response returns the committed snapshot.
+    submit().await?;
+    let mut tx = client.transaction().await?;
+    let mut replay = Snapshot::load(&tx, &task, &revision)
+        .await
+        .map_err(failure)?;
+    let mut changed = merge.clone();
+    changed["producer"] = json!("harness");
+    ensure!(replay
+        .change(&mut tx, context(), serde_json::from_value(changed)?)
+        .await
+        .is_err());
+    tx.rollback().await?;
     for (table, count) in [
         ("import_changeset_event", 3),
         ("module_backfill_record", 2),
@@ -294,15 +383,14 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
     ensure!(rows.len() == 2);
     let actual = rows
         .iter()
-        .map(|row| {
-            (
-                row.get("record_id"),
-                row.get("batch_id"),
-                row.get("item_id"),
-                row.get("product_id"),
-                row.get("day"),
-                row.get("facts"),
-            )
+        .map(|row| CoverageRow {
+            record: row.get("record_id"),
+            batch: row.get("batch_id"),
+            item: row.get("item_id"),
+            revision: row.get("source_revision"),
+            product: row.get("product_id"),
+            day: row.get("day"),
+            facts: row.get("facts"),
         })
         .collect::<Vec<CoverageRow>>();
     ensure!(
