@@ -57,6 +57,21 @@ const value = z.string().nullable()
 const group = z.object({
   id: hash,
   adapter,
+  reports: z
+    .array(
+      z.object({
+        batchId: id,
+        itemId: id,
+        row: z.number().int().positive(),
+        header: z.number().int().positive().nullable(),
+        amount: value,
+        computed: value,
+        currency: value,
+        holds: z.array(z.string()),
+      }),
+    )
+    .min(2)
+    .optional(),
   holds: z.array(z.string()),
   kind: z.enum(kinds),
   reason,
@@ -82,6 +97,7 @@ const ids = z.array(hash).refine((items) => new Set(items).size === items.length
 const count = z.number().int().safe().nonnegative()
 const status = z.enum(["draft", "approved", "verified", "partial", "cancelled", "stale"])
 const reviewSchema = z.object({
+  recommendations: z.record(hash, id).optional(),
   canRecover: z.boolean().optional(),
   effects: z
     .array(
@@ -136,6 +152,7 @@ const activity = z
       status,
       note: z.string(),
       focus: hash.nullable(),
+      preferredItem: id.nullable().optional(),
       selection: hash.nullable(),
       staged: count,
       excluded: count,
@@ -149,6 +166,12 @@ const schema = z.object({
   companyId: id,
   revision: hash,
   groups: z.array(group),
+  sourceCoverage: z
+    .object({
+      total: count,
+      unclassified: z.array(z.object({ batchId: id, count: count.positive() })),
+    })
+    .optional(),
   organizationId: id.optional(),
   review: reviewSchema.optional(),
   writeAccess: z
@@ -254,7 +277,17 @@ export function parseChangeset(
     ((data.organizationId !== undefined || data.review) &&
       data.organizationId !== String(scope.organizationId)) ||
     data.companyId !== String(scope.companyId) ||
-    data.groups.some((g) => g.sources.some((s) => !allowed.has(s.batchId)))
+    data.sourceCoverage?.unclassified.some((item) => !allowed.has(item.batchId)) ||
+    data.groups.some(
+      (g) =>
+        g.sources.some((s) => !allowed.has(s.batchId)) ||
+        g.reports?.some(
+          (r) =>
+            !g.sources.some(
+              (s) => s.batchId === r.batchId && s.itemId === r.itemId && s.row === r.row,
+            ),
+        ),
+    )
   )
     return "denied"
   if (new Set(data.groups.map((g) => g.id)).size !== data.groups.length) return "unavailable"
@@ -322,25 +355,40 @@ export function canStage(group: Group) {
 function groupJournalDetails(operations: Operation[]): Group[] {
   const sourceKey = (s: Operation["sources"][number]) => [s.batchId, s.itemId, s.row].join("/")
   const owners = new Map<string, string | null>()
+  const questions = new Set<string>()
   for (const op of operations) {
-    if (op.adapter !== "journal") continue
+    if (op.adapter !== "journal" && op.adapter !== "draft_amendment") continue
+    if (op.reports && op.reason === "possible_duplicate" && op.kind === "conflict")
+      questions.add(op.id)
     for (const source of op.sources) {
       const key = sourceKey(source)
       const matched = op.reason === "journal_match" || op.reason === "journal_mismatch"
-      owners.set(key, owners.has(key) || !matched || !op.targetId ? null : op.id)
+      owners.set(
+        key,
+        owners.has(key) || (!questions.has(op.id) && (!matched || !op.targetId)) ? null : op.id,
+      )
     }
   }
   const details = new Map<string, Operation[]>()
   const standalone = operations.filter((op) => {
-    if (
-      op.adapter !== "shop_sale" ||
+    if (op.adapter !== "shop_sale" || !op.sources.length) return true
+    const owner = owners.get(sourceKey(op.sources[0]))
+    if (!owner) return true
+    if (questions.has(owner)) {
+      if (
+        op.sources.some((s) => owners.get(sourceKey(s)) !== owner) ||
+        op.kind === "update" ||
+        op.targetId ||
+        op.holds.length ||
+        (op.kind === "conflict" && op.reason !== "possible_duplicate")
+      )
+        return true
+    } else if (
       op.sources.length !== 1 ||
       op.holds.length ||
       (op.kind !== "add" && op.kind !== "unchanged" && op.kind !== "link")
     )
       return true
-    const owner = owners.get(sourceKey(op.sources[0]))
-    if (!owner) return true
     const lines = details.get(owner) ?? []
     lines.push(op)
     details.set(owner, lines)

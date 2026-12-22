@@ -87,6 +87,11 @@ function Activity({
               {label("staged")} {event.staged} · {label("excluded")} {event.excluded} ·{" "}
               {label("verified")} {event.verified}
             </p>
+            {event.preferredItem && (
+              <p>
+                {label("recommended")} · {label("record")} #{event.preferredItem}
+              </p>
+            )}
             {event.note && <p className="whitespace-pre-wrap">{event.note}</p>}
             {event.focus && byId.has(event.focus) && (
               <button
@@ -420,6 +425,28 @@ export function ChangesetReview({
           ))}
         </TabsList>
         <TabsContent value="summary" className="space-y-3">
+          {data.sourceCoverage && (
+            <div className="space-y-1">
+              <p>
+                {label("prepared")} · {data.sourceCoverage.total}
+              </p>
+              {data.sourceCoverage.unclassified.map(({ batchId, count }) => {
+                const href = sourceHref?.(batchId)
+                return (
+                  <p key={batchId}>
+                    {label("uncovered")} · {count} ·{" "}
+                    {href ? (
+                      <a className="underline" href={href}>
+                        {label("sources")} #{batchId}
+                      </a>
+                    ) : (
+                      "#" + batchId
+                    )}
+                  </p>
+                )
+              })}
+            </div>
+          )}
           <dl>
             {kinds.map((kind) => (
               <div key={kind} className="flex justify-between gap-2 border-b py-2">

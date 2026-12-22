@@ -13,6 +13,7 @@ export type Producer = "erp" | "harness"
 type Edit = "stage" | "unstage" | "exclude" | "include" | "save"
 export type ReviewAction =
   | { action: Edit; groupId: string; note: string }
+  | { action: "recommend"; groupId: string; itemId: string; note: string }
   | { action: "stageAll"; note: string }
   | { action: "approve"; note: string }
   | { action: "merge" | "cancel" | "recover" }
@@ -71,6 +72,22 @@ function command(data: Changeset, edit: ReviewAction) {
     if (!group) return null
     focus = group.id
     switch (edit.action) {
+      case "recommend":
+        if (
+          group.kind !== "conflict" ||
+          group.reason !== "possible_duplicate" ||
+          excluded.has(group.id) ||
+          !group.reports?.some((r) => r.itemId === edit.itemId)
+        )
+          return null
+        return {
+          action: "stage",
+          staged: [...staged],
+          excluded: [...excluded],
+          focus,
+          note,
+          preferReport: edit.itemId,
+        }
       case "stage":
         if (!canStage(group) || isExcluded(group, excluded)) return null
         if (

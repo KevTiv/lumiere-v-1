@@ -116,6 +116,43 @@ export function GroupActions({ group, review, live, label }: Props & { group: Gr
   return (
     <div className="space-y-2">
       {canStage(group) && (isNative(group) || separate) && <p>{label("separate")}</p>}
+      {group.reports && (
+        <>
+          <p>{label("pendingSource")}</p>
+          <ul className="divide-y">
+            {group.reports.map((r) => (
+              <li key={r.itemId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <strong>
+                    {label("report")} #{r.header ?? r.row} · {r.currency} {r.amount ?? "—"}
+                  </strong>
+                  <p>
+                    {label("sources")} #{r.row} · {label("computedAmount")} {r.computed ?? "—"}
+                  </p>
+                  {r.holds.map((code) => (
+                    <p key={code}>{holdLabel(code, label)}</p>
+                  ))}
+                </div>
+                {active && review.recommendations?.[group.id] === r.itemId ? (
+                  <strong>{label("recommended")}</strong>
+                ) : (
+                  <Button
+                    className={touch}
+                    type="button"
+                    disabled={disabled || excluded}
+                    variant="outline"
+                    onClick={() =>
+                      live.send({ action: "recommend", groupId, itemId: r.itemId, note })
+                    }
+                  >
+                    {label("recommend")} #{r.row}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {group.blocker && <p>{holdLabel(group.blocker, label)}</p>}
       {!!hidden && (
         <p>
@@ -141,7 +178,13 @@ export function GroupActions({ group, review, live, label }: Props & { group: Gr
             disabled={disabled}
             onClick={() => live.send({ action: excluded ? "include" : "exclude", groupId, note })}
           >
-            {label(excluded ? "include" : "exclude")}
+            {label(
+              excluded
+                ? "include"
+                : group.targetId && group.kind === "conflict"
+                  ? "keepErp"
+                  : "exclude",
+            )}
           </Button>
         )}
       </div>

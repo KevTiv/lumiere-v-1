@@ -435,3 +435,49 @@ test("activity pages reject old grants and non-contiguous history", async () => 
   await assert.rejects(earlierActivity(async () => Response.json(page), scope, 5))
   await assert.rejects(earlierActivity(async () => Response.json({ ...page, grant: 3 }), scope, 4))
 })
+
+test("repeated report controls become one scoped recommendation without staging a sale", async () => {
+  const rows = [4760, 4802].map((n) => ({ batchId: "5", itemId: String(n), row: n }))
+  const reports = rows.map((r) => ({
+    ...r,
+    header: r.row - 24,
+    amount: "84280",
+    computed: "84280",
+    currency: "RWF",
+    holds: [],
+  }))
+  const duplicate = {
+    ...journal,
+    sources: [...rows, ...held.sources],
+    reports,
+    kind: "conflict",
+    reason: "possible_duplicate",
+    targetId: null,
+  }
+  const line = { ...held, kind: "add", reason: "new_fact", holds: [], targetId: null }
+  const parsed = await request({
+    ...live,
+    groups: [duplicate, line],
+    review: { ...live.review, excluded: [] },
+  })
+  assert.ok(typeof parsed !== "string")
+  assert.equal(parsed.groups.length, 1)
+  assert.equal(parsed.groups[0].saleLines?.length, 1)
+  let body: { preferReport?: string; staged?: string[] } = {}
+  const result = await submitReview(
+    async (_url, init) => {
+      body = JSON.parse(String(init?.body))
+      return Response.json({
+        ...parsed,
+        review: { ...parsed.review, version: 4, recommendations: { [journal.id]: "4760" } },
+      })
+    },
+    scope,
+    "erp",
+    parsed,
+    { action: "recommend", itemId: "4760", groupId: journal.id, note: "Check header" },
+  )
+  assert.ok(typeof result !== "string")
+  assert.equal(body.preferReport, "4760")
+  assert.deepEqual(body.staged, [])
+})

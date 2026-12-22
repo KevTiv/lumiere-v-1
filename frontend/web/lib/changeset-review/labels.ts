@@ -1,4 +1,19 @@
 const labels = {
+  recommend: ["Recommend report", "Proposer le rapport", "Tanga raporo", "Pendekeza ripoti"],
+  recommended: ["Recommended", "Proposé", "Yatanzwe", "Imependekezwa"],
+  pendingSource: [
+    "The report stays on hold until the source is reconciled.",
+    "Le rapport reste bloqué jusqu’à vérification de la source.",
+    "Raporo irategereza kugenzura inkomoko.",
+    "Ripoti inasubiri uthibitisho wa chanzo.",
+  ],
+  prepared: ["Prepared rows", "Lignes préparées", "Imirongo yateguwe", "Safu zilizoandaliwa"],
+  uncovered: [
+    "Rows outside this comparison",
+    "Lignes hors comparaison",
+    "Imirongo itagereranyijwe",
+    "Safu nje ya ulinganisho",
+  ],
   earlier: [
     "Show earlier decisions",
     "Voir les décisions précédentes",
