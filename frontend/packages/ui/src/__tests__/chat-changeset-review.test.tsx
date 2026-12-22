@@ -7,6 +7,7 @@ import { ChatImportReceipt } from "../../../../web/lib/chat-import-receipt"
 import type { Changeset, Review } from "../../../../web/lib/changeset-review/model"
 
 vi.mock("@lumiere/i18n", () => ({
+  formattingLocale: () => "en-US",
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }))
 vi.mock("@lumiere/ui", () => ({
@@ -224,6 +225,7 @@ it("resumes the saved review and only sends explicit user decisions with the ser
           day: "2026-01-01",
           shop: "Shop A",
           product: "Sample product",
+          sku: "CHICKEN-KG",
           quantity: "1",
           unit: "kg",
           unitPrice: "250",
