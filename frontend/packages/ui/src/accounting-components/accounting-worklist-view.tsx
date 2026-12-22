@@ -685,8 +685,10 @@ function AccountingWorklistTable({
                 </TableHeader>
                 {/* Align the first line of wrapped text with the centered row controls. */}
                 <TableBody className={cn(
-                  "[--table-cell-y:calc((var(--finance-row-target)-1lh)/2)] pointer-coarse:[--finance-row-target:2.75rem]",
-                  density === "compact" ? "[--finance-row-target:2rem]" : "[--finance-row-target:2.5rem]",
+                  "[--table-cell-y:calc((var(--finance-row-target)-1lh)/2)]",
+                  density === "compact"
+                    ? "[--finance-row-target:2rem] pointer-coarse:[--finance-row-target:2.75rem]"
+                    : "[--finance-row-target:2.5rem] pointer-coarse:[--finance-row-target:3rem]",
                 )}>
                   {engine.pageRows.map((tableRow) => {
                     const row = tableRow.original as AccountingWorklistRow

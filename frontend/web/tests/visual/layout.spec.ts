@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test"
+import { financeRowGeometry } from "../finance-row-geometry"
 import { checkAccessibility, open, phone, sameRow } from "./support"
 
 test("collapsed sidebar shows a single route label on hover and keyboard focus", async ({ page }) => {
   await open(page, "/sidebar-preview", "sidebar-preview-ready")
   await page.getByTestId("workspace-navigation-toggle").click()
   const reports = page.getByRole("link", { name: "Reports", exact: true })
-  const tooltip = page.getByRole("tooltip")
+  // The previous route's tooltip stays mounted while it fades out during Tab navigation.
+  const tooltip = page.getByRole("tooltip").and(page.locator("[data-open]"))
   await expect(reports).toHaveAttribute("href", "/reports")
   await reports.hover()
   await expect(tooltip).toHaveText("Reports")
@@ -26,7 +28,7 @@ test("collapsed sidebar shows a single route label on hover and keyboard focus",
   await expect(reports).toBeFocused()
   await expect(tooltip).toHaveText("Reports")
   await page.keyboard.press("Escape")
-  await expect(tooltip).toBeHidden()
+  await expect(page.getByRole("tooltip")).toHaveCount(0)
   await expect(reports).toBeFocused()
 })
 
@@ -83,20 +85,9 @@ for (const kind of ["invoice", "bill"]) {
       const row = worklist.locator("tbody tr").first()
       // Include clipping by the workspace frame as well as by the browser viewport.
       await expect(row).toBeInViewport({ ratio: 1 })
-      const metrics = await row.evaluate(tr => {
-        const cells = [...tr.querySelectorAll("td")]
-        const amountIndex = [...tr.closest("table")!.querySelectorAll("th")].findIndex(th => th.innerText.trim() === "Amount")
-        const rect = (i: number) => {
-          const text = document.createTreeWalker(cells[i]!, NodeFilter.SHOW_TEXT).nextNode()!
-          const range = document.createRange()
-          range.selectNodeContents(text)
-          return range.getBoundingClientRect()
-        }
-        const viewport = tr.closest('[data-slot="table-container"]')!.getBoundingClientRect()
-        return { tops: [1, 2, 3, 4, amountIndex].map(i => rect(i).top), clipped: rect(amountIndex).right - viewport.right }
-      })
-      expect(Math.max(...metrics.tops) - Math.min(...metrics.tops)).toBeLessThanOrEqual(1)
-      expect(metrics.clipped).toBeLessThanOrEqual(1)
+      const metrics = await financeRowGeometry(row)
+      expect(metrics.firstLineSpread).toBeLessThanOrEqual(1)
+      expect(metrics.amountOverflow).toBeLessThanOrEqual(1)
       const totals = worklist.getByRole("region", { name: "Totals by currency" })
       await expect(totals.getByRole("heading").first()).toBeVisible()
       await expect(totals.locator("dl > dt")).toHaveCount(0)

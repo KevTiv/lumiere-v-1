@@ -30,15 +30,16 @@ test('exact row selection keeps one report selected across repeated and changed 
 });
 
 for (const width of [390, 1280]) {
-  test(`table headings stay on one line with and without records at ${width}px`, async ({ page }) => {
+  test(`single-line table headings and sorting return after clearing an empty search at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/helper-regressions');
     await expect(page.getByTestId('helper-fixture')).toHaveAttribute('data-hydrated', 'true');
 
     const sortableLabel = 'International expense report reference';
     const plainLabel = 'Customer reference for reimbursement';
-    const sortableHeader = page.getByRole('columnheader', { name: sortableLabel });
-    const plainHeader = page.getByRole('columnheader', { name: plainLabel });
+    const records = page.getByRole('region', { name: 'Records' });
+    const sortableHeader = records.getByRole('columnheader', { name: sortableLabel });
+    const plainHeader = records.getByRole('columnheader', { name: plainLabel });
     const sort = sortableHeader.getByRole('button', { name: sortableLabel });
 
     for (const label of [sortableLabel, plainLabel]) {
@@ -52,11 +53,21 @@ for (const width of [390, 1280]) {
     await sort.press('Enter');
     await expect(sortableHeader).toHaveAttribute('aria-sort', 'ascending');
 
-    await page.getByRole('textbox', { name: 'Search records' }).fill('no matching report');
-    await expect(page.getByTestId('entity-empty-no-results')).toBeVisible();
+    const search = page.getByRole('textbox', { name: 'Search records' });
+    await search.fill('no matching report');
+    const empty = page.getByTestId('entity-empty-no-results');
+    await expect(empty).toBeVisible();
+    await expect(records).toHaveCount(0);
+    await expect(page.getByRole('columnheader')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+    await empty.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(search).toHaveValue('');
+    await expect(empty).toHaveCount(0);
+    await expect(sortableHeader).toHaveAttribute('aria-sort', 'ascending');
     await expect(sortableHeader).toHaveCSS('white-space', 'nowrap');
     await expect(plainHeader).toHaveCSS('white-space', 'nowrap');
-    await expect(page.getByRole('region', { name: 'Records' })).toHaveAttribute('tabindex', '0');
+    await expect(records).toHaveAttribute('tabindex', '0');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
