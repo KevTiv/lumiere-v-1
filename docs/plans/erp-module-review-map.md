@@ -2,7 +2,7 @@
 
 The web ERP has 36 top-level workspaces. In 23 of them, the inventory includes 269 possible tab entries. The other 13 use sections, queues or filters. The 22 nested pages include 79 further tab or panel identifiers. Roles, company settings and data availability determine which users can see each entry.
 
-This change covers 19 workspaces, including shared history and routes that reuse Inventory. Ten further comparisons depend on source data or workflow support. Seven workspaces keep their existing presentation.
+The initial rollout covers 19 workspaces, including shared history and routes that reuse Inventory. The [follow-up review](erp-review-data-and-workflows.md) covers ten more, with five comparisons and five changes to current records and decisions. Seven workspaces keep their existing presentation.
 
 ## How to use this map
 
@@ -313,7 +313,9 @@ Preview one member’s access override. Recheck the selected member and current 
 
 [Inspect the source](../../frontend/web/app/%28modules%29/ai-skills/skill-user-access-panel.tsx) · `/ai-skills`
 
-## Needs evidence or workflow support (10)
+## Follow-up review and remaining evidence (10)
+
+These entries describe the full workflow goals. See the [implementation status and data plan](erp-review-data-and-workflows.md) for what is available now and what still requires a server change.
 
 ### Subscriptions — Contract → Amendments and billing
 
