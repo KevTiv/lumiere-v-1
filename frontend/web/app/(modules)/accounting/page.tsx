@@ -1,4 +1,4 @@
-import { PageChangesetInsights } from "@/components/changeset-insights"
+import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { FormalWork } from "../formalities/work-list"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"

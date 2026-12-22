@@ -26,14 +26,14 @@ const link = "underline underline-offset-4"
 
 function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
   const { i18n } = useTranslation()
-  const t = insightLabels(i18n.language)
+  const label = insightLabels(i18n.language)
   const [offset, setOffset] = useState(0)
   const locale = formattingLocale(i18n.language)
   const number = (value: string) => exactAmount(value, locale)
   const last = Math.min(offset + pageSize, data.details.length)
   return (
     <>
-      <p className="text-muted-foreground">{t("scope")}</p>
+      <p className="text-muted-foreground">{label("scope")}</p>
       <ul className="grid gap-2 sm:grid-cols-2">
         {data.totals.map(({ currency, amount, from, through, lines, journals }) => (
           <li key={currency} className="space-y-1 rounded-md bg-muted/50 p-3 tabular-nums">
@@ -45,14 +45,15 @@ function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
               {through !== from && ` – ${through}`}
             </div>
             <div className="text-muted-foreground">
-              {t("lines")} {lines} · {t("entries")} {journals}
+              {label("lines")} {lines} · {label("entries")} {journals}
             </div>
           </li>
         ))}
       </ul>
       {data.asOf && (
         <p className="text-xs text-muted-foreground">
-          {t("asOf")} <time dateTime={data.asOf}>{new Date(data.asOf).toLocaleString(locale)}</time>
+          {label("asOf")}{" "}
+          <time dateTime={data.asOf}>{new Date(data.asOf).toLocaleString(locale)}</time>
         </p>
       )}
       {data.details.length > 0 && (
@@ -60,7 +61,10 @@ function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
           {data.details.slice(offset, last).map((line) => {
             const urls = evidenceLinks(companyId, line)
             return (
-              <li key={line.recordId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <li
+                key={line.recordId}
+                className="flex flex-wrap items-center justify-between gap-2 py-2"
+              >
                 <div className="min-w-0 break-words">
                   <div className="font-medium">
                     {line.product} · {line.sku} · {line.shop}
@@ -72,14 +76,14 @@ function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <a className={link} href={urls.record}>
-                    {t("record")} #{line.recordId}
+                    {label("record")} #{line.recordId}
                   </a>
                   <a className={link} href={urls.journal}>
-                    {t("journal")} #{line.journalId}
+                    {label("journal")} #{line.journalId}
                   </a>
                   {urls.source && (
                     <a className={link} href={urls.source}>
-                      {t("source")} #{line.itemId}
+                      {label("source")} #{line.itemId}
                     </a>
                   )}
                 </div>
@@ -96,7 +100,7 @@ function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
             disabled={!offset}
             onClick={() => setOffset(offset - pageSize)}
           >
-            {t("previous")}
+            {label("previous")}
           </button>
           {offset + 1}–{last} / {data.details.length}
           <button
@@ -105,7 +109,7 @@ function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
             disabled={last === data.details.length}
             onClick={() => setOffset(last)}
           >
-            {t("next")}
+            {label("next")}
           </button>
         </div>
       )}
@@ -115,7 +119,7 @@ function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
 
 export function ChangesetInsights({ surface, ...scope }: Props) {
   const { i18n } = useTranslation()
-  const t = insightLabels(i18n.language)
+  const label = insightLabels(i18n.language)
   const [period, setPeriod] = useState<Period>({ from: "", through: "" })
   const [draft, setDraft] = useState(period)
   const result = useQuery({
@@ -134,13 +138,19 @@ export function ChangesetInsights({ surface, ...scope }: Props) {
   })
   const loading = result.isFetching || result.isPending
   const data = result.isError || loading ? undefined : result.data
-  const status = loading ? "loading" : !data ? "unavailable" : data === "denied" ? "denied" : data.status
+  const status = loading
+    ? "loading"
+    : !data
+      ? "unavailable"
+      : data === "denied"
+        ? "denied"
+        : data.status
   return (
     <section className="space-y-3 text-sm" aria-busy={loading} data-coverage={surface}>
       <div className="flex flex-wrap items-end gap-2">
         {(["from", "through"] as const).map((key) => (
           <label key={key} className="grid gap-1">
-            {t(key)}
+            {label(key)}
             <input
               type="date"
               className={button}
@@ -157,13 +167,18 @@ export function ChangesetInsights({ surface, ...scope }: Props) {
           disabled={loading || Boolean(draft.from && draft.through && draft.from > draft.through)}
           onClick={() => setPeriod(draft)}
         >
-          {t("apply")}
+          {label("apply")}
         </button>
-        <button type="button" className={button} disabled={loading} onClick={() => void result.refetch()}>
-          {t("refresh")}
+        <button
+          type="button"
+          className={button}
+          disabled={loading}
+          onClick={() => void result.refetch()}
+        >
+          {label("refresh")}
         </button>
       </div>
-      {status !== "verified" && <p role="status">{t(status)}</p>}
+      {status !== "verified" && <p role="status">{label(status)}</p>}
       {data && data !== "denied" && data.status === "verified" && (
         <Verified data={data} companyId={scope.companyId} />
       )}
@@ -182,11 +197,13 @@ export function PageChangesetInsights({
   const session = useErpSession()
   const { permissionsReady, checkPermission } = useRBAC()
   const { i18n } = useTranslation()
-  const t = insightLabels(i18n.language)
+  const label = insightLabels(i18n.language)
   const [open, setOpen] = useState(false)
   const canRead =
     permissionsReady === true &&
-    ["sales", "accounting", surface].every((name) => checkPermission(`module:${name}`, "read").allowed)
+    ["sales", "accounting", surface].every(
+      (name) => checkPermission(`module:${name}`, "read").allowed,
+    )
   const scope = moduleBackfillReadScope(session, organizationId, canRead)
   if (!scope) return null
   return (
@@ -195,7 +212,7 @@ export function PageChangesetInsights({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer py-2 text-sm font-medium">
-        {t(surface === "accounting" ? "ledger" : "title")}
+        {label(surface === "accounting" ? "ledger" : "title")}
       </summary>
       {open && (
         <ChangesetInsights
