@@ -660,7 +660,7 @@ function AccountingWorklistTable({
                         key={column.key}
                         className={cn(
                           "whitespace-normal break-words p-0",
-                          column.key === "name" && "min-w-28 @min-[32rem]/worklist:min-w-40",
+                          column.key === "name" && "min-w-28",
                           column.key === "partner" && "min-w-40",
                           column.key !== "name" && column.key !== "partner" && "w-px",
                           column.type === "date" && "min-w-28",
