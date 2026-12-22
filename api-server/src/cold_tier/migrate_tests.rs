@@ -617,3 +617,15 @@ fn changesets_extend_the_list_views_prefix_without_breaking_old_readers() {
     );
     assert_eq!(first_pending_migration(&history, old).unwrap(), 73);
 }
+
+#[test]
+fn execution_is_an_additive_extension_of_source_profiles() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..75]),
+        "sha256:94b72a6a5f1c4a632c9443dde648ef51995c9fab8c13099c74ad2dcf20b5b7d5"
+    );
+    let execution = MIGRATIONS[75];
+    assert_eq!(execution.phase, MigrationPhase::Expand);
+    assert_eq!(execution.name, "import_changeset_execution");
+    assert_eq!(execution.version, 76);
+}
