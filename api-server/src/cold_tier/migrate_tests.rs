@@ -629,3 +629,15 @@ fn execution_is_an_additive_extension_of_source_profiles() {
     assert_eq!(execution.name, "import_changeset_execution");
     assert_eq!(execution.version, 76);
 }
+
+#[test]
+fn operation_receipts_extend_the_existing_execution_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..76]),
+        "sha256:4a8821a902516546a0d48c4ee19272a450913ab5c40152ef6f831f3a757905e7"
+    );
+    let operations = MIGRATIONS[76];
+    assert_eq!(operations.phase, MigrationPhase::Expand);
+    assert_eq!(operations.version, 77);
+    assert_eq!(operations.name, "import_changeset_operations");
+}
