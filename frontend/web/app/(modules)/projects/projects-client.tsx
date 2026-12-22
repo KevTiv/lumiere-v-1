@@ -486,7 +486,9 @@ function ProjectsClientLoaded({
   const validateTimesheets = useValidateTimesheets(orgId)
   const rejectTimesheets = useRejectTimesheets(orgId)
   const billTimesheets = useBillTimesheets(orgId)
-  const timesheetApprovalsRead = moduleCollection(useTimesheetApprovals(orgId))
+  const timesheetApprovalsRead = useCompanyReviewQueue(
+    "project-timesheet-approvals", moduleCollection(useTimesheetApprovals(orgId)), orgId, operatingCompanyId,
+  )
   const timesheetApprovals = timesheetApprovalsRead.rows
   const projectRebill = useCreateExpenseProjectRebill(orgId)
   const csvImports = useProjectsCsvImportMutations(orgId, operatingCompanyId)
