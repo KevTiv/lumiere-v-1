@@ -15,6 +15,9 @@ use crate::{harness::ActorCredentials, state::AppState, wire_decode::lower_hex};
 
 use super::RagSource;
 
+#[path = "rag_import_tasks/changeset.rs"]
+mod changeset;
+
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SUMMARY_BYTES: usize = 64 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -54,6 +57,16 @@ pub(super) struct AuthorizedImportTask {
 }
 
 impl AuthorizedImportTask {
+    fn attach_review(&mut self, review: Value) {
+        self.summary["changeset"] = review;
+        if let Ok(digest) = summary_digest(&self.summary) {
+            self.digest = digest;
+        } else if let Some(fields) = self.summary.as_object_mut() {
+            // Optional evidence must not displace a valid receipt at the byte limit.
+            fields.remove("changeset");
+        }
+    }
+
     pub fn support_id(&self) -> String {
         format!("{}:{}", self.reference.task_id, self.digest)
     }
@@ -155,13 +168,17 @@ impl ImportTaskAccess for LiveImportTaskAccess<'_> {
             self.company_id,
         )
         .await?;
-        summarize(
+        let mut saved = summarize(
             reference,
             self.organization_id,
             self.company_id,
             &task,
             &workflow,
-        )
+        )?;
+        if let Some(review) = changeset::read(self, base, &task, &saved).await {
+            saved.attach_review(review);
+        }
+        Ok(saved)
     }
 }
 
@@ -391,16 +408,20 @@ fn summarize(
     if let Some(records) = workflow.get("reviewedRecords") {
         summary["reviewedRecords"] = reviewed_result_summary(records)?;
     }
-    let bytes = serde_json::to_vec(&summary)?;
+    Ok(AuthorizedImportTask {
+        reference: reference.clone(),
+        digest: summary_digest(&summary)?,
+        summary,
+        read_at: chrono::Utc::now().to_rfc3339(),
+    })
+}
+
+fn summary_digest(summary: &Value) -> Result<String> {
+    let bytes = serde_json::to_vec(summary)?;
     if bytes.len() > MAX_SUMMARY_BYTES {
         bail!("import summary exceeds its limit");
     }
-    Ok(AuthorizedImportTask {
-        reference: reference.clone(),
-        summary,
-        digest: format!("{:x}", Sha256::digest(bytes)),
-        read_at: chrono::Utc::now().to_rfc3339(),
-    })
+    Ok(format!("{:x}", Sha256::digest(bytes)))
 }
 
 fn reviewed_result_summary(result: &Value) -> Result<Value> {
