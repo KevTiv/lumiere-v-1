@@ -8710,6 +8710,7 @@
       }
     },
     "workflow": {
+      "refusedLines": "Igihe iyi raporo yangwaga, amafaranga yakoreshejwe yayikuwemo asubizwa mu mbanzirizamushinga. Nyuma yo gukosorwa ashobora kugaragara muri raporo nshya.",
       "expenseTitle": "Amafaranga asohoka",
       "reportTitle": "Raporo y’amafaranga yakoreshejwe",
       "actionsTitle": "Ibikorwa",
@@ -9802,6 +9803,10 @@
       }
     },
     "workflow": {
+      "currentRequest": "Ubusabe buriho",
+      "created": "Igihe byakorewe",
+      "firstApprover": "Uwemeje wa mbere",
+      "secondApprover": "Uwemeje wa kabiri",
       "approvalTimeline": "Uko kwemezwa kwakurikiranye"
     },
     "operationsTab": "Ibikorwa",
@@ -11750,6 +11755,7 @@
       }
     },
     "rowActions": {
+      "outputQuantity": "Ingano y’ibizakorwa",
       "description": "Kora ibikorwa by'urukurikirane rw'imirimo ku makuru yatoranyijwe.",
       "runAction": "Kora igikorwa",
       "importSubmit": "Injiza",
@@ -13194,6 +13200,7 @@
       "unavailable": "Ntibyashobotse kugenzura iki gikorwa cyangwa umwanya wacyo. Vugurura kalendari wongere ugerageze."
     },
     "sync": {
+      "mergeResult": "Igihe kuri kalendari zombi nyuma yo guhuza",
       "both": "Kalendari zombi zahindutse. Hitamo umwanya ugomba kugumaho.",
       "cancel": "Uhagarike iki gihe cy'igikorwa? Inyandiko yahagaritswe iguma muri Lumière kugira ngo ihuzwa rishobore kurekura umwanya wari ugenewe.",
       "cancelled": "Byahagaritswe",
@@ -20910,6 +20917,7 @@
       "importSubscriptionCsv": "Kwinjiza amatabuguzi (CSV)"
     },
     "amendments": {
+      "discount": "Igabanyirizwa",
       "columns": {
         "amendmentType": "Ubwoko",
         "creditNoteMoveId": "Inyandiko igabanya ideni",
@@ -21615,6 +21623,13 @@
     "inboxDescription": "Suzuma ubusabe bw'ikigo wahisemo. Fungura dosiye mbere yo kuyemeza cyangwa kuyanga.",
     "loading": "Gupakira imirimo yo kwemezwa…",
     "review": {
+      "confirmPurchase": "Emeza inyandiko y’ubuguzi",
+      "sendPurchase": "Ohereza inyandiko y’ubuguzi",
+      "confirmSale": "Emeza inyandiko y’igurisha",
+      "postMove": "Andika inyandiko mu bitabo by’ibaruramari",
+      "postPayment": "Andika ubwishyu mu bitabo by’ibaruramari",
+      "approveExpenses": "Emeza raporo y’amafaranga yakoreshejwe",
+      "reverseSettlement": "Subiza inyuma ubwishyu bwa banki",
       "paymentFiles": {
         "open": "Suzuma ubwishyu",
         "title": "Ubwishyu n'inyandiko zibushyigikira",
@@ -23050,6 +23065,11 @@
     "originalRequest": "Ubusabe bwa mbere",
     "independentReviewer": "Igikorwa gifite uburenganzira bwo hejuru gisaba uwemeza wagenzuwe utari uwasabye.",
     "elevated": "Suzuma neza ibipimo mbere yo kwemeza iki gikorwa cy'uburenganzira bwo hejuru.",
+    "moduleTitle": "Umutwe w’igice",
+    "collectionFields": "Imyanya y’urutonde",
+    "detailFields": "Imyanya y’amakuru arambuye",
+    "replaceEdits": "Gufungura iyi verisiyo bizasimbura impinduka utarabika.",
+    "loadSaved": "Fungura umushinga wabitswe",
     "previewMismatch": "Uku kureba mbere ni ukw'irindi vugurura. Ongera urebe mbere umushinga wawe.",
     "revision": "Bishingiye ku ivugurura {{revision}}",
     "newDraft": "Umushinga mushya",

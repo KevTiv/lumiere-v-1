@@ -1327,6 +1327,7 @@
       }
     },
     "workflow": {
+      "refusedLines": "Igihe iyi report yangwaga, amafaranga yakoreshejwe yayikuwemo asubizwa mu mbanzirizamushinga. Nyuma yo gukosorwa ashobora kugaragara muri report nshya.",
       "reportTitle": "Report y’amafaranga yakoreshejwe",
       "addToReport": "Ongeraho kuri report",
       "confirmApprove": "Emeza iyi report y'amafaranga yasohotse?",
@@ -3312,6 +3313,7 @@
   "approvals": {
     "inboxDescription": "Suzuma ubusabe bw'ikigo wahisemo. Fungura file mbere yo kuyemeza cyangwa kuyanga.",
     "review": {
+      "approveExpenses": "Emeza report y’amafaranga yakoreshejwe",
       "kinds": {
         "purchaseOrder": "Order yo kugura",
         "salesOrder": "Order yo kugurisha",

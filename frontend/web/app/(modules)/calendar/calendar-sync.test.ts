@@ -54,6 +54,7 @@ test("publishes only upcoming owned private busy activity blocks without sending
     { description: "meeting" }, { privacy: "public" }, { userId: "cd".repeat(32) }, { showAs: "free" },
     { state: "cancelled" }, { recurrency: true }, { allday: true }, { start: "2026-12-29T08:00:00Z" },
     { stop: "2027-03-02T08:00:00Z" }, { start: "2027-01-02T08:00:00.500Z" },
+    { start: "2027-01-02T08:00:00.000001Z" },
   ]) assert.deepEqual(planCalendarSync([{ ...block, ...patch }], actor, view, window), [])
   assert.equal(planCalendarSync([block], actor, { ...view, busy: [first] }, window)[0]?.reason, "occupied")
 })
@@ -86,6 +87,14 @@ test("conflicting changes require review against the same source and version, an
     stop: "2027-01-02T12:00:00.000Z",
   })
   assert.throws(() => resolveConflict([{ ...step, version: "v3" }], { step, use: "remote" }))
+  assert.throws(() => resolveConflict(plan, { step, use: "merge", merged: first }), /changed since review/)
+  for (const patch of [{ local: first }, { remote: first }, { activityId: "31" }, { version: "v3" }]) {
+    assert.throws(() => resolveConflict([{ ...step, ...patch }], { step, use: "merge", merged: merged.merged }))
+  }
+  const duplicate = planCalendarSync([block, { ...block, ...second }], actor,
+    { ...snapshot, bindings: [{ ...binding, remote: third, version: "v2" }] }, window)
+  assert.equal(duplicate[0]?.reason, "unavailable")
+  assert.throws(() => resolveConflict(duplicate, { step, use: "merge" }))
   const cancelled = { ...step, local: null }
   assert.throws(() => resolveConflict([cancelled], { step: cancelled, use: "remote" }))
   assert.equal(resolveConflict([cancelled], { step: cancelled, use: "local" }).action, "remove")

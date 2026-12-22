@@ -324,7 +324,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                 const needsActorSelection = selectedActor == null
                 const showActorSelection = row.directlyEligible !== true || actorOptions.length > 0
                 const kind = approvalSubjectKind(model)
-                const requestedEffect = row.paymentPosting ? t("approvals.review.paymentFiles.effect") : approvalRequestedEffect(row)
+                const requestedEffect = row.paymentPosting ? t("approvals.review.paymentFiles.effect") : approvalRequestedEffect(row, t)
                 const kindLabels = {
                   purchaseOrder: t("approvals.review.kinds.purchaseOrder", { defaultValue: "Purchase order" }),
                   salesOrder: t("approvals.review.kinds.salesOrder", { defaultValue: "Sales order" }),

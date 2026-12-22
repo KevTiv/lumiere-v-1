@@ -8710,6 +8710,7 @@
       }
     },
     "workflow": {
+      "refusedLines": "Le refus a remis les dépenses à l’état de brouillon et les a retirées de cette note de frais. Les dépenses corrigées peuvent figurer sur une nouvelle note.",
       "expenseTitle": "Charge",
       "reportTitle": "Note de frais",
       "actionsTitle": "Actions",
@@ -9802,6 +9803,10 @@
       }
     },
     "workflow": {
+      "currentRequest": "Demande actuelle",
+      "created": "Création",
+      "firstApprover": "Premier approbateur",
+      "secondApprover": "Deuxième approbateur",
       "approvalTimeline": "Historique d'approbation"
     },
     "operationsTab": "Opérations",
@@ -11750,6 +11755,7 @@
       }
     },
     "rowActions": {
+      "outputQuantity": "Quantité produite",
       "description": "Exécuter les actions de flux de travail pour l'enregistrement sélectionné.",
       "runAction": "Exécuter l'action",
       "importSubmit": "Importer",
@@ -13194,6 +13200,7 @@
       "unavailable": "Impossible de vérifier cette activité ou sa disponibilité. Actualisez le calendrier et réessayez."
     },
     "sync": {
+      "mergeResult": "Horaire des deux calendriers après fusion",
       "both": "Les deux calendriers ont été modifiés. Choisissez la réservation à conserver.",
       "cancel": "Annuler ce créneau d'activité ? L'enregistrement annulé reste dans Lumière afin que la synchronisation puisse libérer la réservation associée.",
       "cancelled": "Annulé",
@@ -20910,6 +20917,7 @@
       "importSubscriptionCsv": "Importer des abonnements (CSV)"
     },
     "amendments": {
+      "discount": "Remise",
       "columns": {
         "amendmentType": "Type",
         "creditNoteMoveId": "Avoir",
@@ -21615,6 +21623,13 @@
     "inboxDescription": "Examinez les demandes de l'entreprise sélectionnée. Ouvrez un enregistrement avant de l'approuver ou de le rejeter.",
     "loading": "Chargement des tâches d'approbation…",
     "review": {
+      "confirmPurchase": "Confirmer le bon de commande fournisseur",
+      "sendPurchase": "Envoyer le bon de commande fournisseur",
+      "confirmSale": "Confirmer la commande client",
+      "postMove": "Comptabiliser la pièce comptable",
+      "postPayment": "Comptabiliser le paiement",
+      "approveExpenses": "Approuver la note de frais",
+      "reverseSettlement": "Contrepasser le règlement bancaire",
       "paymentFiles": {
         "open": "Examiner le paiement",
         "title": "Paiement et pièces justificatives",
@@ -23050,6 +23065,11 @@
     "originalRequest": "Demande initiale",
     "independentReviewer": "Cette action sensible nécessite un approbateur vérifié autre que le demandeur.",
     "elevated": "Vérifiez les paramètres avant d’approuver cette action sensible.",
+    "moduleTitle": "Titre du module",
+    "collectionFields": "Champs de la liste",
+    "detailFields": "Champs de la fiche",
+    "replaceEdits": "Le chargement de cette révision remplacera vos modifications non enregistrées.",
+    "loadSaved": "Charger le brouillon enregistré",
     "previewMismatch": "Cet aperçu correspond à une autre révision. Relancez l’aperçu du brouillon.",
     "revision": "D’après la révision {{revision}}",
     "newDraft": "Nouveau brouillon",

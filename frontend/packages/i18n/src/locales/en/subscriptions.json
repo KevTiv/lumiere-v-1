@@ -520,6 +520,7 @@
         "version": "Version"
       },
       "description": "Versioned commercial changes with proration links",
+      "discount": "Discount",
       "emptyMessage": "No amendments yet.",
       "searchPlaceholder": "Search amendments…",
       "tabLabel": "Amendments",

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { i18n } from "@lumiere/i18n/config"
 import { approvalSourceResource, approvalSourceSummary, approvalRequestedEffect } from "./approval-source-summary"
 
 const source = { id: "9007199254740993", organizationId: 7, companyId: 9, name: "BILL/42", invoicePartnerDisplayName: "Supplier", amountTotal: "1234.567", currencyId: "3" }
@@ -16,6 +17,13 @@ test("redacted amounts, missing currencies and unsupported source fields remain 
   assert.equal(approvalSourceSummary([source], source.id, 7, 9, [], "en")?.money, undefined)
   assert.equal(approvalSourceSummary([{ ...source, amountTotal: "" }], source.id, 7, 9, [{ id: "3", code: "USD" }], "en")?.money, undefined)
   assert.equal(approvalSourceResource("private_internal_model"), null)
-  assert.equal(approvalRequestedEffect({ id: 1, guardedAction: { key: "PostAccountMove" } }), "Post the accounting document")
-  assert.equal(approvalRequestedEffect({ id: 1, guardedAction: { key: 3 } }), null)
+})
+
+test("approval effects come only from an explicit supported action and follow the active language", () => {
+  const en = i18n.getFixedT("en")
+  assert.equal(approvalRequestedEffect({ id: 1, guardedAction: { key: "PostAccountMove" } }, en), "Post the accounting document")
+  assert.equal(approvalRequestedEffect({ id: 1, guarded_action: { key: { tag: "ApproveExpenseSheet" } } }, i18n.getFixedT("fr")), "Approuver la note de frais")
+  assert.equal(approvalRequestedEffect({ id: 1 }, en), null)
+  assert.equal(approvalRequestedEffect({ id: 1, guardedAction: { key: "Unknown" } }, en), null)
+  assert.equal(approvalRequestedEffect({ id: 1, guardedAction: { key: 3 } }, en), null)
 })

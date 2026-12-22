@@ -866,6 +866,7 @@
       "unavailable": "Could not verify this activity or its availability. Refresh the calendar and try again."
     },
     "sync": {
+      "mergeResult": "Time on both calendars after merging",
       "both": "Both calendars changed. Choose which reservation to keep.",
       "cancel": "Cancel this activity block? The cancelled record stays in Lumière so sync can release its linked reservation.",
       "cancelled": "Cancelled",

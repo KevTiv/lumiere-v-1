@@ -68,6 +68,7 @@ import { useErpSession } from '@lumiere/erp-session';
 import { inSubscriptionScope, subscriptionHandoffsLoading, subscriptionInvoices, invoiceOutstanding, nextSubscriptionAction, ADVANCED_SUBSCRIPTION_ACTIONS, subscriptionActionPermissions } from '../subscription-workflow';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { SubscriptionSourceNotice } from '../subscription-overview';
+import { SubscriptionAmendmentReview } from '../subscription-amendment-review';
 import { SubscriptionLifecycleSummary } from '../subscription-lifecycle-summary';
 import { PAYMENT_INTENT_TYPES, newIdempotencyKey, toPaymentIntentParams } from '../subscription-payment-intent';
 
@@ -601,11 +602,23 @@ function SubscriptionPageLoaded({
           id: 'amendments',
           label: t('subscriptions.amendments.title', { defaultValue: 'Amendments' }),
           content: amendmentsState.status !== 'ready' ? <SubscriptionSourceNotice state={amendmentsState} /> : (
-            <EntityView
-              config={{ ...subscriptionAmendmentsTableConfig(t), title: '', description: undefined }}
-              data={ownAmendments}
-              useCard={false}
-            />
+            <div className="space-y-5">
+              {activeCompanyReady && subscriptionsState.status === 'ready' && permissionsReady === true
+                && checkPermission('subscription', 'read').allowed && checkPermission('subscription_amendment', 'read').allowed && (
+                <SubscriptionAmendmentReview
+                  key={subscriptionId}
+                  scope={{ organizationId: orgId, companyId: operatingCompanyId }}
+                  subscription={subscription}
+                  amendments={ownAmendments}
+                  lines={linesState.status === 'ready' && checkPermission('subscription_line', 'read').allowed ? ownLines : []}
+                />
+              )}
+              <EntityView
+                config={{ ...subscriptionAmendmentsTableConfig(t), title: '', description: undefined }}
+                data={ownAmendments}
+                useCard={false}
+              />
+            </div>
           ),
         },
         {

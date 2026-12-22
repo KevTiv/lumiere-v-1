@@ -316,7 +316,7 @@ function CalendarClientLoaded({ initialEvents, organizationId }: CalendarClientL
             customContent: (
               <>
               {syncScope && eventsRead.state.status === "ready" && (
-                <CalendarSyncPanel key={scopeKey} orgId={orgId} scope={syncScope} scopeKey={scopeKey} timeZone={timeZone} canWrite={canEditEvent} />
+                <CalendarSyncPanel key={JSON.stringify([scopeKey, timeZone, canEditEvent])} orgId={orgId} scope={syncScope} scopeKey={scopeKey} timeZone={timeZone} canWrite={canEditEvent} />
               )}
               <CalendarView
                 timeZone={timeZone}

@@ -1,4 +1,5 @@
 import { expenseSheetState } from '@lumiere/erp-shared/state-registry';
+import { parseRecordId } from '@lumiere/erp-shared/u64';
 import { expenseSheetLabels } from '@lumiere/i18n/state-labels';
 import type { TFunction } from 'i18next';
 
@@ -27,6 +28,22 @@ export function expenseReportStatusBar(
 /** The expenses on one report. */
 export function expensesOfReport(expenses: ReadonlyArray<Row>, sheetId: string): Row[] {
   return expenses.filter((row) => String(row.sheetId ?? row.sheet_id ?? '') === sheetId);
+}
+
+/** Re-resolve the current line before opening its receipt. A refusal detaches all lines. */
+export function currentReportLine(
+  lines: readonly Row[], sheet: Row, lineId: bigint, organizationId: bigint, companyId: bigint,
+): Row | null {
+  const sheetId = parseRecordId(sheet.id);
+  if (!sheetId || !lineId || !organizationId || !companyId || expenseSheetState.id(sheet.state) === 'Refused') return null;
+  const matches = lines.filter((row) => parseRecordId(row.id) === lineId);
+  const line = matches[0];
+  if (matches.length !== 1 || !line || parseRecordId(line.sheetId ?? line.sheet_id) !== sheetId) return null;
+  for (const row of [sheet, line]) {
+    if (parseRecordId(row.organizationId ?? row.organization_id) !== organizationId ||
+        parseRecordId(row.companyId ?? row.company_id) !== companyId) return null;
+  }
+  return line;
 }
 
 /** The accounting entries a report has produced: its journal entry, reimbursement and rebill. */

@@ -8710,6 +8710,7 @@
       }
     },
     "workflow": {
+      "refusedLines": "Ripoti ilipokataliwa, gharama ziliondolewa na kurejeshwa kwenye rasimu. Gharama zilizosahihishwa zinaweza kuonekana kwenye ripoti mpya.",
       "expenseTitle": "Gharama",
       "reportTitle": "Ripoti ya matumizi",
       "actionsTitle": "Vitendo",
@@ -9802,6 +9803,10 @@
       }
     },
     "workflow": {
+      "currentRequest": "Ombi la sasa",
+      "created": "Iliundwa",
+      "firstApprover": "Muidhinishaji wa kwanza",
+      "secondApprover": "Muidhinishaji wa pili",
       "approvalTimeline": "Ratiba ya uidhinishaji"
     },
     "operationsTab": "Shughuli",
@@ -11750,6 +11755,7 @@
       }
     },
     "rowActions": {
+      "outputQuantity": "Kiasi cha bidhaa inayozalishwa",
       "description": "Tekeleza vitendo vya mtiririko wa kazi kwa rekodi iliyochaguliwa.",
       "runAction": "Tekeleza kitendo",
       "importSubmit": "Ingiza",
@@ -13194,6 +13200,7 @@
       "unavailable": "Haikuweza kuthibitisha shughuli hii au upatikanaji wake. Onyesha upya kalenda na ujaribu tena."
     },
     "sync": {
+      "mergeResult": "Muda kwenye kalenda zote mbili baada ya kuunganisha",
       "both": "Kalenda zote mbili zimebadilika. Chagua muda uliotengwa wa kubakiza.",
       "cancel": "Ghairi kipindi hiki cha shughuli? Rekodi iliyoghairiwa inabaki katika Lumière ili usawazishaji uweze kuachilia muda uliotengwa unaohusishwa.",
       "cancelled": "Imeghairiwa",
@@ -20910,6 +20917,7 @@
       "importSubscriptionCsv": "Ingiza usajili (CSV)"
     },
     "amendments": {
+      "discount": "Punguzo",
       "columns": {
         "amendmentType": "Aina",
         "creditNoteMoveId": "Hati ya mkopo",
@@ -21615,6 +21623,13 @@
     "inboxDescription": "Kagua maombi ya kampuni iliyochaguliwa. Fungua rekodi kabla ya kuidhinisha au kuikataa.",
     "loading": "Inapakia majukumu ya idhini…",
     "review": {
+      "confirmPurchase": "Thibitisha agizo la ununuzi",
+      "sendPurchase": "Tuma agizo la ununuzi",
+      "confirmSale": "Thibitisha agizo la mauzo",
+      "postMove": "Weka hati kwenye vitabu vya hesabu",
+      "postPayment": "Weka malipo kwenye vitabu vya hesabu",
+      "approveExpenses": "Idhinisha ripoti ya gharama",
+      "reverseSettlement": "Tengua malipo ya benki",
       "paymentFiles": {
         "open": "Kagua malipo",
         "title": "Malipo na faili za uthibitisho",
@@ -23050,6 +23065,11 @@
     "originalRequest": "Ombi la awali",
     "independentReviewer": "Kitendo chenye mamlaka ya juu kinahitaji mthibitishaji aliyethibitishwa asiye mwombaji.",
     "elevated": "Kagua vigezo kwa makini kabla ya kuidhinisha kitendo hiki chenye mamlaka ya juu.",
+    "moduleTitle": "Kichwa cha moduli",
+    "collectionFields": "Sehemu za orodha",
+    "detailFields": "Sehemu za maelezo",
+    "replaceEdits": "Ukipakia toleo hili, litachukua nafasi ya mabadiliko ambayo hujahifadhi.",
+    "loadSaved": "Pakia rasimu iliyohifadhiwa",
     "previewMismatch": "Onyesho hili la awali ni la toleo lingine lililorekebishwa. Hakiki upya onyesho la awali la rasimu yako.",
     "revision": "Kulingana na marekebisho {{revision}}",
     "newDraft": "Rasimu mpya",
