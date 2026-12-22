@@ -92,10 +92,14 @@ async function validateTimesheet(page: Page, timesheetId: number): Promise<Respo
   await selectTimesheet(page, timesheetId)
   const action = page.getByTestId("entity-action-validate-timesheets")
   await expect(action).toBeEnabled()
+  await action.click()
   const [response] = await Promise.all([
     page.waitForResponse((candidate) => matchesOperationResponse(candidate, "erp.validate_timesheets"), { timeout: 30_000 }),
-    action.click(),
+    page.getByTestId("form-submit-projects-validate-timesheets").click(),
   ])
+  // Self-validation is intentionally rejected. Leave the failure visible in
+  // that case and require the confirmation to close after success.
+  if (response.ok()) await expect(page.getByTestId("form-modal-projects-validate-timesheets")).toBeHidden()
   return response
 }
 
@@ -326,6 +330,31 @@ test.describe("COV-10 exact timesheet validation / rejection", { tag: ["@p0", "@
       const deniedBill = await replay(readerPage, billed.request())
       expect(deniedBill.status()).toBe(403)
       expect(await billingEffect(page, toValidate)).toEqual(beforeBillingDenial)
+
+      // An earlier reject request cannot consume the corrected draft.
+      await page.reload({ waitUntil: "domcontentloaded" })
+      await selectTimesheet(page, toReject)
+      await page.getByTestId("entity-action-resubmit-timesheet").click()
+      const edit = page.getByTestId("form-modal-projects-resubmit-timesheet")
+      await expect(edit).toBeVisible()
+      await fillField(edit, "unitAmount", "3")
+      await submitForm(page, "projects-resubmit-timesheet")
+      await expect.poll(() => worklistSnapshot(page, toReject), { timeout: 30_000 })
+        .toEqual({ toValidate: draft, unbilled: null })
+      expect((await replay(validatorPage, rejected.request())).status()).toBe(422)
+
+      await validatorPage.reload({ waitUntil: "domcontentloaded" })
+      await selectTimesheet(validatorPage, toReject)
+      await validatorPage.getByTestId("entity-action-validate-timesheets").click()
+      const review = validatorPage.getByTestId("submission-review")
+      await expect(review).toBeVisible()
+      await expect(review.getByText("2", { exact: true })).toBeVisible()
+      await expect(review.getByText("3", { exact: true })).toBeVisible()
+      await submitForm(validatorPage, "projects-validate-timesheets")
+      await expect.poll(() => worklistSnapshot(page, toReject), { timeout: 30_000 }).toEqual(validatedEffect)
+      const corrected = await canonicalRow(page, "timesheets", toReject)
+      expect(Number(corrected.unitAmount ?? corrected.unit_amount)).toBe(3)
+      expect(actorIdentity(corrected.validatedBy ?? corrected.validated_by)).toBe(validatorIdentity)
     } finally {
       await readerContext.close()
       await validatorContext.close()

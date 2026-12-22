@@ -2,7 +2,7 @@
 
 [Workspace inventory](erp-module-review-map.md) · [Initial rollout](erp-change-review-ui.md) · [PR 643](https://github.com/KevTiv/lumiere-v-1/pull/643)
 
-The main constraint is what each workflow remembers. Five screens can compare real values today. The other five can clarify the current request or decision. This change uses existing reads, permissions and commands. The data and workflow changes described below are proposed work.
+The workflows differ in what they remember. Projects, HR and Expenses now keep immutable submissions and use the same [comparison panel](../../frontend/web/components/submission-review.tsx) as part of the approval decision. This follows the first ten workspace changes in PR 643. The remaining dependencies below are still open.
 
 | Workspace | What this change delivers | Remaining dependency |
 | --- | --- | --- |
@@ -12,15 +12,15 @@ The main constraint is what each workflow remembers. Five screens can compare re
 | [Inventory](#inventory) | Review one recorded stock adjustment | Field access for detail and original transfer quantities |
 | [Manufacturing](#manufacturing) | Preview a change to the output quantity | Approved recipe versions pinned to orders |
 | [Helpdesk](#helpdesk) | Correct the breach count and recorded status | Team membership and an atomic ticket change |
-| [Projects](#projects) | Company-specific timesheet decision history | A correction and resubmission tied to the rejected entry |
-| [Human resources](#human-resources) | Current leave request beside its approval stages | A versioned edit and resubmission with allocation checks |
-| [Expenses](#expenses) | Current receipt and the effect of refusal | Stable report submissions and links across resubmission |
-| [Approvals](#approvals) | Localized effects for seven named actions | A reviewed effect supplied by each owning workflow |
+| [Projects](#projects) | Compare corrected timesheets against the rejected versions | Delegated correction needs an explicit authority model |
+| [Human resources](#human-resources) | Compare leave dates, duration and type across submissions | Earlier requests only gain a baseline on their next submission |
+| [Expenses](#expenses) | Follow the same expense across refused and replacement reports | Receipt content verification in Inbox and card-feed evidence |
+| [Approvals](#approvals) | Show permitted leave and expense comparisons alongside the requested action | A reviewed effect supplied by each remaining workflow |
 
 ## Recommended order
 
 1. **Verify access in a test company.** Exercise the five comparisons as a permitted operator, a restricted user and a user switching companies. Start with Inventory and Subscriptions because their standard reads can omit the comparison fields. Confirm what the deployed roles actually receive. Add narrow review reads where necessary.
-2. **Pilot returned timesheets.** A rejection and its reason already exist. Add the missing submitted versions and explicit correction first. Repeat the pattern for leave with its reservation checks and expenses with cross-report links. Keep each domain responsible for its own transaction and redaction.
+2. **Verify the submission lifecycle.** In a test company, log, reject and correct a timesheet twice. Repeat with a returned leave request and a refused expense split between replacement reports. Try acting from an older tab after each resubmission.
 3. **Pilot one proposed effect in Approvals.** Begin with purchase confirmation. Attach an immutable, reviewable effect when the task opens and validate it at decision time. Extend coverage one action at a time.
 4. **Schedule separate changes for transfer splits, recipes, calendar imports and Helpdesk.** Each changes how a business record is written. Review those changes with the corresponding operations team before implementing them.
 
@@ -78,11 +78,17 @@ For every new write, check the expected revision in the same transaction, retain
 
 **Acceptance.** Test the exact deadline boundary, delayed scheduler, stale job, wrong team, revoked rights, concurrent reassignment and IDs above the JavaScript safe integer range. A failed assignment must leave the rest of the ticket edit unapplied.
 
+## Submission history and rollout
+
+[Submission storage](../../spacetimedb/src/submissions.rs) is private and append-only. A domain action saves the values, employee, company, actor and timestamp in its own transaction. The database chooses the predecessor. A refusal leaves this evidence intact. [Review reads](../../api-server/src/routes/submissions.rs) verify the live record, actor, company, employee, field grants and prior link. They return only permitted changes. A version number or decision ID travels as a decimal string even above the JavaScript safe integer limit.
+
+Release the additive contracts, migration 73 and matching database module before rolling out the API and web changes. Rows without captured evidence retain the legacy first-decision path. The UI never infers a previous submission from mutable history. A comparison requires two captured versions. If two versions match on all fields the reviewer can see, the comparison says so. A hidden value stays private.
+
 ## Projects
 
 **In this branch.** Approval Timeline uses the [same company filtering](../../frontend/web/lib/company-review-queue.ts) as Timesheet Review. Rejected and reopened decisions remain separate. A missing scope or duplicate decision ID makes the history unavailable.
 
-**Next.** [Decisions](../../spacetimedb/src/projects/timesheets.rs#L100) retain reasons, hours, rates and currency. [Reopening](../../spacetimedb/src/projects/timesheets.rs#L1015) only restores draft status. Save immutable versions of employee, period, date, project, task, hours, currency and rate source. Link a stopped, unbilled line to its rejection and successor. Permit the owner or authorized delegate to correct it within the same employee, period and company. Resubmit to the existing draft review queue with expected version and last decision ID. Keep validation-time repricing separate from edits.
+**Resubmission.** [Timesheet corrections](../../spacetimedb/src/projects/timesheets/submission.rs) start with a logged, imported or stopped entry. Only the original logger with write permission may change hours, a task on the project or the work date within the same open period. The employee, project, currency and financial links stay fixed. A guard checks the rejected version and latest decision. A manager reopening an entry is recorded separately. A reviewer sees each selected entry, its permitted changes and the linked rejection reason when authorized. A stale selection blocks the whole decision. Older rejected entries without a captured version need the existing manager workflow.
 
 **Acceptance.** Cover two rejection cycles, a changed rate card, hidden rates, a running timer, invoiced time, company changes, self-review and stale decisions. The reviewer must see the relevant reason and every line covered by a bulk decision.
 
@@ -90,7 +96,7 @@ For every new write, check the expected revision in the same transaction, retain
 
 **In this branch.** Time off → Approval timeline shows the [current request](../../frontend/web/app/%28modules%29/hr/hr-panels.tsx) with permitted dates, days, type ID, state and approvers. The dates follow the stored request day. Personal notes, medical details and compensation stay out of the panel.
 
-**Next.** [Submission](../../spacetimedb/src/hr/leaves.rs#L457) reserves the allocation. [Reset](../../spacetimedb/src/hr/leaves.rs#L747) clears approvers. Add a draft-only request edit and save an immutable submission with leave ID, sequence, dates, duration, type, actor and time in the reservation transaction. Expose the last two permitted versions for this request only. Include the sequence in the approval guard and retry key. Expire old assignments on correction and preserve both approval stages.
+**Resubmission.** [Returned leave](../../spacetimedb/src/hr/leaves/submission.rs) can be corrected by the employee after reset to draft. An authorized updater can resubmit unchanged. Resubmission reserves the new allocation and captures the new dates, duration and type atomically. The reviewer checks the exact submission and approval stage. Refusal and reset invalidate old pending assignments and release the reservation once. No notes or medical details enter the comparison.
 
 **Acceptance.** Test a first submission, unchanged resubmission, corrected dates, refused leave, self-approval, second approval and a simultaneous reset and vote. Ensure one pending reservation, correct release on refusal, and no data from another employee or company.
 
@@ -98,7 +104,7 @@ For every new write, check the expected revision in the same transaction, retain
 
 **In this branch.** Report → Expenses resolves the selected line from the [current report](../../frontend/web/app/%28modules%29/expenses/expense-report.ts) before showing its receipt. Refusal, detachment, lost access and a scope change close stale detail. The Approvals tab explains why refused expenses leave the report.
 
-**Next.** [Refusal](../../spacetimedb/src/expenses/expenses.rs#L1742) returns each line to draft and removes its sheet link. [Report membership](../../spacetimedb/src/expenses/expenses.rs#L1371) can change after submission. Freeze membership or create a superseding submission for every edit. At submit, capture report and submission IDs, previous submission, employee, expense ID, date, amount, currency, receipt IDs and applicable exchange basis. Link the refusal to the exact submission. On approval verify the expected version, role and separation of duties.
+**Resubmission.** [Expense reports](../../spacetimedb/src/expenses/expenses.rs) freeze their membership at submission. Approval and refusal verify the same line IDs, amounts, currency basis, payment details and receipt references. Refusal releases the lines to draft. Each replacement submission follows the original expense ID and previous report, even when lines split or recombine. New lines have no predecessor. The comparison shows changed receipt references only to authorized readers. It does not attest file contents.
 
 An Inbox receipt check needs a permitted relation among the receipt, employee, expense and stored file. Preserve [upload verification](../../frontend/web/app/%28modules%29/expenses/expense-capture-sync.ts#L260). Keep extracted suggestions separate. A card match also needs transaction, merchant and currency evidence.
 
@@ -106,7 +112,7 @@ An Inbox receipt check needs a permitted relation among the receipt, employee, e
 
 ## Approvals
 
-**In this branch.** Request details name the [seven supported actions](../../frontend/web/app/%28modules%29/approvals/approval-source-summary.ts) in the selected language. An unavailable action retains the source-workspace guidance. Current details remain supplemental. No decision payload changes.
+**In this branch.** Request details name the [seven supported actions](../../frontend/web/app/%28modules%29/approvals/approval-source-summary.ts) in the selected language. Pending leave and expense tasks show the permitted resubmission comparison. The workflow rechecks its guarded source before executing a vote. Current details remain supplemental.
 
 **Next.** [Task creation](../../spacetimedb/src/workflow/approvals.rs#L406) records revisions and guard hashes. The [work board](../../api-server/src/workflow_reads/work_boards.rs#L624) intentionally omits private guard material. Pilot a separate permitted effect when requesting [purchase confirmation](../../spacetimedb/src/workflow/action_registry.rs#L467). Capture only the eligible source state and proposed Purchase state. Rates and approval time belong to execution. Bind an exact read to task, instance, subject, revisions, company, actor and acting principal. Verify source-field rights and current eligibility independently. Keep the payment review gate and recheck the full guard at decision time.
 

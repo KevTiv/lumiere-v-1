@@ -938,6 +938,10 @@
     }
   },
   "common": {
+    "submissionReview": {
+      "expense": "Ikiguzi #{{id}} · Report yabanje #{{report}}",
+      "account_id": "Account"
+    },
     "importSource": {
       "description": "Amakuru ya file n’ay’igenzura abitswe hamwe n’iyi nyandiko.",
       "file": "File y’umwimerere",

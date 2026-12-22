@@ -543,6 +543,18 @@
       }
     },
     "workflow": {
+      "correctAndSubmit": "Correct and resubmit",
+      "reviewChanges": "Review leave requests",
+      "reviewChanged": "This request changed. Reopen it before continuing.",
+      "submitted": "Leave request submitted.",
+      "processing": "Applying selection…",
+      "awaiting": "Review all selected requests before continuing.",
+      "correctionHint": "Only the employee can correct a returned request. Resubmitting reserves leave for the new dates and duration.",
+      "invalidCorrection": "Choose a leave type, a valid date range and a positive number of days.",
+      "approve": "Approve",
+      "refuse": "Refuse",
+      "resetToDraft": "Reset to draft",
+      "pendingApproval": "Approval hasn’t taken effect yet. Check for a pending workflow review.",
       "currentRequest": "Current request",
       "created": "Created",
       "firstApprover": "First approver",

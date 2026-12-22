@@ -75,7 +75,6 @@ import {
   useUpdateExpense,
   useSubmitExpense,
   useSubmitExpenseSheet,
-  useApproveExpenseSheet,
   useSetExpenseAllocations,
   useExpensesCsvImportMutations,
   useExpenseMileageRates,
@@ -338,7 +337,6 @@ function ExpensesClientLoaded({
   )
   const submitExpense = useSubmitExpense(orgId)
   const submitExpenseSheet = useSubmitExpenseSheet(orgId, operatingCompanyId)
-  const approveExpenseSheet = useApproveExpenseSheet(orgId, operatingCompanyId)
   const decision = useExpenseReportDecision(orgId, operatingCompanyId, sheetsUsable)
   const finance = useExpenseReportFinance(orgId, operatingCompanyId, sheetsUsable)
   const setExpenseAllocations = useSetExpenseAllocations(orgId)
@@ -732,16 +730,14 @@ function ExpensesClientLoaded({
                   requiresSelection: true,
                   selection: "multiple",
                   isApplicable: (rows) => rows.some((r) => expenseSheetState.id(r.state) === "Submitted"),
-                  onClick: async (rows) => {
+                  onClick: (rows) => {
                     const submitted = rows.filter((r) => expenseSheetState.id(r.state) === "Submitted")
                     if (submitted.length === 0) {
                       setToolbarError(t("expenses.workflow.noSubmittedSheets"))
                       return
                     }
-                    if (submitted.length === 1) { decision.open("approve", submitted[0]!); return }
-                    await runSheetAction(submitted, "report", (row) =>
-                      approveExpenseSheet.mutateAsync(rowId(row)),
-                    )
+                    setToolbarError(null)
+                    decision.openApprovals(submitted)
                   },
                 },
                 {
@@ -840,7 +836,6 @@ function ExpensesClientLoaded({
       expenseSheetFormConfig,
       t,
       submitExpenseSheet,
-      approveExpenseSheet,
       decision,
       organizationId,
       updateExpense,
@@ -925,7 +920,6 @@ function ExpensesClientLoaded({
     updateExpense.isPending ||
     submitExpense.isPending ||
     submitExpenseSheet.isPending ||
-    approveExpenseSheet.isPending ||
     decision.isPending ||
     finance.isPending ||
     setExpenseAllocations.isPending ||

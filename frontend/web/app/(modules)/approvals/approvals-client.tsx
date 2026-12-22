@@ -45,6 +45,7 @@ import { approvalInboxTarget, approvalRequestTarget, approvalTaskMatchesTarget, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { PaymentReviewButton } from "../../../components/payment-review-button"
 import { ApprovalSourceDetails } from "./approval-source-details"
+import { SubmissionReview } from "../../../components/submission-review"
 import { approvalRequestedEffect } from "./approval-source-summary"
 
 function hasValidOrganizationId(value?: number): value is number {
@@ -373,6 +374,9 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                     </div>
 
                     <ApprovalSourceDetails organizationId={organizationId} companyId={humanTaskCompanyId(row)} model={model} subjectId={String(resId)} />
+                    {isPending && ["hr_leave", "hr_expense_sheet", "expense_sheet"].includes(model) && (
+                      <SubmissionReview kind={model === "hr_leave" ? "leave" : "expense"} organizationId={organizationId} companyId={humanTaskCompanyId(row)} subjectId={String(resId)} />
+                    )}
                     <p className="text-sm font-medium">{requestedEffect
                       ? t("approvals.review.requestedEffect", { defaultValue: "Requested effect: {{effect}}", effect: requestedEffect })
                       : t("approvals.review.effectNotExposed", { defaultValue: "The exact requested effect is not exposed here. Review the request in its source workspace before approving; approval can execute a business action." })}</p>

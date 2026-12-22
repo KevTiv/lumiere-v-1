@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FinanceReviewWorkspace } from '@lumiere/ui/composed/finance-review-workspace';
 import { ExpenseSourcePreview } from '../../../../../components/finance-source-preview';
+import { SubmissionReview } from '../../../../../components/submission-review';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FileText, ListOrdered } from 'lucide-react';
 import { useTranslation } from '@lumiere/i18n';
@@ -38,6 +39,7 @@ import { Badge } from '@lumiere/ui/components/badge';
 import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useExpenseReportDecision, type ExpenseReportDecision } from '../../expense-report-decision';
+import { companyWorkflowRows } from '../../expense-workflow-model';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { useExpenseSheetApprovalTimeline } from '@lumiere/query-hooks/hooks/approvals';
@@ -621,6 +623,9 @@ function ExpenseReportPageLoaded({
             content: (
               <div className="max-w-2xl space-y-3" data-testid="expense-report-approvals">
                 {state === 'Refused' && <p className="rounded-md border p-3 text-sm" role="note">{t('expenses.workflow.refusedLines')}</p>}
+                {state && state !== 'Draft' && sourcesReady && decision.can('approve') && companyWorkflowRows([sheet], orgId, operatingCompanyId).length === 1 && (
+                  <SubmissionReview kind="expense" subjectId={sheetId} organizationId={orgId} companyId={operatingCompanyId} />
+                )}
                 <div className="rounded-md border p-3 text-sm space-y-1">
                   <div>
                     <span className="text-muted-foreground">{t('expenses.workflow.timelineSubmittedBy')}: </span>

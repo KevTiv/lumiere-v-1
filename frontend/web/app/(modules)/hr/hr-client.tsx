@@ -4,8 +4,11 @@ import { WhatsAppHandoff, recordHistoryUse, verifyHistoryUse } from "../../../co
 import { fetchQueryList } from "@lumiere/query-hooks/http"
 import { attendanceDefaults, historyMarker, saveHistoryEntry, useHistoryGuard } from "@/lib/whatsapp-submit"
 import { useSavedImportActions } from "@/lib/use-saved-import-actions"
+import { SubmissionReview } from "../../../components/submission-review"
+import { useLeaveSubmission } from "./use-leave-submission"
 import { AbsenceCalendarPanel } from "./absence-calendar-panel"
 import { HrCapacityPanel } from "../projects/team-capacity-panel"
+import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { workspaceQueueRoutes } from "@lumiere/erp-shared/record-links"
 import { useCompanyReviewQueue } from "@/lib/use-company-review-queue"
 import { AskAboutWorkspaceRecord } from "../../../components/ask-about-record-button"
@@ -109,11 +112,7 @@ import {
   useArchiveEmployee,
   useStartOffboarding,
   useCompleteOffboardingItem,
-  useApproveLeave,
   useCancelApprovedLeave,
-  useRefuseLeave,
-  useResetLeaveToDraft,
-  useSubmitLeave,
   useOpenContract,
   useExpireContract,
   useCancelContract,
@@ -393,8 +392,8 @@ function HrClientLoaded({
 }: HrClientLoadedProps) {
   useHrModuleSubscription()
   const { t } = useTranslation()
-  const { identity, activeCompanyReady } = useErpSession()
-  const { checkPermission, permissionsReady } = useRBAC()
+  const { identity, activeCompanyReady, activeCompanyId, organizationId: sessionOrganizationId } = useErpSession()
+  const { checkPermission, permissionsReady, currentUser, roles, policies } = useRBAC()
   const router = useRouter()
   const canApproveLeave = permissionsReady !== false && checkPermission("hr_leave", "approve").allowed
   const { orgId } = orgBigInts(organizationId)
@@ -488,13 +487,9 @@ function HrClientLoaded({
   const archiveEmployee = useArchiveEmployee(orgId, operatingCompanyId)
   const startOffboarding = useStartOffboarding(orgId, operatingCompanyId)
   const completeOffboardingItem = useCompleteOffboardingItem(orgId, operatingCompanyId)
-  const approveLeave = useApproveLeave(orgId, operatingCompanyId)
   const cancelApprovedLeave = useCancelApprovedLeave(orgId, operatingCompanyId, t("hr.leaveCancellation.unverified", {
     defaultValue: "Cancellation could not be verified. Refresh the leave list before retrying.",
   }))
-  const refuseLeave = useRefuseLeave(orgId, operatingCompanyId)
-  const resetLeave = useResetLeaveToDraft(orgId, operatingCompanyId)
-  const submitLeave = useSubmitLeave(orgId, operatingCompanyId)
   const openContract = useOpenContract(orgId, operatingCompanyId)
   const expireContract = useExpireContract(orgId, operatingCompanyId)
   const cancelContract = useCancelContract(orgId, operatingCompanyId)
@@ -577,10 +572,13 @@ function HrClientLoaded({
   }, [departments, t])
 
   const leaveTypeFieldOptions = useMemo(() => {
-    const fromApi = leaveTypeRowsToSelectOptions(leaveTypes as Record<string, unknown>[])
+    const fromApi = leaveTypeRowsToSelectOptions((leaveTypes as QueryRows).filter(row =>
+      parseRecordId(row.organizationId ?? row.organization_id) === orgId
+      && parseRecordId(row.companyId ?? row.company_id) === operatingCompanyId
+      && (row.isActive ?? row.is_active) !== false))
     if (fromApi.length > 0) return fromApi
     return [{ value: "", label: t("common.lookup.noLeaveTypes"), disabled: true }]
-  }, [leaveTypes, t])
+  }, [leaveTypes, t, orgId, operatingCompanyId])
 
   const payrollStructureFieldOptions = useMemo(() => {
     const fromApi = payrollStructureRowsToSelectOptions(payrollStructures as Record<string, unknown>[])
@@ -604,6 +602,14 @@ function HrClientLoaded({
       }),
     [t, employeeFieldOptions, leaveTypeFieldOptions],
   )
+  const leaveReady = activeCompanyReady === true && permissionsReady === true && operatingCompanyId > 0n
+    && sessionOrganizationId === organizationId && parseRecordId(activeCompanyId) === operatingCompanyId
+    && !!identity && identity !== "unknown" && currentUser?.id === identity && checkPermission("hr_leave", "read").allowed
+  const leaveSubmission = useLeaveSubmission({
+    organizationId: orgId, companyId: operatingCompanyId, workspace: JSON.stringify([workspaceScopeKey, roles, policies]),
+    ready: leaveReady, canApprove: canApproveLeave, canUpdate: checkPermission("hr_leave", "update").allowed,
+    form: leaveFormConfig,
+  })
 
   const contractFormConfig = useMemo(
     () =>
@@ -854,11 +860,15 @@ function HrClientLoaded({
         {
           id: "approval",
           label: t("hr.workflow.approvalTimeline", { defaultValue: "Approval timeline" }),
-          content: (record) => <LeaveApprovalTimelinePanel record={record} />,
+          content: (record) => <div className="space-y-3">
+            {leaveReady && canApproveLeave && <SubmissionReview kind="leave" subjectId={record.id}
+              organizationId={orgId} companyId={record.companyId ?? record.company_id} />}
+            <LeaveApprovalTimelinePanel record={record} />
+          </div>,
         },
       ],
     }
-  }, [t])
+  }, [t, leaveReady, canApproveLeave, orgId])
 
   const contractRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = contractStatusBadges(t)
@@ -1170,32 +1180,29 @@ function HrClientLoaded({
               {
                 id: "submit-leave",
                 permission: { resource: "hr_leave", action: "update" },
-                label: "Submit",
+                label: leaveSubmission.labels.submit,
                 requiresSelection: true,
                 selection: "multiple",
-                isApplicable: (rows) => rows.every((row) => leaveRowState(row) === "Draft"),
-                successMessage: t("common.actionCompleted", { action: "Submit" }),
-                onClick: (rows) => runSelectedRows(rows, "leave", (row) => submitLeave.mutateAsync(row.id as string | number)),
+                isApplicable: (rows) => leaveSubmission.can("submit", rows),
+                onClick: (rows) => leaveSubmission.open("submit", rows),
               },
               {
                 id: "approve-leave",
                 permission: { resource: "hr_leave", action: "approve" },
-                label: "Approve",
+                label: leaveSubmission.labels.approve,
                 requiresSelection: true,
                 selection: "multiple",
-                isApplicable: (rows) => rows.every(isPendingLeave),
-                successMessage: t("common.actionCompleted", { action: "Approve" }),
-                onClick: (rows) => runSelectedRows(rows, "leave", (row) => approveLeave.mutateAsync(row.id as string | number)),
+                isApplicable: (rows) => leaveSubmission.can("approve", rows),
+                onClick: (rows) => leaveSubmission.open("approve", rows),
               },
               {
                 id: "refuse-leave",
                 permission: { resource: "hr_leave", action: "approve" },
-                label: "Refuse",
+                label: leaveSubmission.labels.refuse,
                 requiresSelection: true,
                 selection: "multiple",
-                isApplicable: (rows) => rows.every(isPendingLeave),
-                successMessage: t("common.actionCompleted", { action: "Refuse" }),
-                onClick: (rows) => runSelectedRows(rows, "leave", (row) => refuseLeave.mutateAsync(row.id as string | number)),
+                isApplicable: (rows) => leaveSubmission.can("refuse", rows),
+                onClick: (rows) => leaveSubmission.open("refuse", rows),
               },
               {
                 id: "cancel-approved-leave",
@@ -1239,12 +1246,11 @@ function HrClientLoaded({
               {
                 id: "reset-leave",
                 permission: { resource: "hr_leave", action: "update" },
-                label: "Reset to draft",
+                label: leaveSubmission.labels.reset,
                 requiresSelection: true,
                 selection: "multiple",
-                isApplicable: (rows) => rows.every((row) => leaveRowState(row) === "Refused" || isPendingLeave(row)),
-                successMessage: t("common.actionCompleted", { action: "Reset to draft" }),
-                onClick: (rows) => runSelectedRows(rows, "leave", (row) => resetLeave.mutateAsync(row.id as string | number)),
+                isApplicable: (rows) => leaveSubmission.can("reset", rows),
+                onClick: (rows) => leaveSubmission.open("reset", rows),
               },
             ])
             const requestTab: ModuleTab = {
@@ -1624,13 +1630,10 @@ function HrClientLoaded({
       openCreateLeaveRequest,
       openCreateContract,
       t,
-      approveLeave,
+      leaveSubmission,
       canApproveLeave,
       orgId,
       operatingCompanyId,
-      refuseLeave,
-      resetLeave,
-      submitLeave,
       openContract,
       expireContract,
       cancelContract,
@@ -1838,11 +1841,8 @@ function HrClientLoaded({
     archiveEmployee.isPending ||
     startOffboarding.isPending ||
     completeOffboardingItem.isPending ||
-    approveLeave.isPending ||
+    leaveSubmission.pending ||
     cancelApprovedLeave.isPending ||
-    refuseLeave.isPending ||
-    resetLeave.isPending ||
-    submitLeave.isPending ||
     openContract.isPending ||
     expireContract.isPending ||
     cancelContract.isPending ||
@@ -1857,6 +1857,7 @@ function HrClientLoaded({
 
   return (
     <>
+      {leaveSubmission.modal}
       {toolbarError ? (
         <p className="text-sm text-destructive mb-2" role="alert">
           {toolbarError}
