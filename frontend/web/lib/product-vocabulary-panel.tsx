@@ -34,6 +34,8 @@ import {
   useVocabularyHistory,
   VocabularyHistory,
   VocabularyImpact,
+  VocabularyRestorePreview,
+  type VocabularyEdit,
 } from "./product-vocabulary-history"
 
 export function useVocabularySections(organizationId?: number): SettingsExtraSection[] {
@@ -164,6 +166,16 @@ function VocabularyPanel({ scope, initialTerm }: { scope: DictionaryScope; initi
           initialTerm={initialTerm}
           busy={busy || query.isFetching}
           save={save}
+          recheck={async () => {
+            setMessage("")
+            const latest = await query.refetch()
+            if (latest.isError) return false
+            if (latest.data?.revision !== query.data?.revision) {
+              setMessage(t("productVocabulary.conflict"))
+              return false
+            }
+            return true
+          }}
         />
       ) : (
         <p role="status">{t("common.loading")}</p>
@@ -188,14 +200,16 @@ function VocabularyForm({
   scope,
   data,
   initialTerm,
-  busy,
+  busy: pending,
   save,
+  recheck,
 }: {
   scope: DictionaryScope
   data: ProductVocabulary
   initialTerm?: string
   busy: boolean
   save: (change: VocabularyChange) => Promise<void>
+  recheck: () => Promise<boolean>
 }) {
   const { t } = useTranslation()
   const uid = useId()
@@ -212,13 +226,45 @@ function VocabularyForm({
     initialTerm == null && (!!current || historyOpen),
   )
   const reasonInput = useRef<HTMLInputElement>(null)
+  const [checking, setChecking] = useState(false)
   const [restoreRevision, setRestoreRevision] = useState<number>()
+  const busy = pending || checking
+  const restore =
+    restoreRevision == null
+      ? undefined
+      : history.data?.pages
+          .flatMap((page) => page.changes)
+          .find((edit) => edit.revision === restoreRevision && edit.action === "revoke")
 
-  const options = (products.data ?? []).filter(
+  const options = (products.isError ? [] : (products.data ?? [])).filter(
     (product) => product.active && String(product.organizationId) === data.organizationId,
   )
   const selected = options.find((product) => String(product.id) === productId)
-  const canRevoke = current && initialTerm == null
+  const canRevoke = current && initialTerm == null && restoreRevision == null
+  const restoreReady =
+    restore &&
+    !history.isError &&
+    !history.isFetching &&
+    !current &&
+    !products.isFetching &&
+    restore.term === term &&
+    restore.productId === productId &&
+    selected?.name === restore.label
+  async function prepareRestore(entry: VocabularyEdit) {
+    setChecking(true)
+    try {
+      // The history list can stay open across dictionary or catalog changes.
+      const [unchanged] = await Promise.all([recheck(), products.refetch()])
+      if (!unchanged) return
+      chooseTerm(entry.term)
+      setRestoreRevision(entry.revision)
+      setProductId(entry.productId)
+      setHistoryOpen(false)
+      requestAnimationFrame(() => reasonInput.current?.focus())
+    } finally {
+      setChecking(false)
+    }
+  }
   const change = prepareVocabularyDraft({
     expectedRevision: data.revision,
     companyId: Number(data.companyId),
@@ -286,9 +332,14 @@ function VocabularyForm({
         </div>
       )}
       {canRevoke && current && <VocabularyImpact query={history} entry={current} />}
-      {restoreRevision != null && (
-        <p role="status">{t("productVocabulary.restoreDraft", { revision: restoreRevision })}</p>
-      )}
+      {restoreRevision != null &&
+        (restore && restoreReady ? (
+          <VocabularyRestorePreview edit={restore} />
+        ) : history.isFetching || products.isFetching ? (
+          <p role="status">{t("common.loading")}</p>
+        ) : (
+          <p role="alert">{t("productVocabulary.conflict")}</p>
+        ))}
       {(!current || canRevoke) && (
         <>
           <div className="space-y-1">
@@ -306,7 +357,10 @@ function VocabularyForm({
             size="sm"
             variant={canRevoke ? "destructive" : "default"}
             disabled={
-              busy || !change || (!canRevoke && (products.isError || data.entries.length >= 100))
+              busy ||
+              !change ||
+              (restoreRevision != null && !restoreReady) ||
+              (!canRevoke && (products.isError || data.entries.length >= 100))
             }
             onClick={() => {
               if (change)
@@ -366,13 +420,7 @@ function VocabularyForm({
                     String(product.id) === entry.productId && product.name === entry.label,
                 )
               }
-              onRestore={(entry) => {
-                chooseTerm(entry.term)
-                setRestoreRevision(entry.revision)
-                setProductId(entry.productId)
-                setHistoryOpen(false)
-                requestAnimationFrame(() => reasonInput.current?.focus())
-              }}
+              onRestore={(entry) => void prepareRestore(entry)}
             />
           )}
         </div>
