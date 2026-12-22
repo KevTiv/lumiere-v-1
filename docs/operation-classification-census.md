@@ -8,12 +8,12 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Dimension | Count |
 | --- | ---: |
-| Total contract operations | 1582 |
+| Total contract operations | 1586 |
 | Client-facing operations | 982 |
-| Non-client operations | 600 |
+| Non-client operations | 604 |
 | Unowned client-facing operations | 0 |
 | Review-required rows | 0 |
-| Reconciled Rust reducer rows | 1313 |
+| Reconciled Rust reducer rows | 1317 |
 | Contract-only operations | 269 |
 
 ### Dispositions
@@ -22,7 +22,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | --- | ---: |
 | `future-disabled` | 72 |
 | `horizontal` | 164 |
-| `internal-support` | 605 |
+| `internal-support` | 609 |
 | `primary-workflow` | 741 |
 
 ### Owners
@@ -35,8 +35,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `COV-06` | 145 |
 | `COV-07` | 38 |
 | `COV-08` | 177 |
-| `COV-09` | 69 |
-| `COV-10` | 50 |
+| `COV-09` | 71 |
+| `COV-10` | 52 |
 | `COV-11` | 37 |
 | `COV-12` | 45 |
 | `COV-13` | 5 |
@@ -602,6 +602,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `deactivate_revenue_recognition_rule` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/reducers.rs` |
 | `deactivate_subscription_plan` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
 | `decide_ai_symbolic_proposal` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/symbolic_proposals.rs` |
+| `decide_leave_submission` | no | `COV-09` | `internal-support` | `reachable-ui` | `hr/leaves/submission.rs` |
+| `decide_timesheet_submissions` | no | `COV-10` | `internal-support` | `reachable-ui` | `projects/timesheets/submission.rs` |
 | `decide_workflow_human_task` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/approvals.rs` |
 | `delete_account_asset` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/fixed_assets.rs` |
 | `delete_account_bank_statement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_reconciliation.rs` |
@@ -1049,6 +1051,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | `restore_product_category` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/product_category.rs` |
 | `restore_proposal_version` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `resubmit_bank_statement_settlement` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/bank_settlement_lifecycle.rs` |
+| `resubmit_leave` | no | `COV-09` | `internal-support` | `reachable-ui` | `hr/leaves/submission.rs` |
+| `resubmit_timesheet` | no | `COV-10` | `internal-support` | `reachable-ui` | `projects/timesheets/submission.rs` |
 | `resubmit_workflow_human_task` | yes | `COV-21` | `horizontal` | `reachable-ui` | `workflow/recovery.rs` |
 | `resume_ai_run_checked` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `resume_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |

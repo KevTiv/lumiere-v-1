@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "summary": {
-    "total_operations": 1582,
+    "total_operations": 1586,
     "client_facing_operations": 982,
-    "non_client_operations": 600,
+    "non_client_operations": 604,
     "unowned_client_facing": 0,
     "review_required": 0,
-    "reconciled_reducer_rows": 1313,
+    "reconciled_reducer_rows": 1317,
     "contract_only_operations": 269,
     "by_owner": {
       "COV-03": 78,
@@ -15,8 +15,8 @@
       "COV-06": 145,
       "COV-07": 38,
       "COV-08": 177,
-      "COV-09": 69,
-      "COV-10": 50,
+      "COV-09": 71,
+      "COV-10": 52,
       "COV-11": 37,
       "COV-12": 45,
       "COV-13": 5,
@@ -36,7 +36,7 @@
     "by_disposition": {
       "future-disabled": 72,
       "horizontal": 164,
-      "internal-support": 605,
+      "internal-support": 609,
       "primary-workflow": 741
     }
   },
@@ -6486,6 +6486,30 @@
       "basis": "canonical source domain ai; contract client_facing=false"
     },
     {
+      "operation": "decide_leave_submission",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "command",
+      "client_facing": false,
+      "owner": "COV-09",
+      "disposition": "internal-support",
+      "coverage_status": "reachable-ui",
+      "reducer": "decide_leave_submission",
+      "source": "hr/leaves/submission.rs",
+      "basis": "canonical source domain hr; contract client_facing=false"
+    },
+    {
+      "operation": "decide_timesheet_submissions",
+      "contract_file": "operations.json",
+      "semantic_kind": "command",
+      "client_facing": false,
+      "owner": "COV-10",
+      "disposition": "internal-support",
+      "coverage_status": "reachable-ui",
+      "reducer": "decide_timesheet_submissions",
+      "source": "projects/timesheets/submission.rs",
+      "basis": "canonical source domain projects; contract client_facing=false"
+    },
+    {
       "operation": "decide_workflow_human_task",
       "contract_file": "people-platform.json",
       "semantic_kind": "command",
@@ -11848,6 +11872,30 @@
       "reducer": "resubmit_bank_statement_settlement",
       "source": "accounting/bank_settlement_lifecycle.rs",
       "basis": "canonical source domain accounting; detected UI caller"
+    },
+    {
+      "operation": "resubmit_leave",
+      "contract_file": "people-platform.json",
+      "semantic_kind": "command",
+      "client_facing": false,
+      "owner": "COV-09",
+      "disposition": "internal-support",
+      "coverage_status": "reachable-ui",
+      "reducer": "resubmit_leave",
+      "source": "hr/leaves/submission.rs",
+      "basis": "canonical source domain hr; contract client_facing=false"
+    },
+    {
+      "operation": "resubmit_timesheet",
+      "contract_file": "operations.json",
+      "semantic_kind": "command",
+      "client_facing": false,
+      "owner": "COV-10",
+      "disposition": "internal-support",
+      "coverage_status": "reachable-ui",
+      "reducer": "resubmit_timesheet",
+      "source": "projects/timesheets/submission.rs",
+      "basis": "canonical source domain projects; contract client_facing=false"
     },
     {
       "operation": "resubmit_workflow_human_task",

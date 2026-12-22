@@ -586,6 +586,34 @@ function indexWorkspaceRoutes(index: LayerIndex, mountedBy: ReturnType<typeof re
       addIndexValue(index.uiCallers, reducer, `frontend/web/${caller}`)
     }
   }
+
+  // Submission commands have a fixed API allowlist instead of generic session
+  // exposure. Require a mounted caller for each command sharing the transport.
+  const client = 'frontend/web/components/submission-review.tsx'
+  const handler = 'api-server/src/routes/submissions.rs'
+  const read = (file: string) => readFileSync(path.join(REPO_ROOT, file), 'utf-8')
+  const server = read(handler)
+  const commands = read('api-server/src/commands.rs')
+  const source = read(client)
+  if (!server.includes('dispatch_submission_command(') || !source.includes('apiFetch("/api/submissions"')) return
+  const submissions = [
+    { caller: 'projects/timesheet-review-dialog.tsx', operations: ['resubmit_timesheet', 'decide_timesheet_submissions'] },
+    { caller: 'hr/use-leave-submission.tsx', operations: ['resubmit_leave', 'decide_leave_submission'] },
+  ]
+  for (const { caller, operations } of submissions) {
+    const file = `frontend/web/app/(modules)/${caller}`
+    const code = read(file)
+    for (const reducer of operations) {
+      const literal = `"${reducer}"`
+      if (!commands.includes(literal)) continue
+      addIndexValue(index.commandWrappers, reducer, handler)
+      if (!source.includes(literal)) continue
+      addIndexValue(index.hooks, reducer, `${client}#runSubmissionCommand`)
+      if (code.includes(literal) && mountedBy(client, 'runSubmissionCommand', file)) {
+        addIndexValue(index.uiCallers, reducer, file)
+      }
+    }
+  }
 }
 
 function extractCommandWrappers(): Map<string, Set<string>> {
