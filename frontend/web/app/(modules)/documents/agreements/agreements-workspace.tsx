@@ -11,11 +11,11 @@ import { Button } from "@lumiere/ui/components/button"
 import {
   AGREEMENT_STATE_LABELS,
   canActorApproveRevision,
-  compareAgreementRevisions,
   extractAgreementRows,
   formatMinorCurrency,
   summarizeAgreementPortfolio,
 } from "./agreement-lifecycle-model"
+import { AgreementRevisionReview } from "./agreement-revision-review"
 import type {
   AgreementState,
   CommercialAgreementListItem,
@@ -127,13 +127,6 @@ export function AgreementsWorkspace() {
     }
     return filteredItems[0]
   }, [filteredItems, selectedAgreementId])
-
-  const latestComparison = useMemo(() => {
-    if (!selectedItem) return null
-    const revs = selectedItem.agreement.revisions
-    if (revs.length < 2) return null
-    return compareAgreementRevisions(revs[revs.length - 2], revs[revs.length - 1])
-  }, [selectedItem])
 
   const approvalCheck = useMemo(() => {
     if (!selectedItem || !identity || !companyId) return null
@@ -250,7 +243,7 @@ export function AgreementsWorkspace() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="space-y-2 lg:col-span-5">
+          <div className="min-w-0 space-y-2 lg:col-span-4">
             {filteredItems.map((item) => {
               const isSelected =
                 selectedItem?.agreement.agreementId === item.agreement.agreementId
@@ -263,14 +256,15 @@ export function AgreementsWorkspace() {
                   key={item.agreement.agreementId}
                   type="button"
                   onClick={() => setSelectedAgreementId(item.agreement.agreementId)}
-                  className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                  aria-pressed={isSelected}
+                  className={`w-full rounded-lg border p-3 text-left wrap-anywhere transition-colors ${
                     isSelected
                       ? "border-primary bg-accent/40"
                       : "border-border bg-card hover:bg-accent/20"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-[1_1_10rem]">
                       <p className="font-medium">{item.agreement.title}</p>
                       <p className="text-xs text-muted-foreground">
                         {item.agreement.counterparty.displayName} ({item.agreement.counterparty.role})
@@ -299,7 +293,7 @@ export function AgreementsWorkspace() {
           </div>
 
           {selectedItem && (
-            <div className="space-y-4 rounded-lg border border-border bg-card p-5 lg:col-span-7">
+            <div className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-3 wrap-anywhere sm:p-5 lg:col-span-8">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                 <div>
                   <h2 className="text-lg font-semibold">{selectedItem.agreement.title}</h2>
@@ -354,73 +348,10 @@ export function AgreementsWorkspace() {
               </div>
 
               {detailTab === "revisions" && (
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <h3 className="text-sm font-medium">Numbered Revisions</h3>
-                    <ul className="divide-y divide-border rounded-md border border-border">
-                      {selectedItem.agreement.revisions.map((rev) => (
-                        <li key={rev.revisionNumber} className="p-3 text-sm">
-                          <div className="flex items-center justify-between">
-                            <span className="font-medium">
-                              Revision {rev.revisionNumber}: {rev.summary}
-                            </span>
-                            <code className="text-xs text-muted-foreground">
-                              {rev.contentHash.slice(0, 12)}
-                            </code>
-                          </div>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Author: {rev.authorActor} · {rev.clauses.length} clause(s) · Value:{" "}
-                            {formatMinorCurrency(rev.terms.totalValueMinor, rev.terms.currency)}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  {latestComparison && (
-                    <div className="space-y-2 rounded-md border border-border p-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-medium">
-                          Structured Comparison (Rev {latestComparison.fromRevision} → Rev{" "}
-                          {latestComparison.toRevision})
-                        </h3>
-                        {latestComparison.hasMaterialChanges && (
-                          <Badge variant="destructive">Material Changes</Badge>
-                        )}
-                      </div>
-                      {latestComparison.termDiffs.length > 0 && (
-                        <ul className="space-y-1 text-xs">
-                          {latestComparison.termDiffs.map((td) => (
-                            <li key={td.field}>
-                              <strong>{td.field}:</strong> {td.previousValue ?? "—"} →{" "}
-                              {td.currentValue ?? "—"}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                      {latestComparison.clauseDiffs.length > 0 && (
-                        <ul className="space-y-2 text-xs">
-                          {latestComparison.clauseDiffs.map((cd) => (
-                            <li key={cd.clauseId} className="rounded border border-border p-2">
-                              <div className="flex items-center justify-between">
-                                <span className="font-medium">
-                                  Clause {cd.clauseId} — {cd.title}
-                                </span>
-                                <Badge variant="outline">{cd.kind}</Badge>
-                              </div>
-                              {cd.previousBody && (
-                                <p className="mt-1 text-muted-foreground line-through">
-                                  {cd.previousBody}
-                                </p>
-                              )}
-                              {cd.currentBody && <p className="mt-1">{cd.currentBody}</p>}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-                </div>
+                <AgreementRevisionReview
+                  key={JSON.stringify([organizationId.toString(), String(companyId), selectedItem.documentId, selectedItem.agreement.agreementId])}
+                  revisions={selectedItem.agreement.revisions}
+                />
               )}
 
               {detailTab === "signing" && (

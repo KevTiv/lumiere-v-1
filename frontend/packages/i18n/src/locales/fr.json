@@ -6159,6 +6159,8 @@
     "resetDescription": "Remettre ce document annulé en brouillon pour le modifier ? Seuls les documents qui n'ont jamais été comptabilisés peuvent être réinitialisés."
   },
   "recordChanges": {
+    "search": "Rechercher des modifications",
+    "showing": "{{shown}} modifications affichées sur {{total}}",
     "valueAbsent": "Champ absent",
     "valueRestricted": "Accès restreint",
     "valueUnavailable": "Valeur non enregistrée",
@@ -7542,6 +7544,25 @@
     }
   },
   "documents": {
+    "revisions": {
+      "revision": "Révision {{number}}",
+      "compare": "Comparer",
+      "history": "Historique",
+      "empty": "Aucune révision pour le moment.",
+      "unchanged": "Aucune modification des conditions ou des clauses.",
+      "clauses": "Clauses · {{total}}",
+      "title": "Titre de la clause",
+      "category": "Catégorie",
+      "material": "Clause essentielle",
+      "materiality": "Essentielle",
+      "materialChanges": "Modifications importantes",
+      "effectiveDate": "Date de prise d’effet",
+      "endDate": "Date de fin",
+      "autoRenews": "Renouvellement automatique",
+      "noticeDays": "Préavis en jours",
+      "renewalMonths": "Durée du renouvellement en mois",
+      "law": "Droit applicable"
+    },
     "library": {
       "title": "Mes fichiers",
       "organization": "Mon organisation",
@@ -10803,7 +10824,8 @@
       "reviewApproved": "La demande #{{id}} a été approuvée.",
       "reviewDone": "La demande #{{id}} a été rejetée ou n'a pas pu être appliquée.",
       "reviewSource": "Entrepôt #{{warehouse}} · Soumis par {{actor}}",
-      "reviewBaseline": "Attendu {{expected}} · Compté {{counted}} · Révision {{revision}}",
+      "reviewExpected": "Quantité attendue à la révision {{revision}}",
+      "reviewItem": "Session n° {{cycle}} · Produit n° {{product}} · Emplacement n° {{location}}",
       "reviewLot": "Lot n° {{id}}",
       "reviewApprove": "Approuver le comptage",
       "reviewReject": "Rejeter le comptage",
@@ -12883,6 +12905,9 @@
       "showOcr": "Consulter le texte du reçu",
       "ocrTruncated": "Le texte est incomplet. Vérifiez le fichier original et saisissez les valeurs manuellement.",
       "ocrCheck": "Vérifiez chaque valeur par rapport à l’original. Choisir une valeur met uniquement le brouillon à jour.",
+      "fromReceipt": "Sur le reçu",
+      "currentDraft": "Brouillon actuel",
+      "proposed": "Correction proposée",
       "useOcr": "Utiliser {{field}} · {{value}}",
       "ocrNoChanges": "Aucune nouvelle suggestion de champ. Vérifiez le brouillon par rapport à l’original.",
       "includeScanned": "Inclure les fichiers des messages sélectionnés (3 MiB chacun). Le serveur doit valider l’absence de logiciel malveillant pour chaque fichier avant téléchargement, extraction de texte ou approbation.",
@@ -21202,6 +21227,8 @@
       "choose": "Choisir…",
       "path": "Parcours",
       "openBuilder": "Vérifier dans l’éditeur",
+      "connection": "Connexion",
+      "selectStep": "Sélectionner l’étape · {{name}}",
       "preview": {
         "signal": "Démarrage manuel, puis un signal par étape.",
         "wait": "Démarrage manuel, une attente, puis fin.",

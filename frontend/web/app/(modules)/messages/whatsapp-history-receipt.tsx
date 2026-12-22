@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react"
 import { Download } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
+import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import { Button } from "@lumiere/ui/components/button"
 import { downloadHistoryAttachment, readHistoryOcr, retryHistoryReceipt } from "./whatsapp-history-api"
 import { useHistoryLabels } from "./whatsapp-history-controls"
@@ -116,17 +117,23 @@ export function ReceiptEvidence({ scope, id, file, proposal, onAccept, refresh }
               <p>{t("messages.history.ocrCheck", {
                 defaultValue: "Check each value against the original. Choosing a value updates only the draft.",
               })}</p>
-              <ul className="divide-y">
-                {changes.map(key => (
-                  <li key={key} className="flex flex-wrap items-center justify-between gap-2 py-1">
-                    <span>{fields[key]} · {proposal[key] || "—"}</span>
-                    <Button size="sm" variant="outline" className="h-auto whitespace-normal"
+              <HistoryFieldDiff
+                beforeLabel={t("messages.history.currentDraft")}
+                afterLabel={t("messages.history.fromReceipt")}
+                fields={changes.map(key => ({
+                  id: key,
+                  label: fields[key],
+                  before: { kind: "value", value: proposal[key] || null },
+                  after: { kind: "value", value: suggestions[key]! },
+                  action: (
+                    <Button type="button" size="sm" variant="outline" disabled={busy}
+                      className="h-auto max-w-full whitespace-normal wrap-anywhere"
                       onClick={() => onAccept({ ...proposal, [key]: suggestions[key] })}>
                       {t("messages.history.useOcr", { defaultValue: "Use {{field}} · {{value}}", field: fields[key], value: suggestions[key] })}
                     </Button>
-                  </li>
-                ))}
-              </ul>
+                  ),
+                }))}
+              />
             </>
           ) : <p>{t("messages.history.ocrNoChanges", {
             defaultValue: "No new field suggestions. Verify the draft against the original.",

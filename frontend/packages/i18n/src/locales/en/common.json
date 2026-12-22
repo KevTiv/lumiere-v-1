@@ -1054,6 +1054,8 @@
     "resetDescription": "Return this cancelled document to draft for editing? Only documents that have never been posted can be reset."
   },
   "recordChanges": {
+    "search": "Search changes",
+    "showing": "Showing {{shown}} of {{total}} changes",
     "valueAbsent": "Field absent",
     "valueRestricted": "Restricted",
     "valueUnavailable": "Value not recorded",

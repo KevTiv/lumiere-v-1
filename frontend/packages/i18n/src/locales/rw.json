@@ -6159,6 +6159,8 @@
     "resetDescription": "Usubize iyi nyandiko yahagaritswe ku nyandiko y'ibanze kugira ngo ihindurwe? Inyandiko zitarandikwa mu bitabo by'ibaruramari gusa ni zo zishobora gusubizwaho."
   },
   "recordChanges": {
+    "search": "Shakisha ibyahindutse",
+    "showing": "Haragaragara {{shown}} mu byahindutse {{total}}",
     "valueAbsent": "Umwanya udahari",
     "valueRestricted": "Uburenganzira bugarukira",
     "valueUnavailable": "Agaciro ntikanditswe",
@@ -7542,6 +7544,25 @@
     }
   },
   "documents": {
+    "revisions": {
+      "revision": "Isubiramo {{number}}",
+      "compare": "Gereranya",
+      "history": "Amateka",
+      "empty": "Nta subiramo rirabaho.",
+      "unchanged": "Nta cyahindutse ku bisabwa cyangwa ingingo.",
+      "clauses": "Ingingo · {{total}}",
+      "title": "Umutwe w’ingingo",
+      "category": "Icyiciro",
+      "material": "Ingingo y’ingenzi",
+      "materiality": "Y’ingenzi",
+      "materialChanges": "Impinduka z’ingenzi",
+      "effectiveDate": "Itariki yo gutangira gukurikizwa",
+      "endDate": "Itariki yo kurangira",
+      "autoRenews": "Kongera igihe mu buryo bwikora",
+      "noticeDays": "Igihe cyo kumenyesha mu minsi",
+      "renewalMonths": "Igihe cy’inyongera mu mezi",
+      "law": "Amategeko akurikizwa"
+    },
     "library": {
       "title": "Amadosiye yanjye",
       "organization": "Umuryango wanjye",
@@ -10803,7 +10824,8 @@
       "reviewApproved": "Icyifuzo #{{id}} cyemejwe.",
       "reviewDone": "Icyifuzo #{{id}} cyanzwe cyangwa cyananiwe gushyirwa mu bikorwa.",
       "reviewSource": "Ububiko #{{warehouse}} · Byatanzwe na {{actor}}",
-      "reviewBaseline": "Ibyari byitezwe {{expected}} · Ibyabaruwe {{counted}} · Isubiramo {{revision}}",
+      "reviewExpected": "Ibyari byitezwe ku isubiramo {{revision}}",
+      "reviewItem": "Igihe #{{cycle}} · Igicuruzwa #{{product}} · Aho giherereye #{{location}}",
       "reviewLot": "Itsinda nimero {{id}}",
       "reviewApprove": "Emeza ibarura",
       "reviewReject": "Anga ibarura",
@@ -12883,6 +12905,9 @@
       "showOcr": "Suzuma inyandiko y’inyemezabwishyu",
       "ocrTruncated": "Inyandiko ntiruzuye. Suzuma dosiye y’umwimerere maze wandike agaciro ubwawe.",
       "ocrCheck": "Suzuma buri gaciro ugereranyije n’umwimerere. Guhitamo agaciro bivugurura inyandiko y’ibanze gusa.",
+      "fromReceipt": "Ku nyemezabwishyu",
+      "currentDraft": "Inyandiko y’ibanze iriho",
+      "proposed": "Ikosora riteganyijwe",
       "useOcr": "Koresha {{field}} · {{value}}",
       "ocrNoChanges": "Nta byifuzo bishya by’imyanya bihari. Genzura inyandiko y’ibanze ugereranyije n’umwimerere.",
       "includeScanned": "Shyiramo dosiye z’ubutumwa bwatoranyijwe (3 MiB kuri buri imwe). Seriveri igomba kwemeza ko buri dosiye nta virusi ifite mbere yo gukurura, gukuramo inyandiko cyangwa kwemeza.",
@@ -21202,6 +21227,8 @@
       "choose": "Hitamo…",
       "path": "Inzira",
       "openBuilder": "Suzuma mu mwanditsi",
+      "connection": "Ihuza",
+      "selectStep": "Hitamo intambwe · {{name}}",
       "preview": {
         "signal": "Tangira ubwawe, utange ikimenyetso kuri buri ntambwe.",
         "wait": "Tangira ubwawe, utegereze rimwe hanyuma usoze.",

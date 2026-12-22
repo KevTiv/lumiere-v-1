@@ -6159,6 +6159,8 @@
     "resetDescription": "Rejesha hati hii iliyoghairiwa kuwa rasimu ili ihaririwe? Hati ambazo hazijawahi kuingizwa katika daftari la uhasibu pekee ndizo zinaweza kurejeshwa."
   },
   "recordChanges": {
+    "search": "Tafuta mabadiliko",
+    "showing": "Inaonyesha mabadiliko {{shown}} kati ya {{total}}",
     "valueAbsent": "Sehemu haipo",
     "valueRestricted": "Imezuiliwa",
     "valueUnavailable": "Thamani haikurekodiwa",
@@ -7542,6 +7544,25 @@
     }
   },
   "documents": {
+    "revisions": {
+      "revision": "Toleo {{number}}",
+      "compare": "Linganisha",
+      "history": "Historia",
+      "empty": "Bado hakuna matoleo.",
+      "unchanged": "Hakuna mabadiliko ya masharti au vifungu.",
+      "clauses": "Vifungu · {{total}}",
+      "title": "Kichwa cha kifungu",
+      "category": "Aina",
+      "material": "Kifungu muhimu",
+      "materiality": "Muhimu",
+      "materialChanges": "Mabadiliko muhimu",
+      "effectiveDate": "Tarehe ya kuanza kutumika",
+      "endDate": "Tarehe ya mwisho",
+      "autoRenews": "Kuongeza muda kiotomatiki",
+      "noticeDays": "Muda wa ilani kwa siku",
+      "renewalMonths": "Muda wa nyongeza kwa miezi",
+      "law": "Sheria inayotumika"
+    },
     "library": {
       "title": "Faili zangu",
       "organization": "Shirika langu",
@@ -10803,7 +10824,8 @@
       "reviewApproved": "Ombi #{{id}} limeidhinishwa.",
       "reviewDone": "Ombi #{{id}} limekataliwa au limeshindwa kutumika.",
       "reviewSource": "Ghala #{{warehouse}} · Imewasilishwa na {{actor}}",
-      "reviewBaseline": "Iliyotarajiwa {{expected}} · Iliyohesabiwa {{counted}} · Toleo {{revision}}",
+      "reviewExpected": "Iliyotarajiwa katika toleo {{revision}}",
+      "reviewItem": "Kipindi #{{cycle}} · Bidhaa #{{product}} · Eneo #{{location}}",
       "reviewLot": "Fungu nambari {{id}}",
       "reviewApprove": "Idhinisha hesabu",
       "reviewReject": "Kataa hesabu",
@@ -12883,6 +12905,9 @@
       "showOcr": "Kagua maandishi ya risiti",
       "ocrTruncated": "Maandishi hayajakamilika. Kagua faili asili na uingize thamani wewe mwenyewe.",
       "ocrCheck": "Kagua kila thamani dhidi ya nakala asili. Kuchagua thamani kunasasisha rasimu pekee.",
+      "fromReceipt": "Kwenye risiti",
+      "currentDraft": "Rasimu ya sasa",
+      "proposed": "Sahihisho lililopendekezwa",
       "useOcr": "Tumia {{field}} · {{value}}",
       "ocrNoChanges": "Hakuna mapendekezo mapya ya sehemu. Thibitisha rasimu dhidi ya nakala asili.",
       "includeScanned": "Jumuisha faili za ujumbe uliochaguliwa (3 MiB kila moja). Seva lazima ithibitishe kila faili kuwa haina programu hasidi kabla ya kupakua, kutoa maandishi au kuidhinisha.",
@@ -21202,6 +21227,8 @@
       "choose": "Chagua…",
       "path": "Njia",
       "openBuilder": "Kagua katika kihariri",
+      "connection": "Muunganisho",
+      "selectStep": "Chagua hatua · {{name}}",
       "preview": {
         "signal": "Anza mwenyewe kisha tumia ishara kwa kila hatua.",
         "wait": "Anza mwenyewe, subiri mara moja kisha umalize.",

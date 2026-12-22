@@ -3,11 +3,10 @@
 import { useTranslation } from "@lumiere/i18n";
 import type { BusinessHistoryCoverage, BusinessHistoryEntry } from "@lumiere/query-hooks/hooks/business-history-model";
 import type { ReactNode } from "react";
-import { Badge } from "../components/badge";
 import { Button } from "../components/button";
 import { humanizeEnumValue } from "../lib/entity-row-values";
 import { cn } from "../lib/utils";
-import { HistoryFieldDiff, type HistoryFieldDiffRow } from "./history-field-diff";
+import { ChangeReview, type ChangeReviewField } from "./change-review";
 
 export type RecordChangeHistoryState = "loading" | "denied" | "error" | "ready";
 
@@ -113,7 +112,7 @@ export function RecordChangeHistory({
       : t("recordChanges.fieldsChanged", { fields });
   }
 
-  function describeField(entry: BusinessHistoryEntry, change: FieldChange): HistoryFieldDiffRow[] {
+  function describeField(entry: BusinessHistoryEntry, change: FieldChange): ChangeReviewField[] {
     // On a check-in the count is the new version number. Only pair fields
     // from this exact authorized event, never infer a revision from today's file.
     const writesVersion = entry.operation === "add_document_version" || entry.operation === "create_document";
@@ -128,17 +127,11 @@ export function RecordChangeHistory({
       ? versionCount?.before ?? t("recordChanges.previousVersion") : change.before;
     const after = fileVersion && change.after !== null
       ? versionCount?.after ?? t("recordChanges.newVersion") : change.after;
-    const added = entry.operation === "add_account_move_line" || change.before === null;
     return [{
       id: change.field,
       label: label(change.field),
-      before: entry.operation === "add_account_move_line" ? { kind: "absent" } : { kind: "value", value: before },
-      after: { kind: "value", value: after },
-      status: added
-        ? <Badge variant="success">{t("recordChanges.valueAdded")}</Badge>
-        : change.after === null
-          ? <Badge variant="destructive">{t("recordChanges.valueRemoved")}</Badge>
-          : <Badge variant="secondary">{t("recordChanges.valueChanged")}</Badge>,
+      before: entry.operation === "add_account_move_line" ? undefined : before,
+      after,
       action,
     }];
   }
@@ -273,7 +266,7 @@ export function RecordChangeHistory({
                     <p className="text-sm text-muted-foreground">{t("businessHistory.noComparisons")}</p>
                   )}
                   {renderRecordLink?.(entry)}
-                  <HistoryFieldDiff
+                  <ChangeReview
                     fields={entry.changes.flatMap((change) => describeField(entry, change))}
                     valueTestIdPrefix="record-change"
                   />

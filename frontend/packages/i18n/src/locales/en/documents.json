@@ -1,5 +1,24 @@
 {
   "documents": {
+    "revisions": {
+      "revision": "Revision {{number}}",
+      "compare": "Compare",
+      "history": "History",
+      "empty": "No revisions yet.",
+      "unchanged": "No changes to terms or clauses.",
+      "clauses": "Clauses · {{total}}",
+      "title": "Clause title",
+      "category": "Category",
+      "material": "Material clause",
+      "materiality": "Material",
+      "materialChanges": "Material changes",
+      "effectiveDate": "Effective date",
+      "endDate": "End date",
+      "autoRenews": "Automatic renewal",
+      "noticeDays": "Notice period in days",
+      "renewalMonths": "Renewal term in months",
+      "law": "Governing law"
+    },
     "library": {
       "title": "My files",
       "organization": "My organization",

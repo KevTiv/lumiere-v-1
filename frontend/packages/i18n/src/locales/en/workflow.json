@@ -8,6 +8,8 @@
       "choose": "Choose…",
       "path": "Path",
       "openBuilder": "Review in Builder",
+      "connection": "Connection",
+      "selectStep": "Select step · {{name}}",
       "preview": {
         "signal": "Start manually and advance each step with a signal.",
         "wait": "Start manually, wait once, then finish.",

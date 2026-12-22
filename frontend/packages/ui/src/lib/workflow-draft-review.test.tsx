@@ -32,3 +32,21 @@ it("clearing a sample signal resets subsequent choices in the workflow preview",
   expect(screen.getAllByRole("combobox")).toHaveLength(2)
   expect(screen.queryByRole("button", { name: "3. End" })).toBeNull()
 })
+
+it("compares visible workflow changes and only links steps still in the draft", () => {
+  const original = templateDraft("signal", "demo", kind => kind)
+  const draft = structuredClone(original)
+  draft.nodes[1]!.name = "Review budget"
+  draft.nodes.pop()
+  draft.edges.pop()
+  const onSelect = vi.fn()
+  render(<BuilderDraftReview original={original} draft={draft} onSelect={onSelect} />)
+  fireEvent.click(screen.getByText(/recordChanges.title/))
+  const select = screen.getByRole("button", { name: "workflows.builder.selectStep" })
+  fireEvent.click(select)
+  expect(onSelect).toHaveBeenCalledWith("check")
+  expect(document.querySelectorAll('[data-value-kind="absent"]')).toHaveLength(2)
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "BUDGET" } })
+  expect(document.querySelectorAll("dt")).toHaveLength(2)
+  expect(document.querySelectorAll('[data-value-kind="absent"]')).toHaveLength(0)
+})
