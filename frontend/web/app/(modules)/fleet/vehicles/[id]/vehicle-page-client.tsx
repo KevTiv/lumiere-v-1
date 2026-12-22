@@ -52,6 +52,7 @@ import { vehicleStatusLabels, vehicleStatusValue } from '@lumiere/ui/lib/fleet-s
 import { rowsOfVehicle } from '../../fleet-record';
 import { useFleetWorkspace } from '../../use-fleet-workspace';
 import { fleetMaintenanceEntries, fleetVehicleChoiceLabel } from '../../fleet-workspace';
+import { FleetDriverPreview } from "../../fleet-driver-preview";
 import { FleetRecoveryNotice } from '../../fleet-recovery-notice';
 import { canRecordFleetServiceWith } from '../../fleet-service-setup';
 import { FleetServiceSetupNotice } from '../../fleet-service-setup-notice';
@@ -483,9 +484,13 @@ function VehiclePageLoaded({
           config={forms[form]}
           isPending={fleetActions.isPending}
           closeOnSubmit={false}
-          renderPreview={form === 'service' && workspace.needsServiceSetup
-            ? () => <FleetServiceSetupNotice workspace={workspace} />
-            : undefined}
+          renderPreview={form === 'assign'
+            ? (values) => values.vehicle_id === vehicleId && values.driver_id
+              ? <FleetDriverPreview workspace={workspace} values={values} />
+              : null
+            : form === 'service' && workspace.needsServiceSetup
+              ? () => <FleetServiceSetupNotice workspace={workspace} />
+              : undefined}
           submissionDisabled={form === 'service' && workspace.needsServiceSetup}
           submitError={formError}
           onSubmit={async (formData) => {

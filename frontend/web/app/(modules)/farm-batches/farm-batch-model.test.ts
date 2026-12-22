@@ -6,6 +6,7 @@ import { i18n, resources } from "../../../../packages/i18n/src/config"
 import { processingRunLinks, processingPosition, processingReturnHref } from "./farm-processing-navigation"
 import { selectedJobFilter, farmPageCursors, farmPageHref, farmSnapshotHref } from "./farm-pagination"
 import { farmEventPrefill } from "./farm-assistant-prefill"
+import { farmRevisionFields } from "./farm-event-revision"
 import { farmPerformanceSeries } from "./farm-performance"
 import { farmAgeCutoff, farmAgeObservation, farmMarginEstimate } from "./farm-age-comparison"
 import type { FarmBatchDetail, FarmMetrics } from "./farm-batch-model"
@@ -57,6 +58,50 @@ test("processing summaries preserve zero measured output and omit absent live we
     ),
     "7 animals · 0 kg sellable",
   )
+})
+
+test("farm comparisons require consecutive revisions with matching event IDs and kinds", () => {
+  const t = i18n.getFixedT("en")
+  const before = { id: "9007199254740993", kind: "intake", businessDate: "2026-03-19", revision: 3, count: 8 } as const
+  const after = { ...before, revision: 4, count: 6 }
+  const fields = (previous?: FarmEvent) => farmRevisionFields(previous, after, "en", t)
+  assert.deepEqual(fields(before).map(field => field.id), ["count"])
+  assert.deepEqual(fields(), [])
+  assert.deepEqual(fields({ ...before, id: "9007199254740992" }), [])
+  assert.deepEqual(fields({ ...before, revision: 2 }), [])
+  assert.deepEqual(fields({ ...before, revision: 4 }), [])
+  assert.deepEqual(fields({ ...before, revision: 5 }), [])
+  assert.deepEqual(fields({ ...before, kind: "transferOut" }), [])
+  assert.deepEqual(fields({ ...before, kind: "feedUsage", quantityKg: 8, feedProduct: "Starter" }), [])
+})
+
+test("farm revisions show exact sampled quantities, dates and feed products in the selected locale", () => {
+  const t = i18n.getFixedT("fr")
+  const feed = { id: "71", kind: "feedUsage", businessDate: "2026-03-19", revision: 1, quantityKg: 1.0001, feedProduct: "Starter" } as const
+  const fields = farmRevisionFields(feed, {
+    ...feed, revision: 2, businessDate: "2026-03-20", quantityKg: 1.0002, feedProduct: "Grower",
+  }, "fr", t)
+  assert.deepEqual(fields.map(field => field.id), ["businessDate", "feedProduct", "quantityKg"])
+  assert.equal(eventSummary(feed, "fr", t), "1,0001 kg · Starter")
+  assert.equal(fields[2]?.label, t("farmBatches.feedConsumedKg"))
+  assert.deepEqual(fields[2]?.before, { kind: "value", value: "1,0001" })
+  assert.deepEqual(fields[2]?.after, { kind: "value", value: "1,0002" })
+
+  const weigh = { id: "71", kind: "weighIn", businessDate: "2026-03-19", revision: 1, sampleCount: 2, totalWeightKg: 4 } as const
+  const equalMean = { ...weigh, revision: 2, sampleCount: 4, totalWeightKg: 8 }
+  assert.deepEqual(farmRevisionFields(weigh, equalMean, "fr", t).map(field => field.id), ["sampleCount", "totalWeightKg"])
+  const coverage = { id: "71", kind: "feedCoverage", businessDate: "2026-03-19", revision: 1, fromExclusive: "2026-03-01" } as const
+  const corrected = { ...coverage, revision: 2, fromExclusive: "2026-03-02" }
+  assert.deepEqual(farmRevisionFields(coverage, corrected, "fr", t).map(field => field.id), ["fromExclusive"])
+})
+
+test("processing corrections distinguish an unrecorded measurement from a measured zero", () => {
+  const before = { id: "71", kind: "processing", businessDate: "2026-03-19", revision: 1, count: 4 } as const
+  const after = { ...before, revision: 2, liveWeightKg: 12, sellableWeightKg: 0 }
+  const fields = farmRevisionFields(before, after, "en", i18n.getFixedT("en"))
+  assert.deepEqual(fields.map(field => field.id), ["liveWeightKg", "sellableWeightKg"])
+  assert.deepEqual(fields[1]?.before, { kind: "unavailable" })
+  assert.deepEqual(fields[1]?.after, { kind: "value", value: "0" })
 })
 
 test("performance plots keep exact observations and leave gaps through the selected business date", () => {

@@ -260,6 +260,7 @@ const page = productionExports(
     "../../fleet-workspace": fleetWorkspace,
     "../../fleet-service-setup": fleetServiceSetup,
     "../../use-fleet-workspace": workspace,
+    "../../fleet-driver-preview": { FleetDriverPreview: () => null },
     "../../fleet-recovery-notice": { FleetRecoveryNotice: () => null },
     "../../fleet-service-setup-notice": { FleetServiceSetupNotice: () => null },
   },

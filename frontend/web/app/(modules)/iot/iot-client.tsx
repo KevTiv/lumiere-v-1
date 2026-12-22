@@ -7,6 +7,8 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { canUseModuleData, mergeModuleStates, moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { useTranslation } from '@lumiere/i18n';
+import { useRBAC } from '@lumiere/ui/lib/rbac-context';
+import { thresholdLimits, thresholdPreview } from './threshold-preview';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
 import {
   ModuleView,
@@ -346,6 +348,7 @@ function IotClientLoaded({
 }: Loaded) {
   useIotModuleSubscription();
   const { t } = useTranslation();
+  const { permissionsReady, checkPermission } = useRBAC();
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog();
   const { orgId } = orgBigInts(organizationId);
   const operatingCompanyId = useOperatingCompanyBigInt(organizationId);
@@ -814,6 +817,9 @@ function IotClientLoaded({
     'iot-thresholds': thresholdsRead.state,
   };
   const devicesUsable = canUseModuleData(devicesRead.state);
+  const canPreviewThreshold = permissionsReady && devicesRead.state.status === 'ready' && thresholdsRead.state.status === 'ready' &&
+    (checkPermission('module:iot', 'read').allowed ||
+      (checkPermission('iot_device', 'read').allowed && checkPermission('iot_threshold', 'read').allowed));
   const hubsUsable = canUseModuleData(hubsRead.state);
   const actionUsable = (action: string) =>
     action === 'registerIotHub' ? hubsUsable : action === 'registerIotDevice' ? devicesUsable : true;
@@ -968,23 +974,14 @@ function IotClientLoaded({
         );
         setBanner({ kind: 'ok', text: 'IoT alert created' });
       } else if (iotModal.type === 'setThreshold') {
-        const min = String(formData.min_value ?? '').trim();
-        const max = String(formData.max_value ?? '').trim();
-        if (
-          (!min && !max) ||
-          !Number.isFinite(Number(min)) ||
-          !Number.isFinite(Number(max)) ||
-          (min && max && Number(min) > Number(max))
-        ) {
-          throw new Error(t('iot.forms.errors.invalidLimits'));
-        }
+        const limits = thresholdLimits(formData);
+        if (!limits) throw new Error(t('iot.forms.errors.invalidLimits'));
         await Promise.all(
           ids.map((deviceId) =>
             setThreshold.mutateAsync({
               deviceId,
               sensor_type: String(formData.sensor_type ?? ''),
-              min_value: min ? Number(min) : null,
-              max_value: max ? Number(max) : null,
+              ...limits,
               severity: readSeverity(),
             }),
           ),
@@ -1147,6 +1144,12 @@ function IotClientLoaded({
             }
           }}
           config={iotModal.form}
+          renderPreview={iotModal.type === 'setThreshold' && canPreviewThreshold && iotModal.rows.length === 1
+            ? (values) => thresholdPreview(
+                t, { orgId, companyId: operatingCompanyId }, iotModal.rows[0], devices, thresholds, values,
+                severities.find(level => level.toLowerCase() === values.severity),
+              )
+            : undefined}
           isPending={isIotMutationPending}
           closeOnSubmit={false}
           submitError={iotModalError}

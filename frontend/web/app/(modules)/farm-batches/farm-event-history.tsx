@@ -13,8 +13,10 @@ import {
   TableHeader,
   TableRow,
 } from "@lumiere/ui/components/table"
+import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import Link from "next/link"
+import { farmRevisionFields } from "./farm-event-revision"
 import {
   eventSummary,
   farmApiPath,
@@ -116,40 +118,48 @@ export function FarmEventHistory({
           </TableBody>
         </Table>
       </div>
-      {selectedEvent && <Revisions {...scope} eventId={selectedEvent.id} />}
+      {selectedEvent && <Revisions {...scope} selected={selectedEvent} />}
     </div>
   )
 }
 
-function Revisions({ scopeKey, companyId, batchId, eventId, locale }: Scope & { eventId: string }) {
+function Revisions({ scopeKey, companyId, batchId, selected, locale }: Scope & { selected: FarmEvent }) {
+  const eventId = selected.id
   const { t } = useTranslation()
   const result = useQuery({
-    queryKey: ["farm-batch", scopeKey, batchId, "event-history", eventId],
+    queryKey: ["farm-batch", scopeKey, batchId, "event-history", eventId, selected.revision],
     queryFn: ({ signal }) =>
       farmRequest<Revision[]>(farmApiPath(companyId, `/${batchId}/events/${eventId}/history`), {
         signal,
       }),
     retry: false,
+    gcTime: 0,
   })
-  if (result.isPending) return <Skeleton className="h-24 w-full" aria-label={t("farmBatches.loadingEventRevisions")} />
-  if (result.isError)
+  if (result.isPending || result.isFetching) return <Skeleton className="h-24 w-full" aria-label={t("farmBatches.loadingEventRevisions")} />
+  if (result.isError || !Array.isArray(result.data) || result.data.some(row => row?.event?.id !== eventId))
     return (
       <p role="alert" className="text-sm text-destructive">
         {t("farmBatches.loadRevisionsFailed")}
       </p>
     )
   return (
-    <section className={`${workspaceStyles.surface} space-y-2 p-4`}>
+    <section className={`${workspaceStyles.surface} min-w-0 space-y-2 p-4 wrap-anywhere`}>
       <h2 className={workspaceStyles.sectionTitle}>{t("farmBatches.eventRevisions", { id: eventId })}</h2>
       <ol className="divide-y divide-divider text-sm">
-        {result.data.map(({ event, reason, recordedAt }) => (
+        {result.data.map(({ event, reason, recordedAt }, index) => (
           <li key={event.revision} className="space-y-1 py-3">
             <p className="font-medium tabular-nums text-foreground">
               {t("farmBatches.revision")} {event.revision} · {t(farmEventLabels[event.kind])} ·{" "}
               {farmDateLabel(event.businessDate, locale)}
             </p>
             <p>{eventSummary(event, locale, t)}</p>
-            {reason && <p>{reason}</p>}
+            <HistoryFieldDiff
+              className="my-3"
+              fields={farmRevisionFields(result.data[index + 1]?.event, event, locale, t)}
+              beforeLabel={`${t("farmBatches.revision")} ${event.revision - 1}`}
+              afterLabel={`${t("farmBatches.revision")} ${event.revision}`}
+            />
+            {reason && <p><span className="font-medium">{t("farmBatches.reasonForCorrection")}</span> · {reason}</p>}
             <p className="text-xs tabular-nums text-muted-foreground">
               <Source source={event.source} companyId={companyId} /> · {new Date(recordedAt).toLocaleString(locale, { timeZone: "UTC" })}
             </p>

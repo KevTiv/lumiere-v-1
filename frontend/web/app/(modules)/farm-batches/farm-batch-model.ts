@@ -232,14 +232,18 @@ export async function farmRequest<T>(path: string, init?: RequestInit): Promise<
   return (await farmResponse<{ data: T }>(path, init)).data
 }
 
+// Raw weights can be smaller than 0.001 kg. Only round the calculated mean.
+export function farmMeasurementFormatter(locale: string) {
+  return new Intl.NumberFormat(locale, { maximumSignificantDigits: 17 }).format
+}
 
 export function eventSummary(event: FarmEvent, locale: string, t: FarmTranslation) {
-  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format
+  const format = farmMeasurementFormatter(locale)
   switch (event.kind) {
     case "weighIn":
       return t("farmBatches.weighedSummary", {
         sample: format(event.sampleCount),
-        mean: format(event.totalWeightKg / event.sampleCount),
+        mean: (event.totalWeightKg / event.sampleCount).toLocaleString(locale, { maximumFractionDigits: 3 }),
       })
     case "feedUsage":
       return `${format(event.quantityKg)} kg · ${event.feedProduct}`

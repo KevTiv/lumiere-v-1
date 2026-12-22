@@ -31,6 +31,7 @@ import { fleetVehicleChoiceLabel, fleetVehicleTypes } from "./fleet-workspace";
 import { fleetVehicleRecordHref } from "./fleet-record";
 import { useFleetActions } from "./fleet-actions";
 import { useFleetWorkspace } from "./use-fleet-workspace";
+import { FleetDriverPreview } from "./fleet-driver-preview";
 import { FleetRecoveryNotice } from "./fleet-recovery-notice";
 import { canRecordFleetServiceWith } from "./fleet-service-setup";
 import { FleetServiceSetupNotice } from "./fleet-service-setup-notice";
@@ -226,9 +227,14 @@ function FleetClientLoaded({
             workspace.states.vehicles,
           ]),
         }}
-        renderCreatePreview={(tabId) => tabId === "fleet-service-records" && workspace.needsServiceSetup
-          ? <FleetServiceSetupNotice workspace={workspace} />
-          : null}
+        renderCreatePreview={(tabId, values) => {
+          if (tabId === "fleet-driver-assignment" && values.vehicle_id && values.driver_id) {
+            return <FleetDriverPreview workspace={workspace} values={values} />;
+          }
+          return tabId === "fleet-service-records" && workspace.needsServiceSetup
+            ? <FleetServiceSetupNotice workspace={workspace} />
+            : null;
+        }}
         isPending={fleetActions.isPending}
         onFormSubmit={async (_tabId, action, formData) => {
           if (action === "recordFleetService" && (!workspace.serviceLookupsReady || !canRecordFleetServiceWith(serviceChoices, formData))) {
