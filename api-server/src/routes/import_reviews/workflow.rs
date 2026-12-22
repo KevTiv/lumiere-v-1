@@ -2,6 +2,7 @@
 //! PostgreSQL owns review decisions; native ERP receipts own business effects.
 //! A lost response resumes by the same native request IDs, never by timestamps.
 mod binding;
+mod changeset;
 mod durable;
 mod model;
 mod native;
@@ -563,6 +564,7 @@ async fn resolve_native(
 
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(changeset::router())
         .route("/import-tasks/:task/workflow", get(read))
         .route(
             "/import-tasks/:task/workflow/native-receipts",
