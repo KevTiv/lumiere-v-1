@@ -1,5 +1,15 @@
 {
   "operations": {
+    "assign_import_sku": {
+      "semantic_kind": "command",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "inventory/product.rs: reviewed changeset approval, expected revision and native replay receipt"
+    },
     "run_knowledge_guide_tests": {
       "client_facing": false,
       "codec": {

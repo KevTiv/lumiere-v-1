@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
   "operations": {
+    "amend_reviewed_import_draft": "erp.amend_reviewed_import_draft",
+    "assign_import_sku": "erp.assign_import_sku",
     "change_formality_rule": "erp.change_formality_rule",
     "run_formality_job": "erp.run_formality_job",
     "change_formality": "erp.change_formality",

@@ -18,8 +18,10 @@ use crate::core::persistence::{record_organization_commit, OrganizationCommitInp
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 use std::collections::HashSet;
 
+use crate::core::reference::uom;
 use crate::helpers::{check_permission, AuditLogParams};
 use crate::inventory::product_category::product_category;
+use lumiere_policy_core::catalog_sku::{self, Assignment};
 use serde_json;
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -525,18 +527,52 @@ impl CatalogSkus {
         if sku.is_empty() {
             return Ok(None);
         }
-        let key = sku.to_uppercase();
-        if key.starts_with("HIST-") {
-            return Err("HIST- references are reserved for historical evidence");
+        if !catalog_sku::usable(sku) {
+            return Err("Provide a valid operational SKU. HIST- references are reserved for historical evidence");
         }
-        if sku.chars().any(char::is_control) {
-            return Err("SKU must not contain control characters");
-        }
-        if !self.0.insert(key) {
+        if !self.0.insert(sku.to_uppercase()) {
             return Err("SKU already exists in this organization's product catalog");
         }
         Ok(Some(sku.into()))
     }
+}
+
+fn sale_unit(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    uom_id: u64,
+) -> Result<String, &'static str> {
+    let unit = ctx
+        .db
+        .uom()
+        .id()
+        .find(&uom_id)
+        .filter(|u| u.organization_id == organization_id && u.is_active)
+        .ok_or("Choose an active sale unit in this organization")?;
+    let label = if unit.symbol.trim().is_empty() {
+        unit.name
+    } else {
+        unit.symbol
+    };
+    Ok(label.trim().to_owned())
+}
+
+/// Use only the approved label and native sale unit. A conflicting candidate is
+/// an import error, never a request to silently append a sequence number.
+pub(crate) fn creation_code(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    uom_id: u64,
+    name: &str,
+    variant: Option<&str>,
+    supplied: Option<&str>,
+) -> Result<String, &'static str> {
+    if let Some(value) = supplied.filter(|s| !s.trim().is_empty()) {
+        return Ok(value.to_string());
+    }
+    let unit = sale_unit(ctx, organization_id, uom_id)?;
+    catalog_sku::candidate(name, variant, &unit)
+        .ok_or("Provide an operational product name and sale unit or an explicit SKU")
 }
 
 fn new_catalog_sku(
@@ -551,6 +587,199 @@ fn new_catalog_sku(
     Ok(CatalogSkus::load(ctx, organization_id, edited_variant_id).claim(sku)?)
 }
 
+pub(crate) fn archived_template(parent: &Product) -> bool {
+    !catalog_sku::usable(&parent.name)
+        || [
+            parent.code.as_deref(),
+            parent.default_code.as_deref(),
+            parent.barcode.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|v| !v.trim().is_empty())
+        .any(|v| !catalog_sku::usable(v))
+}
+
+/// Private reviewed command. `replay_only` probes the native receipt under
+/// the same actor for recovery after a failed PostgreSQL receipt commit.
+#[spacetimedb::reducer]
+pub fn assign_import_sku(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    idempotency_key: String,
+    review_json: String,
+) -> Result<(), String> {
+    use crate::accounting::idempotency::{record_result, replayed_result};
+    use crate::workflow::authorization::require_workflow_company_access;
+    use sha2::{Digest, Sha256};
+
+    const ACTION: &str = "assign_import_sku";
+    const STALE: &str = "sku_review_stale";
+    require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
+    if review_json.len() > 2048
+        || idempotency_key.len() != 64
+        || !idempotency_key.bytes().all(|c| c.is_ascii_hexdigit())
+    {
+        return Err(STALE.into());
+    }
+    let (review, replay_only): (Assignment, bool) =
+        serde_json::from_str(&review_json).map_err(|_| STALE)?;
+    let table = if review.variant_id.is_some() {
+        "product_variant"
+    } else {
+        "product"
+    };
+    check_permission(ctx, organization_id, "product", "read")?;
+    check_permission(ctx, organization_id, table, "write")?;
+    let fingerprint = hex::encode(Sha256::digest(
+        serde_json::to_vec(&(ctx.sender().to_string(), &review)).map_err(|_| STALE)?,
+    ));
+    if replayed_result(
+        ctx,
+        organization_id,
+        company_id,
+        ACTION,
+        &idempotency_key,
+        &fingerprint,
+    )?
+    .is_some()
+    {
+        return Ok(());
+    }
+    if replay_only {
+        return Err("sku_receipt_missing".into());
+    }
+    let product_id = review.product_id.parse::<u64>().map_err(|_| STALE)?;
+    let mut parent = ctx
+        .db
+        .product()
+        .id()
+        .find(&product_id)
+        .filter(|p| p.organization_id == organization_id && p.active && !archived_template(p))
+        .ok_or(STALE)?;
+    ctx.db
+        .product_category()
+        .id()
+        .find(&parent.categ_id)
+        .filter(|c| {
+            c.organization_id == organization_id
+                && c.deleted_at.is_none()
+                && c.company_id.is_none_or(|id| id == company_id)
+        })
+        .ok_or(STALE)?;
+    let unit = sale_unit(ctx, organization_id, parent.uom_id)?;
+    let blank = |value: &Option<String>| value.as_deref().is_none_or(|s| s.trim().is_empty());
+    let variant = match &review.variant_id {
+        Some(id) => {
+            let id = id.parse::<u64>().map_err(|_| STALE)?;
+            Some(
+                ctx.db
+                    .product_variant()
+                    .id()
+                    .find(&id)
+                    .filter(|v| {
+                        v.organization_id == organization_id
+                            && v.product_tmpl_id == product_id
+                            && v.is_active
+                            && blank(&v.default_code)
+                            && (blank(&v.barcode)
+                                || v.barcode.as_deref().is_some_and(catalog_sku::usable))
+                    })
+                    .ok_or(STALE)?,
+            )
+        }
+        None if blank(&parent.code) && blank(&parent.default_code) => None,
+        None => return Err(STALE.into()),
+    };
+    let mut codes = CatalogSkus::load(ctx, organization_id, None);
+    let identity = catalog_sku::Identity {
+        organization: organization_id,
+        company: company_id,
+        product: parent.id,
+        name: parent.name.trim(),
+        barcode: parent
+            .barcode
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+        category: parent.categ_id,
+        uom: parent.uom_id,
+        unit: &unit,
+        variant: variant.as_ref().map(|v| {
+            (
+                v.id,
+                v.name.trim(),
+                v.barcode
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty()),
+            )
+        }),
+    };
+    if identity.propose(|key| codes.0.contains(key)).as_ref() != Some(&review) {
+        return Err(STALE.into());
+    }
+    let code = codes.claim(&review.sku)?.ok_or(STALE)?;
+    let (id, before, after, row) = if let Some(mut item) = variant {
+        let id = item.id;
+        let before = variant_edit_snapshot(&item).to_string();
+        item.default_code = Some(code);
+        let after = variant_edit_snapshot(&item).to_string();
+        let row =
+            RowChange::upsert_stdb_row("product_variant", serde_json::json!({"id":id}), &item)?;
+        ctx.db.product_variant().id().update(item);
+        (id, before, after, row)
+    } else {
+        let before = native_row_snapshot(&parent)?;
+        parent.code = Some(code.clone());
+        parent.default_code = Some(code);
+        parent.write_uid = ctx.sender();
+        parent.write_date = ctx.timestamp;
+        let after = native_row_snapshot(&parent)?;
+        let row =
+            RowChange::upsert_stdb_row("product", serde_json::json!({"id":product_id}), &parent)?;
+        ctx.db.product().id().update(parent);
+        (product_id, before, after, row)
+    };
+    let mut changes = capture_private_business_audit(
+        ctx,
+        organization_id,
+        ACTION,
+        AuditLogParams {
+            company_id: None,
+            table_name: table,
+            record_id: id,
+            action: "UPDATE",
+            old_values: Some(before),
+            new_values: Some(after),
+            changed_fields: vec![],
+            metadata: None,
+        },
+    )?;
+    changes.insert(0, row);
+    record_organization_commit(
+        ctx,
+        OrganizationCommitInput {
+            organization_id,
+            operation_id: "erp.assign_import_sku".into(),
+            correlation_id: format!("import-sku:{company_id}:{idempotency_key}"),
+            changes,
+        },
+    )?;
+    record_result(
+        ctx,
+        organization_id,
+        company_id,
+        ACTION,
+        idempotency_key,
+        fingerprint,
+        table,
+        id,
+    );
+    Ok(())
+}
+
 #[spacetimedb::reducer]
 pub fn create_product(
     ctx: &ReducerContext,
@@ -563,7 +792,6 @@ pub fn create_product(
         return Err("Product name cannot be empty".to_string());
     }
 
-    let sku = new_catalog_sku(ctx, organization_id, None, params.default_code.as_deref())?;
     let category = ctx
         .db
         .product_category()
@@ -571,9 +799,18 @@ pub fn create_product(
         .find(&params.categ_id)
         .ok_or("Category not found")?;
 
-    if category.deleted_at.is_some() {
-        return Err("Category is deleted".to_string());
+    if category.deleted_at.is_some() || category.organization_id != organization_id {
+        return Err("Choose an active category in this organization".to_string());
     }
+    let code = creation_code(
+        ctx,
+        organization_id,
+        params.uom_id,
+        &params.name,
+        None,
+        params.default_code.as_deref(),
+    )?;
+    let sku = new_catalog_sku(ctx, organization_id, None, Some(&code))?;
 
     let product = ctx.db.product().insert(Product {
         id: 0,
@@ -968,7 +1205,23 @@ pub fn create_product_variant(
         return Err("Product template does not belong to this organization".to_string());
     }
 
-    let sku = new_catalog_sku(ctx, organization_id, None, params.default_code.as_deref())?;
+    if params
+        .default_code
+        .as_deref()
+        .is_none_or(|v| v.trim().is_empty())
+        && (!product.active || archived_template(&product))
+    {
+        return Err("Choose an active operational template".into());
+    }
+    let code = creation_code(
+        ctx,
+        organization_id,
+        product.uom_id,
+        &product.name,
+        Some(&params.name),
+        params.default_code.as_deref(),
+    )?;
+    let sku = new_catalog_sku(ctx, organization_id, None, Some(&code))?;
     let variant = ctx.db.product_variant().insert(ProductVariant {
         id: 0,
         organization_id,
