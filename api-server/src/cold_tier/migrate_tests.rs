@@ -597,3 +597,23 @@ fn list_views_preserve_the_existing_migration_catalog() {
         .sql
         .contains("primary key (organization_id, company_id, module_id, list_id, audience)"));
 }
+
+#[test]
+fn changesets_extend_the_list_views_prefix_without_breaking_old_readers() {
+    let old = &MIGRATIONS[..73];
+    assert_eq!(
+        migration_catalog_checksum(old),
+        "sha256:39e8da61fcfb5fa3b5daaf6e1f081f01427868f46b8b9e353ebce8cc62a2fe2d"
+    );
+    let history = MIGRATIONS[..75]
+        .iter()
+        .map(|migration| applied(*migration, migration_checksum(migration.sql)))
+        .collect::<Vec<_>>();
+    assert_eq!(MIGRATIONS[73].name, "import_changesets");
+    assert_eq!(MIGRATIONS[74].name, "import_source_profiles");
+    assert_eq!(
+        first_pending_migration(&history[..73], MIGRATIONS).unwrap(),
+        73
+    );
+    assert_eq!(first_pending_migration(&history, old).unwrap(), 73);
+}

@@ -638,6 +638,20 @@ pub const MIGRATIONS: &[Migration] = &[
         phase: MigrationPhase::Expand,
         sql: include_str!("list_views_expand.sql"),
     },
+    Migration {
+        version: 74,
+        name: "import_changesets",
+        change_set: 63,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_changesets_expand.sql"),
+    },
+    Migration {
+        version: 75,
+        name: "import_source_profiles",
+        change_set: 64,
+        phase: MigrationPhase::Expand,
+        sql: include_str!("import_source_profiles_expand.sql"),
+    },
 ];
 
 /// SQL used to bootstrap the migration history itself.
