@@ -141,6 +141,12 @@ pub fn amend_reviewed_import_draft(
     company_id: u64,
     request_json: String,
 ) -> Result<(), String> {
+    crate::workflow::authorization::require_workflow_company_access(
+        ctx,
+        organization_id,
+        company_id,
+        ctx.sender(),
+    )?;
     check_permission(ctx, organization_id, "account_move", "write")?;
     check_permission(ctx, organization_id, "account_move_line", "write")?;
     let req = request(&request_json)?;
