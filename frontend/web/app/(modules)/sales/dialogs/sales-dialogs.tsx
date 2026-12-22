@@ -2,6 +2,9 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from '@lumiere/i18n';
+import { useRBAC } from '@lumiere/ui/lib/rbac-context';
+import { useCurrencyFormat } from '@lumiere/ui/lib/currency-context';
+import { canPreviewLine, saleOrderLinePreview } from '../sale-order-line-preview';
 import {
   CsvImportModal,
   FormModal,
@@ -18,6 +21,7 @@ import { planPartialDelivery } from '@lumiere/erp-workflows';
 import {
   toCreateCreditNoteFromReturnOrderParams,
   toCreateReturnOrderParams,
+  toUpdateSaleOrderLineParams,
 } from '@/lib/sales-create-params';
 import type { ChatterTarget } from '@/lib/record-chatter';
 import { RecordDocumentAttachments } from '../../../../components/record-document-attachments';
@@ -119,6 +123,11 @@ export function SalesDialogs({
   setCreditReturnOrderError,
 }: SalesDialogsProps) {
   const { t } = useTranslation();
+  const { locale } = useCurrencyFormat();
+  const { permissionsReady, checkPermission } = useRBAC();
+  const previewLine = quickActionForm?.action === 'updateSaleOrderLine' && quickActionUsable &&
+    salesData.ordersRead.state.status === 'ready' && salesData.orderLinesRead.state.status === 'ready' &&
+    salesData.currenciesQuery.isSuccess && canPreviewLine(permissionsReady, checkPermission);
   const {
     stockMoves,
     pickingWorkflow,
@@ -211,6 +220,16 @@ export function SalesDialogs({
         organizationId={organizationId}
         roleId={runtimeRoleId}
         preferStdbVisibility
+        renderPreview={previewLine ? (values) => saleOrderLinePreview(t, {
+          organizationId: orgId,
+          companyId: operatingCompanyId,
+          orders: salesData.orders,
+          lines: salesData.orderLines,
+          currencies: salesData.currencies,
+          lineId: values.lineId,
+          edit: toUpdateSaleOrderLineParams(values),
+          locale,
+        }) : undefined}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {
           if (quickActionForm) {

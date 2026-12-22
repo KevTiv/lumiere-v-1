@@ -7,11 +7,15 @@ import { Button, CurrencyFormatProvider, EntityDetail, RecordPage, SaleOrderLine
 import { RBACProvider } from '@lumiere/ui/lib/rbac-context';
 import { ThemeProvider } from '@lumiere/ui/components/theme-provider';
 import { SaleOrderNextAction, SaleOrderWorkspace } from '../../../../app/(modules)/sales/sale-order-workspace';
+import { saleOrderLinePreview } from '../../../../app/(modules)/sales/sale-order-line-preview';
 import { saleOrderNextStep } from '../../../../app/(modules)/sales/sale-order-next-step';
 import { saleOrderStatusBar } from '../../../../app/(modules)/sales/sale-order-status';
 import { saleOrderDetailWithPartners } from '../../../../app/(modules)/sales/sale-order-record';
 import { OrderHandoffLinks } from '../../../../components/order-handoff-links';
 import type { RowValueMap } from '@lumiere/erp-workflows';
+
+const scope = { organizationId: 1n, companyId: 1n };
+const lineContext = { ...scope, orderId: '12', currencyId: '2' };
 
 function Fixture() {
   const { t } = useTranslation();
@@ -24,8 +28,8 @@ function Fixture() {
   const [signedBy, setSignedBy] = useState('');
   const [blocked, setBlocked] = useState(false);
   const [ready, setReady] = useState(true);
-  const [lines, setLines] = useState<RowValueMap[]>([{ id: '1', name: 'Annual service', productId: '1', uomId: '1', productUomQty: 1, priceUnit: 100, priceSubtotal: 100, priceTax: 10, discount: 0 }]);
-  const order = { id: '12', partnerId: '3', reference: 'QUO/2026/0012', state, signedBy, amountUntaxed: 100, amountTax: 10, amountTotal: 110, invoicePolicy: 'order' };
+  const [lines, setLines] = useState<RowValueMap[]>([{ ...lineContext, id: '1', name: 'Annual service', productId: '1', uomId: '1', productUomQty: 1, priceUnit: 100, priceSubtotal: 100, priceTax: 10, discount: 0 }]);
+  const order = { ...scope, currencyId: '2', pricelistId: '3', id: '12', partnerId: '3', reference: 'QUO/2026/0012', state, signedBy, amountUntaxed: 100, amountTax: 10, amountTotal: 110, invoicePolicy: 'order' };
   const status = saleOrderStatusBar(order, t);
   const step = saleOrderNextStep(order, lines, ready);
   const labels: Partial<Record<typeof step, string>> = { send: 'Send quotation', accept: 'Record acceptance', confirm: 'Confirm order', invoice: 'Create invoice' };
@@ -36,8 +40,11 @@ function Fixture() {
     else if (step === 'add-products') setTab('lines');
   }} />;
   const grid = ready ? <SaleOrderLineGrid lines={lines} products={[{ id: '1', label: 'Annual service', uomId: '1', listPrice: 100 }]} editable={state === 'Draft' || state === 'Sent'}
+    renderLinePreview={(lineId, edit) => saleOrderLinePreview(t, {
+      ...scope, orders: [order], lines, currencies: [{ id: '2', code: 'USD' }], lineId, edit, inline: true,
+    })}
     onUpdateLine={async (id, patch) => setLines((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))}
-    onCreateLine={async (line) => setLines((rows) => [...rows, { id: String(rows.length + 1), ...line, name: 'Annual service', productUomQty: line.quantity }])}
+    onCreateLine={async (line) => setLines((rows) => [...rows, { ...lineContext, id: String(rows.length + 1), ...line, name: 'Annual service', productUomQty: line.quantity }])}
     onDeleteLine={async (id) => setLines((rows) => rows.filter((row) => row.id !== id))} />
     : <p role="status">Order lines are unavailable. Wait for loading to finish or refresh to try again.</p>;
   const handoffs = <OrderHandoffLinks testIdPrefix="sale-order-handoff" handoffs={{ pickings: [{ id: 7n, name: 'Delivery #7', state: 'waiting' }], invoices: [] }} />;

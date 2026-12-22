@@ -16,6 +16,7 @@ import type { EntityPermissionChecker, EntityRow } from '@lumiere/ui/lib/entity-
 import { requiredFormId, scalarToU64 } from '@lumiere/erp-shared/u64';
 import { planPartialDelivery } from '@lumiere/erp-workflows';
 import type { StockPicking, StockQuant } from '@lumiere/stdb/types';
+import { categoryRenamePreview } from '../category-rename-preview';
 import { CatalogQualityReviewDialog } from '../catalog-quality-review-dialog';
 import { adjustmentReportParams } from '../whatsapp-adjustment';
 import { stockQuantMoveInput } from '../stock-quant-move-model';
@@ -350,6 +351,18 @@ export function InventoryModals({
         draft={false}
         closeOnSubmit={false}
         showSubmitSuccessToast={false}
+        renderPreview={renameCategoryRow && categoriesUsable &&
+          queries.productCategoriesRead.state.status === 'ready' &&
+          permissionsReady === true && checkPermission('product_category', 'read').allowed &&
+          checkPermission('product_category', 'write').allowed
+          ? ({ name }) => categoryRenamePreview(t, {
+              selection: renameCategoryRow,
+              categories: queries.productCategories,
+              organizationId: orgId,
+              companyId: operatingCompanyId,
+              name,
+            })
+          : undefined}
         isPending={renameCategory.isPending}
         submissionDisabled={
           permissionsReady === false || !checkPermission('product_category', 'write').allowed
