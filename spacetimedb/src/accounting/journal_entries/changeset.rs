@@ -308,10 +308,11 @@ pub fn amend_reviewed_import_draft(
             },
         )?;
     }
+    // The history verifier requires the locked operation name at the audit call.
     write_business_audit(
         ctx,
         organization_id,
-        ACTION,
+        "amend_reviewed_import_draft",
         AuditLogParams {
             company_id: Some(company_id),
             table_name: "account_move",
