@@ -229,15 +229,53 @@ impl Section {
     }
 }
 
+pub(super) type Masked = BTreeMap<String, Option<String>>;
+
+pub(super) struct Projection {
+    pub(super) rows: Vec<Masked>,
+    pub(super) token: String,
+}
+
+impl Projection {
+    pub(super) fn build(
+        assigned: &Assignment,
+        visible: &BTreeSet<String>,
+        rows: Vec<Masked>,
+        versions: &[(i64, i64, i32)],
+    ) -> Result<Self, ApiError> {
+        // Includes the exact visible row order. An exclusion, grant change or
+        // edited row invalidates every stale positional selection.
+        use sha2::{Digest, Sha256};
+        let bytes = serde_json::to_vec(&(
+            "masked-source-v1",
+            assigned.organization,
+            assigned.company,
+            &assigned.profile,
+            assigned.revision,
+            &assigned.request,
+            &assigned.publisher,
+            &assigned.recipient,
+            visible,
+            versions,
+            &rows,
+        ))
+        .map_err(ApiError::internal)?;
+        Ok(Self {
+            rows,
+            token: hex::encode(Sha256::digest(bytes)),
+        })
+    }
+}
+
 pub(super) async fn project(
     tx: &Transaction<'_>,
     assigned: &Assignment,
     visible: &BTreeSet<String>,
-) -> Result<Vec<BTreeMap<String, Option<String>>>, ApiError> {
+) -> Result<Projection, ApiError> {
     let section = &assigned.grant.section;
     let rows = tx
         .query(
-            "SELECT i.source_json
+            "SELECT i.source_json,i.batch_id,i.id,i.revision
              FROM lumiere_platform.import_task_review t
              JOIN lumiere_platform.import_review_batch b
                ON (b.organization_id,b.company_id,b.id) = (t.organization_id,t.company_id,t.batch_id)
@@ -249,7 +287,7 @@ pub(super) async fn project(
                AND i.source_json #>> '{source,sha256}' = $7
                AND i.source_json #>> '{source,sheet}' IS NOT DISTINCT FROM $8::text
                AND i.source_key = $9::text || '-row-' || (i.source_json #>> '{source,row}')
-             ORDER BY b.id,i.id",
+             ORDER BY b.id,i.id LIMIT 16001 FOR SHARE OF i",
             &[
                 &assigned.organization.to_string(),
                 &assigned.company.to_string(),
@@ -264,12 +302,19 @@ pub(super) async fn project(
         )
         .await
         .map_err(ApiError::internal)?;
+    if rows.len() > 16000 {
+        return Err(ApiError::Unprocessable(
+            "Select a smaller source section".into(),
+        ));
+    }
+    let mut versions = Vec::new();
     let mut projected = Vec::new();
     for row in rows {
         let item = serde_json::from_value(row.get("source_json")).map_err(ApiError::internal)?;
         if let Some(fields) = section.mask(item, visible) {
+            versions.push((row.get("batch_id"), row.get("id"), row.get("revision")));
             projected.push(fields);
         }
     }
-    Ok(projected)
+    Projection::build(assigned, visible, projected, &versions)
 }

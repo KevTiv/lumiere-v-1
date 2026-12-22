@@ -641,3 +641,15 @@ fn operation_receipts_extend_the_existing_execution_catalog() {
     assert_eq!(operations.version, 77);
     assert_eq!(operations.name, "import_changeset_operations");
 }
+
+#[test]
+fn delegated_reviews_extend_the_verified_operation_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..77]),
+        "sha256:19b467caf6d77c6e58ea52c70f4b262db1b498d3175459a0c144c1edc13bba7a"
+    );
+    let requests = MIGRATIONS[77];
+    assert_eq!(requests.phase, MigrationPhase::Expand);
+    assert_eq!(requests.version, 78);
+    assert_eq!(requests.name, "import_source_review_requests");
+}
