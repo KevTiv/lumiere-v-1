@@ -17,6 +17,8 @@ pub(super) struct Command {
     revision: String,
     producer: String,
     action: Action,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prefer_report: Option<String>,
     staged: Option<Vec<String>>,
     excluded: Option<Vec<String>>,
     note: Option<String>,
@@ -60,6 +62,11 @@ impl Command {
         if self.staged.is_some() != stage
             || self.excluded.is_some() != stage
             || (!stage && self.focus.is_some())
+            || self.prefer_report.as_ref().is_some_and(|id| {
+                !stage
+                    || self.focus.is_none()
+                    || crate::wire_format::positive_decimal_id(id).is_none()
+            })
             || self.selection.is_some()
                 != matches!(
                     self.action,
@@ -95,6 +102,8 @@ struct Review {
     impact: Vec<Value>,
     #[serde(default)]
     effects: Vec<Value>,
+    #[serde(default)]
+    recommendations: BTreeMap<String, String>,
     outcomes: Vec<Value>,
 }
 impl Review {
@@ -109,6 +118,7 @@ impl Review {
             focus: None,
             impact: vec![],
             effects: vec![],
+            recommendations: BTreeMap::new(),
             outcomes: vec![],
         }
     }
@@ -143,6 +153,25 @@ fn stage(
     {
         return Err(invalid());
     }
+    // A recommendation can select an existing report for follow-up, never
+    // waive a duplicate hold or authorize another transaction.
+    let mut recommendations = BTreeMap::new();
+    if let Some(item) = cmd.prefer_report.take() {
+        let id = cmd.focus.as_ref().ok_or_else(invalid)?;
+        let group = groups.iter().find(|g| g["id"] == *id).ok_or_else(invalid)?;
+        if group["adapter"] != "journal"
+            || group["reason"] != "possible_duplicate"
+            || group["kind"] != "conflict"
+            || staged.contains(id)
+            || excluded.contains(id)
+            || !group["reports"].as_array().is_some_and(|r| {
+                r.len() > 1 && r.iter().filter(|v| v["itemId"] == item).count() == 1
+            })
+        {
+            return Err(invalid());
+        }
+        recommendations.insert(id.clone(), item);
+    }
     let mut totals = BTreeMap::<&str, (i128, usize, usize)>::new();
     let mut seen = BTreeSet::new();
     for id in &staged {
@@ -176,6 +205,7 @@ fn stage(
     }).collect();
     let effects = effects::impact(staged.iter().filter_map(|id| extras.get(id)))?;
     Ok(Review {
+        recommendations,
         effects,
         staged,
         excluded,
@@ -337,6 +367,16 @@ impl Snapshot {
                     extras,
                     next,
                 )?;
+                if matches!(self.review.status.as_str(), "draft" | "approved") {
+                    for (id, item) in &self.review.recommendations {
+                        if review.excluded.binary_search(id).is_err() {
+                            review
+                                .recommendations
+                                .entry(id.clone())
+                                .or_insert_with(|| item.clone());
+                        }
+                    }
+                }
                 let proposal = json!({"revision":cmd.revision,"review":review,"operator":actor,"grant":task.grant});
                 let baselines = Value::Array(
                     review
@@ -499,4 +539,27 @@ pub(super) struct Context<'a> {
     )>,
     pub owner: Option<&'a ShopSales<'a>>,
     pub platform_user: &'a str,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn report_preference_is_bound_to_the_actual_conflict_and_has_no_effect() {
+        let id = "c".repeat(64);
+        let groups = vec![
+            json!({"id":id,"adapter":"journal","reason":"possible_duplicate","kind":"conflict","reports":[{"itemId":"4760"},{"itemId":"4802"}]}),
+        ];
+        let choose = |item: &str| {
+            let mut cmd=serde_json::from_value::<Command>(json!({"action":"stage","companyId":4097,
+                "requestKey":"2".repeat(32),"revision":"b".repeat(64),"producer":"erp","version":1,"staged":[],
+                "excluded":[],"focus":id,"preferReport":item,"note":"Compare both sections"})).unwrap();
+            cmd.validate()?;
+            stage(&mut cmd, &groups, &Plan::new(), &Extras::new(), 2)
+        };
+        let state = choose("4760").unwrap();
+        assert_eq!(state.recommendations[&id], "4760");
+        assert!(state.staged.is_empty() && state.impact.is_empty());
+        assert!(choose("4902").is_err());
+    }
 }

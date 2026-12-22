@@ -115,6 +115,34 @@ pub(super) async fn extend(
     Ok(extras)
 }
 
+/// Count prepared sources once even if they support several business operations.
+/// A recognized control can participate in a question without creating a record.
+pub(super) fn source_coverage(items: &[Value], groups: &[Value]) -> Result<Value, ApiError> {
+    let mut seen = BTreeSet::new();
+    for group in groups {
+        for source in group["sources"].as_array().ok_or_else(stale)? {
+            seen.insert((
+                source["batchId"].as_str().ok_or_else(stale)?,
+                source["itemId"].as_str().ok_or_else(stale)?,
+            ));
+        }
+    }
+    let mut other = BTreeMap::<&str, usize>::new();
+    for item in items {
+        let batch = item["batchId"].as_str().ok_or_else(stale)?;
+        let id = item["itemId"].as_str().ok_or_else(stale)?;
+        if !seen.remove(&(batch, id)) {
+            *other.entry(batch).or_default() += 1;
+        }
+    }
+    if !seen.is_empty() {
+        return Err(stale());
+    }
+    Ok(
+        json!({"total":items.len(),"unclassified":other.into_iter().map(|(batch,count)|json!({"batchId":batch,"count":count})).collect::<Vec<_>>()}),
+    )
+}
+
 pub(super) fn impact<'a>(
     selected: impl Iterator<Item = &'a Extra>,
 ) -> Result<Vec<Value>, ApiError> {
@@ -288,7 +316,8 @@ pub(super) async fn history(
         &[&task.org,&task.company,&task.creator,&task.request,&before]).await.map_err(ApiError::internal)?;
     Ok(rows.iter().map(|r|{
         let v:Value=r.get("review");
-        json!({"version":r.get::<_,i32>("version"),"at":r.get::<_,String>("at"),"status":v["status"],
+        let report=v["focus"].as_str().and_then(|id|v["recommendations"][id].as_str());
+        json!({"preferredItem":report,"version":r.get::<_,i32>("version"),"at":r.get::<_,String>("at"),"status":v["status"],
             "note":v["note"],"focus":v["focus"],"selection":v["selection"],
             "staged":v["staged"].as_array().map_or(0,Vec::len),"excluded":v["excluded"].as_array().map_or(0,Vec::len),
             "verified":v["outcomes"].as_array().map_or(0,|rows|rows.iter().filter(|o|o["status"]=="verified").count())})

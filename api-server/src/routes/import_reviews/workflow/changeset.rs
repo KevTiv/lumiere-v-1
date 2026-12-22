@@ -432,6 +432,8 @@ async fn run(
             output["review"] = snapshot.public(viewer.actor);
             output["activity"] = json!(effects::history(&tx, &task, None).await?);
         }
+        output["sourceCoverage"] =
+            effects::source_coverage(&items, output["groups"].as_array().ok_or_else(stale)?)?;
         output
     };
     current_access(state, viewer).await?;

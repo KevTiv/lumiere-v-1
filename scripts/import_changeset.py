@@ -213,7 +213,17 @@ def compare_journals(lines, journals, groups):
         if not matches and not controls:
             continue
         if len(matches) > 1 or len(controls) > 1:
-            yield group(members, Kind.CONFLICT, Reason.DUPLICATE, journal=True)
+            # A matching date is a review question, never evidence of a second
+            # sale. Compare each actual control with its own source line sum.
+            question = group(members, Kind.CONFLICT, Reason.DUPLICATE, journal=True,
+                             proposed={**members[0], "amount": None})
+            if len(controls) > 1:
+                question["reports"] = [
+                    {"batchId": x["batchId"], "itemId": x["itemId"], "row": x["source"]["row"],
+                     "header": x["headerRow"], "amount": x["amount"], "computed": x["computedAmount"],
+                     "currency": x["currency"], "holds": x["holds"]} for x in controls
+                ]
+            yield question
             continue
         ref = (controls or members)[0]
         if (not matches or not sales or ref["precision"] != "day" or

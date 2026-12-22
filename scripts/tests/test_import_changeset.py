@@ -62,6 +62,23 @@ class Comparison(unittest.TestCase):
             self.assertNotIn("HIST-", json.dumps(group))
         return result["groups"]
 
+    def test_repeated_date_compares_each_control_without_assuming_double_revenue(self):
+        def report(row, header):
+            item = sale(row, None, day="2024-04-21")
+            values = {"reported_sales_subtotal": "84280", "source_sales_line_sum": "84280",
+                      "report_header_row": str(header)}
+            item["proposed"].update(values)
+            item["fields"].extend({"key": key, "sourceValue": value} for key, value in values.items())
+            return item
+
+        saved = payload([report(4760, 4736), report(4802, 4778)])
+        question, = preview(saved)["groups"]
+        self.assertEqual(question["reason"], "possible_duplicate")
+        self.assertIsNone(next(c["after"] for c in question["changes"] if c["field"] == "amount"))
+        self.assertEqual([(r["header"], r["row"], r["amount"]) for r in question["reports"]],
+                         [(4736, 4760, "84280"), (4778, 4802, "84280")])
+        self.assertEqual(preview(saved), preview(dict(saved, items=saved["items"][::-1])))
+
     def test_full_workbook_size_includes_last_row_and_cross_date_conflict(self):
         items = [sale(n, str(n)) for n in range(1, 11_415)]
         items.append(sale(11_415, "last", day="2024-04-25"))

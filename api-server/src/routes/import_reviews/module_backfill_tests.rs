@@ -229,8 +229,12 @@ fn catalog_mapping_uses_scoped_exact_evidence_and_preserves_sku_text() {
         .resolve(&no_ids, "Inkoko wose", None, None)
         .unwrap()
         .is_none());
-    assert!(catalog.resolve(&no_ids, "Filet  de POULET", None, None).is_err());
-    assert!(catalog.resolve(&no_ids, "Filet  de POULET", Some("20"), None).is_err());
+    assert!(catalog
+        .resolve(&no_ids, "Filet  de POULET", None, None)
+        .is_err());
+    assert!(catalog
+        .resolve(&no_ids, "Filet  de POULET", Some("20"), None)
+        .is_err());
     assert_eq!(catalog.small_catalog_candidates().len(), 2);
     let unavailable = Catalog::default();
     assert!(unavailable
