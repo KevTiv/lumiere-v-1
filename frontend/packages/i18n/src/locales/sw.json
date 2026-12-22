@@ -19229,17 +19229,21 @@
         }
       },
       "theme": "Mandhari",
-      "themeDesc": "Chagua mandhari ya rangi unayopenda",
+      "themeDesc": "Mfumo hufuata hali ya mwanga au giza ya kifaa chako.",
       "themes": {
         "light": "Mwanga",
         "dark": "Giza",
         "system": "Mfumo"
       },
       "palette": "Rangi",
-      "paletteDesc": "Rangi za msisitizo na chati. Mistral hutumia beige, nyekundu na machungwa.",
+      "paletteDesc": "Chagua rangi za vidhibiti na chati.",
+      "colorVision": "Usaidizi wa kutambua rangi",
+      "colorVisionDesc": "Tumia rangi ya buluu na chungwa kwa hali na uongeze michoro kwenye chati ili kutofautisha thamani.",
       "palettes": {
         "default": "Mistral",
-        "ocean": "Bahari"
+        "ocean": "Bahari",
+        "clay": "Udongo",
+        "plum": "Zambarau"
       },
       "shell": "Mandharinyuma ya mpangilio",
       "shellDesc": "Mwonekano wa mandharinyuma ya programu",
@@ -21985,6 +21989,8 @@
     "preferences": "Mapendeleo ya eneo la kazi",
     "preferencesDescription": "Rekebisha eneo hili la kazi likufae.",
     "appearance": "Mwonekano",
+    "layout": "Mpangilio",
+    "language": "Lugha",
     "contentWidth": "Upana wa maudhui",
     "centered": "Katikati",
     "fullWidth": "Upana wote",

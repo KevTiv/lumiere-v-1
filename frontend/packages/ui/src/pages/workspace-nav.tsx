@@ -63,7 +63,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 size="sm"
                 className={cn(
                   "-mb-px h-9 shrink-0 pointer-coarse:min-h-11 gap-1.5 rounded-none border-b-2 border-transparent px-1 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground sm:ml-auto",
-                  activeOverflow && "border-primary text-foreground",
+                  activeOverflow && workspaceStyles.workspaceLinkActive,
                 )}
                 aria-current={activeOverflow ? "page" : undefined}
                 data-testid={`module-workspace-${moduleId}-overflow`}
@@ -71,7 +71,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 <Settings2 className="size-3.5" aria-hidden />
                 <span className="whitespace-nowrap">
                   {config.overflowLabel ?? "Advanced / Configuration"}
-                  {activeOverflow && selectedTab ? <span className="ml-1.5 font-semibold"><span aria-hidden="true" className="mr-1 text-muted-foreground">/</span>{selectedTab.label}</span> : null}
+                  {activeOverflow && selectedTab ? <span className="ml-1.5 font-semibold"><span aria-hidden="true" className="mr-1 opacity-70">/</span>{selectedTab.label}</span> : null}
                 </span>
                 <ChevronDown className="size-3.5" aria-hidden />
               </Button>

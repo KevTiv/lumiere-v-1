@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { Check, ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "../lib/utils"
 import type { KpiTone } from "../lib/kpi-tiles"
 import { Skeleton } from "./skeleton"
@@ -108,6 +108,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
             <>
               <div className="flex w-full min-w-0 items-center gap-1">
                 <span title={tile.label} className="min-w-0 truncate text-xs font-medium text-muted-foreground">{tile.label}</span>
+                {tile.active && tile.onSelect && <Check aria-hidden="true" className="size-4 shrink-0 text-primary" />}
                 {helpConfig ? (
                   <span
                     className="opacity-0 transition-opacity group-hover/kpi:opacity-100 focus-within:opacity-100"

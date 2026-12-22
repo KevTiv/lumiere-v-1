@@ -788,17 +788,21 @@
         }
       },
       "theme": "Theme",
-      "themeDesc": "Select your preferred color theme",
+      "themeDesc": "System follows your device’s light or dark setting.",
       "themes": {
         "light": "Light",
         "dark": "Dark",
         "system": "System"
       },
       "palette": "Color palette",
-      "paletteDesc": "Accent colors and charts. Mistral uses beige, red, and orange tones.",
+      "paletteDesc": "Choose the colors for controls and charts.",
+      "colorVision": "Color vision support",
+      "colorVisionDesc": "Use blue and orange status colors and add patterns to charts to help distinguish values.",
       "palettes": {
         "default": "Mistral",
-        "ocean": "Ocean"
+        "ocean": "Ocean",
+        "clay": "Clay",
+        "plum": "Plum"
       },
       "shell": "Layout surface",
       "shellDesc": "Background treatment for the app shell",

@@ -117,6 +117,8 @@
     "preferences": "Workspace preferences",
     "preferencesDescription": "Make this workspace comfortable for you.",
     "appearance": "Appearance",
+    "layout": "Layout",
+    "language": "Language",
     "contentWidth": "Content width",
     "centered": "Centered",
     "fullWidth": "Full width",

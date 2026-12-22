@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, CheckCheck, ChevronRight, CircleAlert, FilePlus2, FileText, Landmark, ReceiptText } from "lucide-react"
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarClock, Check, CheckCheck, ChevronRight, CircleAlert, FilePlus2, FileText, Landmark, ReceiptText } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Button } from "@lumiere/ui/components/button"
@@ -145,7 +145,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
         ["financial-overview-title", t("accounting.insights.title")],
         ["accounting-insights-title", t("accounting.insights.insightsTitle")],
         ["insight-aging", t("operationalWorkspaces.p1.agingShortcut", { defaultValue: "Aging and cash outlook" })],
-      ].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
+      ].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-primary underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
     </nav>
 
     <h2 id="accountant-action-queues" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
@@ -153,7 +153,10 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
       {summaryCards.slice(2).map((card, index) => {
         const className = `flex min-w-0 flex-col gap-(--item-padding) p-(--panel-padding) text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring ${index > 0 ? "border-t min-[360px]:border-t-0" : ""} ${index > 1 ? "min-[360px]:border-t xl:border-t-0" : ""} ${index % 2 === 1 ? "min-[360px]:border-l" : ""} ${index === 2 ? "xl:border-l" : ""}`
         const content = <>
-        <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground"><span>{card.label}</span><span className="[&>svg]:size-3.5">{card.icon}</span></div>
+        <div className="flex items-center justify-between gap-2 text-sm font-medium">
+          <span>{card.label}</span>
+          <span aria-hidden="true" className={card.key === "overdue" && card.collection.rows.length ? "text-destructive [&>svg]:size-4" : "text-muted-foreground [&>svg]:size-4"}>{card.icon}</span>
+        </div>
         <div className="flex-1">{card.key === "bank-lines"
           ? <p className="text-(length:--metric-size) font-semibold tracking-tight tabular-nums">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-sm font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
           : money(card.collection, card.empty!, true)}</div>
@@ -195,11 +198,13 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
         <div className="hidden divide-y xl:block">{queueDefs.map((definition) => (
           <button key={definition.key} type="button" aria-pressed={selectedQueue === definition.key} data-testid={`accountant-queue-${definition.key}`}
             onClick={() => selectQueue(definition.key)}
-            className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-muted/40 aria-pressed:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground [&>svg]:size-4">{definition.icon}</span>
+            className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-muted/40 aria-pressed:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring">
+            <span className="shrink-0 text-muted-foreground [&>svg]:size-4">{definition.icon}</span>
             <span className="min-w-0 flex-1 text-sm font-medium">{definition.label}</span>
             {queueStatus(definition.key)}
-            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+            {selectedQueue === definition.key
+              ? <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              : <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
           </button>
         ))}</div>
       </section>
@@ -239,11 +244,11 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
       <div className="space-y-(--section-gap) p-(--panel-padding)">
         {stateNotice({ rows: [], state: model.activity.state })}
         {model.activity.state.status === "ready" && <>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-1" />{tr("activityInvoices", "Customer invoices")}</span><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-2" />{tr("activityBills", "Vendor bills")}</span></div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-1" />{tr("activityInvoices", "Customer invoices")}</span><span className="flex items-center gap-2"><span className="size-2 rounded-sm ui-chart-striped bg-chart-2" />{tr("activityBills", "Vendor bills")}</span></div>
           {activityTotal === 0 ? <p className="flex min-h-36 items-center justify-center rounded-lg border border-dashed px-4 text-center text-sm text-muted-foreground">{tr("activityEmpty", "No posted documents in this period")}</p> : <div role="img" aria-label={tr("activityAccessible", "Posted document counts by period. Expand period counts below for exact values.")}>
             <div className="grid h-40 items-end gap-1 border-b border-dashed px-1" style={{ gridTemplateColumns: `repeat(${model.activity.months.length}, minmax(0, 1fr))` }} aria-hidden="true">
               {model.activity.months.map((month) => <div key={month.startMs} className="flex h-full items-end justify-center gap-1.5 sm:gap-3">
-                {[{ count: month.invoices, className: "bg-chart-1" }, { count: month.bills, className: "bg-chart-2" }].map((bar, index) => <div key={index} className="flex h-full w-full max-w-7 flex-col justify-end gap-1">
+                {[{ count: month.invoices, className: "bg-chart-1" }, { count: month.bills, className: "ui-chart-striped bg-chart-2" }].map((bar, index) => <div key={index} className="flex h-full w-full max-w-7 flex-col justify-end gap-1">
                   <span className="text-center text-[11px] tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
                 </div>)}
               </div>)}

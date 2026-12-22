@@ -177,7 +177,7 @@ export function CompanySwitcher({
           title={label}
           data-testid="company-switcher-static"
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-warning/15 text-[11px] font-bold tracking-wide text-warning">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-sidebar-primary text-[11px] font-bold tracking-wide text-sidebar-primary-foreground">
             {companyInitials(label)}
           </span>
           {!collapsed ? (
@@ -233,7 +233,7 @@ export function CompanySwitcher({
           data-testid="company-switcher-trigger"
         >
           {isHeader ? (
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-warning/15 text-[11px] font-bold tracking-wide text-warning">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-sidebar-primary text-[11px] font-bold tracking-wide text-sidebar-primary-foreground">
               {companyInitials(currentLabel)}
             </span>
           ) : (

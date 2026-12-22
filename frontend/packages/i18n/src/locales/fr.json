@@ -19229,17 +19229,21 @@
         }
       },
       "theme": "Thème",
-      "themeDesc": "Choisissez votre thème de couleurs",
+      "themeDesc": "Le mode Système suit le réglage clair ou sombre de votre appareil.",
       "themes": {
         "light": "Clair",
         "dark": "Sombre",
         "system": "Système"
       },
       "palette": "Palette de couleurs",
-      "paletteDesc": "Couleurs d’accent et graphiques. Mistral utilise des tons beiges, rouges et orange.",
+      "paletteDesc": "Choisissez les couleurs des commandes et des graphiques.",
+      "colorVision": "Aide à la perception des couleurs",
+      "colorVisionDesc": "Utilisez du bleu et de l’orange pour les états et des motifs dans les graphiques pour mieux distinguer les valeurs.",
       "palettes": {
         "default": "Mistral",
-        "ocean": "Océan"
+        "ocean": "Océan",
+        "clay": "Argile",
+        "plum": "Prune"
       },
       "shell": "Fond de l’interface",
       "shellDesc": "Aspect du fond de l’application",
@@ -21985,6 +21989,8 @@
     "preferences": "Préférences de l’espace de travail",
     "preferencesDescription": "Adaptez cet espace de travail à vos besoins.",
     "appearance": "Apparence",
+    "layout": "Disposition",
+    "language": "Langue",
     "contentWidth": "Largeur du contenu",
     "centered": "Centré",
     "fullWidth": "Pleine largeur",
