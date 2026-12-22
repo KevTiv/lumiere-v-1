@@ -210,7 +210,7 @@ export function PageCompositionGallery({
             ))}
           </div>
           <div className="grid min-h-56 gap-5 md:grid-cols-2">
-            <div className="max-h-96 overflow-y-auto pr-1">
+            <div className="md:max-h-96 md:overflow-y-auto md:pr-1">
               {catalogNotice?.status === "loading" ? (
                 <p role="status" className="p-3 text-sm text-muted-foreground">
                   {t("common.loading")}

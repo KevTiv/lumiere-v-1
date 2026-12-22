@@ -554,7 +554,11 @@
       "notes": "Notes",
       "additionalNotes": "Additional notes...",
       "moveDown": "Move down",
-      "moveUp": "Move up"
+      "moveUp": "Move up",
+      "priceLabel": "Unit price",
+      "quantityLabel": "Quantity",
+      "details": "Discount and notes",
+      "delete": "Delete {{product}}"
     },
     "presenceBar": {
       "activeCollaborators": "Active collaborators",
@@ -652,7 +656,10 @@
     },
     "compliance": {
       "empty": "No compliance requirements yet — run Analyze to materialize.",
-      "title": "Compliance"
+      "title": "Compliance",
+      "required": "Required",
+      "waived": "Waived",
+      "open": "{{count}} open"
     },
     "requestPdf": "Queue PDF render",
     "bidDecision": {

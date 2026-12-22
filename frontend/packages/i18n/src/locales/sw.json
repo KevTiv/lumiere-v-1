@@ -5375,7 +5375,9 @@
       "recordLeftList": "Rekodi ya awali haipo tena kwenye orodha hii.",
       "loadedRecordCount": "Rekodi {{shown}} kati ya {{total}} zilizopakiwa",
       "bulkActions": "Vitendo vya pamoja",
-      "clearAll": "Futa zote"
+      "clearAll": "Futa zote",
+      "gridView": "Mwonekano wa gridi",
+      "listView": "Mwonekano wa orodha"
     },
     "retry": "Jaribu tena",
     "recordsDenied": "Huna ruhusa ya kufikia rekodi hizi.",
@@ -8150,7 +8152,8 @@
       "uploadHint": "Upakiaji huanza mara tu unapochagua au kuweka faili.",
       "uploadLimitsLabel": "Aina za faili na vikomo",
       "uploadLimits": "PDF hadi MiB 16. PNG, JPEG au WebP hadi MiB 20. XLSX hadi MB 5. CSV, maandishi au JSON hadi MB 2.",
-      "uploadUnconfirmed": "Upakiaji haujathibitishwa"
+      "uploadUnconfirmed": "Upakiaji haujathibitishwa",
+      "filesLoaded_other": "Faili {{count}} zimepakiwa"
     },
     "studio": {
       "templateDesignActions": "Vitendo vya usanifu wa kiolezo",
@@ -13288,7 +13291,11 @@
       "total": "Jumla",
       "charge": "Toza {{amount}}",
       "reprintReceipt": "Chapisha tena risiti ya mwisho ({{number}})",
-      "discountApplied": "Punguzo limetumika: punguzo la {{pct}}%"
+      "discountApplied": "Punguzo limetumika: punguzo la {{pct}}%",
+      "clear": "Ondoa kila kitu kwenye kikapu",
+      "remove": "Ondoa {{product}}",
+      "increase": "Ongeza kiasi cha {{product}}",
+      "decrease": "Punguza kiasi cha {{product}}"
     },
     "admin": {
       "module": {
@@ -13601,7 +13608,9 @@
       "reviewedProposal": "Hesabu iliyokaguliwa",
       "selectHistoricalSession": "Chagua kipindi cha rejista kinacholingana kwa ripoti hii iliyotolewa na mtumiaji. Kagua duka, tarehe na keshia. Vipindi vilivyofungwa vinakubali ushahidi wa kihistoria pekee.",
       "unverified": "Historia ya WhatsApp iliyotolewa na mtumiaji · Mtumaji hajathibitishwa"
-    }
+    },
+    "productHint": "Bidhaa au SKU",
+    "products": "Bidhaa"
   },
   "helpdesk": {
     "actions": {
@@ -13796,7 +13805,9 @@
         "noAgents": "Hakuna watumiaji waliopakiwa",
         "assignDisabledClosed": "Fungua tena tiketi ili kubadilisha aliyekabidhiwa.",
         "closeTicket": "Funga tiketi",
-        "reopenTicket": "Fungua tena tiketi"
+        "reopenTicket": "Fungua tena tiketi",
+        "actions": "Vitendo vya tiketi",
+        "unsaved": "Hifadhi mabadiliko yako kabla ya kubadilisha hali ya tiketi."
       },
       "csvImport": {
         "pasteLabel": "Maudhui ya CSV",
@@ -14796,7 +14807,11 @@
       "notes": "Maelezo",
       "additionalNotes": "Maelezo ya ziada...",
       "moveDown": "Sogeza chini",
-      "moveUp": "Sogeza juu"
+      "moveUp": "Sogeza juu",
+      "priceLabel": "Bei kwa kipimo",
+      "quantityLabel": "Kiasi",
+      "details": "Punguzo na maelezo",
+      "delete": "Futa {{product}}"
     },
     "presenceBar": {
       "activeCollaborators": "Washiriki wanaotumia sasa",
@@ -14894,7 +14909,10 @@
     },
     "compliance": {
       "empty": "Bado hakuna mahitaji ya utiifu — endesha Chambua ili kuyatengeneza.",
-      "title": "Utiifu"
+      "title": "Utiifu",
+      "required": "Inayohitajika",
+      "waived": "Imesamehewa",
+      "open": "Vimebaki {{count}}"
     },
     "requestPdf": "Panga utoaji wa PDF kwenye foleni",
     "bidDecision": {
@@ -20982,19 +21000,23 @@
       "queues": {
         "drafts": {
           "title": "Rasimu za kuanzisha",
-          "hint": "Kagua mistari ya mkataba kabla ya kuwasha."
+          "hint": "Kagua mistari ya mkataba kabla ya kuwasha.",
+          "action": "Kagua rasimu"
         },
         "due": {
           "title": "Zinazohitaji kutolewa ankara",
-          "hint": "Kagua usajili uliowekwa alama kwa utozaji."
+          "hint": "Kagua usajili uliowekwa alama kwa utozaji.",
+          "action": "Kagua usajili unaohitaji ankara"
         },
         "overdue": {
           "title": "Malipo yaliyochelewa",
-          "hint": "Kagua salio ambazo hazijalipwa na ukusanyaji."
+          "hint": "Kagua salio ambazo hazijalipwa na ukusanyaji.",
+          "action": "Kagua malipo yaliyochelewa"
         },
         "paused": {
           "title": "Utoaji wa ankara uliositishwa",
-          "hint": "Kagua usajili kabla ya kuanza tena utozaji."
+          "hint": "Kagua usajili kabla ya kuanza tena utozaji.",
+          "action": "Kagua usajili uliositishwa"
         }
       },
       "source": {
@@ -22359,7 +22381,7 @@
         "trend": "Mwelekeo wa maagizo yaliyothibitishwa",
         "measure": "Thamani ya agizo",
         "distribution": "Maagizo kulingana na hali ya sasa",
-        "trendHint": "Jumla ya maagizo yaliyothibitishwa na kukamilika kwa mwezi wa agizo, ikifungwa kwa kipindi kilichochaguliwa. Miezi isiyokamilika haikadiriwi kuwa kamili.",
+        "trendHint": "Jumla ya maagizo yaliyothibitishwa na kukamilika kulingana na tarehe ya agizo katika kipindi kilichochaguliwa.",
         "basis": "Jumla ya maagizo inajumuisha kodi. Nukuu ni maagizo ya rasimu au yaliyotumwa. Thamani ya maagizo yaliyothibitishwa imepangwa kwa tarehe ya agizo na hali ya sasa, si picha ya kihistoria ya maagizo, mapato yaliyotambuliwa, madai yaliyotolewa ankara au fedha taslimu zilizopokelewa. Sarafu hazichanganywi kamwe.",
         "browse": "Vinjari maagizo katika sarafu hii"
       },
@@ -22373,7 +22395,7 @@
         "trend": "Mwelekeo wa uundaji wa fursa",
         "measure": "Thamani inayotarajiwa",
         "distribution": "Matokeo ya fursa",
-        "trendHint": "Thamani inayotarajiwa ya fursa zilizoundwa katika kipindi kilichochaguliwa ambazo kwa sasa ziko wazi au zimeshinda. Fursa zilizopotea zimetengwa; miezi isiyokamilika haikadiriwi kuwa kamili.",
+        "trendHint": "Thamani inayotarajiwa ya fursa zilizoundwa katika kipindi kilichochaguliwa ambazo kwa sasa ziko wazi au zimeshinda. Fursa zilizopotea zimetengwa.",
         "basis": "Mkondo ni thamani ya sasa inayotarajiwa isiyo na uzito, si mauzo yaliyoahidiwa wala picha ya kihistoria ya mkondo. Fursa zilizopangiwa wazi kampuni hii na sarafu hii pekee ndizo zinazojumuishwa. Fursa ambazo hazijapangiwa katika ngazi ya shirika zimetengwa. Sarafu hazichanganywi kamwe.",
         "browse": "Vinjari fursa katika sarafu hii"
       },
@@ -22387,7 +22409,7 @@
         "trend": "Mwelekeo wa maagizo ya ununuzi",
         "measure": "Thamani ya agizo la ununuzi",
         "distribution": "Maagizo ya ununuzi kulingana na hali ya sasa",
-        "trendHint": "Jumla ya maagizo ya ununuzi yaliyothibitishwa na kukamilika kwa mwezi wa agizo, ikifungwa kwa kipindi kilichochaguliwa. Miezi isiyokamilika haikadiriwi kuwa kamili.",
+        "trendHint": "Jumla ya maagizo ya ununuzi yaliyothibitishwa na kukamilika kulingana na tarehe ya agizo katika kipindi kilichochaguliwa.",
         "basis": "Jumla ya maagizo ya ununuzi inajumuisha kodi. Maagizo ya ununuzi yaliyothibitishwa yaliyo wazi kwa sasa yako katika hali ya Ununuzi. Hizi ni ahadi za sasa za hati zilizopangwa kwa tarehe ya agizo, si gharama zilizotozwa ankara, fedha zilizolipwa au ahadi za kihistoria. Foleni za upokeaji uliochelewa hazijumuishi maagizo yaliyopokelewa kikamilifu; hakuna kiwango cha uwasilishaji kwa wakati kinachokadiriwa. Sarafu hazichanganywi kamwe.",
         "browse": "Vinjari maagizo ya ununuzi katika sarafu hii"
       },
@@ -22401,7 +22423,7 @@
         "trend": "Mienendo ya ripoti za gharama",
         "measure": "Thamani ya ripoti",
         "distribution": "Ripoti za gharama kulingana na hali ya sasa",
-        "trendHint": "Jumla ya ripoti zilizowasilishwa, zilizoidhinishwa, zilizorekodiwa na zilizokamilika kulingana na mwezi wa kuundwa. Rasimu na ripoti zilizokataliwa hazijumuishwi; miezi isiyokamilika haikadiriwi.",
+        "trendHint": "Jumla ya gharama katika ripoti zilizowasilishwa, zilizoidhinishwa, zilizorekodiwa na zilizokamilika kulingana na tarehe ya kuundwa kwa ripoti. Rasimu na ripoti zilizokataliwa hazijumuishwi.",
         "basis": "Takwimu zinatumia vichwa vya ripoti za gharama pekee, si vichwa pamoja na mistari ya gharama. Zinaelezea hali ya sasa ya nyaraka zilizopangwa kwa tarehe ya kuundwa, si historia ya tarehe ya kuidhinishwa, matumizi ya leja au fedha za marejesho. Ukaguzi wa risiti/kadi unabaki katika eneo la uendeshaji. Sarafu hazichanganywi kamwe.",
         "browse": "Vinjari ripoti katika sarafu hii"
       },
@@ -22415,7 +22437,7 @@
         "trend": "Mienendo ya uundaji wa ripoti",
         "measure": "Ripoti za gharama zilizoundwa",
         "distribution": "Ripoti kulingana na hali ya sasa",
-        "trendHint": "Idadi ya vichwa vya ripoti za kifedha kulingana na mwezi wa kuundwa, si vipindi vya uhasibu vinavyoshughulikiwa na ripoti. Miezi isiyokamilika haikadiriwi.",
+        "trendHint": "Ripoti za kifedha zinahesabiwa kulingana na tarehe ambayo kila ripoti iliundwa.",
         "basis": "Matokeo yaliyoandaliwa ni ripoti zilizozalishwa au zilizohamishwa kwa sasa. Hesabu zinajumuisha sarafu zote ndani ya kampuni iliyochaguliwa; hakuna kiasi cha fedha, vipindi tofauti vya ripoti, picha za takwimu au mistari ya leja inayojumlishwa pamoja. Kuhamishwa ni hali iliyorekodiwa, si uthibitisho wa kupokelewa na mpokeaji. Taarifa za fedha, mizania ya majaribio, ratiba na dashibodi zilizohifadhiwa zinabaki katika maeneo yake ya sasa.",
         "browse": "Vinjari ripoti za kifedha"
       }
@@ -22423,7 +22445,14 @@
     "historySource": "Takwimu hizi zinatumia rekodi za moduli unazoweza kufikia. Kagua historia ya vyanzo vilivyoingizwa ili kuona ufunikaji kamili wa tarehe na hali ya ukaguzi.",
     "availableHistory": "Historia inayopatikana",
     "forecastFinitePeriod": "Chagua kipindi maalum cha tarehe au mpangilio wa kalenda kabla ya kuunda muhtasari wa utabiri.",
-    "basisLabel": "Msingi wa hesabu"
+    "basisLabel": "Msingi wa hesabu",
+    "interval": {
+      "day": "Zimepangwa kwa siku.",
+      "week": "Zimepangwa kwa wiki.",
+      "month": "Zimepangwa kwa mwezi.",
+      "quarter": "Zimepangwa kwa robo mwaka.",
+      "year": "Zimepangwa kwa mwaka."
+    }
   },
   "moduleRecords": {
     "companyCatalogProductWording": "Istilahi ya kampuni · {{product}} · Toleo la {{revision}}",

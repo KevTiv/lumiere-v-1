@@ -31,7 +31,7 @@ import {
 } from "./entity-table/use-entity-table-persistence"
 import { EntityTableToolbar } from "./entity-table/entity-table-toolbar"
 import { EntityTableHeader } from "./entity-table/entity-table-header"
-import { EntityTableBody } from "./entity-table/entity-table-body"
+import { EntityTableBody, EntityTableEmptyState } from "./entity-table/entity-table-body"
 import { EntityTableConfirmDialog, EntityTableFooter } from "./entity-table/entity-table-footer"
 
 export { ENTITY_TABLE_PAGE_SIZES, allFilterLabel }
@@ -342,67 +342,72 @@ export function EntityTable({
         />
 
         <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
-          <Table
-            pagination={false}
-            bounded={bounded}
-            viewportRef={viewportRef}
-            viewportLabel={bounded || hasColumnLayouts ? t("common.entityView.records", { defaultValue: "Records" }) : undefined}
-            className={fixedTracks ? "table-fixed" : undefined}
-            style={fixedTracks ? { width: `${tableWidth}rem` } : undefined}
-          >
-            {fixedTracks ? (
-              <colgroup>
-                {showSelectColumn && <col style={{ width: `${SELECTION_COLUMN_REM}rem` }} />}
-                {columns.map((col, index) => <col key={col.key} style={{ width: `${trackWidths[index]}rem` }} />)}
-                {rowActionColumnCount > 0 && <col style={{ width: `${actionColumnRem}rem` }} />}
-              </colgroup>
-            ) : null}
-            <EntityTableHeader
-              columns={columns}
-              fixedTracks={fixedTracks}
-              showSelectColumn={showSelectColumn}
-              isAllPageRowsSelected={table.getIsAllPageRowsSelected()}
-              isSomePageRowsSelected={table.getIsSomePageRowsSelected()}
-              hasPageRows={pageRows.length > 0}
-              onToggleAllPageRowsSelected={(checked) => table.toggleAllPageRowsSelected(checked)}
-              sortedBy={sortedBy}
-              onSort={handleSort}
-              rowActionColumnCount={rowActionColumnCount}
-              hasQuickRowAction={hasQuickRowAction}
-            />
-            <EntityTableBody
+          {emptyKind !== "none" ? (
+            <EntityTableEmptyState
               config={config}
-              columns={columns}
-              fixedTracks={fixedTracks}
-              isLoading={isLoading}
-              sortedLength={sorted.length}
               emptyKind={emptyKind}
               emptyCtas={emptyCtas}
               resolvedEmptyAssistantAction={resolvedEmptyAssistantAction}
               actions={actions}
-              rowActions={rowActions}
-              pendingActionIds={pendingActionIds}
               runAction={runAction}
-              runRowAction={runRowAction}
               clearAllFilters={clearAllFilters}
-              showSelectColumn={showSelectColumn}
-              selectColumnCount={selectColumnCount}
-              rowActionColumnCount={rowActionColumnCount}
-              hasQuickRowAction={hasQuickRowAction}
-              rowsAreInteractive={rowsAreInteractive}
-              selectionToggleOnRowClick={selectionToggleOnRowClick}
-              aiFocusRowKey={aiFocusRowKey}
-              groupBy={view.groupBy}
-              renderGroups={renderGroups}
-              groupLabel={groupLabel}
-              groupCounts={groupCounts}
-              groupSums={groupSums}
-              continuedGroup={continuedGroup}
-              currencyFormat={currencyFormat}
-              activateRow={activateRow}
-              publishRecordList={publishRecordList}
+              pendingActionIds={pendingActionIds}
             />
-          </Table>
+          ) : (
+            <Table
+              pagination={false}
+              bounded={bounded}
+              viewportRef={viewportRef}
+              viewportLabel={bounded || hasColumnLayouts ? t("common.entityView.records", { defaultValue: "Records" }) : undefined}
+              className={fixedTracks ? "table-fixed" : undefined}
+              style={fixedTracks ? { width: `${tableWidth}rem` } : undefined}
+            >
+              {fixedTracks ? (
+                <colgroup>
+                  {showSelectColumn && <col style={{ width: `${SELECTION_COLUMN_REM}rem` }} />}
+                  {columns.map((col, index) => <col key={col.key} style={{ width: `${trackWidths[index]}rem` }} />)}
+                  {rowActionColumnCount > 0 && <col style={{ width: `${actionColumnRem}rem` }} />}
+                </colgroup>
+              ) : null}
+              <EntityTableHeader
+                columns={columns}
+                fixedTracks={fixedTracks}
+                showSelectColumn={showSelectColumn}
+                isAllPageRowsSelected={table.getIsAllPageRowsSelected()}
+                isSomePageRowsSelected={table.getIsSomePageRowsSelected()}
+                hasPageRows={pageRows.length > 0}
+                onToggleAllPageRowsSelected={(checked) => table.toggleAllPageRowsSelected(checked)}
+                sortedBy={sortedBy}
+                onSort={handleSort}
+                rowActionColumnCount={rowActionColumnCount}
+                hasQuickRowAction={hasQuickRowAction}
+              />
+              <EntityTableBody
+                columns={columns}
+                fixedTracks={fixedTracks}
+                isLoading={isLoading}
+                rowActions={rowActions}
+                pendingActionIds={pendingActionIds}
+                runRowAction={runRowAction}
+                showSelectColumn={showSelectColumn}
+                selectColumnCount={selectColumnCount}
+                rowActionColumnCount={rowActionColumnCount}
+                hasQuickRowAction={hasQuickRowAction}
+                rowsAreInteractive={rowsAreInteractive}
+                selectionToggleOnRowClick={selectionToggleOnRowClick}
+                aiFocusRowKey={aiFocusRowKey}
+                groupBy={view.groupBy}
+                renderGroups={renderGroups}
+                groupLabel={groupLabel}
+                groupCounts={groupCounts}
+                groupSums={groupSums}
+                continuedGroup={continuedGroup}
+                currencyFormat={currencyFormat}
+                activateRow={activateRow}
+                publishRecordList={publishRecordList}
+              />
+            </Table>
+          )}
         </div>
 
         <EntityTableFooter

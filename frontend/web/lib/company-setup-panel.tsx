@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { Label } from "@lumiere/ui/components/label"
@@ -16,7 +17,12 @@ import {
 } from "./company-setup-model"
 
 const selectClass =
-  "h-(--control-height) w-full rounded-(--control-radius) border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+  `${workspaceStyles.fieldSize} rounded-(--control-radius) border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60`
+const historicalLabels: Record<HistoricalDataMode, string> = {
+  undecided: "Decide later",
+  "opening-balances": "Opening balances",
+  "full-history": "Full history",
+}
 const countrySuggestions = [
   { value: "RW", label: "Rwanda" },
   { value: "BI", label: "Burundi" },
@@ -389,6 +395,7 @@ export function CompanySetupPanel({
             <Label htmlFor="setup-history">Historical data</Label>
             <select
               id="setup-history"
+              aria-describedby="setup-history-description"
               className={selectClass}
               value={draft.historicalMode}
               onChange={(event) =>
@@ -398,12 +405,15 @@ export function CompanySetupPanel({
                 )
               }
             >
-              {Object.entries(historicalCopy).map(([value, label]) => (
+              {Object.entries(historicalLabels).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
               ))}
             </select>
+            <p id="setup-history-description" className="text-xs text-muted-foreground">
+              {historicalCopy[draft.historicalMode]}
+            </p>
             <p className="text-xs text-muted-foreground">
               Historical prices remain source evidence. Review current selling
               prices separately. Imported draft entries do not appear as posted

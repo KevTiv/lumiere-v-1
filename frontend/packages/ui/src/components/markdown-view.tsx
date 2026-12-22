@@ -31,7 +31,7 @@ function MarkdownView({ value, className }: MarkdownViewProps) {
       editable: false,
       immediatelyRender: false,
       editorProps: {
-        attributes: { class: cn("outline-none", richTextContentClassName) },
+        attributes: { role: "presentation", class: cn("outline-none", richTextContentClassName) },
       },
     },
     [extensions]

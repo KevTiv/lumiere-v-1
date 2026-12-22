@@ -13,6 +13,7 @@ export const workspaceStyles = {
   pageDescription: "max-w-3xl text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]",
   sectionTitle: "text-sm font-semibold leading-6 tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]",
   sectionDescription: "text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]",
+  fieldSize: "h-(--control-height) w-full min-w-0 pointer-coarse:min-h-11",
   surface: "rounded-(--panel-radius) border border-border bg-card text-card-foreground",
   emptyNotice: "min-w-0 rounded-(--panel-radius) bg-muted/30 p-(--group-gap) text-sm text-muted-foreground [overflow-wrap:anywhere]",
   formSection: "min-w-0 space-y-(--section-gap)",

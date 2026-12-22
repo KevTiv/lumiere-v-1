@@ -365,7 +365,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
                   data-testid="workspace-search" className="h-8 min-w-0 gap-2 border border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/60 pointer-coarse:min-w-11 @lg:w-52 @lg:justify-start">
                   <Search className="size-3.5 shrink-0" />
                   <span className="hidden truncate text-xs @lg:inline">{t("workspaceShell.searchShort", { defaultValue: "Search..." })}</span>
-                  <kbd className="ml-auto hidden rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground @lg:inline-block">{shortcutLabel}</kbd>
+                  <kbd aria-hidden="true" className="ml-auto hidden rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground @lg:inline-block">{shortcutLabel}</kbd>
                 </Button>
                 {headerTools}
                 {notifications}

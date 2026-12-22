@@ -171,8 +171,8 @@ describe("accounting document lists", () => {
       />
     )
     const totals = screen.getByLabelText("Totals by currency")
-    const euro = within(totals).getByText("Euro").closest("dl")!
-    const dollars = within(totals).getByText("US Dollar").closest("dl")!
+    const euro = within(totals).getByRole("group", { name: "Euro" })
+    const dollars = within(totals).getByRole("group", { name: "US Dollar" })
     expect(euro.textContent).toMatch(/EUR\s100\.00/)
     expect(euro.textContent).toMatch(/EUR\s50\.00/)
     expect(dollars.textContent).toMatch(/USD\s30\.00/)

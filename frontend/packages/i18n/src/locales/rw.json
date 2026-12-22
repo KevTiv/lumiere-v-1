@@ -5375,7 +5375,9 @@
       "recordLeftList": "Inyandiko wabonaga ntikiri kuri uru rutonde.",
       "loadedRecordCount": "Inyandiko {{shown}} kuri {{total}} zafunguwe",
       "bulkActions": "Ibikorwa rusange",
-      "clearAll": "Siba byose"
+      "clearAll": "Siba byose",
+      "gridView": "Imigaragarire y'utuzu",
+      "listView": "Imigaragarire y'urutonde"
     },
     "retry": "Ongera ugerageze",
     "recordsDenied": "Ntiwemerewe kureba izi nyandiko.",
@@ -8150,7 +8152,8 @@
       "uploadHint": "Kohereza amadosiye bitangira ako kanya uhisemo cyangwa uyashyizemo.",
       "uploadLimitsLabel": "Ubwoko bw’amadosiye n’imipaka",
       "uploadLimits": "PDF kugeza kuri 16 MiB. PNG, JPEG cyangwa WebP kugeza kuri 20 MiB. XLSX kugeza kuri 5 MB. CSV, inyandiko cyangwa JSON kugeza kuri 2 MB.",
-      "uploadUnconfirmed": "Kohereza ntibyemejwe"
+      "uploadUnconfirmed": "Kohereza ntibyemejwe",
+      "filesLoaded_other": "Dosiye {{count}} zapakuruwe"
     },
     "studio": {
       "templateDesignActions": "Ibikorwa byo guhanga inyandikorugero",
@@ -13288,7 +13291,11 @@
       "total": "Igiteranyo",
       "charge": "Kwakira {{amount}}",
       "reprintReceipt": "Ongera usohorere risiti iheruka ({{number}})",
-      "discountApplied": "Igabanyirizwa ryashyizweho: kugabanya {{pct}}%"
+      "discountApplied": "Igabanyirizwa ryashyizweho: kugabanya {{pct}}%",
+      "clear": "Kuramo byose mu gatebo",
+      "remove": "Kuraho {{product}}",
+      "increase": "Ongera ingano ya {{product}}",
+      "decrease": "Gabanya ingano ya {{product}}"
     },
     "admin": {
       "module": {
@@ -13601,7 +13608,9 @@
       "reviewedProposal": "Ibarura ryasuzumwe",
       "selectHistoricalSession": "Hitamo sesiyo y'isanduku ihuye n'iyi raporo yatanzwe n'ukoresha. Genzura iduka, itariki n'isanduku. Sesiyo zafunzwe zemera gusa ibimenyetso bya kera.",
       "unverified": "Amateka ya WhatsApp yatanzwe n'ukoresha · Uwohereje ntiyagenzuwe"
-    }
+    },
+    "productHint": "Igicuruzwa cyangwa SKU",
+    "products": "Ibicuruzwa"
   },
   "helpdesk": {
     "actions": {
@@ -13796,7 +13805,9 @@
         "noAgents": "Nta bakoresha bafunguwe",
         "assignDisabledClosed": "Ongera ufungure tike kugira ngo uhindure uwayishinzwe.",
         "closeTicket": "Funga tike",
-        "reopenTicket": "Ongera ufungure tike"
+        "reopenTicket": "Ongera ufungure tike",
+        "actions": "Ibikorwa bya tike",
+        "unsaved": "Bika ibyo wahinduye mbere yo guhindura imiterere ya tike."
       },
       "csvImport": {
         "pasteLabel": "Ibikubiye muri CSV",
@@ -14796,7 +14807,11 @@
       "notes": "Ibisobanuro",
       "additionalNotes": "Ibisobanuro by'inyongera...",
       "moveDown": "Manura",
-      "moveUp": "Zamura"
+      "moveUp": "Zamura",
+      "priceLabel": "Igiciro kuri kimwe",
+      "quantityLabel": "Ingano",
+      "details": "Igabanyirizwa n'ibisobanuro",
+      "delete": "Siba {{product}}"
     },
     "presenceBar": {
       "activeCollaborators": "Abafatanyabikorwa bariho",
@@ -14894,7 +14909,10 @@
     },
     "compliance": {
       "empty": "Nta bisabwa by'iyubahirizwa ry'amategeko biraboneka — kanda Sesengura kugira ngo bigaragare.",
-      "title": "Iyubahirizwa"
+      "title": "Iyubahirizwa",
+      "required": "Ibikenewe",
+      "waived": "Byasonewe",
+      "open": "Hasigaye {{count}}"
     },
     "requestPdf": "Shyira ikorwa rya PDF ku murongo",
     "bidDecision": {
@@ -20982,19 +21000,23 @@
       "queues": {
         "drafts": {
           "title": "Imishinga yo gutangiza",
-          "hint": "Suzuma imirongo y’amasezerano mbere yo gutangiza."
+          "hint": "Suzuma imirongo y’amasezerano mbere yo gutangiza.",
+          "action": "Suzuma imishinga"
         },
         "due": {
           "title": "Ibigomba gukorerwa fagitire",
-          "hint": "Suzuma iyandikisha ryatoranyirijwe kwishyuzwa."
+          "hint": "Suzuma iyandikisha ryatoranyirijwe kwishyuzwa.",
+          "action": "Suzuma ibigomba gukorerwa fagitire"
         },
         "overdue": {
           "title": "Ubwishyu bwarengeje igihe",
-          "hint": "Suzuma imyenda itarishyurwa n’ishyuza."
+          "hint": "Suzuma imyenda itarishyurwa n’ishyuza.",
+          "action": "Suzuma ubwishyu bwarengeje igihe"
         },
         "paused": {
           "title": "Gukora fagitire byahagaritswe",
-          "hint": "Suzuma iyandikisha mbere yo gusubukura kwishyuza."
+          "hint": "Suzuma iyandikisha mbere yo gusubukura kwishyuza.",
+          "action": "Suzuma iyandikisha ryahagaritswe"
         }
       },
       "source": {
@@ -22359,7 +22381,7 @@
         "trend": "Imigendekere ya komande zemejwe",
         "measure": "Agaciro ka komande",
         "distribution": "Komande hakurikijwe imiterere iriho ubu",
-        "trendHint": "Igiteranyo cya komande zemejwe n'izarangiye buri kwezi kwa komande, bigarukira ku gihe cyahiswemo. Amezi atuzuye ntabarwa nk'ayuzuye.",
+        "trendHint": "Igiteranyo cya komande zemejwe n'izarangiye hakurikijwe itariki ya komande mu gihe cyahiswemo.",
         "basis": "Igiteranyo cya komande kirimo imisoro. Inyandiko z'ibiciro ni komande ziri mu nyandiko y'ibanze cyangwa zoherejwe. Agaciro ka komande zemejwe gahurizwa hamwe hakurikijwe itariki ya komande n'imiterere iriho ubu, ntabwo ari ifoto y'amateka y'ibyanditswe, inyungu yemewe mu ibaruramari, fagitire z'abakiriya cyangwa amafaranga yakiriwe. Amafaranga atandukanye ntabwo avangwa.",
         "browse": "Shakisha komande muri iri faranga"
       },
@@ -22373,7 +22395,7 @@
         "trend": "Imigendekere yo guhanga amahirwe y'isoko",
         "measure": "Agaciro gateganyijwe",
         "distribution": "Ibisubizo by'amahirwe y'isoko",
-        "trendHint": "Agaciro gateganyijwe k'amahirwe yaremwe mu gihe cyahiswemo ubu afunguye cyangwa yatsindiwe. Amahirwe yahombye ntabariwemo; amezi atuzuye ntabarwa nk'ayuzuye.",
+        "trendHint": "Agaciro gateganyijwe k'amahirwe yaremwe mu gihe cyahiswemo ubu afunguye cyangwa yatsindiwe. Amahirwe yahombye ntabariwemo.",
         "basis": "Urutonde rw'amahirwe ni agaciro gateganyijwe kariho ubu kataremerejwe, ntabwo ari igurisha ryemejwe cyangwa ifoto y'amateka. Amahirwe yahawe iki kigo n'iri faranga gusa niyo abariwemo. Amahirwe atagenewe ikigo ku rwego rw'umuryango ntabariwemo. Amafaranga atandukanye ntabwo avangwa.",
         "browse": "Shakisha amahirwe muri iri faranga"
       },
@@ -22387,7 +22409,7 @@
         "trend": "Imigendekere ya komande zo kugura",
         "measure": "Agaciro ka komande yo kugura",
         "distribution": "Komande zo kugura hakurikijwe imiterere iriho ubu",
-        "trendHint": "Igiteranyo cya komande zo kugura zemejwe n'izarangiye buri kwezi kwa komande, bigarukira ku gihe cyahiswemo. Amezi atuzuye ntabarwa nk'ayuzuye.",
+        "trendHint": "Igiteranyo cya komande zo kugura zemejwe n'izarangiye hakurikijwe itariki ya komande mu gihe cyahiswemo.",
         "basis": "Igiteranyo cya komande zo kugura kirimo imisoro. Komande zo kugura zemejwe zifunguye ubu ziri mu cyiciro cyo kugura. Ibi ni ibyiyemejwe mu nyandiko biriho ubu bihurizwa hamwe hakurikijwe itariki ya komande, ntabwo ari amafaranga yasohotse yishyuriwe fagitire, ayishyuwe mu ntoki cyangwa ibyiyemejwe bya kera. Imirongo y'ibyakirwa bitinze ntiyinjizamo komande zakiriwe zose; nta gipimo cyo kugezwaho ku gihe kibarwa. Amafaranga atandukanye ntabwo avangwa.",
         "browse": "Shakisha komande zo kugura muri iri faranga"
       },
@@ -22401,7 +22423,7 @@
         "trend": "Imigendekere ya raporo z'ibyakozweho amafaranga",
         "measure": "Agaciro ka raporo",
         "distribution": "Raporo z'ibyakozweho amafaranga ukurikije uko zihagaze ubu",
-        "trendHint": "Igiteranyo cya raporo zoherejwe, izemejwe, izanditswe mu ibaruramari n'izarangiye buri kwezi zakorewemo. Raporo z'agateganyo n'izanzwe ntizibarirwamo; amezi ataruzura ntiyongerwamo ibigereranyo.",
+        "trendHint": "Igiteranyo cy'amafaranga yakoreshejwe muri raporo zoherejwe, izemejwe, izanditswe mu ibaruramari n'izarangiye hakurikijwe itariki zakoreweho. Raporo z'agateganyo n'izanzwe ntizibarirwamo.",
         "basis": "Imibare ikoresha gusa imitwe ya raporo z'ibyakozweho amafaranga, ntikoresha imitwe wongeyeho imirongo y'ibyakozwe. Igaragaza uko inyandiko zihagaze ubu zishyizwe hamwe ukurikije itariki zakoreweho, atari amateka y'itariki zemejweho, ibyanditswe mu gitabo cy'ibaruramari cyangwa amafaranga yasubijwe. Igenzura ry'inyemezabwishyu n'amakarita riguma mu gice cy'ibikorwa. Amoko y'amafaranga ntabwo avangwa na rimwe.",
         "browse": "Reba raporo muri ubu bwoko bw'ifaranga"
       },
@@ -22415,7 +22437,7 @@
         "trend": "Imigendekere y'ikorwa rya raporo",
         "measure": "Raporo z'amafaranga yasohotse zakozwe",
         "distribution": "Raporo ukurikije uko zihagaze ubu",
-        "trendHint": "Umubare w'imitwe ya raporo z'imari ukurikije ukwezi zakorewemo, atari ibihe by'ibaruramari raporo zireba. Amezi ataruzura ntiyongerwamo ibigereranyo.",
+        "trendHint": "Raporo z'imari zibarwa hakurikijwe itariki buri raporo yakoreweho.",
         "basis": "Ibisohoka byateguwe ni raporo zikorwa cyangwa zoherezwa hanze ubu. Imibare ireba amoko yose y'amafaranga mu kigo cyahiswemo; nta mafaranga, ibihe bitandukanye bya raporo, amafoto y'ibiharuro cyangwa imirongo y'ibaruramari biteranyirizwa hamwe. Koherezwa hanze ni imiterere yanditswe, si gihamya ko byageze ku wo bigenewe. Inyandiko z'imari, imbonerahamwe z'ibaruramari, imbonerahamwe zisobanura n'imbonerahamwe zibitswe bigumana ibice byabyo bisanzwe.",
         "browse": "Reba raporo z'imari"
       }
@@ -22423,7 +22445,14 @@
     "historySource": "Iyi mibare ikoresha inyandiko z'igice wemerewe kureba. Genzura amateka y'inkomoko zatumijwe kugira ngo urebe igihe cyose zikora n'aho isuzuma rigeze.",
     "availableHistory": "Amateka aboneka",
     "forecastFinitePeriod": "Hitamo igihe cyihariye cyangwa igihe giteganijwe kuri kalendari mbere yo gukora icyegeranyo cy'iteganyamibare.",
-    "basisLabel": "Ishingiro ry’ibarura"
+    "basisLabel": "Ishingiro ry’ibarura",
+    "interval": {
+      "day": "Byashyizwe mu matsinda hakurikijwe umunsi.",
+      "week": "Byashyizwe mu matsinda hakurikijwe icyumweru.",
+      "month": "Byashyizwe mu matsinda hakurikijwe ukwezi.",
+      "quarter": "Byashyizwe mu matsinda hakurikijwe igihembwe.",
+      "year": "Byashyizwe mu matsinda hakurikijwe umwaka."
+    }
   },
   "moduleRecords": {
     "companyCatalogProductWording": "Imvugo ya sosiyete · {{product}} · Ivugurura rya {{revision}}",

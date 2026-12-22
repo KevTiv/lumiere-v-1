@@ -37,12 +37,12 @@ export function SubscriptionOverview({ scope, subscriptions, dueToBill, pastDue,
     </div>
     {scope.companyId <= 0n ? <p role="status">{t('subscriptions.workflow.selectCompany')}</p> : <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {queues.map((queue) => <div key={queue.key} className="min-w-0 space-y-3 rounded-lg border p-4" data-testid={`subscription-queue-${queue.key}`}>
+        {queues.map((queue) => <div key={queue.key} className="flex min-w-0 flex-col gap-3 rounded-lg border p-4" data-testid={`subscription-queue-${queue.key}`}>
           <h3 className="font-medium">{t(`subscriptions.workflow.queues.${queue.key}.title`)}</h3>
           {queue.state.status === 'ready' ? <>
             <p className="text-2xl font-semibold tabular-nums">{queue.count}</p>
             <p className="text-sm text-muted-foreground">{t(`subscriptions.workflow.queues.${queue.key}.hint`)}</p>
-            <Link className="inline-flex min-h-11 items-center text-sm underline underline-offset-4" href={queue.href}>{t('subscriptions.workflow.reviewQueue')}</Link>
+            <Link className="mt-auto inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4" href={queue.href}>{t(`subscriptions.workflow.queues.${queue.key}.action`)}</Link>
           </> : <SubscriptionSourceNotice state={queue.state} />}
         </div>)}
       </div>

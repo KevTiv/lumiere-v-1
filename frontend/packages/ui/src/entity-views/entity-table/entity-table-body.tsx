@@ -39,21 +39,105 @@ interface GroupCurrencySum {
   currency: string | null
 }
 
-interface EntityTableBodyProps {
+interface EntityTableEmptyStateProps {
   config: EntityTableConfig
-  columns: EntityColumn[]
-  fixedTracks: boolean
-  isLoading: boolean
-  sortedLength: number
-  emptyKind: "none" | "no-results" | "first-time"
+  emptyKind: "no-results" | "first-time"
   emptyCtas: ResolvedEmptyCtas
   resolvedEmptyAssistantAction?: { label?: string; onClick: () => void }
   actions: EntityAction[]
-  rowActions: EntityRowAction[]
   pendingActionIds: ReadonlySet<string>
   runAction: (action: EntityAction) => void
-  runRowAction: (action: EntityRowAction, row: EntityRow, rowId: string) => void
   clearAllFilters: () => void
+}
+
+export function EntityTableEmptyState({
+  config,
+  emptyKind,
+  emptyCtas,
+  resolvedEmptyAssistantAction,
+  actions,
+  runAction,
+  clearAllFilters,
+  pendingActionIds,
+}: EntityTableEmptyStateProps) {
+  const { t } = useTranslation()
+
+  const ctaFromAction = (cta: ResolvedEmptyCta | null, testId?: string) => {
+    if (!cta) return undefined
+    const action = cta.actionId ? actions.find((a) => a.id === cta.actionId) : undefined
+    return {
+      label: cta.label,
+      testId,
+      disabled: action ? pendingActionIds.has(action.id) : false,
+      onClick: () => (action ? runAction(action) : cta.onClick?.()),
+    }
+  }
+
+  return emptyKind === "no-results" ? (
+    <EmptyStateCard
+      data-testid="entity-empty-no-results"
+      icon={<SearchX />}
+      title={t("common.entityView.noResults.title", { defaultValue: "No matching records" })}
+      description={t("common.entityView.noResults.description", {
+        defaultValue: "Try a different search or clear the filters.",
+      })}
+      primaryAction={{
+        label: t("common.entityView.noResults.clear", { defaultValue: "Clear filters" }),
+        onClick: clearAllFilters,
+        testId: "entity-empty-clear-filters",
+      }}
+    />
+  ) : (
+    <EmptyStateCard
+      data-testid="entity-empty-first-time"
+      icon={config.emptyState?.icon ?? <Inbox />}
+      title={config.emptyState?.title ?? config.emptyMessage ?? t("common.entityView.firstTime.title", { defaultValue: "No records yet" })}
+      description={config.emptyState?.description}
+      primaryAction={ctaFromAction(emptyCtas.primary, "entity-empty-cta")}
+      secondaryAction={ctaFromAction(emptyCtas.secondary, "entity-empty-secondary-cta")}
+      assistantAction={
+        resolvedEmptyAssistantAction && !emptyCtas.readOnly
+          ? {
+              label:
+                resolvedEmptyAssistantAction.label ??
+                t("common.entityView.firstTime.assistantDraft", {
+                  defaultValue: "Or let the assistant draft one",
+                }),
+              onClick: resolvedEmptyAssistantAction.onClick,
+              testId: "entity-empty-assistant-cta",
+            }
+          : undefined
+      }
+      hint={config.emptyState?.relatedLink ? (
+        <>
+          {config.emptyState.learnHint}
+          <span className="block">
+            {config.emptyState.relatedLink.description}{" "}
+            <Link href={config.emptyState.relatedLink.href} className="font-medium text-primary underline underline-offset-4">
+              {config.emptyState.relatedLink.label}
+            </Link>
+          </span>
+        </>
+      ) : config.emptyState?.learnHint}
+      readOnlyMessage={
+        emptyCtas.readOnly
+          ? (config.emptyState?.readOnlyMessage ??
+            t("common.entityView.firstTime.readOnly", {
+              defaultValue: "You have read-only access. Ask an administrator to add the first record.",
+            }))
+          : undefined
+      }
+    />
+  )
+}
+
+interface EntityTableBodyProps {
+  columns: EntityColumn[]
+  fixedTracks: boolean
+  isLoading: boolean
+  rowActions: EntityRowAction[]
+  pendingActionIds: ReadonlySet<string>
+  runRowAction: (action: EntityRowAction, row: EntityRow, rowId: string) => void
   showSelectColumn: boolean
   selectColumnCount: number
   rowActionColumnCount: number
@@ -73,20 +157,12 @@ interface EntityTableBodyProps {
 }
 
 export function EntityTableBody({
-  config,
   columns,
   fixedTracks,
   isLoading,
-  sortedLength,
-  emptyKind,
-  emptyCtas,
-  resolvedEmptyAssistantAction,
-  actions,
   rowActions,
   pendingActionIds,
-  runAction,
   runRowAction,
-  clearAllFilters,
   showSelectColumn,
   selectColumnCount,
   rowActionColumnCount,
@@ -106,17 +182,6 @@ export function EntityTableBody({
 }: EntityTableBodyProps) {
   const { t } = useTranslation()
 
-  const ctaFromAction = (cta: ResolvedEmptyCta | null, testId?: string) => {
-    if (!cta) return undefined
-    const action = cta.actionId ? actions.find((a) => a.id === cta.actionId) : undefined
-    return {
-      label: cta.label,
-      testId,
-      disabled: action ? pendingActionIds.has(action.id) : false,
-      onClick: () => (action ? runAction(action) : cta.onClick?.()),
-    }
-  }
-
   return (
     <TableBody>
       {isLoading ? (
@@ -135,67 +200,6 @@ export function EntityTableBody({
             {rowActionColumnCount > 0 && <TableCell className="w-10" />}
           </TableRow>
         ))
-      ) : sortedLength === 0 ? (
-        <TableRow>
-          <TableCell colSpan={Math.max(columns.length + selectColumnCount + rowActionColumnCount, 1)} className="p-0">
-            {emptyKind === "no-results" ? (
-              <EmptyStateCard
-                data-testid="entity-empty-no-results"
-                icon={<SearchX />}
-                title={t("common.entityView.noResults.title", { defaultValue: "No matching records" })}
-                description={t("common.entityView.noResults.description", {
-                  defaultValue: "Try a different search or clear the filters.",
-                })}
-                primaryAction={{
-                  label: t("common.entityView.noResults.clear", { defaultValue: "Clear filters" }),
-                  onClick: clearAllFilters,
-                  testId: "entity-empty-clear-filters",
-                }}
-              />
-            ) : (
-              <EmptyStateCard
-                data-testid="entity-empty-first-time"
-                icon={config.emptyState?.icon ?? <Inbox />}
-                title={config.emptyState?.title ?? config.emptyMessage ?? t("common.entityView.firstTime.title", { defaultValue: "No records yet" })}
-                description={config.emptyState?.description}
-                primaryAction={ctaFromAction(emptyCtas.primary, "entity-empty-cta")}
-                secondaryAction={ctaFromAction(emptyCtas.secondary, "entity-empty-secondary-cta")}
-                assistantAction={
-                  resolvedEmptyAssistantAction && !emptyCtas.readOnly
-                    ? {
-                        label:
-                          resolvedEmptyAssistantAction.label ??
-                          t("common.entityView.firstTime.assistantDraft", {
-                            defaultValue: "Or let the assistant draft one",
-                          }),
-                        onClick: resolvedEmptyAssistantAction.onClick,
-                        testId: "entity-empty-assistant-cta",
-                      }
-                    : undefined
-                }
-                hint={config.emptyState?.relatedLink ? (
-                  <>
-                    {config.emptyState.learnHint}
-                    <span className="block">
-                      {config.emptyState.relatedLink.description}{" "}
-                      <Link href={config.emptyState.relatedLink.href} className="font-medium text-primary underline underline-offset-4">
-                        {config.emptyState.relatedLink.label}
-                      </Link>
-                    </span>
-                  </>
-                ) : config.emptyState?.learnHint}
-                readOnlyMessage={
-                  emptyCtas.readOnly
-                    ? (config.emptyState?.readOnlyMessage ??
-                      t("common.entityView.firstTime.readOnly", {
-                        defaultValue: "You have read-only access. Ask an administrator to add the first record.",
-                      }))
-                    : undefined
-                }
-              />
-            )}
-          </TableCell>
-        </TableRow>
       ) : (
         renderGroups.flatMap((group) => [
           groupBy ? (
