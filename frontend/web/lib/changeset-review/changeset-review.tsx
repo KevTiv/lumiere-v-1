@@ -84,6 +84,30 @@ function Comparison({
         )}
       </div>
       <HistoryFieldDiff {...labels} fields={changed} />
+      {group.saleLines && (
+        <details>
+          <summary className="cursor-pointer py-2">
+            {label("historical")} · {group.saleLines.length}
+          </summary>
+          <ul className="divide-y">
+            {group.saleLines.map((line) => {
+              const value = (field: string) =>
+                line.changes.find((item) => item.field === field)?.after
+              return (
+                <li key={line.id} className="py-2">
+                  <p>
+                    {label(line.kind)} · {line.record}
+                  </p>
+                  <p className="tabular-nums">
+                    {value("quantity")} {value("unit")} × {value("unitPrice")} = {value("amount")}{" "}
+                    {value("currency")}
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+        </details>
+      )}
       {!!unchanged.length && (
         <details>
           <summary className="cursor-pointer py-2">

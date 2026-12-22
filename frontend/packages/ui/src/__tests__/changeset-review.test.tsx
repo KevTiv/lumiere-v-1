@@ -84,6 +84,23 @@ it("loads on demand, never exposes simulation choices and clears the old preview
         revision: "1".repeat(64),
         groups: [
           {
+            id: "3".repeat(64),
+            adapter: "shop_sale",
+            kind: "add",
+            reason: "new_fact",
+            holds: [],
+            record: "A · Wings · 2024-05-12",
+            changes: [
+              ["quantity", "1"],
+              ["unit", "kg"],
+              ["unitPrice", "1324"],
+              ["amount", "1324"],
+              ["currency", "RWF"],
+            ].map(([field, after]) => ({ field, before: null, base: null, after })),
+            sources: [{ batchId: "7", itemId: "18", row: 9 }],
+            targetId: null,
+          },
+          {
             id: "2".repeat(64),
             adapter: "journal",
             kind: "conflict",
@@ -106,6 +123,8 @@ it("loads on demand, never exposes simulation choices and clears the old preview
   expect(apiFetch).not.toHaveBeenCalled()
   fireEvent.click(screen.getByText("Compare business records"))
   await screen.findByText("162457")
+  fireEvent.click(screen.getByText("Historical sale lines · 1"))
+  expect(screen.getByText("1 kg × 1324 = 1324 RWF")).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Use file for draft" })).toBeNull()
   fireEvent.click(screen.getByText("Source rows (1)"))
   expect((await screen.findByRole("link")).getAttribute("href")).toContain("sourceReview=7")

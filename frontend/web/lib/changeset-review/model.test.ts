@@ -134,3 +134,33 @@ test("localized hold labels separate field and reason, including private languag
     assert.equal(holdLabel("future_unknown", label), label("needs_evidence"))
   }
 })
+
+test("one journal decision retains its sale details, separate updates and ambiguous references", async () => {
+  const [link, held] = data.groups
+  const sale = { ...held, sources: link.sources, kind: "add", reason: "new_fact", holds: [] }
+  const combined = await request({ ...data, groups: [sale, link] })
+  assert.ok(typeof combined !== "string")
+  assert.equal(combined.groups.length, 1)
+  assert.deepEqual(combined.groups[0].saleLines, [sale])
+  assert.equal(
+    groupsForTab(
+      combined.groups,
+      { tab: "changes", sourcesOpen: false, revision: combined.revision },
+      {},
+      "wings",
+    ).length,
+    1,
+  )
+  const ambiguous = await request({
+    ...data,
+    groups: [sale, link, { ...link, id: "3".repeat(64), targetId: "51" }],
+  })
+  assert.ok(typeof ambiguous !== "string")
+  assert.equal(ambiguous.groups.length, 3)
+  const update = await request({
+    ...data,
+    groups: [{ ...sale, kind: "update", reason: "source_changed" }, link],
+  })
+  assert.ok(typeof update !== "string")
+  assert.equal(update.groups.length, 2)
+})

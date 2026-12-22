@@ -50,8 +50,9 @@ const schema = z.object({
   groups: z.array(group),
 })
 
-export type Changeset = z.infer<typeof schema>
-export type Group = z.infer<typeof group>
+type Operation = z.infer<typeof group>
+export type Group = Operation & { saleLines?: Operation[] }
+export type Changeset = Omit<z.infer<typeof schema>, "groups"> & { groups: Group[] }
 export type PreviewScope = {
   identity: string
   organizationId: number
@@ -108,7 +109,42 @@ export async function readChangeset(
   )
     return "denied"
   if (new Set(data.groups.map((g) => g.id)).size !== data.groups.length) return "unavailable"
-  return data
+  return { ...data, groups: groupJournalDetails(data.groups) }
+}
+
+// Keep a single review question for a verified report. A similar amount, shop
+// or date is never enough to fold another sale into the journal group.
+function groupJournalDetails(operations: Operation[]): Group[] {
+  const sourceKey = (s: Operation["sources"][number]) => [s.batchId, s.itemId, s.row].join("/")
+  const owners = new Map<string, string | null>()
+  for (const op of operations) {
+    if (op.adapter !== "journal") continue
+    for (const source of op.sources) {
+      const key = sourceKey(source)
+      const matched = op.reason === "journal_match" || op.reason === "journal_mismatch"
+      owners.set(key, owners.has(key) || !matched || !op.targetId ? null : op.id)
+    }
+  }
+  const details = new Map<string, Operation[]>()
+  const standalone = operations.filter((op) => {
+    if (
+      op.adapter !== "shop_sale" ||
+      op.sources.length !== 1 ||
+      op.holds.length ||
+      (op.kind !== "add" && op.kind !== "unchanged")
+    )
+      return true
+    const owner = owners.get(sourceKey(op.sources[0]))
+    if (!owner) return true
+    const lines = details.get(owner) ?? []
+    lines.push(op)
+    details.set(owner, lines)
+    return false
+  })
+  return standalone.map((op) => {
+    const saleLines = details.get(op.id)
+    return saleLines ? { ...op, saleLines } : op
+  })
 }
 
 export type Choice = "linkExisting" | "reportA" | "reportB" | "useFile" | "matchSku" | "keepErp"
@@ -198,10 +234,14 @@ export function groupsForTab(
     return groups.filter((g) => decisions[g.id] && decisions[g.id] !== "keepErp")
   return groups.filter(
     (g) =>
-      (!state.filter || g.kind === state.filter) &&
+      (!state.filter ||
+        g.kind === state.filter ||
+        g.saleLines?.some((l) => l.kind === state.filter)) &&
       (!query ||
-        [g.record, g.targetId, ...g.changes.flatMap((c) => [c.before, c.after])].some((value) =>
-          value?.toLowerCase().includes(query),
+        [g, ...(g.saleLines ?? [])].some((op) =>
+          [op.record, op.targetId, ...op.changes.flatMap((c) => [c.before, c.after])].some(
+            (value) => value?.toLowerCase().includes(query),
+          ),
         )),
   )
 }
