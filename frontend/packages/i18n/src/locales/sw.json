@@ -2586,7 +2586,12 @@
       "quantity": "Kiasi cha bili",
       "price": "Bei kwa kipimo",
       "unavailable": "Mstari huu wa bili hauna chanzo halisi cha agizo la ununuzi kinachotumika. Sasisha na ukague asili yake.",
-      "description": "Kagua bili ya msambazaji na usahihishe thamani zake za kiuchumi. Bei ya kipimo ya agizo la ununuzi: {{price}}; kiasi kilichopokelewa: {{received}}. Gharama, madeni ya kulipa, jumla za bili na kiasi kilichotozwa cha agizo la ununuzi husasishwa pamoja. Punguzo zilizopo huhifadhiwa. Safu za kodi za asilimia zilizounganishwa na kiasi cha sarafu hukokotolewa upya kwa kutumia kiwango cha ubadilishaji cha tarehe ya bili. Ushahidi wa kodi au sarafu usiolingana lazima ukaguliwe; usipanue uvumilivu wa ulinganishaji ili kuondoa tofauti."
+      "description": "Agizo linaonyesha bei ya kipimo ya {{price}} na kiasi kilichopokelewa cha {{received}}.",
+      "source": "Bili #{{bill}} · Mstari #{{line}} · {{order}} · Mstari wa agizo #{{orderLine}}",
+      "effect": "Bili itabaki kama rasimu. Kuhifadhi husasisha gharama, madeni, jumla na kiasi kilichotozwa kwenye agizo. Seva huhifadhi punguzo na kukokotoa upya kodi za asilimia na kiasi cha fedha kwa kiwango cha ubadilishaji cha tarehe ya bili. Tatua tofauti kabla ya kuingiza kwenye leja.",
+      "saved": "Rasimu iliyohifadhiwa",
+      "proposed": "Badiliko lililopendekezwa",
+      "invalid": "Weka kiasi kikubwa kuliko sifuri na bei ya kipimo ya sifuri au zaidi. Hakikisha jumla iko ndani ya mipaka."
     },
     "importReview": {
       "title": "Jumla za udhibiti za chanzo",
@@ -6382,7 +6387,8 @@
     "conflict": "Neno au bidhaa inakinzana na taarifa zilizopo. Kagua data ya sasa kabla ya kujaribu tena.",
     "unverified": "Haikuwezekana kuthibitisha mabadiliko. Kagua msamiati wa sasa kabla ya kujaribu tena.",
     "unavailable": "Msamiati au bidhaa za kampuni hazipatikani.",
-    "refresh": "Pakia msamiati upya"
+    "refresh": "Pakia msamiati upya",
+    "restoreImpact": "Kurejesha neno hili kutaathiri uingizaji wa data wa baadaye. Idadi ya ukaguzi na rasimu inapatikana kwa maneno yanayotumika tu."
   },
   "crm": {
     "attribution": {
@@ -7030,6 +7036,8 @@
         }
       },
       "mergeContacts": {
+        "archive": "Mwasiliani wa kuhifadhi kwenye kumbukumbu",
+        "keep": "Mwasiliani wa kubakiza",
         "title": "Unganisha wawasiliani",
         "description": "Chagua rekodi ya mwasiliani ya kuhifadhi. Nyingine itahifadhiwa kwenye kumbukumbu na rekodi zinazohusiana zitaelekezwa upya.",
         "sections": {
@@ -13957,7 +13965,8 @@
         "title": "Mgawo wa dereva",
         "description": "Mkabidhi au ondoa mfanyakazi hai kama dereva wa gari.",
         "action": "Badilisha dereva",
-        "unassign": "Hakuna dereva (ondoa mgawo)"
+        "unassign": "Hakuna dereva (ondoa mgawo)",
+        "unavailable": "Haikuwezekana kuthibitisha dereva aliyepangiwa gari hili sasa."
       },
       "service": {
         "title": "Historia ya matengenezo",
@@ -14101,7 +14110,9 @@
           "telemetry": "Rekodi telemetri ya majaribio",
           "test": "Tuma kitendo cha majaribio",
           "delete": "Futa kifaa"
-        }
+        },
+        "thresholdUnitNotice": "Kanuni hii haihifadhi kipimo. Hakiki vikomo vyote viwili kwenye kifaa kabla ya kuhifadhi.",
+        "severity": "Ukali"
       },
       "errors": {
         "invalidHubId": "Ingiza ID halali ya kituo kikuu.",
@@ -17125,6 +17136,8 @@
       "replace": "Badilisha hadhira",
       "invalidAudience": "Tumia vitambulisho vya watumiaji vya heksadesimali vyenye herufi 64 na ID za majukumu za nambari chanya.",
       "replaceImpact": "Watumiaji {{oldUsers}} → {{users}}. Majukumu {{oldGroups}} → {{groups}}. Watazamaji bado wanahitaji ruhusa ya kufikia kila chanzo.",
+      "userChanges": "Vitambulisho vya watumiaji",
+      "roleChanges": "Vitambulisho vya majukumu",
       "incomplete": "Baadhi ya maarifa hayakuweza kuthibitishwa. Uchapishaji na usafirishaji vimesitishwa.",
       "personal": "Mpangilio wa kibinafsi unatumika",
       "arrangeMine": "Panga mwonekano wangu",
@@ -17603,7 +17616,9 @@
         "nonNegativePrice": "Bei haiwezi kuwa hasi",
         "pickProduct": "Chagua bidhaa",
         "quantityAboveZero": "Kiasi lazima kiwe juu ya sufuri"
-      }
+      },
+      "manualEdit": "Mabadiliko ya mkono",
+      "inlineSave": "Bonyeza Enter au uondoke kwenye sehemu hii ili kuhifadhi. Bonyeza Esc ili kughairi."
     },
     "pricelistItems": {
       "title": "Kanuni za orodha ya bei",
@@ -23063,6 +23078,13 @@
     }
   },
   "formalities": {
-    "title": "Daftari la wajibu wa biashara"
+    "title": "Daftari la wajibu wa biashara",
+    "owner": "Mhusika",
+    "reviewer": "Mkaguzi",
+    "proof": "Ushahidi unaohitajika",
+    "zone": "Saa za eneo",
+    "due": "Tarehe ya mwisho ya kipindi kinachoisha {{end}} (UTC)",
+    "compare": "Kagua mabadiliko ya kanuni hii ({{count}})",
+    "revision": "Toleo {{revision}}"
   }
 }

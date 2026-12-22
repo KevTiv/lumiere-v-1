@@ -2586,7 +2586,12 @@
       "quantity": "Quantité facturée",
       "price": "Prix unitaire",
       "unavailable": "Cette ligne de facture n'a aucune source de bon de commande exacte prise en charge. Actualisez et vérifiez sa traçabilité.",
-      "description": "Vérifiez la facture fournisseur et corrigez ses valeurs économiques. Prix unitaire du bon de commande : {{price}} ; quantité reçue : {{received}}. Les charges, les dettes fournisseurs, les totaux de la facture et les quantités facturées du bon de commande sont mis à jour ensemble. Les remises existantes sont conservées. Les lignes de taxes en pourcentage liées et les montants en devise sont recalculés à l'aide du taux de change à la date de la facture. Toute incohérence de taxe ou de devise doit être examinée ; n'élargissez pas les tolérances de rapprochement pour effacer un écart."
+      "description": "La commande indique un prix unitaire de {{price}} et une quantité reçue de {{received}}.",
+      "source": "Facture n° {{bill}} · Ligne n° {{line}} · {{order}} · Ligne de commande n° {{orderLine}}",
+      "effect": "La facture reste en brouillon. L’enregistrement actualise les charges, les dettes, les totaux et la quantité facturée de la commande. Le serveur conserve les remises et recalcule les taxes en pourcentage et les montants en devise au taux de la date de facturation. Résolvez les écarts avant de comptabiliser.",
+      "saved": "Brouillon enregistré",
+      "proposed": "Modification proposée",
+      "invalid": "Saisissez une quantité positive et un prix unitaire positif ou nul. Vérifiez que le total est dans les limites autorisées."
     },
     "importReview": {
       "title": "Totaux de contrôle source",
@@ -6382,7 +6387,8 @@
     "conflict": "Le terme ou le produit est en conflit avec les données actuelles. Vérifiez la dernière version avant de réessayer.",
     "unverified": "Modification non vérifiée. Consultez le vocabulaire actuel avant de réessayer.",
     "unavailable": "Vocabulaire ou produits de la société indisponibles.",
-    "refresh": "Recharger le vocabulaire"
+    "refresh": "Recharger le vocabulaire",
+    "restoreImpact": "La restauration de ce terme concerne les prochains imports. Seuls les termes actifs disposent de compteurs de vérifications et de brouillons."
   },
   "crm": {
     "attribution": {
@@ -7030,6 +7036,8 @@
         }
       },
       "mergeContacts": {
+        "archive": "Contact à archiver",
+        "keep": "Contact à conserver",
         "title": "Fusionner les contacts",
         "description": "Choisissez la fiche contact à conserver. L'autre sera archivée et les enregistrements associés seront réaffectés.",
         "sections": {
@@ -13957,7 +13965,8 @@
         "title": "Assignation du conducteur",
         "description": "Assigner ou désassigner un employé actif comme conducteur du véhicule.",
         "action": "Changer de conducteur",
-        "unassign": "Aucun conducteur (désassigner)"
+        "unassign": "Aucun conducteur (désassigner)",
+        "unavailable": "Impossible de vérifier l’affectation actuelle du conducteur."
       },
       "service": {
         "title": "Historique d’entretien",
@@ -14101,7 +14110,9 @@
           "telemetry": "Enregistrer une télémétrie de test",
           "test": "Envoyer une action de test",
           "delete": "Supprimer l'appareil"
-        }
+        },
+        "thresholdUnitNotice": "Cette règle ne conserve pas l’unité. Vérifiez les deux limites sur l’appareil avant d’enregistrer.",
+        "severity": "Gravité"
       },
       "errors": {
         "invalidHubId": "Saisissez un ID de hub valide.",
@@ -17125,6 +17136,8 @@
       "replace": "Remplacer les destinataires",
       "invalidAudience": "Utilisez des identités hexadécimales de 64 caractères et des identifiants de rôle numériques positifs.",
       "replaceImpact": "Utilisateurs {{oldUsers}} → {{users}}. Rôles {{oldGroups}} → {{groups}}. Chaque destinataire doit avoir accès à chaque source.",
+      "userChanges": "Identifiants des utilisateurs",
+      "roleChanges": "Identifiants des rôles",
       "incomplete": "Certains indicateurs n’ont pas pu être vérifiés. La publication et l’export sont suspendus.",
       "personal": "Disposition personnelle active",
       "arrangeMine": "Organiser ma vue",
@@ -17603,7 +17616,9 @@
         "nonNegativePrice": "Le prix ne peut pas être négatif",
         "pickProduct": "Choisissez un produit",
         "quantityAboveZero": "La quantité doit être supérieure à zéro"
-      }
+      },
+      "manualEdit": "Modification manuelle",
+      "inlineSave": "Appuyez sur Entrée ou quittez le champ pour enregistrer. Appuyez sur Échap pour annuler."
     },
     "pricelistItems": {
       "title": "Règles de tarification",
@@ -23063,6 +23078,13 @@
     }
   },
   "formalities": {
-    "title": "Registre des formalités"
+    "title": "Registre des formalités",
+    "owner": "Responsable",
+    "reviewer": "Vérificateur",
+    "proof": "Justificatifs requis",
+    "zone": "Fuseau horaire",
+    "due": "Échéance pour la période se terminant le {{end}} (UTC)",
+    "compare": "Examiner les modifications de cette règle ({{count}})",
+    "revision": "Révision {{revision}}"
   }
 }

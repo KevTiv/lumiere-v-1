@@ -1259,6 +1259,7 @@
     "older": "Show earlier changes",
     "prepareRestore": "Restore in editor",
     "restoreDraft": "Restoring the term removed in revision {{revision}}. Check the product and enter a new reason before saving. Previous reviews stay unchanged.",
+    "restoreImpact": "Restoring this term affects future imports. Review and draft counts are available only for active terms.",
     "retryHistory": "Retry history",
     "historyUnavailable": "History or usage counts could not be verified. Reload the vocabulary to check for changes.",
     "title": "Vocabulary",

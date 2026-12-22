@@ -645,6 +645,8 @@
         }
       },
       "mergeContacts": {
+        "archive": "Contact to archive",
+        "keep": "Contact to keep",
         "title": "Merge contacts",
         "description": "Choose which contact record to keep. The other will be archived and related records repointed.",
         "sections": {
