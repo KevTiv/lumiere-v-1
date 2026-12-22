@@ -13719,7 +13719,7 @@
         "partnerEmail": "E-mail",
         "state": "Statut",
         "priority": "Priorité",
-        "slaReached": "SLA respecté",
+        "slaReached": "Dépassement du SLA enregistré",
         "slaDeadline": "Échéance SLA",
         "createdAt": "Créé"
       },

@@ -453,7 +453,7 @@
         "partnerEmail": "Email",
         "state": "Status",
         "priority": "Priority",
-        "slaReached": "SLA met",
+        "slaReached": "SLA breach recorded",
         "slaDeadline": "SLA deadline",
         "createdAt": "Created"
       },
