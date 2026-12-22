@@ -8,4 +8,4 @@ where t.organization_id = $1::text::numeric and t.company_id = $2::text::numeric
     and t.actor_identity = $3 and t.request_id = $4 and not t.from_inspection
     and i.state <> 'excluded'
 order by i.batch_id, i.id
-limit 10001
+limit 16001

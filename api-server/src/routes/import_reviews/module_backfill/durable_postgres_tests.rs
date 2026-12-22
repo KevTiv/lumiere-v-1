@@ -101,9 +101,9 @@ pub(in crate::routes::import_reviews) async fn exercise_shop_sales_volume(
     let lookups = BackfillLookups {
         catalog: Catalog::from_rows(
             scope.organization,
-            &[json!({"organizationId":scope.organization,"id":11,"name":"Whole chicken"})],
+            &[json!({"organizationId":scope.organization,"id":11,"active":true,"name":"Whole chicken"})],
             &[
-                json!({"organizationId":scope.organization,"id":12,"productTmplId":11,"name":"Whole chicken / Kg","defaultCode":"004907"}),
+                json!({"organizationId":scope.organization,"id":12,"isActive":true,"productTmplId":11,"name":"Whole chicken / Kg","defaultCode":"004907"}),
             ],
         ),
         ..Default::default()

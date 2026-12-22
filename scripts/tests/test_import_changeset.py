@@ -62,6 +62,17 @@ class Comparison(unittest.TestCase):
             self.assertNotIn("HIST-", json.dumps(group))
         return result["groups"]
 
+    def test_full_workbook_size_includes_last_row_and_cross_date_conflict(self):
+        items = [sale(n, str(n)) for n in range(1, 11_415)]
+        items.append(sale(11_415, "last", day="2024-04-25"))
+        binding = dict(journal(), first=11_414, last=11_415)
+        result = preview(payload(items, journals=[binding]))
+        groups = result["groups"]
+        self.assertEqual(len(groups), 11_417)
+        self.assertEqual(groups[-3]["sources"][0]["itemId"], "11415")
+        self.assertEqual([g["kind"] for g in groups[-2:]], ["held", "held"])
+        self.assertLess(len(json.dumps(result, separators=(",", ":")).encode()), 32 * 1024**2)
+
     def test_reordering_preserves_group_identity_and_revision(self):
         rows = [sale(), sale(2, "B", product="Wings")]
         original = preview(payload(rows, journals=[journal("14000")]))

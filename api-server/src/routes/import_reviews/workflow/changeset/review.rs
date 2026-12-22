@@ -1,5 +1,8 @@
 //! Versioned commands. The client can select server groups, never submit posting data.
-use super::{digest, execute, plan::Plan, stale, ApiError, ShopSales, Task, Transaction};
+use super::{
+    digest, effects, execute, plan::Plan, stale, ApiError, Apply, Extras, ShopSales, Task,
+    Transaction,
+};
 use crate::{routes::import_reviews::model::decimal, wire_format::lower_hex};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -27,6 +30,7 @@ enum Action {
     Stage,
     Approve,
     Merge,
+    Recover,
     Cancel,
 }
 
@@ -36,7 +40,7 @@ fn invalid() -> ApiError {
 
 impl Command {
     pub fn merges(&self) -> bool {
-        matches!(self.action, Action::Merge)
+        matches!(self.action, Action::Merge | Action::Recover)
     }
     pub fn validate(&self) -> Result<(), ApiError> {
         if self.version < 0
@@ -56,7 +60,11 @@ impl Command {
         if self.staged.is_some() != stage
             || self.excluded.is_some() != stage
             || (!stage && self.focus.is_some())
-            || self.selection.is_some() != matches!(self.action, Action::Approve | Action::Merge)
+            || self.selection.is_some()
+                != matches!(
+                    self.action,
+                    Action::Approve | Action::Merge | Action::Recover
+                )
             || self.note.is_some() != matches!(self.action, Action::Approve | Action::Stage)
             || matches!(self.action, Action::Approve)
                 && self.note.as_ref().is_none_or(|s| s.trim().is_empty())
@@ -85,6 +93,8 @@ struct Review {
     note: String,
     focus: Option<String>,
     impact: Vec<Value>,
+    #[serde(default)]
+    effects: Vec<Value>,
     outcomes: Vec<Value>,
 }
 impl Review {
@@ -98,6 +108,7 @@ impl Review {
             note: String::new(),
             focus: None,
             impact: vec![],
+            effects: vec![],
             outcomes: vec![],
         }
     }
@@ -112,7 +123,13 @@ fn selected(ids: Vec<String>, valid: &BTreeSet<&str>) -> Result<Vec<String>, Api
     Ok(set.into_iter().collect())
 }
 
-fn stage(cmd: &mut Command, groups: &[Value], plan: &Plan, next: i32) -> Result<Review, ApiError> {
+fn stage(
+    cmd: &mut Command,
+    groups: &[Value],
+    plan: &Plan,
+    extras: &Extras,
+    next: i32,
+) -> Result<Review, ApiError> {
     let valid = groups
         .iter()
         .filter_map(|g| g["id"].as_str())
@@ -129,6 +146,19 @@ fn stage(cmd: &mut Command, groups: &[Value], plan: &Plan, next: i32) -> Result<
     let mut totals = BTreeMap::<&str, (i128, usize, usize)>::new();
     let mut seen = BTreeSet::new();
     for id in &staged {
+        if let Some(extra) = extras.get(id) {
+            if excluded.binary_search(id).is_ok() || !seen.insert(id) {
+                return Err(invalid());
+            }
+            // A native command may commit outside PostgreSQL. Never combine it with
+            // another operation until the authoritative native receipt is known.
+            if matches!(extra.adapter, "sku" | "draft_amendment") && staged.len() != 1 {
+                return Err(ApiError::BadRequest(
+                    "Review each native change separately".into(),
+                ));
+            }
+            continue;
+        }
         let bundle = plan.get(id).ok_or_else(stale)?;
         for required in std::iter::once(id).chain(&bundle.dependencies) {
             if excluded.binary_search(required).is_ok() || !seen.insert(required) {
@@ -144,7 +174,9 @@ fn stage(cmd: &mut Command, groups: &[Value], plan: &Plan, next: i32) -> Result<
         let text=format!("{}.{:06}",amount/1_000_000,amount%1_000_000);
         json!({"currency":currency,"amount":text.trim_end_matches('0').trim_end_matches('.'),"lines":lines,"journals":journals})
     }).collect();
+    let effects = effects::impact(staged.iter().filter_map(|id| extras.get(id)))?;
     Ok(Review {
+        effects,
         staged,
         excluded,
         impact,
@@ -152,6 +184,14 @@ fn stage(cmd: &mut Command, groups: &[Value], plan: &Plan, next: i32) -> Result<
         focus: cmd.focus.take(),
         ..Review::empty(next, "draft")
     })
+}
+
+// PostgreSQL jsonb may reorder object fields. Bind approval to the same canonical
+// source and proposed values on both sides of the storage round trip.
+fn selection_digest(proposal: &Value, baselines: &Value) -> Result<String, ApiError> {
+    let mut frozen = json!([proposal, baselines]);
+    frozen.sort_all_objects();
+    digest(&frozen)
 }
 
 impl Snapshot {
@@ -181,6 +221,21 @@ impl Snapshot {
         if (state.revision != revision || state.grant != task.grant)
             && matches!(state.review.status.as_str(), "draft" | "approved")
         {
+            // A native write may have succeeded before its SQL receipt committed.
+            // Retain the immutable pointer for a receipt check by the same approver.
+            if state.grant == task.grant
+                && state.review.status == "approved"
+                && state.approver.as_deref() == Some(task.viewer.actor)
+                && state.review.staged.len() == 1
+                && state.review.effects.len() == 1
+                && matches!(
+                    state.review.effects[0]["adapter"].as_str(),
+                    Some("sku" | "draft_amendment")
+                )
+            {
+                state.review.status = "stale".into();
+                return Ok(state);
+            }
             // Handoff transfers the conversation, never the approval or exclusions.
             state.review = Review {
                 note: state.review.note,
@@ -206,6 +261,11 @@ impl Snapshot {
         let mut view = json!(self.review);
         view["canApply"] =
             json!(self.review.status == "approved" && self.approver.as_deref() == Some(actor));
+        view["canRecover"] = json!(
+            self.review.status == "stale"
+                && self.approver.as_deref() == Some(actor)
+                && self.review.selection.is_some()
+        );
         view
     }
     pub(super) fn selection(&self) -> Result<&str, ApiError> {
@@ -224,6 +284,9 @@ impl Snapshot {
             plan,
             owner,
             platform_user,
+            extras,
+            live,
+            release,
         } = context;
         let actor = task.viewer.actor;
         let payload = digest(&(actor, &cmd))?;
@@ -253,12 +316,25 @@ impl Snapshot {
             return Err(stale());
         }
         let next = cmd.version.checked_add(1).ok_or_else(stale)?;
+        if matches!(cmd.action, Action::Approve | Action::Merge)
+            && self.review.staged.iter().any(|id| {
+                !release.permits(
+                    &cmd.producer,
+                    extras.get(id).map_or("journal", |e| e.adapter),
+                )
+            })
+        {
+            return Err(ApiError::Forbidden(
+                "This operation is not enabled for this company and surface".into(),
+            ));
+        }
         match cmd.action {
             Action::Stage => {
                 let mut review = stage(
                     &mut cmd,
                     output["groups"].as_array().ok_or_else(stale)?,
                     plan,
+                    extras,
                     next,
                 )?;
                 let proposal = json!({"revision":cmd.revision,"review":review,"operator":actor,"grant":task.grant});
@@ -266,10 +342,10 @@ impl Snapshot {
                     review
                         .staged
                         .iter()
-                        .map(|id| json!({"groupId":id,"bundle":plan[id]}))
+                        .map(|id| json!({"groupId":id,"bundle":plan.get(id),"effect":extras.get(id)}))
                         .collect(),
                 );
-                let selection = digest(&(&proposal, &baselines))?;
+                let selection = selection_digest(&proposal, &baselines)?;
                 tx.execute("INSERT INTO lumiere_platform.import_changeset_revision
                     (organization_id,company_id,actor_identity,request_id,revision,parent_revision,schema_version,policy_version,producer,proposal,baselines)
                     VALUES ($1::text::numeric,$2::text::numeric,$3,$4,$5,$6,1,1,$7,$8,$9)",
@@ -305,20 +381,36 @@ impl Snapshot {
                 {
                     return Err(stale());
                 }
-                let execution = execute::Execution {
-                    task,
-                    owner: owner.ok_or_else(stale)?,
-                    platform_user,
-                    selection: self.selection()?,
-                    key: &cmd.request_key,
-                };
                 let mut outcomes = Vec::new();
                 for id in &self.review.staged {
-                    outcomes.push(
-                        execution
-                            .apply(tx, id, plan.get(id).ok_or_else(stale)?)
-                            .await?,
-                    );
+                    if let Some(extra) = extras.get(id) {
+                        let (state, session, ctx) = live.ok_or_else(stale)?;
+                        let op = Apply {
+                            task,
+                            selection: self.selection()?,
+                            key: &cmd.request_key,
+                            note: &self.review.note,
+                            group: id,
+                            ctx,
+                            state,
+                            session,
+                            adapter: extra.adapter,
+                        };
+                        outcomes.push(effects::apply(tx, &op, extra).await?);
+                    } else {
+                        let execution = execute::Execution {
+                            task,
+                            owner: owner.ok_or_else(stale)?,
+                            platform_user,
+                            selection: self.selection()?,
+                            key: &cmd.request_key,
+                        };
+                        outcomes.push(
+                            execution
+                                .apply(tx, id, plan.get(id).ok_or_else(stale)?)
+                                .await?,
+                        );
+                    }
                 }
                 self.review.status = if outcomes.iter().all(|o| o["status"] == "verified") {
                     "verified"
@@ -327,6 +419,55 @@ impl Snapshot {
                 }
                 .into();
                 self.review.outcomes = outcomes;
+            }
+            Action::Recover => {
+                if self.review.status != "stale"
+                    || self.review.selection != cmd.selection
+                    || self.approver.as_deref() != Some(actor)
+                    || self.grant != task.grant
+                    || self.review.staged.len() != 1
+                {
+                    return Err(stale());
+                }
+                let selection = self.selection()?;
+                let group = &self.review.staged[0];
+                let row=tx.query_opt("SELECT proposal,baselines FROM lumiere_platform.import_changeset_revision
+                    WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND actor_identity=$3
+                    AND request_id=$4 AND revision=$5",
+                    &[&task.org,&task.company,&task.creator,&task.request,&selection])
+                    .await.map_err(ApiError::internal)?.ok_or_else(stale)?;
+                let proposal: Value = row.get(0);
+                let baselines: Value = row.get(1);
+                if selection_digest(&proposal, &baselines)? != selection
+                    || proposal["grant"] != task.grant
+                    || proposal["revision"] != self.revision
+                    || !baselines.as_array().is_some_and(|b| b.len() == 1)
+                    || baselines[0]["groupId"] != *group
+                    || !baselines[0]["bundle"].is_null()
+                {
+                    return Err(stale());
+                }
+                let extra = effects::restore(&baselines[0]["effect"])?;
+                let (state, session, ctx) = live.ok_or_else(stale)?;
+                let op = Apply {
+                    task,
+                    selection,
+                    key: &cmd.request_key,
+                    note: &self.review.note,
+                    group,
+                    ctx,
+                    state,
+                    session,
+                    adapter: extra.adapter,
+                };
+                let outcome = effects::recover(tx, &op, &extra).await?;
+                self.review.status = if outcome["status"] == "verified" {
+                    "verified"
+                } else {
+                    "partial"
+                }
+                .into();
+                self.review.outcomes = vec![outcome];
             }
             Action::Cancel => {
                 if !matches!(self.review.status.as_str(), "draft" | "approved") {
@@ -349,6 +490,13 @@ pub(super) struct Context<'a> {
     pub task: &'a Task<'a>,
     pub output: &'a Value,
     pub plan: &'a Plan,
+    pub extras: &'a Extras,
+    pub release: &'a effects::Release,
+    pub live: Option<(
+        &'a crate::state::AppState,
+        &'a crate::session::ApiSession,
+        &'a crate::trusted_context::TrustedOperationContext,
+    )>,
     pub owner: Option<&'a ShopSales<'a>>,
     pub platform_user: &'a str,
 }

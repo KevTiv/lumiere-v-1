@@ -1,5 +1,5 @@
 """Bounded, side-effect-free comparison of server-selected evidence and records."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
@@ -181,8 +181,25 @@ def compare_journals(lines, journals, groups):
     by_day, by_id = defaultdict(list), defaultdict(list)
     for line in lines:
         by_day[day(line)].append(line)
+    # Index the sheet once. A binding that spans several report dates must
+    # still block every affected day, even when it appears last in the file.
+    coordinates = defaultdict(list)
+    for index, line in enumerate(lines):
+        checksum, sheet, row = coordinate(line)
+        coordinates[(checksum, sheet)].append((row, index))
+    for positions in coordinates.values():
+        positions.sort()
+    candidates, days = defaultdict(set), defaultdict(set)
     for journal in journals:
-        by_id[journal["id"]].append(journal)
+        target = journal["id"]
+        by_id[target].append(journal)
+        positions = coordinates[(journal["sha256"], journal["sheet"])]
+        start = bisect_left(positions, (journal["first"],))
+        end = bisect_right(positions, (journal["last"], len(lines)))
+        for _, index in positions[start:end]:
+            report = day(lines[index])
+            candidates[report].add(target)
+            days[target].add(report)
     blocked = {(r["batchId"], r["itemId"]) for g in groups
                if g["kind"] in (Kind.CONFLICT, Kind.HELD) for r in g["sources"]}
     for members in by_day.values():
@@ -192,8 +209,7 @@ def compare_journals(lines, journals, groups):
             checksum, sheet, row = coordinate(line)
             return (checksum == entry["sha256"] and sheet == entry["sheet"]
                     and entry["first"] <= row <= entry["last"])
-        matches = [entries for entries in by_id.values()
-                   if any(covered(e, x) for e in entries for x in members)]
+        matches = [by_id[target] for target in candidates[day(members[0])]]
         if not matches and not controls:
             continue
         if len(matches) > 1 or len(controls) > 1:
@@ -210,7 +226,7 @@ def compare_journals(lines, journals, groups):
         total = sum(Decimal(x["amount"]) for x in sales)
         proposal = {**ref, "amount": format(total, "f")}
         if (any(not any(covered(e, x) for e in links) for x in members)
-                or any(day(x) != day(ref) and any(covered(e, x) for e in links) for x in lines)
+                or len(days[entry["id"]]) != 1
                 or entry.get("date") != ref["start"] or entry.get("currency") != ref["currency"]
                 or entry.get("state") not in ("posted", "draft") or not entry.get("amount")
                 or (controls and Decimal(ref["amount"]) != total)):

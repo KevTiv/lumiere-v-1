@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::{process::Stdio, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const OUTPUT_LIMIT: u64 = 16 * 1024 * 1024;
+const OUTPUT_LIMIT: u64 = 32 * 1024 * 1024;
 
 fn unavailable() -> ApiError {
     ApiError::Unavailable("Could not compare the saved review. Retry this preview.".into())
@@ -29,6 +29,9 @@ pub(super) async fn compare(input: Value) -> Result<Value, ApiError> {
     let mut stdin = child.stdin.take().ok_or_else(unavailable)?;
     let stdout = child.stdout.take().ok_or_else(unavailable)?;
     let bytes = serde_json::to_vec(&input).map_err(ApiError::internal)?;
+    let company = input["companyId"].clone();
+    let task = input["taskId"].clone();
+    drop(input);
     let output = tokio::time::timeout(Duration::from_secs(20), async {
         let write = async move {
             stdin.write_all(&bytes).await?;
@@ -56,8 +59,8 @@ pub(super) async fn compare(input: Value) -> Result<Value, ApiError> {
     .map_err(|_| unavailable())??;
     let result: Value = serde_json::from_slice(&output).map_err(|_| unavailable())?;
     if result["version"] != 1
-        || result["companyId"] != input["companyId"]
-        || result["taskId"] != input["taskId"]
+        || result["companyId"] != company
+        || result["taskId"] != task
         || !result["groups"].is_array()
     {
         return Err(unavailable());

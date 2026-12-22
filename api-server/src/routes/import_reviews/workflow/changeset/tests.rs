@@ -146,6 +146,15 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
             )?)
             .await?;
     }
+    if path.join("import_changeset_operations_expand.sql").exists() {
+        for name in ["import_workflow", "import_changeset_operations"] {
+            client
+                .batch_execute(&std::fs::read_to_string(
+                    path.join(format!("{name}_expand.sql")),
+                )?)
+                .await?;
+        }
+    }
     client.batch_execute("ALTER TABLE lumiere_platform.import_task_review ADD COLUMN from_inspection boolean NOT NULL DEFAULT false;
         INSERT INTO lumiere_platform.import_task(organization_id,company_id,actor_identity,request_id,conversation_key,request_sha256,state,decision_request,approved_mode)
         VALUES(7,4097,'owner',repeat('a',32),'t',repeat('b',64),'needs_review','{}','prepare_import');
@@ -196,7 +205,98 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
     let plan = plan::Plan::from([(group.clone(), bundle)]);
     let revision = "b".repeat(64);
     let output = json!({"revision":revision,"groups":[{"id":group},{"id":dep},{"id":other}]});
+    // Exercise native staging and stale recovery pointers against the same
+    // schema. A savepoint isolates this rehearsal from the journal merge.
+    {
+        let mut check = tx.transaction().await?;
+        let native = Extras::from([(
+            other.clone(),
+            Extra {
+                adapter: "sku",
+                amount: None,
+                currency: None,
+                lines: 1,
+                target: Some("55".into()),
+                payload: json!({"sku":"WINGS-KG","product":"55"}),
+            },
+        )]);
+        let rollout = effects::Release::parse(task.viewer, "7/4097/erp/sku");
+        let ctx = || review::Context {
+            extras: &native,
+            release: &rollout,
+            live: None,
+            task: &task,
+            output: &output,
+            plan: &plan,
+            owner: None,
+            platform_user: "owner",
+        };
+        let mut current = Snapshot::load(&check, &task, &revision)
+            .await
+            .map_err(failure)?;
+        let mut select = command("stage", 0);
+        select["note"] = json!("Confirm identity");
+        select["excluded"] = json!([]);
+        select["staged"] = json!([group, other]);
+        ensure!(current
+            .change(&mut check, ctx(), serde_json::from_value(select.clone())?)
+            .await
+            .is_err());
+        select["staged"] = json!([other]);
+        current
+            .change(&mut check, ctx(), serde_json::from_value(select)?)
+            .await
+            .map_err(failure)?;
+        let mut authorize = command("approve", 1);
+        authorize["selection"] = json!(current.selection().map_err(failure)?);
+        authorize["note"] = json!("Checked unit");
+        authorize["producer"] = json!("harness");
+        ensure!(current
+            .change(
+                &mut check,
+                ctx(),
+                serde_json::from_value(authorize.clone())?
+            )
+            .await
+            .is_err());
+        authorize["producer"] = json!("erp");
+        current
+            .change(&mut check, ctx(), serde_json::from_value(authorize)?)
+            .await
+            .map_err(failure)?;
+        let drift = Snapshot::load(&check, &task, &"7".repeat(64))
+            .await
+            .map_err(failure)?;
+        ensure!(
+            drift.public("owner")["canRecover"] == true
+                && drift.public("owner")["canApply"] == false
+        );
+        ensure!(drift.public("other")["canRecover"] == false);
+        let mut granted = self::task();
+        granted.grant += 1;
+        ensure!(
+            Snapshot::load(&check, &granted, &revision)
+                .await
+                .map_err(failure)?
+                .public("owner")["canRecover"]
+                == false
+        );
+        let history = effects::history(&check, &task, None)
+            .await
+            .map_err(failure)?;
+        ensure!(
+            history.len() == 2
+                && history[0]["status"] == "approved"
+                && !json!(history).to_string().contains("WINGS")
+        );
+        check.rollback().await?;
+    }
+    let extras = Extras::new();
+    let release = effects::Release::parse(task.viewer, "7/4097/erp/journal");
     let context = || review::Context {
+        extras: &extras,
+        release: &release,
+        live: None,
         task: &task,
         output: &output,
         plan: &plan,
@@ -379,6 +479,14 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
             "unexpected count for {table}"
         );
     }
+    let audit = client.transaction().await?;
+    let pack = export::evidence(&audit, &task).await.map_err(failure)?;
+    ensure!(
+        pack["scope"]["companyId"] == "4097"
+            && pack["receipts"].as_array().is_some_and(|r| r.len() == 1)
+    );
+    ensure!(!pack.to_string().contains("owner") && !pack.to_string().contains("WHOLE CHICKENS"));
+    audit.commit().await?;
     let rows = client
         .query(
             include_str!("insights/verified.sql"),
