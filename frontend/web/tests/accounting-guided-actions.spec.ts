@@ -134,7 +134,7 @@ for (const width of [390, 768, 1440]) {
       await page.setViewportSize({ width, height: 844 })
       await openUsabilityForms(page)
       await use(page)
-    }, { timeout: 90_000 }],
+    }, { scope: "test", timeout: 90_000 }],
   })
 
   formTest(`record form columns follow the editor width at ${width}px`, async ({ page }) => {
