@@ -1070,6 +1070,7 @@ function SubscriptionsClientLoaded({
     createPageContentSection({
       id: "subscription-overview",
       title: t("subscriptions.workflow.needsAttention"),
+      hideTitle: true,
       content: <SubscriptionOverview scope={{ organizationId: orgId, companyId: operatingCompanyId }} subscriptions={{ rows: subscriptions, state: dataState.subscriptions }} dueToBill={{ rows: dueToBill, state: dataState["due-to-bill"] }} pastDue={{ rows: pastDue, state: dataState["past-due"] }} canCreate={permissionsReady !== false && checkPermission("subscription", "create").allowed && dataState.subscriptions.status === "ready"} onCreate={() => setCreateOpen(true)} />,
     }),
     ...billingCalendar,
@@ -1082,6 +1083,7 @@ function SubscriptionsClientLoaded({
     ...(canImportPlans || canImportSubscriptions ? [createPageContentSection({
       id: "subscription-imports",
       title: t("subscriptions.workflow.imports"),
+      hideTitle: true,
       content: (
         <ImportMenu options={[
           {

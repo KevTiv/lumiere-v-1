@@ -275,7 +275,7 @@ export function PageCompositionGallery({
                 })}
               </span>
             </div>
-            <div className="max-h-44 space-y-1 overflow-y-auto md:h-[min(42dvh,23rem)] md:max-h-none">
+            <div className="space-y-1 md:h-[min(42dvh,23rem)] md:overflow-y-auto md:pr-1">
               {catalogNotice?.status === "loading" ? (
                 <p role="status" className="p-3 text-sm text-muted-foreground">{t("common.loading")}</p>
               ) : (

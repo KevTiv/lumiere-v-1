@@ -241,3 +241,35 @@ td {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keep controls readable on independently coloured rails and headers. */
+.ui-workspace-sidebar {
+  --foreground: var(--sidebar-foreground);
+  --muted-foreground: var(--sidebar-foreground);
+  --muted: var(--sidebar-accent);
+  --divider: var(--sidebar-border);
+  --ring: var(--sidebar-ring);
+}
+
+.ui-sidebar-brand {
+  background: hsl(var(--sidebar-title-bg));
+  --sidebar-foreground: var(--sidebar-title);
+  --foreground: var(--sidebar-title);
+  --muted-foreground: var(--sidebar-title);
+  --ring: var(--sidebar-title);
+}
+
+.ui-workspace-header {
+  --foreground: var(--header-foreground);
+  --muted-foreground: var(--header-foreground);
+  --sidebar-foreground: var(--header-foreground);
+  --muted: var(--header);
+  --ring: var(--header-foreground);
+  --background: var(--header);
+}
+
+.ui-workspace-header button:is(:hover, [aria-expanded="true"]),
+.ui-sidebar-brand button:is(:hover, [aria-expanded="true"]) {
+  background-color: hsl(var(--foreground) / 0.12);
+  color: hsl(var(--foreground));
+}

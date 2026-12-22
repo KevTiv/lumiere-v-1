@@ -1244,7 +1244,8 @@
       "foldersLoading": "Gupakurura amadosiye. Ibikorwa byo kohereza no kurema file nshya bizaboneka amadosiye namara gutegurwa.",
       "foldersDenied": "Nta burenganzira ufite bwo kugera ku madosiye. Ushobora ariko kugenzura file zihari.",
       "foldersUnavailable": "Ntibyakunze gupakurura amadosiye. Ushobora ariko kugenzura file zihari. Ongera ugerageze amadosiye kugira ngo usubizeho kohereza no kurema file nshya.",
-      "uploadFiles": "Kohereza file"
+      "uploadFiles": "Kohereza file",
+      "filesLoaded_other": "File {{count}} zapakuruwe"
     },
     "studio": {
       "fields": {
@@ -3220,7 +3221,8 @@
     "workflow": {
       "queues": {
         "due": {
-          "title": "Ibigomba gukorerwa invoice"
+          "title": "Ibigomba gukorerwa invoice",
+          "action": "Suzuma ibigomba gukorerwa invoice"
         },
         "paused": {
           "title": "Gukora invoice byahagaritswe"
@@ -3435,7 +3437,7 @@
         "trend": "Imigendekere ya order zemejwe",
         "measure": "Agaciro ka order",
         "distribution": "Order hakurikijwe imiterere iriho ubu",
-        "trendHint": "Igiteranyo cya order zemejwe n'izarangiye buri kwezi kwa order, bigarukira ku gihe cyahiswemo. Amezi atuzuye ntabarwa nk'ayuzuye.",
+        "trendHint": "Igiteranyo cya order zemejwe n'izarangiye hakurikijwe itariki ya order mu gihe cyahiswemo.",
         "basis": "Igiteranyo cya order kirimo imisoro. Inyandiko z'ibiciro ni order ziri mu nyandiko y'ibanze cyangwa zoherejwe. Agaciro ka order zemejwe gahurizwa hamwe hakurikijwe itariki ya order n'imiterere iriho ubu, ntabwo ari ifoto y'amateka y'ibyanditswe, inyungu yemewe mu ibaruramari, invoice z'abakiriya cyangwa amafaranga yakiriwe. Amafaranga atandukanye ntabwo avangwa.",
         "browse": "Shakisha order muri iri faranga"
       },
@@ -3447,7 +3449,7 @@
         "trend": "Imigendekere ya order zo kugura",
         "measure": "Agaciro ka order yo kugura",
         "distribution": "Order zo kugura hakurikijwe imiterere iriho ubu",
-        "trendHint": "Igiteranyo cya order zo kugura zemejwe n'izarangiye buri kwezi kwa order, bigarukira ku gihe cyahiswemo. Amezi atuzuye ntabarwa nk'ayuzuye.",
+        "trendHint": "Igiteranyo cya order zo kugura zemejwe n'izarangiye hakurikijwe itariki ya order mu gihe cyahiswemo.",
         "basis": "Igiteranyo cya order zo kugura kirimo imisoro. Order zo kugura zemejwe zifunguye ubu ziri mu cyiciro cyo kugura. Ibi ni ibyiyemejwe mu nyandiko biriho ubu bihurizwa hamwe hakurikijwe itariki ya order, ntabwo ari amafaranga yasohotse yishyuriwe invoice, ayishyuwe mu ntoki cyangwa ibyiyemejwe bya kera. Imirongo y'ibyakirwa bitinze ntiyinjizamo order zakiriwe zose; nta gipimo cyo kugezwaho ku gihe kibarwa. Amafaranga atandukanye ntabwo avangwa.",
         "browse": "Shakisha order zo kugura muri iri faranga"
       },
@@ -3460,7 +3462,7 @@
         "trend": "Imigendekere ya report z'ibyakozweho amafaranga",
         "measure": "Agaciro ka report",
         "distribution": "Report z'ibyakozweho amafaranga ukurikije uko zihagaze ubu",
-        "trendHint": "Igiteranyo cya report zoherejwe, izemejwe, izanditswe mu ibaruramari n'izarangiye buri kwezi zakorewemo. Report z'agateganyo n'izanzwe ntizibarirwamo; amezi ataruzura ntiyongerwamo ibigereranyo.",
+        "trendHint": "Igiteranyo cy'amafaranga yakoreshejwe muri report zoherejwe, izemejwe, izanditswe mu ibaruramari n'izarangiye hakurikijwe itariki zakoreweho. Report z'agateganyo n'izanzwe ntizibarirwamo.",
         "basis": "Imibare ikoresha gusa imitwe ya report z'ibyakozweho amafaranga, ntikoresha imitwe wongeyeho imirongo y'ibyakozwe. Igaragaza uko inyandiko zihagaze ubu zishyizwe hamwe ukurikije itariki zakoreweho, atari amateka y'itariki zemejweho, ibyanditswe mu gitabo cy'ibaruramari cyangwa amafaranga yasubijwe. Igenzura ry'inyemezabwishyu n'amakarita riguma mu gice cy'ibikorwa. Amoko y'amafaranga ntabwo avangwa na rimwe.",
         "browse": "Reba report muri ubu bwoko bw'ifaranga"
       },
@@ -3472,7 +3474,7 @@
         "trend": "Imigendekere y'ikorwa rya report",
         "measure": "Report z'amafaranga yasohotse zakozwe",
         "distribution": "Report ukurikije uko zihagaze ubu",
-        "trendHint": "Umubare w'imitwe ya report z'imari ukurikije ukwezi zakorewemo, atari ibihe by'ibaruramari report zireba. Amezi ataruzura ntiyongerwamo ibigereranyo.",
+        "trendHint": "Report z'imari zibarwa hakurikijwe itariki buri report yakoreweho.",
         "basis": "Ibisohoka byateguwe ni report zikorwa cyangwa zoherezwa hanze ubu. Imibare ireba amoko yose y'amafaranga mu kigo cyahiswemo; nta mafaranga, ibihe bitandukanye bya report, amafoto y'ibiharuro cyangwa imirongo y'ibaruramari biteranyirizwa hamwe. Koherezwa hanze ni imiterere yanditswe, si gihamya ko byageze ku wo bigenewe. Inyandiko z'imari, imbonerahamwe z'ibaruramari, imbonerahamwe zisobanura n'imbonerahamwe zibitswe bigumana ibice byabyo bisanzwe.",
         "browse": "Reba report z'imari"
       }

@@ -610,7 +610,8 @@
       "uploadHint": "Uploads start as soon as you choose or drop files.",
       "uploadLimitsLabel": "File types and limits",
       "uploadLimits": "PDF up to 16 MiB. PNG, JPEG or WebP up to 20 MiB. XLSX up to 5 MB. CSV, text or JSON up to 2 MB.",
-      "uploadUnconfirmed": "Upload not confirmed"
+      "uploadUnconfirmed": "Upload not confirmed",
+      "filesLoaded_other": "{{count}} loaded files"
     },
     "studio": {
       "templateDesignActions": "Template design actions",
