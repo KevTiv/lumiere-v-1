@@ -2455,6 +2455,16 @@ const PARAMS_DECIDE_AI_SYMBOLIC_PROPOSAL: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("DecideAiSymbolicProposalParams") },
 ];
+const PARAMS_DECIDE_LEAVE_SUBMISSION: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "payload_json", kind: ScalarKind::String, ref_target: None },
+];
+const PARAMS_DECIDE_TIMESHEET_SUBMISSIONS: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "payload_json", kind: ScalarKind::String, ref_target: None },
+];
 const PARAMS_DECIDE_WORKFLOW_HUMAN_TASK: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("DecideWorkflowHumanTaskParams") },
@@ -4555,6 +4565,16 @@ const PARAMS_RESUBMIT_BANK_STATEMENT_SETTLEMENT: &[ReducerParam] = &[
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "line_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("ResubmitBankStatementSettlementParams") },
+];
+const PARAMS_RESUBMIT_LEAVE: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "payload_json", kind: ScalarKind::String, ref_target: None },
+];
+const PARAMS_RESUBMIT_TIMESHEET: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "payload_json", kind: ScalarKind::String, ref_target: None },
 ];
 const PARAMS_RESUBMIT_WORKFLOW_HUMAN_TASK: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -7434,6 +7454,8 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "deactivate_revenue_recognition_rule", contract_operation_id: "erp.deactivate_revenue_recognition_rule", params: PARAMS_DEACTIVATE_REVENUE_RECOGNITION_RULE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "deactivate_subscription_plan", contract_operation_id: "erp.deactivate_subscription_plan", params: PARAMS_DEACTIVATE_SUBSCRIPTION_PLAN, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "decide_ai_symbolic_proposal", contract_operation_id: "erp.decide_ai_symbolic_proposal", params: PARAMS_DECIDE_AI_SYMBOLIC_PROPOSAL, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "decide_leave_submission", contract_operation_id: "erp.decide_leave_submission", params: PARAMS_DECIDE_LEAVE_SUBMISSION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "decide_timesheet_submissions", contract_operation_id: "erp.decide_timesheet_submissions", params: PARAMS_DECIDE_TIMESHEET_SUBMISSIONS, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "decide_workflow_human_task", contract_operation_id: "erp.decide_workflow_human_task", params: PARAMS_DECIDE_WORKFLOW_HUMAN_TASK, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "delete_account_asset", contract_operation_id: "erp.delete_account_asset", params: PARAMS_DELETE_ACCOUNT_ASSET, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "delete_account_bank_statement", contract_operation_id: "erp.delete_account_bank_statement", params: PARAMS_DELETE_ACCOUNT_BANK_STATEMENT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -7872,6 +7894,8 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "restore_product_category", contract_operation_id: "erp.restore_product_category", params: PARAMS_RESTORE_PRODUCT_CATEGORY, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "restore_proposal_version", contract_operation_id: "erp.restore_proposal_version", params: PARAMS_RESTORE_PROPOSAL_VERSION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "resubmit_bank_statement_settlement", contract_operation_id: "erp.resubmit_bank_statement_settlement", params: PARAMS_RESUBMIT_BANK_STATEMENT_SETTLEMENT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "resubmit_leave", contract_operation_id: "erp.resubmit_leave", params: PARAMS_RESUBMIT_LEAVE, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
+    ReducerContract { name: "resubmit_timesheet", contract_operation_id: "erp.resubmit_timesheet", params: PARAMS_RESUBMIT_TIMESHEET, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "resubmit_workflow_human_task", contract_operation_id: "erp.resubmit_workflow_human_task", params: PARAMS_RESUBMIT_WORKFLOW_HUMAN_TASK, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
     ReducerContract { name: "resume_ai_run_checked", contract_operation_id: "erp.resume_ai_run_checked", params: PARAMS_RESUME_AI_RUN_CHECKED, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "resume_subscription", contract_operation_id: "erp.resume_subscription", params: PARAMS_RESUME_SUBSCRIPTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -9011,6 +9035,8 @@ pub mod reducer_names {
     pub const DEACTIVATE_REVENUE_RECOGNITION_RULE: ReducerName = ReducerName::new("deactivate_revenue_recognition_rule");
     pub const DEACTIVATE_SUBSCRIPTION_PLAN: ReducerName = ReducerName::new("deactivate_subscription_plan");
     pub const DECIDE_AI_SYMBOLIC_PROPOSAL: ReducerName = ReducerName::new("decide_ai_symbolic_proposal");
+    pub const DECIDE_LEAVE_SUBMISSION: ReducerName = ReducerName::new("decide_leave_submission");
+    pub const DECIDE_TIMESHEET_SUBMISSIONS: ReducerName = ReducerName::new("decide_timesheet_submissions");
     pub const DECIDE_WORKFLOW_HUMAN_TASK: ReducerName = ReducerName::new("decide_workflow_human_task");
     pub const DELETE_ACCOUNT_ASSET: ReducerName = ReducerName::new("delete_account_asset");
     pub const DELETE_ACCOUNT_BANK_STATEMENT: ReducerName = ReducerName::new("delete_account_bank_statement");
@@ -9449,6 +9475,8 @@ pub mod reducer_names {
     pub const RESTORE_PRODUCT_CATEGORY: ReducerName = ReducerName::new("restore_product_category");
     pub const RESTORE_PROPOSAL_VERSION: ReducerName = ReducerName::new("restore_proposal_version");
     pub const RESUBMIT_BANK_STATEMENT_SETTLEMENT: ReducerName = ReducerName::new("resubmit_bank_statement_settlement");
+    pub const RESUBMIT_LEAVE: ReducerName = ReducerName::new("resubmit_leave");
+    pub const RESUBMIT_TIMESHEET: ReducerName = ReducerName::new("resubmit_timesheet");
     pub const RESUBMIT_WORKFLOW_HUMAN_TASK: ReducerName = ReducerName::new("resubmit_workflow_human_task");
     pub const RESUME_AI_RUN_CHECKED: ReducerName = ReducerName::new("resume_ai_run_checked");
     pub const RESUME_SUBSCRIPTION: ReducerName = ReducerName::new("resume_subscription");
@@ -10561,6 +10589,8 @@ macro_rules! reducer_call {
     ("deactivate_revenue_recognition_rule", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DEACTIVATE_REVENUE_RECOGNITION_RULE, $args) };
     ("deactivate_subscription_plan", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DEACTIVATE_SUBSCRIPTION_PLAN, $args) };
     ("decide_ai_symbolic_proposal", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DECIDE_AI_SYMBOLIC_PROPOSAL, $args) };
+    ("decide_leave_submission", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DECIDE_LEAVE_SUBMISSION, $args) };
+    ("decide_timesheet_submissions", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DECIDE_TIMESHEET_SUBMISSIONS, $args) };
     ("decide_workflow_human_task", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DECIDE_WORKFLOW_HUMAN_TASK, $args) };
     ("delete_account_asset", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_ACCOUNT_ASSET, $args) };
     ("delete_account_bank_statement", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::DELETE_ACCOUNT_BANK_STATEMENT, $args) };
@@ -10999,6 +11029,8 @@ macro_rules! reducer_call {
     ("restore_product_category", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESTORE_PRODUCT_CATEGORY, $args) };
     ("restore_proposal_version", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESTORE_PROPOSAL_VERSION, $args) };
     ("resubmit_bank_statement_settlement", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUBMIT_BANK_STATEMENT_SETTLEMENT, $args) };
+    ("resubmit_leave", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUBMIT_LEAVE, $args) };
+    ("resubmit_timesheet", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUBMIT_TIMESHEET, $args) };
     ("resubmit_workflow_human_task", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUBMIT_WORKFLOW_HUMAN_TASK, $args) };
     ("resume_ai_run_checked", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUME_AI_RUN_CHECKED, $args) };
     ("resume_subscription", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::RESUME_SUBSCRIPTION, $args) };

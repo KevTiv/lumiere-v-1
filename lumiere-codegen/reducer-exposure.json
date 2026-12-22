@@ -5458,6 +5458,26 @@
       "name": "upsert_payment_provider_connection",
       "exposure": "denied",
       "reason": "spacetimedb/src/integrations/payment_provider.rs: Matches the company payment account, but updates opaque credential references, status and audit state."
+    },
+    {
+      "name": "resubmit_timesheet",
+      "exposure": "denied",
+      "reason": "Dedicated submission review endpoint verifies organization, company and a fixed payload contract."
+    },
+    {
+      "name": "decide_timesheet_submissions",
+      "exposure": "denied",
+      "reason": "Dedicated submission review endpoint verifies organization, company and a fixed payload contract."
+    },
+    {
+      "name": "resubmit_leave",
+      "exposure": "denied",
+      "reason": "Dedicated submission review endpoint verifies organization, company and a fixed payload contract."
+    },
+    {
+      "name": "decide_leave_submission",
+      "exposure": "denied",
+      "reason": "Dedicated submission review endpoint verifies organization, company and a fixed payload contract."
     }
   ]
 }

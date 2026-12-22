@@ -9,6 +9,7 @@ use crate::data_ops::import_tracker::{
     begin_import_job, finish_import_job, record_import_error, record_import_receipt_row,
 };
 use crate::helpers::check_permission;
+use crate::hr::relations::require_employee_in_scope;
 use crate::inventory::stock::require_product_in_org;
 use crate::manufacturing::relations::require_uom_in_org;
 use crate::projects::projects::{project_project, ProjectProject};
@@ -16,6 +17,7 @@ use crate::projects::tasks::{project_task, ProjectTask};
 use crate::projects::timesheets::{
     project_timesheet, timesheet_exchange_rate_snapshot, ProjectTimesheet,
 };
+use crate::submissions::SubmissionInput;
 use crate::types::TaskState;
 
 // ── ProjectProject ────────────────────────────────────────────────────────────
@@ -259,6 +261,21 @@ pub fn import_timesheet_csv(
     company_id: u64,
     csv_data: String,
 ) -> Result<(), String> {
+    import_timesheet_csv_impl(ctx, organization_id, company_id, csv_data, false)
+}
+
+pub(super) fn import_timesheet_csv_impl(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    csv_data: String,
+    tracked: bool,
+) -> Result<(), String> {
+    let operation = if tracked {
+        "erp.import_csv_tracked"
+    } else {
+        "erp.import_timesheet_csv"
+    };
     check_permission(ctx, organization_id, "project_timesheet", "create")?;
     require_company_in_organization(ctx, organization_id, company_id)?;
     let default_company_currency_id = ctx
@@ -296,6 +313,40 @@ pub fn import_timesheet_csv(
                 Some("project_id"),
                 None,
                 "project_id and employee_id are required",
+            );
+            errors += 1;
+            continue;
+        }
+
+        // A CSV row has the same tenant boundary as a manually logged entry.
+        if !ctx
+            .db
+            .project_project()
+            .id()
+            .find(&project_id)
+            .is_some_and(|project| {
+                project.organization_id == organization_id && project.company_id == company_id
+            })
+        {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("project_id"),
+                Some(col(&headers, row, "project_id")),
+                "project not available in this company",
+            );
+            errors += 1;
+            continue;
+        }
+        if require_employee_in_scope(ctx, organization_id, company_id, employee_id).is_err() {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("employee_id"),
+                Some(col(&headers, row, "employee_id")),
+                "employee not available in this company",
             );
             errors += 1;
             continue;
@@ -369,6 +420,18 @@ pub fn import_timesheet_csv(
                         Some("task_id"),
                         Some(raw_task_id),
                         "task does not belong to this company",
+                    );
+                    errors += 1;
+                    continue;
+                }
+                if task.project_id != Some(project_id) {
+                    record_import_error(
+                        ctx,
+                        job.id,
+                        row_num,
+                        Some("task_id"),
+                        Some(raw_task_id),
+                        "task does not belong to this project",
                     );
                     errors += 1;
                     continue;
@@ -498,6 +561,18 @@ pub fn import_timesheet_csv(
         };
         let date = opt_timestamp(col(&headers, row, "date")).unwrap_or(ctx.timestamp);
         let unit_amount = parse_f64(col(&headers, row, "unit_amount"));
+        if !unit_amount.is_finite() || unit_amount < 0.0 {
+            record_import_error(
+                ctx,
+                job.id,
+                row_num,
+                Some("unit_amount"),
+                Some(col(&headers, row, "unit_amount")),
+                "timesheet hours must be finite and nonnegative",
+            );
+            errors += 1;
+            continue;
+        }
 
         // Draft-only import policy — reject validated/billed CSV rows
         let status_col = col(&headers, row, "validation_status");
@@ -598,6 +673,8 @@ pub fn import_timesheet_csv(
             write_date: ctx.timestamp,
             metadata: opt_str(col(&headers, row, "metadata")),
         });
+        SubmissionInput::logged_timesheet(ctx, &saved, "recorded")
+            .commit_submission(ctx, operation)?;
         employees.insert(saved.employee_id);
         record_import_receipt_row(ctx, &job, saved.id, row_num);
         imported += 1;

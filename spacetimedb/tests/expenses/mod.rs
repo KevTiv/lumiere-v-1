@@ -52,6 +52,8 @@ pub fn run_expenses_wave_a_test(ctx: &ReducerContext) -> Result<(), String> {
         .map_err(|e| format!("expense_lifecycle_posts_move: {e}"))?;
     wave_a_test::test_refuse_only_from_submitted(ctx)
         .map_err(|e| format!("refuse_only_from_submitted: {e}"))?;
+    wave_a_test::test_expense_submission_history(ctx)
+        .map_err(|e| format!("expense_submission_history: {e}"))?;
     wave_a_test::test_company_isolation_on_post(ctx)
         .map_err(|e| format!("company_isolation_on_post: {e}"))?;
     wave_a_test::test_submit_rejects_missing_receipt(ctx)

@@ -222,9 +222,9 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
         CreateWorkScheduleParams,
     };
     use crate::hr::leaves::{
-        approve_leave, cancel_approved_leave, create_leave_request, create_leave_type, hr_leave,
-        hr_leave_type, reset_leave_to_draft, submit_leave, CreateLeaveRequestParams,
-        CreateLeaveTypeParams,
+        cancel_approved_leave, create_leave_request, create_leave_type, decide_leave_submission,
+        hr_leave, hr_leave_type, reset_leave_to_draft, resubmit_leave, submit_leave,
+        CreateLeaveRequestParams, CreateLeaveTypeParams,
     };
     use crate::hr::wfm::{
         hr_capacity_forecast, refresh_hr_capacity_forecast, RefreshHrCapacityForecastParams,
@@ -408,8 +408,30 @@ pub fn test_capacity_after_leave_and_time(ctx: &ReducerContext) -> Result<(), St
     submit_leave(ctx, org, company, leave_id)?;
     reset_leave_to_draft(ctx, org, company, leave_id)?;
     check(40.0, 0.0, 0.0, 40.0)?;
-    submit_leave(ctx, org, company, leave_id)?;
-    approve_leave(ctx, org, company, leave_id)?;
+    let revision = || {
+        crate::submissions::latest(ctx, "leave", leave_id)
+            .map(|submission| submission.id.to_string())
+            .ok_or("missing forecast leave submission")
+    };
+    resubmit_leave(
+        ctx,
+        org,
+        company,
+        serde_json::json!({
+            "leaveId": leave_id.to_string(), "expectedRevision": revision()?
+        })
+        .to_string(),
+    )?;
+    decide_leave_submission(
+        ctx,
+        org,
+        company,
+        serde_json::json!({
+            "leaveId": leave_id.to_string(), "expectedRevision": revision()?,
+            "expectedState": "Confirm", "decision": "approve"
+        })
+        .to_string(),
+    )?;
     if reset_leave_to_draft(ctx, org, company, leave_id).is_ok() {
         return Err("approved leave cannot be cancelled by resetting it to draft".into());
     }

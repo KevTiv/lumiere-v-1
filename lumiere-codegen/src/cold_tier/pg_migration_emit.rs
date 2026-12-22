@@ -1438,7 +1438,7 @@ mod tests {
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("pg-migration-ledger"),
         )
         .unwrap();
-        assert_eq!(ledger.released.len(), 25);
+        assert_eq!(ledger.released.len(), 26);
         // The v0.3.80 migration 1 that existing databases recorded.
         assert_eq!(
             checksum(&ledger.released[0].sql),
@@ -1556,9 +1556,14 @@ mod tests {
             checksum(&ledger.released[24].sql),
             "sha256:e3b4c4612b0d9887d8d1741347af002fe43e6519b19db7810a33e386cfece19c"
         );
+        assert_eq!(ledger.released[25].version, 73);
+        assert_eq!(
+            checksum(&ledger.released[25].sql),
+            "sha256:2d36860d93557ba585d815dc3469bf42332806c7540005ca4ee7ebe8a3be7e2f"
+        );
         assert_eq!(
             (ledger.pending_version, ledger.pending_name.as_str()),
-            (73, "0073_durable_projection_delta")
+            (74, "0074_durable_projection_delta")
         );
     }
     #[test]

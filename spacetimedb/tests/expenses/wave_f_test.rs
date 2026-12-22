@@ -1,5 +1,5 @@
 //! Wave F — gate-enabled SoD approve, isolation (rebill/card/advance), period lock, CSV Draft-only.
-use spacetimedb::{Identity, ReducerContext, Table};
+use spacetimedb::{ReducerContext, Table};
 
 use crate::accounting::chart_of_accounts::{
     account_account, account_account_type, account_journal, create_account_account,
@@ -23,8 +23,9 @@ use crate::expenses::expense_wave_e::{
 };
 use crate::expenses::expenses::{
     approve_expense_sheet, approve_expense_sheet_impl, create_expense, create_expense_sheet,
-    expense_sheet, hr_expense, post_expense_sheet, submit_expense, submit_expense_sheet,
-    CreateExpenseParams, CreateExpenseSheetParams, HrExpenseSheet, PostExpenseSheetParams,
+    expense_sheet, hr_expense, post_expense_sheet, refuse_expense_sheet, submit_expense,
+    submit_expense_sheet, CreateExpenseParams, CreateExpenseSheetParams, PostExpenseSheetParams,
+    RefuseExpenseSheetParams,
 };
 use crate::hr::employees::{create_employee, hr_employee, CreateEmployeeParams};
 use crate::test_harness::{chart_keys, ensure_test_superuser, OrgFixture};
@@ -373,21 +374,6 @@ fn create_draft_sheet(
         .ok_or_else(|| format!("sheet {name} missing"))
 }
 
-/// Spoof `submitted_by` to a dummy identity so `ctx.sender()` can act as approver B.
-fn spoof_submitter_as_other(ctx: &ReducerContext, sheet_id: u64) -> Result<(), String> {
-    let sheet = ctx
-        .db
-        .expense_sheet()
-        .id()
-        .find(&sheet_id)
-        .ok_or("sheet for spoof")?;
-    ctx.db.expense_sheet().id().update(HrExpenseSheet {
-        submitted_by: Some(Identity::__dummy()),
-        ..sheet
-    });
-    Ok(())
-}
-
 /// Gate-enabled SoD: self-approve fails; approver B path uses public reducer (`skip=false`).
 /// The versioned human-task deferral path is covered by the focused workflow suite.
 pub fn test_gate_enabled_sod_approve(ctx: &ReducerContext) -> Result<(), String> {
@@ -410,9 +396,12 @@ pub fn test_gate_enabled_sod_approve(ctx: &ReducerContext) -> Result<(), String>
         return Err(format!("expected SoD error, got: {sod_err}"));
     }
 
-    // Approver B: spoof submitter, then public approve with gate enabled (no rule → gate no-op).
-    spoof_submitter_as_other(ctx, sheet_id)?;
-    approve_expense_sheet(ctx, fixture.organization_id, sheet_id)?;
+    // An independent manager approves the unchanged report through the public reducer.
+    fixture.seed_additional_admin(ctx)?;
+    let mut approver = ReducerContext::__dummy();
+    approver.timestamp = ctx.timestamp;
+    super::wave_a_test::seed_caller_manager(&approver, &fixture)?;
+    approve_expense_sheet(&approver, fixture.organization_id, sheet_id)?;
     let approved = ctx
         .db
         .expense_sheet()
@@ -425,8 +414,26 @@ pub fn test_gate_enabled_sod_approve(ctx: &ReducerContext) -> Result<(), String>
             approved.state
         ));
     }
-    if approved.approver_id != Some(ctx.sender()) {
-        return Err("approver_id should be current sender".into());
+    if approved.approver_id != Some(approver.sender())
+        || approved.submitted_by != Some(ctx.sender())
+    {
+        return Err("submission and approval must preserve their distinct identities".into());
+    }
+
+    let returned = create_draft_sheet(ctx, &fixture, employee_id, "WF returned")?;
+    let line = create_line_with_receipt(ctx, &fixture, employee_id, "WF returned line", 65.0)?;
+    submit_expense(ctx, fixture.organization_id, line, returned)?;
+    submit_expense_sheet(ctx, fixture.organization_id, returned)?;
+    refuse_expense_sheet(
+        &approver,
+        fixture.organization_id,
+        returned,
+        RefuseExpenseSheetParams {
+            reason: Some("Resubmit with the correct receipt".into()),
+        },
+    )?;
+    if approve_expense_sheet(&approver, fixture.organization_id, returned).is_ok() {
+        return Err("a direct refusal must retire the submitted report".into());
     }
 
     Ok(())

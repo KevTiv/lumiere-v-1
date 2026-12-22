@@ -948,6 +948,77 @@
   ],
   "dynamic_commit_helpers": [
     {
+      "source": "spacetimedb/src/submissions.rs",
+      "function": "commit_submission",
+      "operation_id_parameter": "operation_id",
+      "snapshot_type": "SubmissionInput",
+      "method": "commit_submission",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ],
+      "change_helpers": [],
+      "callers": [
+        {
+          "source": "spacetimedb/src/hr/leaves/submission.rs",
+          "function": "record",
+          "argument": "operation",
+          "operations": {
+            "submit_leave": "erp.submit_leave",
+            "resubmit_leave": "erp.resubmit_leave"
+          }
+        },
+        {
+          "source": "spacetimedb/src/expenses/expenses.rs",
+          "function": "submit_expense_sheet",
+          "argument": "\"erp.submit_expense_sheet\"",
+          "operations": {
+            "submit_expense_sheet": "erp.submit_expense_sheet"
+          }
+        },
+        {
+          "source": "spacetimedb/src/projects/timesheets.rs",
+          "function": "log_timesheet",
+          "argument": "\"erp.log_timesheet\"",
+          "operations": {
+            "log_timesheet": "erp.log_timesheet"
+          }
+        },
+        {
+          "source": "spacetimedb/src/projects/timesheets.rs",
+          "function": "stop_timesheet_timer",
+          "argument": "\"erp.stop_timesheet_timer\"",
+          "operations": {
+            "stop_timesheet_timer": "erp.stop_timesheet_timer"
+          }
+        },
+        {
+          "source": "spacetimedb/src/projects/timesheets.rs",
+          "function": "reopen_timesheets",
+          "argument": "\"erp.reopen_timesheets\"",
+          "operations": {
+            "reopen_timesheets": "erp.reopen_timesheets"
+          }
+        },
+        {
+          "source": "spacetimedb/src/projects/timesheets/submission.rs",
+          "function": "resubmit_timesheet",
+          "argument": "\"erp.resubmit_timesheet\"",
+          "operations": {
+            "resubmit_timesheet": "erp.resubmit_timesheet"
+          }
+        },
+        {
+          "source": "spacetimedb/src/data_ops/project_imports.rs",
+          "function": "import_timesheet_csv_impl",
+          "argument": "operation",
+          "operations": {
+            "import_timesheet_csv": "erp.import_timesheet_csv",
+            "import_csv_tracked": "erp.import_csv_tracked"
+          }
+        }
+      ]
+    },
+    {
       "source": "spacetimedb/src/documents/regional.rs",
       "function": "record_document_purge",
       "operation_id_parameter": "operation_id",

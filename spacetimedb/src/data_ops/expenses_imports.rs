@@ -3,7 +3,9 @@ use spacetimedb::{ReducerContext, Table};
 
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{begin_import_job, finish_import_job, record_import_error};
-use crate::expenses::expenses::{expense_sheet, hr_expense, HrExpense, HrExpenseSheet};
+use crate::expenses::expenses::{
+    expense_sheet, hr_expense, validate_draft_expense_sheet, HrExpense, HrExpenseSheet,
+};
 use crate::helpers::check_permission;
 use crate::types::{ExpenseLineKind, ExpenseSheetState, ExpenseState};
 
@@ -94,7 +96,7 @@ pub fn import_expense_csv(
         let attachment_ids = vec_u64(col(&headers, row, "attachment_ids"));
         let has_receipt = !attachment_ids.is_empty();
 
-        ctx.db.hr_expense().insert(HrExpense {
+        let expense = HrExpense {
             id: 0,
             organization_id,
             company_id,
@@ -142,7 +144,24 @@ pub fn import_expense_csv(
             duplicate_of_id: None,
             policy_hold: false,
             created_at: ctx.timestamp,
-        });
+        };
+        if let Some(sheet_id) = expense.sheet_id {
+            if !matches!(expense.state, ExpenseState::Draft | ExpenseState::Submitted)
+                || validate_draft_expense_sheet(ctx, &expense, sheet_id).is_err()
+            {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    Some("sheet_id"),
+                    Some(col(&headers, row, "sheet_id")),
+                    "Expense must be eligible for a matching draft report",
+                );
+                errors += 1;
+                continue;
+            }
+        }
+        ctx.db.hr_expense().insert(expense);
         imported += 1;
     }
 

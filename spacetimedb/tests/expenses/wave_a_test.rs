@@ -7,14 +7,17 @@ use crate::accounting::chart_of_accounts::{
     CreateAccountAccountTypeParams, CreateAccountJournalParams,
 };
 use crate::accounting::journal_entries::account_move;
+use crate::data_ops::expenses_imports::import_expense_csv;
 use crate::expenses::expenses::{
     approve_expense_sheet, approve_expense_sheet_impl, create_expense,
     create_expense_reimbursement_payment, create_expense_sheet, expense_sheet, hr_expense,
     post_expense_sheet, refuse_expense_sheet_impl, submit_expense, submit_expense_sheet,
-    CreateExpenseParams, CreateExpenseReimbursementParams, CreateExpenseSheetParams,
-    PostExpenseSheetParams, RefuseExpenseSheetParams,
+    update_expense, CreateExpenseParams, CreateExpenseReimbursementParams,
+    CreateExpenseSheetParams, PostExpenseSheetParams, RefuseExpenseSheetParams,
+    UpdateExpenseParams,
 };
 use crate::hr::employees::{create_employee, hr_employee, CreateEmployeeParams};
+use crate::submissions::{latest, review_submission};
 use crate::test_harness::{chart_keys, ensure_test_superuser, OrgFixture};
 use crate::types::{
     AccountInternalGroup, AccountMoveState, EmploymentType, ExpenseLineKind, ExpensePaymentMode,
@@ -218,7 +221,11 @@ pub(super) fn seed_caller_manager(
     ctx: &ReducerContext,
     fixture: &OrgFixture,
 ) -> Result<u64, String> {
-    let name = format!("Caller Manager {}", fixture.organization_id);
+    let name = format!(
+        "Caller Manager {} {}",
+        fixture.organization_id,
+        ctx.sender()
+    );
     let manager_id = seed_employee(ctx, fixture, &name)?;
     crate::hr::employees::update_employee(
         ctx,
@@ -700,6 +707,170 @@ pub fn test_refuse_only_from_submitted(ctx: &ReducerContext) -> Result<(), Strin
     );
     if refuse_posted.is_ok() {
         return Err("refuse on Posted should fail".into());
+    }
+    Ok(())
+}
+
+pub fn test_expense_submission_history(ctx: &ReducerContext) -> Result<(), String> {
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let org = fixture.organization_id;
+    let company = fixture.company_id;
+    let currency = fixture.currency_id;
+    seed_caller_manager(ctx, &fixture)?;
+    let employee = seed_employee(ctx, &fixture, "Review employee")?;
+    let first = create_draft_sheet(ctx, &fixture, employee, "Original report")?;
+    let second = create_draft_sheet(ctx, &fixture, employee, "Corrected report")?;
+    let line = create_line_with_receipt(ctx, &fixture, employee, "Hotel", 80.0)?;
+    let companion = create_line_with_receipt(ctx, &fixture, employee, "Train", 36.0)?;
+    let original_receipt = ctx
+        .db
+        .hr_expense()
+        .id()
+        .find(&line)
+        .and_then(|row| row.attachment_ids.first().copied())
+        .ok_or("missing receipt")?;
+    let replacement = super::test_receipt_id(ctx, org, company, employee)?;
+    let correction = UpdateExpenseParams {
+        company_id: Some(company),
+        name: None,
+        unit_amount: Some(95.0),
+        quantity: None,
+        description: Some("private receipt note".into()),
+        account_id: None,
+        product_id: None,
+        tax_ids: None,
+        payment_mode: Some(ExpensePaymentMode::CorporateCard),
+        merchant_key: None,
+        attachment_ids: Some(vec![replacement]),
+        mileage_distance: None,
+        mileage_rate_id: None,
+        per_diem_days: None,
+        per_diem_rate_id: None,
+    };
+    submit_expense(ctx, org, line, first)?;
+    submit_expense(ctx, org, companion, first)?;
+    if latest(ctx, "expense", line).is_some() {
+        return Err("attaching to a draft created submission history".into());
+    }
+    submit_expense_sheet(ctx, org, first)?;
+    let original = latest(ctx, "expense", line).ok_or("missing original submission")?;
+    let fields: serde_json::Value =
+        serde_json::from_str(&original.fields_json).map_err(|error| error.to_string())?;
+    if original.container_id != first
+        || original.previous_id.is_some()
+        || fields["total_amount"] != 80.0
+        || fields["currency_id"] != currency.to_string()
+        || fields["currency_rate"] != 1.0
+        || fields["attachment_ids"] != serde_json::json!([original_receipt.to_string()])
+    {
+        return Err("first submission did not capture the report values".into());
+    }
+    let extra = create_line_with_receipt(ctx, &fixture, employee, "Taxi", 24.0)?;
+    if submit_expense(ctx, org, extra, first).is_ok()
+        || update_expense(ctx, org, line, correction.clone()).is_ok()
+        || submit_expense_sheet(ctx, org, first).is_ok()
+    {
+        return Err("submitted report accepted another line, edit or submission".into());
+    }
+    // CSV cannot add to the frozen report, even with the legacy state override.
+    // A different line on a draft can share evidence without inheriting history.
+    import_expense_csv(ctx, org, format!(
+        "name,company_id,employee_id,currency_id,unit_amount,quantity,total_amount,sheet_id,attachment_ids,state,allow_non_draft\n\
+         Late,{company},{employee},{currency},80,1,80,{first},{original_receipt},submitted,true\n\
+         Fresh,{company},{employee},{currency},80,1,80,{second},{original_receipt},draft,false\n"
+    ))?;
+    if ctx
+        .db
+        .hr_expense()
+        .iter()
+        .any(|row| row.organization_id == org && row.name == "Late")
+    {
+        return Err("CSV appended to a submitted report".into());
+    }
+    let fresh = ctx
+        .db
+        .hr_expense()
+        .iter()
+        .find(|row| row.sheet_id == Some(second) && row.name == "Fresh")
+        .ok_or("matching draft report rejected a CSV line")?;
+
+    let refuse = |id| {
+        refuse_expense_sheet_impl(
+            ctx,
+            org,
+            id,
+            RefuseExpenseSheetParams {
+                reason: Some("Correct the amount".into()),
+            },
+            true,
+        )
+    };
+    refuse(first)?;
+    update_expense(ctx, org, line, correction)?;
+    submit_expense(ctx, org, line, second)?;
+    submit_expense_sheet(ctx, org, second)?;
+    let corrected = latest(ctx, "expense", line).ok_or("missing correction")?;
+    let fields: serde_json::Value =
+        serde_json::from_str(&corrected.fields_json).map_err(|error| error.to_string())?;
+    let prior = ctx
+        .db
+        .review_submission()
+        .id()
+        .find(&original.id)
+        .ok_or("original lost")?;
+    if prior.fields_json != original.fields_json
+        || prior.container_id != first
+        || corrected.previous_id != Some(original.id)
+        || corrected.container_id != second
+        || corrected.revision != 2
+        || fields["total_amount"] != 95.0
+        || fields["payment_mode"] != "CorporateCard"
+        || fields["attachment_ids"] != serde_json::json!([replacement.to_string()])
+        || corrected.fields_json.contains("private receipt note")
+        || latest(ctx, "expense", fresh.id)
+            .ok_or("fresh line missing")?
+            .previous_id
+            .is_some()
+    {
+        return Err("expense revision chain did not preserve the exact submitted line".into());
+    }
+    if refuse(first).is_ok() || approve_expense_sheet_impl(ctx, org, first, true).is_ok() {
+        return Err("refused report accepted a second decision".into());
+    }
+    // Simulate out-of-band drift where the sheet total still matches.
+    let mut changed = ctx.db.hr_expense().id().find(&line).ok_or("line missing")?;
+    changed.attachment_ids = vec![original_receipt];
+    let mut changed = ctx.db.hr_expense().id().update(changed);
+    if approve_expense_sheet_impl(ctx, org, second, true).is_ok() || refuse(second).is_ok() {
+        return Err("decision accepted a changed receipt".into());
+    }
+    changed.attachment_ids = vec![replacement];
+    ctx.db.hr_expense().id().update(changed);
+    refuse(second)?;
+
+    // Split lines may be refused on separate reports and recombined later.
+    let split = create_draft_sheet(ctx, &fixture, employee, "Train only")?;
+    submit_expense(ctx, org, companion, split)?;
+    submit_expense_sheet(ctx, org, split)?;
+    let train = latest(ctx, "expense", companion).ok_or("missing split line")?;
+    refuse(split)?;
+    let merged = create_draft_sheet(ctx, &fixture, employee, "Recombined")?;
+    submit_expense(ctx, org, companion, merged)?;
+    submit_expense(ctx, org, line, merged)?;
+    submit_expense_sheet(ctx, org, merged)?;
+    for (id, prior) in [(line, corrected.id), (companion, train.id)] {
+        let current = latest(ctx, "expense", id).ok_or("missing recombined line")?;
+        if current.container_id != merged
+            || current.previous_id != Some(prior)
+            || current.revision != 3
+        {
+            return Err("recombined expenses lost their individual report history".into());
+        }
+    }
+    approve_expense_sheet_impl(ctx, org, merged, true)?;
+    if approve_expense_sheet_impl(ctx, org, merged, true).is_ok() || refuse(merged).is_ok() {
+        return Err("approved report accepted a second decision".into());
     }
     Ok(())
 }

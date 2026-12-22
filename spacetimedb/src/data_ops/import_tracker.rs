@@ -1228,11 +1228,12 @@ fn dispatch_tracked_import(
             company()?,
             params.csv_data,
         ),
-        "project_timesheet" => crate::data_ops::project_imports::import_timesheet_csv(
+        "project_timesheet" => crate::data_ops::project_imports::import_timesheet_csv_impl(
             ctx,
             organization_id,
             company()?,
             params.csv_data,
+            true,
         ),
         "purchase_order" => crate::data_ops::purchasing_imports::import_purchase_order_csv(
             ctx,

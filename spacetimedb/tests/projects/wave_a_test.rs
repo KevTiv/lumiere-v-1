@@ -789,3 +789,219 @@ pub fn test_validate_reject_rejects_replay(ctx: &ReducerContext) -> Result<(), S
     })?;
     Ok(())
 }
+
+/// A correction is bound to the exact rejection. The reviewed revision is
+/// consumed on further rejection and resubmission or on manager reopen.
+pub fn test_timesheet_resubmission(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::projects::timesheets::{
+        decide_timesheet_submissions, project_timesheet_approval, reopen_timesheets,
+        resubmit_timesheet, ReopenTimesheetsParams,
+    };
+    use crate::submissions::{latest, review_submission};
+
+    ensure_test_superuser(ctx)?;
+    let fixture = OrgFixture::seed_minimal(ctx)?;
+    let (org, company) = (fixture.organization_id, fixture.company_id);
+    let employee = seed_employee(ctx, &fixture, "Correction Employee")?;
+    let project = seed_billable_project(ctx, &fixture, "Correction Project")?;
+    let task = seed_task(ctx, &fixture, project, "Original task")?;
+    let replacement = seed_task(ctx, &fixture, project, "Replacement task")?;
+    let id = log_billable_hours(
+        ctx,
+        &fixture,
+        project,
+        task,
+        employee,
+        "Correct me",
+        1.0,
+        40.0,
+        80.0,
+    )?;
+    let current = || latest(ctx, "timesheet", id).ok_or("missing timesheet submission");
+    let original = current()?;
+    let reject = || {
+        reject_timesheets(
+            ctx,
+            org,
+            RejectTimesheetsParams {
+                company_id: Some(company),
+                timesheet_ids: vec![id],
+                reason: "Wrong task".into(),
+            },
+        )
+    };
+    reject()?;
+    let rejection = ctx
+        .db
+        .project_timesheet_approval()
+        .timesheet_approval_by_timesheet()
+        .filter(&id)
+        .max_by_key(|row| row.id)
+        .ok_or("missing rejection")?;
+    let correct = |decision: u64, date: Option<&str>| {
+        let payload = serde_json::json!({
+            "subjectId": id.to_string(),
+            "unitAmount": 2.5,
+            "taskId": replacement.to_string(),
+            "expectedSubmissionId": original.id.to_string(),
+            "expectedRejectionId": decision.to_string(),
+            "date": date,
+        });
+        resubmit_timesheet(ctx, org, company, payload.to_string())
+    };
+    let rejected = timesheet_row(ctx, id)?;
+    reassign_logger_to_dummy(ctx, id)?;
+    expect_timesheet_rejected_unchanged(ctx, id, "non-owner", "timesheet logger", || {
+        correct(rejection.id, None)
+    })?;
+    ctx.db.project_timesheet().id().update(ProjectTimesheet {
+        timesheet_invoice_id: Some(1),
+        ..rejected.clone()
+    });
+    expect_timesheet_rejected_unchanged(ctx, id, "billed", "billed", || {
+        correct(rejection.id, None)
+    })?;
+    ctx.db.project_timesheet().id().update(ProjectTimesheet {
+        is_timer_running: true,
+        ..rejected.clone()
+    });
+    expect_timesheet_rejected_unchanged(ctx, id, "running", "stopped", || {
+        correct(rejection.id, None)
+    })?;
+    ctx.db.project_timesheet().id().update(rejected);
+    expect_timesheet_rejected_unchanged(ctx, id, "stale rejection", "rejection changed", || {
+        correct(rejection.id + 1, None)
+    })?;
+    expect_timesheet_rejected_unchanged(
+        ctx,
+        id,
+        "period boundary",
+        "original open period",
+        || correct(rejection.id, Some("1970-01-01")),
+    )?;
+    correct(rejection.id, None)?;
+    let corrected = current()?;
+    let row = timesheet_row(ctx, id)?;
+    let old = ctx
+        .db
+        .review_submission()
+        .id()
+        .find(&original.id)
+        .ok_or("lost original")?;
+    let fields: serde_json::Value =
+        serde_json::from_str(&corrected.fields_json).map_err(|e| e.to_string())?;
+    if old.fields_json != original.fields_json
+        || corrected.previous_id != Some(original.id)
+        || fields["rejection_id"] != rejection.id.to_string()
+        || fields["unit_amount"] != 2.5
+        || row.validation_status != "draft"
+        || row.task_id != Some(replacement)
+        || row.amount != 100.0
+        || row.timesheet_revenue != 200.0
+        || ctx
+            .db
+            .project_task()
+            .id()
+            .find(&task)
+            .ok_or("old task")?
+            .effective_hours
+            != 0.0
+        || ctx
+            .db
+            .project_task()
+            .id()
+            .find(&replacement)
+            .ok_or("new task")?
+            .effective_hours
+            != 2.5
+    {
+        return Err("incorrect resubmission chain, values or task totals".into());
+    }
+    let validate = |revision: u64| {
+        let payload = serde_json::json!({
+            "decision": "validate",
+            "lines": [{
+                "subjectId": id.to_string(),
+                "expectedSubmissionId": revision.to_string(),
+            }],
+        });
+        decide_timesheet_submissions(ctx, org, company, payload.to_string())
+    };
+    expect_timesheet_rejected_unchanged(
+        ctx,
+        id,
+        "replay correction",
+        "rejected timesheets",
+        || correct(rejection.id, None),
+    )?;
+    expect_timesheet_rejected_unchanged(
+        ctx,
+        id,
+        "unguarded rejection",
+        "latest timesheet",
+        reject,
+    )?;
+    expect_timesheet_rejected_unchanged(ctx, id, "stale validation", "submission changed", || {
+        validate(original.id)
+    })?;
+    expect_timesheet_rejected_unchanged(ctx, id, "self validation", "self-validate", || {
+        validate(corrected.id)
+    })?;
+    reassign_logger_to_dummy(ctx, id)?;
+    validate(corrected.id)?;
+    reopen_timesheets(
+        ctx,
+        org,
+        ReopenTimesheetsParams {
+            company_id: Some(company),
+            timesheet_ids: vec![id],
+            reason: Some("Review again".into()),
+        },
+    )?;
+    let reopened = current()?;
+    let after_reopen: serde_json::Value =
+        serde_json::from_str(&reopened.fields_json).map_err(|e| e.to_string())?;
+    if reopened.previous_id != Some(corrected.id)
+        || after_reopen["reopened"] != true
+        || !after_reopen["rejection_id"].is_null()
+        || after_reopen["rate_basis"] != fields["rate_basis"]
+    {
+        return Err("reopen did not preserve the reviewed values".into());
+    }
+    expect_timesheet_rejected_unchanged(ctx, id, "stale reopen", "submission changed", || {
+        validate(corrected.id)
+    })?;
+    validate(reopened.id)
+}
+
+/// Invalid CSV relations must not create immutable evidence for another company.
+pub fn test_imported_timesheet_scope(ctx: &ReducerContext) -> Result<(), String> {
+    use crate::data_ops::project_imports::import_timesheet_csv;
+    use crate::submissions::latest;
+
+    ensure_test_superuser(ctx)?;
+    let local = OrgFixture::seed_minimal(ctx)?;
+    let foreign = OrgFixture::seed_minimal(ctx)?;
+    let project = seed_billable_project(ctx, &local, "Import project")?;
+    let employee = seed_employee(ctx, &local, "Import employee")?;
+    let foreign_project = seed_billable_project(ctx, &foreign, "Foreign project")?;
+    let foreign_employee = seed_employee(ctx, &foreign, "Foreign employee")?;
+    let csv = format!(
+        "name,project_id,employee_id,unit_amount,employee_cost\nforeign-project,{foreign_project},{employee},2,40\nforeign-employee,{project},{foreign_employee},2,40\nlocal,{project},{employee},2,40\n"
+    );
+    import_timesheet_csv(ctx, local.organization_id, local.company_id, csv)?;
+    let saved: Vec<_> = ctx
+        .db
+        .project_timesheet()
+        .timesheet_by_company()
+        .filter(&local.company_id)
+        .collect();
+    let [entry] = saved.as_slice() else {
+        return Err("unscoped timesheet import".into());
+    };
+    let evidence = latest(ctx, "timesheet", entry.id).ok_or("missing imported submission")?;
+    if entry.name != "local" || evidence.employee_id != employee || evidence.previous_id.is_some() {
+        return Err("incorrect imported submission scope".into());
+    }
+    Ok(())
+}

@@ -18,6 +18,8 @@ use crate::workflow::approval_gate::{
 };
 
 mod cancellation;
+mod submission;
+pub use submission::{decide_leave_submission, resubmit_leave};
 
 // ── Tables ────────────────────────────────────────────────────────────────────
 
@@ -475,6 +477,17 @@ pub fn submit_leave(
         return Err("Leave can only be submitted from Draft state".to_string());
     }
 
+    if crate::submissions::latest(ctx, "leave", leave_id).is_some() {
+        return Err("Review the previous submission before resubmitting this leave".into());
+    }
+    submission::validate_draft(ctx, &leave, false)?;
+    submit_draft(ctx, leave, false)
+}
+
+// Both paths reserve and record the exact submitted values in one transaction.
+fn submit_draft(ctx: &ReducerContext, leave: HrLeave, resubmitting: bool) -> Result<(), String> {
+    let (organization_id, company_id, leave_id) =
+        (leave.organization_id, leave.company_id, leave.id);
     let period_year = period_year_from_timestamp(leave.date_from);
     // Reserve allocation at submit so concurrent requests cannot oversubscribe.
     consume_leave_days(
@@ -487,28 +500,28 @@ pub fn submit_leave(
         leave.number_of_days,
     )?;
 
+    submission::record(ctx, &leave, resubmitting)?;
     let old_state = format!("{:?}", leave.state);
     ctx.db.hr_leave().id().update(HrLeave {
         state: HrLeaveState::Confirm,
         ..leave
     });
 
-    write_business_audit(
-        ctx,
-        organization_id,
-        "submit_leave",
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "hr_leave",
-            record_id: leave_id,
-            action: "UPDATE",
-            old_values: Some(serde_json::json!({ "state": old_state }).to_string()),
-            new_values: Some(serde_json::json!({ "state": "Confirm" }).to_string()),
-            changed_fields: vec!["state".to_string()],
-            metadata: None,
-        },
-    )?;
-    Ok(())
+    let audit = AuditLogParams {
+        company_id: Some(company_id),
+        table_name: "hr_leave",
+        record_id: leave_id,
+        action: "UPDATE",
+        old_values: Some(serde_json::json!({ "state": old_state }).to_string()),
+        new_values: Some(serde_json::json!({ "state": "Confirm" }).to_string()),
+        changed_fields: vec!["state".to_string()],
+        metadata: None,
+    };
+    if resubmitting {
+        write_business_audit(ctx, organization_id, "resubmit_leave", audit)
+    } else {
+        write_business_audit(ctx, organization_id, "submit_leave", audit)
+    }
 }
 
 #[reducer]
@@ -518,7 +531,7 @@ pub fn approve_leave(
     company_id: u64,
     leave_id: u64,
 ) -> Result<(), String> {
-    approve_leave_impl(ctx, organization_id, company_id, leave_id, false)
+    approve_leave_at(ctx, organization_id, company_id, leave_id, false, None)
 }
 
 pub fn approve_leave_impl(
@@ -527,6 +540,24 @@ pub fn approve_leave_impl(
     company_id: u64,
     leave_id: u64,
     skip_approval_check: bool,
+) -> Result<(), String> {
+    approve_leave_at(
+        ctx,
+        organization_id,
+        company_id,
+        leave_id,
+        skip_approval_check,
+        None,
+    )
+}
+
+fn approve_leave_at(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    leave_id: u64,
+    skip_approval_check: bool,
+    expected: Option<&submission::Review>,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_leave", "approve")?;
     let leave = ctx
@@ -555,7 +586,10 @@ pub fn approve_leave_impl(
         return Err("second approval must come from a different approver".to_string());
     }
 
+    // A workflow decision already revalidated the complete guarded snapshot.
     if !skip_approval_check {
+        let revision = submission::require_review(ctx, &leave, expected)?;
+        let stage = format!("{:?}", leave.state);
         if matches!(
             request_guarded_action(
                 ctx,
@@ -565,8 +599,8 @@ pub fn approve_leave_impl(
                     action: GuardedActionKey::ApproveLeave,
                     action_version: GUARDED_ACTION_SCHEMA_VERSION,
                     input: GuardedActionInput::ApproveLeave { leave_id },
-                    idempotency_key: format!("approve-leave:{leave_id}"),
-                    correlation_id: format!("hr-leave:{leave_id}:approve"),
+                    idempotency_key: format!("approve-leave:{leave_id}:{revision}:{stage}"),
+                    correlation_id: format!("hr-leave:{leave_id}:{revision}:{stage}:approve"),
                     causation_id: None,
                 },
             )?,
@@ -687,6 +721,16 @@ pub fn refuse_leave(
     company_id: u64,
     leave_id: u64,
 ) -> Result<(), String> {
+    refuse_leave_at(ctx, organization_id, company_id, leave_id, None)
+}
+
+fn refuse_leave_at(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    leave_id: u64,
+    expected: Option<&submission::Review>,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_leave", "approve")?;
     let leave = ctx
         .db
@@ -711,6 +755,7 @@ pub fn refuse_leave(
         }
     }
 
+    submission::require_review(ctx, &leave, expected)?;
     let old_state = format!("{:?}", leave.state);
     let period_year = period_year_from_timestamp(leave.date_from);
     release_leave_days(
@@ -724,6 +769,7 @@ pub fn refuse_leave(
         state: HrLeaveState::Refused,
         ..leave
     });
+    crate::workflow::approvals::expire_leave_approvals(ctx, organization_id, company_id, leave_id)?;
     refresh_employee_schedule(ctx, organization_id, company_id, leave.employee_id);
     write_business_audit(
         ctx,
@@ -750,6 +796,16 @@ pub fn reset_leave_to_draft(
     company_id: u64,
     leave_id: u64,
 ) -> Result<(), String> {
+    reset_leave_to_draft_at(ctx, organization_id, company_id, leave_id, None)
+}
+
+fn reset_leave_to_draft_at(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    leave_id: u64,
+    expected: Option<&submission::Review>,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "hr_leave", "update")?;
     let leave = ctx
         .db
@@ -771,6 +827,7 @@ pub fn reset_leave_to_draft(
         HrLeaveState::Draft => return Err("Leave is already in Draft state".to_string()),
     }
 
+    submission::require_review(ctx, &leave, expected)?;
     let old_state = format!("{:?}", leave.state);
     let should_release = matches!(
         leave.state,
@@ -792,6 +849,7 @@ pub fn reset_leave_to_draft(
         second_approver_id: None,
         ..leave
     });
+    crate::workflow::approvals::expire_leave_approvals(ctx, organization_id, company_id, leave_id)?;
     refresh_employee_schedule(ctx, organization_id, company_id, leave.employee_id);
     write_business_audit(
         ctx,
