@@ -5,7 +5,6 @@ import type { TFunction } from 'i18next';
 import {
   EntityRecordSheet,
   FormModal,
-  newProductCategoryForm,
   newProductVariantForm,
   solveQualityAlertForm,
   type EntityRecordSheetConfig,
@@ -328,9 +327,9 @@ export function InventoryModals({
           }
         }}
         config={{
-          ...newProductCategoryForm(t),
           id: 'rename-product-category',
           title: t('inventory.categoryActions.rename'),
+          submitLabel: t('inventory.categoryActions.rename'),
           description: t('inventory.categoryActions.renameDescription'),
           sections: [
             {
