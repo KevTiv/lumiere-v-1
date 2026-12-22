@@ -57,3 +57,27 @@ test("changing revision pairs resets filters and keeps the base earlier than the
   await expect(search).toHaveCount(0)
   await expect(root.getByText("2026-03-01")).toBeVisible()
 })
+
+for (const width of [320, 1280]) {
+  test.describe(`draft bill correction at ${width}px`, () => {
+    test.use({ viewport: { width, height: 800 }, hasTouch: width < 600 })
+
+    test("keeps the matched order and receipt evidence beside the edited amounts", async ({ page }) => {
+      const root = await openModule(page, "bill-correction")
+      await root.getByRole("button", { name: "Correct draft bill" }).click()
+      const dialog = page.getByRole("dialog")
+      await expect(dialog).toContainText("PO-1042")
+      const preview = dialog.getByTestId("bill-correction-review")
+      await expect(preview).toContainText("received quantity of 114")
+      await dialog.getByTestId("form-field-quantity").fill("114")
+      await dialog.getByTestId("form-field-priceUnit").fill("11")
+      const diff = preview.getByTestId("history-field-diff")
+      await expect(diff.locator("dt")).toHaveCount(2)
+      await expect(diff).toContainText("10 USD")
+      await expect(diff).toContainText("11 USD")
+      expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      await expect(dialog.getByRole("button", { name: /save|submit/i })).toBeInViewport()
+      await checkAccessibility(preview)
+    })
+  })
+}
