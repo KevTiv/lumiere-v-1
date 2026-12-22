@@ -277,3 +277,31 @@ it("removes the imported text and attachment action after an approval conflict",
   expect(screen.queryByText("Attach historical count")).toBeNull()
   post({ action: "attach", expectedRevision: 0, importToken: imported.token, importRevision: 3 }, base + "&messageId=" + supplied.id)
 })
+
+it("shows only corrected cash amounts, including zero, between consecutive saved revisions", async () => {
+  const corrected = { ...submitted, action: "correct", revision: 2, reason: "Recount",
+    snapshot: { ...submitted.snapshot, entries: { ...entries, countedMinor: 490000 }, varianceMinor: 0 } }
+  api.mockResolvedValueOnce(Response.json({ ...overview, events: [corrected, submitted] }))
+  render(<RegisterReports {...register} open={false} />)
+  const diff = await screen.findByTestId("history-field-diff")
+  expect([...diff.querySelectorAll("dt")].map(node => node.textContent)).toEqual(["pos.session.cashEnd", "pos.cash.variance"])
+  expect(diff.textContent).toContain("#1")
+  expect(diff.textContent).toContain("#2")
+  expect(diff.textContent).toContain("485,000 RWF")
+  expect(diff.textContent).toContain("490,000 RWF")
+  expect(diff.querySelectorAll('[data-diff-mark="added"]')[1]?.textContent).toContain("0 RWF")
+  expect(screen.getByText("Recount")).toBeTruthy()
+  expect(api).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  { revision: 3 }, { action: "review" }, { snapshot: { ...submitted.snapshot, code: "USD" } },
+  { snapshot: { ...submitted.snapshot, currencyId: "8" } }, { snapshot: { ...submitted.snapshot, decimals: 2 } },
+])("keeps decisions, revision gaps and incompatible currencies out of the comparison", async patch => {
+  const latest = { ...submitted, action: "correct", revision: 2, reason: "Checked", ...patch }
+  const previous = { ...submitted, snapshot: { ...submitted.snapshot, openingMinor: 40000 } }
+  api.mockResolvedValueOnce(Response.json({ ...overview, events: [latest, previous] }))
+  render(<RegisterReports {...register} open={false} />)
+  await screen.findByText("Checked")
+  expect(screen.queryByTestId("history-field-diff")).toBeNull()
+})
