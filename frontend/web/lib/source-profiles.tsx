@@ -35,7 +35,7 @@ const profileKey = (p: { profileId: string; revision: number }) => p.profileId +
 export default function SourceProfiles({ scope }: { scope: Scope }) {
   const { t } = useTranslation()
   const label = (key: string, fallback: string) =>
-    t("settings.sourceProfiles." + key, { defaultValue: fallback })
+    t(`settings.sourceProfiles.${key}`, { defaultValue: fallback })
   const [selected, select] = useState("")
   const [page, setPage] = useState(0)
   const [slot, setSlot] = useState("")
