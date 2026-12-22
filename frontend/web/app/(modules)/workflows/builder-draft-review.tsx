@@ -6,7 +6,7 @@ import type { BuilderDraft } from "@lumiere/query-hooks/hooks/workflow-builder"
 import { Button } from "@lumiere/ui/components/button"
 import { ChangeReview } from "@lumiere/ui/entity-views/change-review"
 import { BuilderSelect } from "./builder-select"
-import { previewDraft, changeRows } from "./builder-preview"
+import { previewDraft, changeRows, stepLabels } from "./builder-preview"
 
 interface Props {
   original: BuilderDraft
@@ -20,6 +20,7 @@ export function BuilderDraftReview({ original, draft, onSelect }: Props) {
   const steps = previewDraft(draft, inputs)
   const changes = changeRows(original, draft)
   if (!steps.length && !changes.length) return null
+  const names = stepLabels(draft.nodes)
   const nodes = new Map(draft.nodes.map(node => ["node/" + node.key, node]))
   const fields = changes.map(({ key, before, after }) => {
     const node = nodes.get(key)
@@ -35,7 +36,7 @@ export function BuilderDraftReview({ original, draft, onSelect }: Props) {
       action: node && (
         <Button type="button" size="sm" variant="outline" className="h-auto max-w-full whitespace-normal wrap-anywhere"
           onClick={() => onSelect(node.key)}>
-          {t("workflows.builder.selectStep", { name: node.name || t(`workflows.builder.${node.kind}`) })}
+          {t("workflows.builder.selectStep", { name: names.get(node.key) || t(`workflows.builder.${node.kind}`) })}
         </Button>
       ),
     }

@@ -37,6 +37,7 @@ it("compares visible workflow changes and only links steps still in the draft", 
   const original = templateDraft("signal", "demo", kind => kind)
   const draft = structuredClone(original)
   draft.nodes[1]!.name = "Review budget"
+  draft.name = "Budget routing"
   draft.nodes.pop()
   draft.edges.pop()
   const onSelect = vi.fn()
@@ -49,4 +50,15 @@ it("compares visible workflow changes and only links steps still in the draft", 
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "BUDGET" } })
   expect(document.querySelectorAll("dt")).toHaveLength(2)
   expect(document.querySelectorAll('[data-value-kind="absent"]')).toHaveLength(0)
+})
+
+it("keeps a rename on its own step without showing changes to neighboring connections", () => {
+  const original = templateDraft("signal", "demo", kind => kind)
+  const draft = structuredClone(original)
+  draft.nodes[1]!.name = "Authorize request"
+  render(<BuilderDraftReview original={original} draft={draft} onSelect={vi.fn()} />)
+  fireEvent.click(screen.getByText(/recordChanges.title/))
+  expect(screen.getByText("Authorize request")).toBeTruthy()
+  expect(screen.queryByText("workflows.builder.connection")).toBeNull()
+  expect(document.querySelectorAll("dt")).toHaveLength(1)
 })

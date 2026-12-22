@@ -38,7 +38,7 @@ function RevisionPicker({ label, selected, options, onChange }: {
 }
 
 function RevisionDiff({ from, to }: { from: AgreementRevision; to: AgreementRevision }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const comparison = compareAgreementRevisions(from, to)
   const terms: Record<string, string> = {
     currency: t("recordChanges.fields.currency"),
@@ -54,7 +54,7 @@ function RevisionDiff({ from, to }: { from: AgreementRevision; to: AgreementRevi
   function termValue(revision: AgreementRevision, field: string, value: string | null) {
     if (field === "autoRenews") return yesNo(revision.terms.autoRenews)
     if (field === "totalValueMinor" && value !== null) {
-      return formatMinorCurrency(revision.terms.totalValueMinor, revision.terms.currency)
+      return formatMinorCurrency(revision.terms.totalValueMinor, revision.terms.currency, i18n.language)
     }
     return value
   }
@@ -99,7 +99,7 @@ function RevisionDiff({ from, to }: { from: AgreementRevision; to: AgreementRevi
 }
 
 export function AgreementRevisionReview({ revisions }: { revisions: AgreementRevision[] }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [base, setBase] = useState<number>()
   const [target, setTarget] = useState<number>()
   const ordered = [...revisions].sort((a, b) => a.revisionNumber - b.revisionNumber)
@@ -118,7 +118,7 @@ export function AgreementRevisionReview({ revisions }: { revisions: AgreementRev
           <p>{rev.summary}</p>
           <p className="text-xs text-muted-foreground">
             {t("recordChanges.by", { actor: rev.authorActor })} · {t("documents.revisions.clauses", { total: rev.clauses.length })} ·{" "}
-            {formatMinorCurrency(rev.terms.totalValueMinor, rev.terms.currency)}
+            {formatMinorCurrency(rev.terms.totalValueMinor, rev.terms.currency, i18n.language)}
           </p>
         </li>
       ))}

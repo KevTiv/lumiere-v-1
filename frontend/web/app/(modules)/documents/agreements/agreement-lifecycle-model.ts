@@ -164,13 +164,21 @@ function parseUtcIsoDateMs(isoDate: string): number | null {
 
 export function extractAgreementRows(
   documents: readonly DocumentAgreementSource[],
+  scope?: { organizationId: number; companyId: number },
 ): CommercialAgreementListItem[] {
   const items: CommercialAgreementListItem[] = []
   for (const doc of documents) {
     if (doc.isDeleted === true) continue
     const parsed = parseCommercialAgreementEnvelope(doc.metadata)
     if (!parsed) continue
-    const { agreement, schedule } = parsed
+    const { agreement } = parsed
+    const inScope = (item: CommercialAgreement | AgreementReminderSchedule) =>
+      !scope || (String(doc.companyId) === String(scope.companyId)
+        && item.organizationId === scope.organizationId && item.companyId === scope.companyId
+        && (item.documentId == null || String(item.documentId) === String(doc.id)))
+    if (!inScope(agreement)) continue
+    const schedule = parsed.schedule && inScope(parsed.schedule) && parsed.schedule.agreementId === agreement.agreementId
+      ? parsed.schedule : null
     const activeEffective =
       agreement.activeEffectiveVersion != null
         ? agreement.effectiveVersions.find((v) => v.effectiveVersionNumber === agreement.activeEffectiveVersion)
@@ -247,7 +255,9 @@ export function compareAgreementRevisions(
 
   const termDiffs: TermDiffEntry[] = []
   const compareTerm = (field: string, prevVal: string | null, currVal: string | null) => {
-    if (prevVal !== currVal) {
+    // An equal minor integer can represent a different amount after a currency change.
+    const currencyChanged = field === "totalValueMinor" && prevVal != null && from.terms.currency !== to.terms.currency
+    if (prevVal !== currVal || currencyChanged) {
       termDiffs.push({ field, previousValue: prevVal, currentValue: currVal })
     }
   }
@@ -581,16 +591,13 @@ export function buildEsignCallbackMetadataJson(params: {
 export function formatMinorCurrency(
   amountMinor: number | null,
   currency: string,
+  locale = "en-US",
 ): string {
-  if (amountMinor == null) return "—"
-  const major = amountMinor / 100
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: currency || "USD",
-      maximumFractionDigits: 2,
-    }).format(major)
-  } catch {
-    return `${currency} ${major.toFixed(2)}`
-  }
+  if (amountMinor == null || !Number.isSafeInteger(amountMinor) || !/^[a-z]{3}$/i.test(currency)) return "—"
+  const code = currency.toUpperCase()
+  if (!Intl.supportedValuesOf("currency").includes(code)) return "—"
+  const formatter = new Intl.NumberFormat(locale, { style: "currency", currency: code })
+  const decimals = formatter.resolvedOptions().maximumFractionDigits
+  // Feed Intl an exact decimal string. Dividing first can lose the last cent.
+  return formatter.format(`${amountMinor}e-${decimals}` as `${number}`)
 }

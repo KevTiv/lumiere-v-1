@@ -36,6 +36,7 @@ import {
   type Template,
 } from "./builder-graph"
 import BuilderCanvas from "./builder-canvas"
+import { stepLabels } from "./builder-preview"
 import { BuilderDraftReview } from "./builder-draft-review"
 import { BuilderSelect } from "./builder-select"
 
@@ -88,6 +89,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
   const issue = stale ? t("workflows.builder.conflict") : error
   const selectedNode = draft.nodes.find((node) => node.key === selected) ?? draft.nodes[0]!
   const nodeIndex = draft.nodes.indexOf(selectedNode)
+  const names = stepLabels(draft.nodes)
   const outgoing = draft.edges.filter((edge) => edge.source === selectedNode.key)
   const canBranch = !draft.automatic || selectedNode.kind === "Decision" || outgoing.length === 0
   const palette: NodeKind[] = draft.automatic ? ["Decision", "Timer", "Action", "End"] : ["Decision", "End"]
@@ -420,8 +422,8 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
               {outgoing.map((edge) => (
                 <div key={edge.key} className="space-y-2 border-t pt-2">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="truncate">
-                      {t("workflows.diagram.to")} · {draft.nodes.find((n) => n.key === edge.target)?.name}
+                    <span className="min-w-0 wrap-anywhere">
+                      {t("workflows.diagram.to")} · {names.get(edge.target)}
                     </span>
                     <Button
                       {...icon}
@@ -465,7 +467,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
                   onChange={(target) => connect(selectedNode.key, target)}
                   options={draft.nodes
                     .filter((node) => connectionAllowed(draft, selectedNode.key, node.key))
-                    .map((node) => ({ value: node.key, label: node.name }))}
+                    .map((node) => ({ value: node.key, label: names.get(node.key) }))}
                 />
               )}
             </aside>

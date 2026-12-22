@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useErpSession } from "@lumiere/erp-session"
-import { useDocuments } from "@lumiere/query-hooks/hooks/documents"
+import { useTranslation } from "@lumiere/i18n"
+import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { useAgreementDocuments } from "@lumiere/query-hooks/hooks/documents"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Button } from "@lumiere/ui/components/button"
@@ -60,9 +62,27 @@ function todayIsoDate(): string {
 export function AgreementsWorkspace() {
   const { identity, organizationId } = useErpSession()
   const companyId = useOperatingCompanyId(organizationId)
-  const orgBigInt = organizationId ? BigInt(organizationId) : 0n
-  const documentsQuery = useDocuments(orgBigInt)
+  const { t } = useTranslation()
+  const { currentUser, checkPermission, permissionsReady } = useRBAC()
+  if (!permissionsReady) return <p role="status">{t("common.loading")}</p>
+  if (!identity || !organizationId || currentUser?.id !== identity || !checkPermission("document", "read").allowed) {
+    return <p role="status">{t("common.recordsDenied")}</p>
+  }
+  if (!companyId) return <p role="status">{t("availableHistory.companyRequired")}</p>
+  return (
+    <ScopedAgreements
+      key={JSON.stringify([identity, organizationId, companyId])}
+      identity={identity} organizationId={organizationId} companyId={companyId}
+    />
+  )
+}
 
+function ScopedAgreements({ identity, organizationId, companyId }: {
+  identity: string; organizationId: number; companyId: number
+}) {
+  const { t, i18n } = useTranslation()
+  const documentsQuery = useAgreementDocuments(organizationId, companyId, identity)
+  const ready = documentsQuery.isSuccess && documentsQuery.isFetchedAfterMount
   const [filterTab, setFilterTab] = useState<FilterTab>("all")
   const [searchText, setSearchText] = useState("")
   const [selectedAgreementId, setSelectedAgreementId] = useState<string | null>(null)
@@ -71,6 +91,7 @@ export function AgreementsWorkspace() {
   const asOfDate = useMemo(() => todayIsoDate(), [])
 
   const allItems = useMemo(() => {
+    if (!ready) return []
     const rawDocs: DocumentAgreementSource[] = (documentsQuery.data ?? []).map((doc) => ({
       id: doc.id,
       name: doc.name,
@@ -78,10 +99,8 @@ export function AgreementsWorkspace() {
       metadata: doc.metadata ?? null,
       isDeleted: doc.isDeleted,
     }))
-    const extracted = extractAgreementRows(rawDocs)
-    if (!companyId) return extracted
-    return extracted.filter((item) => item.agreement.companyId === Number(companyId))
-  }, [documentsQuery.data, companyId])
+    return extractAgreementRows(rawDocs, { organizationId, companyId })
+  }, [ready, documentsQuery.data, organizationId, companyId])
 
   const portfolio = useMemo(
     () => summarizeAgreementPortfolio(allItems, asOfDate),
@@ -133,15 +152,8 @@ export function AgreementsWorkspace() {
     return canActorApproveRevision(selectedItem.agreement, identity, Number(companyId))
   }, [selectedItem, identity, companyId])
 
-  if (!organizationId) {
-    return (
-      <section className="mx-auto w-full max-w-6xl space-y-4 p-6">
-        <p role="alert" className="text-sm text-muted-foreground">
-          Select an organization to manage commercial agreements.
-        </p>
-      </section>
-    )
-  }
+  if (documentsQuery.isError) return <p role="alert">{t("recordChanges.error")}</p>
+  if (!ready) return <p role="status">{t("common.loading")}</p>
 
   return (
     <section className="mx-auto w-full max-w-6xl space-y-6 p-6">
@@ -229,11 +241,7 @@ export function AgreementsWorkspace() {
         />
       </div>
 
-      {documentsQuery.isLoading ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading commercial agreements...
-        </p>
-      ) : filteredItems.length === 0 ? (
+      {filteredItems.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-8 text-center">
           <p className="font-medium">No commercial agreements match the current filter.</p>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -282,6 +290,7 @@ export function AgreementsWorkspace() {
                         {formatMinorCurrency(
                           latestRev.terms.totalValueMinor,
                           latestRev.terms.currency,
+                          i18n.language,
                         )}
                       </span>
                     )}
