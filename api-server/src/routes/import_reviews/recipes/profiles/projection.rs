@@ -245,7 +245,7 @@ pub(super) async fn project(
                ON (i.organization_id,i.company_id,i.batch_id) = (t.organization_id,t.company_id,t.batch_id)
              WHERE t.organization_id=$1::text::numeric AND t.company_id=$2::text::numeric
                AND t.actor_identity=$3 AND t.request_id=$4 AND NOT t.from_inspection
-               AND b.target_entity=$5 AND b.source_file=$6
+               AND b.target_entity=$5 AND b.source_file=$6 AND i.state <> 'excluded'
                AND i.source_json #>> '{source,sha256}' = $7
                AND i.source_json #>> '{source,sheet}' IS NOT DISTINCT FROM $8::text
                AND i.source_key = $9::text || '-row-' || (i.source_json #>> '{source,row}')
