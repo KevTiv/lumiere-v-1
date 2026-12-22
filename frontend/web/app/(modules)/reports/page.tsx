@@ -1,4 +1,4 @@
-import { PageChangesetInsights } from "@/components/changeset-insights"
+import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState, serverPrefetchQueryLists } from "@/lib/server-query"
 import { ReportsClient } from "./reports-client"
