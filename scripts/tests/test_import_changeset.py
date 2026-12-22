@@ -62,6 +62,14 @@ class Comparison(unittest.TestCase):
             self.assertNotIn("HIST-", json.dumps(group))
         return result["groups"]
 
+    def test_reordering_preserves_group_identity_and_revision(self):
+        rows = [sale(), sale(2, "B", product="Wings")]
+        original = preview(payload(rows, journals=[journal("14000")]))
+        self.assertEqual(preview(payload(rows[::-1], journals=[journal("14000")])), original)
+        rows[1]["revision"] += 1
+        self.assertNotEqual(preview(payload(rows, journals=[journal("14000")]))["revision"],
+                            original["revision"])
+
     def test_baseline_matches_frozen_operation_inventory(self):
         fixture = json.loads((SCRIPTS / "tests/fixtures/import_changeset_baseline.json").read_text())
         rows = json.loads((SCRIPTS.parent / "frontend/web/lib/alpha-import-coverage.json").read_text())

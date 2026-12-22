@@ -229,6 +229,12 @@ def preview(payload):
             row["companyId"] != payload["companyId"]
             for name in ("items", "records", "journals") for row in payload[name]):
         raise ValueError("invalid scope or version")
+    # Database iteration and workbook extraction order are not business changes.
+    payload = {**payload,
+               "items": sorted(payload["items"], key=lambda item: (
+                   int(item.get("batchId", 0)), int(item.get("itemId", 0)), digest(item))),
+               "records": sorted(payload["records"], key=digest),
+               "journals": sorted(payload["journals"], key=digest)}
     lines = [fact for item in payload["items"] if (fact := normalize_item(item))]
     groups = list(compare_sales(lines, payload["records"]))
     groups.extend(list(compare_journals(lines, payload["journals"], groups)))
