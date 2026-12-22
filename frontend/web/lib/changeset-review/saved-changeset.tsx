@@ -1,11 +1,13 @@
 "use client"
 
 import { lazy, Suspense, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { apiFetch } from "../api-fetch"
 import { ChangesetReview } from "./changeset-review"
+import { submitReview, type Producer, type ReviewAction, type ReviewFailure } from "./commands"
+import type { LiveActions } from "./live-review"
 import { reviewLabels } from "./labels"
 import { previewScopeKey, readChangeset, sourceHref, type PreviewScope } from "./model"
 
@@ -24,12 +26,17 @@ async function checkpointKey(key: string) {
   }
 }
 
-function LiveChangeset({ scope }: { scope: PreviewScope }) {
+type Options = Pick<LiveActions, "onHandoff" | "renderSuggestion"> & { producer?: Producer }
+
+function LiveChangeset({ scope, producer = "erp", ...options }: Options & { scope: PreviewScope }) {
   const { i18n } = useTranslation()
   const label = reviewLabels(i18n?.language)
   const key = previewScopeKey(scope)
+  const queryKey = ["import-changeset", key]
+  const client = useQueryClient()
+  const [failure, setFailure] = useState<ReviewFailure>()
   const query = useQuery({
-    queryKey: ["import-changeset", key],
+    queryKey,
     queryFn: async ({ signal }) => ({
       preview: await readChangeset(apiFetch, scope, signal),
       storageKey: await checkpointKey(key),
@@ -40,15 +47,60 @@ function LiveChangeset({ scope }: { scope: PreviewScope }) {
     refetchOnWindowFocus: "always",
   })
   const data = query.data
+  const busy = useIsMutating({ mutationKey: queryKey }) > 0
+  const mutation = useMutation({
+    mutationKey: queryKey,
+    gcTime: 0,
+    retry: false,
+    // Never queue a financial decision to run later when the network returns.
+    networkMode: "always",
+    mutationFn: async (edit: ReviewAction) => {
+      if (!data || typeof data.preview === "string") return "denied" as const
+      return submitReview(apiFetch, scope, producer, data.preview, edit)
+    },
+    onSuccess: async (result, edit) => {
+      if (edit.action === "merge") {
+        void client.invalidateQueries({ queryKey: ["changeset-insights"] })
+      }
+      if (typeof result === "string") setFailure(result)
+      if (result === "invalid") return
+      // A focus refresh can race a command. Never let a pre-command GET
+      // restore an older draft, or put a revoked preview back on screen.
+      if (result === "denied") {
+        await client.cancelQueries({ queryKey })
+      } else if (
+        result === "stale" ||
+        result === "uncertain" ||
+        client.isFetching({ queryKey }) ||
+        client.getQueryData(queryKey) !== data
+      ) {
+        await client.invalidateQueries({ queryKey })
+        return
+      }
+      client.setQueriesData<typeof data>(
+        { queryKey, type: "active" },
+        (current) => current && { ...current, preview: result },
+      )
+    },
+  })
+  function send(edit: ReviewAction) {
+    if (client.isMutating({ mutationKey: queryKey }) || client.isFetching({ queryKey })) return
+    setFailure(undefined)
+    mutation.mutate(edit)
+  }
   if (query.isFetching) return <p role="status">{label("loading")}</p>
   return (
     <div className="space-y-2 py-2">
+      {failure && failure !== "denied" && (
+        <p role="alert">{label(failure === "invalid" ? "rejected" : failure)}</p>
+      )}
       {query.isError || query.isPaused || !data || typeof data.preview === "string" ? (
         <p role="alert">{label(data?.preview === "denied" ? "denied" : "unavailable")}</p>
       ) : (
         <ChangesetReview
           key={data.preview.revision}
           data={data.preview}
+          live={{ ...options, busy, send }}
           storageKey={data.storageKey}
           sourceHref={(batchId) => sourceHref(scope, batchId)}
         />
@@ -57,7 +109,11 @@ function LiveChangeset({ scope }: { scope: PreviewScope }) {
         type="button"
         variant="outline"
         className="h-auto min-h-11 max-w-full whitespace-normal"
-        onClick={() => void query.refetch()}
+        disabled={busy}
+        onClick={() => {
+          setFailure(undefined)
+          void query.refetch()
+        }}
       >
         {label("refresh")}
       </Button>
@@ -70,7 +126,8 @@ export function SavedChangeset({
   taskId,
   grantRevision,
   reviewIds,
-}: {
+  ...options
+}: Options & {
   scope: Pick<PreviewScope, "identity" | "organizationId" | "companyId">
   taskId: string
   grantRevision?: number
@@ -88,7 +145,7 @@ export function SavedChangeset({
         onToggle={(event) => setOpen(event.currentTarget.open)}
       >
         <summary className="cursor-pointer py-3 font-medium">{label("title")}</summary>
-        {open && <LiveChangeset key={previewScopeKey(selected)} scope={selected} />}
+        {open && <LiveChangeset key={previewScopeKey(selected)} scope={selected} {...options} />}
       </details>
       {Sample && (
         <details

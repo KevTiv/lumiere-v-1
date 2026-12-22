@@ -10,6 +10,14 @@ import {
 } from "@lumiere/ui/entity-views/history-field-diff"
 import { holdLabel, reviewLabels } from "./labels"
 import {
+  GroupActions,
+  Outcomes,
+  ReviewStatus,
+  Selection,
+  SelectionImpact,
+  type LiveActions,
+} from "./live-review"
+import {
   groupsForTab,
   kinds,
   restoreCheckpoint,
@@ -63,6 +71,18 @@ function Comparison({
     })
   })
   const labels = { beforeLabel: label("current"), afterLabel: label("proposed") }
+  const resolved = new Map(group.products?.map((product) => [product.groupId, product]))
+  const attached = new Set(group.saleLines?.map((line) => line.id))
+  const productDetails = (id: string) => {
+    const product = resolved.get(id)
+    if (!product) return null
+    return (
+      <p>
+        {product.name && product.name + " · "}
+        {label("sku")} <strong>{product.sku}</strong> · #{product.productId}
+      </p>
+    )
+  }
   return (
     <article className="min-w-0 space-y-3">
       <div aria-live="polite">
@@ -84,6 +104,11 @@ function Comparison({
         )}
       </div>
       <HistoryFieldDiff {...labels} fields={changed} />
+      {group.products
+        ?.filter((product) => !attached.has(product.groupId))
+        .map((product) => (
+          <div key={product.groupId}>{productDetails(product.groupId)}</div>
+        ))}
       {group.saleLines && (
         <details>
           <summary className="cursor-pointer py-2">
@@ -98,6 +123,7 @@ function Comparison({
                   <p>
                     {label(line.kind)} · {line.record}
                   </p>
+                  {productDetails(line.id)}
                   <p className="tabular-nums">
                     {value("quantity")} {value("unit")} × {value("unitPrice")} = {value("amount")}{" "}
                     {value("currency")}
@@ -184,17 +210,18 @@ function initialState(data: Changeset, key?: string) {
   return restoreCheckpoint(data, null)
 }
 
-// This component has no write or approval callback. Only the separate sample supplies choices.
 export function ChangesetReview({
   data,
   storageKey,
   sourceHref,
   example,
+  live,
 }: {
   data: Changeset
   storageKey?: string
   sourceHref?: (batchId: string) => string | undefined
   example?: Simulation
+  live?: LiveActions
 }) {
   const { i18n } = useTranslation()
   const label = reviewLabels(i18n?.language)
@@ -204,7 +231,8 @@ export function ChangesetReview({
   const panel = useRef<HTMLDivElement>(null)
   const { tab } = state
   const { groups } = data
-  const visible = groupsForTab(groups, state, decisions, search)
+  const review = live && !example ? data.review : undefined
+  const visible = groupsForTab(groups, state, decisions, search, review)
   const index = Math.max(
     0,
     visible.findIndex((g) => g.id === state.selected),
@@ -212,18 +240,34 @@ export function ChangesetReview({
   const group = visible[index]
   const start = index - (index % pageSize)
   const tree = sections(visible.slice(start, start + pageSize), label)
-  const staged = groupsForTab(groups, { ...state, tab: "staged" }, decisions, "").length
-  const open = groupsForTab(groups, { ...state, tab: "conflicts" }, decisions, "").length
+  const staged = groupsForTab(groups, { ...state, tab: "staged" }, decisions, "", review).length
+  const open = groupsForTab(groups, { ...state, tab: "conflicts" }, decisions, "", review).length
+  const selected = new Set(review?.staged)
+  const hidden = staged - visible.filter((group) => selected.has(group.id)).length
+  const lastStatus = useRef(review?.status)
+
+  useEffect(() => {
+    if (
+      lastStatus.current !== review?.status &&
+      (review?.status === "partial" || review?.status === "verified")
+    ) {
+      setState((current) => ({ ...current, tab: "activity", sourcesOpen: false }))
+    }
+    lastStatus.current = review?.status
+  }, [review?.status])
 
   useEffect(() => {
     if (!storageKey) return
     try {
       // Only a scoped revision, an opaque group hash and navigation preferences.
-      window.sessionStorage.setItem(storageKey, JSON.stringify(state))
+      window.sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ ...state, reviewVersion: review?.version }),
+      )
     } catch {
       /* Never block review on storage availability. */
     }
-  }, [state, storageKey])
+  }, [state, storageKey, review?.version])
 
   function navigate(patch: Partial<Checkpoint>) {
     setState((current) => ({ ...current, ...patch }))
@@ -246,9 +290,30 @@ export function ChangesetReview({
 
   return (
     <div className="min-w-0 space-y-3 text-sm [overflow-wrap:anywhere]">
-      <p className="rounded-md bg-muted p-3">{label(example ? "sample" : "preview")}</p>
+      {review && live ? (
+        <ReviewStatus
+          review={review}
+          groups={groups}
+          label={label}
+          live={{
+            ...live,
+            send: (action) => {
+              live.send(action)
+              if (action.action === "stageAll") navigate({ tab: "staged", sourcesOpen: false })
+            },
+          }}
+        />
+      ) : (
+        <p className="rounded-md bg-muted p-3">{label(example ? "sample" : "preview")}</p>
+      )}
       <p role="status">
         {label("groups")} {groups.length} · {label("conflicts")} {open} · {label("staged")} {staged}
+        {tab === "changes" && hidden > 0 && review && (
+          <>
+            {" "}
+            · {label("hidden")} {hidden}
+          </>
+        )}
       </p>
       <Tabs
         value={tab}
@@ -274,8 +339,27 @@ export function ChangesetReview({
             ))}
           </dl>
           {example && <Impact example={example} decisions={decisions} label={label} />}
+          {review && <SelectionImpact review={review} label={label} />}
         </TabsContent>
         <TabsContent value="activity">
+          {review && (
+            <Outcomes
+              review={review}
+              companyId={Number(data.companyId)}
+              label={label}
+              groups={groups}
+              openGroup={(selected) => {
+                setSearch("")
+                navigate({ tab: "changes", filter: undefined, selected, sourcesOpen: false })
+                requestAnimationFrame(() => panel.current?.focus())
+              }}
+            />
+          )}
+          {review?.selection && (
+            <p>
+              {label("selection")} · <code>{review.selection}</code>
+            </p>
+          )}
           <p>
             {label("revision")} · <code>{data.revision}</code>
           </p>
@@ -296,6 +380,9 @@ export function ChangesetReview({
           <TabsContent key={name} value={name} className="min-w-0">
             {name === tab && (
               <div ref={panel} tabIndex={-1} className="space-y-3">
+                {name === "staged" && review && live && (
+                  <Selection key={review.version} review={review} live={live} label={label} />
+                )}
                 {name === "staged" && example && (
                   <Impact example={example} decisions={decisions} label={label} />
                 )}
@@ -385,6 +472,16 @@ export function ChangesetReview({
                       sourcesOpen={state.sourcesOpen}
                       showSources={(sourcesOpen) => navigate({ sourcesOpen })}
                     />
+                    {!example && live?.renderSuggestion?.(group)}
+                    {review && live && (
+                      <GroupActions
+                        key={group.id + review.version}
+                        group={group}
+                        review={review}
+                        live={live}
+                        label={label}
+                      />
+                    )}
                     <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t bg-background py-2">
                       {example && (
                         <span>

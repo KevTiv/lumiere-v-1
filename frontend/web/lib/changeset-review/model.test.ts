@@ -10,6 +10,7 @@ import {
   type PreviewScope,
 } from "./model"
 import { holdLabel, reviewLabels } from "./labels"
+import { submitReview } from "./commands"
 
 const scope: PreviewScope = {
   identity: "user",
@@ -163,4 +164,173 @@ test("one journal decision retains its sale details, separate updates and ambigu
   })
   assert.ok(typeof update !== "string")
   assert.equal(update.groups.length, 2)
+})
+
+const [journal, held] = data.groups
+const other = {
+  ...journal,
+  eligible: true,
+  id: "e".repeat(64),
+  targetId: "11",
+  sources: [{ batchId: "5", itemId: "35", row: 30 }],
+}
+const live = {
+  ...data,
+  organizationId: "1",
+  groups: [{ ...journal, eligible: true }, held, other],
+  review: {
+    status: "draft" as const,
+    version: 3,
+    staged: [],
+    excluded: [other.id],
+    note: "",
+    selection: null,
+    focus: journal.id,
+    impact: [],
+    outcomes: [],
+  },
+}
+
+test("live review verifies tenant, membership, readiness, selection and impact before rendering", async () => {
+  assert.deepEqual(await request(live), live)
+  assert.equal(await request({ ...live, organizationId: undefined }), "denied")
+  assert.equal(await request({ ...live, organizationId: "8" }), "denied")
+  for (const patch of [
+    { staged: [held.id] },
+    { staged: [other.id] },
+    { staged: [journal.id] },
+    { staged: [journal.id, journal.id] },
+    { status: "approved" },
+    { excluded: ["1".repeat(64)] },
+  ])
+    assert.equal(await request({ ...live, review: { ...live.review, ...patch } }), "unavailable")
+  const old = JSON.stringify({ ...restoreCheckpoint(data, null), reviewVersion: 2 })
+  assert.equal(restoreCheckpoint(live, old).selected, journal.id)
+})
+
+test("bulk staging includes only ready nonexcluded journals and supplies an exact preview version", async () => {
+  let payload
+  const result = await submitReview(
+    async (url, init) => {
+      assert.equal(url, "/api/import-tasks/" + scope.taskId + "/changeset")
+      assert.equal(init?.method, "POST")
+      const { requestKey, ...rest } = JSON.parse(String(init?.body))
+      assert.match(requestKey, /^[0-9a-f]{32}$/)
+      payload = rest
+      return new Response(null, { status: 409 })
+    },
+    scope,
+    "erp",
+    live,
+    { action: "stageAll", note: "  Keep disputed days open  " },
+  )
+  assert.equal(result, "stale")
+  assert.deepEqual(payload, {
+    action: "stage",
+    companyId: scope.companyId,
+    revision: data.revision,
+    version: 3,
+    producer: "erp",
+    staged: [journal.id],
+    excluded: [other.id],
+    focus: journal.id,
+    note: "Keep disputed days open",
+  })
+})
+
+test("no command for read-only, scope mismatch, overlong notes, blocked groups or replayed approvals", async () => {
+  let requests = 0
+  const fetcher = async () => {
+    requests++
+    return new Response(null, { status: 403 })
+  }
+  const action = { action: "stage" as const, note: "", groupId: journal.id }
+  assert.equal(await submitReview(fetcher, scope, "erp", data, action), "invalid")
+  assert.equal(
+    await submitReview(fetcher, { ...scope, companyId: 99 }, "erp", live, action),
+    "denied",
+  )
+  for (const groupId of [held.id, other.id, "0".repeat(64)]) {
+    assert.equal(await submitReview(fetcher, scope, "erp", live, { ...action, groupId }), "invalid")
+  }
+  assert.equal(
+    await submitReview(fetcher, scope, "erp", live, { ...action, note: "🍐".repeat(501) }),
+    "invalid",
+  )
+  for (const status of ["draft", "verified", "stale", "partial", "cancelled"] as const) {
+    const snapshot = {
+      ...live,
+      review: { ...live.review, status, staged: [journal.id], selection: "5".repeat(64) },
+    }
+    assert.equal(
+      await submitReview(fetcher, scope, "erp", snapshot, { action: "merge" }),
+      "invalid",
+    )
+    assert.equal(
+      await submitReview(fetcher, scope, "erp", snapshot, { action: "approve", note: " " }),
+      "invalid",
+    )
+  }
+  assert.equal(requests, 0)
+  assert.equal(
+    await submitReview(fetcher, scope, "erp", live, { ...action, note: "🍐".repeat(500) }),
+    "denied",
+  )
+  assert.equal(requests, 1)
+})
+
+test("linked sales keep their SKU and excluded dependencies never enter bulk staging", async () => {
+  const sale = { ...held, sources: journal.sources, holds: [], kind: "link", reason: "prior_match" }
+  const link = {
+    ...journal,
+    eligible: true,
+    dependencies: [sale.id],
+    products: [{ groupId: sale.id, productId: "301", name: "Chicken wings", sku: "WG-130" }],
+  }
+  const parsed = await request({
+    ...live,
+    groups: [link, sale, other],
+    review: { ...live.review, excluded: [sale.id], focus: sale.id },
+  })
+  assert.ok(typeof parsed !== "string")
+  assert.equal(parsed.groups.length, 2)
+  const state = restoreCheckpoint(parsed, null)
+  assert.equal(state.selected, link.id)
+  assert.equal(groupsForTab(parsed.groups, state, {}, "wg-130")[0].id, journal.id)
+  let staged: string[] = []
+  const fetcher = async (_url: unknown, init?: RequestInit) => {
+    staged = JSON.parse(String(init?.body)).staged
+    return new Response(null, { status: 409 })
+  }
+  assert.equal(
+    await submitReview(fetcher, scope, "erp", parsed, {
+      action: "stage",
+      groupId: link.id,
+      note: "",
+    }),
+    "invalid",
+  )
+  assert.equal(
+    await submitReview(fetcher, scope, "erp", parsed, { action: "stageAll", note: "" }),
+    "stale",
+  )
+  assert.deepEqual(staged, [other.id])
+})
+
+test("terminal receipts remain available when a new comparison has no matching groups", async () => {
+  const outcome = {
+    groupId: journal.id,
+    journalId: "123",
+    status: "verified",
+    recordIds: ["9"],
+    reason: null,
+  }
+  const terminal = await request({
+    ...live,
+    groups: [],
+    review: { ...live.review, status: "verified", staged: [journal.id], outcomes: [outcome] },
+  })
+  assert.ok(typeof terminal !== "string")
+  assert.equal(restoreCheckpoint(terminal, null).tab, "activity")
+  assert.deepEqual(terminal.review?.outcomes, [outcome])
 })

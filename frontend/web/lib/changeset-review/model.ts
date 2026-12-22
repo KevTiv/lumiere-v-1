@@ -41,6 +41,48 @@ const group = z.object({
   changes: z.array(z.object({ field, before: value, after: value, base: value })),
   sources: z.array(z.object({ batchId: id, itemId: id, row: z.number().int().nonnegative() })),
   targetId: value,
+  eligible: z.boolean().optional(),
+  blocker: value.optional(),
+  dependencies: z.array(hash).optional(),
+  products: z
+    .array(
+      z.object({
+        groupId: hash,
+        productId: id,
+        sku: z.string().min(1),
+        name: value,
+      }),
+    )
+    .optional(),
+})
+const ids = z.array(hash).refine((items) => new Set(items).size === items.length)
+const count = z.number().int().safe().nonnegative()
+const reviewSchema = z.object({
+  version: count,
+  canApply: z.boolean().optional(),
+  status: z.enum(["draft", "approved", "verified", "partial", "cancelled", "stale"]),
+  selection: hash.nullable(),
+  staged: ids,
+  excluded: ids,
+  note: z.string(),
+  focus: hash.nullable(),
+  impact: z.array(
+    z.object({
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      amount: z.string().regex(/^\d+(?:\.\d+)?$/),
+      lines: count,
+      journals: count,
+    }),
+  ),
+  outcomes: z.array(
+    z.object({
+      groupId: hash,
+      journalId: id,
+      status: z.enum(["verified", "blocked"]),
+      recordIds: z.array(id),
+      reason: value,
+    }),
+  ),
 })
 const schema = z.object({
   version: z.literal(1),
@@ -48,8 +90,11 @@ const schema = z.object({
   companyId: id,
   revision: hash,
   groups: z.array(group),
+  organizationId: id.optional(),
+  review: reviewSchema.optional(),
 })
 
+export type Review = z.infer<typeof reviewSchema>
 type Operation = z.infer<typeof group>
 export type Group = Operation & { saleLines?: Operation[] }
 export type Changeset = Omit<z.infer<typeof schema>, "groups"> & { groups: Group[] }
@@ -70,7 +115,7 @@ export function previewScopeKey(scope: PreviewScope) {
     scope.companyId,
     scope.taskId,
     scope.grantRevision,
-    scope.reviewIds,
+    [...scope.reviewIds].sort(),
   ])
 }
 
@@ -98,18 +143,58 @@ export async function readChangeset(
   )
   if (response.status === 401 || response.status === 403) return "denied"
   if (!response.ok) return "unavailable"
-  const parsed = schema.safeParse(await response.json())
+  return parseChangeset(await response.json(), scope)
+}
+
+export function parseChangeset(
+  raw: unknown,
+  scope: PreviewScope,
+): Changeset | "denied" | "unavailable" {
+  const parsed = schema.safeParse(raw)
   if (!parsed.success) return "unavailable"
   const data = parsed.data
   const allowed = new Set(scope.reviewIds)
   if (
     data.taskId !== scope.taskId ||
+    ((data.organizationId !== undefined || data.review) &&
+      data.organizationId !== String(scope.organizationId)) ||
     data.companyId !== String(scope.companyId) ||
     data.groups.some((g) => g.sources.some((s) => !allowed.has(s.batchId)))
   )
     return "denied"
   if (new Set(data.groups.map((g) => g.id)).size !== data.groups.length) return "unavailable"
-  return { ...data, groups: groupJournalDetails(data.groups) }
+  const groups = groupJournalDetails(data.groups)
+  const review = data.review
+  if (review && (review.status === "draft" || review.status === "approved")) {
+    const staged = new Set(review.staged)
+    const visible = new Set(data.groups.map((g) => g.id))
+    const ready = groups.filter((g) => staged.has(g.id) && canStage(g))
+    const excluded = new Set(review.excluded)
+    const dependencies = ready.flatMap((group) => group.dependencies ?? [])
+    if (
+      ready.length !== staged.size ||
+      dependencies.some((key) => !visible.has(key) || excluded.has(key) || staged.has(key)) ||
+      new Set(dependencies).size !== dependencies.length ||
+      review.excluded.some((id) => !visible.has(id) || staged.has(id)) ||
+      (review.status === "approved" && !staged.size) ||
+      review.impact.reduce((sum, item) => sum + item.journals, 0) !== staged.size ||
+      (staged.size && (!review.selection || !review.impact.length))
+    )
+      return "unavailable"
+  }
+  return { ...data, groups }
+}
+
+export function canStage(group: Group) {
+  return (
+    group.eligible === true &&
+    !group.blocker &&
+    !group.holds.length &&
+    group.adapter === "journal" &&
+    group.kind === "link" &&
+    group.reason === "journal_match" &&
+    !!group.targetId
+  )
 }
 
 // Keep a single review question for a verified report. A similar amount, shop
@@ -131,7 +216,7 @@ function groupJournalDetails(operations: Operation[]): Group[] {
       op.adapter !== "shop_sale" ||
       op.sources.length !== 1 ||
       op.holds.length ||
-      (op.kind !== "add" && op.kind !== "unchanged")
+      (op.kind !== "add" && op.kind !== "unchanged" && op.kind !== "link")
     )
       return true
     const owner = owners.get(sourceKey(op.sources[0]))
@@ -190,6 +275,7 @@ export function sampleImpact(example: Simulation, decisions: Decisions) {
 
 const checkpoint = z.object({
   revision: hash,
+  reviewVersion: count.optional(),
   tab: z.enum(tabs),
   selected: hash.optional(),
   filter: z.enum(kinds).optional(),
@@ -204,6 +290,7 @@ export function restoreCheckpoint(data: Changeset, raw: string | null): Checkpoi
       if (
         parsed.success &&
         parsed.data.revision === data.revision &&
+        parsed.data.reviewVersion === data.review?.version &&
         (!parsed.data.selected || data.groups.some((g) => g.id === parsed.data.selected))
       ) {
         return parsed.data
@@ -212,13 +299,40 @@ export function restoreCheckpoint(data: Changeset, raw: string | null): Checkpoi
       /* Corrupt storage falls back to the first open question. */
     }
   }
-  const first = data.groups.find((g) => g.kind === "conflict" || g.kind === "held")
+  const review = data.review
+  const focused = data.groups.find(
+    (g) => g.id === review?.focus || g.saleLines?.some((s) => s.id === review?.focus),
+  )
+  const excluded = new Set(review && hasSelection(review) ? review.excluded : [])
+  const first = data.groups.find((g) => !excluded.has(g.id) && needsDecision(g))
+  const tab =
+    review?.status === "approved"
+      ? "staged"
+      : review?.outcomes.length && review.status !== "draft"
+        ? "activity"
+        : focused
+          ? "changes"
+          : first
+            ? "conflicts"
+            : "changes"
   return {
     revision: data.revision,
-    tab: first ? "conflicts" : "changes",
-    selected: (first ?? data.groups[0])?.id,
+    tab,
+    selected: (focused ?? first ?? data.groups[0])?.id,
     sourcesOpen: false,
   }
+}
+
+function needsDecision(group: Group) {
+  return (
+    group.kind === "conflict" ||
+    group.kind === "held" ||
+    (!!group.blocker && group.blocker !== "already_verified")
+  )
+}
+
+export function hasSelection(review: Review) {
+  return review.status === "draft" || review.status === "approved"
 }
 
 export function groupsForTab(
@@ -226,10 +340,17 @@ export function groupsForTab(
   state: Checkpoint,
   decisions: Decisions,
   search: string,
+  review?: Review,
 ) {
   const query = search.trim().toLowerCase()
-  if (state.tab === "conflicts")
-    return groups.filter((g) => (g.kind === "conflict" || g.kind === "held") && !decisions[g.id])
+  if (state.tab === "conflicts") {
+    const excluded = new Set(review && hasSelection(review) ? review.excluded : [])
+    return groups.filter((g) => needsDecision(g) && !decisions[g.id] && !excluded.has(g.id))
+  }
+  if (state.tab === "staged" && review) {
+    const staged = new Set(hasSelection(review) ? review.staged : [])
+    return groups.filter((g) => staged.has(g.id))
+  }
   if (state.tab === "staged")
     return groups.filter((g) => decisions[g.id] && decisions[g.id] !== "keepErp")
   return groups.filter(
@@ -238,6 +359,11 @@ export function groupsForTab(
         g.kind === state.filter ||
         g.saleLines?.some((l) => l.kind === state.filter)) &&
       (!query ||
+        g.products?.some((product) =>
+          [product.sku, product.name, product.productId].some((value) =>
+            value?.toLowerCase().includes(query),
+          ),
+        ) ||
         [g, ...(g.saleLines ?? [])].some((op) =>
           [op.record, op.targetId, ...op.changes.flatMap((c) => [c.before, c.after])].some(
             (value) => value?.toLowerCase().includes(query),
