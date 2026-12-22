@@ -4,7 +4,7 @@ mod projection;
 #[cfg(test)]
 mod tests;
 
-use super::{
+use super::super::{
     full_administrator, model, pg_pool, resolve_membership_company_id, scope, task_company_scope,
     tasks, ApiError, AppState, FieldAccessContext, OrgSession, StorageScope,
     TrustedOperationContext,

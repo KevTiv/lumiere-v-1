@@ -15,7 +15,6 @@ mod native_requests;
 #[cfg(test)]
 mod postgres_tests;
 mod product_vocabulary;
-mod profiles;
 mod recipes;
 pub(crate) mod rollout_guard;
 mod tasks;
@@ -585,7 +584,6 @@ pub fn router() -> Router<Arc<AppState>> {
             "/import-product-vocabulary/history",
             get(product_vocabulary::history::read),
         )
-        .merge(profiles::router())
         .merge(recipes::router())
         .merge(workflow::router())
         .layer(axum::middleware::map_response(
