@@ -6,11 +6,11 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
 use super::{
-    array, choice, count, date, decimal, fetch_json, id, lower_hex, string, AuthorizedImportTask,
-    LiveImportTaskAccess,
+    array, choice, count, date, decimal, fetch_bounded, id, lower_hex, string,
+    AuthorizedImportTask, LiveImportTaskAccess,
 };
 
-const MAX_GROUPS: usize = 10_256;
+const MAX_GROUPS: usize = 48_256;
 const MAX_EXAMPLES: usize = 5;
 // A comparison may involve native journal lookups. Degrade to task-only evidence
 // under load instead of queuing unbounded work on every answer recheck.
@@ -46,17 +46,19 @@ pub(super) async fn read(
     let compare = format!("{base}/v1/import-tasks/{task_id}/changeset");
     let insights = format!("{base}/v1/changeset-insights?taskId={task_id}");
     let (review, sales) = futures::join!(
-        fetch_json(
+        fetch_bounded(
             &access.state.http,
             access.actor,
             &compare,
-            access.company_id
+            access.company_id,
+            32 * 1024 * 1024
         ),
-        fetch_json(
+        fetch_bounded(
             &access.state.http,
             access.actor,
             &insights,
-            access.company_id
+            access.company_id,
+            16 * 1024 * 1024
         ),
     );
     let Ok(mut summary) = review.and_then(|data| summarize_review(&data, &saved.summary)) else {
@@ -132,7 +134,10 @@ fn summarize_review(data: &Value, task: &Value) -> Result<Value> {
     ensure!(staged.is_disjoint(&excluded), "overlapping selection");
     if current && !staged.is_empty() {
         ensure!(
-            selection.is_some() && !array(review, "impact", 32)?.is_empty(),
+            selection.is_some()
+                && (!array(review, "impact", 32)?.is_empty()
+                    || (review.get("effects").is_some()
+                        && !array(review, "effects", 256)?.is_empty())),
             "incomplete selection"
         );
     }
@@ -144,13 +149,27 @@ fn summarize_review(data: &Value, task: &Value) -> Result<Value> {
     let mut conflicts = 0;
     let mut held = 0;
     let mut eligible = 0;
+    let mut operations = std::collections::BTreeMap::<&str, usize>::new();
     for group in groups {
         let group_id = hash(&group["id"])?;
         ensure!(ids.insert(group_id), "duplicate changeset group");
-        for source in array(group, "sources", 10_000)? {
+        for source in array(group, "sources", 16_000)? {
             ensure!(batches.contains(id(source, "batchId")?), "unscoped source");
         }
-        let adapter = choice(group, "adapter", &["journal", "shop_sale"])?;
+        let adapter = choice(
+            group,
+            "adapter",
+            &[
+                "journal",
+                "shop_sale",
+                "draft_amendment",
+                "expense_link",
+                "sku",
+                "period_sale",
+                "customer_summary",
+                "physical_count",
+            ],
+        )?;
         let kind = choice(
             group,
             "kind",
@@ -171,6 +190,7 @@ fn summarize_review(data: &Value, task: &Value) -> Result<Value> {
                 "period_overlap",
                 "journal_match",
                 "journal_mismatch",
+                "unverified_expense",
             ],
         )?;
         let blocker = if group["blocker"].is_null() {
@@ -181,40 +201,67 @@ fn summarize_review(data: &Value, task: &Value) -> Result<Value> {
                 "blocker",
                 &[
                     "missing_product",
+                    "possible_duplicate",
                     "unverified_journal",
                     "missing_evidence",
                     "ambiguous_sale",
                     "already_verified",
                     "preview_limit",
                     "unsupported_effect",
+                    "rounding_policy_required",
+                    "period_overlap",
+                    "finance_review",
+                    "posted_correction",
+                    "duplicate_expense",
+                    "unverified_expense",
                 ],
             )?)
         };
         let can_stage = group["eligible"] == true
-            && adapter == "journal"
-            && kind == "link"
-            && reason == "journal_match"
             && blocker.is_none()
             && array(group, "holds", 256)?.is_empty()
-            && id(group, "targetId").is_ok();
+            && match adapter {
+                "journal" => {
+                    kind == "link" && reason == "journal_match" && id(group, "targetId").is_ok()
+                }
+                "draft_amendment" => {
+                    kind == "update"
+                        && reason == "journal_mismatch"
+                        && id(group, "targetId").is_ok()
+                }
+                "expense_link" => kind == "link" && id(group, "targetId").is_ok(),
+                "sku" => kind == "update" && id(group, "targetId").is_ok(),
+                "period_sale" | "customer_summary" | "physical_count" => {
+                    kind == "add" || (kind == "link" && id(group, "targetId").is_ok())
+                }
+                _ => false,
+            };
         ensure!(
             !current || !staged.contains(group_id) || can_stage,
             "ineligible selection"
         );
         conflicts += usize::from(kind == "conflict");
         held += usize::from(kind == "held");
-        eligible += usize::from(can_stage);
+        eligible += usize::from(can_stage && adapter == "journal");
+        if can_stage {
+            *operations.entry(adapter).or_default() += 1;
+        }
         // Keep the saved checkpoint even if it is beyond the example limit.
         let focused = Some(group_id) == focus;
         if !focused
             && (examples.len() == MAX_EXAMPLES
-                || (adapter != "journal" && !matches!(kind, "held" | "conflict")))
+                || (!can_stage && adapter != "journal" && !matches!(kind, "held" | "conflict")))
         {
             continue;
         }
         let suggestion = match (status, can_stage, blocker, reason) {
             ("draft", true, _, _) if !staged.contains(group_id) && !excluded.contains(group_id) => {
-                "review_link"
+                match adapter {
+                    "journal" | "expense_link" => "review_link",
+                    "sku" => "confirm_product",
+                    "draft_amendment" => "ask_accountant",
+                    _ => "review_observation",
+                }
             }
             (_, _, Some("already_verified"), _) => "keep_existing",
             (_, _, Some("missing_product"), _) => "confirm_product",
@@ -245,7 +292,7 @@ fn summarize_review(data: &Value, task: &Value) -> Result<Value> {
         "canApply":status=="approved" && review["canApply"] == true,
         "selection":selection,"focus":focus.filter(|key|ids.contains(key)),
         "staged":staged.len(),"excluded":excluded.len(),"operations":groups.len(),
-        "conflicts":conflicts,"held":held,"eligibleJournalLinks":eligible,"examples":examples,
+        "conflicts":conflicts,"held":held,"eligibleJournalLinks":eligible,"eligibleByOperation":operations,"examples":examples,
         "meaning":"Examples are suggestions only. Use the review card to decide. Only verifiedCoverage with status verified establishes historical sales for this import. Do not add these to other totals or infer new postings, payments or stock movements."
     }))
 }
@@ -291,7 +338,7 @@ fn coverage(data: &Value, task: &Value) -> Result<Value> {
     // Keep individual record contents out of the model context.
     let batches = source_batches(task)?;
     let mut seen = BTreeSet::new();
-    for detail in array(data, "details", 2_000)? {
+    for detail in array(data, "details", 16_000)? {
         ensure!(
             batches.contains(id(detail, "batchId")?) && seen.insert(id(detail, "recordId")?),
             "unscoped or duplicate history"
@@ -345,6 +392,29 @@ mod tests {
             "record":"untrusted record","changes":[{"after":"untrusted value"}],
         })).collect::<Vec<_>>());
         data
+    }
+
+    #[test]
+    fn native_and_historical_proposals_are_never_counted_as_posted_links() {
+        let mut data = review();
+        data["groups"][8]["adapter"] = json!("sku");
+        data["groups"][8]["reason"] = json!("new_fact");
+        data["groups"][8]["kind"] = json!("update");
+        data["groups"][7]["adapter"] = json!("period_sale");
+        data["groups"][7]["kind"] = json!("add");
+        data["groups"][7]["reason"] = json!("new_fact");
+        data["review"]["impact"] = json!([]);
+        data["review"]["staged"] = json!(["9".repeat(64)]);
+        data["review"]["selection"] = json!("c".repeat(64));
+        data["review"]["effects"] =
+            json!([{"adapter":"sku","groups":1,"lines":1,"currency":null,"amount":null}]);
+        let summary = summarize_review(&data, &task()).unwrap();
+        assert_eq!(summary["eligibleJournalLinks"], 7);
+        assert_eq!(summary["eligibleByOperation"]["period_sale"], 1);
+        assert_eq!(summary["eligibleByOperation"]["sku"], 1);
+        assert!(!summary.to_string().contains("untrusted"));
+        data["groups"][8]["blocker"] = json!("missing_product");
+        assert!(summarize_review(&data, &task()).is_err());
     }
 
     #[test]

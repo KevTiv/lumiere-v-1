@@ -1,4 +1,111 @@
 const labels = {
+  earlier: [
+    "Show earlier decisions",
+    "Voir les décisions précédentes",
+    "Reba ibyemezo byabanje",
+    "Onyesha maamuzi ya awali",
+  ],
+  draft_amendment: [
+    "Draft adjustment",
+    "Modification du brouillon",
+    "Impinduka ku mbanzirizamushinga",
+    "Marekebisho ya rasimu",
+  ],
+  expense_link: ["Existing expense", "Dépense existante", "Ikiguzi gisanzwe", "Gharama iliyopo"],
+  period_sale: [
+    "Sales by period",
+    "Ventes par période",
+    "Ibyagurishijwe mu gihe",
+    "Mauzo kwa kipindi",
+  ],
+  customer_summary: [
+    "Customer summary",
+    "Résumé client",
+    "Inshamake y’umukiriya",
+    "Muhtasari wa mteja",
+  ],
+  physical_count: [
+    "Historical count",
+    "Inventaire historique",
+    "Ibarura rya kera",
+    "Hesabu ya awali",
+  ],
+  customer: ["Customer", "Client", "Umukiriya", "Mteja"],
+  location: ["Location", "Emplacement", "Ahantu", "Mahali"],
+  pieces: ["Pieces", "Pièces", "Umubare", "Vipande"],
+  kilograms: ["Kilograms", "Kilogrammes", "Ibiro", "Kilo"],
+  roundingPolicy: [
+    "Rounding rule",
+    "Règle d’arrondi",
+    "Itegeko ryo kuzenguruka",
+    "Kanuni ya kuzungusha",
+  ],
+  computedAmount: [
+    "Calculated amount",
+    "Montant calculé",
+    "Amafaranga yabazwe",
+    "Kiasi kilichohesabiwa",
+  ],
+  state: ["Status", "Statut", "Imiterere", "Hali"],
+  draftDelta: ["Change to draft", "Écart du brouillon", "Ikinyuranyo", "Tofauti ya rasimu"],
+  debitAccountId: ["Debit account", "Compte débité", "Konti iberewemo", "Akaunti ya debiti"],
+  creditAccountId: ["Credit account", "Compte crédité", "Konti ibereyemo", "Akaunti ya krediti"],
+  debit: ["Debit", "Débit", "Debi", "Debiti"],
+  credit: ["Credit", "Crédit", "Kredi", "Krediti"],
+  separate: [
+    "Stage this change on its own.",
+    "Sélectionnez ce changement seul.",
+    "Hitamo iyi mpinduka yonyine.",
+    "Chagua badiliko hili pekee.",
+  ],
+  disabled: [
+    "Applying these changes is disabled here. You can still review the selection.",
+    "Application désactivée ici. La sélection reste consultable.",
+    "Ntushobora kwemeza hano. Ushobora gusuzuma ibyatoranyijwe.",
+    "Huwezi kutumia mabadiliko hapa. Unaweza kukagua uteuzi.",
+  ],
+  recover: [
+    "Check the original receipt",
+    "Vérifier le justificatif initial",
+    "Reba icyemezo cya mbere",
+    "Kagua risiti ya awali",
+  ],
+  receipt_missing: [
+    "No matching receipt. Review the current values before continuing.",
+    "Aucun justificatif correspondant. Vérifiez les valeurs actuelles.",
+    "Nta cyemezo gihuye. Suzuma amakuru y’ubu.",
+    "Hakuna risiti inayolingana. Kagua thamani za sasa.",
+  ],
+  posted_correction: [
+    "Posted entry. Request a separate correction.",
+    "Écriture validée. Demandez une correction séparée.",
+    "Byemejwe. Saba ikosora ryihariye.",
+    "Imethibitishwa. Omba masahihisho tofauti.",
+  ],
+  finance_review: [
+    "Requires accounting review",
+    "À vérifier en comptabilité",
+    "Bisuzumwe n’umucungamutungo",
+    "Inahitaji ukaguzi wa hesabu",
+  ],
+  duplicate_expense: [
+    "Possible duplicate expense",
+    "Dépense potentiellement en double",
+    "Ikiguzi gishobora kuba gisubirwamo",
+    "Huenda gharama imerudiwa",
+  ],
+  unverified_expense: [
+    "Expense needs evidence",
+    "Dépense à justifier",
+    "Ikiguzi gisaba gihamya",
+    "Gharama inahitaji ushahidi",
+  ],
+  observationOnly: [
+    "Historical evidence only. Live stock and posted totals stay unchanged.",
+    "Historique uniquement. Les stocks et écritures restent inchangés.",
+    "Amateka gusa. Ububiko n’imari byemejwe ntibihinduka.",
+    "Historia pekee. Hisa na jumla zilizothibitishwa hazibadiliki.",
+  ],
   stage: ["Stage group", "Sélectionner le groupe", "Hitamo itsinda", "Chagua kundi"],
   stageAll: [
     "Stage all ready groups",
@@ -413,6 +520,13 @@ export function reviewLabels(language?: string) {
 
 export function holdLabel(code: string, label: ReturnType<typeof reviewLabels>) {
   switch (code) {
+    case "possible_duplicate":
+    case "period_overlap":
+    case "posted_correction":
+    case "finance_review":
+    case "duplicate_expense":
+    case "unverified_expense":
+    case "receipt_missing":
     case "missing_product":
     case "unverified_journal":
     case "ambiguous_sale":

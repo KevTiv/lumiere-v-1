@@ -5,6 +5,16 @@ export const tabs = ["summary", "changes", "conflicts", "staged", "activity"] as
 export const kinds = ["add", "update", "link", "conflict", "unchanged", "held"] as const
 const id = z.string().regex(/^[1-9]\d*$/)
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
+const adapter = z.enum([
+  "journal",
+  "shop_sale",
+  "period_sale",
+  "physical_count",
+  "customer_summary",
+  "draft_amendment",
+  "expense_link",
+  "sku",
+])
 const field = z.enum([
   "product",
   "quantity",
@@ -16,6 +26,18 @@ const field = z.enum([
   "endExclusive",
   "shop",
   "sku",
+  "customer",
+  "location",
+  "pieces",
+  "kilograms",
+  "computedAmount",
+  "roundingPolicy",
+  "debitAccountId",
+  "creditAccountId",
+  "debit",
+  "credit",
+  "state",
+  "draftDelta",
 ])
 const reason = z.enum([
   "new_fact",
@@ -29,11 +51,12 @@ const reason = z.enum([
   "period_overlap",
   "journal_match",
   "journal_mismatch",
+  "unverified_expense",
 ])
 const value = z.string().nullable()
 const group = z.object({
   id: hash,
-  adapter: z.enum(["shop_sale", "journal"]),
+  adapter,
   holds: z.array(z.string()),
   kind: z.enum(kinds),
   reason,
@@ -57,10 +80,29 @@ const group = z.object({
 })
 const ids = z.array(hash).refine((items) => new Set(items).size === items.length)
 const count = z.number().int().safe().nonnegative()
+const status = z.enum(["draft", "approved", "verified", "partial", "cancelled", "stale"])
 const reviewSchema = z.object({
+  canRecover: z.boolean().optional(),
+  effects: z
+    .array(
+      z.object({
+        adapter,
+        amount: z
+          .string()
+          .regex(/^-?\d+(?:\.\d+)?$/)
+          .nullable(),
+        currency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .nullable(),
+        lines: count,
+        groups: count.positive(),
+      }),
+    )
+    .optional(),
   version: count,
   canApply: z.boolean().optional(),
-  status: z.enum(["draft", "approved", "verified", "partial", "cancelled", "stale"]),
+  status,
   selection: hash.nullable(),
   staged: ids,
   excluded: ids,
@@ -77,13 +119,30 @@ const reviewSchema = z.object({
   outcomes: z.array(
     z.object({
       groupId: hash,
-      journalId: id,
+      journalId: id.optional(),
+      adapter: adapter.optional(),
+      targetId: id.nullable().optional(),
       status: z.enum(["verified", "blocked"]),
       recordIds: z.array(id),
       reason: value,
     }),
   ),
 })
+const activity = z
+  .array(
+    z.object({
+      version: count.positive(),
+      at: z.string().datetime(),
+      status,
+      note: z.string(),
+      focus: hash.nullable(),
+      selection: hash.nullable(),
+      staged: count,
+      excluded: count,
+      verified: count,
+    }),
+  )
+  .max(25)
 const schema = z.object({
   version: z.literal(1),
   taskId: z.string().regex(/^[a-f0-9]{32}$/),
@@ -92,6 +151,10 @@ const schema = z.object({
   groups: z.array(group),
   organizationId: id.optional(),
   review: reviewSchema.optional(),
+  writeAccess: z
+    .object({ erp: z.array(adapter).optional(), harness: z.array(adapter).optional() })
+    .optional(),
+  activity: activity.optional(),
 })
 
 export type Review = z.infer<typeof reviewSchema>
@@ -127,6 +190,38 @@ export function sourceHref(scope: PreviewScope, batchId: string) {
     view: "decisions",
     reviewId: batchId,
   })
+}
+
+export async function earlierActivity(fetcher: typeof fetch, scope: PreviewScope, before: number) {
+  const res = await fetcher(
+    "/api/import-tasks/" +
+      encodeURIComponent(scope.taskId) +
+      "/changeset/activity?companyId=" +
+      scope.companyId +
+      "&before=" +
+      before,
+    { cache: "no-store" },
+  )
+  if (!res.ok) throw new Error("Review activity unavailable")
+  const data = z
+    .object({
+      version: z.literal(1),
+      taskId: z.string().regex(/^[a-f0-9]{32}$/),
+      organizationId: id,
+      companyId: id,
+      grant: count.positive(),
+      activity,
+    })
+    .parse(await res.json())
+  if (
+    data.taskId !== scope.taskId ||
+    data.organizationId !== String(scope.organizationId) ||
+    data.companyId !== String(scope.companyId) ||
+    (scope.grantRevision !== undefined && data.grant !== scope.grantRevision + 1) ||
+    data.activity.some((event, i) => event.version !== before - 1 - i)
+  )
+    throw new Error("Review scope changed")
+  return data.activity
 }
 
 export async function readChangeset(
@@ -170,6 +265,8 @@ export function parseChangeset(
     const visible = new Set(data.groups.map((g) => g.id))
     const ready = groups.filter((g) => staged.has(g.id) && canStage(g))
     const excluded = new Set(review.excluded)
+    const effects = review.effects ?? []
+    const families = new Set([...ready.map((g) => g.adapter), ...effects.map((e) => e.adapter)])
     const dependencies = ready.flatMap((group) => group.dependencies ?? [])
     if (
       ready.length !== staged.size ||
@@ -177,24 +274,47 @@ export function parseChangeset(
       new Set(dependencies).size !== dependencies.length ||
       review.excluded.some((id) => !visible.has(id) || staged.has(id)) ||
       (review.status === "approved" && !staged.size) ||
-      review.impact.reduce((sum, item) => sum + item.journals, 0) !== staged.size ||
-      (staged.size && (!review.selection || !review.impact.length))
+      review.impact.reduce((sum, item) => sum + item.journals, 0) !==
+        ready.filter((g) => g.adapter === "journal").length ||
+      (staged.size > 1 && ready.some(isNative)) ||
+      effects.some(
+        (e) => e.adapter === "journal" || (e.amount === null) !== (e.currency === null),
+      ) ||
+      [...families].some(
+        (a) =>
+          a !== "journal" &&
+          effects.filter((e) => e.adapter === a).reduce((n, e) => n + e.groups, 0) !==
+            ready.filter((g) => g.adapter === a).length,
+      ) ||
+      (staged.size && !review.selection)
     )
       return "unavailable"
   }
   return { ...data, groups }
 }
 
+export function isNative(group: Group) {
+  return group.adapter === "sku" || group.adapter === "draft_amendment"
+}
 export function canStage(group: Group) {
-  return (
-    group.eligible === true &&
-    !group.blocker &&
-    !group.holds.length &&
-    group.adapter === "journal" &&
-    group.kind === "link" &&
-    group.reason === "journal_match" &&
-    !!group.targetId
-  )
+  if (group.eligible !== true || group.blocker || group.holds.length) return false
+  const target = id.safeParse(group.targetId).success
+  switch (group.adapter) {
+    case "journal":
+      return group.kind === "link" && group.reason === "journal_match" && target
+    case "draft_amendment":
+      return group.kind === "update" && group.reason === "journal_mismatch" && target
+    case "expense_link":
+      return group.kind === "link" && target
+    case "sku":
+      return group.kind === "update" && target
+    case "period_sale":
+    case "physical_count":
+    case "customer_summary":
+      return group.kind === "add" || (group.kind === "link" && target)
+    default:
+      return false
+  }
 }
 
 // Keep a single review question for a verified report. A similar amount, shop

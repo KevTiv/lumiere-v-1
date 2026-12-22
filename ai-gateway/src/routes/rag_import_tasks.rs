@@ -188,6 +188,16 @@ async fn fetch_json(
     url: &str,
     company_id: u64,
 ) -> Result<Value> {
+    fetch_bounded(http, actor, url, company_id, MAX_RESPONSE_BYTES).await
+}
+
+async fn fetch_bounded(
+    http: &reqwest::Client,
+    actor: &ActorCredentials,
+    url: &str,
+    company_id: u64,
+    limit: usize,
+) -> Result<Value> {
     let response = http
         .get(url)
         .bearer_auth(&actor.stdb_token)
@@ -203,7 +213,7 @@ async fn fetch_json(
     }
     if response
         .content_length()
-        .is_some_and(|size| size > MAX_RESPONSE_BYTES as u64)
+        .is_some_and(|size| size > limit as u64)
     {
         bail!("import task response exceeds its limit");
     }
@@ -211,7 +221,7 @@ async fn fetch_json(
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.context("import task response unavailable")?;
-        if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+        if body.len().saturating_add(chunk.len()) > limit {
             bail!("import task response exceeds its limit");
         }
         body.extend_from_slice(&chunk);

@@ -8,6 +8,7 @@ import {
   HistoryFieldDiff,
   type HistoryFieldDiffRow,
 } from "@lumiere/ui/entity-views/history-field-diff"
+import { ReviewProposals } from "./review-proposals"
 import { holdLabel, reviewLabels } from "./labels"
 import {
   GroupActions,
@@ -36,6 +37,83 @@ type Label = ReturnType<typeof reviewLabels>
 const touch = "min-h-11 h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]"
 const control = "block min-h-11 min-w-0 w-full rounded-md border bg-background px-2 text-sm"
 const pageSize = 50
+
+function Activity({
+  events,
+  load,
+  language,
+  label,
+  onOpen,
+  groups,
+}: {
+  events: NonNullable<Changeset["activity"]>
+  load: LiveActions["earlier"]
+  language?: string
+  label: Label
+  onOpen: (group: string) => void
+  groups: Group[]
+}) {
+  const [older, setOlder] = useState<typeof events>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  const all = [...events, ...older]
+  const before = all[all.length - 1]?.version
+  const byId = new Map(groups.map((g) => [g.id, g.record]))
+  async function more() {
+    if (!before || !load || busy) return
+    setBusy(true)
+    try {
+      const rows = await load(before)
+      if (!rows.length) throw new Error("Missing history")
+      setOlder((previous) => previous.concat(rows))
+    } catch {
+      setError(true)
+      setOlder([])
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (error) return <p role="alert">{label("unavailable")}</p>
+  return (
+    <>
+      <ol className="divide-y">
+        {all.map((event) => (
+          <li key={event.version} className="py-2 [overflow-wrap:anywhere]">
+            <strong>
+              #{event.version} · {label(event.status === "draft" ? "changesetDraft" : event.status)}
+            </strong>{" "}
+            <time dateTime={event.at}>{new Date(event.at).toLocaleString(language)}</time>
+            <p>
+              {label("staged")} {event.staged} · {label("excluded")} {event.excluded} ·{" "}
+              {label("verified")} {event.verified}
+            </p>
+            {event.note && <p className="whitespace-pre-wrap">{event.note}</p>}
+            {event.focus && byId.has(event.focus) && (
+              <button
+                type="button"
+                className="min-h-11 underline"
+                onClick={() => event.focus && onOpen(event.focus)}
+              >
+                {byId.get(event.focus)}
+              </button>
+            )}
+            {event.selection && (
+              <details>
+                <summary>{label("selection")}</summary>
+                <code>{event.selection}</code>
+              </details>
+            )}
+          </li>
+        ))}
+      </ol>
+      {load && before > 1 && (
+        <Button type="button" className={touch} disabled={busy} onClick={() => void more()}>
+          {label("earlier")}
+        </Button>
+      )}
+    </>
+  )
+}
 
 function Comparison({
   group,
@@ -306,6 +384,18 @@ export function ChangesetReview({
       ) : (
         <p className="rounded-md bg-muted p-3">{label(example ? "sample" : "preview")}</p>
       )}
+      {review && live && storageKey && (
+        <ReviewProposals
+          data={data}
+          storageKey={storageKey}
+          current={group?.id}
+          busy={live.busy}
+          onOpen={(selected) => {
+            setSearch("")
+            navigate({ tab: "changes", filter: undefined, selected, sourcesOpen: false })
+          }}
+        />
+      )}
       <p role="status">
         {label("groups")} {groups.length} · {label("conflicts")} {open} · {label("staged")} {staged}
         {tab === "changes" && hidden > 0 && review && (
@@ -342,6 +432,20 @@ export function ChangesetReview({
           {review && <SelectionImpact review={review} label={label} />}
         </TabsContent>
         <TabsContent value="activity">
+          {!!data.activity?.length && (
+            <Activity
+              key={review?.version}
+              events={data.activity}
+              load={live?.earlier}
+              language={i18n?.language}
+              label={label}
+              groups={groups}
+              onOpen={(selected) => {
+                setSearch("")
+                navigate({ tab: "changes", filter: undefined, selected, sourcesOpen: false })
+              }}
+            />
+          )}
           {review && (
             <Outcomes
               review={review}

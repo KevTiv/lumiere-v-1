@@ -27,6 +27,12 @@ const messages = {
     "Komeza kugenzura aho winjiza amakuru",
     "Endelea kukagua katika uingizaji wa data",
   ],
+  effect: [
+    "Compare the original and proposed values, then check the impact before approving.",
+    "Comparez les valeurs et vérifiez l’impact avant d’approuver.",
+    "Gereranya ibyariho n’ibisabwa mbere yo kwemeza.",
+    "Linganisha thamani na matokeo kabla ya kuidhinisha.",
+  ],
   link: [
     "Check the date, currency and total. If they agree, stage the link to the posted entry.",
     "Vérifiez la date, la devise et le total. S’ils concordent, sélectionnez le lien vers l’écriture comptabilisée.",
@@ -73,7 +79,7 @@ const messages = {
 
 // Advice is presentation only. The shared ERP card owns the selection and every action.
 function suggestion(group: Group): keyof typeof messages {
-  if (canStage(group)) return "link"
+  if (canStage(group)) return group.adapter === "journal" ? "link" : "effect"
   if (group.blocker === "already_verified") return "keep"
   if (group.blocker === "missing_product") return "product"
   if (group.blocker === "unverified_journal" || group.reason === "journal_mismatch")
