@@ -9,7 +9,7 @@
         "id": "spacetimedb-sats-json",
         "version": 1
       },
-      "evidence": "accounting: reviewed changeset approval, expected revision and native replay receipt"
+      "evidence": "accounting/journal_entries/changeset.rs: reviewed changeset approval, expected revision and native replay receipt"
     },
     "change_formality_rule": {
       "semantic_kind": "command",

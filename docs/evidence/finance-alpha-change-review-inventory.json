@@ -38,11 +38,11 @@
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
-      "sha256": "4a8e4246e2d6b16f4f19cf1499d8beb4969bc875c51c2cf116dc0c4d8419ac77"
+      "sha256": "3d4628c2c45b151aad01c17b6add708c732536131e8ccdd03c585cc4880f58a5"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
-      "sha256": "c2343e77d5b645a5d80a9fee6286c8235965c6e7402f1f38dc62aa5fa821e006"
+      "sha256": "b158937a38ba131536c33471068faa87ad4799caeb24f4436815631a90c20d9e"
     },
     {
       "path": "lumiere-codegen/operation-contracts/operations.json",
@@ -83,9 +83,9 @@
     "entry_paths": "Every row needs native-owner review; session rows additionally need BFF/UI review. Imports, bulk actions and jobs must converge through the same owner."
   },
   "summary": {
-    "operations": 485,
+    "operations": 486,
     "by_module": {
-      "Accounting": 194,
+      "Accounting": 195,
       "Sales": 72,
       "CRM": 73,
       "Purchasing": 89,
@@ -94,7 +94,7 @@
       "Expenses": 37
     },
     "by_semantic_kind": {
-      "command": 433,
+      "command": 434,
       "internal": 46,
       "operator": 6
     },
@@ -4545,6 +4545,7 @@
     {"operation":"add_workflow_human_task_comment","operation_id":"erp.add_workflow_human_task_comment","modules":["Accounting","Expenses","Purchasing","Sales"],"source":"spacetimedb/src/workflow/approvals.rs","line":999,"exposure":"session","audit_signal":"not-observed","params":["AddWorkflowHumanTaskCommentParams"],"commit_registration_signals":["spacetimedb/src/accounting/bank_settlement_lifecycle.rs::record","spacetimedb/src/workflow/finance_persistence.rs::record"]},
     {"operation":"advance_subscription_dunning","operation_id":"erp.advance_subscription_dunning","modules":["Subscriptions"],"source":"spacetimedb/src/subscriptions/subscription_dunning.rs","line":92,"exposure":"session","audit_signal":"after-only","params":["AdvanceSubscriptionDunningParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"allocate_payment_transaction","operation_id":"erp.allocate_payment_transaction","modules":["Accounting"],"source":"spacetimedb/src/accounting/payment_management.rs","line":2761,"exposure":"session","audit_signal":"after-only","params":["AllocatePaymentParams"],"capture_signal":"partial-control-flow-owner-review-required"},
+    {"operation":"amend_reviewed_import_draft","operation_id":"erp.amend_reviewed_import_draft","modules":["Accounting"],"source":"spacetimedb/src/accounting/journal_entries/changeset.rs","line":138,"exposure":"denied","audit_signal":"before-and-after","legacy_reachability":"backend-only","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"amend_subscription","operation_id":"erp.amend_subscription","modules":["Subscriptions"],"source":"spacetimedb/src/subscriptions/subscription_wave_c.rs","line":448,"exposure":"session","audit_signal":"before-and-after","params":["AmendSubscriptionParams"],"proposal":"owner-review-required","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"append_crm_conversation_message","operation_id":"erp.append_crm_conversation_message","modules":["CRM"],"source":"spacetimedb/src/crm/inbox.rs","line":1138,"exposure":"session","audit_signal":"after-only","params":["AppendCrmConversationMessageParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"apply_expense_advance_to_sheet","operation_id":"erp.apply_expense_advance_to_sheet","modules":["Expenses"],"source":"spacetimedb/src/expenses/expense_wave_d.rs","line":950,"exposure":"session","audit_signal":"after-only","params":["ApplyExpenseAdvanceParams"],"capture_signal":"partial-control-flow-owner-review-required"},
