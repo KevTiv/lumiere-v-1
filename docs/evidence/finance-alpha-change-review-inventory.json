@@ -22,11 +22,11 @@
   "inputs": [
     {
       "path": "lumiere-codegen/contract-operation-ids.json",
-      "sha256": "6af4cb0ed77a02dc4768287f7e71199570b1892fb83f1649ec68d52e2d0d0e29"
+      "sha256": "2706a5c21c1ad864a9cea4091894d72d957d9813d004c98330c402e8274040ec"
     },
     {
       "path": "lumiere-codegen/reducer-exposure.json",
-      "sha256": "3829b361b2e014f3a265fe47bf240dd68833d812d58b2499ba12d7783703c9d4"
+      "sha256": "705e4668b751342bc104481ce860a0158926f0c4ebfe3ce6f965f165a2ec6f1d"
     },
     {
       "path": "lumiere-codegen/business-history-owner-policy.json",
@@ -34,7 +34,7 @@
     },
     {
       "path": "lumiere-codegen/c2-commit-coverage.json",
-      "sha256": "652cb2057f718674f4332b55e3e28224c91808826a87cb9cc38202612daf937c"
+      "sha256": "c05acf3affabf878fcbeb3d594401adb273d94afc73fb1b76b48dbc1c4c52514"
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
@@ -42,11 +42,11 @@
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
-      "sha256": "f4db319027e068539a4b3c34dacee2d3cc92d5114b0808f07a6216ac3b6c1181"
+      "sha256": "c2343e77d5b645a5d80a9fee6286c8235965c6e7402f1f38dc62aa5fa821e006"
     },
     {
       "path": "lumiere-codegen/operation-contracts/operations.json",
-      "sha256": "0d08fe8f0e301c6b7fd288766b5046c8eb15ced62c4bc4571dee0750910dcd4e"
+      "sha256": "80becd82992c9de58be3368ad8904d921b1521db2fd36cfcf854b00dbb2f257c"
     },
     {
       "path": "lumiere-codegen/operation-contracts/people-platform.json",
@@ -4695,7 +4695,7 @@
     {"operation":"create_lead_lost_reason","operation_id":"erp.create_lead_lost_reason","modules":["CRM"],"source":"spacetimedb/src/crm/leads.rs","line":1225,"exposure":"session","audit_signal":"after-only","params":["CreateLeadLostReasonParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"create_lead_source","operation_id":"erp.create_lead_source","modules":["CRM"],"source":"spacetimedb/src/crm/leads.rs","line":1103,"exposure":"session","audit_signal":"after-only","params":["CreateLeadSourceParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"create_manual_account_invoice","operation_id":"erp.create_manual_account_invoice","modules":["Accounting"],"source":"spacetimedb/src/accounting/manual_invoices.rs","line":356,"exposure":"session","audit_signal":"after-only","params":["CreateManualAccountInvoiceParams"],"capture_signal":"guarded-legacy-fallback-owner-integration-required","guarded_legacy_operations":["create_manual_account_invoice"],"commit_registration_signals":["spacetimedb/src/forms/record_creation_persistence.rs::record_manual_invoice_creation"]},
-    {"operation":"create_manual_invoice","operation_id":"erp.create_manual_invoice","modules":["Accounting"],"source":"spacetimedb/src/accounting/journal_entries.rs","line":70,"exposure":"session","audit_signal":"after-only","params":["CreateManualInvoiceParams"],"legacy_reachability":"command-only","capture_signal":"partial-control-flow-owner-review-required"},
+    {"operation":"create_manual_invoice","operation_id":"erp.create_manual_invoice","modules":["Accounting"],"source":"spacetimedb/src/accounting/journal_entries.rs","line":72,"exposure":"session","audit_signal":"after-only","params":["CreateManualInvoiceParams"],"legacy_reachability":"command-only","capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"create_message_batch","operation_id":"erp.create_message_batch","modules":["Accounting","Purchasing","Sales"],"source":"spacetimedb/src/core/operational_messaging.rs","line":1135,"exposure":"session","audit_signal":"not-observed","params":["CreateMessageBatchParams"],"commit_registration_signals":["spacetimedb/src/core/operational_messaging.rs::capture_message_batch_creation"]},
     {"operation":"create_message_template","operation_id":"erp.create_message_template","modules":["Accounting","Purchasing","Sales"],"source":"spacetimedb/src/core/operational_messaging.rs","line":641,"exposure":"session","audit_signal":"call-only","params":["CreateMessageTemplateParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"create_opportunity","operation_id":"erp.create_opportunity","modules":["CRM"],"source":"spacetimedb/src/crm/opportunities.rs","line":602,"exposure":"session","audit_signal":"after-only","params":["CreateOpportunityParams"],"capture_signal":"guarded-legacy-fallback-owner-integration-required","guarded_legacy_operations":["create_opportunity"],"commit_registration_signals":["spacetimedb/src/forms/record_creation_persistence.rs::record_opportunity_creation"]},
