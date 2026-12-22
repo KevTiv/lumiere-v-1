@@ -208,6 +208,7 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
         .map_err(failure)?;
     let mut stage = command("stage", 0);
     stage["staged"] = json!([group]);
+    stage["focus"] = json!(group);
     stage["excluded"] = json!([dep]);
     stage["note"] = json!("stage daily coverage");
     ensure!(state
@@ -250,6 +251,18 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
             .public("owner")["status"]
             == "stale"
     );
+
+    let mut transferred = Snapshot::load(&tx, &reassigned, &revision)
+        .await
+        .map_err(failure)?;
+    transferred.retain_focus(output["groups"].as_array().context("groups")?);
+    let view = transferred.public("new-admin");
+    ensure!(view["note"] == "Posted accounts and source checked" && view["focus"] == group);
+    ensure!(
+        view["selection"].is_null() && view["canApply"] == false && view["staged"] == json!([])
+    );
+    transferred.retain_focus(&[]);
+    ensure!(transferred.public("new-admin")["focus"].is_null());
 
     // Cancellation wins under the same lock as submit. Roll this scenario back
     // so the test can exercise a second failure at the final detail write.

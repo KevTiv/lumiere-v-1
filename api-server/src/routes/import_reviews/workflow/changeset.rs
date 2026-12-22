@@ -18,7 +18,7 @@ use crate::{
     session::{self, ApiSession},
 };
 use review::{Command, Snapshot};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use axum::{
@@ -27,7 +27,6 @@ use axum::{
     Json, Router,
 };
 use futures_util::{pin_mut, TryStreamExt};
-use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -259,7 +258,14 @@ async fn run(
     )
     .await
     .map_err(ApiError::internal)?;
+    let prepared = saved["status"] == "needs_review"
+        && saved["decision"]["status"] == "approved"
+        && saved["decision"]["selectedOptionId"] == "prepare_import";
+    if cmd.is_some() && !prepared {
+        return Err(stale());
+    }
     let enabled = allowed
+        && prepared
         && tx
             .query_one(
                 "SELECT to_regclass('lumiere_platform.import_changeset_event') IS NOT NULL",
@@ -335,6 +341,7 @@ async fn run(
             };
             snapshot.change(&mut tx, context, command).await?;
         }
+        snapshot.retain_focus(output["groups"].as_array().ok_or_else(stale)?);
         output["review"] = snapshot.public(viewer.actor);
     }
     current_access(state, viewer).await?;

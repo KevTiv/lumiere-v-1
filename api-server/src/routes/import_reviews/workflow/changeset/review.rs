@@ -181,11 +181,27 @@ impl Snapshot {
         if (state.revision != revision || state.grant != task.grant)
             && matches!(state.review.status.as_str(), "draft" | "approved")
         {
-            state.review = Review::empty(state.review.version, "stale");
+            // Handoff transfers the conversation, never the approval or exclusions.
+            state.review = Review {
+                note: state.review.note,
+                focus: state.review.focus,
+                ..Review::empty(state.review.version, "stale")
+            };
             state.approver = None;
         }
         Ok(state)
     }
+    pub(super) fn retain_focus(&mut self, groups: &[Value]) {
+        if self
+            .review
+            .focus
+            .as_deref()
+            .is_some_and(|id| !groups.iter().any(|g| g["id"] == id))
+        {
+            self.review.focus = None;
+        }
+    }
+
     pub(super) fn public(&self, actor: &str) -> Value {
         let mut view = json!(self.review);
         view["canApply"] =
