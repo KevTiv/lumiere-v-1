@@ -53,6 +53,7 @@ import { ImportTaskHandoff } from "./import-task-handoff"
 import { ImportPreparationPanel } from "./import-preparation-panel"
 import type { ImportPreparationSection } from "./import-preparation"
 import { SavedImportTrace } from "./saved-import-trace"
+import { SavedChangeset } from "./changeset-review/saved-changeset"
 
 export function SavedImportWorkspace({
   scope,
@@ -734,6 +735,15 @@ export function SavedImportWorkspace({
           ) : null}
         </TabsContent>
         <TabsContent value="decisions" keepMounted>
+          {view === "decisions" && canReview && !saved.busy && selectedReviewId && (
+            <SavedChangeset
+              scope={scope}
+              taskId={taskId}
+              grantRevision={task.handoff?.revision}
+              reviewIds={allowedReviewIds}
+              onHandoff={task.handoff?.canManage ? () => handoffPanel.current?.focus() : undefined}
+            />
+          )}
           {canReview && selectedReviewId ? (
             <ImportReviewWorkspace
               key={`${selectedReviewId}:${reviewFilter ?? ""}`}

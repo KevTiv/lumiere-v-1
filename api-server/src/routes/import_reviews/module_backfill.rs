@@ -2,6 +2,7 @@
 pub(super) mod sales_summary;
 
 mod catalog;
+pub(super) mod changeset;
 mod duplicate_review;
 mod durable;
 #[cfg(test)]

@@ -348,7 +348,7 @@ impl Review {
                     &entry.term == term
                         && entry.product_id == evidence.product_id
                         && self.current.entries.contains(entry)
-                        && catalog.vocabulary_entry(term, &entry.product_id).as_ref() == Some(entry)
+                        && catalog.retains_alias(entry)
                 })
             })
     }
