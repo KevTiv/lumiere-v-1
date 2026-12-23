@@ -698,11 +698,12 @@ function AccountingWorklistTable({
                     </TableHead>
                   </TableRow>
                 </TableHeader>
+                {/* Align the first line of wrapped text with the centered row controls. */}
                 <TableBody className={cn(
-                  "[--table-cell-align:middle]",
+                  "[--table-cell-y:calc((var(--finance-row-target)-1lh)/2)]",
                   density === "compact"
-                    ? "[--finance-row-target:2rem] [--table-cell-y:0.25rem]"
-                    : "[--finance-row-target:2.5rem] [--table-cell-y:0.75rem]",
+                    ? "[--finance-row-target:2rem] pointer-coarse:[--finance-row-target:2.75rem]"
+                    : "[--finance-row-target:2.5rem] pointer-coarse:[--finance-row-target:3rem]",
                 )}>
                   {engine.pageRows.map((tableRow) => {
                     const row = tableRow.original as AccountingWorklistRow
@@ -763,14 +764,14 @@ function AccountingWorklistTable({
                             key={column.key}
                             className={cn(
                               "whitespace-normal [overflow-wrap:anywhere]",
-                              column.key === "name" && density === "compact" && "py-0",
-                              (column.type === "date" || column.key === "status") && "whitespace-nowrap",
+                              column.key === "name" && "py-0",
+                              (column.type === "date" || (column.key === "status" && density === "compact")) && "whitespace-nowrap",
                               isMoneyColumn(column.key) && "text-right whitespace-nowrap tabular-nums",
                             )}
                           >
                             {column.key === "name" ? (
                               <a
-                                className={cn(rowTarget, "inline-flex items-center rounded-sm py-1 font-medium underline-offset-4 pointer-coarse:min-w-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}
+                                className={cn(rowTarget, "block w-fit rounded-sm py-[var(--table-cell-y)] font-medium underline-offset-4 pointer-coarse:min-w-11 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring")}
                                 href={accountingDocumentHref(move)}
                                 onClick={(event) => event.stopPropagation()}
                               >
@@ -812,7 +813,7 @@ function AccountingWorklistTable({
                             )}
                           </TableCell>
                         ))}
-                        <TableCell className={density === "compact" ? "py-0" : undefined}>
+                        <TableCell className="py-0">
                           {(onSelect ||
                             canRecalculate ||
                             canPay ||
@@ -944,34 +945,36 @@ function AccountingWorklistTable({
             className="grid min-w-0 gap-3 @min-[32rem]/worklist:grid-cols-2 @min-[54rem]/worklist:grid-cols-3"
           >
             {summaries.map((group) => (
-              <dl
+              <div
                 key={group.key}
+                role="group"
+                aria-label={group.label}
                 className={`${workspaceStyles.surface} min-w-0 space-y-2 p-3 text-sm`}
               >
-                <dt className="font-medium [overflow-wrap:anywhere]">
-                  {group.label}
-                </dt>
-                <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-xs text-muted-foreground">
-                    {t("accounting.invoices.total", { defaultValue: "Total" })}
-                  </dt>
-                  <dd className={workspaceStyles.metricValue}>
-                    {group.total === null
-                      ? "—"
-                      : formatInvoiceMoney(group.total, group.currency)}
-                  </dd>
-                </div>
-                <div className="flex flex-wrap justify-between gap-2">
-                  <dt className="text-xs text-muted-foreground">
-                    {t("accounting.invoices.balanceDue")}
-                  </dt>
-                  <dd className={workspaceStyles.metricValue}>
-                    {group.residual === null
-                      ? "—"
-                      : formatInvoiceMoney(group.residual, group.currency)}
-                  </dd>
-                </div>
-              </dl>
+                <h3 className="font-medium [overflow-wrap:anywhere]">{group.label}</h3>
+                <dl className="space-y-2">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <dt className="text-xs text-muted-foreground">
+                      {t("accounting.invoices.total", { defaultValue: "Total" })}
+                    </dt>
+                    <dd className={workspaceStyles.metricValue}>
+                      {group.total === null
+                        ? "—"
+                        : formatInvoiceMoney(group.total, group.currency)}
+                    </dd>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <dt className="text-xs text-muted-foreground">
+                      {t("accounting.invoices.balanceDue")}
+                    </dt>
+                    <dd className={workspaceStyles.metricValue}>
+                      {group.residual === null
+                        ? "—"
+                        : formatInvoiceMoney(group.residual, group.currency)}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
             ))}
           </section>
         </CardContent>

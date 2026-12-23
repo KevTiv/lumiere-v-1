@@ -1,3 +1,7 @@
+export const COLOR_VISION_KEY = "lumiere-color-vision"
+export const paletteIds = ["default", "ocean", "clay", "plum"] as const
+export type PaletteId = (typeof paletteIds)[number]
+
 /** Browser preferences are best effort: blocked storage must not block the UI. */
 export function readPreference(key: string): string | null {
   try {

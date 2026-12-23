@@ -38,7 +38,7 @@ jobs:
         if: github.event_name == 'pull_request' && steps.scope.outputs.run_frontend == 'true'
         env:
           GROUPS_PREVIEW: ${{ steps.scope.outputs.browser_preview }}
-        run: echo "Frontend browser groups predicted for this diff — $GROUPS_PREVIEW. All four groups run during evaluation." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Frontend browser groups predicted for this diff — $GROUPS_PREVIEW. All browser groups run during evaluation." >> "$GITHUB_STEP_SUMMARY"
       - name: Test change classifier
         run: python3 -B -m unittest discover -s scripts/tests
       - name: Verify finance change review inventory
@@ -640,7 +640,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [work-board, operations, finance, workspace]
+        group: [work-board, operations, finance, workspace, visual]
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -662,6 +662,10 @@ jobs:
       - name: Offline reader, OPFS recovery and signed grant browser regressions
         if: matrix.group == 'work-board'
         run: pnpm --dir packages/offline test:browser
+
+      - name: Web visual and accessibility regressions
+        if: matrix.group == 'visual'
+        run: pnpm --dir web test:visual
 
       - name: Shared controls and work-board browser regressions
         if: matrix.group == 'work-board'

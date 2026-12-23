@@ -109,7 +109,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       <div id={widget.id} tabIndex={-1} className="scroll-mt-32">
         {state.status === "ready" ? <>
           <DashboardWidgetRenderer widget={{ ...widget, title, useCard: false }} widthClass="min-w-0" exportProvenance={provenance} emptyMessage={t(sourceModel === "crossovered_budget" && model.budgets.value?.length === 0 ? "accounting.insights.noBudgets" : "accounting.insights.zeroAmounts")} />
-          <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">{widget.data.series.map((item) => <span className="flex items-center gap-2" key={item.name}><span className="size-2.5 rounded-sm" style={{ backgroundColor: item.color }} aria-hidden="true" />{item.name}</span>)}</div>
+          {widget.data.series.length === 1 && <p className="mb-3 text-xs text-muted-foreground">{widget.data.series[0]!.name}</p>}
           {sourceModel === "crossovered_budget" && <ul className="mb-3 space-y-1 text-xs leading-5 text-muted-foreground">{model.budgets.value?.slice(0, 8).map((item) => <li key={item.id} className="break-words">#{item.id} · {item.name}</li>)}</ul>}
           {sourceModel === "crossovered_budget" && (model.budgets.value?.length ?? 0) > 8 && <p className="mb-3 text-xs text-muted-foreground">{t("accounting.insights.budgetChartLimit")}</p>}
           <details><summary className="flex w-fit cursor-pointer items-center rounded-sm text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring">{t("accounting.insights.viewData")}</summary>

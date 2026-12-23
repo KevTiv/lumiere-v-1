@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test"
+import { financeRowGeometry } from "./finance-row-geometry"
 
 test.use({ hasTouch: true })
 
@@ -225,16 +226,20 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
 
         const list = finance.getByTestId("finance-money-list")
         const shortRow = list.getByTestId("entity-row-7001")
+        const wrappedRow = list.getByTestId("entity-row-7000")
         await expect(list).toHaveAttribute("data-density", "comfortable")
+        expect((await financeRowGeometry(wrappedRow)).firstLineSpread).toBeLessThanOrEqual(1)
         const comfortable = (await shortRow.boundingBox())!.height
         await selectCompactRows(list)
         const compact = (await shortRow.boundingBox())!.height
         expect(compact).toBeLessThan(comfortable)
-        expect((await finance.getByTestId("entity-row-7000").boundingBox())!.height).toBeGreaterThan(compact)
+        expect((await wrappedRow.boundingBox())!.height).toBeGreaterThan(compact)
         for (const control of [shortRow.getByRole("link"), shortRow.getByRole("button", { name: /^Actions for/ })]) {
           expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(hasTouch ? 44 : 32)
         }
-        expect(await shortRow.locator("td").evaluateAll((cells) => cells.every((cell) => getComputedStyle(cell).verticalAlign === "middle"))).toBe(true)
+        for (const row of [shortRow, wrappedRow]) {
+          expect((await financeRowGeometry(row)).firstLineSpread).toBeLessThanOrEqual(1)
+        }
 
         for (const moneyHeader of ["Amount", "Balance Due"]) {
           const header = finance.getByRole("columnheader", { name: moneyHeader, exact: true })

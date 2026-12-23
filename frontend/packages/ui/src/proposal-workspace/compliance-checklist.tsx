@@ -62,7 +62,7 @@ export function ComplianceChecklist({
         </span>
         {incompleteCount > 0 && (
           <span className="text-xs text-destructive font-medium">
-            {incompleteCount} open
+            {t("proposalWorkspace.compliance.open", { count: incompleteCount })}
           </span>
         )}
       </div>
@@ -76,19 +76,22 @@ export function ComplianceChecklist({
               <button
                 type="button"
                 disabled={waived}
+                aria-pressed={waived ? undefined : complete}
                 onClick={() => onToggleComplete(row, !complete)}
                 className={cn(
-                  "w-full flex items-start gap-2 rounded px-1.5 py-1.5 text-left text-xs hover:bg-muted/60 transition-colors",
+                  "flex min-h-11 w-full items-start gap-2 rounded px-1.5 py-1.5 text-left text-xs hover:bg-muted/60 transition-colors",
                   waived && "opacity-60 cursor-default",
                 )}
               >
                 <ComplianceStatusIcon waived={waived} complete={complete} />
                 <span className="min-w-0">
-                  <span className="font-medium text-foreground leading-snug block truncate">
+                  <span className="font-medium text-foreground leading-snug block [overflow-wrap:anywhere]">
                     {rowString(row.title)}
                   </span>
-                  {required && !complete && !waived && (
-                    <span className="text-xs text-muted-foreground">Required</span>
+                  {(required || waived) && (
+                    <span className="text-xs text-muted-foreground">
+                      {waived ? t("proposalWorkspace.compliance.waived") : t("proposalWorkspace.compliance.required")}
+                    </span>
                   )}
                 </span>
               </button>
