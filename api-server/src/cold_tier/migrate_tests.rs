@@ -617,3 +617,39 @@ fn changesets_extend_the_list_views_prefix_without_breaking_old_readers() {
     );
     assert_eq!(first_pending_migration(&history, old).unwrap(), 73);
 }
+
+#[test]
+fn execution_is_an_additive_extension_of_source_profiles() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..75]),
+        "sha256:94b72a6a5f1c4a632c9443dde648ef51995c9fab8c13099c74ad2dcf20b5b7d5"
+    );
+    let execution = MIGRATIONS[75];
+    assert_eq!(execution.phase, MigrationPhase::Expand);
+    assert_eq!(execution.name, "import_changeset_execution");
+    assert_eq!(execution.version, 76);
+}
+
+#[test]
+fn operation_receipts_extend_the_existing_execution_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..76]),
+        "sha256:4a8821a902516546a0d48c4ee19272a450913ab5c40152ef6f831f3a757905e7"
+    );
+    let operations = MIGRATIONS[76];
+    assert_eq!(operations.phase, MigrationPhase::Expand);
+    assert_eq!(operations.version, 77);
+    assert_eq!(operations.name, "import_changeset_operations");
+}
+
+#[test]
+fn delegated_reviews_extend_the_verified_operation_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..77]),
+        "sha256:19b467caf6d77c6e58ea52c70f4b262db1b498d3175459a0c144c1edc13bba7a"
+    );
+    let requests = MIGRATIONS[77];
+    assert_eq!(requests.phase, MigrationPhase::Expand);
+    assert_eq!(requests.version, 78);
+    assert_eq!(requests.name, "import_source_review_requests");
+}
