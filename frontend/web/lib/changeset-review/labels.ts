@@ -1,5 +1,276 @@
-// Keep preview-only vocabulary isolated from the import wizard and shared locale indexes.
 const labels = {
+  recommend: ["Recommend report", "Proposer le rapport", "Tanga raporo", "Pendekeza ripoti"],
+  recommended: ["Recommended", "Proposé", "Yatanzwe", "Imependekezwa"],
+  pendingSource: [
+    "The report stays on hold until the source is reconciled.",
+    "Le rapport reste bloqué jusqu’à vérification de la source.",
+    "Raporo irategereza kugenzura inkomoko.",
+    "Ripoti inasubiri uthibitisho wa chanzo.",
+  ],
+  prepared: ["Prepared rows", "Lignes préparées", "Imirongo yateguwe", "Safu zilizoandaliwa"],
+  uncovered: [
+    "Rows outside this comparison",
+    "Lignes hors comparaison",
+    "Imirongo itagereranyijwe",
+    "Safu nje ya ulinganisho",
+  ],
+  earlier: [
+    "Show earlier decisions",
+    "Voir les décisions précédentes",
+    "Reba ibyemezo byabanje",
+    "Onyesha maamuzi ya awali",
+  ],
+  draft_amendment: [
+    "Draft adjustment",
+    "Modification du brouillon",
+    "Impinduka ku mbanzirizamushinga",
+    "Marekebisho ya rasimu",
+  ],
+  expense_link: ["Existing expense", "Dépense existante", "Ikiguzi gisanzwe", "Gharama iliyopo"],
+  period_sale: [
+    "Sales by period",
+    "Ventes par période",
+    "Ibyagurishijwe mu gihe",
+    "Mauzo kwa kipindi",
+  ],
+  customer_summary: [
+    "Customer summary",
+    "Résumé client",
+    "Inshamake y’umukiriya",
+    "Muhtasari wa mteja",
+  ],
+  physical_count: [
+    "Historical count",
+    "Inventaire historique",
+    "Ibarura rya kera",
+    "Hesabu ya awali",
+  ],
+  customer: ["Customer", "Client", "Umukiriya", "Mteja"],
+  location: ["Location", "Emplacement", "Ahantu", "Mahali"],
+  pieces: ["Pieces", "Pièces", "Umubare", "Vipande"],
+  kilograms: ["Kilograms", "Kilogrammes", "Ibiro", "Kilo"],
+  roundingPolicy: [
+    "Rounding rule",
+    "Règle d’arrondi",
+    "Itegeko ryo kuzenguruka",
+    "Kanuni ya kuzungusha",
+  ],
+  computedAmount: [
+    "Calculated amount",
+    "Montant calculé",
+    "Amafaranga yabazwe",
+    "Kiasi kilichohesabiwa",
+  ],
+  state: ["Status", "Statut", "Imiterere", "Hali"],
+  draftDelta: ["Change to draft", "Écart du brouillon", "Ikinyuranyo", "Tofauti ya rasimu"],
+  debitAccountId: ["Debit account", "Compte débité", "Konti iberewemo", "Akaunti ya debiti"],
+  creditAccountId: ["Credit account", "Compte crédité", "Konti ibereyemo", "Akaunti ya krediti"],
+  debit: ["Debit", "Débit", "Debi", "Debiti"],
+  credit: ["Credit", "Crédit", "Kredi", "Krediti"],
+  separate: [
+    "Stage this change on its own.",
+    "Sélectionnez ce changement seul.",
+    "Hitamo iyi mpinduka yonyine.",
+    "Chagua badiliko hili pekee.",
+  ],
+  disabled: [
+    "Applying these changes is disabled here. You can still review the selection.",
+    "Application désactivée ici. La sélection reste consultable.",
+    "Ntushobora kwemeza hano. Ushobora gusuzuma ibyatoranyijwe.",
+    "Huwezi kutumia mabadiliko hapa. Unaweza kukagua uteuzi.",
+  ],
+  recover: [
+    "Check the original receipt",
+    "Vérifier le justificatif initial",
+    "Reba icyemezo cya mbere",
+    "Kagua risiti ya awali",
+  ],
+  receipt_missing: [
+    "No matching receipt. Review the current values before continuing.",
+    "Aucun justificatif correspondant. Vérifiez les valeurs actuelles.",
+    "Nta cyemezo gihuye. Suzuma amakuru y’ubu.",
+    "Hakuna risiti inayolingana. Kagua thamani za sasa.",
+  ],
+  posted_correction: [
+    "Posted entry. Request a separate correction.",
+    "Écriture validée. Demandez une correction séparée.",
+    "Byemejwe. Saba ikosora ryihariye.",
+    "Imethibitishwa. Omba masahihisho tofauti.",
+  ],
+  finance_review: [
+    "Requires accounting review",
+    "À vérifier en comptabilité",
+    "Bisuzumwe n’umucungamutungo",
+    "Inahitaji ukaguzi wa hesabu",
+  ],
+  duplicate_expense: [
+    "Possible duplicate expense",
+    "Dépense potentiellement en double",
+    "Ikiguzi gishobora kuba gisubirwamo",
+    "Huenda gharama imerudiwa",
+  ],
+  unverified_expense: [
+    "Expense needs evidence",
+    "Dépense à justifier",
+    "Ikiguzi gisaba gihamya",
+    "Gharama inahitaji ushahidi",
+  ],
+  observationOnly: [
+    "Historical evidence only. Live stock and posted totals stay unchanged.",
+    "Historique uniquement. Les stocks et écritures restent inchangés.",
+    "Amateka gusa. Ububiko n’imari byemejwe ntibihinduka.",
+    "Historia pekee. Hisa na jumla zilizothibitishwa hazibadiliki.",
+  ],
+  stage: ["Stage group", "Sélectionner le groupe", "Hitamo itsinda", "Chagua kundi"],
+  stageAll: [
+    "Stage all ready groups",
+    "Sélectionner tous les groupes prêts",
+    "Hitamo amatsinda yose yiteguye",
+    "Chagua makundi yote yaliyo tayari",
+  ],
+  unstage: ["Unstage group", "Retirer de la sélection", "Kuraho ihitamo ry’itsinda", "Ondoa kundi"],
+  exclude: ["Exclude", "Exclure", "Heza", "Tenga"],
+  include: ["Undo exclusion", "Annuler l’exclusion", "Garura", "Rudisha"],
+  excluded: ["Excluded", "Exclus", "Byahejwe", "Zilizotengwa"],
+  hidden: [
+    "Staged outside this view",
+    "Sélectionnés hors de cette vue",
+    "Byahiswemo bitagaragara hano",
+    "Zilizochaguliwa nje ya mwonekano huu",
+  ],
+  saveNote: [
+    "Save note and resume here",
+    "Enregistrer la note et reprendre ici",
+    "Bika inyandiko ukomeze hano",
+    "Hifadhi maelezo na uendelee hapa",
+  ],
+  note: ["Review note", "Note de révision", "Igitekerezo cy’isuzuma", "Maelezo ya ukaguzi"],
+  financeNote: [
+    "How did you verify the postings?",
+    "Comment avez-vous vérifié les écritures comptabilisées ?",
+    "Wagenzuye ute inyandiko zemejwe?",
+    "Ulithibitishaje rekodi za hesabu?",
+  ],
+  selection: [
+    "Selection ID",
+    "Identifiant de sélection",
+    "Ikimenyetso cy’ihitamo",
+    "Kitambulisho cha uteuzi",
+  ],
+  handoff: ["Hand over review", "Transmettre la révision", "Guha undi isuzuma", "Kabidhi ukaguzi"],
+  approve: [
+    "Approve selection",
+    "Approuver la sélection",
+    "Emeza ibyatoranyijwe",
+    "Idhinisha uteuzi",
+  ],
+  approverOnly: [
+    "Only the reviewer who approved this selection can apply it.",
+    "Seule la personne ayant approuvé la sélection peut l’appliquer.",
+    "Uwemeje iri hitamo ni we wenyine ushobora kurikoresha.",
+    "Aliyeidhinisha uteuzi huu pekee ndiye anayeweza kuutumia.",
+  ],
+  merge: [
+    "Apply approved selection",
+    "Appliquer la sélection approuvée",
+    "Koresha ibyemejwe",
+    "Tumia uteuzi ulioidhinishwa",
+  ],
+  cancel: ["Cancel selection", "Annuler la sélection", "Reka ihitamo", "Ghairi uteuzi"],
+  resets: [
+    "Editing or transferring this review requires a new approval.",
+    "Toute modification ou transmission nécessite une nouvelle approbation.",
+    "Guhindura cyangwa guha undi iri suzuma bisaba kongera kwemeza.",
+    "Kubadili au kuhamisha ukaguzi kutahitaji idhini mpya.",
+  ],
+  safeEffect: [
+    "Historical sales linked to existing postings. No new journal entries, payments or stock movements.",
+    "Ventes historiques liées aux écritures existantes. Aucune nouvelle écriture, aucun paiement ni mouvement de stock.",
+    "Ibyagurishijwe bihuzwa n’inyandiko ziriho. Nta nyandiko nshya y’imari, ubwishyu cyangwa ihinduka ry’ububiko.",
+    "Mauzo ya zamani yanaunganishwa na rekodi zilizopo. Hakuna maingizo mapya ya hesabu, malipo au mabadiliko ya hisa.",
+  ],
+  changesetDraft: [
+    "Review in progress",
+    "Révision en cours",
+    "Isuzuma rirakomeje",
+    "Ukaguzi unaendelea",
+  ],
+  approved: ["Approved", "Approuvé", "Byemejwe", "Imeidhinishwa"],
+  cancelled: [
+    "Selection cancelled",
+    "Sélection annulée",
+    "Ihitamo ryahagaritswe",
+    "Uteuzi umeghairiwa",
+  ],
+  verified: ["Verified", "Vérifié", "Byagenzuwe", "Imethibitishwa"],
+  partial: [
+    "Partially applied. Check Activity before staging remaining groups.",
+    "Application partielle. Vérifiez l’activité avant de sélectionner les autres groupes.",
+    "Bimwe byakoreshejwe. Reba ibikorwa mbere yo guhitamo ibisigaye.",
+    "Baadhi zimetumika. Kagua shughuli kabla ya kuchagua zilizosalia.",
+  ],
+  blocked: ["Blocked", "Bloqué", "Byahagaritswe", "Imezuiwa"],
+  stale: [
+    "The records changed. Review the refreshed selection.",
+    "Les écritures ont changé. Vérifiez la sélection actualisée.",
+    "Inyandiko zahindutse. Ongera usuzume ihitamo.",
+    "Rekodi zimebadilika. Kagua uteuzi uliosasishwa.",
+  ],
+  rejected: [
+    "Check the selection and note.",
+    "Vérifiez la sélection et la note.",
+    "Genzura ihitamo n’inyandiko.",
+    "Kagua uteuzi na maelezo.",
+  ],
+  uncertain: [
+    "Response lost. Check Activity before submitting again.",
+    "Réponse perdue. Vérifiez l’activité avant de réessayer.",
+    "Igisubizo cyabuze. Reba ibikorwa mbere yo kongera kohereza.",
+    "Jibu limepotea. Kagua shughuli kabla ya kutuma tena.",
+  ],
+  missing_product: [
+    "Verify the product first",
+    "Vérifier le produit d’abord",
+    "Banza ugenzure igicuruzwa",
+    "Thibitisha bidhaa kwanza",
+  ],
+  unverified_journal: [
+    "Check the posted entry",
+    "Vérifier l’écriture comptabilisée",
+    "Genzura inyandiko yemejwe",
+    "Kagua rekodi ya hesabu",
+  ],
+  ambiguous_sale: [
+    "Possible duplicate sale",
+    "Vente potentiellement en double",
+    "Igurisha rishobora kuba ryarasubiwemo",
+    "Huenda mauzo yamerudiwa",
+  ],
+  already_verified: [
+    "Already verified",
+    "Déjà vérifié",
+    "Byaramaze kugenzurwa",
+    "Imethibitishwa tayari",
+  ],
+  unsupported_effect: [
+    "This change needs a separate workflow",
+    "Un autre processus est nécessaire",
+    "Hakenewe indi nzira",
+    "Badiliko hili linahitaji mchakato mwingine",
+  ],
+  preview_limit: [
+    "Too many sales to verify in one preview",
+    "Trop de ventes à vérifier en un seul aperçu",
+    "Ibyagurishijwe ni byinshi cyane ngo bigenzurwe icyarimwe",
+    "Mauzo ni mengi mno kuhakikiwa kwa pamoja",
+  ],
+  review_required: [
+    "Check this group before staging it again.",
+    "Vérifiez ce groupe avant de le sélectionner à nouveau.",
+    "Banza usuzume iri tsinda mbere yo kongera kurihitamo.",
+    "Kagua kundi hili kabla ya kulichagua tena.",
+  ],
+  reviewGroup: ["Review group", "Vérifier le groupe", "Suzuma itsinda", "Kagua kundi"],
   page: ["Page", "Page", "Ipaji", "Ukurasa"],
   shop_sale: ["Sales", "Ventes", "Ibyagurishijwe", "Mauzo"],
   journal: ["Accounting", "Comptabilité", "Ibaruramari", "Uhasibu"],
@@ -263,6 +534,23 @@ export function reviewLabels(language?: string) {
 }
 
 export function holdLabel(code: string, label: ReturnType<typeof reviewLabels>) {
+  switch (code) {
+    case "possible_duplicate":
+    case "period_overlap":
+    case "posted_correction":
+    case "finance_review":
+    case "duplicate_expense":
+    case "unverified_expense":
+    case "receipt_missing":
+    case "missing_product":
+    case "unverified_journal":
+    case "ambiguous_sale":
+    case "already_verified":
+    case "unsupported_effect":
+    case "preview_limit":
+    case "review_required":
+      return label(code)
+  }
   if (code === "rounding_policy_required") return label(code)
   if (code === "amount_mismatch" || code === "subtotal_mismatch") return label("mismatch")
   const [issue, ...parts] = code.split("_")

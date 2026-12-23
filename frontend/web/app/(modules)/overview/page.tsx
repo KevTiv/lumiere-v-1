@@ -1,3 +1,4 @@
+import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { FormalWork } from "../formalities/work-list"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState } from "@/lib/server-query"
@@ -33,10 +34,13 @@ export default async function OverviewPage() {
   return (
     <>
       <FormalWork view="overview" />
+      <PageChangesetInsights organizationId={session.organizationId} surface="overview" />
       <OverviewClient
         organizationId={session.organizationId}
         initialResourceStates={initialResourceStates}
-        initialOrders={orders.status === "ready" || orders.status === "empty" ? orders.rows : undefined}
+        initialOrders={
+          orders.status === "ready" || orders.status === "empty" ? orders.rows : undefined
+        }
         initialTasks={tasks.status === "ready" || tasks.status === "empty" ? tasks.rows : undefined}
         initialProjects={
           projects.status === "ready" || projects.status === "empty" ? projects.rows : undefined

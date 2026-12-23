@@ -741,6 +741,7 @@ export function SavedImportWorkspace({
               taskId={taskId}
               grantRevision={task.handoff?.revision}
               reviewIds={allowedReviewIds}
+              onHandoff={task.handoff?.canManage ? () => handoffPanel.current?.focus() : undefined}
             />
           )}
           {canReview && selectedReviewId ? (

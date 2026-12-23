@@ -559,11 +559,16 @@ test.describe("Alpha cold-start delivered sale", { tag: ["@p0", "@unauthenticate
       setup.getByRole("link", { name: "Open warehouse locations", exact: true }).click(),
     ])
     await locationSetup.waitForURL((url) => url.pathname === "/warehouse" && url.searchParams.get("tab") === "locations")
-    await locationSetup.getByTestId("module-create-warehouse-locations").click()
+    // The owner switch remounts the form and can discard an already typed name.
+    const warehouseView = locationSetup.getByTestId("module-view-warehouse")
+    await expect(warehouseView).toHaveCount(1, { timeout: 30_000 })
+    await expect(warehouseView).toHaveAttribute("data-owner-ready", "true", { timeout: 30_000 })
+    await warehouseView.getByTestId("module-create-warehouse-locations").click()
     await expect(locationSetup.getByTestId("form-modal-new-stock-location")).toBeVisible()
     const destinationName = smokeName("first-customer-location")
     await fillField(locationSetup, "name", destinationName)
     await chooseSelectOptionByValue(locationSetup, "usage", "customer")
+    await expect(locationSetup.getByTestId("form-field-name")).toHaveValue(destinationName)
     await Promise.all([
       locationSetup.waitForResponse((response) => matchesOperationResponse(response, "create_company_stock_location") && response.ok()),
       submitForm(locationSetup, "new-stock-location"),
