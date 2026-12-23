@@ -285,7 +285,7 @@ function PosClientLoaded({
 
         <TabsContent value="register" className="mt-4 min-h-0 flex-1">
           <ModulePageComposition moduleId="pos" pageId="register" title={moduleConfig.tabs.find((tab) => tab.id === "register")?.label ?? moduleConfig.title} placement="content" actionTarget={target}>
-            <div className="flex min-h-[32rem] min-w-0 flex-col md:h-[calc(100dvh-14rem)]">
+            <div className="flex h-[calc(100dvh-14rem)] min-h-[32rem] min-w-0 flex-col">
               <POSPage {...pos} setupPrompt={
                 !setupReady ? (
                   <p role="status">{t("common.loading")}</p>

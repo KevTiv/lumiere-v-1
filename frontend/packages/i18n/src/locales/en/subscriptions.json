@@ -645,19 +645,23 @@
       "queues": {
         "drafts": {
           "title": "Drafts to activate",
-          "hint": "Review contract lines before activation."
+          "hint": "Review contract lines before activation.",
+          "action": "Review drafts"
         },
         "due": {
           "title": "Due to invoice",
-          "hint": "Review subscriptions flagged for billing."
+          "hint": "Review subscriptions flagged for billing.",
+          "action": "Review billing queue"
         },
         "overdue": {
           "title": "Overdue payments",
-          "hint": "Review unpaid balances and collections."
+          "hint": "Review unpaid balances and collections.",
+          "action": "Review overdue payments"
         },
         "paused": {
           "title": "Paused billing",
-          "hint": "Review subscriptions before resuming billing."
+          "hint": "Review subscriptions before resuming billing.",
+          "action": "Review paused subscriptions"
         }
       },
       "source": {

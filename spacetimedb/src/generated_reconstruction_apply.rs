@@ -1170,7 +1170,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "account_move" => |ctx, organization_id, row_json| {
-            use crate::accounting::journal_entries::{account_move as _, AccountMove};
+            use crate::accounting::journal_entries::tables::{account_move as _, AccountMove};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountMove>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for account_move: {error}"))?;
@@ -10878,7 +10878,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "mrp_production" => |ctx, organization_id, row_json| {
-            use crate::manufacturing::manufacturing_orders::{mrp_production as _, MrpProduction};
+            use crate::manufacturing::manufacturing_orders::tables::{mrp_production as _, MrpProduction};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpProduction>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for mrp_production: {error}"))?;
@@ -11062,7 +11062,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "mrp_workorder" => |ctx, organization_id, row_json| {
-            use crate::manufacturing::manufacturing_orders::{mrp_workorder as _, MrpWorkorder};
+            use crate::manufacturing::manufacturing_orders::tables::{mrp_workorder as _, MrpWorkorder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<MrpWorkorder>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for mrp_workorder: {error}"))?;
@@ -13492,7 +13492,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal as _, Proposal};
+            use crate::proposals::proposals::tables::{proposal as _, Proposal};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Proposal>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal: {error}"))?;
@@ -13538,7 +13538,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_analysis" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_analysis as _, ProposalAnalysis};
+            use crate::proposals::proposals::tables::{proposal_analysis as _, ProposalAnalysis};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalAnalysis>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_analysis: {error}"))?;
@@ -13584,7 +13584,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_bid_decision" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_bid_decision as _, ProposalBidDecision};
+            use crate::proposals::proposals::tables::{proposal_bid_decision as _, ProposalBidDecision};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalBidDecision>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_bid_decision: {error}"))?;
@@ -13630,7 +13630,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_clarification" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_clarification as _, ProposalClarification};
+            use crate::proposals::proposals::tables::{proposal_clarification as _, ProposalClarification};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalClarification>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_clarification: {error}"))?;
@@ -13676,7 +13676,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_clause" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_clause as _, ProposalClause};
+            use crate::proposals::proposals::tables::{proposal_clause as _, ProposalClause};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalClause>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_clause: {error}"))?;
@@ -13722,7 +13722,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_comment" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_comment as _, ProposalComment};
+            use crate::proposals::proposals::tables::{proposal_comment as _, ProposalComment};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalComment>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_comment: {error}"))?;
@@ -13768,7 +13768,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_compliance_requirement" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_compliance_requirement as _, ProposalComplianceRequirement};
+            use crate::proposals::proposals::tables::{proposal_compliance_requirement as _, ProposalComplianceRequirement};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalComplianceRequirement>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_compliance_requirement: {error}"))?;
@@ -13814,7 +13814,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_integration_intent" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_integration_intent as _, ProposalIntegrationIntent};
+            use crate::proposals::proposals::tables::{proposal_integration_intent as _, ProposalIntegrationIntent};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalIntegrationIntent>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_integration_intent: {error}"))?;
@@ -13860,7 +13860,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_presence" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_presence as _, ProposalPresence};
+            use crate::proposals::proposals::tables::{proposal_presence as _, ProposalPresence};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalPresence>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_presence: {error}"))?;
@@ -13906,7 +13906,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_procurement_score" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_procurement_score as _, ProposalProcurementScore};
+            use crate::proposals::proposals::tables::{proposal_procurement_score as _, ProposalProcurementScore};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalProcurementScore>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_procurement_score: {error}"))?;
@@ -13952,7 +13952,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_source_doc" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_source_doc as _, ProposalSourceDoc};
+            use crate::proposals::proposals::tables::{proposal_source_doc as _, ProposalSourceDoc};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalSourceDoc>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_source_doc: {error}"))?;
@@ -13998,7 +13998,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_template" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_template as _, ProposalTemplate};
+            use crate::proposals::proposals::tables::{proposal_template as _, ProposalTemplate};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalTemplate>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_template: {error}"))?;
@@ -14228,7 +14228,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "purchase_order" => |ctx, organization_id, row_json| {
-            use crate::purchasing::purchase_orders::{purchase_order as _, PurchaseOrder};
+            use crate::purchasing::purchase_orders::tables::{purchase_order as _, PurchaseOrder};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseOrder>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for purchase_order: {error}"))?;
@@ -14330,7 +14330,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "purchase_requisition" => |ctx, organization_id, row_json| {
-            use crate::purchasing::purchase_orders::{purchase_requisition as _, PurchaseRequisition};
+            use crate::purchasing::purchase_orders::tables::{purchase_requisition as _, PurchaseRequisition};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseRequisition>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for purchase_requisition: {error}"))?;
@@ -16456,7 +16456,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "stock_move" => |ctx, organization_id, row_json| {
-            use crate::inventory::stock::{stock_move as _, StockMove};
+            use crate::inventory::stock::tables::{stock_move as _, StockMove};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockMove>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for stock_move: {error}"))?;
@@ -16686,7 +16686,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "stock_quant" => |ctx, organization_id, row_json| {
-            use crate::inventory::stock::{stock_quant as _, StockQuant};
+            use crate::inventory::stock::tables::{stock_quant as _, StockQuant};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockQuant>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for stock_quant: {error}"))?;
@@ -19908,7 +19908,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "account_move_line" => |ctx, organization_id, row_json| {
-            use crate::accounting::journal_entries::{account_move_line as _, AccountMoveLine};
+            use crate::accounting::journal_entries::tables::{account_move_line as _, AccountMoveLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<AccountMoveLine>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for account_move_line: {error}"))?;
@@ -23030,7 +23030,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_line_item" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_line_item as _, ProposalLineItem};
+            use crate::proposals::proposals::tables::{proposal_line_item as _, ProposalLineItem};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalLineItem>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_line_item: {error}"))?;
@@ -23076,7 +23076,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_section" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_section as _, ProposalSection};
+            use crate::proposals::proposals::tables::{proposal_section as _, ProposalSection};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalSection>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_section: {error}"))?;
@@ -23122,7 +23122,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "proposal_version" => |ctx, organization_id, row_json| {
-            use crate::proposals::proposals::{proposal_version as _, ProposalVersion};
+            use crate::proposals::proposals::tables::{proposal_version as _, ProposalVersion};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<ProposalVersion>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for proposal_version: {error}"))?;
@@ -23260,7 +23260,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "purchase_order_line" => |ctx, organization_id, row_json| {
-            use crate::purchasing::purchase_orders::{purchase_order_line as _, PurchaseOrderLine};
+            use crate::purchasing::purchase_orders::tables::{purchase_order_line as _, PurchaseOrderLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseOrderLine>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for purchase_order_line: {error}"))?;
@@ -23306,7 +23306,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "purchase_requisition_line" => |ctx, organization_id, row_json| {
-            use crate::purchasing::purchase_orders::{purchase_requisition_line as _, PurchaseRequisitionLine};
+            use crate::purchasing::purchase_orders::tables::{purchase_requisition_line as _, PurchaseRequisitionLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<PurchaseRequisitionLine>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for purchase_requisition_line: {error}"))?;
@@ -23904,7 +23904,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "stock_move_line" => |ctx, organization_id, row_json| {
-            use crate::inventory::stock::{stock_move_line as _, StockMoveLine};
+            use crate::inventory::stock::tables::{stock_move_line as _, StockMoveLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockMoveLine>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for stock_move_line: {error}"))?;
@@ -23950,7 +23950,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "stock_picking" => |ctx, organization_id, row_json| {
-            use crate::inventory::stock::{stock_picking as _, StockPicking};
+            use crate::inventory::stock::tables::{stock_picking as _, StockPicking};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<StockPicking>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for stock_picking: {error}"))?;

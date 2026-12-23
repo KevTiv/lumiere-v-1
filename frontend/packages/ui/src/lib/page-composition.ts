@@ -87,6 +87,7 @@ function PageContent({ data }: { data: unknown }): ReactNode {
 export function createPageContentSection({
   id,
   title,
+  hideTitle,
   content,
   kind,
   shortcut,
@@ -95,6 +96,7 @@ export function createPageContentSection({
 }: {
   id: string
   title: string
+  hideTitle?: boolean
   content: ReactNode
   kind?: PageWidgetCatalogItem["kind"]
   shortcut?: string
@@ -104,6 +106,7 @@ export function createPageContentSection({
   return {
     id: `${id}-section`,
     title,
+    hideTitle,
     ...(shortcut ? { shortcut, onShortcut } : {}),
     widgets: [
       {
