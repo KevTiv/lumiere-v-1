@@ -37,6 +37,7 @@ struct SourceTable {
 struct SourceFile {
     path: PathBuf,
     compact: String,
+    declarations: Vec<(String, String)>,
 }
 
 /// Generate a Rust match with one arm for every reviewed reconstruction table.
@@ -211,10 +212,10 @@ fn emit_arm(table: &Table, source: &SourceTable) -> String {
 fn locate_table_source(table: &Table, root: &Path, files: &[SourceFile]) -> Result<SourceTable> {
     let mut matches = Vec::new();
     for file in files {
-        for (accessor, rust_type) in declared_tables(&file.compact) {
-            if accessor == table.stdb_table_accessor
-                || canonical_name(&accessor) == canonical_name(&table.table)
-                || canonical_name(&rust_type) == canonical_name(&table.rust_type)
+        for (accessor, rust_type) in &file.declarations {
+            if accessor == &table.stdb_table_accessor
+                || canonical_name(accessor) == canonical_name(&table.table)
+                || canonical_name(rust_type) == canonical_name(&table.rust_type)
             {
                 let primary_key_auto_inc = file
                     .compact
@@ -232,7 +233,7 @@ fn locate_table_source(table: &Table, root: &Path, files: &[SourceFile]) -> Resu
         );
     }
     Ok(SourceTable {
-        rust_path: module_path(root, matches[0].0)?,
+        rust_path: module_path(root, declaration_module(matches[0].0, files))?,
         accessor: matches[0].1.clone(),
         rust_type: matches[0].2.clone(),
         primary_key_auto_inc: matches[0].3,
@@ -309,15 +310,37 @@ fn rust_source_files(root: &Path) -> Result<Vec<SourceFile>> {
         .map(|path| {
             let source = fs::read_to_string(&path)
                 .with_context(|| format!("read SpacetimeDB source {}", path.display()))?;
+            let compact: String = source.chars().filter(|ch| !ch.is_whitespace()).collect();
+            let declarations = declared_tables(&compact);
             Ok(SourceFile {
                 path,
-                compact: source
-                    .chars()
-                    .filter(|char| !char.is_whitespace())
-                    .collect(),
+                compact,
+                declarations,
             })
         })
         .collect()
+}
+
+/// A domain can move declarations to a private tables.rs while retaining
+/// its public accessors and row types via a glob re-export. Generated code
+/// lives outside that module and must use the public path in this case.
+fn declaration_module<'a>(file: &'a Path, files: &'a [SourceFile]) -> &'a Path {
+    if file.file_name().and_then(|name| name.to_str()) != Some("tables.rs") {
+        return file;
+    }
+    let Some(parent) = file.parent() else {
+        return file;
+    };
+    let flat = parent.with_extension("rs");
+    let nested = parent.join("mod.rs");
+    files
+        .iter()
+        .find(|f| {
+            (f.path == flat || f.path == nested)
+                && f.compact.contains("modtables;")
+                && f.compact.contains("pubusetables::*;")
+        })
+        .map_or(file, |f| f.path.as_path())
 }
 
 fn module_path(root: &Path, file: &Path) -> Result<String> {
@@ -370,6 +393,22 @@ mod tests {
             .contains("_ => return Err(\"table is not in the generated reconstruction allowlist"));
         assert!(output.contains("apply(ctx, organization_id, row_json)"));
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn private_tables_use_the_declared_public_reexport() {
+        let path = Path::new("projects/orders/tables.rs");
+        let mut files = [SourceFile {
+            path: "projects/orders.rs".into(),
+            compact: "modtables;pubusetables::*;".into(),
+            declarations: vec![],
+        }];
+        assert_eq!(
+            declaration_module(path, &files),
+            Path::new("projects/orders.rs")
+        );
+        files[0].compact = "pubmodtables;".into();
+        assert_eq!(declaration_module(path, &files), path);
     }
 
     #[test]
