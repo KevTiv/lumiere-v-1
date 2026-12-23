@@ -424,19 +424,6 @@ async fn postgres_manifest_matrix() -> Result<()> {
     assert!(entries
         .iter()
         .any(|entry| entry.projection_mode == "append-history"));
-    let all_modules = entries
-        .iter()
-        .map(|entry| entry.module.as_str())
-        .collect::<BTreeSet<_>>();
-    let mutable_modules = entries
-        .iter()
-        .filter(|entry| entry.projection_mode == "upsert-current")
-        .map(|entry| entry.module.as_str())
-        .collect::<BTreeSet<_>>();
-    assert_eq!(
-        mutable_modules, all_modules,
-        "every enabled module needs an upsert-current create/update/delete fixture"
-    );
 
     let create_changes = changes_for_upsert(&entries, organization_id, 1);
     let create_commit = matrix_commit(organization_id, 1, &create_changes);
@@ -471,8 +458,7 @@ async fn postgres_manifest_matrix() -> Result<()> {
     assert_eq!(projection_watermark(&pool, organization_id).await?, Some(1));
     let before_update: Vec<String> = futures_snapshot(&pool, &entries, organization_id).await?;
 
-    // A fresh pool models process restart. Sequence two must update every
-    // representative row and advance the same durable watermark.
+    // After restart, only mutable rows change. History rows must stay intact.
     drop(pool);
     let restarted_pool = pg_pool::build_pool(&config)?;
     let update_changes = changes_for_update(&entries, organization_id, 2);
@@ -606,6 +592,10 @@ struct MatrixEntry {
     initial_row: Value,
 }
 
+fn is_commit_projection(mode: &str) -> bool {
+    matches!(mode, "upsert-current" | "append-history")
+}
+
 fn manifest_matrix(organization_id: u64) -> Result<Vec<MatrixEntry>> {
     let storage: Value = serde_json::from_str(STORAGE_POLICY_MANIFEST_JSON)?;
     let codec_manifest: Value =
@@ -622,7 +612,7 @@ fn manifest_matrix(organization_id: u64) -> Result<Vec<MatrixEntry>> {
         let Some(mode) = policy.get("projection_mode").and_then(Value::as_str) else {
             bail!("storage policy lacks projection_mode");
         };
-        if !matches!(mode, "upsert-current" | "append-history") {
+        if !is_commit_projection(mode) {
             continue;
         }
         let module = policy
@@ -643,13 +633,35 @@ fn manifest_matrix(organization_id: u64) -> Result<Vec<MatrixEntry>> {
             .or_insert_with(|| table.to_string());
     }
 
+    // Check policy-selected fixtures against the released codec. A module
+    // such as submissions can expose only immutable history.
+    let codec_tables = codec_manifest["tables"]
+        .as_object()
+        .context("projection codec lacks tables")?;
+    let mut expected = BTreeSet::new();
+    for codec in codec_tables.values() {
+        let mode = codec["projection_mode"]
+            .as_str()
+            .context("projection codec entry lacks projection_mode")?;
+        if is_commit_projection(mode) {
+            let module = codec["module"]
+                .as_str()
+                .context("projection codec entry lacks module")?;
+            expected.insert((module, mode));
+        }
+    }
+    let covered = selected
+        .keys()
+        .map(|(module, mode)| (module.as_str(), mode.as_str()))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(covered, expected, "projection fixture coverage");
+
     selected
             .into_iter()
             .enumerate()
             .map(|(index, ((module, projection_mode), table))| {
-                let codec_entry = codec_manifest
-                    .get("tables")
-                    .and_then(|tables| tables.get(&table))
+                let codec_entry = codec_tables
+                    .get(&table)
                     .ok_or_else(|| anyhow!("storage policy table '{table}' is absent from projection codec"))?;
                 if codec_entry.get("module").and_then(Value::as_str) != Some(module.as_str())
                     || codec_entry.get("projection_mode").and_then(Value::as_str)
