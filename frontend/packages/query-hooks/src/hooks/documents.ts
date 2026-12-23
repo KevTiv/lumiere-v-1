@@ -62,6 +62,21 @@ export function useDocuments(
   })
 }
 
+/** Agreements contain signed terms. Scope their cache to the acting user and
+ * the active company while keeping the documents invalidation prefix. */
+export function useAgreementDocuments(organizationId: number, companyId: number, identity: string) {
+  return useQuery<Document[]>({
+    queryKey: ['documents', rqBigIntKey(BigInt(organizationId)), 'agreements', companyId, identity],
+    queryFn: () => fetchQueryList(
+      `/api/query/documents?organizationId=${organizationId}&companyId=${companyId}`,
+      'Failed to fetch agreement documents',
+    ),
+    ...documentReadRefresh,
+    refetchOnMount: 'always',
+    gcTime: 0,
+  })
+}
+
 export function useKnowledgeArticles(
   organizationId: bigint,
   initialData?: KnowledgeArticle[],

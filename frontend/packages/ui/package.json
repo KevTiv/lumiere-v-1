@@ -143,6 +143,7 @@
     "./native/lib/*": "./src/native/lib/*.ts",
     "./entity-views/erp-data-grid": "./src/entity-views/erp-data-grid.tsx",
     "./entity-views/record-business-history": "./src/entity-views/record-business-history.tsx",
+    "./entity-views/change-review": "./src/entity-views/change-review.tsx",
     "./entity-views/history-field-diff": "./src/entity-views/history-field-diff.tsx"
   },
   "engines": {

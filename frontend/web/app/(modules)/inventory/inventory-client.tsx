@@ -43,6 +43,7 @@ import { useStockHistory } from './use-stock-history';
 import { WarehouseOfflinePanel } from './warehouse-offline-panel';
 import { WarehouseSetupNotice } from './warehouse-setup-notice';
 import { WAREHOUSE_TAB_IDS } from './warehouse-workspace';
+import { AdjustmentReview } from './adjustment-review';
 import { adjustmentReportForm } from './whatsapp-adjustment';
 import {
   INVENTORY_ACTION_TABS,
@@ -344,7 +345,15 @@ function InventoryClientLoaded({
     operatingCompanyId > 0n &&
     checkPermission('module:settings', 'read').allowed;
 
+  const [adjustment, setAdjustment] = useState<{ scope: string; id: unknown } | null>(null);
+  const onAdjustmentSelection = useCallback((id: unknown) => {
+    setAdjustment(id == null ? null : { scope: catalogScope, id });
+  }, [catalogScope]);
+  const canReviewAdjustment = permissionsReady === true && !!identity && currentUser?.id === identity &&
+    sessionOrganizationId === organizationId && String(activeCompanyId) === String(operatingCompanyId) &&
+    checkPermission('inventory_adjustment', 'read').allowed && checkPermission('inventory_adjustment', 'update').allowed;
   const { config, isTabActionPending } = useInventoryModuleConfig({
+    onAdjustmentSelection: canReviewAdjustment ? onAdjustmentSelection : undefined,
     t,
     language: i18n.resolvedLanguage,
     workspace,
@@ -609,6 +618,18 @@ function InventoryClientLoaded({
           ) : null}
         </div>
       )}
+      {activeTab === 'adjustments' && canReviewAdjustment && adjustment?.scope === catalogScope && (
+          <AdjustmentReview
+            selectedId={adjustment.id}
+            organizationId={orgId}
+            companyId={operatingCompanyId}
+            state={dataState.adjustments}
+            rows={data.adjustments}
+            products={queries.referenceProducts}
+            locations={queries.referenceLocations}
+            units={queries.referenceUoms}
+          />
+        )}
       {/* A record selection must not outlive its actor, organization, or company. */}
       <ModuleView
         key={catalogScope}

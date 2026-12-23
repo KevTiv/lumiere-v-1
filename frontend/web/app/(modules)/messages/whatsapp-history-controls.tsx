@@ -4,6 +4,7 @@ import { useId } from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { parseStrictU64, unwrapSome } from "@lumiere/erp-shared/form-coercion"
+import { HistoryFieldDiff, type HistoryDiffValue } from "@lumiere/ui/entity-views/history-field-diff"
 import { Button } from "@lumiere/ui/components/button"
 import { RecordPicker } from "@lumiere/ui/components/record-picker"
 import type { MessageRecordChoice } from "./message-record-choice"
@@ -165,24 +166,53 @@ export function Choice<T extends string>({ label, value, options, onChange, empt
   )
 }
 
-export function ProposalSummary({ proposal, contacts }: { proposal: Proposal; contacts: HistoryContact[] }) {
+export function ProposalSummary({ proposal, contacts, original }: {
+  proposal: Proposal
+  contacts: HistoryContact[]
+  original?: Proposal
+}) {
   const { t } = useTranslation()
   const { fields, modules } = useHistoryLabels()
+  const keys = Object.keys(fields) as (keyof Proposal)[]
+  const changed = keys.filter(key => original && original[key] !== proposal[key])
+
+  function display(source: Proposal, key: keyof Proposal): HistoryDiffValue {
+    if (key === "module") return { kind: "value", value: modules[source.module] }
+    if (key === "contactId" && source.contactId) {
+      const contact = contacts.find(item => item.value === source.contactId)
+      return contact ? { kind: "value", value: contact.label } : { kind: "restricted" }
+    }
+    return { kind: "value", value: source[key] || null }
+  }
+
   return (
-    <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-      {(Object.keys(fields) as (keyof Proposal)[]).map(key => {
-        const value = proposal[key]
-        if (!value) return null
-        const label = key === "module" ? modules[proposal.module] : key === "contactId"
-          ? contacts.find(contact => contact.value === value)?.label ??
-            t("messages.history.contactUnavailable", { defaultValue: "Contact unavailable" }) : value
-        return (
-          <div className="max-w-full" key={key}>
-            <dt className="inline text-muted-foreground">{fields[key]} </dt>
-            <dd className="inline whitespace-pre-wrap font-medium">{label}</dd>
-          </div>
-        )
-      })}
-    </dl>
+    <>
+      {original && (
+        <HistoryFieldDiff
+          beforeLabel={t("messages.history.currentDraft")}
+          afterLabel={t("messages.history.proposed")}
+          fields={changed.map(key => ({
+            id: key,
+            label: fields[key],
+            before: display(original, key),
+            after: display(proposal, key),
+          }))}
+        />
+      )}
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        {keys.map(key => {
+          if (!proposal[key] || changed.includes(key)) return null
+          const value = display(proposal, key)
+          return (
+            <div className="max-w-full wrap-anywhere" key={key}>
+              <dt className="inline text-muted-foreground">{fields[key]} </dt>
+              <dd className="inline whitespace-pre-wrap font-medium">
+                {value.kind === "value" ? value.value : t("messages.history.contactUnavailable", { defaultValue: "Contact unavailable" })}
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
+    </>
   )
 }

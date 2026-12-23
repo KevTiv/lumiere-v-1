@@ -16,7 +16,10 @@ const reviewResources = {
   timesheetReview: "timesheets-to-validate",
   leaveReview: "leaves-to-approve",
 } as const satisfies Partial<Record<WorkspaceQueue, string>>
-export type ReviewResource = (typeof reviewResources)[keyof typeof reviewResources] | "project-integration-intents"
+export type ReviewResource =
+  | (typeof reviewResources)[keyof typeof reviewResources]
+  | "project-integration-intents"
+  | "project-timesheet-approvals"
 
 export function reviewResource(key: WorkspaceQueue): ReviewResource | undefined {
   return key in reviewResources ? reviewResources[key as keyof typeof reviewResources] : undefined

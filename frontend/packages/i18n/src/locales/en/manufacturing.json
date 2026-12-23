@@ -215,6 +215,7 @@
       "sequence": "Sequence",
       "addWorkorder": "Create work order",
       "saveBomQty": "Update quantity",
+      "outputQuantity": "Output quantity",
       "computeCost": "Compute cost",
       "explodeBom": "Explode BOM",
       "addByproduct": "Add byproduct",

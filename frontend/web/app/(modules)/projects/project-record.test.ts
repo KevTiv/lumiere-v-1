@@ -33,6 +33,18 @@ test('project integration requests only appear for the active company', () => {
   assert.equal(companyReviewRows('project-integration-intents', [{ id: 1 }], 7n, 8n), undefined);
 });
 
+test('approval history scopes every decision to the active company and preserves repeated reviews', () => {
+  const rejected = { id: '9007199254740993', timesheetId: 3, organizationId: 7, companyId: 8, decision: 'rejected' };
+  const reopened = { id: '9007199254740994', timesheetId: 3, organization_id: '7', company_id: '8', decision: 'reopened' };
+  const other = { ...rejected, id: '9007199254740995', companyId: 9 };
+  const rows = [rejected, other, reopened, { ...rejected, organizationId: 4 }];
+  const resource = 'project-timesheet-approvals';
+  assert.deepEqual(companyReviewRows(resource, rows, 7n, 8n), [rejected, reopened]);
+  assert.deepEqual(companyReviewRows(resource, rows, 7n, 9n), [other]);
+  assert.equal(companyReviewRows(resource, [rejected, { id: 8, organizationId: 7 }], 7n, 8n), undefined);
+  assert.equal(companyReviewRows(resource, [rejected, rejected], 7n, 8n), undefined);
+});
+
 test('a project request without a provider is saved without promising delivery', () => {
   assert.deepEqual(
     projectIntegrationRow({

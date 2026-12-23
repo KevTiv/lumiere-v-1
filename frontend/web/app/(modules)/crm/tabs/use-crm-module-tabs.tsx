@@ -291,6 +291,7 @@ export function useCrmModuleTabs({
               organizationId={organizationId}
               companyId={operatingCompanyId}
               contacts={contacts as EntityRow[]}
+              state={contactsRead.state}
             />
           ),
         },

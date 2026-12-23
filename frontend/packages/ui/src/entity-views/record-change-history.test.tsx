@@ -341,3 +341,28 @@ describe("record changes", () => {
     expect(screen.queryByRole("button", { name: /approve|propose|apply|save|undo|revert/i })).toBeNull();
   });
 });
+
+it("filters long edits within a single event and searches the displayed values only", () => {
+  const changes = [
+    { field: "supplier_id", before: null, after: "18446744073709551615" },
+    { field: "deliveryNote", before: "Leave by the gate", after: null },
+    { field: "price_unit", before: "9.90", after: "0" },
+    { field: "name", before: "Draft", after: "Final" },
+  ];
+  render(<RecordChangeHistory state="ready" variant="record" entries={[{ ...entry, changes }, { ...entry, id: "10" }]} />);
+  fireEvent.click(screen.getByText("4 fields changed"));
+  const review = within(screen.getByTestId("record-change-9"));
+  fireEvent.click(review.getByRole("button", { name: "Removed 1" }));
+  expect(review.getByTestId("record-change-before").textContent).toBe("Leave by the gate");
+  const search = review.getByRole("searchbox");
+  fireEvent.change(search, { target: { value: "SUPPLIER" } });
+  expect(review.getByRole("status").textContent).toBe("Showing 0 of 4 changes");
+  expect(review.queryByTestId("record-change-after")).toBeNull();
+  fireEvent.click(review.getByRole("button", { name: "All 4" }));
+  expect(review.getByTestId("record-change-after").textContent).toBe("18446744073709551615");
+  fireEvent.change(search, { target: { value: entry.actorIdentity } });
+  expect(review.queryByTestId("record-change-after")).toBeNull();
+  fireEvent.click(review.getByRole("button", { name: "Clear filters" }));
+  expect(review.getAllByTestId("record-change-after")).toHaveLength(4);
+  expect(within(screen.getByTestId("record-change-10")).getAllByTestId("record-change-after")).toHaveLength(2);
+});

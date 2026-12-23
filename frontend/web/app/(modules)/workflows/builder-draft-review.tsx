@@ -3,8 +3,10 @@
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import type { BuilderDraft } from "@lumiere/query-hooks/hooks/workflow-builder"
+import { Button } from "@lumiere/ui/components/button"
+import { ChangeReview } from "@lumiere/ui/entity-views/change-review"
 import { BuilderSelect } from "./builder-select"
-import { previewDraft, changeRows } from "./builder-preview"
+import { previewDraft, changeRows, stepLabels } from "./builder-preview"
 
 interface Props {
   original: BuilderDraft
@@ -18,11 +20,32 @@ export function BuilderDraftReview({ original, draft, onSelect }: Props) {
   const steps = previewDraft(draft, inputs)
   const changes = changeRows(original, draft)
   if (!steps.length && !changes.length) return null
+  const names = stepLabels(draft.nodes)
+  const nodes = new Map(draft.nodes.map(node => ["node/" + node.key, node]))
+  const fields = changes.map(({ key, before, after }) => {
+    const node = nodes.get(key)
+    const label = key === "name" ? t("common.name")
+      : key === "model" ? t("workflows.builder.subject")
+      : key.startsWith("edge/") ? t("workflows.builder.connection")
+      : t("workflows.diagram.step")
+    return {
+      id: key,
+      label,
+      before,
+      after,
+      action: node && (
+        <Button type="button" size="sm" variant="outline" className="h-auto max-w-full whitespace-normal wrap-anywhere"
+          onClick={() => onSelect(node.key)}>
+          {t("workflows.builder.selectStep", { name: names.get(node.key) || t(`workflows.builder.${node.kind}`) })}
+        </Button>
+      ),
+    }
+  })
   return (
     <div className="space-y-2 text-xs">
       {!!steps.length && (
-        <details className="rounded-md border p-3">
-          <summary className="cursor-pointer font-medium">
+        <details className="min-w-0 rounded-md border p-3">
+          <summary className="cursor-pointer font-medium pointer-coarse:min-h-11">
             {t("common.formPreview.label")} · {t("workflows.builder.path")}
           </summary>
           <ol className="mt-2 divide-y" aria-live="polite">
@@ -65,19 +88,16 @@ export function BuilderDraftReview({ original, draft, onSelect }: Props) {
         </details>
       )}
       {!!changes.length && (
-        <details className="rounded-md border p-3">
-          <summary className="cursor-pointer font-medium">
+        <details className="min-w-0 rounded-md border p-3">
+          <summary className="cursor-pointer font-medium pointer-coarse:min-h-11">
             {t("recordChanges.title")} ({changes.length})
           </summary>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <strong>{t("recordChanges.before")}</strong>
-            <strong>{t("recordChanges.after")}</strong>
-            {changes.map(({ key, before, after }) => (
-              <div className="col-span-2 grid grid-cols-2 gap-2 border-t pt-2 wrap-anywhere" key={key}>
-                <span>{before ? <del>{before}</del> : "—"}</span>
-                <span>{after ? <ins>{after}</ins> : "—"}</span>
-              </div>
-            ))}
+          <div className="mt-2">
+            <ChangeReview
+              fields={fields}
+              beforeLabel={t("recordChanges.before")}
+              afterLabel={t("workflows.builder.unsaved")}
+            />
           </div>
         </details>
       )}

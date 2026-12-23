@@ -543,6 +543,10 @@
       }
     },
     "workflow": {
+      "currentRequest": "Current request",
+      "created": "Created",
+      "firstApprover": "First approver",
+      "secondApprover": "Second approver",
       "approvalTimeline": "Approval timeline"
     },
     "operationsTab": "Operations",

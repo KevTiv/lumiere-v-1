@@ -237,7 +237,7 @@
   "web/app/(modules)/hr/hr-documents-panel.tsx": 3,
   "web/app/(modules)/hr/hr-offboarding-panel.tsx": 1,
   "web/app/(modules)/hr/hr-onboarding-panel.tsx": 9,
-  "web/app/(modules)/hr/hr-panels.tsx": 11,
+  "web/app/(modules)/hr/hr-panels.tsx": 10,
   "web/app/(modules)/hr/hr-performance-panel.tsx": 9,
   "web/app/(modules)/hr/hr-recruitment-panel.tsx": 5,
   "web/app/(modules)/hr/hr-statutory-ids-panel.tsx": 1,

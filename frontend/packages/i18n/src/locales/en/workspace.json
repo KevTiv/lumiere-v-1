@@ -1192,6 +1192,11 @@
     "originalRequest": "Original request",
     "independentReviewer": "An elevated action requires a verified approver other than the requester.",
     "elevated": "Review the parameters carefully before approving this elevated action.",
+    "moduleTitle": "Module title",
+    "collectionFields": "Collection fields",
+    "detailFields": "Detail fields",
+    "replaceEdits": "Loading this revision will replace your unsaved edits.",
+    "loadSaved": "Load saved draft",
     "previewMismatch": "This preview is for a different revision. Preview your draft again.",
     "revision": "Based on revision {{revision}}",
     "newDraft": "New draft",
@@ -1220,6 +1225,13 @@
     }
   },
   "formalities": {
-    "title": "Formalities register"
+    "title": "Formalities register",
+    "owner": "Owner",
+    "reviewer": "Reviewer",
+    "proof": "Required proof",
+    "zone": "Time zone",
+    "due": "Deadline for period ending {{end}} (UTC)",
+    "compare": "Review changes to this rule ({{count}})",
+    "revision": "Revision {{revision}}"
   }
 }

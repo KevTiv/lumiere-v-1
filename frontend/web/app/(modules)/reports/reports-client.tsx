@@ -6,6 +6,7 @@ import { ErpModalBody, ErpModalContent, ErpModalHeader, ModalStack } from "@lumi
 import { usePersonalDashboard } from "@/hooks/use-personal-dashboard"
 import { useShopSalesFilters } from "@/hooks/use-shop-sales-filters"
 import { SHOP_SALES_MODEL } from "@lumiere/ui/lib/stored-dashboard-drill-target"
+import { DashboardAudiencePreview } from "./dashboard-audience-preview"
 import { publishedDashboard, dashboardAudience, parseDashboardAudience } from "@/lib/dashboard-publication"
 import { DashboardLayoutEditor } from "./dashboard-layout-editor"
 import { useDashboardDrill } from "@/hooks/use-dashboard-drill"
@@ -1733,10 +1734,7 @@ function ReportsClientLoaded({
         renderPreview={(values) => {
           const next = parseDashboardAudience(values.userId, values.teamId)
           if (!next || !currentAudience) return <p role="alert">{t("reports.placement.invalidAudience")}</p>
-          return <p role="status">{t("reports.placement.replaceImpact", {
-            oldUsers: currentAudience.expectedUsers.length, oldGroups: currentAudience.expectedGroups.length,
-            users: next.expectedUsers.length, groups: next.expectedGroups.length,
-          })}</p>
+          return <DashboardAudiencePreview current={currentAudience} next={next} />
         }}
         isPending={isFormMutationPending}
         onSubmit={async (formData) => {

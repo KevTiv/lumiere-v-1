@@ -10,12 +10,12 @@ export function isOpenTicket(row: Row): boolean {
   return state === 'new' || state === 'inprogress' || state === 'onhold';
 }
 
-/** Open, with an SLA deadline that passed before the SLA was reached. */
+/** The scheduler records a breach in sla_reached. Count overdue tickets while it catches up. */
 export function isSlaBreached(row: Row, now: Date): boolean {
   if (!isOpenTicket(row)) return false;
-  if (firstNonNullKey(row as RowValueMap, 'slaReached', 'sla_reached')) return false;
+  if (firstNonNullKey(row as RowValueMap, 'slaReached', 'sla_reached') === true) return true;
   const deadline = kpiDate(firstNonNullKey(row as RowValueMap, 'slaDeadline', 'sla_deadline'));
-  return deadline != null && deadline.getTime() < now.getTime();
+  return deadline != null && deadline.getTime() <= now.getTime();
 }
 
 /** KPI tiles for the ticket list: open tickets and breached SLAs. */

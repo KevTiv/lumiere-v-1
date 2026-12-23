@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { normalizeHelpdeskTicketRow, ticketIsClosable, ticketIsReopenable } from '../../../lib/helpdesk-display';
-import { ticketKpis } from './ticket-kpis';
+import { isSlaBreached, ticketKpis } from './ticket-kpis';
 
 const t = (_key: string, options?: Record<string, unknown>) => String(options?.defaultValue ?? _key);
 const now = new Date(2026, 9, 15, 12);
@@ -25,9 +25,18 @@ test('open tickets exclude closed and cancelled ones', () => {
   assert.deepEqual(ids('open'), [1, 2, 3, 6]);
 });
 
-test('SLA breached is open tickets past their deadline without the SLA reached', () => {
-  assert.deepEqual(ids('slaBreached'), [1]);
-  assert.equal(tile(ticketKpis(rows, ctx), 'slaBreached').value, 1);
+test('the SLA tile and filter retain overdue open tickets after the scheduler runs', () => {
+  assert.deepEqual(ids('slaBreached'), [1, 3]);
+  assert.equal(tile(ticketKpis(rows, ctx), 'slaBreached').value, 2);
+});
+
+test('count a reached deadline or recorded breach only on open tickets', () => {
+  assert.equal(isSlaBreached({ state: 'New', sla_deadline: now, sla_reached: false }, now), true);
+  assert.equal(isSlaBreached({ state: 'New', sla_reached: true }, now), true);
+  assert.equal(isSlaBreached({ state: 'New', sla_reached: 'false' }, now), false);
+  for (const state of ['Closed', 'Cancelled', 'Unknown']) {
+    assert.equal(isSlaBreached({ state, sla_reached: true, sla_deadline: past }, now), false);
+  }
 });
 
 test('tickets retain legacy priority keys and require a known state for actions', () => {

@@ -1,6 +1,7 @@
 "use client"
 
 import { useTranslation } from "@lumiere/i18n"
+import { HistoryFieldDiff } from "../entity-views/history-field-diff"
 import { Button } from "@/components/ui/button"
 import type { SectionConflictField, SectionConflictView } from "./section-conflict"
 
@@ -39,11 +40,13 @@ export function SectionConflictBanner({
   const { t } = useTranslation()
   const revisionLabel = t("proposalWorkspace.sectionConflict.revision", { defaultValue: "Revision" })
 
+  const mine = t("proposalWorkspace.sectionConflict.mine", { defaultValue: "Your version" })
+  const theirs = t("proposalWorkspace.sectionConflict.theirs", { defaultValue: "Server version" })
   return (
     <div
       role="alert"
       data-testid="proposal-section-conflict"
-      className="mb-4 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+      className="mb-4 min-w-0 rounded-md border border-destructive/40 bg-background px-4 py-3 text-sm [overflow-wrap:anywhere]"
     >
       <p className="font-medium text-foreground">
         {t("proposalWorkspace.sectionConflict.title", { defaultValue: "This section was changed by someone else" })}
@@ -54,21 +57,24 @@ export function SectionConflictBanner({
         })}
       </p>
 
-      <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-        <p className="font-semibold" data-testid="proposal-section-conflict-mine-revision">
-          {t("proposalWorkspace.sectionConflict.mine", { defaultValue: "Your version" })} · {revisionLabel} {view.mineRevision}
+      <div className="my-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium">
+        <p data-testid="proposal-section-conflict-theirs-revision">
+          {theirs} · {revisionLabel} {view.theirsRevision}
         </p>
-        <p className="font-semibold" data-testid="proposal-section-conflict-theirs-revision">
-          {t("proposalWorkspace.sectionConflict.theirs", { defaultValue: "Server version" })} · {revisionLabel} {view.theirsRevision}
+        <p data-testid="proposal-section-conflict-mine-revision">
+          {mine} · {revisionLabel} {view.mineRevision}
         </p>
-        {view.fields.map((diff) => (
-          <div key={diff.field} className="col-span-2 grid grid-cols-2 gap-3" data-testid={`proposal-section-conflict-field-${diff.field}`}>
-            <p className="col-span-2 text-[11px] uppercase tracking-wide text-muted-foreground">{fieldLabel(t, diff.field)}</p>
-            <pre className="whitespace-pre-wrap break-words rounded border border-border bg-background p-2 font-sans">{diff.mine}</pre>
-            <pre className="whitespace-pre-wrap break-words rounded border border-border bg-background p-2 font-sans">{diff.theirs}</pre>
-          </div>
-        ))}
       </div>
+      <HistoryFieldDiff
+        beforeLabel={theirs}
+        afterLabel={mine}
+        fields={view.fields.map(({ field, mine, theirs }) => ({
+          id: field,
+          label: fieldLabel(t, field),
+          before: { kind: "value", value: theirs },
+          after: { kind: "value", value: mine },
+        }))}
+      />
 
       {view.identical ? (
         <p className="mt-2 text-xs text-muted-foreground">
@@ -76,7 +82,17 @@ export function SectionConflictBanner({
         </p>
       ) : null}
 
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height-sm) [&>button]:max-w-full [&>button]:whitespace-normal">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          data-testid="proposal-section-keep-theirs"
+          disabled={isResolving}
+          onClick={onKeepTheirs}
+        >
+          {t("proposalWorkspace.sectionConflict.keepTheirs", { defaultValue: "Keep theirs" })}
+        </Button>
         {canKeepMine ? (
           <Button
             type="button"
@@ -88,16 +104,6 @@ export function SectionConflictBanner({
             {t("proposalWorkspace.sectionConflict.keepMine", { defaultValue: "Keep mine" })}
           </Button>
         ) : null}
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          data-testid="proposal-section-keep-theirs"
-          disabled={isResolving}
-          onClick={onKeepTheirs}
-        >
-          {t("proposalWorkspace.sectionConflict.keepTheirs", { defaultValue: "Keep theirs" })}
-        </Button>
       </div>
     </div>
   )

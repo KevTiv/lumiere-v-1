@@ -453,7 +453,7 @@
         "partnerEmail": "Email",
         "state": "Status",
         "priority": "Priority",
-        "slaReached": "SLA met",
+        "slaReached": "SLA breach recorded",
         "slaDeadline": "SLA deadline",
         "createdAt": "Created"
       },
@@ -698,6 +698,7 @@
       "assignments": {
         "title": "Driver assignment",
         "description": "Assign or unassign an active employee as the vehicle driver.",
+        "unavailable": "The current driver assignment could not be verified.",
         "action": "Change driver",
         "unassign": "No driver (unassign)"
       },
@@ -832,6 +833,8 @@
         "section": "Operation",
         "operation": "What do you want to do?",
         "sensorType": "Sensor type",
+        "severity": "Severity",
+        "thresholdUnitNotice": "This rule stores no unit. Check both limits against the device before saving.",
         "telemetryValue": "Value",
         "done": "Done.",
         "ops": {

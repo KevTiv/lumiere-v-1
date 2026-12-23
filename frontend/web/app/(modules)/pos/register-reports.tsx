@@ -6,6 +6,7 @@ import { useTranslation } from '@lumiere/i18n';
 import { paymentMinorUnitsText, paymentMoneyMinor } from '@lumiere/erp-shared/payment-allocation-projection';
 import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { Button, useCurrencyFormat } from '@lumiere/ui';
+import { HistoryFieldDiff, type HistoryFieldDiffRow } from '@lumiere/ui/entity-views/history-field-diff';
 import { apiFetch } from '@/lib/api-fetch';
 import { CashWorksheet, PosCashReviewPanel, type CashReviewProps } from './pos-cash-review-panel';
 import { cashReportMessageId, minorInput, validImportedReport, type RegisterEntries, type RegisterEvent, type RegisterHistory } from './pos-cash-review';
@@ -58,6 +59,38 @@ function ImportPreview({ history, attach }: { history: RegisterHistory; attach?:
   );
 }
 
+/** Compare only consecutive saved snapshots in the same currency. A review
+ * records a decision and is never presented as a correction. */
+function CashCorrection({ event, previous }: { event: RegisterEvent; previous?: RegisterEvent }) {
+  const { t } = useTranslation();
+  const { locale } = useCurrencyFormat();
+  if (!previous || event.action !== 'correct' || event.revision !== previous.revision + 1) return null;
+  const before = previous.snapshot;
+  const after = event.snapshot;
+  if (before.currencyId !== after.currencyId || before.decimals !== after.decimals || before.code !== after.code) return null;
+  const money = (value: number) => paymentMinorUnitsText(BigInt(value), after.decimals, locale) + ' ' + after.code;
+  const fields: HistoryFieldDiffRow[] = [];
+  const compare = (id: string, label: string, left: number, right: number) => {
+    if (left === right || !Number.isSafeInteger(left) || !Number.isSafeInteger(right)) return;
+    fields.push({ id, label, before: { kind: 'value', value: money(left) }, after: { kind: 'value', value: money(right) } });
+  };
+  compare('opening', t('pos.session.cashStart'), before.openingMinor, after.openingMinor);
+  compare('receipts', t('pos.cash.receipts'), before.entries.receiptsMinor, after.entries.receiptsMinor);
+  compare('added', t('pos.cash.added'), before.entries.addedMinor, after.entries.addedMinor);
+  compare('removed', t('pos.cash.removed'), before.entries.removedMinor, after.entries.removedMinor);
+  compare('expected', t('pos.cash.expected'), before.expectedMinor, after.expectedMinor);
+  compare('counted', t('pos.session.cashEnd'), before.entries.countedMinor, after.entries.countedMinor);
+  compare('variance', t('pos.cash.variance'), before.varianceMinor, after.varianceMinor);
+  return (
+    <HistoryFieldDiff
+      className="my-3"
+      beforeLabel={`${t('recordChanges.before')} · #${previous.revision}`}
+      afterLabel={`${t('recordChanges.after')} · #${event.revision}`}
+      fields={fields}
+    />
+  );
+}
+
 function ReportHistory({ events, imports, allowReview, onReview }: {
   imports: RegisterHistory['imports'];
   events: RegisterEvent[];
@@ -95,6 +128,7 @@ function ReportHistory({ events, imports, allowReview, onReview }: {
               #{revision} · {actions[action]} · <time dateTime={recordedAt}>{new Date(recordedAt).toLocaleString(locale)}</time>
             </summary>
             <p className="break-all text-xs text-muted-foreground">{t('pos.cash.recordedBy', { defaultValue: 'Recorded by' })} · {actorId}</p>
+            {action === 'correct' && <CashCorrection event={events[index]!} previous={events[index + 1]} />}
             <p>{t('pos.session.cashStart', { defaultValue: 'Opening cash' })} · {amount(snapshot.openingMinor)}</p>
             <p>{t('pos.cash.receipts', { defaultValue: 'Net cash receipts' })} · {amount(entries.receiptsMinor)} · {entries.fromPayments
               ? t('pos.cash.payments', { defaultValue: 'Settled POS payments' })

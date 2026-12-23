@@ -9,7 +9,7 @@ export type HistoryDiffValue =
   | { kind: 'value'; value: string | null }
   | { kind: 'unavailable' }
   | { kind: 'restricted' }
-  | { kind: 'absent' };
+  | { kind: 'absent'; label?: string };
 
 export interface HistoryFieldDiffRow {
   id: string;
@@ -74,7 +74,7 @@ function DiffValueCell({ label, value, mark, testId, highlighted }: DiffValueCel
           : (value.value ?? t('recordChanges.noValue'));
       break;
     case 'absent':
-      text = t('recordChanges.valueAbsent', { defaultValue: 'Field absent' });
+      text = value.label ?? t('recordChanges.valueAbsent', { defaultValue: 'Field absent' });
       break;
     case 'restricted':
       text = t('recordChanges.valueRestricted', { defaultValue: 'Restricted' });

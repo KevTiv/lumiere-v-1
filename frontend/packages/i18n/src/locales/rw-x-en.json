@@ -557,7 +557,9 @@
       "action": "Kosora ingano / igiciro cya invoice",
       "quantity": "Ingano yo kuri invoice",
       "unavailable": "Uyu murongo wa invoice nta soko nyakuri ya order yo kugura ufite. Vugurura kandi ugenzure inkomoko yawo.",
-      "description": "Suzuma invoice y'uwagemuye maze ukosore agaciro kayo k'ubukungu. Igiciro ku gicuruzwa kimwe kuri order: {{price}}; ingano yakiriwe: {{received}}. Ibikoresho byishyuwe, imyenda y'abagemura, ibiteranyo bya invoice n'ingano zishyujwe kuri order bivugururirwa hamwe. Ibabanirwa bisanzwe bigumishwaho. Imirongo y'imisoro igendanye ku ijanisha n'amafaranga mu mahanga byongera kubarwa hakoreshejwe igipimo cy'ivunjisha cyo ku itariki ya invoice. Ibimenyetso by'imisoro cyangwa by'amafaranga bitavugana bigomba gusuzumwa; ntiwagure imipaka y'ihuzanzira kugira ngo usibe ikinyuranyo."
+      "description": "Kuri order igiciro kuri kimwe ni {{price}} kandi ingano yakiriwe ni {{received}}.",
+      "source": "Invoice #{{bill}} · Umurongo #{{line}} · {{order}} · Umurongo wa order #{{orderLine}}",
+      "effect": "Invoice iguma mu nyandiko z’agateganyo. Kubika bivugurura ibyatanzwe, imyenda, igiteranyo n’ingano yashyizwe kuri invoice ya order. Seriveri igumana igabanyirizwa, ikongera kubara imisoro y’ijanisha n’amafaranga hakurikijwe ivunjisha ryo ku itariki ya invoice. Kosora ibidahuye mbere yo kwandika mu ibaruramari."
     },
     "importReview": {
       "invalid": "Kosora amakosa y'inkomoko mbere yo kuzana file. Ibiteranyo ntibyuzuye mu gihe amakosa agihari.",
@@ -1325,6 +1327,7 @@
       }
     },
     "workflow": {
+      "refusedLines": "Igihe iyi report yangwaga, amafaranga yakoreshejwe yayikuwemo asubizwa mu mbanzirizamushinga. Nyuma yo gukosorwa ashobora kugaragara muri report nshya.",
       "reportTitle": "Report y’amafaranga yakoreshejwe",
       "addToReport": "Ongeraho kuri report",
       "confirmApprove": "Emeza iyi report y'amafaranga yasohotse?",
@@ -3310,6 +3313,7 @@
   "approvals": {
     "inboxDescription": "Suzuma ubusabe bw'ikigo wahisemo. Fungura file mbere yo kuyemeza cyangwa kuyanga.",
     "review": {
+      "approveExpenses": "Emeza report y’amafaranga yakoreshejwe",
       "kinds": {
         "purchaseOrder": "Order yo kugura",
         "salesOrder": "Order yo kugurisha",

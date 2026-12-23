@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next"
 import type { HumanTaskRow } from "@lumiere/query-hooks/hooks/approvals"
 
 export interface ApprovalSourceRow {
@@ -44,17 +45,17 @@ export function approvalSourceSummary(rows: readonly ApprovalSourceRow[], subjec
 }
 
 /** Only an explicitly projected, named guarded action supplies an effect label. */
-export function approvalRequestedEffect(row: HumanTaskRow): string | null {
+export function approvalRequestedEffect(row: HumanTaskRow, t: TFunction): string | null {
   const raw = (row.guardedAction ?? row.guarded_action)?.key
   const key = typeof raw === "string" ? raw : raw && typeof raw === "object" && "tag" in raw && typeof raw.tag === "string" ? raw.tag : undefined
   switch (key) {
-    case "ConfirmPurchaseOrder": return "Confirm the purchase order"
-    case "SendPurchaseOrder": return "Send the purchase order"
-    case "ConfirmSalesOrder": return "Confirm the sales order"
-    case "PostAccountMove": return "Post the accounting document"
-    case "PostPayment": return "Post the payment"
-    case "ApproveExpenseSheet": return "Approve the expense report"
-    case "ReverseBankStatementSettlement": return "Reverse the bank settlement"
+    case "ConfirmPurchaseOrder": return t("approvals.review.confirmPurchase")
+    case "SendPurchaseOrder": return t("approvals.review.sendPurchase")
+    case "ConfirmSalesOrder": return t("approvals.review.confirmSale")
+    case "PostAccountMove": return t("approvals.review.postMove")
+    case "PostPayment": return t("approvals.review.postPayment")
+    case "ApproveExpenseSheet": return t("approvals.review.approveExpenses")
+    case "ReverseBankStatementSettlement": return t("approvals.review.reverseSettlement")
     default: return null
   }
 }

@@ -20,6 +20,7 @@ body { margin: 0; }
 @source "./module-review";
 
 @source "../../../app/(modules)/workflows";
+@source "../../../app/(modules)/documents/agreements";
 @source "../../../app/(modules)/purchasing";
 
 @source "../../../app/(modules)/sales";

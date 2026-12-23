@@ -2,6 +2,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
+import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import { Button } from "@/components/ui/button"
 import { apiFetch } from "./api-fetch"
 import {
@@ -55,7 +56,37 @@ export function VocabularyImpact({
   )
 }
 
-type Edit = ProductVocabularyHistory["changes"][number]
+export type VocabularyEdit = ProductVocabularyHistory["changes"][number]
+
+export function VocabularyRestorePreview({ edit }: { edit: VocabularyEdit }) {
+  const { t } = useTranslation()
+  return (
+    <div className="min-w-0 space-y-2 [overflow-wrap:anywhere]">
+      <p role="status">{t("productVocabulary.restoreDraft", { revision: edit.revision })}</p>
+      <HistoryFieldDiff
+        fields={[
+          {
+            id: "product",
+            label: edit.term,
+            before: { kind: "absent", label: t("common.none") },
+            after: { kind: "value", value: `${edit.label} · #${edit.productId}` },
+          },
+        ]}
+        beforeLabel={t("recordChanges.before")}
+        afterLabel={t("recordChanges.after")}
+      />
+      <p>
+        <span className="font-medium">
+          {t("productVocabulary.revoked", { revision: edit.revision })}
+        </span>
+        {" · "}
+        {edit.reason}
+      </p>
+      {/* The history endpoint returns usage only for active term/product pairs. */}
+      <p className="text-muted-foreground">{t("productVocabulary.restoreImpact")}</p>
+    </div>
+  )
+}
 
 export function VocabularyHistory({
   query,
@@ -67,8 +98,8 @@ export function VocabularyHistory({
   query: HistoryQuery
   data: ProductVocabulary
   busy: boolean
-  onRestore: (entry: Edit) => void
-  available: (entry: Edit) => boolean
+  onRestore: (entry: VocabularyEdit) => void
+  available: (entry: VocabularyEdit) => boolean
 }) {
   const { t, i18n } = useTranslation()
   const format = new Intl.DateTimeFormat(i18n?.resolvedLanguage || i18n?.language, {

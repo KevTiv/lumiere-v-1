@@ -28,3 +28,30 @@ export function billLineCorrectionParams(line: Row, values: Row, companyId: bigi
   if (quantity == null || quantity <= 0 || priceUnit == null || priceUnit < 0 || expectedQuantity == null || expectedQuantity <= 0 || expectedPriceUnit == null || expectedPriceUnit < 0 || !Number.isFinite(quantity * priceUnit)) throw new Error('Enter a finite positive quantity and a finite non-negative unit price.');
   return { companyId, quantity, priceUnit, expectedQuantity, expectedPriceUnit };
 }
+
+/** Only retain the reviewed identity. Re-resolve the row and its PO from the
+ * current authorized collections every time the invoice renders. */
+export function billLineReview(
+  bill: Row, lineId: string, lines: readonly Row[], orders: readonly Row[], sources: readonly Row[],
+) {
+  const matches = lines.filter((line) => String(line.id) === lineId);
+  if (matches.length !== 1 || !/^[1-9]\d*$/.test(lineId)) return;
+  const line = matches[0];
+  const source = billLineCorrectionSource(bill, line, orders, sources);
+  const quantity = finite(line.quantity);
+  const priceUnit = finite(field(line, 'priceUnit', 'price_unit'));
+  if (!source || source.id == null || quantity == null || quantity <= 0 || priceUnit == null || priceUnit < 0) return;
+  return {
+    billId: String(bill.id),
+    lineId,
+    productId: String(field(line, 'productId', 'product_id')),
+    currencyId: String(field(bill, 'currencyId', 'currency_id')),
+    quantity, priceUnit, discount: finite(line.discount),
+    order: String(field(bill, 'invoiceOrigin', 'invoice_origin')),
+    orderLineId: String(source.id),
+    received: finite(field(source, 'qtyReceived', 'qty_received')),
+    orderPrice: finite(field(source, 'priceUnit', 'price_unit')),
+  };
+}
+
+export type BillLineReview = NonNullable<ReturnType<typeof billLineReview>>;

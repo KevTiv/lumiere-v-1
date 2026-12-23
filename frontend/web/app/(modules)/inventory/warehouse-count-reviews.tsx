@@ -6,6 +6,7 @@ import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { useTranslation } from "@lumiere/i18n"
 import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
 import { useWarehouseSyncTransport } from "@lumiere/query-hooks/hooks/inventory"
+import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import { Button } from "@lumiere/ui/components/button"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
 import { watchOfflineRevocation } from "../../../lib/offline-lifecycle"
@@ -186,25 +187,28 @@ function AssignedCounts(scope: Scope & { intentId?: string }) {
           const approve = t("inventory.offlineWarehouse.reviewApprove")
           const reject = t("inventory.offlineWarehouse.reviewReject")
           return (
-            <li key={row.id} className="space-y-1 break-words py-2">
+            <li key={row.id} className="min-w-0 space-y-2 py-3 wrap-anywhere">
               <p className="font-medium">
                 {t("inventory.offlineWarehouse.receipt", { id: row.id })} ·{" "}
-                {t("inventory.offlineWarehouse.detail", {
+                {t("inventory.offlineWarehouse.reviewItem", {
                   cycle: count.cycle_count_id,
                   product: count.product_id,
                   location: count.location_id,
-                  quantity: count.qty_counted,
                 })}
               </p>
-              <p>
-                {t("inventory.offlineWarehouse.reviewBaseline", {
-                  expected: count.base_expected_qty,
-                  counted: count.qty_counted,
+              <HistoryFieldDiff
+                beforeLabel={t("inventory.offlineWarehouse.reviewExpected", {
                   revision: count.base_cycle_updated_at_micros,
-                })}{" "}
-                · {t("inventory.offlineWarehouse.unit", { id: count.uom_id })}
-                {count.lot_id && " · " + t("inventory.offlineWarehouse.reviewLot", { id: count.lot_id })}
-              </p>
+                })}
+                afterLabel={t("inventory.warehouseWorkspace.counted")}
+                fields={[{
+                  id: "quantity",
+                  label: t("inventory.offlineWarehouse.unit", { id: count.uom_id }) +
+                    (count.lot_id ? " · " + t("inventory.offlineWarehouse.reviewLot", { id: count.lot_id }) : ""),
+                  before: { kind: "value", value: String(count.base_expected_qty) },
+                  after: { kind: "value", value: String(count.qty_counted) },
+                }]}
+              />
               <p className="break-all text-xs text-muted-foreground">
                 {t("inventory.offlineWarehouse.reviewSource", {
                   warehouse: row.warehouseId,

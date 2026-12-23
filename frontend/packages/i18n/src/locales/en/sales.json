@@ -242,6 +242,8 @@
       "update": "Update line",
       "addLine": "Add line",
       "addProductPlaceholder": "Add a product…",
+      "manualEdit": "Manual edit",
+      "inlineSave": "Press Enter or leave the field to save. Press Esc to cancel.",
       "discountOf": "Discount of {{product}}",
       "discountPercent": "Discount %",
       "empty": "No lines yet",

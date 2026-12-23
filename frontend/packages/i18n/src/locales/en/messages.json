@@ -585,6 +585,9 @@
       "showOcr": "Review receipt text",
       "ocrTruncated": "The text is incomplete. Check the original file and enter the values manually.",
       "ocrCheck": "Check each value against the original. Choosing a value updates only the draft.",
+      "fromReceipt": "On receipt",
+      "currentDraft": "Current draft",
+      "proposed": "Proposed correction",
       "useOcr": "Use {{field}} · {{value}}",
       "ocrNoChanges": "No new field suggestions. Verify the draft against the original.",
       "includeScanned": "Include files for selected messages (3 MiB each). The server must clear each file for malware before download, text extraction or approval.",
@@ -863,6 +866,7 @@
       "unavailable": "Could not verify this activity or its availability. Refresh the calendar and try again."
     },
     "sync": {
+      "mergeResult": "Time on both calendars after merging",
       "both": "Both calendars changed. Choose which reservation to keep.",
       "cancel": "Cancel this activity block? The cancelled record stays in Lumière so sync can release its linked reservation.",
       "cancelled": "Cancelled",

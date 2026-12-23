@@ -172,6 +172,7 @@ export const subscriptionAmendmentsTableConfig = (t: TFunction): EntityViewConfi
         label: t("subscriptions.amendments.columns.amendmentType", { defaultValue: "Type" }),
         type: "badge",
       },
+      { key: "effectiveDate", label: t("subscriptions.workflow.effective"), type: "date", layout: layout.date },
       {
         key: "prorationMoveId",
         label: t("subscriptions.amendments.columns.prorationMoveId", {

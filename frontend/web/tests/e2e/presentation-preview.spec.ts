@@ -84,7 +84,10 @@ test('does not overwrite edits made while reopening a saved draft', async ({ pag
   await title.fill('Newer local edit')
   releaseReopen!()
   await expect(title).toHaveValue('Newer local edit')
-  await expect(page.getByText('A newer saved draft is available.')).toBeVisible()
+  await expect(page.getByText('Saved revision 1')).toBeVisible()
+  await expect(page.getByTestId('history-field-diff')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(title).toHaveValue('Newer local edit')
 })
 
 test('keeps local edits and offers reload after a stale save conflict', async ({ page }) => {
@@ -109,6 +112,51 @@ test('keeps local edits and offers reload after a stale save conflict', async ({
   await expect(page.getByText('This draft changed elsewhere. Your edits are preserved.')).toBeVisible()
   await expect(title).toHaveValue('Keep this edit')
   await expect(page.getByRole('button', { name: 'Reload saved draft' })).toBeVisible()
+})
+
+test('compares saved layouts after a conflict without replacing local edits until confirmed', async ({ page }) => {
+  let saves = 0
+  await page.route('**/api/presentation/preview', route => route.fulfill({
+    json: { applicationContract: 'test-contract', fields: ['id', 'name', 'state', 'amount_total'] },
+  }))
+  await page.route('**/api/presentation/drafts', route => {
+    if (route.request().method() === 'GET') return route.fulfill({
+      json: { drafts: [{ moduleKey: 'collections-preview', title: 'Journal entries', revision: '7' }] },
+    })
+    saves++
+    return route.fulfill({ status: 409, json: { error: 'presentation draft revision conflict' } })
+  })
+  await page.route('**/api/presentation/drafts/collections-preview', route => {
+    const revision = saves ? '8' : '7'
+    const definition = savedDefinition(saves ? 'Posted journal entries' : 'Journal entries')
+    definition.baseRevision = revision
+    if (saves) {
+      definition.pages[0]!.nodes[0]!.fields = ['name', 'id', 'state']
+      definition.pages[0]!.nodes[1]!.fields = ['id', 'name', 'amount_total']
+    }
+    return route.fulfill({ json: { moduleKey: definition.moduleId, revision, definition, definitionHash: 'a'.repeat(64) } })
+  })
+  await page.goto('/presentation-preview')
+  const title = page.getByLabel('Module title')
+  await expect(title).toHaveValue('Journal entries')
+  await title.fill('Month-end review')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  const reload = page.getByRole('button', { name: 'Reload saved draft' })
+  await reload.click()
+  const panel = page.getByTestId('history-field-diff')
+  await expect(panel).toContainText('Saved revision 7')
+  await expect(panel).toContainText('Saved revision 8')
+  await expect(panel).toContainText('name → id → state')
+  await expect(panel).toContainText('id → name → amount total')
+  await expect(panel).not.toContainText('Month-end review')
+  await page.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(title).toHaveValue('Month-end review')
+  await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled()
+  await reload.click()
+  await page.getByRole('button', { name: 'Load saved draft' }).click()
+  await expect(title).toHaveValue('Posted journal entries')
+  await expect(panel).toHaveCount(0)
+  expect(saves).toBe(1)
 })
 
 test('live save and reopen round-trip persists title and revision', async ({ page }) => {
