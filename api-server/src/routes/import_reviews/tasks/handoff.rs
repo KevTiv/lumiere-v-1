@@ -144,7 +144,7 @@ pub(super) async fn find_incoming_document_task(
     Ok(row.map(|row| row.get("request_id")))
 }
 
-pub(super) async fn require_document_access(
+pub(in crate::routes::import_reviews) async fn require_document_access(
     context: &TrustedOperationContext,
     company: u64,
     creator: &str,

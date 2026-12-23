@@ -321,6 +321,44 @@ async fn verify_replayed_backfill_receipt(
         &[&task],
     )
     .await?;
+    // Exercise expansion with an existing task. The original task reader below
+    // must keep working, and an approval cannot be borrowed by another company.
+    tx.batch_execute(include_str!("../../cold_tier/import_recipes_expand.sql"))
+        .await?;
+    tx.batch_execute(include_str!("../../cold_tier/import_changesets_expand.sql"))
+        .await?;
+    tx.batch_execute(include_str!(
+        "../../cold_tier/import_source_profiles_expand.sql"
+    ))
+    .await?;
+    tx.execute(
+        "INSERT INTO lumiere_platform.import_changeset_revision
+         (organization_id,company_id,actor_identity,request_id,revision,
+          schema_version,policy_version,producer,proposal,baselines)
+         VALUES (8001,9001,'actor-one',$1,repeat('d',64),1,1,'erp','{}','[]')",
+        &[&task],
+    )
+    .await?;
+    tx.batch_execute(
+        "DO $$
+         BEGIN
+             BEGIN
+                 INSERT INTO lumiere_platform.import_changeset_approval
+                 (organization_id,company_id,actor_identity,request_id,revision,selection,approver,grant_revision)
+                 VALUES (8001,9002,'actor-one',repeat('b',32),repeat('d',64),repeat('e',64),'reviewer',1);
+                 RAISE EXCEPTION 'cross-company approval was accepted';
+             EXCEPTION WHEN foreign_key_violation THEN NULL;
+             END;
+             BEGIN
+                 UPDATE lumiere_platform.import_changeset_revision SET proposal='{}'
+                 WHERE organization_id=8001 AND company_id=9001 AND request_id=repeat('b',32);
+                 RAISE EXCEPTION 'mutable changeset revision';
+             EXCEPTION WHEN raise_exception THEN
+                 IF SQLERRM <> 'changeset history is immutable' THEN RAISE; END IF;
+             END;
+         END $$",
+    )
+    .await?;
     for batch in [original_batch, replay_batch] {
         tx.execute(
             "INSERT INTO lumiere_platform.import_task_review VALUES (8001, 9001, 'actor-one', $1, $2)",
