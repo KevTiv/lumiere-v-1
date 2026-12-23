@@ -142,6 +142,15 @@
     },
     {
       "source": "spacetimedb/src/inventory/product.rs",
+      "function": "assign_import_sku",
+      "operation": "assign_import_sku",
+      "operation_id": "erp.assign_import_sku",
+      "change_constructors": [
+        "upsert_stdb_row"
+      ]
+    },
+    {
+      "source": "spacetimedb/src/inventory/product.rs",
       "function": "update_product_variant",
       "operation": "update_product_variant",
       "operation_id": "erp.update_product_variant",

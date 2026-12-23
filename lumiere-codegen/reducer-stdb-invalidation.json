@@ -1,4 +1,11 @@
 {
+  "amend_reviewed_import_draft": [
+    "account-moves",
+    "account-move-lines"
+  ],
+  "assign_import_sku": [
+    "products"
+  ],
   "change_formality_rule": [
     "formalities",
     "tax-deadlines"

@@ -1,6 +1,16 @@
 {
   "version": 1,
   "operations": {
+    "amend_reviewed_import_draft": {
+      "semantic_kind": "command",
+      "client_facing": false,
+      "idempotency": "request_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "accounting/journal_entries/changeset.rs: reviewed changeset approval, expected revision and native replay receipt"
+    },
     "change_formality_rule": {
       "semantic_kind": "command",
       "client_facing": true,

@@ -325,6 +325,7 @@ AUDIT_ISSUES = {
     "stock_equation_mismatch": "Opening quantity plus receipts less closing quantity does not equal consumed quantity.",
     "non_numeric_source_cell": "A numeric source cell contains an invalid value; its original text is retained.",
     "description_carried_from_preceding_product": "The product label was carried from the preceding source row and needs confirmation.",
+    "missing_product_label": "The product label is blank. Confirm the product for this line.",
     "negative_source_value": "A source number is negative and needs review.",
     "consumed_cost_subtotal_mismatch": "The reported consumed-cost subtotal differs from the sum of populated source lines.",
     "sale_amount_subtotal_mismatch": "The reported sales subtotal differs from the sum of populated source lines.",
@@ -1051,8 +1052,7 @@ def reconcile_report_periods(files):
             elif block["shop"] is not None and block["shop"] == other["shop"]:
                 if block["title"] == other["title"]:
                     status = "conflicting_version"
-                elif (block["period"] and other["period"]
-                      and max(block["period"]["start"], other["period"]["start"]) <= min(block["period"]["end"], other["period"]["end"])):
+                elif farm.report_overlap(block, other):
                     status = "overlapping_period"
             if status is None:
                 continue
@@ -1309,6 +1309,32 @@ def add_control_evidence(file, item):
         item["proposed"][key] = value
 
 
+def add_report_evidence(file, item, block, columns, duplicate):
+    """Keep the original report context on both lines and controls, including held periods."""
+    flags = set(block["issues"])
+    if duplicate:
+        flags.add("duplicate_audit_dataset")
+    if columns is None:
+        flags.add("unverified_layout")
+    elif columns[3]:
+        flags.add("conflicting_currency")
+    context = {
+        "report_row": str(file["rows"][block["source"]["row"] - 1][0]),
+        "report_header_row": str(file["rows"][block["header_row"] - 1][0]),
+    }
+    if block["shop_basis"] != "explicit_report_heading":
+        flags.add("unverified_heading")
+    elif "shop" not in item["proposed"]:
+        context["business_location"] = block["shop"]
+    if columns and columns[1] and "currency_code" not in item["proposed"]:
+        context["report_currency"] = columns[1]
+    if flags:
+        context["report_flags"] = " ".join(sorted(flags))
+    for key, value in context.items():
+        item["fields"].append(field(key, value))
+        item["proposed"][key] = value
+
+
 def audit_observation(block, line, cells, sale_report, inspection_only):
     date_evidence = business_date(block)
     line_issues = set(block["issues"] + line["issues"])
@@ -1323,7 +1349,7 @@ def audit_observation(block, line, cells, sale_report, inspection_only):
     product = field("product_label", cell_at(cells, product_column), required=sale_amounts is not None)
     product["sourceColumn"] = product_column + 1
     fields = [product]
-    proposed = {"product_label": line["product_label"]}
+    proposed = {"product_label": line["product_label"] or None}
     issues = []
     if sale_amounts is None:
         fields.append(field("unit", None, required=not inspection_only))
@@ -1410,13 +1436,13 @@ def supplementary_date_facts(file):
 
 def observation_items(file, blocks, *, inspection_only=False, duplicate=False):
     by_record = {line["source"]["row"]: (block, line) for block in blocks for line in block["lines"]}
+    by_subtotal = {block["primary_total_row"]: block for block in blocks if block["primary_total_row"]}
     sale_reports = {}
     for block in blocks:
         columns = shop_sale_columns(file, block)
         if columns is not None:
             add_audit_sales_control(file, block, columns)
-        if not inspection_only and not duplicate:
-            sale_reports[block["source"]["row"]] = columns
+        sale_reports[block["source"]["row"]] = columns
     items = []
     supplementary = supplementary_date_facts(file)
     # Use the same tail interpretation as offline recovery, retaining every raw
@@ -1497,9 +1523,10 @@ def observation_items(file, blocks, *, inspection_only=False, duplicate=False):
                 proposed[key] = proposed_value(value or "", field_kind)
         if record_index in by_record:
             block, line = by_record[record_index]
-            label = line["product_label"]
+            label = line["product_label"] or f"Row {row_number}"
             item["businessDate"], audit_fields, audit_proposed, audit_issues = audit_observation(
-                block, line, cells, sale_reports.get(block["source"]["row"]), inspection_only
+                block, line, cells, None if inspection_only or duplicate else sale_reports[block["source"]["row"]],
+                inspection_only
             )
             fields.extend(audit_fields)
             proposed.update(audit_proposed)
@@ -1523,6 +1550,10 @@ def observation_items(file, blocks, *, inspection_only=False, duplicate=False):
         if proposed.get("observation_kind") == "historical_shop_sale" and file.get("product_vocabulary"):
             apply_product_vocabulary(file, item, {entry["key"]: entry["sourceValue"] or "" for entry in fields})
         add_control_evidence(file, item)
+        if not inspection_only and (record_index in by_record or record_index in by_subtotal):
+            report = by_record[record_index][0] if record_index in by_record else by_subtotal[record_index]
+            item["businessDate"] = business_date(report)
+            add_report_evidence(file, item, report, sale_reports[report["source"]["row"]], duplicate)
         items.append(item)
     return items
 
@@ -1736,13 +1767,11 @@ def prepare(payload):
     for index, block in enumerate(all_blocks):
         for other in all_blocks[:index]:
             issue = None
-            if block["data_hash"] == other["data_hash"]:
+            if block["data_hash"] == other["data_hash"] and block["content_hash"] == other["content_hash"]:
                 issue = "duplicate_audit_dataset"
             elif block["shop"] == other["shop"] and block["title"] == other["title"]:
                 issue = "conflicting_same_title_audits"
-            elif (block["shop"] is not None and block["shop"] == other["shop"]
-                  and block["period"] and other["period"]
-                  and max(block["period"]["start"], other["period"]["start"]) <= min(block["period"]["end"], other["period"]["end"])):
+            elif farm.report_overlap(block, other):
                 issue = "overlapping_shop_periods"
             if issue:
                 block["issues"].append(issue)
@@ -1913,3 +1942,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

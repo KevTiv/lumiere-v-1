@@ -7,6 +7,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { useWorkspaceView, WorkspaceViewContext } from "../lib/power-view";
 import type { HistoryBounds } from "@lumiere/erp-shared/history-period";
 import type { DashboardSection } from "../lib/dashboard-types";
 
@@ -17,6 +18,8 @@ export interface PageCompositionMountProps {
   pageId: string;
   title: string;
   sections?: readonly DashboardSection[];
+  /** A host-declared entity to suggest when creating a widget. */
+  sourceModel?: string;
   /** Content joins native work to the layout; insights adds an optional separate area. */
   placement?: "dashboard" | "insights" | "content";
   /** The owning page supplies its resolved period; null means the selection is invalid. */
@@ -61,7 +64,8 @@ export function PageCompositionHostProvider({
 export function ModulePageComposition(props: PageCompositionMountProps) {
   const Host = useContext(PageCompositionHostContext);
   const inheritedTarget = useContext(PageCompositionActionTargetContext);
-  return Host && props.active !== false ? (
+  const workspace = useWorkspaceView();
+  const content = Host && props.active !== false ? (
     <Host
       {...props}
       actionTarget={
@@ -70,5 +74,14 @@ export function ModulePageComposition(props: PageCompositionMountProps) {
     />
   ) : (
     <>{props.children}</>
+  );
+  return (
+    <WorkspaceViewContext.Provider
+      value={props.active === false ? { power: false } : {
+        ...workspace, moduleId: props.moduleId, tabId: props.pageId,
+      }}
+    >
+      {content}
+    </WorkspaceViewContext.Provider>
   );
 }

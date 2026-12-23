@@ -59,6 +59,15 @@ def source(filename, row):
     return {"file": filename, "row": row}
 
 
+def report_overlap(block, other):
+    """Farm report endpoints are inclusive, including a shared boundary day."""
+    if not block["shop"] or block["shop"] != other["shop"] or not block["period"] or not other["period"]:
+        return None
+    start = max(block["period"]["start"], other["period"]["start"])
+    end = min(block["period"]["end"], other["period"]["end"])
+    return {"start": start, "end": end} if start <= end else None
+
+
 def file_shop(filename):
     name = filename.upper()
     return next((shop for shop in ["NYABUGOGO", "KICUKIRO", "KIMIRONKO", "ZINIA", "GISIMENT"]
@@ -143,14 +152,18 @@ def audit_blocks(filename, rows, parse_number=number):
             if raw_name:
                 last_product = raw_name
             activity = [v for k, v in values.items() if k not in {"cost_unit_price", "sale_unit_price"}]
-            if not last_product or not any(v is not None and Decimal(v) != 0 for v in activity):
+            # A first, unlabeled sale is still evidence for the report control.
+            # Keep its product unresolved even if a later row has a label.
+            if not last_product and not (values["sold_quantity"] and values["sale_amount"]):
+                continue
+            if not any(v is not None and Decimal(v) != 0 for v in activity):
                 continue
             line_issues = []
             if any(len(row) > d + k + 1 and row[d + k + 1].strip() and values[key] is None
                    for k, key in enumerate(fields)):
                 line_issues.append("non_numeric_source_cell")
             if not raw_name:
-                line_issues.append("description_carried_from_preceding_product")
+                line_issues.append("description_carried_from_preceding_product" if last_product else "missing_product_label")
             qty, price, amount = (values[k] for k in ["sold_quantity", "sale_unit_price", "sale_amount"])
             calculated_sale = str(Decimal(qty) * Decimal(price)) if qty is not None and price is not None else None
             if amount is not None and calculated_sale is not None and abs(Decimal(amount) - Decimal(calculated_sale)) > Decimal("0.01"):
@@ -163,7 +176,7 @@ def audit_blocks(filename, rows, parse_number=number):
                     line_issues.append("stock_equation_mismatch")
             if any(v is not None and Decimal(v) < 0 for v in values.values()):
                 line_issues.append("negative_source_value")
-            lines.append({"source": source(filename, start + offset + 1), "product_label": last_product,
+            lines.append({"source": source(filename, start + offset + 1), "product_label": last_product or "",
                           "raw_product_label": raw_name or None, **values,
                           "calculated_sale_amount": calculated_sale, "issues": line_issues})
         totals = {}
@@ -239,12 +252,9 @@ def prepare(folder, output):
         if not block["period"]:
             continue
         for other in audits[i + 1:]:
-            if other["shop"] != block["shop"] or not other["period"]:
-                continue
-            start = max(block["period"]["start"], other["period"]["start"])
-            end = min(block["period"]["end"], other["period"]["end"])
-            if start < end:
-                overlaps.append({"audit_ids": [block["id"], other["id"]], "start": start, "end": end})
+            intersection = report_overlap(block, other)
+            if intersection:
+                overlaps.append({"audit_ids": [block["id"], other["id"]], **intersection})
                 for candidate in [block, other]:
                     candidate["issues"].append("overlapping_shop_periods")
     by_name = {entry["file"]: entry["rows"] for entry in raw_sources}
@@ -379,3 +389,4 @@ if __name__ == "__main__":
     if not args.source.is_dir() or not list(args.source.glob("*.csv")):
         parser.error("source must be a directory containing CSV files")
     prepare(args.source, args.output)
+

@@ -16,10 +16,7 @@ export type RoleAssignmentProjection = {
   readonly expires_at?: unknown
 }
 
-export function roleAssignmentIsCurrent(row: RoleAssignmentProjection, nowMicros = BigInt(Date.now()) * 1000n): boolean {
-  if ((row.isActive ?? row.is_active) !== true) return false
-  const expiry = row.expiresAt ?? row.expires_at
-  if (expiry == null) return true
+export function roleAssignmentExpiryMicros(row: RoleAssignmentProjection): bigint | null {
   const micros = (value: unknown): bigint | null => {
     if (value && typeof value === 'object') {
       const record = value as {
@@ -31,7 +28,14 @@ export function roleAssignmentIsCurrent(row: RoleAssignmentProjection, nowMicros
     }
     try { return typeof value === 'number' && !Number.isSafeInteger(value) ? null : BigInt(String(value)) } catch { return null }
   }
-  const value = micros(expiry)
+  return micros(row.expiresAt ?? row.expires_at)
+}
+
+export function roleAssignmentIsCurrent(row: RoleAssignmentProjection, nowMicros = BigInt(Date.now()) * 1000n): boolean {
+  if ((row.isActive ?? row.is_active) !== true) return false
+  const expiry = row.expiresAt ?? row.expires_at
+  if (expiry == null) return true
+  const value = roleAssignmentExpiryMicros(row)
   return value != null && value > nowMicros
 }
 

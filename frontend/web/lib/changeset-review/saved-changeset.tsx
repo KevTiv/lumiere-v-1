@@ -1,0 +1,184 @@
+"use client"
+
+import { lazy, Suspense, useState } from "react"
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useTranslation } from "@lumiere/i18n"
+import { Button } from "@lumiere/ui/components/button"
+import { apiFetch } from "../api-fetch"
+import { ChangesetReview } from "./changeset-review"
+import {
+  canWrite,
+  submitReview,
+  type Producer,
+  type ReviewAction,
+  type ReviewFailure,
+} from "./commands"
+import type { LiveActions } from "./live-review"
+import { reviewLabels } from "./labels"
+import {
+  earlierActivity,
+  previewScopeKey,
+  readChangeset,
+  sourceHref,
+  type PreviewScope,
+} from "./model"
+
+const Sample = process.env.NODE_ENV === "development" ? lazy(() => import("./sample")) : null
+
+// The actor key may include an email address. Avoid copying it into browser storage.
+async function checkpointKey(key: string) {
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))
+    return (
+      "changeset:" +
+      Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("")
+    )
+  } catch {
+    return undefined
+  }
+}
+
+type Options = Pick<LiveActions, "onHandoff" | "renderSuggestion"> & { producer?: Producer }
+
+function LiveChangeset({ scope, producer = "erp", ...options }: Options & { scope: PreviewScope }) {
+  const { i18n } = useTranslation()
+  const label = reviewLabels(i18n?.language)
+  const key = previewScopeKey(scope)
+  const queryKey = ["import-changeset", key]
+  const client = useQueryClient()
+  const [failure, setFailure] = useState<ReviewFailure>()
+  const query = useQuery({
+    queryKey,
+    queryFn: async ({ signal }) => ({
+      preview: await readChangeset(apiFetch, scope, signal),
+      storageKey: await checkpointKey(key),
+    }),
+    gcTime: 0,
+    retry: false,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  })
+  const data = query.data
+  const busy = useIsMutating({ mutationKey: queryKey }) > 0
+  const mutation = useMutation({
+    mutationKey: queryKey,
+    gcTime: 0,
+    retry: false,
+    // Never queue a financial decision to run later when the network returns.
+    networkMode: "always",
+    mutationFn: async (edit: ReviewAction) => {
+      if (!data || typeof data.preview === "string") return "denied" as const
+      return submitReview(apiFetch, scope, producer, data.preview, edit)
+    },
+    onSuccess: async (result, edit) => {
+      if (edit.action === "merge" || edit.action === "recover") {
+        void client.invalidateQueries({ queryKey: ["changeset-observations"] })
+        void client.invalidateQueries({ queryKey: ["changeset-insights"] })
+      }
+      if (typeof result === "string") setFailure(result)
+      if (result === "invalid") return
+      // A focus refresh can race a command. Never let a pre-command GET
+      // restore an older draft, or put a revoked preview back on screen.
+      if (result === "denied") {
+        await client.cancelQueries({ queryKey })
+      } else if (
+        result === "stale" ||
+        result === "uncertain" ||
+        client.isFetching({ queryKey }) ||
+        client.getQueryData(queryKey) !== data
+      ) {
+        await client.invalidateQueries({ queryKey })
+        return
+      }
+      client.setQueriesData<typeof data>(
+        { queryKey, type: "active" },
+        (current) => current && { ...current, preview: result },
+      )
+    },
+  })
+  function send(edit: ReviewAction) {
+    if (client.isMutating({ mutationKey: queryKey }) || client.isFetching({ queryKey })) return
+    setFailure(undefined)
+    mutation.mutate(edit)
+  }
+  if (query.isFetching) return <p role="status">{label("loading")}</p>
+  return (
+    <div className="space-y-2 py-2">
+      {failure && failure !== "denied" && (
+        <p role="alert">{label(failure === "invalid" ? "rejected" : failure)}</p>
+      )}
+      {query.isError || query.isPaused || !data || typeof data.preview === "string" ? (
+        <p role="alert">{label(data?.preview === "denied" ? "denied" : "unavailable")}</p>
+      ) : (
+        <ChangesetReview
+          key={data.preview.revision}
+          data={data.preview}
+          live={{
+            ...options,
+            busy,
+            send,
+            permitted: canWrite(data.preview, producer),
+            earlier: (before) => earlierActivity(apiFetch, scope, before),
+          }}
+          storageKey={data.storageKey}
+          sourceHref={(batchId) => sourceHref(scope, batchId)}
+        />
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        className="h-auto min-h-11 max-w-full whitespace-normal"
+        disabled={busy}
+        onClick={() => {
+          setFailure(undefined)
+          void query.refetch()
+        }}
+      >
+        {label("refresh")}
+      </Button>
+    </div>
+  )
+}
+
+export function SavedChangeset({
+  scope,
+  taskId,
+  grantRevision,
+  reviewIds,
+  ...options
+}: Options & {
+  scope: Pick<PreviewScope, "identity" | "organizationId" | "companyId">
+  taskId: string
+  grantRevision?: number
+  reviewIds: readonly string[]
+}) {
+  const { i18n } = useTranslation()
+  const label = reviewLabels(i18n?.language)
+  const [open, setOpen] = useState(false)
+  const [sample, setSample] = useState(false)
+  const selected = { ...scope, taskId, grantRevision, reviewIds }
+  return (
+    <div className="mb-3 min-w-0 space-y-2 text-sm">
+      <details
+        className="rounded-md border px-3"
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+      >
+        <summary className="cursor-pointer py-3 font-medium">{label("title")}</summary>
+        {open && <LiveChangeset key={previewScopeKey(selected)} scope={selected} {...options} />}
+      </details>
+      {Sample && (
+        <details
+          className="rounded-md border border-dashed px-3"
+          onToggle={(event) => setSample(event.currentTarget.open)}
+        >
+          <summary className="cursor-pointer py-3">{label("example")}</summary>
+          {sample && (
+            <Suspense fallback={<p>{label("loading")}</p>}>
+              <Sample />
+            </Suspense>
+          )}
+        </details>
+      )}
+    </div>
+  )
+}

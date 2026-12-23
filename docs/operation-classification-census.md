@@ -8,12 +8,12 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Dimension | Count |
 | --- | ---: |
-| Total contract operations | 1586 |
+| Total contract operations | 1588 |
 | Client-facing operations | 982 |
-| Non-client operations | 604 |
+| Non-client operations | 606 |
 | Unowned client-facing operations | 0 |
 | Review-required rows | 0 |
-| Reconciled Rust reducer rows | 1317 |
+| Reconciled Rust reducer rows | 1319 |
 | Contract-only operations | 269 |
 
 ### Dispositions
@@ -22,7 +22,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | --- | ---: |
 | `future-disabled` | 72 |
 | `horizontal` | 164 |
-| `internal-support` | 609 |
+| `internal-support` | 611 |
 | `primary-workflow` | 741 |
 
 ### Owners
@@ -32,9 +32,9 @@ This artifact classifies operation ownership and current disposition only. It do
 | `COV-03` | 78 |
 | `COV-04` | 95 |
 | `COV-05` | 76 |
-| `COV-06` | 145 |
+| `COV-06` | 146 |
 | `COV-07` | 38 |
-| `COV-08` | 177 |
+| `COV-08` | 178 |
 | `COV-09` | 71 |
 | `COV-10` | 52 |
 | `COV-11` | 37 |
@@ -131,6 +131,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `ai_spend_price_snapshot_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/spend_reads.rs` |
 | `ai_spend_reservation_read` | no | `GOV/CAP` | `internal-support` | `contract-only` | `ai/spend_reads.rs` |
 | `allocate_payment_transaction` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/payment_management.rs` |
+| `amend_reviewed_import_draft` | no | `COV-08` | `internal-support` | `backend-only` | `accounting/journal_entries/changeset.rs` |
 | `amend_subscription` | yes | `COV-12` | `primary-workflow` | `reachable-ui` | `subscriptions/subscription_wave_c.rs` |
 | `answer_proposal_clarification` | no | `COV-17` | `internal-support` | `command-only` | `proposals/proposals.rs` |
 | `append_ai_agent_run_step` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skills.rs` |
@@ -180,6 +181,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `ask_ai_run_question` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `assign_benefit_enrollment` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/benefits.rs` |
 | `assign_contact_role` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `crm/contact_roles.rs` |
+| `assign_import_sku` | no | `COV-06` | `internal-support` | `backend-only` | `inventory/product.rs` |
 | `assign_onboarding_template` | yes | `COV-09` | `primary-workflow` | `reachable-ui` | `hr/onboarding.rs` |
 | `assign_quality_alert` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/quality.rs` |
 | `assign_role` | yes | `COV-23` | `future-disabled` | `hook-only` | `core/permissions.rs` |

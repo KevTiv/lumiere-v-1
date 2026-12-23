@@ -52,10 +52,15 @@ the shared inventory for business page hosts and assistant page actions.
 
 A layout is a complete ordered list of placements. Each placement has its own
 `id`, a `builtin` or `saved` source, a reusable `widgetId`, and a twelve-column
-width of `3`, `4`, `6`, `8`, or `12`. Moving or resizing a saved chart changes
-only its placement on this page. Saved dashboard widget definitions retain
-their existing metric configuration and read authorization. A builtin appears
-once per page; a saved chart can have multiple independent placements.
+width of `3`, `4`, `6`, `8`, `9`, or `12`. Optional `startRow: true` begins a
+row. An optional `section` begins a row with a plain-text heading of up to
+80 characters. An optional `minHeight` reserves 120 to 960 pixels. Omitting
+all three keeps automatic row flow and natural height.
+
+Moving or resizing a saved chart changes only its placement on this page.
+Saved dashboard widget definitions retain their existing metric configuration
+and read authorization. A built-in widget appears once per page. A saved
+chart can have multiple independent placements.
 
 The authenticated API exposes `GET` and `PUT`
 `/v1/presentation/pages/:moduleId/:pageId?companyId=<decimal>`. A PUT contains
@@ -73,8 +78,10 @@ revision without duplicate audit or commit rows. A conflicting edit returns
 HTTP 409 and must be reloaded before saving again. Limits are 64 widgets per
 page, 512 personal pages per owner, and 1,024 immutable versions per page.
 
-Personalization requires current module read access and a unique active
-membership. Company selection follows the existing API policy: bound members
+Reading a personal page requires current module read access and a unique active
+membership. Saving and resetting also require `personal_page:write` in the
+API and native reducer. Review and grant that permission to intended editors
+before rollout. Existing saved layouts remain readable under the same scope. Company selection follows the existing API policy: bound members
 use their company, while organization-wide members and current explicit
 wildcard roles may select another active company in the organization. Module
 deny rules still apply to wildcard roles. Saved references also require read

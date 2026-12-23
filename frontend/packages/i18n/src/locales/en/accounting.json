@@ -585,12 +585,16 @@
       }
     },
     "worklists": {
+      "outstanding": "Outstanding balances",
+      "totals": "Document totals",
+      "balanceHint": "Includes overdue and partially paid documents with a balance due.",
       "scopeRequired": "Select an organization and company to view these records.",
       "incompleteScope": "Record identity or company scope is unavailable. Refresh the complete records before using this worklist.",
       "openStatus": "Open",
       "unavailable": "Unavailable",
       "currency": "Currency",
       "statusHint": "Open is a balance state, not proof of delivery or approval. CSV exports always include currency context.",
+      "matchingRecord": "matching record",
       "matchingRecords": "matching records · totals reflect the current filters, across all pages",
       "selection": "Export selection",
       "pagination": "Worklist pages",

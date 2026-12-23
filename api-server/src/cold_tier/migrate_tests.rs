@@ -540,11 +540,11 @@ fn mobile_money_payment_providers_preserves_existing_catalog() {
 #[test]
 fn immutable_review_submissions_preserves_existing_catalog() {
     assert_eq!(
-        migration_catalog_checksum(&MIGRATIONS[..72]),
-        "sha256:b580d199e34ef9fc0b51c840eba52eaece4f1b3cd8f18330d8496093d37f994e"
+        migration_catalog_checksum(&MIGRATIONS[..78]),
+        "sha256:d039e80efec9a28cb1b83f4b52212d6385e8a6b19d21ead27b58aaff75322101"
     );
-    let migration = MIGRATIONS[72];
-    assert_eq!(migration.version, 73);
+    let migration = MIGRATIONS[78];
+    assert_eq!(migration.version, 79);
     assert_eq!(migration.phase, MigrationPhase::Expand);
     assert_eq!(
         migration_checksum(migration.sql),
@@ -601,4 +601,73 @@ fn application_rollback_rejects_future_contract_migrations() {
         .unwrap_err()
         .to_string()
         .contains("future contract migration"));
+}
+
+#[test]
+fn list_views_preserve_the_existing_migration_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..72]),
+        "sha256:b580d199e34ef9fc0b51c840eba52eaece4f1b3cd8f18330d8496093d37f994e"
+    );
+    let migration = MIGRATIONS[72];
+    assert_eq!(migration.phase, MigrationPhase::Expand);
+    assert!(migration
+        .sql
+        .contains("primary key (organization_id, company_id, module_id, list_id, audience)"));
+}
+
+#[test]
+fn changesets_extend_the_list_views_prefix_without_breaking_old_readers() {
+    let old = &MIGRATIONS[..73];
+    assert_eq!(
+        migration_catalog_checksum(old),
+        "sha256:39e8da61fcfb5fa3b5daaf6e1f081f01427868f46b8b9e353ebce8cc62a2fe2d"
+    );
+    let history = MIGRATIONS[..75]
+        .iter()
+        .map(|migration| applied(*migration, migration_checksum(migration.sql)))
+        .collect::<Vec<_>>();
+    assert_eq!(MIGRATIONS[73].name, "import_changesets");
+    assert_eq!(MIGRATIONS[74].name, "import_source_profiles");
+    assert_eq!(
+        first_pending_migration(&history[..73], MIGRATIONS).unwrap(),
+        73
+    );
+    assert_eq!(first_pending_migration(&history, old).unwrap(), 73);
+}
+
+#[test]
+fn execution_is_an_additive_extension_of_source_profiles() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..75]),
+        "sha256:94b72a6a5f1c4a632c9443dde648ef51995c9fab8c13099c74ad2dcf20b5b7d5"
+    );
+    let execution = MIGRATIONS[75];
+    assert_eq!(execution.phase, MigrationPhase::Expand);
+    assert_eq!(execution.name, "import_changeset_execution");
+    assert_eq!(execution.version, 76);
+}
+
+#[test]
+fn operation_receipts_extend_the_existing_execution_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..76]),
+        "sha256:4a8821a902516546a0d48c4ee19272a450913ab5c40152ef6f831f3a757905e7"
+    );
+    let operations = MIGRATIONS[76];
+    assert_eq!(operations.phase, MigrationPhase::Expand);
+    assert_eq!(operations.version, 77);
+    assert_eq!(operations.name, "import_changeset_operations");
+}
+
+#[test]
+fn delegated_reviews_extend_the_verified_operation_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..77]),
+        "sha256:19b467caf6d77c6e58ea52c70f4b262db1b498d3175459a0c144c1edc13bba7a"
+    );
+    let requests = MIGRATIONS[77];
+    assert_eq!(requests.phase, MigrationPhase::Expand);
+    assert_eq!(requests.version, 78);
+    assert_eq!(requests.name, "import_source_review_requests");
 }

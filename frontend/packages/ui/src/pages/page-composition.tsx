@@ -18,6 +18,8 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  pointerWithin,
+  type CollisionDetection,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -31,6 +33,9 @@ import { useTranslation } from "@lumiere/i18n"
 import { PERSONAL_PAGE_MAX_WIDGETS } from "@lumiere/presentation-core/personal-page-layout"
 import {
   Check,
+  Eye,
+  Smartphone,
+  Monitor,
   Loader2,
   Pencil,
   Plus,
@@ -46,7 +51,10 @@ import {
   createPageWidgetPlacement,
   findBuiltinPagePlacement,
   includeRequiredPageWidgets,
-  insertPageWidget,
+  placePageWidget,
+  remainingRowWidth,
+  type PageInsertion,
+  pageRows,
   movePageWidget,
   pageCompositionHistoryReducer,
   pageLayoutsEqual,
@@ -58,6 +66,7 @@ import {
   type PageWidgetPlacement,
   type PageWidgetWidth,
 } from "../lib/page-composition"
+import { PageCompositionInspector } from "./page-composition-inspector"
 import type { ModuleDataState } from "../lib/module-data-state"
 import { InsightLayoutContext } from "./module-insight-actions"
 import { PageCompositionGallery } from "./page-composition-gallery"
@@ -65,6 +74,13 @@ import {
   PageCompositionSortableWidget,
   PageCompositionWidgetBody,
 } from "./page-composition-widget"
+
+// A grip sits off-center. Prefer the actual card under a pointer, with
+// center-based sorting for the keyboard and gaps between cards.
+const pageCollision: CollisionDetection = (args) => {
+  const hovered = pointerWithin(args)
+  return hovered.length ? hovered : closestCenter(args)
+}
 
 export interface PageCompositionEditAction {
   label: string
@@ -120,11 +136,14 @@ export interface PageCompositionProps {
     value: PageCompositionValue,
     expectedRevision: string | null,
   ) => Promise<void>
-  onCreateWidget?: () => Promise<PageWidgetCatalogItem | null>
+  onCreateWidget?: (
+    kind?: PageWidgetCatalogItem["kind"],
+  ) => Promise<PageWidgetCatalogItem | null>
   onConfigureWidget?: (
     placement: PageWidgetPlacement,
     item: PageWidgetCatalogItem,
   ) => void | Promise<PageWidgetCatalogItem | null | void>
+  onPreviewWidget?: (id: string | null) => void
   onDraftChange?: (value: PageCompositionValue) => void
   request?: PageCompositionRequest | null
   focusSavedWidgetId?: string
@@ -156,6 +175,7 @@ export function PageComposition({
   onSave,
   onCreateWidget,
   onConfigureWidget,
+  onPreviewWidget,
   onDraftChange,
   request,
   focusSavedWidgetId,
@@ -175,6 +195,10 @@ export function PageComposition({
   const { t } = useTranslation()
   const dndId = useId()
   const [editing, setEditing] = useState(false)
+  const [preview, setPreview] = useState(false)
+  const [phone, setPhone] = useState(false)
+  const [compact, setCompact] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>()
   const [history, dispatch] = useReducer(
     pageCompositionHistoryReducer,
     null,
@@ -187,11 +211,13 @@ export function PageComposition({
   const [localCatalog, setLocalCatalog] = useState<
     readonly PageWidgetCatalogItem[]
   >([])
-  const [gallery, setGallery] = useState<{
-    prompt?: string
-    afterId?: string
-    assistantRequestId?: string
-  } | null>(null)
+  const [gallery, setGallery] = useState<
+    | (PageInsertion & {
+        prompt?: string
+        assistantRequestId?: string
+      })
+    | null
+  >(null)
   const [operation, setOperation] = useState<
     "save" | "create" | "configure" | null
   >(null)
@@ -199,6 +225,21 @@ export function PageComposition({
   const [announcement, setAnnouncement] = useState("")
   const [focusRequest, setFocusRequest] = useState<{ id: string } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const node = rootRef.current
+    if (!node || !editing || typeof ResizeObserver === "undefined") return
+    let wasNarrow = false
+    const resize = () => {
+      const narrow = node.clientWidth > 0 && node.clientWidth < 960
+      if (narrow && !wasNarrow) setSelectedId(null)
+      wasNarrow = narrow
+      setCompact(narrow)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(node)
+    resize()
+    return () => observer.disconnect()
+  }, [editing])
   const launcherRef = useRef<HTMLButtonElement>(null)
   const focusEditor = useRef(false)
   const restoreLauncher = useRef(false)
@@ -282,9 +323,17 @@ export function PageComposition({
     }),
   )
 
+  const reveal = useCallback(
+    (id: string) => {
+      setFocusRequest({ id })
+      setSelectedId(compact ? null : id)
+    },
+    [compact],
+  )
+
   const focusExisting = useCallback(
     (placement: PageWidgetPlacement, item: PageWidgetCatalogItem) => {
-      setFocusRequest({ id: placement.id })
+      reveal(placement.id)
       setGallery(null)
       setAnnouncement(
         t("pageComposition.alreadyAdded", {
@@ -294,7 +343,7 @@ export function PageComposition({
         }),
       )
     },
-    [t],
+    [t, reveal],
   )
 
   useEffect(() => {
@@ -303,9 +352,11 @@ export function PageComposition({
       rootRef.current?.querySelectorAll<HTMLElement>("[data-placement-id]") ??
         [],
     ).find((element) => element.dataset.placementId === focusRequest.id)
-    placement
-      ?.querySelector<HTMLButtonElement>("[data-page-composition-drag-handle]")
-      ?.focus()
+    const handle = placement?.querySelector<HTMLButtonElement>(
+      "[data-page-composition-drag-handle]",
+    )
+    if (handle) handle.focus()
+    else rootRef.current?.focus({ preventScroll: true })
   }, [busy, canEdit, editing, focusRequest])
 
   useEffect(() => {
@@ -325,10 +376,13 @@ export function PageComposition({
       focusEditor.current = true
       dispatch({ type: "start", value })
       setBaseline({ value, revision })
+      setSelectedId(undefined)
       setEditing(true)
       setError(null)
       setFocusRequest(null)
     }
+    setPreview(false)
+    setPhone(false)
     return true
   }, [canEdit, editing, isLoading, revision, value])
 
@@ -353,9 +407,11 @@ export function PageComposition({
       } else if (atCapacity) {
         setAnnouncement(capacityMessage)
       } else if (item) {
+        const placement = createPageWidgetPlacement(item)
+        reveal(placement.id)
         dispatch({
           type: "change",
-          value: [...widgets, createPageWidgetPlacement(item)],
+          value: [...widgets, placement],
         })
         setGallery(null)
         setAnnouncement(
@@ -374,6 +430,7 @@ export function PageComposition({
     capacityMessage,
     conflict,
     focusExisting,
+    reveal,
     itemsByKey,
     onRequestHandled,
     request,
@@ -395,13 +452,9 @@ export function PageComposition({
       focusExisting(existing, item)
       return
     }
-    change(
-      insertPageWidget(
-        widgets,
-        { ...createPageWidgetPlacement(item), width },
-        gallery?.afterId,
-      ),
-    )
+    const placement = { ...createPageWidgetPlacement(item), width }
+    change(placePageWidget(widgets, placement, gallery))
+    reveal(placement.id)
     setGallery(null)
     setAnnouncement(
       t("pageComposition.added", {
@@ -413,6 +466,7 @@ export function PageComposition({
 
   const move = (id: string, targetId: string) => {
     if (controlsDisabled || pending.current) return
+    if (!compact) setSelectedId(id)
     const next = movePageWidget(widgets, id, targetId)
     change(next)
     const placement = next.find((widget) => widget.id === id)
@@ -443,17 +497,17 @@ export function PageComposition({
       item,
     ])
 
-  const create = async () => {
+  const create = async (kind?: PageWidgetCatalogItem["kind"]) => {
     if (!onCreateWidget || controlsDisabled || pending.current || atCapacity)
       return
-    const afterId = gallery?.afterId
+    const target = gallery
     const assistantRequestId = gallery?.assistantRequestId
     setGallery(null)
     pending.current = true
     setOperation("create")
     setError(null)
     try {
-      const item = await onCreateWidget()
+      const item = await onCreateWidget(kind)
       if (item && mounted.current) {
         const existing = findBuiltinPagePlacement(widgets, item)
         if (existing) {
@@ -463,9 +517,10 @@ export function PageComposition({
         remember(item)
         const placement = createPageWidgetPlacement(item, assistantRequestId ? `assistant-${assistantRequestId}` : undefined)
         if (assistantRequestId && item.source === "saved") onAssistantWidgetPlaced?.(assistantRequestId, placement)
+        reveal(placement.id)
         dispatch({
           type: "change",
-          value: insertPageWidget(widgets, placement, afterId),
+          value: placePageWidget(widgets, placement, target),
         })
         setAnnouncement(
           t("pageComposition.added", {
@@ -578,6 +633,156 @@ export function PageComposition({
     }
   }
 
+  const rows = pageRows(widgets)
+  const anchor = gallery?.afterId
+    ? widgets.find((widget) => widget.id === gallery.afterId)
+    : undefined
+  const anchorRow = anchor && rows.find((row) => row.includes(anchor))
+  const selected =
+    editing && !preview && (!compact || (!gallery && !operation))
+      ? selectedId === undefined && !compact
+        ? widgets[0]
+        : widgets.find((widget) => widget.id === selectedId)
+      : undefined
+  const selectedItem = selected && itemsByKey.get(pageWidgetKey(selected))
+  const inspector = selected && (
+    <PageCompositionInspector
+      key={selected.id}
+      widgets={widgets}
+      placement={selected}
+      item={selectedItem}
+      compact={compact}
+      disabled={controlsDisabled}
+      canAdd={!atCapacity}
+      scopeNote={scopeNote}
+      onClose={() => setSelectedId(null)}
+      onChange={(next, focusId) => {
+        change(next)
+        if (focusId) reveal(focusId)
+      }}
+      onMove={(target) => move(selected.id, target)}
+      onAddBelow={() => setGallery({ afterId: selected.id })}
+      onConfigure={
+        onConfigureWidget &&
+        selectedItem &&
+        (selectedItem.configurable ?? selectedItem.source === "saved")
+          ? () => {
+              void configure(selected, selectedItem)
+            }
+          : undefined
+      }
+    />
+  )
+
+  const renderRows = (editable: boolean) => (
+    <div
+      data-testid={`${testId}-grid`}
+      inert={(editing && !editable) || undefined}
+      className={cn(
+        "min-w-0",
+        editable
+          ? "space-y-10 px-2 py-5 pointer-coarse:space-y-14"
+          : "space-y-(--section-gap)",
+      )}
+    >
+      {rows.map((row) => {
+        const available = remainingRowWidth(row)
+        return (
+          <div key={row[0]!.id} className="min-w-0">
+            {row[0]?.section && (
+              <h2
+                className={cn(
+                  "text-sm font-semibold [overflow-wrap:anywhere]",
+                  editable ? "mb-6" : "mb-4",
+                )}
+              >
+                {row[0].section}
+              </h2>
+            )}
+            <div
+              className={cn(
+                "grid grid-cols-12 items-start gap-x-(--section-gap)",
+                editable ? "gap-y-10 pointer-coarse:gap-y-14" : "gap-y-(--section-gap)",
+              )}
+            >
+              {row.map((placement) => {
+                const item = itemsByKey.get(pageWidgetKey(placement))
+                const widgetTestId = `${testId}-widget-${placement.id}`
+                return editable ? (
+                  <PageCompositionSortableWidget
+                    key={placement.id}
+                    placement={placement}
+                    item={item}
+                    disabled={controlsDisabled}
+                    isLoading={isLoading}
+                    testId={widgetTestId}
+                    selected={selected?.id === placement.id}
+                    onSelect={() => setSelectedId(placement.id)}
+                    onResize={(width) => {
+                      change(
+                        widgets.map((widget) =>
+                          widget.id === placement.id
+                            ? { ...widget, width }
+                            : widget,
+                        ),
+                      )
+                      setSelectedId(placement.id)
+                    }}
+                    onAddBelow={() => setGallery({ afterId: placement.id })}
+                    canAdd={!atCapacity}
+                  />
+                ) : (
+                  <div
+                    key={placement.id}
+                    className={cn(
+                      "grid min-w-0 grid-cols-1 [overflow-wrap:anywhere]",
+                      pageWidgetWidthClasses[placement.width],
+                    )}
+                    style={{ minHeight: placement.minHeight }}
+                    data-placement-id={placement.id}
+                    data-builtin-widget-id={placement.source === "builtin" ? placement.widgetId : undefined}
+                    data-saved-widget-id={placement.source === "saved" ? placement.widgetId : undefined}
+                    tabIndex={placement.source === "builtin" || focusPlacement?.id === placement.id ? -1 : undefined}
+                  >
+                    <PageCompositionWidgetBody
+                      item={item}
+                      isLoading={isLoading}
+                      testId={widgetTestId}
+                    />
+                  </div>
+                )
+              })}
+              {editable && available && !atCapacity && (
+                <div
+                  className={cn(
+                    "hidden min-w-0 items-center justify-center self-stretch @min-[52rem]/canvas:flex",
+                    pageWidgetWidthClasses[available],
+                  )}
+                >
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-primary"
+                    disabled={controlsDisabled}
+                    onClick={() =>
+                      setGallery({ afterId: row.at(-1)!.id, beside: true })
+                    }
+                  >
+                    <Plus />
+                    {t("pageComposition.beside", {
+                      defaultValue: "Add beside",
+                    })}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+
   const contextRegisterEditAction = useContext(PageCompositionEditActionContext)
   const registerEditAction =
     onRegisterEditAction ?? contextRegisterEditAction ?? undefined
@@ -671,10 +876,40 @@ export function PageComposition({
   const page = (
     <div
       ref={rootRef}
-      className={cn("space-y-(--section-gap)", className)}
+      className={cn("min-w-0 space-y-(--section-gap)", className)}
       data-testid={testId}
       data-editing={editing || undefined}
       tabIndex={editing ? -1 : undefined}
+      onKeyDown={
+        editing
+          ? (event) => {
+              if (
+                event.defaultPrevented ||
+                controlsDisabled ||
+                preview ||
+                gallery ||
+                operation ||
+                !(event.ctrlKey || event.metaKey) ||
+                event.altKey ||
+                event.key.toLowerCase() !== "z" ||
+                (event.target instanceof HTMLElement &&
+                  event.target.closest(
+                    "input,textarea,select,[contenteditable=true]",
+                  ))
+              )
+                return
+              event.preventDefault()
+              // Undo can rebuild a row or remove the focused widget. Keep the
+              // keyboard inside this editor so the next shortcut still works.
+              const id =
+                event.target instanceof HTMLElement &&
+                event.target.closest<HTMLElement>("[data-placement-id]")
+                  ?.dataset.placementId
+              if (id) setFocusRequest({ id })
+              dispatch({ type: event.shiftKey ? "redo" : "undo" })
+            }
+          : undefined
+      }
       role={insights ? "region" : undefined}
       aria-label={
         insights
@@ -691,75 +926,146 @@ export function PageComposition({
           {t("pageComposition.insights", { defaultValue: "Page insights" })}
         </h2>
       ) : null}
-      {showScopeNote ? (
+      {showScopeNote && (!editing || preview) ? (
         <p className="text-sm text-muted-foreground">{scopeNote}</p>
       ) : null}
       {editing || (launcher && actionTarget === undefined) ? (
         <div
           className={cn(
             "flex flex-wrap items-center justify-between gap-3",
-            editing && "rounded-(--panel-radius) border bg-muted/20 p-3",
+            editing &&
+              "sticky top-0 z-30 gap-2 rounded-(--panel-radius) border bg-background p-2 shadow-sm",
           )}
         >
           {editing ? (
             <>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => setGallery({})}
-                  disabled={controlsDisabled || atCapacity}
-                >
-                  <Plus aria-hidden="true" />
-                  {t("pageComposition.add", { defaultValue: "Add widget" })}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("pageComposition.undo", {
-                    defaultValue: "Undo",
-                  })}
-                  title={t("pageComposition.undo", { defaultValue: "Undo" })}
-                  disabled={controlsDisabled || history.past.length === 0}
-                  onClick={() => dispatch({ type: "undo" })}
-                >
-                  <Undo2 aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("pageComposition.redo", {
-                    defaultValue: "Redo",
-                  })}
-                  title={t("pageComposition.redo", { defaultValue: "Redo" })}
-                  disabled={controlsDisabled || history.future.length === 0}
-                  onClick={() => dispatch({ type: "redo" })}
-                >
-                  <Redo2 aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={controlsDisabled || history.present === null}
-                  onClick={() => change(null)}
-                >
-                  <RotateCcw aria-hidden="true" />
-                  {t("pageComposition.reset", {
-                    defaultValue: "Reset to default",
-                  })}
-                </Button>
-                {dirty ? (
-                  <span className="text-xs text-muted-foreground">
-                    {t("pageComposition.unsaved", {
-                      defaultValue: "Unsaved changes",
+              {preview ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPreview(false)}
+                  >
+                    <Pencil />
+                    {t("pageComposition.backToEdit", {
+                      defaultValue: "Back to editing",
                     })}
-                  </span>
-                ) : null}
-              </div>
-              <div className="flex items-center gap-2">
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant={!phone ? "secondary" : "ghost"}
+                    aria-pressed={!phone}
+                    aria-label={t("pageComposition.actual", {
+                      defaultValue: "Page width",
+                    })}
+                    onClick={() => setPhone(false)}
+                  >
+                    <Monitor />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant={phone ? "secondary" : "ghost"}
+                    aria-pressed={phone}
+                    aria-label={t("pageComposition.phone", {
+                      defaultValue: "Phone width",
+                    })}
+                    onClick={() => setPhone(true)}
+                  >
+                    <Smartphone />
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setGallery({})}
+                    disabled={controlsDisabled || atCapacity}
+                  >
+                    <Plus aria-hidden="true" />
+                    {t("pageComposition.add", { defaultValue: "Add widget" })}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("pageComposition.undo", {
+                      defaultValue: "Undo",
+                    })}
+                    title={t("pageComposition.undo", { defaultValue: "Undo" })}
+                    disabled={controlsDisabled || history.past.length === 0}
+                    onClick={() => dispatch({ type: "undo" })}
+                  >
+                    <Undo2 aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("pageComposition.redo", {
+                      defaultValue: "Redo",
+                    })}
+                    title={t("pageComposition.redo", { defaultValue: "Redo" })}
+                    disabled={controlsDisabled || history.future.length === 0}
+                    onClick={() => dispatch({ type: "redo" })}
+                  >
+                    <Redo2 aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={t("pageComposition.reset", {
+                      defaultValue: "Reset to default",
+                    })}
+                    title={t("pageComposition.reset", {
+                      defaultValue: "Reset to default",
+                    })}
+                    className="pointer-coarse:min-w-11"
+                    disabled={controlsDisabled || history.present === null}
+                    onClick={() => change(null)}
+                  >
+                    <RotateCcw aria-hidden="true" />
+                    <span className="hidden xl:inline">
+                      {t("pageComposition.reset", {
+                        defaultValue: "Reset to default",
+                      })}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="pointer-coarse:min-w-11"
+                    title={t("pageComposition.preview", {
+                      defaultValue: "Preview",
+                    })}
+                    disabled={busy}
+                    onClick={() => {
+                      setPreview(true)
+                      setPhone(false)
+                    }}
+                  >
+                    <Eye />
+                    <span className="sr-only sm:not-sr-only">
+                      {t("pageComposition.preview", {
+                        defaultValue: "Preview",
+                      })}
+                    </span>
+                  </Button>
+                </div>
+              )}
+              {dirty && (
+                <span className="mx-1 text-xs text-muted-foreground">
+                  {t("pageComposition.unsaved", {
+                    defaultValue: "Unsaved changes",
+                  })}
+                </span>
+              )}
+              <div className="ml-auto flex items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
@@ -785,18 +1091,20 @@ export function PageComposition({
                     : t("pageComposition.done", { defaultValue: "Done" })}
                 </Button>
               </div>
-              <p className="w-full text-xs text-muted-foreground">
-                {t("pageComposition.instructions", {
-                  defaultValue:
-                    "Drag widgets or use the move buttons. Choose a width, then select Done.",
-                })}
-              </p>
             </>
           ) : (
             <div className="ml-auto">{launcher}</div>
           )}
         </div>
       ) : null}
+      {editing && !preview && !selected && widgets.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t("pageComposition.selectHint", {
+            defaultValue:
+              "Select a widget to change its size, position or section.",
+          })}
+        </p>
+      )}
       {conflict ? (
         <p
           role="alert"
@@ -832,100 +1140,48 @@ export function PageComposition({
           })}
         </p>
       ) : null}
-      {!editing && value === null && children !== undefined ? (
+      {!editing && visibleValue === null && children !== undefined ? (
         children
+      ) : preview &&
+        editing &&
+        visibleValue === null &&
+        children !== undefined &&
+        !phone ? (
+        <div inert>{children}</div>
       ) : widgets.length > 0 ? (
-        editing ? (
-          <DndContext
-            id={dndId}
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={onDragEnd}
-          >
-            <SortableContext
-              items={widgets.map((widget) => widget.id)}
-              strategy={rectSortingStrategy}
-            >
-              <div
-                className="grid grid-cols-12 items-stretch gap-(--section-gap)"
-                data-testid={`${testId}-grid`}
-              >
-                {widgets.map((placement, index) => {
-                  const item = itemsByKey.get(pageWidgetKey(placement))
-                  return (
-                    <PageCompositionSortableWidget
-                      key={placement.id}
-                      placement={placement}
-                      item={item}
-                      index={index}
-                      count={widgets.length}
-                      disabled={controlsDisabled}
-                      isLoading={isLoading}
-                      testId={`${testId}-widget-${placement.id}`}
-                      onMove={(direction) => {
-                        const target = widgets[index + direction]
-                        if (target) move(placement.id, target.id)
-                      }}
-                      onResize={(width) =>
-                        change(
-                          widgets.map((widget) =>
-                            widget.id === placement.id
-                              ? { ...widget, width }
-                              : widget,
-                          ),
-                        )
-                      }
-                      onRemove={() =>
-                        change(
-                          widgets.filter(
-                            (widget) => widget.id !== placement.id,
-                          ),
-                        )
-                      }
-                      onAddBelow={() => setGallery({ afterId: placement.id })}
-                      canAdd={!atCapacity}
-                      onConfigure={
-                        onConfigureWidget &&
-                        item &&
-                        (item.configurable ?? item.source === "saved")
-                          ? () => {
-                              void configure(placement, item)
-                            }
-                          : undefined
-                      }
-                    />
-                  )
-                })}
-              </div>
-            </SortableContext>
-          </DndContext>
-        ) : (
+        <div
+          className={cn(
+            "grid min-w-0 grid-cols-1 items-start gap-6",
+            inspector && !compact && "grid-cols-[minmax(0,1fr)_18rem]",
+          )}
+        >
           <div
-            className="grid grid-cols-12 items-stretch gap-(--section-gap)"
-            data-testid={`${testId}-grid`}
+            className={cn(
+              "@container/canvas min-w-0",
+              preview && phone && "mx-auto w-full max-w-[390px]",
+            )}
           >
-            {widgets.map((placement) => (
-              <div
-                key={placement.id}
-                className={cn(
-                  "min-w-0",
-                  pageWidgetWidthClasses[placement.width],
-                )}
-                data-placement-id={placement.id}
-                data-builtin-widget-id={placement.source === "builtin" ? placement.widgetId : undefined}
-                data-saved-widget-id={placement.source === "saved" ? placement.widgetId : undefined}
-                tabIndex={placement.source === "builtin" || focusPlacement?.id === placement.id ? -1 : undefined}
+            {editing && !preview ? (
+              <DndContext
+                id={dndId}
+                sensors={sensors}
+                collisionDetection={pageCollision}
+                onDragEnd={onDragEnd}
               >
-                <PageCompositionWidgetBody
-                  item={itemsByKey.get(pageWidgetKey(placement))}
-                  isLoading={isLoading}
-                  testId={`${testId}-widget-${placement.id}`}
-                />
-              </div>
-            ))}
+                <SortableContext
+                  items={widgets.map((widget) => widget.id)}
+                  strategy={rectSortingStrategy}
+                >
+                  {renderRows(true)}
+                </SortableContext>
+              </DndContext>
+            ) : (
+              renderRows(false)
+            )}
           </div>
-        )
-      ) : editing ? (
+          {inspector}
+        </div>
+      ) : editing && !preview ? (
         <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-(--panel-radius) border border-dashed p-6 text-center">
           <p className="text-sm text-muted-foreground">
             {t("pageComposition.empty", {
@@ -949,6 +1205,21 @@ export function PageComposition({
       {gallery ? (
         <PageCompositionGallery
           catalog={items}
+          onPreviewWidget={onPreviewWidget}
+          maxWidth={
+            gallery.beside && anchorRow
+              ? remainingRowWidth(anchorRow)
+              : undefined
+          }
+          atTop={gallery.top}
+          onPositionChange={
+            anchor || !widgets.length
+              ? undefined
+              : (top) => setGallery({ ...gallery, top })
+          }
+          anchorTitle={
+            anchor ? itemsByKey.get(pageWidgetKey(anchor))?.title : undefined
+          }
           savedCatalogState={savedCatalogState}
           placements={widgets}
           prompt={gallery.prompt}
@@ -957,8 +1228,8 @@ export function PageComposition({
           onAdd={add}
           onCreate={
             onCreateWidget
-              ? () => {
-                  void create()
+              ? (kind) => {
+                  void create(kind)
                 }
               : undefined
           }

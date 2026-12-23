@@ -161,8 +161,8 @@ fn catalog_mapping_uses_scoped_exact_evidence_and_preserves_sku_text() {
             json!({"id":40,"organizationId":498,"name":"Poulet entier"}),
         ],
         &[
-            json!({"id":11,"organizationId":497,"productTmplId":10,"name":"Poulet entier 1 kg","barcode":"0010","defaultCode":"0007-A"}),
-            json!({"id":41,"organizationId":498,"productTmplId":10,"name":"Foreign variant","defaultCode":"0007-A"}),
+            json!({"id":11,"organizationId":497,"isActive":true,"productTmplId":10,"name":"Poulet entier 1 kg","barcode":"0010","defaultCode":"0007-A"}),
+            json!({"id":41,"organizationId":498,"isActive":true,"productTmplId":10,"name":"Foreign variant","defaultCode":"0007-A"}),
             json!({"id":42,"organizationId":497,"productTmplId":40,"name":"Unscoped parent","defaultCode":"0007-A"}),
         ],
     );
@@ -216,7 +216,7 @@ fn catalog_mapping_uses_scoped_exact_evidence_and_preserves_sku_text() {
         .unwrap_err();
     assert_eq!(
         serde_json::to_value(conflicting.candidates).unwrap(),
-        json!([{"productId":"20","name":"Filet de poulet"}])
+        json!([])
     );
     assert!(catalog
         .resolve(&no_ids, "Poulet entier 1 kg", Some("10"), None)
@@ -229,13 +229,12 @@ fn catalog_mapping_uses_scoped_exact_evidence_and_preserves_sku_text() {
         .resolve(&no_ids, "Inkoko wose", None, None)
         .unwrap()
         .is_none());
-    let mapping = catalog
+    assert!(catalog
         .resolve(&no_ids, "Filet  de POULET", None, None)
-        .unwrap()
-        .unwrap();
-    let facts = serde_json::to_value(mapping).unwrap();
-    assert_eq!(facts["productId"], "20");
-    assert!(facts.get("sku").is_none());
+        .is_err());
+    assert!(catalog
+        .resolve(&no_ids, "Filet  de POULET", Some("20"), None)
+        .is_err());
     assert_eq!(catalog.small_catalog_candidates().len(), 2);
     let unavailable = Catalog::default();
     assert!(unavailable
@@ -255,8 +254,8 @@ fn duplicate_exact_catalog_codes_require_a_reviewed_choice() {
     let catalog = Catalog::from_rows(
         497,
         &[
-            json!({"id":1,"organizationId":497,"name":"Chicken","defaultCode":"0008"}),
-            json!({"id":2,"organizationId":497,"name":"Poulet","defaultCode":"0008"}),
+            json!({"id":1,"organizationId":497,"active":true,"name":"Chicken","defaultCode":"0008"}),
+            json!({"id":2,"organizationId":497,"active":true,"name":"Poulet","defaultCode":"0008"}),
         ],
         &[],
     );
@@ -296,7 +295,7 @@ fn similar_product_wording_requires_explicit_catalog_choice() {
             json!({"id":40,"organizationId":498,"name":"Filet-Poulet","active":true}),
         ],
         &[
-            json!({"id":21,"organizationId":497,"productTmplId":20,"name":"Poulet fillet 2 kg","defaultCode":"0008"}),
+            json!({"id":21,"organizationId":497,"isActive":true,"productTmplId":20,"name":"Poulet fillet 2 kg","defaultCode":"0008"}),
         ],
     );
     let row = source(&[]);
@@ -353,7 +352,7 @@ fn contradictory_source_pack_size_holds_even_an_exact_catalog_identifier() {
         497,
         &[json!({"id":10,"organizationId":497,"name":"Poulet","active":true})],
         &[
-            json!({"id":11,"organizationId":497,"productTmplId":10,"name":"Poulet (2kg)","defaultCode":"0008"}),
+            json!({"id":11,"organizationId":497,"isActive":true,"productTmplId":10,"name":"Poulet (2kg)","defaultCode":"0008"}),
         ],
     );
     let identified = source(&[

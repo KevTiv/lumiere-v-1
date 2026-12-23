@@ -314,6 +314,19 @@ pub fn test_personal_page_current_read_permissions(ctx: &ReducerContext) -> Resu
         return Err("personal page reader unexpectedly has presentation administration".into());
     }
     let layout = definition(vec![builtin("total", 12)]);
+    let unchanged = state(ctx, fixture.organization_id);
+    for candidate in [layout.clone(), "null".into()] {
+        if save(ctx, &fixture, None, candidate).is_ok()
+            || state(ctx, fixture.organization_id) != unchanged
+        {
+            return Err("a reader could change a personal page".into());
+        }
+    }
+    ctx.db.role().id().update(Role {
+        permissions: vec!["module:sales:read".into(), "personal_page:write".into()],
+        parent_id: None,
+        ..original_role.clone()
+    });
     save(ctx, &fixture, None, layout.clone())?;
     let widget_id = seed_widget(ctx, fixture.organization_id, Some(fixture.company_id), true);
     let before = state(ctx, fixture.organization_id);
@@ -323,7 +336,11 @@ pub fn test_personal_page_current_read_permissions(ctx: &ReducerContext) -> Resu
         return Err("saved widget definition permission was not enforced".into());
     }
     ctx.db.role().id().update(Role {
-        permissions: vec!["module:sales:read".into(), "dashboard_widget:read".into()],
+        permissions: vec![
+            "module:sales:read".into(),
+            "personal_page:write".into(),
+            "dashboard_widget:read".into(),
+        ],
         parent_id: None,
         ..original_role.clone()
     });
@@ -335,6 +352,7 @@ pub fn test_personal_page_current_read_permissions(ctx: &ReducerContext) -> Resu
     ctx.db.role().id().update(Role {
         permissions: vec![
             "module:sales:read".into(),
+            "personal_page:write".into(),
             "dashboard_widget:read".into(),
             "account_move:read".into(),
         ],
@@ -510,7 +528,7 @@ pub fn test_personal_page_company_policy_matches_api(ctx: &ReducerContext) -> Re
         .find(&role_id)
         .ok_or("personal page company test role missing")?;
     ctx.db.role().id().update(Role {
-        permissions: vec!["module:sales:read".into()],
+        permissions: vec!["module:sales:read".into(), "personal_page:write".into()],
         ..role
     });
     if save_personal_page_layout(

@@ -208,6 +208,15 @@ pub fn set_member_access(
         }
         return Err("Member access changed; reload before saving".into());
     }
+    // A primary role has no expiry. Never promote a temporary assignment
+    // through the membership editor and silently make it permanent.
+    if params.primary_role_id != membership.role_id
+        && assignments.iter().any(|assignment| {
+            assignment.role_id == params.primary_role_id && assignment.expires_at.is_some()
+        })
+    {
+        return Err("A temporary role cannot become the primary role".into());
+    }
     if desired_ids.len() > 32 {
         return Err("At most 32 roles may be assigned".into());
     }

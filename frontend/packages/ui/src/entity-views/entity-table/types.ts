@@ -15,6 +15,8 @@ export const LOADING_ROW_COUNT = 5
 export interface EntityTableProps {
   listLocation?: ListLocation
   config: EntityTableConfig
+  /** Stable within the module page. Never include a user, company or record ID. */
+  listId?: string
   /** Stable list identity for density when saved filters are not enabled. */
   densityKey?: string
   data: EntityRow[]
@@ -36,6 +38,7 @@ export interface EntityTableProps {
 }
 
 export interface PendingConfirmState {
+  permission?: EntityAction["permission"]
   confirm: EntityActionConfirmation
   rows: EntityRow[]
   run: () => void

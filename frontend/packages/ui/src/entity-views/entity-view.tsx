@@ -421,6 +421,7 @@ export function EntityView({
         return (
           <EntityTable
             config={tableConfig}
+            listId={config.id}
             densityKey={config.id}
             data={data}
             aiFocusRowKey={aiFocusRowKey}
@@ -546,6 +547,7 @@ export function EntityView({
       return (
         <EntityTable
           config={tableConfig}
+          listId={config.id}
           densityKey={config.id}
           data={data}
           aiFocusRowKey={aiFocusRowKey}

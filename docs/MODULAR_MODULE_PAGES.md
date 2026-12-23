@@ -1,20 +1,59 @@
 # Modular module pages
 
+## Workspace controls
+
+Accounting and Reports opt into `ModuleView.workspaceTools`. The shared
+[configuration](../frontend/packages/ui/src/lib/workspace-access.ts) accepts
+the active organization, company, host read resource, duties, shortcuts and
+column presets. Use the [finance registrations](../frontend/web/lib/finance-workspace-tools.ts)
+as examples. Register real tab IDs, domain filters and prerequisite checks.
+Supply counts only for complete reads. The shortcut bar drops absent and
+denied tabs before resolving pins, and shows counts only for ready tabs.
+
+The browser stores Power view and shortcut IDs per actor, organization,
+company and module. These values never supply permissions, records or URLs.
+Tables consume the view context for scoped settings and column presets.
+Personal layout revisions continue to live on the server. See the
+[accountant pilot](plans/role-based-workspaces.md) for role setup and rollout.
+
 ## Interaction
 
-Each business module exposes **Edit page** for the current page or tab. The
-editor offers **Add widget**, drag and keyboard ordering, width presets,
-remove, undo/redo, reset, cancel and **Done**. Changes remain a local draft
-until Done saves the page. Unsaved changes participate in the existing
+Reading a saved layout requires the host's read permission and a valid actor,
+organization and company. Editing, saving and resetting also require
+`personal_page:write`. This applies to manual and assistant-initiated editing.
+A denied editor can still view the authorized saved page.
+
+Choose **Edit page** on a business page or tab. Select a widget to see its
+settings on the right, or in a bottom sheet in a narrow workspace. Drag the
+grip to reorder, or use the position arrows. Keyboard users can pick up the
+grip with Space, move with the arrow keys and drop with Space. On wide
+canvases, drag the edge handle to resize. The inspector always offers the
+same width stops, a minimum height and an explicit row break. Short cards
+keep their natural height beside tall ones.
+
+Use **Start a section here** to place a heading above the selected item.
+Apply the name with Enter or the check button. Move the section using its
+own arrows. The section includes widgets up to the next heading. Removing a
+heading keeps the widgets.
+
+**Add widget** opens a searchable library of page blocks and saved widgets.
+Choose the top or end of the page, use the plus on a widget to insert after
+its whole row, or use **Add beside** to fill available desktop columns. The
+library prioritizes matching sources and addable widgets, with a type filter,
+a width preview and a scoped read for the selected saved widget. Native
+blocks show metadata to avoid mounting another copy of a working form.
+
+**Preview** shows the draft at page or phone width with actions disabled.
+**Back to editing** retains the undo history. Undo, redo, reset and cancel
+are local. **Done** saves the layout. Drafts participate in the existing
 navigation guard.
 
-The gallery separates built-in page blocks and reusable saved widgets. Users
-can search, choose a width and add a placement. Charts with loaded data have a
-preview; unloaded saved charts explain that their data loads on placement.
-Trusted native content blocks use a noninteractive gallery preview.
-
-**Create new widget** opens the existing Reports query builder in a sheet on
-the current module. Users choose the source, metric/aggregation, filters,
+When there are no matching widgets to add, users with creation access can
+start with a count or total, a grouped chart, or a table of records. These
+choices and **Create new widget** open the Reports query builder in a sheet
+on the current module. A registered entity supplied by the page preselects
+the source. The preview uses the same date bounds as the page. Users
+choose the source, metric or aggregation, filters,
 grouping, date field, chart style or table columns, and inspect the preview.
 **Save and add to page** creates the reusable definition through its existing
 idempotent native command, reads back its canonical identity, and stages the
@@ -24,9 +63,10 @@ does not delete a saved reusable definition.
 Configure is available for saved definitions that the query builder can
 faithfully represent. It creates a new definition and replaces only this
 page's placement. It does not rewrite other pages' reusable charts. A built-in
-block can appear once on a page; a saved widget can have multiple independent
-placements. Widths are quarter, third, half, wide and full, using the shared
-twelve-column responsive grid.
+block can appear once on a page. A saved widget can have multiple independent
+placements. Widths are quarter, third, half, two thirds, three quarters
+and full. The 12-column grid responds to available canvas space. The phone
+preview shows the stacking order and does not save a separate layout.
 
 The assistant's **Edit this page**, **Add a chart** and named saved-widget
 actions enter this same editor. A known widget is staged directly. An unknown
@@ -47,7 +87,8 @@ The Rust-generated `PersonalPageModule` enum owns the business-module inventory.
 | Dedicated tab host                        | POS register and administration                                                                                                                                                                              |
 | Shared operational widget area            | Tasks, Approvals, Distributor, Map                                                                                                                                                                           |
 
-`ModuleView` adds a widget area above native content on non-dashboard tabs.
+`ModuleView` keeps native work as a required block on non-dashboard tabs.
+The block can move within the layout. Each page keeps its own data and actions.
 Accounting retains each financial chart's source-state and currency diagnostics.
 Subscriptions exposes its live charts only when its subscription source is ready.
 Operational lists, record forms and workflow actions keep their native owners.
@@ -70,7 +111,7 @@ are outside this business-page contract.
   version tables. General module publication remains a separate disabled API.
 
 Layouts belong to the authenticated actor, organization, company, module and
-page. No browser-local persistence is used in production. Every save carries
+page. The browser never persists the page layout locally. Every save carries
 the revision captured when editing began. A conflict leaves the draft open
 and asks the user to cancel/reopen from the latest saved layout. Reset writes
 a new null-layout revision; an empty placement array is an intentionally
@@ -89,6 +130,12 @@ checks the current catalog again, captures the page/tab and rejects stale actor
 or company scope. Manual editing and assistant requests share persistence.
 
 ## Release and verification
+
+Roll out the native validator and API before the editor client. Optional
+`startRow`, `section` and `minHeight` fields and a nine-column span extend the
+placement format. Missing fields keep their original meaning. Older strict
+readers cannot display snapshots containing new fields. No database migration
+is needed. See [the editor plan](PAGE_EDITOR_PLAN.md) for acceptance criteria.
 
 Publish and pin the generated contracts containing the dedicated reducer, then
 deploy the matching native module and API. The existing branch contracts-release

@@ -82,7 +82,7 @@ For every new write, check the expected revision in the same transaction, retain
 
 [Submission storage](../../spacetimedb/src/submissions.rs) is private and append-only. A domain action saves the values, employee, company, actor and timestamp in its own transaction. The database chooses the predecessor. A refusal leaves this evidence intact. [Review reads](../../api-server/src/routes/submissions.rs) verify the live record, actor, company, employee, field grants and prior link. They return only permitted changes. A version number or decision ID travels as a decimal string even above the JavaScript safe integer limit.
 
-Release the additive contracts, migration 73 and matching database module before rolling out the API and web changes. Rows without captured evidence retain the legacy first-decision path. The UI never infers a previous submission from mutable history. A comparison requires two captured versions. If two versions match on all fields the reviewer can see, the comparison says so. A hidden value stays private.
+Release the additive contracts, application migration 79 (durable SQL 0073) and matching database module before rolling out the API and web changes. Rows without captured evidence retain the legacy first-decision path. The UI never infers a previous submission from mutable history. A comparison requires two captured versions. If two versions match on all fields the reviewer can see, the comparison says so. A hidden value stays private.
 
 ## Projects
 

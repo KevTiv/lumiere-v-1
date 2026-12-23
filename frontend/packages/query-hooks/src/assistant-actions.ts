@@ -627,6 +627,8 @@ export function canPresentAssistantCapability(
     return false
   const surface = surfaceReadResource(module)
   if (!allows(surface, "read")) return false
+  if ((capability.kind === "edit_page" || capability.kind === "add_widget") &&
+      !allows("personal_page", "write")) return false
   if (
     capability.key === PRIVATE_EXPENSE_SUMMARY.key &&
     !["hr_expense", "expense_sheet", "account_move"].every((source) => allows(source, "read"))
