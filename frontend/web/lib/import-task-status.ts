@@ -194,16 +194,38 @@ export function parseStoredImportTaskIds(
   return legacy.size ? [...legacy] : undefined
 }
 
+// Derived only from the live task. Never accept review authority from chat history.
+export type ChatReviewAccess =
+  | { canReview: true; canManage: boolean; grantRevision: number; reviewIds: string[] }
+  | { canReview: false }
+
 /** Reopen a saved reference through the actor-scoped task and workflow reads. */
 export async function readChatImportTaskStatus(
   fetcher: WorkflowFetch,
   scope: Pick<ChatImportScope, "companyId" | "organizationId">,
   taskId: string,
   signal?: AbortSignal,
-): Promise<ChatImportTaskStatus> {
+): Promise<ChatImportTaskStatus & { changesetReview?: ChatReviewAccess }> {
   const read: WorkflowFetch = (url, options) => fetcher(url, { ...options, signal })
   const task = await readScopedImportTask(read, scope, taskId)
-  return readImportTaskProjection(read, scope, task)
+  const status = await readImportTaskProjection(read, scope, task)
+  if (
+    task.status !== "needs_review" ||
+    task.decision.status !== "approved" ||
+    task.decision.selectedOptionId !== "prepare_import" ||
+    !task.reviews.length
+  ) return status
+  return {
+    ...status,
+    changesetReview: task.handoff?.canReview
+      ? {
+          canReview: true,
+          canManage: task.handoff.canManage,
+          grantRevision: task.handoff.revision,
+          reviewIds: task.reviews.map((review) => review.id),
+        }
+      : { canReview: false },
+  }
 }
 
 /** Reopen an authorized task at its outstanding review, or at its native next view. */

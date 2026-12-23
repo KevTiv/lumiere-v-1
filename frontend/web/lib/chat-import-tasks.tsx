@@ -280,6 +280,7 @@ export function useChatImportTasks(args: {
     return <ChatImportReceipt
       scope={saved ? { ...scope, conversationKey: saved.conversationKey } : scope}
       taskId={taskId}
+      reviewEnabled={visible?.available === true && !args.readonly && !visible.busy && !selectedReview}
       onOpen={saved && !args.readonly ? view => openTask(saved, view, view === "decisions" ? pendingImportReviewId(saved.reviews) : undefined) : undefined}
     />
   }

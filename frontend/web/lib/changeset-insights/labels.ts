@@ -1,4 +1,41 @@
 const messages = {
+  observations: [
+    "Historical observations",
+    "Observations historiques",
+    "Amakuru y’ahashize",
+    "Taarifa za awali",
+  ],
+  partial: [
+    "Incomplete periods excluded",
+    "Périodes partielles exclues",
+    "Ibihe bituzuye byakuweho",
+    "Vipindi visivyokamilika vimetengwa",
+  ],
+  overlap: [
+    "Overlapping periods excluded",
+    "Chevauchements exclus",
+    "Ibihe byahuye byakuweho",
+    "Vipindi vinavyopishana vimetengwa",
+  ],
+  superseded: [
+    "Covered by daily records",
+    "Couvert par les ventes journalières",
+    "Biri mu nyandiko za buri munsi",
+    "Zimo kwenye rekodi za kila siku",
+  ],
+  separate: ["Shown separately", "Affiché séparément", "Byerekanwa ukwabyo", "Inaonyeshwa kando"],
+  history: [
+    "Verified import history",
+    "Historique des imports vérifiés",
+    "Amakuru yinjiye yagenzuwe",
+    "Historia iliyothibitishwa",
+  ],
+  noObservations: [
+    "No observations for these dates.",
+    "Aucune observation à ces dates.",
+    "Nta makuru kuri aya matariki.",
+    "Hakuna taarifa kwa tarehe hizi.",
+  ],
   title: [
     "Verified shop sales",
     "Ventes en boutique vérifiées",
@@ -20,7 +57,12 @@ const messages = {
   from: ["From", "Du", "Kuva", "Kuanzia"],
   through: ["Through", "Au", "Kugeza", "Hadi"],
   apply: ["Apply dates", "Appliquer les dates", "Koresha amatariki", "Tumia tarehe"],
-  loading: ["Checking verified links…", "Vérification des liens…", "Ihuza riragenzurwa…", "Inakagua viungo…"],
+  loading: [
+    "Checking verified links…",
+    "Vérification des liens…",
+    "Ihuza riragenzurwa…",
+    "Inakagua viungo…",
+  ],
   denied: [
     "You don’t have access to this history.",
     "Vous n’avez pas accès à cet historique.",

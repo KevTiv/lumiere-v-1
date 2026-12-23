@@ -5,6 +5,16 @@ export const tabs = ["summary", "changes", "conflicts", "staged", "activity"] as
 export const kinds = ["add", "update", "link", "conflict", "unchanged", "held"] as const
 const id = z.string().regex(/^[1-9]\d*$/)
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
+const adapter = z.enum([
+  "journal",
+  "shop_sale",
+  "period_sale",
+  "physical_count",
+  "customer_summary",
+  "draft_amendment",
+  "expense_link",
+  "sku",
+])
 const field = z.enum([
   "product",
   "quantity",
@@ -16,6 +26,18 @@ const field = z.enum([
   "endExclusive",
   "shop",
   "sku",
+  "customer",
+  "location",
+  "pieces",
+  "kilograms",
+  "computedAmount",
+  "roundingPolicy",
+  "debitAccountId",
+  "creditAccountId",
+  "debit",
+  "credit",
+  "state",
+  "draftDelta",
 ])
 const reason = z.enum([
   "new_fact",
@@ -29,11 +51,27 @@ const reason = z.enum([
   "period_overlap",
   "journal_match",
   "journal_mismatch",
+  "unverified_expense",
 ])
 const value = z.string().nullable()
 const group = z.object({
   id: hash,
-  adapter: z.enum(["shop_sale", "journal"]),
+  adapter,
+  reports: z
+    .array(
+      z.object({
+        batchId: id,
+        itemId: id,
+        row: z.number().int().positive(),
+        header: z.number().int().positive().nullable(),
+        amount: value,
+        computed: value,
+        currency: value,
+        holds: z.array(z.string()),
+      }),
+    )
+    .min(2)
+    .optional(),
   holds: z.array(z.string()),
   kind: z.enum(kinds),
   reason,
@@ -57,10 +95,30 @@ const group = z.object({
 })
 const ids = z.array(hash).refine((items) => new Set(items).size === items.length)
 const count = z.number().int().safe().nonnegative()
+const status = z.enum(["draft", "approved", "verified", "partial", "cancelled", "stale"])
 const reviewSchema = z.object({
+  recommendations: z.record(hash, id).optional(),
+  canRecover: z.boolean().optional(),
+  effects: z
+    .array(
+      z.object({
+        adapter,
+        amount: z
+          .string()
+          .regex(/^-?\d+(?:\.\d+)?$/)
+          .nullable(),
+        currency: z
+          .string()
+          .regex(/^[A-Z]{3}$/)
+          .nullable(),
+        lines: count,
+        groups: count.positive(),
+      }),
+    )
+    .optional(),
   version: count,
   canApply: z.boolean().optional(),
-  status: z.enum(["draft", "approved", "verified", "partial", "cancelled", "stale"]),
+  status,
   selection: hash.nullable(),
   staged: ids,
   excluded: ids,
@@ -77,21 +135,49 @@ const reviewSchema = z.object({
   outcomes: z.array(
     z.object({
       groupId: hash,
-      journalId: id,
+      journalId: id.optional(),
+      adapter: adapter.optional(),
+      targetId: id.nullable().optional(),
       status: z.enum(["verified", "blocked"]),
       recordIds: z.array(id),
       reason: value,
     }),
   ),
 })
+const activity = z
+  .array(
+    z.object({
+      version: count.positive(),
+      at: z.string().datetime(),
+      status,
+      note: z.string(),
+      focus: hash.nullable(),
+      preferredItem: id.nullable().optional(),
+      selection: hash.nullable(),
+      staged: count,
+      excluded: count,
+      verified: count,
+    }),
+  )
+  .max(25)
 const schema = z.object({
   version: z.literal(1),
   taskId: z.string().regex(/^[a-f0-9]{32}$/),
   companyId: id,
   revision: hash,
   groups: z.array(group),
+  sourceCoverage: z
+    .object({
+      total: count,
+      unclassified: z.array(z.object({ batchId: id, count: count.positive() })),
+    })
+    .optional(),
   organizationId: id.optional(),
   review: reviewSchema.optional(),
+  writeAccess: z
+    .object({ erp: z.array(adapter).optional(), harness: z.array(adapter).optional() })
+    .optional(),
+  activity: activity.optional(),
 })
 
 export type Review = z.infer<typeof reviewSchema>
@@ -129,6 +215,38 @@ export function sourceHref(scope: PreviewScope, batchId: string) {
   })
 }
 
+export async function earlierActivity(fetcher: typeof fetch, scope: PreviewScope, before: number) {
+  const res = await fetcher(
+    "/api/import-tasks/" +
+      encodeURIComponent(scope.taskId) +
+      "/changeset/activity?companyId=" +
+      scope.companyId +
+      "&before=" +
+      before,
+    { cache: "no-store" },
+  )
+  if (!res.ok) throw new Error("Review activity unavailable")
+  const data = z
+    .object({
+      version: z.literal(1),
+      taskId: z.string().regex(/^[a-f0-9]{32}$/),
+      organizationId: id,
+      companyId: id,
+      grant: count.positive(),
+      activity,
+    })
+    .parse(await res.json())
+  if (
+    data.taskId !== scope.taskId ||
+    data.organizationId !== String(scope.organizationId) ||
+    data.companyId !== String(scope.companyId) ||
+    (scope.grantRevision !== undefined && data.grant !== scope.grantRevision + 1) ||
+    data.activity.some((event, i) => event.version !== before - 1 - i)
+  )
+    throw new Error("Review scope changed")
+  return data.activity
+}
+
 export async function readChangeset(
   fetcher: typeof fetch,
   scope: PreviewScope,
@@ -159,7 +277,17 @@ export function parseChangeset(
     ((data.organizationId !== undefined || data.review) &&
       data.organizationId !== String(scope.organizationId)) ||
     data.companyId !== String(scope.companyId) ||
-    data.groups.some((g) => g.sources.some((s) => !allowed.has(s.batchId)))
+    data.sourceCoverage?.unclassified.some((item) => !allowed.has(item.batchId)) ||
+    data.groups.some(
+      (g) =>
+        g.sources.some((s) => !allowed.has(s.batchId)) ||
+        g.reports?.some(
+          (r) =>
+            !g.sources.some(
+              (s) => s.batchId === r.batchId && s.itemId === r.itemId && s.row === r.row,
+            ),
+        ),
+    )
   )
     return "denied"
   if (new Set(data.groups.map((g) => g.id)).size !== data.groups.length) return "unavailable"
@@ -170,6 +298,8 @@ export function parseChangeset(
     const visible = new Set(data.groups.map((g) => g.id))
     const ready = groups.filter((g) => staged.has(g.id) && canStage(g))
     const excluded = new Set(review.excluded)
+    const effects = review.effects ?? []
+    const families = new Set([...ready.map((g) => g.adapter), ...effects.map((e) => e.adapter)])
     const dependencies = ready.flatMap((group) => group.dependencies ?? [])
     if (
       ready.length !== staged.size ||
@@ -177,24 +307,47 @@ export function parseChangeset(
       new Set(dependencies).size !== dependencies.length ||
       review.excluded.some((id) => !visible.has(id) || staged.has(id)) ||
       (review.status === "approved" && !staged.size) ||
-      review.impact.reduce((sum, item) => sum + item.journals, 0) !== staged.size ||
-      (staged.size && (!review.selection || !review.impact.length))
+      review.impact.reduce((sum, item) => sum + item.journals, 0) !==
+        ready.filter((g) => g.adapter === "journal").length ||
+      (staged.size > 1 && ready.some(isNative)) ||
+      effects.some(
+        (e) => e.adapter === "journal" || (e.amount === null) !== (e.currency === null),
+      ) ||
+      [...families].some(
+        (a) =>
+          a !== "journal" &&
+          effects.filter((e) => e.adapter === a).reduce((n, e) => n + e.groups, 0) !==
+            ready.filter((g) => g.adapter === a).length,
+      ) ||
+      (staged.size && !review.selection)
     )
       return "unavailable"
   }
   return { ...data, groups }
 }
 
+export function isNative(group: Group) {
+  return group.adapter === "sku" || group.adapter === "draft_amendment"
+}
 export function canStage(group: Group) {
-  return (
-    group.eligible === true &&
-    !group.blocker &&
-    !group.holds.length &&
-    group.adapter === "journal" &&
-    group.kind === "link" &&
-    group.reason === "journal_match" &&
-    !!group.targetId
-  )
+  if (group.eligible !== true || group.blocker || group.holds.length) return false
+  const target = id.safeParse(group.targetId).success
+  switch (group.adapter) {
+    case "journal":
+      return group.kind === "link" && group.reason === "journal_match" && target
+    case "draft_amendment":
+      return group.kind === "update" && group.reason === "journal_mismatch" && target
+    case "expense_link":
+      return group.kind === "link" && target
+    case "sku":
+      return group.kind === "update" && target
+    case "period_sale":
+    case "physical_count":
+    case "customer_summary":
+      return group.kind === "add" || (group.kind === "link" && target)
+    default:
+      return false
+  }
 }
 
 // Keep a single review question for a verified report. A similar amount, shop
@@ -202,25 +355,40 @@ export function canStage(group: Group) {
 function groupJournalDetails(operations: Operation[]): Group[] {
   const sourceKey = (s: Operation["sources"][number]) => [s.batchId, s.itemId, s.row].join("/")
   const owners = new Map<string, string | null>()
+  const questions = new Set<string>()
   for (const op of operations) {
-    if (op.adapter !== "journal") continue
+    if (op.adapter !== "journal" && op.adapter !== "draft_amendment") continue
+    if (op.reports && op.reason === "possible_duplicate" && op.kind === "conflict")
+      questions.add(op.id)
     for (const source of op.sources) {
       const key = sourceKey(source)
       const matched = op.reason === "journal_match" || op.reason === "journal_mismatch"
-      owners.set(key, owners.has(key) || !matched || !op.targetId ? null : op.id)
+      owners.set(
+        key,
+        owners.has(key) || (!questions.has(op.id) && (!matched || !op.targetId)) ? null : op.id,
+      )
     }
   }
   const details = new Map<string, Operation[]>()
   const standalone = operations.filter((op) => {
-    if (
-      op.adapter !== "shop_sale" ||
+    if (op.adapter !== "shop_sale" || !op.sources.length) return true
+    const owner = owners.get(sourceKey(op.sources[0]))
+    if (!owner) return true
+    if (questions.has(owner)) {
+      if (
+        op.sources.some((s) => owners.get(sourceKey(s)) !== owner) ||
+        op.kind === "update" ||
+        op.targetId ||
+        op.holds.length ||
+        (op.kind === "conflict" && op.reason !== "possible_duplicate")
+      )
+        return true
+    } else if (
       op.sources.length !== 1 ||
       op.holds.length ||
       (op.kind !== "add" && op.kind !== "unchanged" && op.kind !== "link")
     )
       return true
-    const owner = owners.get(sourceKey(op.sources[0]))
-    if (!owner) return true
     const lines = details.get(owner) ?? []
     lines.push(op)
     details.set(owner, lines)

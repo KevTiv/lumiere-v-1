@@ -19,7 +19,7 @@ const id = z
 const date = z.string().date()
 const decimal = z.string().regex(/^\d{1,16}(?:\.\d{1,6})?$/)
 const currency = z.string().regex(/^[A-Z]{3}$/)
-const count = z.number().int().positive().max(2000)
+const count = z.number().int().positive().max(16000)
 const taskId = z.string().regex(/^[a-f0-9]{32}$/)
 
 const detail = z
@@ -53,11 +53,18 @@ const coverage = z
     totals: z
       .array(
         z
-          .object({ currency, amount: decimal, lines: count, journals: count, from: date, through: date })
+          .object({
+            currency,
+            amount: decimal,
+            lines: count,
+            journals: count,
+            from: date,
+            through: date,
+          })
           .strict(),
       )
-      .max(2000),
-    details: z.array(detail).max(2000),
+      .max(16000),
+    details: z.array(detail).max(16000),
   })
   .strict()
 
@@ -73,7 +80,8 @@ export function readCoverage(raw: unknown, scope: Scope, period: Period): Covera
   )
     throw new Error("Coverage scope mismatch")
   if (data.status !== "verified") {
-    if (data.asOf || data.totals.length || data.details.length) throw new Error("Unexpected coverage")
+    if (data.asOf || data.totals.length || data.details.length)
+      throw new Error("Unexpected coverage")
     return data
   }
   const inRange = (day: string) =>
@@ -125,6 +133,113 @@ export function evidenceLinks(companyId: number, line: Detail) {
           })
         : undefined,
   }
+}
+
+const measure = z.enum(["period_sale", "customer_summary"])
+const countValue = z.number().int().safe().nonnegative()
+const observations = z.object({
+  version: z.literal(1),
+  organizationId: id,
+  companyId: id,
+  status: z.enum(["empty", "incomplete", "verified"]),
+  partial: countValue,
+  overlaps: countValue,
+  counts: countValue,
+  totals: z.array(z.object({ adapter: measure, amount: decimal, currency, lines: count })),
+  details: z
+    .array(
+      z.object({
+        id,
+        adapter: z.enum(["period_sale", "customer_summary", "physical_count"]),
+        start: date,
+        endExclusive: date,
+        product: z.string(),
+        shop: z.string().nullable(),
+        customer: z.string().nullable(),
+        location: z.string().nullable(),
+        quantity: decimal.nullable(),
+        unit: z.string().nullable(),
+        amount: decimal.nullable(),
+        currency: currency.nullable(),
+        unitPrice: decimal.nullable(),
+        pieces: decimal.nullable(),
+        kilograms: decimal.nullable(),
+        batchId: id,
+        itemId: id,
+        revision: countValue,
+        recordId: id.nullable(),
+        coverage: z.enum(["separate", "overlap", "superseded"]),
+      }),
+    )
+    .max(2000),
+})
+
+function micros(value: string) {
+  const [whole, fraction = ""] = value.split(".")
+  return BigInt(whole + fraction.padEnd(6, "0"))
+}
+
+// The detail view is restricted to administrators. Reconcile each measure in
+// isolation and never add partial periods or customer summaries to daily sales.
+export function readObservations(raw: unknown, scope: Scope, period: Period) {
+  const data = observations.parse(raw)
+  if (
+    scope.taskId ||
+    data.companyId !== String(scope.companyId) ||
+    data.organizationId !== String(scope.organizationId)
+  )
+    throw new Error("Observation scope mismatch")
+  if (data.status !== "verified") {
+    if (data.totals.length || data.details.length || data.counts || data.overlaps || data.partial)
+      throw new Error("Unexpected observation totals")
+    return data
+  }
+  const ids = new Set<string>()
+  const totals = new Map<string, { sum: bigint; lines: number }>()
+  let counts = 0,
+    overlaps = 0
+  for (const row of data.details) {
+    const last = new Date(row.endExclusive + "T00:00:00Z")
+    last.setUTCDate(last.getUTCDate() - 1)
+    if (
+      ids.has(row.id) ||
+      row.start >= row.endExclusive ||
+      (period.from && row.start < period.from) ||
+      (period.through && last.toISOString().slice(0, 10) > period.through)
+    )
+      throw new Error("Invalid observation interval")
+    ids.add(row.id)
+    if (row.coverage !== "separate") {
+      if (row.adapter !== "period_sale") throw new Error("Invalid observation coverage")
+      if (row.coverage === "overlap") overlaps++
+    } else if (row.adapter === "physical_count") {
+      if (row.amount !== null || row.currency !== null)
+        throw new Error("Unexpected inventory amount")
+      counts++
+    } else {
+      if (!row.currency || !row.amount) throw new Error("Missing observation amount")
+      const key = row.adapter + row.currency
+      const total = totals.get(key) ?? { sum: BigInt(0), lines: 0 }
+      total.sum += micros(row.amount)
+      total.lines++
+      totals.set(key, total)
+    }
+  }
+  for (const total of data.totals) {
+    const key = total.adapter + total.currency
+    const actual = totals.get(key)
+    if (!actual || actual.sum !== micros(total.amount) || actual.lines !== total.lines)
+      throw new Error("Inconsistent historical total")
+    totals.delete(key)
+  }
+  if (
+    totals.size ||
+    counts !== data.counts ||
+    overlaps !== data.overlaps ||
+    (!ids.size && !data.partial)
+  )
+    throw new Error("Incomplete historical evidence")
+  return data
 }
 
 // Format the integer portion independently to preserve six-place source precision.

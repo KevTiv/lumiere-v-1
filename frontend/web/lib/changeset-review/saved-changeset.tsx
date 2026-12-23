@@ -6,10 +6,22 @@ import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { apiFetch } from "../api-fetch"
 import { ChangesetReview } from "./changeset-review"
-import { submitReview, type Producer, type ReviewAction, type ReviewFailure } from "./commands"
+import {
+  canWrite,
+  submitReview,
+  type Producer,
+  type ReviewAction,
+  type ReviewFailure,
+} from "./commands"
 import type { LiveActions } from "./live-review"
 import { reviewLabels } from "./labels"
-import { previewScopeKey, readChangeset, sourceHref, type PreviewScope } from "./model"
+import {
+  earlierActivity,
+  previewScopeKey,
+  readChangeset,
+  sourceHref,
+  type PreviewScope,
+} from "./model"
 
 const Sample = process.env.NODE_ENV === "development" ? lazy(() => import("./sample")) : null
 
@@ -59,7 +71,8 @@ function LiveChangeset({ scope, producer = "erp", ...options }: Options & { scop
       return submitReview(apiFetch, scope, producer, data.preview, edit)
     },
     onSuccess: async (result, edit) => {
-      if (edit.action === "merge") {
+      if (edit.action === "merge" || edit.action === "recover") {
+        void client.invalidateQueries({ queryKey: ["changeset-observations"] })
         void client.invalidateQueries({ queryKey: ["changeset-insights"] })
       }
       if (typeof result === "string") setFailure(result)
@@ -100,7 +113,13 @@ function LiveChangeset({ scope, producer = "erp", ...options }: Options & { scop
         <ChangesetReview
           key={data.preview.revision}
           data={data.preview}
-          live={{ ...options, busy, send }}
+          live={{
+            ...options,
+            busy,
+            send,
+            permitted: canWrite(data.preview, producer),
+            earlier: (before) => earlierActivity(apiFetch, scope, before),
+          }}
           storageKey={data.storageKey}
           sourceHref={(batchId) => sourceHref(scope, batchId)}
         />

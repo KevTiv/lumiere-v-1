@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
+  earlierActivity,
   groupsForTab,
   previewScopeKey,
   readChangeset,
@@ -10,7 +11,7 @@ import {
   type PreviewScope,
 } from "./model"
 import { holdLabel, reviewLabels } from "./labels"
-import { submitReview } from "./commands"
+import { canWrite, readyGroups, submitReview } from "./commands"
 
 const scope: PreviewScope = {
   identity: "user",
@@ -333,4 +334,150 @@ test("terminal receipts remain available when a new comparison has no matching g
   assert.ok(typeof terminal !== "string")
   assert.equal(restoreCheckpoint(terminal, null).tab, "activity")
   assert.deepEqual(terminal.review?.outcomes, [outcome])
+})
+
+test("SKU assignments stay separate and producer grants are checked before approval", async () => {
+  const sku = {
+    ...journal,
+    adapter: "sku" as const,
+    kind: "update" as const,
+    reason: "new_fact" as const,
+    eligible: true,
+  }
+  const effect = { adapter: "sku" as const, currency: null, amount: null, lines: 1, groups: 1 }
+  const staged = {
+    ...live.review,
+    selection: "3".repeat(64),
+    staged: [sku.id],
+    effects: [effect],
+    excluded: [],
+  }
+  const payload = { ...live, groups: [sku, other], review: staged, writeAccess: { erp: ["sku"] } }
+  const parsed = await request(payload)
+  assert.ok(typeof parsed !== "string" && parsed.review)
+  assert.equal(canWrite(parsed, "erp"), true)
+  assert.equal(canWrite(parsed, "harness"), false)
+  assert.deepEqual(readyGroups(parsed.groups, parsed.review), [])
+  assert.equal(
+    await submitReview(async () => assert.fail("unreleased producer"), scope, "harness", parsed, {
+      action: "approve",
+      note: "Verified",
+    }),
+    "denied",
+  )
+  assert.equal(
+    await submitReview(async () => assert.fail("mixed dispatch"), scope, "erp", parsed, {
+      action: "stage",
+      groupId: other.id,
+      note: "",
+    }),
+    "invalid",
+  )
+  assert.equal(
+    await request({
+      ...payload,
+      review: { ...staged, effects: [{ ...effect, adapter: "physical_count" }] },
+    }),
+    "unavailable",
+  )
+})
+
+test("recovery submits only the original selection, even after the proposed group disappears", async () => {
+  const review = {
+    ...live.review,
+    selection: "3".repeat(64),
+    status: "stale" as const,
+    canRecover: true,
+  }
+  const before = { ...live, groups: [], review }
+  const after = {
+    ...before,
+    review: { ...review, version: 4, status: "verified", canRecover: false },
+  }
+  const result = await submitReview(
+    async (_input, options) => {
+      const body = JSON.parse(String(options?.body))
+      assert.equal(body.action, "recover")
+      assert.equal(body.selection, review.selection)
+      assert.equal(body.staged, undefined)
+      assert.equal(body.targetId, undefined)
+      return Response.json(after)
+    },
+    scope,
+    "erp",
+    before,
+    { action: "recover" },
+  )
+  assert.deepEqual(result, after)
+})
+
+test("activity pages reject old grants and non-contiguous history", async () => {
+  const event = {
+    version: 3,
+    status: "draft",
+    selection: null,
+    at: "2026-04-24T11:00:00Z",
+    focus: null,
+    note: "Checked date",
+    staged: 1,
+    excluded: 0,
+    verified: 0,
+  }
+  const page = {
+    version: 1,
+    organizationId: "1",
+    companyId: "7",
+    taskId: scope.taskId,
+    grant: 2,
+    activity: [event],
+  }
+  assert.deepEqual(await earlierActivity(async () => Response.json(page), scope, 4), [event])
+  await assert.rejects(earlierActivity(async () => Response.json(page), scope, 5))
+  await assert.rejects(earlierActivity(async () => Response.json({ ...page, grant: 3 }), scope, 4))
+})
+
+test("repeated report controls become one scoped recommendation without staging a sale", async () => {
+  const rows = [4760, 4802].map((n) => ({ batchId: "5", itemId: String(n), row: n }))
+  const reports = rows.map((r) => ({
+    ...r,
+    header: r.row - 24,
+    amount: "84280",
+    computed: "84280",
+    currency: "RWF",
+    holds: [],
+  }))
+  const duplicate = {
+    ...journal,
+    sources: [...rows, ...held.sources],
+    reports,
+    kind: "conflict",
+    reason: "possible_duplicate",
+    targetId: null,
+  }
+  const line = { ...held, kind: "add", reason: "new_fact", holds: [], targetId: null }
+  const parsed = await request({
+    ...live,
+    groups: [duplicate, line],
+    review: { ...live.review, excluded: [] },
+  })
+  assert.ok(typeof parsed !== "string")
+  assert.equal(parsed.groups.length, 1)
+  assert.equal(parsed.groups[0].saleLines?.length, 1)
+  let body: { preferReport?: string; staged?: string[] } = {}
+  const result = await submitReview(
+    async (_url, init) => {
+      body = JSON.parse(String(init?.body))
+      return Response.json({
+        ...parsed,
+        review: { ...parsed.review, version: 4, recommendations: { [journal.id]: "4760" } },
+      })
+    },
+    scope,
+    "erp",
+    parsed,
+    { action: "recommend", itemId: "4760", groupId: journal.id, note: "Check header" },
+  )
+  assert.ok(typeof result !== "string")
+  assert.equal(body.preferReport, "4760")
+  assert.deepEqual(body.staged, [])
 })
