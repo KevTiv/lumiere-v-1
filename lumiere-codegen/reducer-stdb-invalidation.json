@@ -4,8 +4,7 @@
     "account-move-lines"
   ],
   "assign_import_sku": [
-    "products",
-    "product-variants"
+    "products"
   ],
   "change_formality_rule": [
     "formalities",
