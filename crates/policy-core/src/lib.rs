@@ -5,6 +5,7 @@ pub mod ai_catalog;
 pub mod ai_skills;
 pub mod assistant_records;
 pub mod business_history;
+pub mod catalog_sku;
 pub mod expense_allocations;
 pub mod formalities;
 pub mod formality_rules;

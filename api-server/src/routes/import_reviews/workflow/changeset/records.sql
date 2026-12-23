@@ -17,4 +17,4 @@ left join lumiere_platform.import_review_decision d
 where r.organization_id = $1::text::numeric and r.company_id = $2::text::numeric
     and r.module = 'sales' and r.facts->>'kind' = 'shop_sale'
 order by r.id
-limit 10001
+limit 16001

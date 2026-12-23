@@ -239,7 +239,6 @@ pub(super) async fn build<'a>(
         WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric AND journal_id=ANY($3::text[]::numeric[])",
         &[&task.org,&task.company,&ids.iter().map(u64::to_string).collect::<Vec<_>>()]).await.map_err(ApiError::internal)?
         .into_iter().map(|r|r.get::<_,String>(0)).collect::<BTreeSet<_>>();
-    let mut budget = 200;
     for group in groups
         .iter_mut()
         .filter(|g| g["blocker"] == "unverified_journal")
@@ -265,7 +264,7 @@ pub(super) async fn build<'a>(
                 sources.insert(key, (*revisions.get(&key).ok_or_else(stale)?, id.clone()));
             }
         }
-        if sources.len() > budget {
+        if sources.len() > 200 {
             group["blocker"] = json!("preview_limit");
             continue;
         }
@@ -273,7 +272,6 @@ pub(super) async fn build<'a>(
             group["blocker"] = json!("ambiguous_sale");
             continue;
         }
-        budget -= sources.len();
         let bundle = Bundle {
             journal,
             ledger,

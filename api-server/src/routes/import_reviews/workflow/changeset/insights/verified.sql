@@ -15,7 +15,8 @@ LEFT JOIN lumiere_platform.module_backfill_record AS sale
  AND sale.module = 'sales'
  AND sale.period_start = sale.period_end
  AND sale.facts->>'kind' = 'shop_sale'
-WHERE receipt.organization_id = $1::text::numeric
+WHERE COALESCE(to_jsonb(receipt)->>'operation_type','journal')='journal'
+  AND receipt.organization_id = $1::text::numeric
   AND receipt.company_id = $2::text::numeric
   AND ($3::text IS NULL OR receipt.actor_identity = $3)
   AND ($4::text IS NULL OR receipt.request_id = $4)

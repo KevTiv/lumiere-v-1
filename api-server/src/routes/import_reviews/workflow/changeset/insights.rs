@@ -30,7 +30,9 @@ use crate::{
 use super::super::storage_scope;
 
 pub(super) fn router() -> Router<Arc<AppState>> {
-    Router::new().route("/changeset-insights", get(read))
+    Router::new()
+        .route("/changeset-insights", get(read))
+        .route("/changeset-observations", get(observations))
 }
 
 #[derive(Deserialize)]
@@ -67,6 +69,7 @@ impl Filter {
 enum Projection {
     Summary,
     Evidence,
+    InternalComparison,
 }
 
 fn forbidden() -> ApiError {
@@ -111,6 +114,78 @@ fn projection(
     } else {
         Err(forbidden())
     }
+}
+
+pub(super) const COVERAGE_LIMIT: i64 = coverage::MAX_LINES;
+pub(super) fn verified_details(company_id: u64, rows: &[tokio_postgres::Row]) -> serde_json::Value {
+    coverage::report(
+        &Filter {
+            company_id,
+            task_id: None,
+            from: None,
+            through: None,
+        },
+        Projection::InternalComparison,
+        rows.iter().map(coverage::Line::read),
+    )
+}
+
+async fn observations(
+    State(state): State<Arc<AppState>>,
+    OrgSession { session, .. }: OrgSession,
+    Query(filter): Query<Filter>,
+) -> Result<impl IntoResponse, ApiError> {
+    filter.validate()?;
+    if filter.task_id.is_some() {
+        return Err(ApiError::BadRequest(
+            "Observations require company coverage".into(),
+        ));
+    }
+    let ctx = task_company_scope(&state, &session, filter.company_id).await?;
+    if !full_administrator(ctx.field_access()) {
+        return Err(forbidden());
+    }
+    let viewer = storage_scope(&ctx, filter.company_id);
+    super::current_access(&state, viewer).await?;
+    if rollout_guard::refusal().await.is_some() {
+        return Err(ApiError::Unavailable(
+            "Observation history is temporarily unavailable".into(),
+        ));
+    }
+    let mut client = pg_pool::required_pool()
+        .map_err(ApiError::unavailable)?
+        .get()
+        .await
+        .map_err(ApiError::internal)?;
+    let tx = client.transaction().await.map_err(ApiError::internal)?;
+    tx.batch_execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY; SET LOCAL statement_timeout='10s'").await.map_err(ApiError::internal)?;
+    if !tx
+        .query_one(
+            "SELECT to_regclass('lumiere_platform.import_changeset_observation') IS NOT NULL",
+            &[],
+        )
+        .await
+        .map_err(ApiError::internal)?
+        .get::<_, bool>(0)
+    {
+        return Err(ApiError::Unavailable(
+            "Observation storage is not ready".into(),
+        ));
+    }
+    let mut data = super::observations::summary(
+        &tx,
+        viewer,
+        filter.from.as_deref(),
+        filter.through.as_deref(),
+    )
+    .await?;
+    data["version"] = 1.into();
+    data["companyId"] = viewer.company.to_string().into();
+    data["organizationId"] = viewer.organization.to_string().into();
+    ctx.require_current_placement(&state.organization_placements)?;
+    super::current_access(&state, viewer).await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(data)))
 }
 
 async fn read(

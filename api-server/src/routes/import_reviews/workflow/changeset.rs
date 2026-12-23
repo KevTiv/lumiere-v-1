@@ -1,5 +1,11 @@
 //! Saved-task comparison and explicit, revision-bound historical sales commands.
+mod effects;
 mod execute;
+mod export;
+mod finance;
+mod observations;
+mod sku;
+use effects::{receipt, Apply, Extra, Extras};
 mod insights;
 mod journals;
 mod plan;
@@ -23,6 +29,8 @@ use sha2::{Digest, Sha256};
 
 use axum::{
     extract::{Path, Query, State},
+    http::header,
+    response::IntoResponse,
     routing::get,
     Json, Router,
 };
@@ -153,13 +161,59 @@ impl Task<'_> {
     }
 }
 
+enum Audit {
+    Evidence,
+    Activity(i32),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct AuditQuery {
+    #[serde(alias = "company_id")]
+    company_id: u64,
+    before: Option<i32>,
+}
+
+fn private(data: Json<Value>) -> impl IntoResponse {
+    ([(header::CACHE_CONTROL, "private, no-store")], data)
+}
+
+async fn audit(
+    State(state): State<Arc<AppState>>,
+    OrgSession { session, .. }: OrgSession,
+    Path((request, section)): Path<(String, String)>,
+    Query(query): Query<AuditQuery>,
+) -> Result<impl IntoResponse, ApiError> {
+    let mode = match (section.as_str(), query.before) {
+        ("evidence", None) => Audit::Evidence,
+        ("activity", Some(before)) if before > 0 => Audit::Activity(before),
+        _ => {
+            return Err(ApiError::BadRequest(
+                "Unknown review section or version".into(),
+            ))
+        }
+    };
+    run(
+        &state,
+        &session,
+        &request,
+        query.company_id,
+        None,
+        Some(mode),
+    )
+    .await
+    .map(private)
+}
+
 async fn read(
     State(state): State<Arc<AppState>>,
     OrgSession { session, .. }: OrgSession,
     Path(request): Path<String>,
     Query(query): Query<PreviewQuery>,
-) -> Result<Json<Value>, ApiError> {
-    run(&state, &session, &request, query.company_id, None).await
+) -> Result<impl IntoResponse, ApiError> {
+    run(&state, &session, &request, query.company_id, None, None)
+        .await
+        .map(private)
 }
 
 async fn change(
@@ -167,17 +221,19 @@ async fn change(
     OrgSession { session, .. }: OrgSession,
     Path(request): Path<String>,
     Json(cmd): Json<Command>,
-) -> Result<Json<Value>, ApiError> {
+) -> Result<impl IntoResponse, ApiError> {
     cmd.validate()?;
     let company = cmd.company_id;
     let refresh = cmd.merges();
-    let result = run(&state, &session, &request, company, Some(cmd)).await?;
+    let result = run(&state, &session, &request, company, Some(cmd), None).await?;
     if refresh {
         // Native records have changed. Return a fresh comparison so a subsequent
         // staging command cannot accidentally use the pre-merge evidence.
-        return run(&state, &session, &request, company, None).await;
+        return run(&state, &session, &request, company, None, None)
+            .await
+            .map(private);
     }
-    Ok(result)
+    Ok(private(result))
 }
 
 async fn current_access(state: &AppState, viewer: StorageScope<'_>) -> Result<(), ApiError> {
@@ -202,6 +258,7 @@ async fn run(
     request: &str,
     company_id: u64,
     cmd: Option<Command>,
+    audit: Option<Audit>,
 ) -> Result<Json<Value>, ApiError> {
     if !tasks::valid_request_id(request) {
         return Err(ApiError::BadRequest(
@@ -280,70 +337,105 @@ async fn run(
         ));
     }
     task.lock(&tx, cmd.is_some()).await?;
-    let params = &task.params();
-    let mut budget = 32 * 1024 * 1024;
-    let items = collect(
-        &tx,
-        if cmd.is_some() {
-            concat!(include_str!("changeset/items.sql"), " FOR SHARE OF i, t")
-        } else {
-            include_str!("changeset/items.sql")
-        },
-        params,
-        10_000,
-        &mut budget,
-    )
-    .await?;
-    if items.is_empty() {
-        return Err(ApiError::Conflict(
-            "No prepared review evidence is available".into(),
-        ));
-    }
-    let records = collect(
-        &tx,
-        include_str!("changeset/records.sql"),
-        &params[..2],
-        10_000,
-        &mut budget,
-    )
-    .await?;
-    let links = collect(
-        &tx,
-        if cmd.is_some() {
-            concat!(include_str!("changeset/links.sql"), " FOR SHARE OF l")
-        } else {
-            include_str!("changeset/links.sql")
-        },
-        params,
-        256,
-        &mut budget,
-    )
-    .await?;
+    let output = if let Some(section) = audit {
+        if !allowed {
+            return Err(ApiError::Unavailable(
+                "Review evidence is temporarily unavailable".into(),
+            ));
+        }
+        match section {
+            Audit::Evidence => export::evidence(&tx, &task).await?,
+            Audit::Activity(before) => {
+                json!({"version":1,"organizationId":task.org,"companyId":task.company,"taskId":task.request,
+                "grant":task.grant,"activity":effects::history(&tx,&task,Some(before)).await?})
+            }
+        }
+    } else {
+        let params = &task.params();
+        let mut budget = 32 * 1024 * 1024;
+        let items = collect(
+            &tx,
+            if cmd.is_some() {
+                concat!(include_str!("changeset/items.sql"), " FOR SHARE OF i, t")
+            } else {
+                include_str!("changeset/items.sql")
+            },
+            params,
+            16_000,
+            &mut budget,
+        )
+        .await?;
+        if items.is_empty() {
+            return Err(ApiError::Conflict(
+                "No prepared review evidence is available".into(),
+            ));
+        }
+        let records = collect(
+            &tx,
+            include_str!("changeset/records.sql"),
+            &params[..2],
+            16_000,
+            &mut budget,
+        )
+        .await?;
+        let links = collect(
+            &tx,
+            if cmd.is_some() {
+                concat!(include_str!("changeset/links.sql"), " FOR SHARE OF l")
+            } else {
+                include_str!("changeset/links.sql")
+            },
+            params,
+            256,
+            &mut budget,
+        )
+        .await?;
 
-    let journals = journals::load(&ctx, viewer.company, links).await?;
-    let input = json!({"version":1,"organizationId":task.org,"companyId":task.company,"taskId":request,
+        let journals = journals::load(&ctx, viewer.company, links).await?;
+        let input = json!({"version":1,"organizationId":task.org,"companyId":task.company,"taskId":request,
         "creator":creator,"handoffRevision":saved["handoff"]["revision"],
         "items":items,"records":records,"journals":journals});
-    let mut output = worker::compare(input).await?;
-    output["organizationId"] = json!(task.org);
-    if enabled {
-        let (plan, owner) = plan::build(&tx, &ctx, &task, &items, &journals, &mut output).await?;
-        let revision = digest(&(&output["revision"], &plan))?;
-        output["revision"] = json!(revision);
-        let mut snapshot = Snapshot::load(&tx, &task, &revision).await?;
-        if let Some(command) = cmd {
-            let context = review::Context {
-                task: &task,
-                output: &output,
-                plan: &plan,
-                owner: owner.as_ref(),
-                platform_user: &platform_user,
+        let mut output = worker::compare(input).await?;
+        output["organizationId"] = json!(task.org);
+        if enabled {
+            let (plan, owner) =
+                plan::build(&tx, &ctx, &task, &items, &journals, &mut output).await?;
+            let current_schema=tx.query_one("SELECT EXISTS(SELECT FROM information_schema.columns WHERE table_schema='lumiere_platform'
+            AND table_name='import_changeset_receipt' AND column_name='operation_type')",&[]).await.map_err(ApiError::internal)?.get::<_,bool>(0);
+            let release = effects::Release::configured(viewer);
+            let extras = if current_schema {
+                effects::extend(&tx, &ctx, &task, &items, &mut output).await?
+            } else {
+                Extras::new()
             };
-            snapshot.change(&mut tx, context, command).await?;
+            if extras.keys().any(|k| plan.contains_key(k)) {
+                return Err(stale());
+            }
+            let revision = digest(&(&output["revision"], &plan, &extras, &release))?;
+            output["writeAccess"] = json!(release);
+            output["revision"] = json!(revision);
+            let mut snapshot = Snapshot::load(&tx, &task, &revision).await?;
+            if let Some(command) = cmd {
+                let context = review::Context {
+                    task: &task,
+                    output: &output,
+                    plan: &plan,
+                    extras: &extras,
+                    live: Some((state, session, &ctx)),
+                    release: &release,
+                    owner: owner.as_ref(),
+                    platform_user: &platform_user,
+                };
+                snapshot.change(&mut tx, context, command).await?;
+            }
+            snapshot.retain_focus(output["groups"].as_array().ok_or_else(stale)?);
+            output["review"] = snapshot.public(viewer.actor);
+            output["activity"] = json!(effects::history(&tx, &task, None).await?);
         }
-        snapshot.retain_focus(output["groups"].as_array().ok_or_else(stale)?);
-        output["review"] = snapshot.public(viewer.actor);
-    }
+        output["sourceCoverage"] =
+            effects::source_coverage(&items, output["groups"].as_array().ok_or_else(stale)?)?;
+        output
+    };
     current_access(state, viewer).await?;
     ctx.require_current_placement(&state.organization_placements)?;
     tx.commit().await.map_err(ApiError::internal)?;
@@ -359,5 +451,6 @@ async fn run(
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/import-tasks/:request/changeset", get(read).post(change))
+        .route("/import-tasks/:request/changeset/:section", get(audit))
         .merge(insights::router())
 }

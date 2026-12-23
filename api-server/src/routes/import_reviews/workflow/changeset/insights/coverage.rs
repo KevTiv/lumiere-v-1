@@ -13,7 +13,7 @@ use super::{
     Filter, Projection,
 };
 
-pub(super) const MAX_LINES: i64 = 2_000;
+pub(super) const MAX_LINES: i64 = 16_000;
 const SCALE: i128 = 1_000_000;
 
 #[derive(Clone, PartialEq)]
@@ -146,14 +146,20 @@ fn project(lines: &[Line], projection: Projection, with_task: bool) -> Option<Va
             }
             total.amount = total.amount.checked_add(value)?;
             total.lines += 1;
-            if projection == Projection::Evidence {
-                details.push(json!({
+            if projection != Projection::Summary {
+                let mut detail = json!({
                     "recordId":record.to_string(), "journalId":line.journal, "productId":product_id,
                     "batchId":with_task.then(||batch.to_string()), "itemId":with_task.then(||item.to_string()),
                     "revision":with_task.then_some(revision),
                     "day":day, "shop":shop, "product":product, "sku":sku, "unit":unit,
                     "quantity":quantity, "unitPrice":price, "amount":amount, "currency":currency,
-                }));
+                });
+                if projection == Projection::InternalComparison {
+                    detail["sourceProduct"] = json!(facts["sourceProduct"]
+                        .as_str()
+                        .or(facts["product"].as_str()));
+                }
+                details.push(detail);
             }
         }
     }
