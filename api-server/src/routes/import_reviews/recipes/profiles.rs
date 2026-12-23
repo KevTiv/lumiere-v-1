@@ -1,6 +1,7 @@
 //! Company publications pin one private recipe version and one recipient.
 //! The grant is independent of whole-task handoff and never authorizes a write.
 mod projection;
+mod requests;
 #[cfg(test)]
 mod tests;
 
@@ -277,6 +278,16 @@ pub(super) async fn assignment(
     profile: String,
     revision: i32,
 ) -> Result<Assignment, ApiError> {
+    resolve_profile(context, company, profile, revision, false).await
+}
+
+async fn resolve_profile(
+    context: &TrustedOperationContext,
+    company: u64,
+    profile: String,
+    revision: i32,
+    allow_publisher: bool,
+) -> Result<Assignment, ApiError> {
     context.require_company_scope(&[company])?;
     if !model::valid_request_id(&profile) || revision <= 0 {
         return Err(unavailable());
@@ -289,18 +300,18 @@ pub(super) async fn assignment(
         .await
         .map_err(ApiError::internal)?
         .query_opt(
-            "SELECT p.publisher_identity,p.grant_json,r.source_request_id
+            "SELECT p.publisher_identity,p.recipient_identity,p.grant_json,r.source_request_id
              FROM lumiere_platform.import_source_profile_revision p
              JOIN lumiere_platform.import_recipe_version r
                ON (r.organization_id,r.company_id,r.actor_identity,r.recipe_key,r.version) =
                   (p.organization_id,p.company_id,p.publisher_identity,p.recipe_key,p.recipe_version)
              WHERE p.organization_id=$1::text::numeric AND p.company_id=$2::text::numeric
-               AND p.profile_id=$3 AND p.revision=$4 AND p.recipient_identity=$5
+               AND p.profile_id=$3 AND p.revision=$4 AND (p.recipient_identity=$5 OR ($6 AND p.publisher_identity=$5))
                AND NOT EXISTS (
                  SELECT 1 FROM lumiere_platform.import_source_profile_revision newer
                  WHERE (newer.organization_id,newer.company_id,newer.profile_id) =
                        (p.organization_id,p.company_id,p.profile_id) AND newer.revision>p.revision)",
-            &[&org.to_string(), &company.to_string(), &profile, &revision, &actor],
+            &[&org.to_string(), &company.to_string(), &profile, &revision, &actor,&allow_publisher],
         )
         .await
         .map_err(ApiError::internal)?
@@ -330,7 +341,7 @@ pub(super) async fn assignment(
         profile,
         revision,
         publisher,
-        recipient: actor.to_owned(),
+        recipient: row.get("recipient_identity"),
         request,
         grant,
     })
@@ -417,17 +428,32 @@ pub(super) async fn review_section(
     let tx = client.transaction().await.map_err(ApiError::internal)?;
     let visible = assigned.lock_grant(&tx, state, context).await?;
     let projected = project(&tx, &assigned, &visible).await?;
+    let mut commands = vec!["inspect"];
+    if assigned.publisher != assigned.recipient
+        && !projected.rows.is_empty()
+        && requests::installed(&tx).await?
+    {
+        commands.push("request_review");
+    }
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(json!({
-        "companyId": company.to_string(), "profileId": assigned.profile,
-        "revision": assigned.revision, "fields": visible, "rows": projected,
-        "commands": ["inspect"]
+        "organizationId": assigned.organization.to_string(), "companyId": company.to_string(), "profileId": assigned.profile,
+        "revision": assigned.revision, "fields": visible, "rows": projected.rows,
+        "reviewToken":projected.token,"commands": commands
     }))
 }
 
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
-        .route("/import-source-profiles", post(change))
+        .route("/import-source-profiles", get(requests::list).post(change))
+        .route(
+            "/import-source-profiles/:profile/requests",
+            get(requests::inbox).post(requests::submit),
+        )
+        .route(
+            "/import-source-profiles/:profile/requests/:request/review",
+            post(requests::review),
+        )
         .route("/import-source-profiles/:profile", get(read))
         .layer(DefaultBodyLimit::max(32 * 1024))
 }
