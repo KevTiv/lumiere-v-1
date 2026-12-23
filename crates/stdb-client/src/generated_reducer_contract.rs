@@ -211,6 +211,11 @@ const PARAMS_ALLOCATE_PAYMENT_TRANSACTION: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("AllocatePaymentParams") },
 ];
+const PARAMS_AMEND_REVIEWED_IMPORT_DRAFT: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "request_json", kind: ScalarKind::String, ref_target: None },
+];
 const PARAMS_AMEND_SUBSCRIPTION: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -451,6 +456,12 @@ const PARAMS_ASSIGN_BENEFIT_ENROLLMENT: &[ReducerParam] = &[
 const PARAMS_ASSIGN_CONTACT_ROLE: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
     ReducerParam { name: "params", kind: ScalarKind::Composite, ref_target: Some("AssignContactRoleParams") },
+];
+const PARAMS_ASSIGN_IMPORT_SKU: &[ReducerParam] = &[
+    ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "company_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
+    ReducerParam { name: "idempotency_key", kind: ScalarKind::String, ref_target: None },
+    ReducerParam { name: "review_json", kind: ScalarKind::String, ref_target: None },
 ];
 const PARAMS_ASSIGN_ONBOARDING_TEMPLATE: &[ReducerParam] = &[
     ReducerParam { name: "organization_id", kind: ScalarKind::UnsignedInteger, ref_target: None },
@@ -6963,6 +6974,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "advance_ai_run_checkpoint", contract_operation_id: "erp.advance_ai_run_checkpoint", params: PARAMS_ADVANCE_AI_RUN_CHECKPOINT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "advance_subscription_dunning", contract_operation_id: "erp.advance_subscription_dunning", params: PARAMS_ADVANCE_SUBSCRIPTION_DUNNING, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "allocate_payment_transaction", contract_operation_id: "erp.allocate_payment_transaction", params: PARAMS_ALLOCATE_PAYMENT_TRANSACTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "amend_reviewed_import_draft", contract_operation_id: "erp.amend_reviewed_import_draft", params: PARAMS_AMEND_REVIEWED_IMPORT_DRAFT, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "amend_subscription", contract_operation_id: "erp.amend_subscription", params: PARAMS_AMEND_SUBSCRIPTION, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "answer_proposal_clarification", contract_operation_id: "erp.answer_proposal_clarification", params: PARAMS_ANSWER_PROPOSAL_CLARIFICATION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "append_ai_agent_run_step", contract_operation_id: "erp.append_ai_agent_run_step", params: PARAMS_APPEND_AI_AGENT_RUN_STEP, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
@@ -7012,6 +7024,7 @@ pub const REDUCER_CONTRACTS: &[ReducerContract] = &[
     ReducerContract { name: "ask_ai_run_question", contract_operation_id: "erp.ask_ai_run_question", params: PARAMS_ASK_AI_RUN_QUESTION, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "assign_benefit_enrollment", contract_operation_id: "erp.assign_benefit_enrollment", params: PARAMS_ASSIGN_BENEFIT_ENROLLMENT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "assign_contact_role", contract_operation_id: "erp.assign_contact_role", params: PARAMS_ASSIGN_CONTACT_ROLE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: None, unscoped_reason: None },
+    ReducerContract { name: "assign_import_sku", contract_operation_id: "erp.assign_import_sku", params: PARAMS_ASSIGN_IMPORT_SKU, lifecycle: "none", exposure: Exposure::Denied, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "assign_onboarding_template", contract_operation_id: "erp.assign_onboarding_template", params: PARAMS_ASSIGN_ONBOARDING_TEMPLATE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "assign_quality_alert", contract_operation_id: "erp.assign_quality_alert", params: PARAMS_ASSIGN_QUALITY_ALERT, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(0), company_position: Some(1), unscoped_reason: None },
     ReducerContract { name: "assign_role", contract_operation_id: "erp.assign_role", params: PARAMS_ASSIGN_ROLE, lifecycle: "none", exposure: Exposure::Session, organization_position: Some(2), company_position: None, unscoped_reason: None },
@@ -8540,6 +8553,7 @@ pub mod reducer_names {
     pub const ADVANCE_AI_RUN_CHECKPOINT: ReducerName = ReducerName::new("advance_ai_run_checkpoint");
     pub const ADVANCE_SUBSCRIPTION_DUNNING: ReducerName = ReducerName::new("advance_subscription_dunning");
     pub const ALLOCATE_PAYMENT_TRANSACTION: ReducerName = ReducerName::new("allocate_payment_transaction");
+    pub const AMEND_REVIEWED_IMPORT_DRAFT: ReducerName = ReducerName::new("amend_reviewed_import_draft");
     pub const AMEND_SUBSCRIPTION: ReducerName = ReducerName::new("amend_subscription");
     pub const ANSWER_PROPOSAL_CLARIFICATION: ReducerName = ReducerName::new("answer_proposal_clarification");
     pub const APPEND_AI_AGENT_RUN_STEP: ReducerName = ReducerName::new("append_ai_agent_run_step");
@@ -8589,6 +8603,7 @@ pub mod reducer_names {
     pub const ASK_AI_RUN_QUESTION: ReducerName = ReducerName::new("ask_ai_run_question");
     pub const ASSIGN_BENEFIT_ENROLLMENT: ReducerName = ReducerName::new("assign_benefit_enrollment");
     pub const ASSIGN_CONTACT_ROLE: ReducerName = ReducerName::new("assign_contact_role");
+    pub const ASSIGN_IMPORT_SKU: ReducerName = ReducerName::new("assign_import_sku");
     pub const ASSIGN_ONBOARDING_TEMPLATE: ReducerName = ReducerName::new("assign_onboarding_template");
     pub const ASSIGN_QUALITY_ALERT: ReducerName = ReducerName::new("assign_quality_alert");
     pub const ASSIGN_ROLE: ReducerName = ReducerName::new("assign_role");
@@ -10090,6 +10105,7 @@ macro_rules! reducer_call {
     ("advance_ai_run_checkpoint", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ADVANCE_AI_RUN_CHECKPOINT, $args) };
     ("advance_subscription_dunning", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ADVANCE_SUBSCRIPTION_DUNNING, $args) };
     ("allocate_payment_transaction", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ALLOCATE_PAYMENT_TRANSACTION, $args) };
+    ("amend_reviewed_import_draft", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::AMEND_REVIEWED_IMPORT_DRAFT, $args) };
     ("amend_subscription", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::AMEND_SUBSCRIPTION, $args) };
     ("answer_proposal_clarification", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ANSWER_PROPOSAL_CLARIFICATION, $args) };
     ("append_ai_agent_run_step", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::APPEND_AI_AGENT_RUN_STEP, $args) };
@@ -10139,6 +10155,7 @@ macro_rules! reducer_call {
     ("ask_ai_run_question", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ASK_AI_RUN_QUESTION, $args) };
     ("assign_benefit_enrollment", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ASSIGN_BENEFIT_ENROLLMENT, $args) };
     ("assign_contact_role", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ASSIGN_CONTACT_ROLE, $args) };
+    ("assign_import_sku", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ASSIGN_IMPORT_SKU, $args) };
     ("assign_onboarding_template", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ASSIGN_ONBOARDING_TEMPLATE, $args) };
     ("assign_quality_alert", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ASSIGN_QUALITY_ALERT, $args) };
     ("assign_role", $args:expr $(,)?) => { $crate::ReducerCall::new($crate::reducer_names::ASSIGN_ROLE, $args) };
