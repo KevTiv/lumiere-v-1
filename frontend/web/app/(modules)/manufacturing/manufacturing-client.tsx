@@ -14,7 +14,7 @@ import { manufacturingResultLinks, type ManufacturingResultLink } from "@/lib/ma
 import { useEffect, useMemo, useState } from "react"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useModuleTab } from "@/hooks/use-module-tab"
-import { useTranslation } from "@lumiere/i18n"
+import { formattingLocale, useTranslation } from "@lumiere/i18n"
 import {
   ModuleView,
   useRBAC,
@@ -58,6 +58,8 @@ import { manufacturingOrderState, manufacturingWorkorderState } from "@lumiere/e
 import { manufacturingOrderLabels } from "@lumiere/i18n/state-labels"
 import { productionPlanningState, manufacturingCompletionTrend, manufacturingOrderDate, manufacturingOrderHref, producedPercent } from "./manufacturing-order"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { availabilitySourceState, useAvailabilitySource } from "../inventory/use-availability-source"
+import { canPreviewBomQuantity } from "./bom-quantity-preview"
 import { ManufacturingRowDialog } from "./manufacturing-row-dialog"
 import { createBomComponentsField } from "./bom-components-field"
 import { ManufacturingActionResult } from "./manufacturing-action-result"
@@ -125,7 +127,7 @@ function ManufacturingClientLoaded({
   organizationId,
 }: ManufacturingClientLoadedProps) {
   useManufacturingModuleSubscription()
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
   const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
@@ -153,8 +155,18 @@ function ManufacturingClientLoaded({
     parseStrictU64(row.companyId) === operatingCompanyId &&
     parseStrictU64(row.organizationId) === orgId,
   ), [productionsRead.rows, operatingCompanyId, orgId])
-  const bomsRead = moduleCollection(useMrpBoms(orgId, initialBoms))
+  const bomsQuery = useMrpBoms(orgId, initialBoms)
+  const bomsRead = moduleCollection(bomsQuery)
   const boms = bomsRead.rows
+  const previewBom = rowPick?.tabId === "boms" && activeCompanyReady === true && hasActiveCompany &&
+    canPreviewBomQuantity(permissionsReady, checkPermission) && bomsRead.state.status === "ready" &&
+    !bomsQuery.isFetching && !bomsQuery.isPaused
+  const bomScope = { organizationId: orgId, companyId: operatingCompanyId }
+  const bomSource = useAvailabilitySource("mrp-boms", bomScope, previewBom)
+  const bomPreviewSource = previewBom && availabilitySourceState([bomSource]).status === "ready" &&
+    !bomSource.isStale && bomSource.data
+    ? { ...bomScope, boms, verifiedBoms: bomSource.data.rows, locale: formattingLocale(i18n.language) }
+    : undefined
   const bomLinesRead = moduleCollection(useMrpBomLines(orgId, initialBomLines))
   const bomLines = bomLinesRead.rows
   const byproductsQuery = useMrpBomByproducts(orgId)
@@ -756,6 +768,7 @@ function ManufacturingClientLoaded({
         }}
         tabId={rowPickUsable ? rowPick?.tabId ?? null : null}
         row={rowPickUsable ? rowPick?.row ?? null : null}
+        bomPreviewSource={bomPreviewSource}
         workcenters={workcenters}
         workcenterCostRates={costRates}
         iotDevices={iotDevices}

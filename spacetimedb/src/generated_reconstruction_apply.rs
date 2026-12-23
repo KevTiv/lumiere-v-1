@@ -5964,7 +5964,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "deferred_revenue_schedule" => |ctx, organization_id, row_json| {
-            use crate::subscriptions::tables::{deferred_revenue_schedule as _, DeferredRevenueSchedule};
+            use crate::subscriptions::{deferred_revenue_schedule as _, DeferredRevenueSchedule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DeferredRevenueSchedule>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for deferred_revenue_schedule: {error}"))?;
@@ -15352,7 +15352,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "revenue_recognition_rule" => |ctx, organization_id, row_json| {
-            use crate::subscriptions::tables::{revenue_recognition_rule as _, RevenueRecognitionRule};
+            use crate::subscriptions::{revenue_recognition_rule as _, RevenueRecognitionRule};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<RevenueRecognitionRule>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for revenue_recognition_rule: {error}"))?;
@@ -16916,7 +16916,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "subscription" => |ctx, organization_id, row_json| {
-            use crate::subscriptions::tables::{subscription as _, Subscription};
+            use crate::subscriptions::{subscription as _, Subscription};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<Subscription>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for subscription: {error}"))?;
@@ -17008,7 +17008,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "subscription_billing_run" => |ctx, organization_id, row_json| {
-            use crate::subscriptions::tables::{subscription_billing_run as _, SubscriptionBillingRun};
+            use crate::subscriptions::{subscription_billing_run as _, SubscriptionBillingRun};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionBillingRun>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for subscription_billing_run: {error}"))?;
@@ -17284,7 +17284,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "subscription_plan" => |ctx, organization_id, row_json| {
-            use crate::subscriptions::tables::{subscription_plan as _, SubscriptionPlan};
+            use crate::subscriptions::{subscription_plan as _, SubscriptionPlan};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionPlan>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for subscription_plan: {error}"))?;
@@ -21602,7 +21602,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "deferred_revenue_line" => |ctx, organization_id, row_json| {
-            use crate::subscriptions::tables::{deferred_revenue_line as _, DeferredRevenueLine};
+            use crate::subscriptions::{deferred_revenue_line as _, DeferredRevenueLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<DeferredRevenueLine>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for deferred_revenue_line: {error}"))?;
@@ -24042,7 +24042,7 @@ pub(crate) fn apply_generated_reconstruction_row(
             }
         },
         "subscription_line" => |ctx, organization_id, row_json| {
-            use crate::subscriptions::tables::{subscription_line as _, SubscriptionLine};
+            use crate::subscriptions::{subscription_line as _, SubscriptionLine};
             let spacetimedb_sats::serde::SerdeWrapper(row) =
                 serde_json::from_str::<spacetimedb_sats::serde::SerdeWrapper<SubscriptionLine>>(row_json)
                     .map_err(|error| format!("invalid canonical row JSON for subscription_line: {error}"))?;

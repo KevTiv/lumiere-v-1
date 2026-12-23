@@ -1,3 +1,5 @@
+import { ListViewStoreContext, type ListViewStore, type ListSnapshot } from "../lib/list-view-sync"
+import { WorkspaceViewContext } from "../lib/power-view"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -75,6 +77,86 @@ describe("EntityTable saved view", () => {
   afterEach(() => {
     cleanup()
     window.localStorage.clear()
+  })
+
+  it("starts shared tables from the company default and keeps link filters and permissions authoritative", async () => {
+    const view = {name:"To review",search:"",filters:{status:"draft",private:"inaccessible"},hiddenColumns:["id","status","private"]}
+    const snapshot:ListSnapshot = {
+      actor:"alex", revision:"4", canSave:false, views:[view], targets:[],
+      effective:{audience:"company", revision:"2", view},
+    }
+    const request = vi.fn(async () => snapshot)
+    const store: ListViewStore = { scope:"alex:1:2",companyId:"2",organizationId:"1",supports:()=>true,request }
+    const orders = (linked:boolean) => (
+      <ListViewStoreContext.Provider value={store}>
+        <WorkspaceViewContext.Provider value={{power:false,moduleId:"sales",tabId:"orders"}}>
+          <RBACProvider>
+            <EntityTable listId="orders" config={config} data={rows} initialFilters={linked ? {status:"confirmed"} : undefined}/>
+          </RBACProvider>
+        </WorkspaceViewContext.Provider>
+      </ListViewStoreContext.Provider>
+    )
+    const mounted = render(orders(false))
+    expect(await screen.findByText("SO-001")).toBeTruthy()
+    expect(screen.queryByText("SO-003")).toBeNull()
+    expect(screen.queryByRole("columnheader",{name:"Status"})).toBeNull()
+    expect(request).toHaveBeenCalledWith("sales","orders",expect.any(AbortSignal),undefined)
+    fireEvent.click(screen.getByRole("button",{name:"Columns",exact:true}))
+    fireEvent.click(screen.getByText("Compact"))
+    expect(screen.getByTestId("entity-table").getAttribute("data-density")).toBe("compact")
+    fireEvent.click(screen.getByRole("button",{name:"Saved views"}))
+    expect(screen.queryByPlaceholderText("View name")).toBeNull()
+    expect(screen.queryByRole("button",{name:"Delete To review"})).toBeNull()
+    expect(screen.queryByText(/inaccessible/)).toBeNull()
+    fireEvent.click(screen.getByRole("button",{name:"Apply default"}))
+    expect(screen.getByText("SO-002")).toBeTruthy()
+    mounted.unmount()
+    render(orders(true))
+    expect(await screen.findByText("SO-003")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button",{name:"Saved views"}))
+    fireEvent.click(screen.getByRole("button",{name:"To review"}))
+    expect(screen.queryByText("SO-001")).toBeNull()
+    expect(screen.getByText("SO-003")).toBeTruthy()
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it("uses the same Power tools for an orders table and protects the last column", async () => {
+    const button = (name: string) => screen.getByRole("button", { name, exact: true })
+    const mounted = render(
+      <WorkspaceViewContext.Provider value={{
+        power: true, listScope: "orders",
+        presets: [{ label: "References", columns: ["reference"] }, { label: "Missing field", columns: ["private"] }],
+      }}>
+        <RBACProvider>
+          <EntityTable config={config} data={rows} initialFilters={{ id: "1" }} />
+        </RBACProvider>
+      </WorkspaceViewContext.Provider>,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Columns" }))
+    expect(screen.queryByText("Missing field")).toBeNull()
+    fireEvent.click(button("References"))
+    expect(screen.getByRole("checkbox", { name: "Reference" }).getAttribute("aria-disabled")).toBe("true")
+    fireEvent.click(button("Saved views"))
+    fireEvent.change(screen.getByPlaceholderText("View name"), { target: { value: "Orders" } })
+    fireEvent.click(button("Save"))
+    const savedKey = LIST_VIEW_KEY + ":saved-filters"
+    expect(JSON.parse(window.localStorage.getItem(savedKey)!)).toEqual([
+      { name: "Orders", filters: {}, search: "", hiddenColumns: ["id", "status"] },
+    ])
+    fireEvent.click(button("Columns"))
+    fireEvent.click(button("All columns"))
+    expect(screen.getByRole("columnheader", { name: "Status" })).toBeTruthy()
+    fireEvent.click(button("Saved views"))
+    fireEvent.click(button("Orders"))
+    expect(screen.queryByRole("columnheader", { name: "Status" })).toBeNull()
+    fireEvent.click(button("Saved views"))
+    fireEvent.click(button("Delete Orders"))
+    fireEvent.click(button("Cancel"))
+    expect(button("Orders")).toBeTruthy()
+    fireEvent.click(button("Delete Orders"))
+    fireEvent.click(button("Delete"))
+    expect(JSON.parse(window.localStorage.getItem(savedKey)!)).toEqual([])
+    mounted.unmount()
   })
 
   it("restores hidden columns from this browser's saved view", async () => {

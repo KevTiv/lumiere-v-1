@@ -1,4 +1,6 @@
 "use client"
+import { accountingWorkspace } from "@/lib/finance-workspace-tools"
+import { isDraftVendorBill, overdueInvoiceInputsComplete, overduePostedInvoices } from "@/lib/owner-queues"
 
 import { WhatsAppHandoff } from "../../../components/whatsapp-handoff"
 import { paymentDefaults, useHistoryGuard } from "@/lib/whatsapp-submit"
@@ -416,7 +418,7 @@ function AccountingClientReady({
   const { journalEntryFormConfig, accountPaymentFormConfig } = formConfigs
   const { reconciliationSelectionContext } = reconEditForms
   const {
-    overdueQueue, draftBillQueue, invoiceListState, manualInvoiceReadState,
+    companyMoves, moveListState, overdueQueue, draftBillQueue, invoiceListState, manualInvoiceReadState,
     dataState, activeTabUsable, handleFormSubmit,
   } = actions
   const {
@@ -511,6 +513,11 @@ function AccountingClientReady({
       )}
       {!companyAvailable && <QuickCreateCompanyNotice moduleId="accounting" ready />}
       {companyAvailable ? <ModuleWorkView
+        workspaceTools={accountingWorkspace({ organizationId, companyId: operatingCompanyId }, {
+          overdue: moveListState.status === "ready" && overdueInvoiceInputsComplete(companyMoves) ? overduePostedInvoices(companyMoves).length : undefined,
+          drafts: moveListState.status === "ready" && companyMoves.every(move => move.state != null && move.moveType != null)
+            ? companyMoves.filter(isDraftVendorBill).length : undefined,
+        })}
         organizationId={organizationId}
         quickCreate={{ companyId: operatingCompanyId, readiness: manualInvoiceReadState }}
         assistantFormBlocked={quickActionForm !== null || showCreateInvoice || showCreateBill || paymentOperationsLocked || invoiceSheetRecord !== null}

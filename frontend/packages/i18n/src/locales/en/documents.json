@@ -1,5 +1,24 @@
 {
   "documents": {
+    "revisions": {
+      "revision": "Revision {{number}}",
+      "compare": "Compare",
+      "history": "History",
+      "empty": "No revisions yet.",
+      "unchanged": "No changes to terms or clauses.",
+      "clauses": "Clauses · {{total}}",
+      "title": "Clause title",
+      "category": "Category",
+      "material": "Material clause",
+      "materiality": "Material",
+      "materialChanges": "Material changes",
+      "effectiveDate": "Effective date",
+      "endDate": "End date",
+      "autoRenews": "Automatic renewal",
+      "noticeDays": "Notice period in days",
+      "renewalMonths": "Renewal term in months",
+      "law": "Governing law"
+    },
     "library": {
       "title": "My files",
       "organization": "My organization",
@@ -610,7 +629,8 @@
       "uploadHint": "Uploads start as soon as you choose or drop files.",
       "uploadLimitsLabel": "File types and limits",
       "uploadLimits": "PDF up to 16 MiB. PNG, JPEG or WebP up to 20 MiB. XLSX up to 5 MB. CSV, text or JSON up to 2 MB.",
-      "uploadUnconfirmed": "Upload not confirmed"
+      "uploadUnconfirmed": "Upload not confirmed",
+      "filesLoaded_other": "{{count}} loaded files"
     },
     "studio": {
       "templateDesignActions": "Template design actions",

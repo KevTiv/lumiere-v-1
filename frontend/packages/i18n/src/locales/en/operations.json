@@ -58,7 +58,11 @@
       "total": "Total",
       "charge": "Charge {{amount}}",
       "reprintReceipt": "Reprint Last Receipt ({{number}})",
-      "discountApplied": "Discount applied: {{pct}}% off"
+      "discountApplied": "Discount applied: {{pct}}% off",
+      "clear": "Clear cart",
+      "remove": "Remove {{product}}",
+      "increase": "Increase quantity of {{product}}",
+      "decrease": "Decrease quantity of {{product}}"
     },
     "admin": {
       "module": {
@@ -371,7 +375,9 @@
       "reviewedProposal": "Reviewed count",
       "selectHistoricalSession": "Choose the matching register session for this user-supplied report. Check the store, date and till. Closed sessions accept historical evidence only.",
       "unverified": "User-supplied WhatsApp history · Unverified sender"
-    }
+    },
+    "productHint": "Product or SKU",
+    "products": "Products"
   },
   "helpdesk": {
     "actions": {
@@ -447,7 +453,7 @@
         "partnerEmail": "Email",
         "state": "Status",
         "priority": "Priority",
-        "slaReached": "SLA met",
+        "slaReached": "SLA breach recorded",
         "slaDeadline": "SLA deadline",
         "createdAt": "Created"
       },
@@ -566,7 +572,9 @@
         "noAgents": "No users loaded",
         "assignDisabledClosed": "Reopen the ticket to change assignment.",
         "closeTicket": "Close ticket",
-        "reopenTicket": "Reopen ticket"
+        "reopenTicket": "Reopen ticket",
+        "actions": "Ticket actions",
+        "unsaved": "Save your edits before changing the ticket status."
       },
       "csvImport": {
         "pasteLabel": "CSV contents",
@@ -690,6 +698,7 @@
       "assignments": {
         "title": "Driver assignment",
         "description": "Assign or unassign an active employee as the vehicle driver.",
+        "unavailable": "The current driver assignment could not be verified.",
         "action": "Change driver",
         "unassign": "No driver (unassign)"
       },
@@ -824,6 +833,8 @@
         "section": "Operation",
         "operation": "What do you want to do?",
         "sensorType": "Sensor type",
+        "severity": "Severity",
+        "thresholdUnitNotice": "This rule stores no unit. Check both limits against the device before saving.",
         "telemetryValue": "Value",
         "done": "Done.",
         "ops": {

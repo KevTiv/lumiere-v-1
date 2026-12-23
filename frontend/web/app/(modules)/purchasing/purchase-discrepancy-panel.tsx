@@ -31,12 +31,12 @@ export function PurchaseDiscrepancyPanel({ scope, partialQueue, overBilledQueue,
   const result = purchaseDiscrepancies(partialState.status === "ready" ? partialQueue : [],
     overBilledState.status === "ready" ? overBilledQueue : [], states.orders.status === "ready" ? orders : [],
     states.lines.status === "ready" ? lines : [], scope)
-  const entry = (item: PurchaseDiscrepancy, kind: "partial" | "over-billed") => <li key={item.id} className="min-w-0 space-y-3 rounded-lg border p-(--panel-padding)" data-testid={`purchase-discrepancy-${kind}-${item.id}`}>
+  const entry = (item: PurchaseDiscrepancy, kind: "partial" | "over-billed") => <li key={item.id} className="@container/discrepancy min-w-0 space-y-3 rounded-lg border p-(--panel-padding) [overflow-wrap:anywhere]" data-testid={`purchase-discrepancy-${kind}-${item.id}`}>
     <div className="flex flex-wrap items-start justify-between gap-2">
       <h4 className="font-medium break-words">{item.lineHref ? <Link className="underline underline-offset-2" href={item.lineHref}>{item.label}</Link> : item.label}</h4>
       <Link className="text-sm underline underline-offset-2" href={item.orderHref}>{item.orderLabel}</Link>
     </div>
-    {kind === "over-billed" ? <dl className="grid grid-cols-3 gap-2 text-sm">
+    {kind === "over-billed" ? <dl className="grid gap-2 text-sm @min-[18rem]/discrepancy:grid-cols-3 [&>div]:flex [&>div]:min-w-0 [&>div]:justify-between [&>div]:gap-x-2 @min-[18rem]/discrepancy:[&>div]:block">
       <div><dt className="text-muted-foreground">{t("purchasing.discrepancies.ordered", { defaultValue: "Ordered" })}</dt><dd className="tabular-nums">{item.ordered}</dd></div>
       <div><dt className="text-muted-foreground">{t("purchasing.discrepancies.received", { defaultValue: "Received" })}</dt><dd className="tabular-nums">{item.received}</dd></div>
       <div><dt className="text-muted-foreground">{t("purchasing.discrepancies.billed", { defaultValue: "Billed" })}</dt><dd className="tabular-nums">{item.billed}</dd></div>

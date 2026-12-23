@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Plus, Trash2 } from "lucide-react"
 
@@ -46,6 +46,7 @@ export interface SaleOrderLineGridProps {
   products: ReadonlyArray<LineGridProduct>
   /** Whether lines can be changed: an unlocked quotation. The server still has the last word. */
   editable: boolean
+  renderLinePreview?: (lineId: string, patch: LineEdit) => ReactNode
   onUpdateLine: (lineId: string, patch: LineEdit) => Promise<void>
   onCreateLine: (line: NewLine) => Promise<void>
   onDeleteLine: (lineId: string) => Promise<void>
@@ -79,6 +80,7 @@ export function SaleOrderLineGrid({
   lines,
   products,
   editable,
+  renderLinePreview,
   onUpdateLine,
   onCreateLine,
   onDeleteLine,
@@ -122,7 +124,7 @@ export function SaleOrderLineGrid({
 
   return (
     <div className="space-y-3" data-testid={testIdPrefix}>
-      <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
+      <div className="@container overflow-hidden rounded-(--panel-radius) border border-border bg-card">
         <Table>
           <TableHeader className="bg-muted/25">
             <TableRow>
@@ -149,9 +151,14 @@ export function SaleOrderLineGrid({
               const label = product?.label ?? String(
                 line.name ?? t("sales.orderLines.productFallback", { id: line.productId ?? "" }),
               )
-              const amounts = lineAmounts(line, drafts[id])
+              const draft = drafts[id]
+              const amounts = lineAmounts(line, draft)
               return (
-                <TableRow key={id} data-testid={`${testIdPrefix}-row-${id}`}>
+                <LineWithPreview
+                  key={id}
+                  testId={`${testIdPrefix}-row-${id}`}
+                  preview={editable && draft ? renderLinePreview?.(id, draft) : null}
+                >
                   <TableCell className="font-medium">{label}</TableCell>
                   <TableCell className="text-muted-foreground">
                     {String(line.name ?? "")}
@@ -215,7 +222,7 @@ export function SaleOrderLineGrid({
                       </Button>
                     </TableCell>
                   ) : null}
-                </TableRow>
+                </LineWithPreview>
               )
             })}
           </TableBody>
@@ -260,6 +267,22 @@ export function SaleOrderLineGrid({
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+// The table pager must count a line and its live preview as a single item.
+function LineWithPreview({ children, testId, preview }: { children: ReactNode; testId: string; preview?: ReactNode }) {
+  return (
+    <>
+      <TableRow data-testid={testId}>{children}</TableRow>
+      {preview && (
+        <TableRow>
+          <TableCell colSpan={7} className="whitespace-normal">
+            <div className="sticky start-3 w-[calc(100cqw-1.5rem)]">{preview}</div>
+          </TableCell>
+        </TableRow>
+      )}
+    </>
   )
 }
 
@@ -349,10 +372,11 @@ function AddLineRow({
 
   return (
     <div className="space-y-2 border-t border-border pt-(--section-gap)" data-testid={`${testIdPrefix}-add`}>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[min(100%,14rem)] flex-1 space-y-1">
-          <label className="text-xs font-medium text-muted-foreground">{t("sales.orderLines.product")}</label>
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="grid min-w-0 gap-1 sm:min-w-56 sm:flex-1">
+          <label htmlFor={`${testIdPrefix}-add-product`} className="text-xs font-medium text-muted-foreground">{t("sales.orderLines.product")}</label>
           <RecordPicker
+            id={`${testIdPrefix}-add-product`}
             value={productId}
             onChange={setProductId}
             options={products.map((candidate) => ({ value: candidate.id, label: candidate.label }))}
@@ -363,7 +387,7 @@ function AddLineRow({
             data-testid={`${testIdPrefix}-add-product`}
           />
         </div>
-        <div className="space-y-1">
+        <div className="grid gap-1">
           <label htmlFor={`${testIdPrefix}-add-qty`} className="text-xs font-medium text-muted-foreground">
             {t("sales.orderLines.quantity")}
           </label>
@@ -374,12 +398,12 @@ function AddLineRow({
             step={1}
             value={quantity}
             disabled={saving}
-            className="h-8 w-24 text-right"
+            className="text-right sm:w-24"
             data-testid={`${testIdPrefix}-add-qty`}
             onChange={(event) => setQuantity(event.target.value)}
           />
         </div>
-        <div className="space-y-1">
+        <div className="grid gap-1">
           <label htmlFor={`${testIdPrefix}-add-price`} className="text-xs font-medium text-muted-foreground">
             {t("sales.orderLines.unitPrice")}
           </label>
@@ -395,12 +419,12 @@ function AddLineRow({
                 ? t("sales.orderLines.listPrice", { price: money.format(product.listPrice) })
                 : t("sales.orderLines.fromPricelist")
             }
-            className="h-8 w-32 text-right"
+            className="text-right sm:w-40"
             data-testid={`${testIdPrefix}-add-price`}
             onChange={(event) => setPrice(event.target.value)}
           />
         </div>
-        <div className="space-y-1">
+        <div className="grid gap-1">
           <label htmlFor={`${testIdPrefix}-add-discount`} className="text-xs font-medium text-muted-foreground">
             {t("sales.orderLines.discountPercent")}
           </label>
@@ -412,14 +436,13 @@ function AddLineRow({
             step={0.5}
             value={discount}
             disabled={saving}
-            className="h-8 w-24 text-right"
+            className="text-right sm:w-24"
             data-testid={`${testIdPrefix}-add-discount`}
             onChange={(event) => setDiscount(event.target.value)}
           />
         </div>
         <Button
           type="button"
-          size="sm"
           disabled={saving || problem != null}
           title={problem ?? undefined}
           data-testid={`${testIdPrefix}-add-submit`}

@@ -10,14 +10,14 @@ import {
   useProcessInventoryAdjustment,
 } from '@lumiere/query-hooks/hooks/inventory';
 import { ListChecks, Pencil, Plus } from 'lucide-react';
-import type { InventoryTab, ScalarId } from './inventory-tab-actions';
-import { rowState } from './inventory-tab-actions';
+import { adjustmentToProcess, type InventoryTab } from './inventory-tab-actions';
 
 interface InventoryCountTabActionsOptions {
   orgId: bigint;
   operatingCompanyId: bigint;
   askForm: ReturnType<typeof useFormDialog>['askForm'];
   adjustmentFormConfig: FormConfig;
+  onAdjustmentSelection?: EntityTableConfig['onSingleSelectionChange'];
   stockInventoryOptions: SelectField['options'];
   productSelectOptions: SelectField['options'];
   uomFieldOptions: SelectField['options'];
@@ -30,6 +30,7 @@ export function useInventoryCountTabActions({
   operatingCompanyId,
   askForm,
   adjustmentFormConfig,
+  onAdjustmentSelection,
   stockInventoryOptions,
   productSelectOptions,
   uomFieldOptions,
@@ -66,6 +67,7 @@ export function useInventoryCountTabActions({
           ...tab.entityConfig,
           view: {
             ...v,
+            onSingleSelectionChange: onAdjustmentSelection,
             actions: [
               {
                 id: 'create-stock-inventory',
@@ -261,16 +263,14 @@ export function useInventoryCountTabActions({
                 id: 'process-adjustment',
                 label: t('inventory.adjustmentActions.process'),
                 requiresSelection: true,
-                isApplicable: (rows) =>
-                  rows.every((row) =>
-                    ['draft'].includes(rowState(row, 'state')),
-                  ),
+                isApplicable: (rows) => adjustmentToProcess(rows) != null,
                 successMessage: t('common.actionCompleted', {
                   action: t('inventory.adjustmentActions.process'),
                 }),
                 onClick: async (rows) => {
-                  const id = rows[0]?.id as ScalarId | undefined;
-                  if (id != null) await processAdjustment.mutateAsync(id);
+                  const id = adjustmentToProcess(rows);
+                  if (id == null) throw new Error(t('common.recordsUnavailable'));
+                  await processAdjustment.mutateAsync(id);
                 },
               },
             ],

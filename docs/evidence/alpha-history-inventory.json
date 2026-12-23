@@ -874,7 +874,7 @@
     },
     {
       "path": "spacetimedb/src/core/access_lifecycle.rs",
-      "sha256": "ae0fb5a37b9fba97e8a61ba444efe925febf1ed6ca90cc63e41ac5eb208b44c4"
+      "sha256": "e64b79dbaf923d76b1d399a809964fd4b363897e6e679f2fb8c291c4d947b238"
     },
     {
       "path": "spacetimedb/src/core/auth.rs",

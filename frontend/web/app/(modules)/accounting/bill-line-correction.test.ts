@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { billLineCorrectionParams, billLineCorrectionSource } from './bill-line-correction';
+import { billLineCorrectionParams, billLineCorrectionSource, billLineReview } from './bill-line-correction';
 const bill = { id: 3, state: 'Draft', moveType: { tag: 'InInvoice' }, postedBefore: false, companyId: 1, currencyId: 2, companyCurrencyId: 2, amountTax: 0, invoiceOrigin: 'PO7' };
 const line = { id: 4, moveId: 3, companyId: 1, productId: 5, quantity: 3, priceUnit: 10 };
 const order = { id: 7, companyId: 1, invoiceIds: [3] };
@@ -25,4 +25,17 @@ test('invalid, empty and overflowing economic values are rejected', () => {
 test('taxed, discounted and foreign-currency drafts retain the exact correction source', () => {
   assert.equal(billLineCorrectionSource({ ...bill, amountTax: 6, currencyId: 9 }, { ...line, discount: 10 }, [order], [source]), source);
   assert.deepEqual(billLineCorrectionParams({ ...line, discount: 10 }, { quantity: 2, priceUnit: 11 }, 1n), { companyId: 1n, quantity: 2, priceUnit: 11, expectedQuantity: 3, expectedPriceUnit: 10 });
+});
+
+test('review follows only the exact authorized line and preserves zero and unknown evidence', () => {
+  const review = billLineReview(bill, '4', [line], [order], [{ ...source, qty_received: 0 }]);
+  assert.equal(review?.received, 0);
+  assert.equal(review?.order, 'PO7');
+  assert.equal(review?.orderLineId, '8');
+  assert.equal(billLineReview(bill, '4', [line], [order], [source])?.received, undefined);
+  for (const rows of [[], [line, line], [{ ...line, quantity: null }], [{ ...line, priceUnit: '' }]]) {
+    assert.equal(billLineReview(bill, '4', rows, [order], [source]), undefined);
+  }
+  assert.equal(billLineReview(bill, '4', [line], [], [source]), undefined);
+  assert.equal(billLineReview({ ...bill, state: 'Posted' }, '4', [line], [order], [source]), undefined);
 });

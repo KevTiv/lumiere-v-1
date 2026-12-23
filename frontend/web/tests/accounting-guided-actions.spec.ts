@@ -123,8 +123,9 @@ test("Farm editors validate localized dates and submit the ISO values", async ({
 })
 
 async function openUsabilityForms(page: Page) {
-  await page.goto("/usability-forms", { timeout: 60_000 })
-  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+  await page.goto("/usability-forms", { timeout: 60_000, waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+  await page.evaluate(async () => { await document.fonts.ready })
 }
 
 for (const width of [390, 768, 1440]) {

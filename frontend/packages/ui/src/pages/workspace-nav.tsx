@@ -62,16 +62,16 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  "-mb-px h-9 shrink-0 pointer-coarse:min-h-11 gap-1.5 rounded-none border-b-2 border-transparent px-1 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground sm:ml-auto",
-                  activeOverflow && "border-primary text-foreground",
+                  "-mb-px h-auto min-h-9 min-w-0 max-w-full pointer-coarse:min-h-11 gap-1.5 rounded-none border-b-2 border-transparent px-1 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground sm:ml-auto",
+                  activeOverflow && workspaceStyles.workspaceLinkActive,
                 )}
                 aria-current={activeOverflow ? "page" : undefined}
                 data-testid={`module-workspace-${moduleId}-overflow`}
               >
                 <Settings2 className="size-3.5" aria-hidden />
-                <span className="whitespace-nowrap">
+                <span className="min-w-0 whitespace-normal text-start [overflow-wrap:anywhere]">
                   {config.overflowLabel ?? "Advanced / Configuration"}
-                  {activeOverflow && selectedTab ? <span className="ml-1.5 font-semibold"><span aria-hidden="true" className="mr-1 text-muted-foreground">/</span>{selectedTab.label}</span> : null}
+                  {activeOverflow && selectedTab ? <span className="ml-1.5 font-semibold"><span aria-hidden="true" className="mr-1 opacity-70">/</span>{selectedTab.label}</span> : null}
                 </span>
                 <ChevronDown className="size-3.5" aria-hidden />
               </Button>
@@ -114,7 +114,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
             <ContextTabsTrigger
               key={tab.id}
               value={tab.id}
-              className="h-7 rounded-sm border-b-0 px-2.5 text-xs text-muted-foreground hover:bg-muted/70 hover:text-foreground data-active:bg-muted data-active:text-foreground"
+              className="min-h-7 rounded-sm border-b-0 px-2.5 text-xs text-muted-foreground hover:bg-muted/70 hover:text-foreground data-active:font-semibold data-active:text-foreground data-active:underline data-active:underline-offset-4 group-data-[variant=line]/tabs-list:data-active:bg-muted dark:group-data-[variant=line]/tabs-list:data-active:bg-muted"
               data-testid={`module-tab-${moduleId}-${tab.id}`}
             >
               {tab.label}

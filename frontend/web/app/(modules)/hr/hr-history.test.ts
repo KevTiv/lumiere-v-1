@@ -81,6 +81,38 @@ test("approval timeline distinguishes eligible requests and retained cancellatio
   }
 })
 
+test("approval timeline presents exact current leave dates, requested duration and permitted approvers", () => {
+  const identity = "ab".repeat(32)
+  const html = renderToStaticMarkup(createElement(LeaveApprovalTimelinePanel, { record: {
+    state: { validated_one: [] },
+    dateFrom: { microsSinceUnixEpoch: stamp("2026-03-23") },
+    date_to: "2026-03-30",
+    number_of_days: "5.5",
+    leaveTypeId: "9007199254740993",
+    created_at: { __timestamp_micros_since_unix_epoch__: String(stamp("2026-03-18T12:15:00Z")) },
+    managerId: { some: [74] },
+    first_approver_id: { some: [{ __identity__: identity }] },
+    secondApproverId: { none: [] },
+    name: "Sensitive request", notes: "Medical details", employeeId: "4119", wage: 54000,
+  } }))
+  for (const value of ["Current request", "Mar 23, 2026", "Mar 30, 2026", "5.5", "#9007199254740993",
+    "Second Approval", "Mar 18, 2026", "12:15:00 PM UTC", "#74", identity]) {
+    assert.ok(html.includes(value), value)
+  }
+  assert.doesNotMatch(html, /Sensitive request|Medical details|4119|54000|full history|history-field-diff|\[object Object\]/)
+})
+
+test("approval timeline omits unavailable fields without estimating leave days or assuming previous values", () => {
+  const html = renderToStaticMarkup(createElement(LeaveApprovalTimelinePanel, { record: {
+    state: "Confirm", date_from: String(stamp("2026-03-23")), dateTo: stamp("2026-03-27"),
+    createdAt: { unexpected: "private" }, leaveTypeId: { hidden: "private" },
+    leaveTypeName: "private", numberOfDays: NaN, firstApproverId: { hidden: "private" },
+  } }))
+  assert.match(html, /Mar 23, 2026/)
+  assert.match(html, /Mar 27, 2026/)
+  assert.doesNotMatch(html, /Days|Leave Type|private|NaN|Invalid Date|\[object Object\]|history-field-diff/)
+})
+
 test("cancelled and deleted leave do not add to usage", () => {
   const dateFrom = stamp("2012-01-03T23:59:59Z")
   assert.equal(leaveInHistory({ dateFrom, state: "Validated" }, period), true)

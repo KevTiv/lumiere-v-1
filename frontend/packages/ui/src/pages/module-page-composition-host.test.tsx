@@ -405,6 +405,7 @@ describe("module page production host", () => {
       "builtin:revenue",
       "saved:42",
     ]);
+    click("Edit Sales orders");
     click("Move Sales orders later");
     expect(keys()).toEqual([
       "builtin:revenue",
@@ -564,7 +565,7 @@ describe("module page production host", () => {
     await waitFor(() =>
       expect(gallery.getByText("Shared metric")).toBeTruthy(),
     );
-    expect(gallery.getByText("Order count")).toBeTruthy();
+    expect(gallery.getByRole("button", { name: /^Order count/ })).toBeTruthy();
     for (const name of [
       "Other company metric",
       "Other organization metric",
@@ -592,7 +593,13 @@ describe("module page production host", () => {
     );
     expect(fixture.requestResult).toBe("pending");
     expect(writes).toHaveLength(0);
-    await waitFor(() => expect(screen.getByText("Order count")).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("page-composition-grid")).getByText(
+          "Order count",
+        ),
+      ).toBeTruthy(),
+    );
     click("Done");
     await ready();
     expect(writes).toHaveLength(1);
@@ -709,7 +716,13 @@ describe("module page production host", () => {
     const app = mount();
     await ready();
     click("Add from chat");
-    await waitFor(() => expect(screen.getByText("Order count")).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("page-composition-grid")).getByText(
+          "Order count",
+        ),
+      ).toBeTruthy(),
+    );
     fixture.company = 2;
     app.rerender(<App client={app.client} />);
     await ready();
@@ -722,6 +735,21 @@ describe("module page production host", () => {
     });
     expect(screen.queryByRole("button", { name: "Edit page" })).toBeNull();
     expect(screen.getByText("Native sales content")).toBeTruthy();
+  });
+
+  it("revokes editing and assistant insertion without removing page read access", async () => {
+    const app = mount();
+    await ready();
+    click("Add from chat");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Done" })).toBeTruthy());
+    fixture.denied.add("personal_page:write");
+    app.rerender(<App client={app.client} />);
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit page" })).toBeNull();
+    click("Add from chat");
+    expect(screen.getByText("Native sales content")).toBeTruthy();
+    expect(screen.queryByText("Order count")).toBeNull();
+    expect(writes).toHaveLength(0);
   });
 
   it("requires native create permission and hides cached widget data after read permission is removed", async () => {
@@ -747,7 +775,13 @@ describe("module page production host", () => {
     fixture.denied.add("dashboard_widget:create");
     const app = mount();
     await ready();
-    await waitFor(() => expect(screen.getByText("Order count")).toBeTruthy());
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("page-composition-grid")).getByText(
+          "Order count",
+        ),
+      ).toBeTruthy(),
+    );
     click("Edit page");
     click("Add widget");
     expect(
@@ -765,7 +799,11 @@ describe("module page production host", () => {
       app.rerender(<App client={app.client} />);
     });
     expect(screen.queryByText("Order count")).toBeNull();
-    expect(screen.getByText("Widget unavailable")).toBeTruthy();
+    expect(
+      within(screen.getByTestId("page-composition-grid")).getByText(
+        "Widget unavailable",
+      ),
+    ).toBeTruthy();
     expect(writes).toHaveLength(0);
   });
 });

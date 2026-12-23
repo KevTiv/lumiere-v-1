@@ -9,11 +9,12 @@ import { Checkbox } from "@lumiere/ui/components/checkbox"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@lumiere/ui/components/input"
+import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import { blockActivityId } from "./activity-block"
 import { calendarEventHref, eventMicros, eventStateTag } from "./calendar-event"
 import {
   connectIcloudCalendar, disconnectCalendarConnector, providerNames, startOAuthConnector, suggestMergeSpan, syncStatus,
-  type Resolution, type Span, type SyncPreference, type SyncScope, type SyncStatus, type SyncStep,
+  type Resolution, type SyncPreference, type SyncScope, type SyncStatus, type SyncStep,
 } from "./calendar-sync"
 import { reconcileCalendar, setWorkspaceProvider, useWorkspaceProvider, withCalendarLock, workspaceProvider } from "./calendar-sync-workspace"
 
@@ -62,6 +63,7 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
       signal.throwIfAborted()
       changing = false
       const overdue = Boolean(next.lastRun && Date.now() - Date.parse(next.lastRun) > 15 * 60_000)
+      if (next.provider !== status?.provider) setReview([])
       setStatus({ ...next, overdue })
       const saved = workspaceProvider(scope)
       if (saved && (!next.enabled || saved !== next.provider)) setWorkspaceProvider(scope, null)
@@ -89,7 +91,10 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
         await withCalendarLock(scope, signal, false, check)
       }
     } catch {
-      if (!signal.aborted) setFailed(changing ? "settings" : "sync")
+      if (!signal.aborted) {
+        setReview([])
+        setFailed(changing ? "settings" : "sync")
+      }
     } finally {
       if (active.current === controller) {
         active.current = null
@@ -126,9 +131,6 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
 
   const provider = status?.provider ? providerNames[status.provider] : ""
   const format = (date: Date) => date.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short", timeZone })
-  const span = (range: Span | null) => range
-    ? format(new Date(range.start)) + " – " + format(new Date(range.stop))
-    : t("calendar.sync.cancelled", { defaultValue: "Cancelled" })
   const title = t("calendar.sync.title", { defaultValue: "Calendar sync" })
   const workspaceLabel = t("calendar.sync.workspace", { defaultValue: "Keep syncing while I use other Lumière modules in this browser" })
   const backgroundConsent = confirm === "backgroundon"
@@ -321,7 +323,7 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
             : <Button variant="outline" size="sm" disabled={running} onClick={() => setConfirm("backgroundon")}>{t("calendar.sync.backgroundSetup", { defaultValue: "Set up background sync" })}</Button>}
         </div>
       )}
-      {review.map(step => (
+      {canWrite && status?.enabled && provider && review.map(step => (
         <div key={step.localId} className="space-y-1 border-t pt-2">
           <div className="flex flex-wrap items-center gap-2">
             {step.reason !== "unavailable" && <Link className="underline" href={calendarEventHref({ id: step.localId }) ?? "/calendar"}>#{step.localId}</Link>}
@@ -332,27 +334,7 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
                 : t("calendar.sync.unavailable", { defaultValue: "A linked block is unavailable. Check access or remove the remaining reservation in the other calendar." })}
           </div>
           {step.reason === "both" && (
-            <>
-              <p>Lumière · {span(step.local)} · {timeZone}</p>
-              <p>{provider} · {span(step.remote)} · {timeZone}</p>
-              <div className="flex flex-wrap gap-2">
-                {step.remote && <Button variant="outline" size="sm" disabled={running} onClick={() => void run({ step, use: "local" })}>
-                  {step.local ? t("calendar.sync.local", { defaultValue: "Use Lumière time" }) : t("calendar.sync.cancelRemote", { defaultValue: "Cancel on both calendars" })}
-                </Button>}
-                {step.local && <Button variant="outline" size="sm" disabled={running} onClick={() => void run({ step, use: "remote" })}>
-                  {step.remote ? t("calendar.sync.remote", { defaultValue: "Use connected calendar time" }) : t("calendar.sync.cancelLocal", { defaultValue: "Cancel in Lumière" })}
-                </Button>}
-                {step.local && step.remote && (() => {
-                  const merged = suggestMergeSpan(step.local, step.remote)
-                  if (!merged) return null
-                  return (
-                    <Button variant="outline" size="sm" disabled={running} onClick={() => void run({ step, use: "merge", merged })}>
-                      {t("calendar.sync.merge", { defaultValue: "Merge times" })}
-                    </Button>
-                  )
-                })()}
-              </div>
-            </>
+            <ReservationConflict step={step} provider={provider} timeZone={timeZone} disabled={running || connectorBusy} onResolve={run} />
           )}
         </div>
       ))}
@@ -414,5 +396,65 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
         </ErpModalContent>
       </Dialog>
     </section>
+  )
+}
+
+function ReservationConflict({ step, provider, timeZone, disabled, onResolve }: {
+  step: SyncStep
+  provider: string
+  timeZone: string
+  disabled: boolean
+  onResolve: (choice: Resolution) => void
+}) {
+  const { t, i18n } = useTranslation()
+  const { local, remote } = step
+  const merged = local && remote && suggestMergeSpan(local, remote)
+  // Managed blocks have whole-second precision. Show the offset at each
+  // endpoint so even repeated local times across a DST change stay distinct.
+  const { format } = new Intl.DateTimeFormat(i18n.language, {
+    timeZone, timeZoneName: "shortOffset", year: "numeric", month: "short", day: "numeric",
+    hour: "numeric", minute: "2-digit", second: "2-digit",
+  })
+  const instant = (value: string) => format(new Date(value))
+  const span = (range: typeof local) => range
+    ? instant(range.start) + " – " + instant(range.stop)
+    : t("calendar.sync.cancelled", { defaultValue: "Cancelled" })
+  return (
+    <div className="space-y-3 pt-1">
+      {local && remote && merged ? (
+        <>
+          <HistoryFieldDiff
+            beforeLabel="Lumière"
+            afterLabel={provider}
+            fields={[
+              { id: "start", label: t("calendar.events.columns.start", { defaultValue: "Start" }),
+                before: { kind: "value", value: instant(local.start) }, after: { kind: "value", value: instant(remote.start) } },
+              { id: "stop", label: t("calendar.events.columns.stop", { defaultValue: "End" }),
+                before: { kind: "value", value: instant(local.stop) }, after: { kind: "value", value: instant(remote.stop) } },
+            ]}
+          />
+          <div className="space-y-1">
+            <p className="font-medium">{t("calendar.sync.mergeResult", { defaultValue: "Time on both calendars after merging" })} · {timeZone}</p>
+            <p className="tabular-nums"><time dateTime={merged.start}>{instant(merged.start)}</time> – <time dateTime={merged.stop}>{instant(merged.stop)}</time></p>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>Lumière · {span(local)} · {timeZone}</p>
+          <p>{provider} · {span(remote)} · {timeZone}</p>
+        </>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {remote && <Button variant="outline" size="sm" disabled={disabled} onClick={() => onResolve({ step, use: "local" })}>
+          {local ? t("calendar.sync.local", { defaultValue: "Use Lumière time" }) : t("calendar.sync.cancelRemote", { defaultValue: "Cancel on both calendars" })}
+        </Button>}
+        {local && <Button variant="outline" size="sm" disabled={disabled} onClick={() => onResolve({ step, use: "remote" })}>
+          {remote ? t("calendar.sync.remote", { defaultValue: "Use connected calendar time" }) : t("calendar.sync.cancelLocal", { defaultValue: "Cancel in Lumière" })}
+        </Button>}
+        {merged && <Button variant="outline" size="sm" disabled={disabled} onClick={() => onResolve({ step, use: "merge", merged })}>
+          {t("calendar.sync.merge", { defaultValue: "Merge times" })}
+        </Button>}
+      </div>
+    </div>
   )
 }

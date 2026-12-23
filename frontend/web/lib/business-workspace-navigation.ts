@@ -30,7 +30,7 @@ const definitions: Record<BusinessWorkspaceModule, { workspaces: readonly Group[
   purchasing: {
     workspaces: [
       ["overview", ["dashboard", "operations"]],
-      ["orders", ["orders", "lines", "purchase-returns", "landed-costs"]],
+      ["orders", ["orders", "lines", "discrepancies", "purchase-returns", "landed-costs"]],
       ["sourcing", ["requisitions", "rfqs", "rfq-bids", "blanket-orders"]],
       ["suppliers", ["vendors", "supplier-intakes", "partner-banks"]],
     ],

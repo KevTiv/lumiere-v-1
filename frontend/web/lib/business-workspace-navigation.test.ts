@@ -71,3 +71,14 @@ test("productivity navigation resolves only the authorized runtime destinations"
   const eventsOnly = resolveWorkspaceNavigation([tab("events")], businessWorkspaceNavigation("calendar", i18n.t))
   assert.equal(eventsOnly.workspaces[0]?.tabs[0]?.id, "events")
 })
+
+test("Purchasing keeps discrepancies alongside the order lines without adding a missing tab", () => {
+  const config = businessWorkspaceNavigation("purchasing", i18n.t)
+  for (const ids of [["orders", "lines"], ["orders", "lines", "discrepancies"]]) {
+    const tabs: ModuleTab[] = ids.map(id => ({ id, label: id, type: "custom" }))
+    const result = resolveWorkspaceNavigation(tabs, config)
+    assert.equal(result.workspaces[0]?.id, "orders")
+    assert.deepEqual(result.workspaces[0]?.tabs.map(tab => tab.id), ids)
+    assert.deepEqual(result.overflow, [])
+  }
+})

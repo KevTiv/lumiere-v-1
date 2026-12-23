@@ -92,7 +92,8 @@ import {
 import { useInvoiceToPaymentWorkflow } from '@lumiere/query-hooks/hooks/accounting/invoice-workflow';
 
 import { accountingBillCorrectionAvailable } from '@lumiere/stdb/commands';
-import { billLineCorrectionSource, billLineCorrectionParams } from '../../bill-line-correction';
+import { billLineReview } from '../../bill-line-correction';
+import { BillLineCorrectionDialog } from '../../bill-line-correction-dialog';
 import { usePurchaseOrderLines, usePurchaseOrders } from '@lumiere/query-hooks/hooks/purchasing';
 import { useSaleOrders } from '@lumiere/query-hooks/hooks/sales';
 import { useCompanies } from '@lumiere/query-hooks/hooks/organization-company';
@@ -314,6 +315,19 @@ function InvoicePageLoaded({
     () => invoiceRecordLines(moveLines as unknown as Row[], moveId, operatingCompanyId),
     [moveLines, moveId, operatingCompanyId],
   );
+  const [correction, setCorrection] = useState<{ lineId: string; key: string } | null>(null);
+  const resolveCorrection = (lineId: string) => {
+    if (!companyAvailable || !move || !accountingBillCorrectionAvailable()
+      || !checkPermission('account_move', 'write').allowed || !checkPermission('account_move_line', 'write').allowed
+      || [movesRead, linesRead, purchasesRead, purchaseLinesRead].some((read) => read.state.status !== 'ready')) return;
+    const review = billLineReview(move, lineId, lines, purchaseOrders as unknown as Row[], purchaseLines as unknown as Row[]);
+    if (!review) return;
+    const key = JSON.stringify([String(currentUser?.id), String(orgId), String(operatingCompanyId), review]);
+    return { review, key };
+  };
+  const activeCorrection = correction && resolveCorrection(correction.lineId);
+  // A changed baseline must never be substituted under an unsaved edit.
+  if (correction && activeCorrection?.key !== correction.key) setCorrection(null);
   const emailDocument = useMemo((): InvoiceEmailDocument | null => {
     if (!move) return null;
     const canonicalMove = moves.find((row) => String(row.id) === moveId && row.companyId === operatingCompanyId);
@@ -696,23 +710,11 @@ function InvoicePageLoaded({
           label: t('accounting.billCorrection.action'),
           requiresSelection: true,
           selection: 'single',
-          isApplicable: (rows) => accountingBillCorrectionAvailable() && rows.length === 1 && checkPermission('account_move_line', 'write').allowed && checkPermission('account_move', 'write').allowed && billLineCorrectionSource(move as Row, rows[0], purchaseOrders as unknown as Row[], purchaseLines as unknown as Row[]) != null,
+          isApplicable: (rows) => rows.length === 1 && !!resolveCorrection(String(rows[0].id)),
           onClick: async (rows) => {
-            const line = rows[0];
-            if (!line?.id) return;
-            const source = billLineCorrectionSource(move as Row, line, purchaseOrders as unknown as Row[], purchaseLines as unknown as Row[]);
-            if (!source) throw new Error(t('accounting.billCorrection.unavailable'));
-            const values = await askForm({
-              id: 'correct-po-bill-line',
-              title: t('accounting.billCorrection.action'),
-              description: t('accounting.billCorrection.description', { price: String(source.priceUnit ?? source.price_unit), received: String(source.qtyReceived ?? source.qty_received) }),
-              fields: [
-                { id: 'quantity', name: 'quantity', type: 'number', label: t('accounting.billCorrection.quantity'), required: true, defaultValue: Number(line.quantity) },
-                { id: 'priceUnit', name: 'priceUnit', type: 'number', label: t('accounting.billCorrection.price'), required: true, defaultValue: Number(line.priceUnit ?? line.price_unit) },
-              ],
-            });
-            if (!values) return;
-            await updateLine.mutateAsync({ lineId: BigInt(String(line.id)), params: updateAccountMoveLineParamsToJson(billLineCorrectionParams(line, values, operatingCompanyId)) });
+            const selected = resolveCorrection(String(rows[0]?.id));
+            if (!selected) throw new Error(t('accounting.billCorrection.unavailable'));
+            setCorrection({ lineId: selected.review.lineId, key: selected.key });
           },
         } satisfies EntityAction,
         {
@@ -1265,6 +1267,22 @@ function InvoicePageLoaded({
         ]}
       />
 
+      {activeCorrection && activeCorrection.key === correction?.key && (
+        <BillLineCorrectionDialog
+          key={activeCorrection.key}
+          review={activeCorrection.review}
+          companyId={operatingCompanyId}
+          currencyCode={currenciesRead.state.status === 'ready' ? currency.code : undefined}
+          isPending={updateLine.isPending}
+          onClose={() => setCorrection(null)}
+          onSave={async (params) => {
+            await updateLine.mutateAsync({
+              lineId: BigInt(activeCorrection.review.lineId),
+              params: updateAccountMoveLineParamsToJson(params),
+            });
+          }}
+        />
+      )}
       {creditNoteOpen ? (
         <FormModal
           open

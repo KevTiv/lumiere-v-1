@@ -77,6 +77,15 @@ describe("saved table filters", () => {
     expect(readSavedFilters({}, allowed)).toEqual([])
   })
 
+  it("round trips column-only views and keeps legacy filter-only entries unchanged", () => {
+    const next = upsertSavedFilter([], { name: "Summary", search: "", filters: {}, hiddenColumns: ["internal", "cost"] })
+    expect(readSavedFilters(next, allowed)).toEqual(next)
+    expect(readTableView(next[0], ["name", "cost"], []).hiddenColumns).toEqual(["cost"])
+    expect(readTableView(next[0], ["cost"], []).hiddenColumns).toEqual([])
+    expect(readSavedFilters([{ name: "Legacy", hiddenColumns: [2] }], allowed))
+      .toEqual([{ name: "Legacy", search: "", filters: {} }])
+  })
+
   it("ignores 'all' filters and refuses to save an empty set", () => {
     expect(activeFilterEntries({ status: "__all__", owner: "me", x: "" })).toEqual({ owner: "me" })
     expect(upsertSavedFilter([], { name: "Nothing", search: " ", filters: { status: "__all__" } })).toEqual([])

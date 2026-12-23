@@ -2,6 +2,8 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react"
 import { useTableDensity } from "../hooks/use-table-density"
+import { ListViewBoundary, useListViews } from "../lib/list-view-sync"
+import { useWorkspaceView } from "../lib/power-view"
 import { useWorkspaceProfile } from "../lib/workspace-profile-context"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
@@ -31,14 +33,22 @@ import {
 } from "./entity-table/use-entity-table-persistence"
 import { EntityTableToolbar } from "./entity-table/entity-table-toolbar"
 import { EntityTableHeader } from "./entity-table/entity-table-header"
-import { EntityTableBody } from "./entity-table/entity-table-body"
+import { EntityTableBody, EntityTableEmptyState } from "./entity-table/entity-table-body"
 import { EntityTableConfirmDialog, EntityTableFooter } from "./entity-table/entity-table-footer"
 
 export { ENTITY_TABLE_PAGE_SIZES, allFilterLabel }
 export type { EntityTableProps }
 
-export function EntityTable({
-  config,
+export function EntityTable(props: EntityTableProps) {
+  return (
+    <ListViewBoundary listId={props.listId}>
+      <EntityTableContent {...props} />
+    </ListViewBoundary>
+  )
+}
+
+function EntityTableContent({
+  config: baseConfig,
   densityKey,
   data,
   aiFocusRowKey,
@@ -52,11 +62,19 @@ export function EntityTable({
   externalFilter,
   emptyAssistantAction,
 }: EntityTableProps) {
+  const { power, listScope } = useWorkspaceView()
+  const synced = useListViews()
+  const legacyKey = listScope && densityKey && !baseConfig.listViewKey ? `${listScope}:${densityKey}` : null
+  const listViewKey = synced?.key ?? legacyKey
+  const config = useMemo(
+    () => listViewKey ? { ...baseConfig, listViewKey } : baseConfig,
+    [baseConfig, listViewKey],
+  )
   const { t } = useTranslation()
   const currencyFormat = useCurrencyFormat()
   const { checkPermission } = useRBAC()
   const [anchor] = useState(() => listLocation ? readListAnchor(listLocation) : undefined)
-  const [search, setSearch] = useState(config.searchable ? anchor?.search ?? "" : "")
+  const [search, setSearch] = useState(config.searchable ? anchor?.search ?? (Object.keys(initialFilters ?? {}).length ? "" : synced?.initial?.search ?? "") : "")
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const [pageSize, setPageSize] = useState<number>(() =>
     ENTITY_TABLE_PAGE_SIZES.find((size) => size === anchor?.pageSize) ?? PAGE_SIZE,
@@ -85,6 +103,10 @@ export function EntityTable({
     initialFilters,
     checkPermission,
     searchInputRef,
+    defaultList: synced?.initial,
+    // Legacy workspace storage was scoped to the signed-in user and company.
+    // Earlier unscoped module keys may belong to another person on this device.
+    legacyKey: synced ? legacyKey : undefined,
   })
 
   const rowKey = config.rowKey ?? "id"
@@ -169,7 +191,7 @@ export function EntityTable({
     selectionActions,
     toolbarActions,
     toolbarGroups,
-  } = useEntityTableActions(actions, selectedRows)
+  } = useEntityTableActions(actions, selectedRows, checkPermission)
 
   const hasActions = actions.length > 0
   const selectionToggleOnRowClick =
@@ -285,7 +307,7 @@ export function EntityTable({
     filteredRows: sorted,
     listViewKey: config.listViewKey,
   })
-  const financeProfile = useWorkspaceProfile() === "finance-alpha"
+  const financeProfile = useWorkspaceProfile() === "finance-alpha" || power || Boolean(synced)
   const [density, setDensity, densityOverride] = useTableDensity(financeProfile ? (config.listViewKey ?? densityKey) : undefined)
   const canExport = (allowExport ?? config.allowExport ?? false) && columns.some((col) => !col.sensitive)
   const hasViewSettings = financeProfile || Boolean(config.listViewKey && ((config.filters?.length ?? 0) > 0 || config.searchable)) || groupableFilters.length > 0 || permittedColumns.length > 1
@@ -342,67 +364,72 @@ export function EntityTable({
         />
 
         <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
-          <Table
-            pagination={false}
-            bounded={bounded}
-            viewportRef={viewportRef}
-            viewportLabel={bounded || hasColumnLayouts ? t("common.entityView.records", { defaultValue: "Records" }) : undefined}
-            className={fixedTracks ? "table-fixed" : undefined}
-            style={fixedTracks ? { width: `${tableWidth}rem` } : undefined}
-          >
-            {fixedTracks ? (
-              <colgroup>
-                {showSelectColumn && <col style={{ width: `${SELECTION_COLUMN_REM}rem` }} />}
-                {columns.map((col, index) => <col key={col.key} style={{ width: `${trackWidths[index]}rem` }} />)}
-                {rowActionColumnCount > 0 && <col style={{ width: `${actionColumnRem}rem` }} />}
-              </colgroup>
-            ) : null}
-            <EntityTableHeader
-              columns={columns}
-              fixedTracks={fixedTracks}
-              showSelectColumn={showSelectColumn}
-              isAllPageRowsSelected={table.getIsAllPageRowsSelected()}
-              isSomePageRowsSelected={table.getIsSomePageRowsSelected()}
-              hasPageRows={pageRows.length > 0}
-              onToggleAllPageRowsSelected={(checked) => table.toggleAllPageRowsSelected(checked)}
-              sortedBy={sortedBy}
-              onSort={handleSort}
-              rowActionColumnCount={rowActionColumnCount}
-              hasQuickRowAction={hasQuickRowAction}
-            />
-            <EntityTableBody
+          {emptyKind !== "none" ? (
+            <EntityTableEmptyState
               config={config}
-              columns={columns}
-              fixedTracks={fixedTracks}
-              isLoading={isLoading}
-              sortedLength={sorted.length}
               emptyKind={emptyKind}
               emptyCtas={emptyCtas}
               resolvedEmptyAssistantAction={resolvedEmptyAssistantAction}
               actions={actions}
-              rowActions={rowActions}
-              pendingActionIds={pendingActionIds}
               runAction={runAction}
-              runRowAction={runRowAction}
               clearAllFilters={clearAllFilters}
-              showSelectColumn={showSelectColumn}
-              selectColumnCount={selectColumnCount}
-              rowActionColumnCount={rowActionColumnCount}
-              hasQuickRowAction={hasQuickRowAction}
-              rowsAreInteractive={rowsAreInteractive}
-              selectionToggleOnRowClick={selectionToggleOnRowClick}
-              aiFocusRowKey={aiFocusRowKey}
-              groupBy={view.groupBy}
-              renderGroups={renderGroups}
-              groupLabel={groupLabel}
-              groupCounts={groupCounts}
-              groupSums={groupSums}
-              continuedGroup={continuedGroup}
-              currencyFormat={currencyFormat}
-              activateRow={activateRow}
-              publishRecordList={publishRecordList}
+              pendingActionIds={pendingActionIds}
             />
-          </Table>
+          ) : (
+            <Table
+              pagination={false}
+              bounded={bounded}
+              viewportRef={viewportRef}
+              viewportLabel={bounded || hasColumnLayouts ? t("common.entityView.records", { defaultValue: "Records" }) : undefined}
+              className={fixedTracks ? "table-fixed" : undefined}
+              style={fixedTracks ? { width: `${tableWidth}rem` } : undefined}
+            >
+              {fixedTracks ? (
+                <colgroup>
+                  {showSelectColumn && <col style={{ width: `${SELECTION_COLUMN_REM}rem` }} />}
+                  {columns.map((col, index) => <col key={col.key} style={{ width: `${trackWidths[index]}rem` }} />)}
+                  {rowActionColumnCount > 0 && <col style={{ width: `${actionColumnRem}rem` }} />}
+                </colgroup>
+              ) : null}
+              <EntityTableHeader
+                columns={columns}
+                fixedTracks={fixedTracks}
+                showSelectColumn={showSelectColumn}
+                isAllPageRowsSelected={table.getIsAllPageRowsSelected()}
+                isSomePageRowsSelected={table.getIsSomePageRowsSelected()}
+                hasPageRows={pageRows.length > 0}
+                onToggleAllPageRowsSelected={(checked) => table.toggleAllPageRowsSelected(checked)}
+                sortedBy={sortedBy}
+                onSort={handleSort}
+                rowActionColumnCount={rowActionColumnCount}
+                hasQuickRowAction={hasQuickRowAction}
+              />
+              <EntityTableBody
+                columns={columns}
+                fixedTracks={fixedTracks}
+                isLoading={isLoading}
+                rowActions={rowActions}
+                pendingActionIds={pendingActionIds}
+                runRowAction={runRowAction}
+                showSelectColumn={showSelectColumn}
+                selectColumnCount={selectColumnCount}
+                rowActionColumnCount={rowActionColumnCount}
+                hasQuickRowAction={hasQuickRowAction}
+                rowsAreInteractive={rowsAreInteractive}
+                selectionToggleOnRowClick={selectionToggleOnRowClick}
+                aiFocusRowKey={aiFocusRowKey}
+                groupBy={view.groupBy}
+                renderGroups={renderGroups}
+                groupLabel={groupLabel}
+                groupCounts={groupCounts}
+                groupSums={groupSums}
+                continuedGroup={continuedGroup}
+                currencyFormat={currencyFormat}
+                activateRow={activateRow}
+                publishRecordList={publishRecordList}
+              />
+            </Table>
+          )}
         </div>
 
         <EntityTableFooter

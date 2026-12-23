@@ -5,7 +5,7 @@ export { asSpan, providerNames, suggestMergeSpan, syncWindow, type Binding, type
 import { zonedCalendarDayStart } from "@lumiere/erp-shared/calendar-timezone"
 import { identityKey } from "../crm/my-activities"
 import { blockActivityId, busyRanges, overlapsBusyTime } from "./activity-block"
-import { eventDate, eventStateTag, eventText, type CalendarEventCells } from "./calendar-event"
+import { eventDate, eventMicros, eventStateTag, eventText, type CalendarEventCells } from "./calendar-event"
 
 export type SyncStep = Omit<PlannedStep, "action"> & {
   action: PlannedStep["action"] | "merge"
@@ -89,14 +89,20 @@ function localBlock(row: CalendarEventCells, actor: string) {
   if (state === "cancelled") return null
   const start = eventDate(row.start)
   const stop = eventDate(row.stop)
-  if (state === "confirmed" && start && stop && start < stop && !start.getMilliseconds() && !stop.getMilliseconds()) {
+  if (state === "confirmed" && start && stop && start < stop && eventMicros(row.start) % 1_000_000 === 0 && eventMicros(row.stop) % 1_000_000 === 0) {
     return asSpan({ start, stop })
   }
 }
 
 export function planCalendarSync(rows: readonly CalendarEventCells[], actor: string, snapshot: Snapshot, window: Span): SyncStep[] {
-  const locals = new Map(rows.map(row => [String(row.id), localBlock(row, actor)]))
-  const activityIds = new Map(rows.map(row => [String(row.id), blockActivityId(row)]))
+  const locals = new Map<string, Span | null | undefined>()
+  const activityIds = new Map<string, string | undefined>()
+  for (const row of rows) {
+    const id = String(row.id)
+    // An ambiguous local projection must never become a write target.
+    locals.set(id, locals.has(id) ? undefined : localBlock(row, actor))
+    activityIds.set(id, blockActivityId(row))
+  }
   return planBlocks(locals, snapshot, window, (localId, range) => {
     const busy = busyRanges(rows, actor, localId)
     return busy !== null && !overlapsBusyTime(range, busy)
@@ -115,8 +121,8 @@ export function resolveConflict(steps: SyncStep[], choice: Resolution): SyncStep
   if (choice.use === "remote" && match.local) return { ...match, action: "receive" }
   if (choice.use === "local" && match.remote) return { ...match, action: match.local ? "push" : "remove" }
   if (choice.use === "merge" && match.local && match.remote) {
-    const merged = choice.merged ?? suggestMergeSpan(match.local, match.remote)
-    if (!merged) throw new Error("Cannot merge cancelled time")
+    const merged = suggestMergeSpan(match.local, match.remote)
+    if (!merged || (choice.merged && !sameRange(choice.merged, merged))) throw new Error("Calendar changed since review")
     timeRange(merged)
     return { ...match, action: "merge", merged }
   }

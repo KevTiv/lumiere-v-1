@@ -135,3 +135,28 @@ test("generated schema enforces limits and semantic validation rejects duplicate
       }),
     );
 });
+
+test("row breaks, section labels and dimensions are bounded and optional", () => {
+  const request = (fields: object) => ({
+    expectedRevision: null,
+    layout: { ...layout, widgets: [{ ...layout.widgets[0], ...fields }] },
+  });
+  validatePersonalPageLayoutRequest(
+    request({
+      width: 9,
+      startRow: true,
+      minHeight: 320,
+      section: "Receivables",
+    }),
+  );
+  for (const invalid of [
+    { minHeight: 119 },
+    { minHeight: 961 },
+    { minHeight: 220.5 },
+    { startRow: "false" },
+    { section: " " },
+    { section: "a\nb" },
+    { section: "é".repeat(81) },
+  ])
+    assert.throws(() => validatePersonalPageLayoutRequest(request(invalid)));
+});

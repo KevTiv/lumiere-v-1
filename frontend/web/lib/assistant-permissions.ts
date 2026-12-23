@@ -29,9 +29,10 @@ export function assistantAllows(rbac: RBACContext, actor: string | null | undefi
 
 export function assistantPagePermissions(allows: Allows, moduleId: string) {
   const page = getAssistantCapability(`${moduleId}.page.edit`)
-  const permitted = Boolean(page && canPresentAssistantCapability(page, allows))
+  const permitted = Boolean(page && allows(page.permission.resource, "read"))
+  const editable = Boolean(page && canPresentAssistantCapability(page, allows))
   const canReadWidgets = permitted && allows("dashboard_widget", "read")
-  return { permitted, canReadWidgets, canCreateWidgets: canReadWidgets && allows("dashboard_widget", "create") }
+  return { permitted, editable, canReadWidgets, canCreateWidgets: editable && canReadWidgets && allows("dashboard_widget", "create") }
 }
 
 export function canAskAboutRecord(entityType: string, allows: Allows) {

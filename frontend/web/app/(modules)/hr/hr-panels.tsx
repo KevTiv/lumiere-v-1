@@ -1,11 +1,18 @@
 "use client"
 
 import { useMemo } from "react"
-import { useTranslation } from "@lumiere/i18n"
+import { formattingLocale, useTranslation } from "@lumiere/i18n"
+import { hrLeaveLabels } from "@lumiere/i18n/state-labels"
+import { parseStrictU64 } from "@lumiere/erp-shared/u64"
+import { stbTimestampMicros } from "@lumiere/erp-shared/stb-timestamp"
+import { identityHex } from "@lumiere/query-hooks/hooks/identity-hex"
+import { optionalProjection } from "@lumiere/query-hooks/hooks/optional-projection"
+import { Badge } from "@lumiere/ui/components/badge"
 import type { QueryRows } from "@lumiere/query-hooks/http"
 import { hrLeaveStateTag } from "@lumiere/query-hooks/hooks/hr-leave-approval"
 import { StatCard, StatCardGrid } from "@lumiere/ui/components/stat-card"
 import { CalendarClock, CalendarRange, Coins, FileOutput, Globe2, Plug, TrendingUp } from "lucide-react"
+import { hrDateMs } from "./hr-history"
 
 type DeptNode = {
   id: string
@@ -198,32 +205,67 @@ export function CompensationTimelinePanel({
   )
 }
 
-function fieldOrDash(record: Record<string, unknown>, ...keys: string[]): string {
-  for (const key of keys) {
-    const v = record[key]
-    if (v != null && String(v).trim() !== "") return String(v)
-  }
-  return "—"
+function leaveDate(value: unknown, format: Intl.DateTimeFormat): string | undefined {
+  const ms = hrDateMs(value) ?? (typeof value === "string" ? hrDateMs(stbTimestampMicros(value)) : null)
+  return ms == null ? undefined : format.format(ms)
 }
 
-/** Simple approval timeline from leave row approval fields (audit tab covers full history). */
+function approver(value: unknown) {
+  const actor = optionalProjection(value)
+  const hex = identityHex(actor)
+  if (hex) return <code className="text-xs">{hex}</code>
+  return typeof actor === "string" ? actor.trim() || undefined : undefined
+}
+
+/** The current projected leave is the only evidence available in this sheet. */
 export function LeaveApprovalTimelinePanel({
   record,
 }: {
   record: Record<string, unknown>
 }) {
-  const { t } = useTranslation()
-  const state = hrLeaveStateTag(record.state ?? record.State) || "—"
+  const { t, i18n } = useTranslation()
+  const locale = formattingLocale(i18n.language)
+  const state = hrLeaveStateTag(record.state ?? record.State)
+  // Form dates are stored at UTC midnight. A viewer's time zone must not
+  // shift the requested dates or change an explicitly requested day count.
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" })
+  const created = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "long", timeZone: "UTC" })
+  const rawDays = record.numberOfDays ?? record.number_of_days
+  const days = typeof rawDays === "number" || typeof rawDays === "string" ? Number(rawDays) : NaN
+  const typeId = parseStrictU64(record.leaveTypeId ?? record.leave_type_id)
+  const managerId = parseStrictU64(optionalProjection(record.managerId ?? record.manager_id))
+  const request = [
+    { label: t("hr.leaveRequests.columns.dateFrom"), detail: leaveDate(record.dateFrom ?? record.date_from, day) },
+    { label: t("hr.leaveRequests.columns.dateTo"), detail: leaveDate(record.dateTo ?? record.date_to, day) },
+    { label: t("hr.leaveRequests.columns.numberOfDays"), detail: Number.isFinite(days) && days > 0
+      ? days.toLocaleString(locale, { maximumSignificantDigits: 17 }) : undefined },
+    { label: t("hr.leaveRequests.columns.leaveTypeId"), detail: typeId ? `#${typeId}` : undefined },
+  ].filter(field => field.detail !== undefined)
   const steps = [
-    { label: "Created", detail: fieldOrDash(record, "createdAt", "created_at") },
-    { label: "Manager", detail: fieldOrDash(record, "managerId", "manager_id") },
-    { label: "First approver", detail: fieldOrDash(record, "firstApproverId", "first_approver_id") },
-    { label: "Second approver", detail: fieldOrDash(record, "secondApproverId", "second_approver_id") },
-    { label: "Current state", detail: state },
+    { label: t("hr.workflow.created"), detail: leaveDate(record.createdAt ?? record.created_at, created) },
+    { label: t("hr.orgChart.manager"), detail: managerId ? `#${managerId}` : undefined },
+    { label: t("hr.workflow.firstApprover"), detail: approver(record.firstApproverId ?? record.first_approver_id) },
+    { label: t("hr.workflow.secondApprover"), detail: approver(record.secondApproverId ?? record.second_approver_id) },
   ]
 
   return (
-    <div className="space-y-3" data-testid="hr-leave-approval-timeline">
+    <div className="@container/leave space-y-3 text-sm" data-testid="hr-leave-approval-timeline">
+      <div className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-medium">{t("hr.workflow.currentRequest")}</h3>
+          {state && <Badge variant="outline">{hrLeaveLabels.label(state, t)}</Badge>}
+        </div>
+        {request.length > 0 && (
+          <dl className="grid grid-cols-2 gap-3 @min-[32rem]/leave:grid-cols-4">
+            {request.map(({ label, detail }) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="font-medium tabular-nums [overflow-wrap:anywhere]">{detail}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
       {(state === "Validated" || state === "Cancelled") && (
         <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm" role="note">
           {state === "Cancelled"
@@ -233,15 +275,14 @@ export function LeaveApprovalTimelinePanel({
               })}
         </p>
       )}
-      {steps.map((step) => (
-        <div key={step.label} className="rounded-md border border-border px-3 py-2 text-sm">
-          <div className="font-medium">{step.label}</div>
-          <div className="text-muted-foreground">{step.detail}</div>
-        </div>
-      ))}
-      <p className="text-xs text-muted-foreground">
-        The Audit tab shows the full history of changes.
-      </p>
+      <dl className="divide-y divide-border rounded-md border border-border">
+        {steps.map(({ label, detail }) => (
+          <div key={label} className="grid gap-1 px-3 py-2 @min-[24rem]/leave:grid-cols-[minmax(8rem,1fr)_3fr]">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 tabular-nums [overflow-wrap:anywhere]">{detail ?? "—"}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }
@@ -258,7 +299,7 @@ export function HrOpsQueuePanel({
   return (
     <section className="space-y-3" data-testid="hr-ops-queue-panel">
       <h3 className="text-sm font-semibold text-foreground">Work queues</h3>
-      <StatCardGrid className="lg:grid-cols-3">
+      <StatCardGrid className="flex-col divide-x-0 divide-y sm:flex-row sm:divide-x sm:divide-y-0">
         {leavesToApprove !== null && <StatCard label="Leave requests to approve" value={leavesToApprove} icon={CalendarClock} tone="warning" />}
         <StatCard label="Payslips to export" value={payslipsToExport} icon={FileOutput} tone="info" />
         <StatCard label="Pending payroll integrations" value={hrIntegrationIntentsPending ?? 0} icon={Plug} />

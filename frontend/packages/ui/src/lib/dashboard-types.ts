@@ -182,6 +182,8 @@ export interface StatCardsWidget extends BaseWidget {
 
 export interface CustomWidget extends BaseWidget {
   type: "custom"
+  /** Library classification only. Native rendering remains private to the host. */
+  libraryKind?: "kpi" | "chart" | "table"
   component: React.ComponentType<{ data: unknown }>
   data: unknown
 }
@@ -391,6 +393,8 @@ export interface DashboardSection {
   onShortcut?: () => void
   id: string
   title?: string
+  /** Keep the catalog label when the section content renders its own heading. */
+  hideTitle?: boolean
   widgets: DashboardWidget[]
 }
 

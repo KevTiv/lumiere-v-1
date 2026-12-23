@@ -321,7 +321,7 @@ export function PivotExplorer({
         </p>
       ) : null}
       {selectedReport && (balancesState.status === "ready"
-        ? <EntityTable config={tableConfig} data={pivot.tableRows} />
+        ? <EntityTable listId="pivot-results" config={tableConfig} data={pivot.tableRows} />
         : balancesState.status === "loading"
           ? <p role="status">{t("common.loading")}</p>
           : <ModuleDataNotice state={balancesState} />)}

@@ -293,7 +293,7 @@ export function FileBrowser({
         </div>
         <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
           {onCreateFolder ? (
-            <Button variant="outline" size="sm" className="min-h-11 flex-1 sm:min-h-8 sm:flex-none" onClick={() => onCreateFolder(activeFolderId)} data-testid="file-browser-new-folder">
+            <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => onCreateFolder(activeFolderId)} data-testid="file-browser-new-folder">
               <FolderPlus className="mr-2 h-4 w-4" />
               {t("documents.browser.newFolder")}
             </Button>
@@ -305,7 +305,7 @@ export function FileBrowser({
               disabled={uploading}
               data-testid="file-browser-input"
               chooseTestId="file-browser-upload"
-              chooseClassName="min-h-11 w-full sm:min-h-8"
+              chooseClassName="min-h-(--control-height) w-full"
               className="flex-1"
               chooseLabel={t("documents.browser.uploadFiles", { defaultValue: "Upload files" })}
               aria-describedby={uploadHintId}

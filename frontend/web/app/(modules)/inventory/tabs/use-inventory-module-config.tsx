@@ -66,6 +66,7 @@ export interface UseInventoryModuleConfigOptions {
   permissionsReady: boolean | undefined;
   checkPermission: EntityPermissionChecker;
   pushRoute: (href: string) => void;
+  onAdjustmentSelection?: EntityTableConfig['onSingleSelectionChange'];
   openCatalogReview: (rows: EntityRow[]) => void;
   openOfflineCategoryReader: () => void;
   openTransferHref: (transfer: Parameters<typeof transferRecordHref>[0]) => string | undefined;
@@ -111,6 +112,7 @@ export function useInventoryModuleConfig({
   permissionsReady,
   checkPermission,
   pushRoute,
+  onAdjustmentSelection,
   openCatalogReview,
   openOfflineCategoryReader,
   openTransferHref,
@@ -179,6 +181,7 @@ export function useInventoryModuleConfig({
     stockOnHandLocationOptions,
   });
   const inventoryCountTabActions = useInventoryCountTabActions({
+    onAdjustmentSelection,
     orgId,
     operatingCompanyId,
     askForm,

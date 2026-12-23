@@ -72,6 +72,7 @@ export interface Role {
   isActive?: boolean
   color: "blue" | "green" | "orange" | "red" | "purple" | "teal"
   permissions: PolicyRule[]
+  rawPermissions?: string[]
   createdAt: string
   updatedAt: string
 }

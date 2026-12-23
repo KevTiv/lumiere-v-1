@@ -14,6 +14,7 @@ use std::{
 };
 use tokio_postgres::Row;
 
+pub(super) mod profiles;
 #[cfg(test)]
 mod tests;
 
@@ -589,6 +590,7 @@ async fn apply(
 
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .merge(profiles::router())
         .route("/import-recipes", get(list).post(save))
         .route("/import-recipes/requests/:request", get(read_receipt))
         .route("/import-recipes/:key/apply", post(apply))

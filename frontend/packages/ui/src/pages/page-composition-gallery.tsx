@@ -1,10 +1,11 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import {
   BarChart3,
   Bookmark,
+  Check,
   Hash,
   LayoutDashboard,
   Plus,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react"
 import { Button } from "../components/button"
 import { Input } from "../components/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 import {
   Dialog,
   DialogDescription,
@@ -26,6 +28,7 @@ import {
   defaultPageWidgetWidth,
   findBuiltinPagePlacement,
   pageWidgetKey,
+  widgetFamily,
   type PageWidgetCatalogItem,
   type PageWidgetPlacement,
   type PageWidgetWidth,
@@ -41,27 +44,15 @@ interface PageCompositionGalleryProps {
   savedCatalogState?: ModuleDataState
   initialSearch?: string
   prompt?: string
+  anchorTitle?: string
+  maxWidth?: PageWidgetWidth
+  atTop?: boolean
+  onPositionChange?: (top: boolean) => void
   disabled?: boolean
   onClose: () => void
   onAdd: (item: PageWidgetCatalogItem, width: PageWidgetWidth) => void
-  onCreate?: () => void
-}
-
-function widgetIcon(item: PageWidgetCatalogItem) {
-  switch (item.widget?.type) {
-    case "kpi":
-    case "stat-cards":
-    case "metrics":
-      return Hash
-    case "table":
-    case "tabbed-table":
-      return Table2
-    case "custom":
-    case "quick-actions":
-      return LayoutDashboard
-    default:
-      return BarChart3
-  }
+  onCreate?: (kind?: PageWidgetCatalogItem["kind"]) => void
+  onPreviewWidget?: (id: string | null) => void
 }
 
 export function PageCompositionGallery({
@@ -70,56 +61,100 @@ export function PageCompositionGallery({
   savedCatalogState,
   initialSearch = "",
   prompt,
+  anchorTitle,
+  maxWidth,
+  atTop,
+  onPositionChange,
   disabled,
   onClose,
   onAdd,
   onCreate,
+  onPreviewWidget,
 }: PageCompositionGalleryProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState(initialSearch)
   const [source, setSource] = useState<"all" | PageWidgetPlacement["source"]>(
     "all",
   )
+  const [family, setFamily] = useState("all")
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [width, setWidth] = useState<PageWidgetWidth | null>(null)
+  const families = {
+    kpi: {
+      icon: Hash,
+      title: t("pageComposition.metrics", { defaultValue: "Metrics" }),
+    },
+    chart: {
+      icon: BarChart3,
+      title: t("pageComposition.charts", { defaultValue: "Charts" }),
+    },
+    table: {
+      icon: Table2,
+      title: t("pageComposition.tables", { defaultValue: "Tables" }),
+    },
+    block: {
+      icon: LayoutDashboard,
+      title: t("pageComposition.blocks", { defaultValue: "Page blocks" }),
+    },
+  }
   const catalogNotice = source !== "builtin" && savedCatalogState?.status !== "ready"
     ? savedCatalogState
     : undefined
   const query = search.trim().toLocaleLowerCase()
-  const filtered = catalog.filter(
-    (item) =>
-      (source === "all" || item.source === source) &&
-      [item.title, item.description, item.category, item.widget?.type].some(
-        (value) => value?.toLocaleLowerCase().includes(query),
-      ),
-  )
+  const onPage = new Set(placements.map(pageWidgetKey))
+  const blocked = (item: PageWidgetCatalogItem) =>
+    item.source === "builtin" && onPage.has(pageWidgetKey(item))
+  const filtered = catalog
+    .filter(
+      (item) =>
+        (source === "all" || item.source === source) &&
+        (family === "all" || family === widgetFamily(item)) &&
+        [
+          item.title,
+          item.description,
+          item.category,
+          item.widget?.type,
+          families[widgetFamily(item)].title,
+        ].some((value) => value?.toLocaleLowerCase().includes(query)),
+    )
+    .sort(
+      (a, b) =>
+        Number(blocked(a)) - Number(blocked(b)) ||
+        Number(!!b.recommended) - Number(!!a.recommended) ||
+        Number(onPage.has(pageWidgetKey(a))) -
+          Number(onPage.has(pageWidgetKey(b))),
+    )
   const selected =
     filtered.find((item) => pageWidgetKey(item) === selectedKey) ?? filtered[0]
+  const starters =
+    onCreate && (!selected || (blocked(selected) && !selectedKey))
+  const preferred = selected ? defaultPageWidgetWidth(selected) : 6
   const selectedWidth =
-    width ?? (selected ? defaultPageWidgetWidth(selected) : 6)
-  const onPage = new Set(placements.map(pageWidgetKey))
-  const alreadyPlaced = selected
-    ? findBuiltinPagePlacement(placements, selected)
-    : undefined
-  const tabs = [
-    {
-      value: "all" as const,
-      label: t("pageComposition.gallery.all", { defaultValue: "All widgets" }),
-    },
-    {
-      value: "builtin" as const,
-      label: t("pageComposition.gallery.builtin", {
-        defaultValue: "Page widgets",
-      }),
-    },
-    {
-      value: "saved" as const,
-      label: t("pageComposition.gallery.saved", {
-        defaultValue: "Saved widgets",
-      }),
-    },
-  ]
-
+    width ?? (maxWidth && preferred > maxWidth ? maxWidth : preferred)
+  const alreadyPlaced =
+    selected && findBuiltinPagePlacement(placements, selected)
+  const previewId = selected?.source === "saved" ? selected.widgetId : null
+  useEffect(() => {
+    if (!previewId || !onPreviewWidget) return
+    const handle = window.setTimeout(() => onPreviewWidget(previewId), 180)
+    return () => {
+      window.clearTimeout(handle)
+      onPreviewWidget(null)
+    }
+  }, [onPreviewWidget, previewId])
+  const tabs = {
+    all: t("pageComposition.gallery.all", { defaultValue: "All widgets" }),
+    builtin: t("pageComposition.gallery.builtin", {
+      defaultValue: "Page widgets",
+    }),
+    saved: t("pageComposition.gallery.saved", {
+      defaultValue: "Saved widgets",
+    }),
+  }
+  const reset = () => {
+    setSelectedKey(null)
+    setWidth(null)
+  }
   return (
     <Dialog
       open
@@ -130,33 +165,45 @@ export function PageCompositionGallery({
       <ErpModalContent
         size="review"
         data-testid="page-composition-gallery"
+        className="gap-0 p-0"
       >
         <ErpModalHeader>
           <DialogTitle>
             {t("pageComposition.add", { defaultValue: "Add widget" })}
           </DialogTitle>
           <DialogDescription>
-            {t("pageComposition.gallery.description", {
-              defaultValue:
-                "Choose a page widget or a saved chart. Create a new widget to choose its data source and metrics.",
-            })}
+            {maxWidth
+              ? t("pageComposition.inRow", {
+                  defaultValue: "Fill the space beside {{title}}.",
+                  title: anchorTitle,
+                })
+              : atTop
+                ? t("pageComposition.atTop", {
+                    defaultValue: "Start a new row at the top of your page.",
+                  })
+                : anchorTitle
+                  ? t("pageComposition.belowRow", {
+                      defaultValue: "Start a new row below {{title}}.",
+                      title: anchorTitle,
+                    })
+                  : t("pageComposition.choose", {
+                      defaultValue:
+                        "Choose a widget to add at the end of your page.",
+                    })}
           </DialogDescription>
-          {prompt ? (
+          {prompt && (
             <p className="text-sm">
               {t("pageComposition.gallery.request", {
                 defaultValue: "Requested widget: {{prompt}}",
                 prompt,
               })}
             </p>
-          ) : null}
+          )}
         </ErpModalHeader>
-        <ErpModalBody>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-48 flex-1">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground"
-              />
+        <ErpModalBody className="grid gap-5 border-y md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-0">
+          <div className="min-w-0 space-y-3 px-5 pt-4 md:border-r md:pb-4">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground" />
               <Input
                 aria-label={t("pageComposition.gallery.search", {
                   defaultValue: "Search widgets",
@@ -168,184 +215,312 @@ export function PageCompositionGallery({
                 value={search}
                 onChange={(event) => {
                   setSearch(event.target.value)
-                  setWidth(null)
+                  reset()
                 }}
               />
             </div>
-            {onCreate ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onCreate}
-                disabled={disabled}
-              >
-                <Plus aria-hidden="true" />
-                {t("pageComposition.gallery.create", {
-                  defaultValue: "Create new widget",
-                })}
-              </Button>
-            ) : null}
-          </div>
-          <div
-            role="group"
-            aria-label={t("pageComposition.gallery.sources", {
-              defaultValue: "Widget sources",
-            })}
-            className="flex flex-wrap gap-1"
-          >
-            {tabs.map((tab) => (
-              <Button
-                key={tab.value}
-                type="button"
-                size="sm"
-                variant={source === tab.value ? "secondary" : "ghost"}
-                aria-pressed={source === tab.value}
-                onClick={() => {
-                  setSource(tab.value)
-                  setWidth(null)
+            <div
+              role="group"
+              aria-label={t("pageComposition.gallery.sources", {
+                defaultValue: "Widget sources",
+              })}
+              className="flex flex-wrap gap-1"
+            >
+              {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) => (
+                <Button
+                  key={key}
+                  type="button"
+                  className="px-2 text-xs"
+                  size="sm"
+                  variant={source === key ? "secondary" : "ghost"}
+                  aria-pressed={source === key}
+                  onClick={() => {
+                    setSource(key)
+                    reset()
+                  }}
+                >
+                  {tabs[key]}
+                </Button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Select
+                value={family}
+                onValueChange={(next) => {
+                  setFamily(next)
+                  reset()
                 }}
               >
-                {tab.label}
-              </Button>
-            ))}
-          </div>
-          <div className="grid min-h-56 gap-5 md:grid-cols-2">
-            <div className="max-h-96 overflow-y-auto pr-1">
+                <SelectTrigger
+                  className="h-8 w-auto max-w-full gap-2 px-2 text-xs"
+                  aria-label={t("pageComposition.kind", { defaultValue: "Widget type" })}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">
+                    {t("pageComposition.allTypes", { defaultValue: "All types" })}
+                  </SelectItem>
+                  {Object.entries(families).map(([key, { title }]) => (
+                    <SelectItem key={key} value={key}>
+                      {title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {t("pageComposition.results", {
+                  defaultValue: "Results · {{count}}",
+                  count: filtered.length,
+                })}
+              </span>
+            </div>
+            <div className="space-y-1 md:h-[min(42dvh,23rem)] md:overflow-y-auto md:pr-1">
               {catalogNotice?.status === "loading" ? (
-                <p role="status" className="p-3 text-sm text-muted-foreground">
-                  {t("common.loading")}
-                </p>
+                <p role="status" className="p-3 text-sm text-muted-foreground">{t("common.loading")}</p>
               ) : (
                 <ModuleDataNotice state={catalogNotice} />
               )}
               {filtered.length === 0 && !catalogNotice ? (
-                <div className="flex min-h-48 items-center justify-center rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-                  {t("pageComposition.gallery.empty", {
-                    defaultValue:
-                      "No widgets match your search. Try another name or create a new widget.",
-                  })}
+                <div className="space-y-2 py-6 text-center text-sm text-muted-foreground">
+                  <p>
+                    {t("pageComposition.noResults", {
+                      defaultValue: "No widgets match these filters.",
+                    })}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="link"
+                    onClick={() => {
+                      setSource("all")
+                      setFamily("all")
+                      setSearch("")
+                      reset()
+                    }}
+                  >
+                    {t("pageComposition.clear", {
+                      defaultValue: "Clear filters",
+                    })}
+                  </Button>
                 </div>
-              ) : filtered.length > 0 ? (
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
-                  {filtered.map((item) => {
-                    const key = pageWidgetKey(item)
-                    const Icon = widgetIcon(item)
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-pressed={
-                          selected !== undefined &&
-                          pageWidgetKey(selected) === key
-                        }
-                        className={cn(
-                          "flex min-w-0 flex-col items-start gap-2 rounded-xl border p-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          selected !== undefined &&
-                            pageWidgetKey(selected) === key
-                            ? "border-primary bg-primary/5"
-                            : "border-border hover:bg-muted/50",
-                        )}
-                        onClick={() => {
-                          setSelectedKey(key)
-                          setWidth(null)
-                        }}
-                      >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <Icon
-                            aria-hidden="true"
-                            className="size-5 text-primary"
-                          />
-                          {item.source === "saved" ? (
-                            <Bookmark
-                              aria-hidden="true"
-                              className="size-3.5 text-muted-foreground"
-                            />
-                          ) : null}
-                        </div>
-                        <span className="font-medium">{item.title}</span>
-                        {item.category ? (
-                          <span className="text-xs text-muted-foreground">
-                            {item.category}
-                          </span>
-                        ) : null}
-                        {item.unavailableReason ? (
-                          <span className="text-xs text-muted-foreground">
-                            {item.unavailableReason}
-                          </span>
-                        ) : null}
-                        {onPage.has(key) ? (
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-                            {t("pageComposition.gallery.onPage", {
-                              defaultValue: "On this page",
-                            })}
-                          </span>
-                        ) : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : null}
+              ) : (
+                filtered.map((item) => {
+                  const key = pageWidgetKey(item)
+                  const { icon: Icon, title } = families[widgetFamily(item)]
+                  const current = !starters && item === selected
+                  return (
+                    <button
+                      type="button"
+                      key={key}
+                      aria-pressed={current}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-lg border border-transparent p-3 text-left outline-offset-[-2px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+                        current &&
+                          "border-primary/50 bg-primary/5 hover:bg-primary/5",
+                      )}
+                      onClick={() => {
+                        setSelectedKey(key)
+                        setWidth(null)
+                      }}
+                    >
+                      <Icon className="size-5 shrink-0 text-primary" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium">{item.title}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {title}
+                          {item.category &&
+                            item.category !== item.title &&
+                            ` · ${item.category}`}
+                          {item.recommended &&
+                            !onPage.has(key) &&
+                            ` · ${t("pageComposition.suggested", { defaultValue: "Suggested for this page" })}`}
+                          {onPage.has(key) &&
+                            ` · ${t("pageComposition.gallery.onPage", { defaultValue: "On this page" })}`}
+                        </span>
+                      </span>
+                      {current ? (
+                        <Check className="size-4 shrink-0 text-primary" />
+                      ) : (
+                        item.source === "saved" && (
+                          <Bookmark className="size-4 shrink-0 text-muted-foreground" />
+                        )
+                      )}
+                    </button>
+                  )
+                })
+              )}
             </div>
-            {selected ? (
+          </div>
+          {starters ? (
+            <section className="space-y-3 bg-muted/30 p-5">
+              <h3 className="font-semibold">
+                {t("pageComposition.buildFromData", {
+                  defaultValue: "Build from your data",
+                })}
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                {t("pageComposition.pickDisplay", {
+                  defaultValue:
+                    "Choose how to display your data, then select the fields and filters.",
+                })}
+              </p>
+              {(["kpi", "chart", "table"] as const).map((kind) => {
+                const Icon = families[kind].icon
+                const description = {
+                  kpi: t("pageComposition.makeMetric", {
+                    defaultValue: "Show a count or total",
+                  }),
+                  chart: t("pageComposition.makeChart", {
+                    defaultValue: "Compare groups in a chart",
+                  }),
+                  table: t("pageComposition.makeTable", {
+                    defaultValue: "List records in a table",
+                  }),
+                }[kind]
+                return (
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 rounded-lg border bg-background p-3 text-left font-medium hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+                    key={kind}
+                    disabled={disabled}
+                    onClick={() => onCreate(kind)}
+                  >
+                    <Icon className="size-5 shrink-0 text-primary" />
+                    {description}
+                  </button>
+                )
+              })}
+            </section>
+          ) : (
+            selected && (
               <section
-                className="min-w-0 space-y-3 rounded-xl border bg-muted/20 p-3"
                 aria-label={t("pageComposition.gallery.preview", {
                   defaultValue: "Widget preview",
                 })}
+                className="min-w-0 space-y-4 bg-muted/30 p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  <h3 className="text-sm font-medium">
                     {t("pageComposition.gallery.preview", {
                       defaultValue: "Widget preview",
                     })}
                   </h3>
                   <PageWidgetWidthSelect
+                    maxWidth={maxWidth}
                     value={selectedWidth}
                     onChange={setWidth}
+                    disabled={!!alreadyPlaced}
                     label={t("pageComposition.gallery.width", {
                       defaultValue: "New widget width",
                     })}
                   />
                 </div>
-                <div inert aria-hidden="true">
+                <div className="grid grid-cols-12 gap-1" aria-hidden>
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <span
+                      key={i}
+                      className={cn(
+                        "h-1 rounded-full",
+                        i < selectedWidth ? "bg-primary" : "bg-border",
+                      )}
+                    />
+                  ))}
+                </div>
+                <div
+                  inert
+                  aria-hidden="true"
+                  data-testid="library-preview"
+                  className="max-w-full overflow-hidden [overflow-wrap:anywhere]"
+                  style={{
+                    width: `max(13rem, ${(selectedWidth / 12) * 100}%)`,
+                  }}
+                >
                   <PageCompositionWidgetBody item={selected} preview />
                 </div>
-                <p className="text-sm font-medium">{selected.title}</p>
-                {selected.description ? (
+                {selected.description && (
                   <p className="text-sm text-muted-foreground">
                     {selected.description}
                   </p>
-                ) : null}
-                {alreadyPlaced ? (
+                )}
+                {alreadyPlaced && (
                   <p className="text-sm text-muted-foreground">
                     {t("pageComposition.gallery.alreadyAdded", {
                       defaultValue:
                         "This page widget is already on your page. Close the gallery to move or resize it.",
                     })}
                   </p>
-                ) : null}
+                )}
               </section>
-            ) : (
-              <div aria-hidden="true" />
-            )}
-          </div>
+            )
+          )}
         </ErpModalBody>
-        <ErpModalFooter>
-          <Button type="button" variant="outline" onClick={onClose}>
+        <ErpModalFooter className="mx-0 mb-0 flex-wrap items-center justify-end gap-2 px-4 py-3 group-data-[layout=bounded]/dialog:flex-row">
+          {onCreate && !starters && (
+            <Button
+              type="button"
+              size="sm"
+              className="mr-auto"
+              variant="outline"
+              onClick={() =>
+                onCreate(
+                  family === "chart" || family === "table" || family === "kpi"
+                    ? family
+                    : undefined,
+                )
+              }
+              disabled={disabled}
+            >
+              <Plus />
+              {t("pageComposition.gallery.create", {
+                defaultValue: "Create new widget",
+              })}
+            </Button>
+          )}
+          {onPositionChange && (
+            <Select
+              value={atTop ? "top" : "end"}
+              onValueChange={(next) => onPositionChange(next === "top")}
+            >
+              <SelectTrigger
+                className="w-auto max-w-full gap-2 px-2 text-sm"
+                aria-label={t("pageComposition.placement", { defaultValue: "Placement" })}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="end">
+                  {t("pageComposition.end", { defaultValue: "End of page" })}
+                </SelectItem>
+                <SelectItem value="top">
+                  {t("pageComposition.top", { defaultValue: "Top of page" })}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             {t("common.cancel", { defaultValue: "Cancel" })}
           </Button>
-          <Button
-            type="button"
-            disabled={disabled || !selected || Boolean(alreadyPlaced)}
-            onClick={() => {
-              if (selected) onAdd(selected, selectedWidth)
-            }}
-          >
-            <Plus aria-hidden="true" />
-            {t("pageComposition.gallery.addToPage", {
-              defaultValue: "Add to page",
-            })}
-          </Button>
+          {!starters && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={
+                disabled ||
+                !selected ||
+                !!alreadyPlaced ||
+                !!selected.unavailableReason
+              }
+              onClick={() => {
+                if (selected) onAdd(selected, selectedWidth)
+              }}
+            >
+              <Plus />
+              {t("pageComposition.gallery.addToPage", {
+                defaultValue: "Add to page",
+              })}
+            </Button>
+          )}
         </ErpModalFooter>
       </ErpModalContent>
     </Dialog>

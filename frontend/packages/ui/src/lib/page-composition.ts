@@ -11,7 +11,7 @@ import type { ReportExportSourceProvenance } from "./report-export-provenance"
 export type PageWidgetPlacement = PersonalPageWidgetPlacement
 export type PageWidgetWidth = PageWidgetPlacement["width"]
 export const PAGE_WIDGET_WIDTHS = [
-  3, 4, 6, 8, 12,
+  3, 4, 6, 8, 9, 12,
 ] as const satisfies readonly PageWidgetWidth[]
 
 export interface PageWidgetCatalogItem {
@@ -20,6 +20,10 @@ export interface PageWidgetCatalogItem {
   title: string
   description?: string
   category?: string
+  recommended?: boolean
+  kind?: "chart" | "kpi" | "table"
+  timeField?: string
+  filterCount?: number
   defaultWidth?: PageWidgetWidth
   widget?: DashboardWidget
   unavailableReason?: string
@@ -59,10 +63,11 @@ export function findBuiltinPagePlacement(
 }
 
 export const pageWidgetWidthClasses: Record<PageWidgetWidth, string> = {
-  3: "col-span-12 md:col-span-6 xl:col-span-3",
-  4: "col-span-12 md:col-span-6 lg:col-span-4",
-  6: "col-span-12 md:col-span-6",
-  8: "col-span-12 lg:col-span-8",
+  3: "col-span-12 @min-[34rem]/canvas:col-span-6 @min-[52rem]/canvas:col-span-3",
+  4: "col-span-12 @min-[34rem]/canvas:col-span-6 @min-[43rem]/canvas:col-span-4",
+  6: "col-span-12 @min-[34rem]/canvas:col-span-6",
+  8: "col-span-12 @min-[43rem]/canvas:col-span-8",
+  9: "col-span-12 @min-[52rem]/canvas:col-span-9",
   12: "col-span-12",
 }
 
@@ -82,14 +87,18 @@ function PageContent({ data }: { data: unknown }): ReactNode {
 export function createPageContentSection({
   id,
   title,
+  hideTitle,
   content,
+  kind,
   shortcut,
   onShortcut,
   width = "full",
 }: {
   id: string
   title: string
+  hideTitle?: boolean
   content: ReactNode
+  kind?: PageWidgetCatalogItem["kind"]
   shortcut?: string
   onShortcut?: () => void
   width?: GridWidth
@@ -97,6 +106,7 @@ export function createPageContentSection({
   return {
     id: `${id}-section`,
     title,
+    hideTitle,
     ...(shortcut ? { shortcut, onShortcut } : {}),
     widgets: [
       {
@@ -105,6 +115,7 @@ export function createPageContentSection({
         title: "",
         useCard: false,
         width,
+        libraryKind: kind,
         component: PageContent,
         data: content,
       },
@@ -123,6 +134,7 @@ export function createBuiltinWidgetCatalog(
         widgetId: widget.id,
         title: widget.title || section.title || widget.id,
         category: section.title,
+        kind: widget.type === "custom" ? widget.libraryKind : undefined,
         defaultWidth: widths[widget.width],
         widget,
       })
@@ -135,7 +147,20 @@ export function createDefaultPageLayout(
   sections: readonly DashboardSection[],
 ): PageWidgetPlacement[] {
   return sections.flatMap((section) =>
-    section.widgets.map((widget) => ({
+    section.widgets.map((widget, index) => ({
+      // Many native hosts register each individual control as its own section.
+      // Keep dashboard group labels without duplicating those controls' titles.
+      ...(index === 0 &&
+      sections.length > 1 &&
+      section.title?.trim() &&
+      (section.widgets.length > 1 || widget.type !== "custom") &&
+      section.title !== widget.title
+        ? {
+            section: Array.from(section.title.replace(/\p{Cc}/gu, " ").trim())
+              .slice(0, 80)
+              .join(""),
+          }
+        : {}),
       id: `builtin:${section.id}:${widget.id}`,
       source: "builtin" as const,
       widgetId: widget.id,
@@ -175,7 +200,10 @@ export function pageLayoutsEqual(
       item.id === other.id &&
       item.source === other.source &&
       item.widgetId === other.widgetId &&
-      item.width === other.width
+      item.width === other.width &&
+      item.section === other.section &&
+      item.startRow === other.startRow &&
+      item.minHeight === other.minHeight
     )
   })
 }
@@ -192,7 +220,13 @@ export function movePageWidget(
   const [moved] = result.splice(from, 1)
   if (!moved) return widgets
   result.splice(to, 0, moved)
-  return result
+  // Reorder content within the existing row and section boundaries. Moving the
+  // leading widget must not drag its heading across unrelated widgets.
+  return result.map((widget, index) => {
+    const slot = widgets[index]!
+    if (slot === widget) return widget
+    return withBoundary(widget, slot)
+  })
 }
 
 /** Preserve saved order and IDs while restoring newly registered native work. */
@@ -279,4 +313,175 @@ export function pageCompositionHistoryReducer(
       }
     }
   }
+}
+
+function withBoundary(
+  widget: PageWidgetPlacement,
+  slot?: PageWidgetPlacement,
+): PageWidgetPlacement {
+  const next = { ...widget }
+  delete next.section
+  delete next.startRow
+  if (slot?.section) next.section = slot.section
+  if (slot?.startRow) next.startRow = true
+  return next
+}
+
+export function removePageWidget(
+  widgets: readonly PageWidgetPlacement[],
+  id: string,
+) {
+  const index = widgets.findIndex((widget) => widget.id === id)
+  if (index < 0) return widgets
+  const next = [...widgets]
+  const [removed] = next.splice(index, 1)
+  const sibling = next[index]
+  if (
+    sibling &&
+    !sibling.section &&
+    removed &&
+    (removed.section || removed.startRow)
+  ) {
+    next[index] = withBoundary(sibling, removed)
+  }
+  return next
+}
+
+export function pageRows(widgets: readonly PageWidgetPlacement[]) {
+  const rows: PageWidgetPlacement[][] = []
+  let used = 0
+  for (const widget of widgets) {
+    if (
+      !rows.length ||
+      widget.section ||
+      widget.startRow ||
+      used + widget.width > 12
+    ) {
+      rows.push([])
+      used = 0
+    }
+    rows[rows.length - 1]!.push(widget)
+    used += widget.width
+  }
+  return rows
+}
+
+/** Insert after the whole logical row, even when the new widget could fit beside it. */
+export function insertBelowRow(
+  widgets: readonly PageWidgetPlacement[],
+  placement: PageWidgetPlacement,
+  anchor?: string,
+) {
+  const row =
+    anchor &&
+    pageRows(widgets).find((row) => row.some((widget) => widget.id === anchor))
+  if (!row) return insertPageWidget(widgets, placement)
+  const last = row[row.length - 1]!
+  const next = [
+    ...insertPageWidget(widgets, { ...placement, startRow: true }, last.id),
+  ]
+  const after = widgets.indexOf(last) + 2
+  const following = next[after]
+  if (following && !following.section)
+    next[after] = { ...following, startRow: true }
+  return next
+}
+
+export function duplicatePageWidget(
+  widgets: readonly PageWidgetPlacement[],
+  widget: PageWidgetPlacement,
+) {
+  if (widget.source !== "saved") return widgets
+  return insertPageWidget(
+    widgets,
+    { ...withBoundary(widget), id: crypto.randomUUID() },
+    widget.id,
+  )
+}
+
+export function pageSections(widgets: readonly PageWidgetPlacement[]) {
+  const sections: PageWidgetPlacement[][] = []
+  for (const widget of widgets) {
+    if (!sections.length || widget.section) sections.push([])
+    sections[sections.length - 1]!.push(widget)
+  }
+  return sections
+}
+
+export function movePageSection(
+  widgets: readonly PageWidgetPlacement[],
+  id: string,
+  direction: -1 | 1,
+) {
+  const sections = pageSections(widgets)
+  const index = sections.findIndex((group) => group[0]?.id === id)
+  const group = sections[index]
+  const other = sections[index + direction]
+  // An untitled preamble belongs at the top, outside the named sections.
+  if (!group?.[0]?.section || !other?.[0]?.section) return widgets
+  sections[index] = other
+  sections[index + direction] = group
+  return sections.flat()
+}
+
+export function snapPageWidth(span: number): PageWidgetWidth {
+  return PAGE_WIDGET_WIDTHS.reduce((best, width) =>
+    Math.abs(width - span) < Math.abs(best - span) ? width : best,
+  )
+}
+
+export function widgetFamily(item: PageWidgetCatalogItem) {
+  if (item.kind) return item.kind
+  switch (item.widget?.type) {
+    case "kpi":
+    case "stat-cards":
+    case "metrics":
+    case "account-balance":
+    case "countdown":
+      return "kpi"
+    case "table":
+    case "tabbed-table":
+    case "overdue-invoices":
+      return "table"
+    case "custom":
+    case "quick-actions":
+    case "diagnostic":
+    case undefined:
+      return "block"
+    default:
+      return "chart"
+  }
+}
+
+export function remainingRowWidth(row: readonly PageWidgetPlacement[]) {
+  const available = 12 - row.reduce((sum, item) => sum + item.width, 0)
+  return PAGE_WIDGET_WIDTHS.filter((width) => width <= available).at(-1)
+}
+
+export interface PageInsertion {
+  afterId?: string
+  beside?: boolean
+  top?: boolean
+}
+
+export function placePageWidget(
+  widgets: readonly PageWidgetPlacement[],
+  placement: PageWidgetPlacement,
+  target?: PageInsertion | null,
+) {
+  if (target?.top && widgets.length) {
+    const [first, ...others] = widgets
+    return [placement, { ...first!, startRow: true }, ...others]
+  }
+  if (target?.beside) {
+    const row = pageRows(widgets).find((group) =>
+      group.some((item) => item.id === target.afterId),
+    )
+    const available = row && remainingRowWidth(row)
+    if (row && available) {
+      const width = placement.width <= available ? placement.width : available
+      return insertPageWidget(widgets, { ...placement, width }, row.at(-1)!.id)
+    }
+  }
+  return insertBelowRow(widgets, placement, target?.afterId)
 }

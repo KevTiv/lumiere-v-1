@@ -49,32 +49,51 @@ export function previewDraft(draft: BuilderDraft, inputs: ReadonlyMap<string, st
   return []
 }
 
+/** Copied steps can retain the same name. Keep their stable keys visible even
+ * when a replacement is the only step with that name in its revision. */
+export function stepLabels(nodes: readonly BuilderNode[], other: readonly BuilderNode[] = []) {
+  const owners = new Map<string, string | null>()
+  for (const { key, name } of [...nodes, ...other]) {
+    const label = name.trim()
+    const owner = owners.get(label)
+    owners.set(label, owner === undefined || owner === key ? key : null)
+  }
+  return new Map(nodes.map(({ key, name }) => {
+    const label = name.trim()
+    return [key, owners.get(label) === null ? `${label} [${key}]` : label] as const
+  }))
+}
+
 export function changeRows(original: BuilderDraft, draft: BuilderDraft) {
-  const describe = (source: BuilderDraft) => {
+  const describe = (source: BuilderDraft, other: BuilderDraft) => {
     const graph = prepareDraft(source)
-    const names = new Map(graph.nodes.map((node) => [node.key, node.name]))
-    const rows = new Map<string, string>([
-      ["name", graph.name],
-      ["model", graph.model],
-    ])
+    const names = stepLabels(graph.nodes, other.nodes)
+    const rows = new Map<string, { text: string; comparison: string }>()
+    function row(key: string, text: string, comparison = text) {
+      rows.set(key, { text, comparison })
+    }
+    row("name", graph.name)
+    row("model", graph.model)
     graph.nodes.forEach(({ key, name, kind, delaySeconds }, i) => {
-      rows.set(
+      row(
         "node/" + key,
-        [i + 1, kind, name, delaySeconds ? delaySeconds + " s" : ""].filter(Boolean).join(" · "),
+        [i + 1, kind, names.get(key), delaySeconds ? delaySeconds + " s" : ""].filter(Boolean).join(" · "),
+        JSON.stringify([i, kind, name, delaySeconds]),
       )
     })
-    for (const edge of graph.edges) {
-      const via = edge.state || edge.signal
-      rows.set(
-        "edge/" + edge.key,
-        [names.get(edge.source), via, names.get(edge.target)].filter(Boolean).join(" → "),
+    for (const { key, source, target, state, signal } of graph.edges) {
+      // A caption edit is a step change. Route identity depends on the endpoints and condition.
+      row(
+        "edge/" + key,
+        [names.get(source), state || signal, names.get(target)].filter(Boolean).join(" → "),
+        JSON.stringify([source, target, state, signal]),
       )
     }
     return rows
   }
-  const before = describe(original)
-  const after = describe(draft)
+  const before = describe(original, draft)
+  const after = describe(draft, original)
   return Array.from(new Set([...before.keys(), ...after.keys()]))
-    .filter((key) => before.get(key) !== after.get(key))
-    .map((key) => ({ key, before: before.get(key), after: after.get(key) }))
+    .filter((key) => before.get(key)?.comparison !== after.get(key)?.comparison)
+    .map((key) => ({ key, before: before.get(key)?.text, after: after.get(key)?.text }))
 }

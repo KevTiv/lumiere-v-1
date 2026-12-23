@@ -1,5 +1,6 @@
 "use client"
 
+import { missingRequirements, settleStatement } from "@lumiere/ui/lib/workspace-access"
 import { formatInvoiceMoney } from "../../../../../packages/ui/src/accounting-components/invoice-document"
 import type { ReconciliationOutcome, ReconciliationStatusResult } from "../../../../../packages/ui/src/accounting-components/reconciliation-workbench"
 import type { ReconciliationRequest, ReconciliationSource } from "../../../../../packages/ui/src/accounting-components/reconciliation-workbench-model"
@@ -285,11 +286,7 @@ export function useBankReconciliation({
   }
   const bankLinkAccess = useRef({ source: bankLinkSource, allowed: false, recovery: { abandon: false, resubmit: false, reverse: false }, actorKey: currentUser?.id ?? null })
   // Posting/reconciliation are exact backend payment actions beyond the UI CRUD vocabulary.
-  const canCreateBankSettlement = companyAvailable && checkPermission("account_bank_statement_line", "write").allowed
-    && checkPermission("payment", "create").allowed
-    && checkPermission("payment", "post").allowed
-    && checkPermission("payment", "reconcile").allowed
-    && checkPermission("account_move", "write").allowed
+  const canCreateBankSettlement = companyAvailable && !missingRequirements(settleStatement.requires, checkPermission).length
   const bankMutationAvailable = !postBankStatement.isPending && !deleteBankStatement.isPending && !deleteBankStatementLine.isPending
     && !createBankStatementLine.isPending && !updateBankStatementLine.isPending && !unreconcileBankLine.isPending
   const canLinkBankRecords = canCreateBankSettlement && bankMutationAvailable

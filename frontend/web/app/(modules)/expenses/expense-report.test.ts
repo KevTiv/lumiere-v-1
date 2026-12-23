@@ -2,9 +2,25 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { i18n } from '@lumiere/i18n/config';
 
-import { expenseReportHref, expenseReportStatusBar, expensesOfReport, reportMoveIds } from './expense-report';
+import { currentReportLine, expenseReportHref, expenseReportStatusBar, expensesOfReport, reportMoveIds } from './expense-report';
 
 const t = i18n.getFixedT('en');
+
+test('receipt review follows the current line and closes when its report or scope changes', () => {
+  const sheet = { id: 8, organizationId: 7, companyId: 2, state: 'Submitted' };
+  const line = { id: '9007199254740993', sheet_id: 8, organization_id: 7, company_id: 2, attachmentIds: [9] };
+  const resolve = (rows: Parameters<typeof currentReportLine>[0], report = sheet) =>
+    currentReportLine(rows, report, BigInt(line.id), 7n, 2n);
+  const updated = { ...line, attachmentIds: [11] };
+  assert.equal(resolve([updated]), updated);
+  assert.equal(resolve([line], { ...sheet, state: 'Refused' }), null);
+  assert.equal(resolve([line], { ...sheet, companyId: 3 }), null);
+  assert.equal(resolve([line, updated]), null);
+  for (const patch of [
+    { sheet_id: null }, { sheet_id: 9 }, { id: Number(line.id) },
+    { company_id: 3 }, { organization_id: 9 }, { company_id: undefined },
+  ]) assert.equal(resolve([{ ...line, ...patch }]), null);
+});
 
 test('a report links to its own page', () => {
   assert.equal(expenseReportHref({ id: 4 }), '/expenses/reports/4');

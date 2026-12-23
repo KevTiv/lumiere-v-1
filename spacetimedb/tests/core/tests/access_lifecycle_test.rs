@@ -74,6 +74,24 @@ pub fn test_effective_access_and_atomic_updates(ctx: &ReducerContext) -> Result<
     update.additional_role_ids = vec![writer];
     crate::core::access_lifecycle::set_member_access(ctx, org, member, update.clone())?;
     crate::core::access_lifecycle::set_member_access(ctx, org, member, update.clone())?;
+    let mut temporary = ctx
+        .db
+        .user_role_assignment()
+        .role_assign_by_user()
+        .filter(&member)
+        .find(|a| a.organization_id == org && a.role_id == writer && a.is_active)
+        .ok_or("Supplemental assignment missing")?;
+    temporary.expires_at = Some(ctx.timestamp + std::time::Duration::from_secs(300));
+    ctx.db.user_role_assignment().id().update(temporary.clone());
+    let mut promote = crate::core::access_lifecycle::current_access_params(ctx, &membership);
+    promote.primary_role_id = writer;
+    promote.additional_role_ids = vec![reader];
+    let result = crate::core::access_lifecycle::set_member_access(ctx, org, member, promote);
+    if result.err().as_deref() != Some("A temporary role cannot become the primary role") {
+        return Err("Temporary role promotion was not blocked".into());
+    }
+    temporary.expires_at = None;
+    ctx.db.user_role_assignment().id().update(temporary);
     let roles = effective_roles(ctx, org, member)?;
     if roles.len() != 2 {
         return Err("Expected base and additive role".into());

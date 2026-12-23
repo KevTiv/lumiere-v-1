@@ -207,7 +207,11 @@ export function HistoryReviewPanel({ scope, items, contacts, canImport, canAppro
           {editable && !confirm && <WhatsAppLocalSuggestion item={{ ...single, proposal: edited ?? single.proposal }} onAccept={setEdited} />}
           {editable && !confirm
             ? <ProposalEditor proposal={edited ?? single.proposal} sender={single.sender} contacts={contacts} change={setEdited} />
-            : <ProposalSummary proposal={confirm === "reject" ? single.proposal : edited ?? single.proposal} contacts={contacts} />}
+            : <ProposalSummary
+                proposal={confirm === "reject" ? single.proposal : edited ?? single.proposal}
+                original={edited && (confirm === "edit" || confirm === "approve") ? single.proposal : undefined}
+                contacts={contacts}
+              />}
           {!confirm && <Audit item={single} scope={scope} contacts={contacts} />}
         </>
       ) : (

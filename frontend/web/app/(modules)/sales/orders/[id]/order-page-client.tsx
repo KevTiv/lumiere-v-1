@@ -96,6 +96,7 @@ import { archiveRenderedPdfAsDocument } from '@/lib/archive-document-pdf';
 import { useManagedDocumentUpload } from "@/lib/use-managed-document-upload";
 import { useSalesModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
+import { canPreviewLine, saleOrderLinePreview } from '../../sale-order-line-preview';
 import { toCreateSaleOrderLineParams, toUpdateSaleOrderLineParams } from '@/lib/sales-create-params';
 import { phCapture } from '@/lib/posthog-browser';
 import { RecordDocumentAttachments } from '../../../../../components/record-document-attachments';
@@ -863,6 +864,20 @@ function SaleOrderPageLoaded({
       lines={lines}
       products={gridProducts}
       editable={editable}
+      renderLinePreview={ordersQuery.isSuccess && currenciesQuery.isSuccess &&
+        canPreviewLine(permissionsReady, checkPermission)
+        ? (lineId, edit) => saleOrderLinePreview(t, {
+            organizationId: orgId,
+            companyId: operatingCompanyId,
+            orders,
+            lines,
+            currencies: currenciesQuery.data ?? [],
+            lineId,
+            edit,
+            locale,
+            inline: true,
+          })
+        : undefined}
       onUpdateLine={async (lineId, patch) => {
         const params = toUpdateSaleOrderLineParams(patch as Record<string, unknown>);
         if (!params) throw new Error('Enter a valid quantity, price or discount.');

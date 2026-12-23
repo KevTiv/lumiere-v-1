@@ -57,6 +57,7 @@ export type QueryBuilderProps = {
   onStatusChange: (status: QueryBuilderStatus | null) => void
   /** Remount the editor for a new request; initial settings never replace dirty edits. */
   initialDraft?: QueryBuilderDraft
+  initialKind?: WidgetKind
   initialModel?: string
   pageTitle?: string
   historyBounds?: HistoryBounds | null
@@ -89,6 +90,7 @@ export function QueryBuilder({
   onStatusChange,
   initialDraft,
   initialModel,
+  initialKind,
   pageTitle,
   historyBounds,
   timeZone,
@@ -98,8 +100,12 @@ export function QueryBuilder({
   const id = useId()
   const { identity } = useErpSession()
 
-  const [model, setModel] = useState(initialDraft?.model ?? initialModel ?? "")
-  const [widgetKind, setWidgetKind] = useState<WidgetKind>(initialDraft?.kind ?? "chart")
+  const [model, setModel] = useState(() => initialDraft?.model ?? (
+    initialModel && !EXCLUDED_TABLES.has(initialModel) &&
+      QUERY_RESOURCE_KEYS.some(key => RESOURCE_REGISTRY[key]?.table === initialModel)
+      ? initialModel : ""
+  ))
+  const [widgetKind, setWidgetKind] = useState<WidgetKind>(initialDraft?.kind ?? initialKind ?? "chart")
   const [aggregation, setAggregation] = useState<string>(initialDraft?.aggregation ?? "count")
   const [aggField, setAggField] = useState(initialDraft?.measureField ?? "")
   const [groupBy, setGroupBy] = useState(initialDraft?.groupBy ?? "")
@@ -799,6 +805,8 @@ export function QueryBuilder({
             <p className="text-sm text-destructive" role="alert" data-testid={`qb-preview-${sourceState}`}>
               {sourceMessage ?? t(`reports.queryBuilder.sourceStates.${sourceState}`)}
             </p>
+          ) : previewResolution?.issues[0] ? (
+            <p className="text-sm text-destructive" role="alert">{previewResolution.issues[0].message}</p>
           ) : previewWidget ? (
             <div className="grid grid-cols-1 gap-4">
               <DashboardWidgetRenderer

@@ -930,6 +930,8 @@
       "replace": "Replace audience",
       "invalidAudience": "Use 64-character hexadecimal user identities and positive numeric role IDs.",
       "replaceImpact": "Users {{oldUsers}} → {{users}}. Roles {{oldGroups}} → {{groups}}. Viewers still need access to each source.",
+      "userChanges": "User IDs",
+      "roleChanges": "Role IDs",
       "incomplete": "Some insights could not be verified. Publishing and export are paused.",
       "personal": "Personal layout active",
       "arrangeMine": "Arrange my view",
