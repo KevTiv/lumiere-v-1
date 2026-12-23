@@ -51,6 +51,7 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await page.getByTestId("workspace-account-menu").click()
       await expect(page.getByTestId("workspace-user")).toContainText("Alpha Accountant")
       await expect(page.getByTestId("workspace-sign-out")).toBeVisible()
+      await page.getByRole("button", { name: "Layout", exact: true }).click()
       await expect(page.getByRole("group", { name: "Content width", exact: true })).toHaveCount(viewport.width >= 768 ? 1 : 0)
       await expect(page.getByRole("group", { name: "Workspace density", exact: true })).toBeVisible()
       const root = page.locator("html")
@@ -58,6 +59,7 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await expect(root).toHaveAttribute("data-density", hasTouch ? "comfortable" : "compact")
       const choice = hasTouch ? "compact" : "comfortable"
       await page.getByTestId(`workspace-density-${choice}`).click()
+      await page.getByRole("button", { name: "Appearance", exact: true }).click()
       await page.getByRole("button", { name: "Dark", exact: true }).click()
       await page.keyboard.press("Escape")
       await expect(page.getByTestId("workspace-content")).toHaveAttribute("data-content-width", "centered")
@@ -68,7 +70,7 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       await expect(root).not.toHaveAttribute("data-density-auto", "")
       await page.getByTestId("module-workspace-accounting-ledger").click()
       await page.getByTestId("module-tab-accounting-move-lines").click()
-      await expect(page.getByTestId("fixture-density-cell")).toHaveCSS("padding-top", hasTouch ? "12px" : "10px")
+      await expect(page.getByTestId("fixture-density-cell")).toHaveCSS("padding-top", hasTouch ? "12px" : "8px")
     })
 
     test("journal review keeps typed values and actions readable at the viewport", { tag: "@dialog-fit" }, async ({ page }) => {
@@ -231,6 +233,7 @@ for (const viewport of [{ width: 320, height: 844 }, { width: 390, height: 844 }
       test(`document review spaces the panes and keeps the draft next action reachable in ${density}`, { tag: ["@aside-fit", "@dialog-fit"] }, async ({ page }, testInfo) => {
         if (!hasTouch && density === "comfortable") {
           await page.getByTestId("workspace-account-menu").click()
+          await page.getByRole("button", { name: "Layout", exact: true }).click()
           await page.getByTestId("workspace-density-comfortable").click()
           await page.keyboard.press("Escape")
         }

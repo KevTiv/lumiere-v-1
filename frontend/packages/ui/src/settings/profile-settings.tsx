@@ -11,20 +11,8 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-
-
-import {
-  Moon,
-  Sun,
-  Monitor,
-  Palette,
-  Sparkles,
-  LayoutTemplate,
-  Circle,
-} from "lucide-react"
+import { AppearancePicker } from "../components/appearance-picker"
 import { useTranslation, languageOptions, languagePreference, profileLanguage, type DisplayLanguage, type LoanwordLanguage } from "@lumiere/i18n"
-import { useTheme } from "../components/theme-provider"
-import { cn } from "../lib/utils"
 
 interface ProfileSettingsProps {
   section: "profile" | "appearance"
@@ -61,7 +49,6 @@ function ProfileLanguageFields({ value }: { value?: string }) {
 
 export function ProfileSettings({ section }: ProfileSettingsProps) {
   const { t } = useTranslation()
-  const { theme, setTheme, palette, setPalette, shell, setShell } = useTheme()
   const { organizationId } = useErpSession()
   const { data: profile, isLoading } = useCurrentUserProfile(section === 'profile')
   const saveProfile = useUpdateUserProfile(BigInt(organizationId ?? 0))
@@ -78,7 +65,7 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
           </CardHeader>
           <CardContent className="space-y-4">
             {isLoading ? <p role="status">{t("settings.profile.loading")}</p> : profile ? (
-              <form key={`${profile.name}:${profile.timezone}:${profile.language}`} className="space-y-4" onSubmit={async event => {
+              <form key={`${profile.name}:${profile.timezone}`} className="space-y-4" onSubmit={async event => {
                 event.preventDefault()
                 const form = new FormData(event.currentTarget)
                 setProfileError(null)
@@ -102,7 +89,7 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
                   <div className="space-y-2"><Label htmlFor="profile-first-name">{t("settings.profile.firstName")}</Label><Input id="profile-first-name" name="firstName" defaultValue={profile.firstName ?? ''} /></div>
                   <div className="space-y-2"><Label htmlFor="profile-last-name">{t("settings.profile.lastName")}</Label><Input id="profile-last-name" name="lastName" defaultValue={profile.lastName ?? ''} /></div>
                   <div className="space-y-2"><Label htmlFor="profile-timezone">{t('settings.profile.timezone')}</Label><Input id="profile-timezone" name="timezone" defaultValue={profile.timezone ?? 'UTC'} required /></div>
-                  <ProfileLanguageFields value={profile.language} />
+                  <ProfileLanguageFields key={profile.language} value={profile.language} />
                 </div>
                 <p className="text-sm text-muted-foreground">{t("settings.profile.emailVerificationHint")}</p>
                 {profileError && <p role="alert" className="text-sm text-destructive">{profileError}</p>}
@@ -129,110 +116,11 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
 
   if (section === "appearance") {
     return (
-      <div className="space-y-(--group-gap)">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{t("settings.profile.theme")}</CardTitle>
-            <CardDescription>{t("settings.profile.themeDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-3 gap-4">
-              {[
-                { id: "light" as const, label: t("settings.profile.themes.light"), icon: Sun },
-                { id: "dark" as const, label: t("settings.profile.themes.dark"), icon: Moon },
-                { id: "system" as const, label: t("settings.profile.themes.system"), icon: Monitor },
-              ].map((opt) => {
-                const Icon = opt.icon
-                const active = theme === opt.id
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setTheme(opt.id)}
-                    className={cn(
-                      "p-4 rounded-lg border-2 transition-colors text-center",
-                      active
-                        ? "border-primary bg-primary/5"
-                        : "border-border hover:border-primary/50",
-                    )}
-                  >
-                    <Icon className="h-6 w-6 mx-auto mb-2" />
-                    <p className="text-sm font-medium">{opt.label}</p>
-                  </button>
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{t("settings.profile.palette")}</CardTitle>
-            <CardDescription>{t("settings.profile.paletteDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-2">
-              {[
-                { id: "default" as const, label: t("settings.profile.palettes.default"), icon: Circle },
-                { id: "ocean" as const, label: t("settings.profile.palettes.ocean"), icon: Palette },
-              ].map((opt) => {
-                const Icon = opt.icon
-                const active = palette === opt.id
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setPalette(opt.id)}
-                    className={cn(
-                      "p-4 rounded-lg border-2 transition-colors text-center",
-                      active
-                        ? "border-primary bg-primary/5"
-                        : "border-border hover:border-primary/50",
-                    )}
-                  >
-                    <Icon className="h-6 w-6 mx-auto mb-2" />
-                    <p className="text-sm font-medium">{opt.label}</p>
-                  </button>
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">{t("settings.profile.shell")}</CardTitle>
-            <CardDescription>{t("settings.profile.shellDesc")}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-4">
-              {[
-                { id: "default" as const, label: t("settings.profile.shells.default"), icon: LayoutTemplate },
-                { id: "css-art" as const, label: t("settings.profile.shells.cssArt"), icon: Sparkles },
-              ].map((opt) => {
-                const Icon = opt.icon
-                const active = shell === opt.id
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setShell(opt.id)}
-                    className={cn(
-                      "p-4 rounded-lg border-2 transition-colors text-center",
-                      active
-                        ? "border-primary bg-primary/5"
-                        : "border-border hover:border-primary/50",
-                    )}
-                  >
-                    <Icon className="h-6 w-6 mx-auto mb-2" />
-                    <p className="text-sm font-medium">{opt.label}</p>
-                  </button>
-                )
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardContent>
+          <AppearancePicker />
+        </CardContent>
+      </Card>
     )
   }
 

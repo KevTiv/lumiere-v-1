@@ -10,8 +10,6 @@ import { useTranslation } from "@lumiere/i18n"
 import { CompanySwitcher } from "../settings/company-switcher"
 import {
   ChevronDown,
-  ChevronLeft,
-  Menu,
   X,
   Lock,
   BookOpen,
@@ -23,8 +21,7 @@ import { useWorkspaceProfile } from "../lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible } from "../lib/workspace-profile"
 import { isFirstOrgSurfaceAdmitted } from "../lib/product-surface-catalog"
 import { Sidebar, SidebarProvider, SidebarResizeHandle, useSidebar } from "../components/sidebar"
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "../components/hover-card"
-import { NavigationPagePreview } from "./navigation-page-preview"
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/tooltip"
 import { DashboardWorkspaceContext, WorkspaceAccountMenu, useWorkspaceAccount } from "./dashboard-workspace"
 import { readPreference, writePreference } from "../lib/theme-storage"
 
@@ -60,7 +57,7 @@ function DashboardSidebarContent({
   navBadges,
 }: DashboardSidebarProps) {
   const inWorkspace = useContext(DashboardWorkspaceContext)
-  const { state, isMobile, toggleSidebar, setOpenMobile, forceCollapsed } = useSidebar()
+  const { state, isMobile, toggleSidebar, setOpenMobile } = useSidebar()
   const { checkPermission, isAdmin } = useRBAC()
   const pathname = usePathname()
   const router = useRouter()
@@ -72,8 +69,8 @@ function DashboardSidebarContent({
     isCollapsed ? "min-h-9 justify-center" : "min-h-(--control-height) px-2.5 py-1.5",
   )
   const itemInteraction = "transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-  const inactiveItem = "text-sidebar-foreground/75 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
-  const activeItem = "bg-sidebar-accent text-sidebar-accent-foreground"
+  const inactiveItem = "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+  const activeItem = "ui-sidebar-current bg-sidebar-primary font-semibold text-sidebar-primary-foreground"
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([])
   useEffect(() => {
     try {
@@ -111,8 +108,8 @@ function DashboardSidebarContent({
 
   return (
     <Sidebar collapsible="icon" variant={inWorkspace ? "workspace" : "sidebar"}>
-    <aside id="dashboard-navigation" data-testid="dashboard-sidebar" className="flex h-full min-h-0 min-w-0 flex-col bg-sidebar text-sidebar-foreground">
-      <div className={cn("flex h-[52px] shrink-0 items-center justify-between gap-1 border-b border-divider px-3", isCollapsed && "justify-center px-0")}>
+    <aside id="dashboard-navigation" data-testid="dashboard-sidebar" className="ui-workspace-sidebar flex h-full min-h-0 min-w-0 flex-col bg-sidebar text-sidebar-foreground group-data-[variant=workspace]:rounded-2xl">
+      <div className={cn("ui-sidebar-brand flex h-[52px] rounded-t-[inherit] shrink-0 items-center justify-between gap-1 border-b border-divider px-3", isCollapsed && "justify-center px-0")}>
         <CompanySwitcher
           variant="sidebar-header"
           collapsed={isCollapsed}
@@ -167,10 +164,7 @@ function DashboardSidebarContent({
                       onMouseEnter={() => router.prefetch(item.href)}
                       className={cn(itemLayout, itemInteraction, active ? activeItem : inactiveItem)}
                     >
-                      {active && !isCollapsed ? (
-                        <span className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-primary" aria-hidden="true" />
-                      ) : null}
-                      <Icon className="h-4 w-4 shrink-0" />
+                      <Icon className="size-4 shrink-0" />
                       {!isCollapsed && (
                         <span className="flex-1 truncate">{item.label}</span>
                       )}
@@ -187,18 +181,17 @@ function DashboardSidebarContent({
                     </Link>
                   )
                   return isCollapsed ? (
-                    <HoverCard key={item.href}>
-                      <HoverCardTrigger render={link} delay={250} closeDelay={100} />
-                      <HoverCardContent side="right" align="start" alignOffset={0} sideOffset={8}
-                        positionerClassName="pointer-events-none"
-                        className="pointer-events-none w-80 overflow-hidden p-0" data-testid="sidebar-page-preview">
-                        <div className="flex items-center gap-2 px-3 py-2.5">
-                          <Icon className="size-4 shrink-0 text-muted-foreground" />
-                          <span className="truncate font-medium">{item.label}</span>
-                        </div>
-                        <NavigationPagePreview item={item} />
-                      </HoverCardContent>
-                    </HoverCard>
+                    <Tooltip key={item.href} disableHoverablePopup>
+                      <TooltipTrigger render={link} delay={250} />
+                      <TooltipContent
+                        role="tooltip"
+                        side="right"
+                        sideOffset={8}
+                        className="max-w-64 px-2.5 text-[13px] font-medium [overflow-wrap:anywhere]"
+                      >
+                        {item.label}
+                      </TooltipContent>
+                    </Tooltip>
                   ) : link
                 }
 

@@ -1,0 +1,75 @@
+/* Clay */
+
+[data-preview-mode="light"][data-preview-palette="clay"],
+:root.light[data-palette="clay"] {
+  --background: 39 29% 97%;
+  --foreground: 14 18% 19%;
+  --card: 0 0% 100%;
+
+  --primary: 16 70% 39%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 40 20% 91%;
+  --muted: 40 29% 94%;
+  --muted-foreground: 18 17% 37%;
+  --accent: 26 84% 90%;
+  --accent-foreground: 16 61% 33%;
+  --border: 33 19% 85%;
+  --input: 23 6% 55%;
+
+  --header: 18 69% 30%;
+  --header-foreground: 36 100% 95%;
+  --sidebar: 37 39% 93%;
+  --sidebar-foreground: 23 31% 28%;
+  --sidebar-primary: 32 100% 75%;
+  --sidebar-primary-foreground: 20 71% 20%;
+  --sidebar-accent: 35 43% 81%;
+  --sidebar-border: 34 20% 82%;
+  --sidebar-title: var(--header-foreground);
+  --sidebar-title-bg: var(--header);
+  --sidebar-ring: var(--primary);
+
+  --chart-1: 15 67% 43%;
+  --chart-2: 181 63% 29%;
+  --chart-3: 70 41% 33%;
+  --chart-4: 296 26% 44%;
+  --chart-5: 220 46% 46%;
+}
+
+[data-preview-mode="dark"][data-preview-palette="clay"],
+.dark[data-palette="clay"] {
+  --background: 15 14% 11%;
+  --foreground: 37 100% 93%;
+  --card: 17 17% 16%;
+
+  --primary: 18 100% 75%;
+  --primary-foreground: 16 71% 15%;
+  --secondary: 19 14% 23%;
+  --muted: 20 14% 21%;
+  --muted-foreground: 24 31% 74%;
+  --accent: 13 44% 24%;
+  --accent-foreground: 20 100% 80%;
+  --border: 18 17% 27%;
+  --input: 32 12% 58%;
+
+  --header: 18 65% 20%;
+  --header-foreground: 31 100% 94%;
+  --sidebar: 23 30% 15%;
+  --sidebar-foreground: 34 61% 80%;
+  --sidebar-primary: 30 100% 75%;
+  --sidebar-primary-foreground: 20 65% 17%;
+  --sidebar-accent: 25 24% 22%;
+  --sidebar-border: 27 22% 28%;
+  --sidebar-title: var(--header-foreground);
+  --sidebar-title-bg: var(--header);
+
+  --chart-1: 17 100% 72%;
+  --chart-2: 174 52% 64%;
+  --chart-3: 73 52% 68%;
+  --chart-4: 278 79% 81%;
+  --chart-5: 215 96% 78%;
+}
+
+:root.light[data-palette="clay"] .ui-sidebar-current {
+  outline: 1.5px solid hsl(var(--sidebar-ring));
+  outline-offset: -1.5px;
+}

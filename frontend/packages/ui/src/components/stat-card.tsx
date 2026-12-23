@@ -84,7 +84,7 @@ export function StatCard({
         {Icon ? (
           <Icon className={cn("size-3.5 shrink-0", tone === "default" ? "text-muted-foreground" : toneIconClass[tone].split(" ").find((c) => c.startsWith("text-")))} aria-hidden="true" />
         ) : null}
-        <span title={typeof label === "string" ? label : undefined} className="min-w-0 truncate text-xs font-medium text-muted-foreground">{label}</span>
+        <span title={typeof label === "string" ? label : undefined} className="min-w-0 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">{label}</span>
         {helpConfig ? (
           <span
             className="opacity-0 transition-opacity group-hover/stat:opacity-100 focus-within:opacity-100"

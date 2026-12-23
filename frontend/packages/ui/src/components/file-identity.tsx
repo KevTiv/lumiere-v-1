@@ -104,7 +104,7 @@ export function FileIdentity({
   ].filter((part) => part && part !== "—")
   const actionClass = cn(
     focusStyle,
-    "max-w-full min-w-0 text-left font-medium text-primary underline-offset-2 hover:underline [overflow-wrap:anywhere]",
+    "inline-flex min-h-6 max-w-full min-w-0 items-center text-left font-medium text-primary pointer-coarse:min-h-11 underline-offset-2 hover:underline [overflow-wrap:anywhere]",
   )
   const boundedTitle = (
     <span
@@ -216,7 +216,7 @@ function FileNameDisclosure({
         className={cn(
           focusStyle,
           "max-w-full min-w-0 text-left text-xs text-muted-foreground underline-offset-2 hover:underline",
-          iconOnly ? "grid size-6 shrink-0 place-items-center" : "block",
+          iconOnly ? "grid size-6 shrink-0 place-items-center pointer-coarse:size-11" : "block min-h-6 pointer-coarse:min-h-11",
         )}
       >
         {iconOnly || !fileName ? (

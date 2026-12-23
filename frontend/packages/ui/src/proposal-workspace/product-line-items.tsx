@@ -2,8 +2,10 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { Trash2, GripVertical, ChevronUp, ChevronDown } from "lucide-react"
+import { SlidersHorizontal, Trash2, ChevronUp, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { productKindBadgeClass } from "@/lib/theme-colors"
 import type { ProposalLineItem } from "@lumiere/stdb/proposal-row-types"
@@ -56,131 +58,148 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
     onUpdate(rowBigint(item.id), qty, price, discount, notes || undefined)
   }
 
-  return (
-    <div className="rounded-md border border-border bg-background group">
-      <div className="flex items-center gap-2 px-3 py-2">
-        {onMove ? (
-          <div className="flex flex-col shrink-0">
-            <button
-              type="button"
-              aria-label={t("proposalWorkspace.productLineItems.moveUp", { defaultValue: "Move up" })}
-              title={t("proposalWorkspace.productLineItems.moveUp", { defaultValue: "Move up" })}
-              data-testid="proposal-line-item-move-up"
-              disabled={isReordering || isFirst}
-              onClick={() => onMove(rowBigint(item.id), "up")}
-              className="text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              <ChevronUp className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              aria-label={t("proposalWorkspace.productLineItems.moveDown", { defaultValue: "Move down" })}
-              title={t("proposalWorkspace.productLineItems.moveDown", { defaultValue: "Move down" })}
-              data-testid="proposal-line-item-move-down"
-              disabled={isReordering || isLast}
-              onClick={() => onMove(rowBigint(item.id), "down")}
-              className="text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              <ChevronDown className="h-3 w-3" />
-            </button>
-          </div>
-        ) : (
-          <GripVertical className="h-3.5 w-3.5 text-muted-foreground/40 shrink-0 cursor-grab" />
-        )}
+  const name = rowString(item.productName)
+  const quantityLabel = t("proposalWorkspace.productLineItems.quantityLabel")
+  const priceLabel = t("proposalWorkspace.productLineItems.priceLabel")
+  const detailsLabel = t("proposalWorkspace.productLineItems.details")
+  const discountLabel = t("proposalWorkspace.productLineItems.discountPercent")
+  const notesLabel = t("proposalWorkspace.productLineItems.notes")
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium truncate">{rowString(item.productName)}</span>
+  return (
+    <div role="group" aria-label={name} className="@container/line rounded-lg border bg-background">
+      <div className="grid items-center gap-3 p-3 @3xl/line:grid-cols-[minmax(0,1fr)_15rem_auto]">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
             {productType && (
-              <span className={cn("text-[11px] px-1.5 py-0.5 rounded-full font-medium", typeBadgeClass)}>
+              <span className={cn("rounded-full px-1.5 py-0.5 text-xs font-medium", typeBadgeClass)}>
                 {productType}
               </span>
             )}
           </div>
+          <span className="shrink-0 text-sm font-semibold tabular-nums">{formatCurrency(subtotal)}</span>
         </div>
 
-        {/* Qty */}
-        <div className="flex items-center gap-1 shrink-0">
-          <span className="text-xs text-muted-foreground">{t("proposalWorkspace.productLineItems.qty")}</span>
-          <input
-            type="number"
-            min={0}
-            step={0.01}
-            value={qty}
-            onChange={(e) => setQty(Number(e.target.value))}
-            onBlur={handleSave}
-            className="w-14 text-xs text-right border border-border rounded px-1.5 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-ring"
-          />
+        <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+          <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+            {quantityLabel}
+            <Input
+              type="number"
+              aria-label={`${quantityLabel} — ${name}`}
+              min={0}
+              step={0.01}
+              value={qty}
+              onChange={(e) => setQty(Number(e.target.value))}
+              onBlur={handleSave}
+              className="px-2 text-right tabular-nums text-foreground"
+            />
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+            {priceLabel}
+            <Input
+              type="number"
+              aria-label={`${priceLabel} — ${name}`}
+              min={0}
+              step={0.01}
+              value={price}
+              onChange={(e) => setPrice(Number(e.target.value))}
+              onBlur={handleSave}
+              className="px-2 text-right tabular-nums text-foreground"
+            />
+          </label>
         </div>
 
-        {/* Unit price */}
-        <div className="flex items-center gap-1 shrink-0">
-          <span className="text-xs text-muted-foreground">{t("proposalWorkspace.productLineItems.unitPrice")}</span>
-          <input
-            type="number"
-            min={0}
-            step={0.01}
-            value={price}
-            onChange={(e) => setPrice(Number(e.target.value))}
-            onBlur={handleSave}
-            className="w-20 text-xs text-right border border-border rounded px-1.5 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-ring"
-          />
-        </div>
-
-        {/* Subtotal */}
-        <span className="text-xs font-semibold text-foreground shrink-0 w-20 text-right">
-          {formatCurrency(subtotal)}
-        </span>
-
-        {/* Expand / delete */}
-        <div className="flex items-center gap-1 shrink-0">
-          <button
-            onClick={() => setExpanded((v) => !v)}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors px-1"
-          >
-            {expanded ? t("proposalWorkspace.productLineItems.collapse") : t("proposalWorkspace.productLineItems.expand")}
-          </button>
-          <button
-            onClick={() => onDelete(rowBigint(item.id))}
-            className="p-0.5 rounded hover:bg-destructive/10 hover:text-destructive text-muted-foreground transition-colors opacity-0 group-hover:opacity-100"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-1 @3xl/line:self-end">
+          {onMove && (
+            <div className="flex gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={`${t("proposalWorkspace.productLineItems.moveUp")} — ${name}`}
+                title={t("proposalWorkspace.productLineItems.moveUp")}
+                data-testid="proposal-line-item-move-up"
+                disabled={isReordering || isFirst}
+                onClick={() => onMove(rowBigint(item.id), "up")}
+              >
+                <ChevronUp />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={`${t("proposalWorkspace.productLineItems.moveDown")} — ${name}`}
+                title={t("proposalWorkspace.productLineItems.moveDown")}
+                data-testid="proposal-line-item-move-down"
+                disabled={isReordering || isLast}
+                onClick={() => onMove(rowBigint(item.id), "down")}
+              >
+                <ChevronDown />
+              </Button>
+            </div>
+          )}
+          <div className="ml-auto flex gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              title={detailsLabel}
+              aria-label={`${detailsLabel} — ${name}`}
+              aria-expanded={expanded}
+              onClick={() => setExpanded((v) => !v)}
+            >
+              <SlidersHorizontal />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("proposalWorkspace.productLineItems.delete", { product: name })}
+              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => onDelete(rowBigint(item.id))}
+            >
+              <Trash2 />
+            </Button>
+          </div>
         </div>
       </div>
 
-      {/* Expanded row: discount + notes */}
       {expanded && (
-        <div className="border-t border-border px-3 py-2 space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground w-16 shrink-0">{t("proposalWorkspace.productLineItems.discountPercent")}</span>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              step={0.5}
-              value={discount}
-              onChange={(e) => setDiscount(Number(e.target.value))}
-              onBlur={handleSave}
-              className="w-16 text-xs text-right border border-border rounded px-1.5 py-0.5 bg-background focus:outline-none focus:ring-1 focus:ring-ring"
-            />
+        <div className="grid gap-3 border-t p-3 text-xs text-muted-foreground @xl/line:grid-cols-[12rem_minmax(0,1fr)]">
+          <div>
+            <label className="grid gap-1">
+              {discountLabel}
+              <Input
+                type="number"
+                aria-label={`${discountLabel} — ${name}`}
+                min={0}
+                max={100}
+                step={0.5}
+                value={discount}
+                onChange={(e) => setDiscount(Number(e.target.value))}
+                onBlur={handleSave}
+                className="text-right tabular-nums text-foreground"
+              />
+            </label>
             {discount > 0 && (
-              <span className="text-xs text-muted-foreground">
-                = {formatCurrency(subtotal)} ({t("proposalWorkspace.productLineItems.saved", { amount: formatCurrency(qty * price * discount / 100) })})
-              </span>
+              <p className="mt-1">
+                {t("proposalWorkspace.productLineItems.saved", { amount: formatCurrency(qty * price * discount / 100) })}
+              </p>
             )}
           </div>
-          <div className="flex items-start gap-2">
-            <span className="text-xs text-muted-foreground w-16 shrink-0 pt-1">{t("proposalWorkspace.productLineItems.notes")}</span>
-            <Textarea variant="plain"
+          <label className="grid min-w-0 gap-1">
+            {notesLabel}
+            <Textarea
+              variant="plain"
+              aria-label={`${notesLabel} — ${name}`}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               onBlur={handleSave}
               rows={2}
               placeholder={t("proposalWorkspace.productLineItems.additionalNotes")}
-              className="field-sizing-fixed min-h-0 w-auto flex-1 rounded px-1.5 py-0.5 text-xs md:text-xs resize-none shadow-none focus-visible:ring-1"
+              className="field-sizing-fixed min-h-16 text-foreground"
             />
-          </div>
+          </label>
         </div>
       )}
     </div>
@@ -200,8 +219,8 @@ export function ProductLineItems({ items, products, onUpdate, onDelete, onMove, 
   }, 0)
 
   return (
-    <div className="mt-3 space-y-1.5">
-      <div className="flex items-center justify-between mb-1">
+    <div className="mt-3 min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">{t("proposalWorkspace.productLineItems.productsAndServices")}</span>
         <span className="text-xs font-semibold text-foreground">{formatCurrency(total)}</span>
       </div>

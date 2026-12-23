@@ -4,6 +4,7 @@ import {
   createBuiltinWidgetCatalog,
   createDefaultPageLayout,
   createPageCompositionHistory,
+  createPageContentSection,
   createPageWidgetPlacement,
   includeRequiredPageWidgets,
   insertPageWidget,
@@ -33,6 +34,11 @@ const second: PageWidgetPlacement = {
 }
 
 describe("page composition draft model", () => {
+  it("preserves catalog names when a widget provides its own heading", () => {
+    const section = createPageContentSection({ id: "queues", title: "Work queues", hideTitle: true, content: null })
+    expect(createBuiltinWidgetCatalog([section])[0]?.title).toBe("Work queues")
+  })
+
   it("restores native work in legacy layouts without changing saved placements or their order", () => {
     const catalog = [
       {

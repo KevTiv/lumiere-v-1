@@ -220,6 +220,10 @@ for (const { width, mode } of [
     const assistant = page.getByTestId("erp-ai-chat-panel")
     await expect(assistant).toHaveAttribute("data-mode", mode)
     if (mode === "side") {
+      // Docking collapses the sidebar, moving the dashboard across grid breakpoints.
+      await page.locator('[data-slot="sidebar-container"]').evaluate(async (sidebar) => {
+        await Promise.allSettled(sidebar.getAnimations().map((animation) => animation.finished))
+      })
       expect(await expectLayout()).toBeLessThan(closedWidth)
     } else {
       await assistant.getByRole("button", { name: "Close", exact: true }).click()

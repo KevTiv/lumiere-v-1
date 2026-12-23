@@ -270,7 +270,9 @@
       "recordLeftList": "The previous record is no longer in this list.",
       "loadedRecordCount": "{{shown}} of {{total}} loaded records",
       "bulkActions": "Bulk actions",
-      "clearAll": "Clear all"
+      "clearAll": "Clear all",
+      "gridView": "Grid view",
+      "listView": "List view"
     },
     "retry": "Retry",
     "recordsDenied": "You do not have access to these records.",
