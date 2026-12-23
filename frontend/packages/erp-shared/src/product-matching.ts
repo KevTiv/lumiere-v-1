@@ -12,7 +12,8 @@ export function catalogSku(value: unknown): string | null {
   if (value == null) return ""
   if (typeof value !== "string") return null
   const key = value.trim().toUpperCase()
-  if (key.startsWith("HIST-") || /\p{Cc}/u.test(key)) return null
+  if (key === "UNKNOWN" || /^(?:HIST|FIXTURE)(?:$|[-_: ])/.test(key) || /\p{Cc}/u.test(key)) return null
+  if (new TextEncoder().encode(value.trim()).length > 160) return null
   return key
 }
 
@@ -21,7 +22,7 @@ export function productSkus(row: RowValueMap) {
   let invalid = false
   for (const field of skuFields) {
     const key = catalogSku(row[field])
-    if (key === null || key === "UNKNOWN") invalid = true
+    if (key === null) invalid = true
     else if (key) keys.add(key)
   }
   return { keys, invalid }

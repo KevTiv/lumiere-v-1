@@ -1,6 +1,8 @@
 "use client"
 
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -33,6 +35,8 @@ import {
 import type { SavedImportScope } from "./use-saved-import-task"
 import type { ChatImportTask } from "./chat-import-task"
 import type { ImportPreparationSection } from "./import-preparation"
+
+const SourceProfiles = lazy(() => import("./source-profiles"))
 
 export type DataImportWorkspaceProps = {
   organizationId: number
@@ -105,6 +109,7 @@ function ScopedWorkspace({
     () => ({ identity, organizationId, companyId }),
     [identity, organizationId, companyId],
   )
+  const [profilesOpen, setProfilesOpen] = useState(false)
   const [resumeSavedTask, setResumeSavedTask] = useState(resumeAtNextStep)
   const [intakeGoal, setIntakeGoal] = useState(() => syncUrl && !taskId ? readSavedImportGoal(urlSearch ?? "") : undefined)
   const [location, setLocation] = useState<ImportTaskLocation | null>(() => {
@@ -250,6 +255,16 @@ function ScopedWorkspace({
           </a>
         </nav>
       ) : null}
+      <details className="rounded-lg border px-3 text-sm" onToggle={(event) => setProfilesOpen(event.currentTarget.open)}>
+        <summary className="cursor-pointer py-3 font-medium">
+          {t("settings.sourceProfiles.title", { defaultValue: "Source profiles and review requests" })}
+        </summary>
+        {profilesOpen && (
+          <Suspense fallback={<p role="status">{t("settings.sourceProfiles.loading", { defaultValue: "Loading profiles…" })}</p>}>
+            <SourceProfiles scope={scope} />
+          </Suspense>
+        )}
+      </details>
       {!initialReviewId || taskId ? (
         <SavedImportEntries
           scope={scope}

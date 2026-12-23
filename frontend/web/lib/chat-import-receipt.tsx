@@ -7,6 +7,7 @@ import { ImportTaskStatusCard } from "@lumiere/ui/ai-chat/import-task-status-car
 import { Button } from "@lumiere/ui/components/button"
 import { CurrencyFormatProvider } from "@lumiere/ui"
 import { chatImportReceiptKey, type ChatImportScope } from "./chat-import-task"
+import { ChatChangesetCard } from "./chat-changeset-card"
 import { apiFetch } from "./api-fetch"
 import {
   readChatImportPostingStatus,
@@ -18,9 +19,11 @@ export function ChatImportReceipt({
   scope,
   taskId,
   onOpen,
+  reviewEnabled = false,
 }: {
   scope: ChatImportScope
   taskId: string
+  reviewEnabled?: boolean
   onOpen?: (view: ImportTaskView) => void
 }) {
   const { t } = useTranslation()
@@ -103,6 +106,26 @@ export function ChatImportReceipt({
         onOpen={onOpen}
         onRefresh={refresh}
       />
+      {reviewEnabled &&
+        receipt.isFetchedAfterMount &&
+        !receipt.isPaused &&
+        status.taskId === taskId &&
+        status.companyId === String(scope.companyId) &&
+        status.organizationId === String(scope.organizationId) &&
+        status.changesetReview && (
+          <ChatChangesetCard
+            key={JSON.stringify([
+              ...queryKey,
+              status.changesetReview.canReview
+                ? status.changesetReview.grantRevision
+                : null,
+            ])}
+            scope={scope}
+            taskId={taskId}
+            access={status.changesetReview}
+            onHandoff={onOpen ? () => onOpen("sources") : undefined}
+          />
+        )}
     </CurrencyFormatProvider>
   )
 }

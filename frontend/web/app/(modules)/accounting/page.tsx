@@ -1,3 +1,4 @@
+import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { FormalWork } from "../formalities/work-list"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
@@ -25,6 +26,7 @@ export default async function AccountingPage() {
   return (
     <>
       <FormalWork view="accounting" />
+      <PageChangesetInsights organizationId={session.organizationId} surface="accounting" />
       <AccountingClient
         initialFiscalYears={fiscalYears}
         initialAccountPeriods={accountPeriods}
