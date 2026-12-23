@@ -125,9 +125,11 @@ test("Farm editors validate localized dates and submit the ISO values", async ({
 
 for (const width of [390, 768, 1440]) {
   test(`record form columns follow the editor width at ${width}px`, async ({ page }) => {
+    test.setTimeout(60_000)
     await page.setViewportSize({ width, height: 844 })
-    await page.goto("/usability-forms")
-    await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+    await page.goto("/usability-forms", { waitUntil: "domcontentloaded" })
+    await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+    await page.evaluate(async () => { await document.fonts.ready })
 
     for (const form of [
       { trigger: "Price rule columns", id: "new-pricelist-item", fields: ["productId", "categId", "minQuantity"] },

@@ -1,5 +1,6 @@
 "use client"
 
+import { useWorkspaceView } from "../lib/power-view"
 import { useLayoutEffect, useState } from "react"
 import { useOptionalTheme } from "../components/theme-provider"
 import { parseDensity, type Density } from "../lib/workspace-density"
@@ -8,10 +9,13 @@ export type TableDensity = Density
 
 /** Only an explicit list preference overrides the workspace. Clearing it resumes live inheritance. */
 export function useTableDensity(listKey?: string) {
-  const workspace = useOptionalTheme()?.density ?? "comfortable"
+  const { power, listScope } = useWorkspaceView()
+  const density = useOptionalTheme()?.density
+  const workspace = power ? "compact" : density ?? "comfortable"
+  const scopedKey = listKey && power && listScope ? `${listScope}:power:${listKey}` : listKey
   const [override, setOverride] = useState<TableDensity>()
   const [loadedKey, setLoadedKey] = useState<string>()
-  const key = listKey ? `${listKey}:density` : undefined
+  const key = scopedKey ? `${scopedKey}:density` : undefined
 
   useLayoutEffect(() => {
     if (key) {

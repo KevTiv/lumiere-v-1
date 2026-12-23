@@ -77,6 +77,8 @@ export interface SavedTableFilter {
   name: string
   search: string
   filters: Record<string, string>
+  /** Absent on older saved filters, which leave the current columns alone. */
+  hiddenColumns?: string[]
 }
 
 export const MAX_SAVED_FILTERS = 20
@@ -92,7 +94,7 @@ export function readSavedFilters(value: unknown, allowedKeys: ReadonlySet<string
   const seen = new Set<string>()
   for (const item of value) {
     if (item === null || typeof item !== "object") continue
-    const raw = item as { name?: unknown; search?: unknown; filters?: unknown }
+    const raw = item as { name?: unknown; search?: unknown; filters?: unknown; hiddenColumns?: unknown }
     if (typeof raw.name !== "string" || !raw.name.trim() || seen.has(raw.name)) continue
     const filters: Record<string, string> = {}
     if (raw.filters !== null && typeof raw.filters === "object" && !Array.isArray(raw.filters)) {
@@ -101,7 +103,11 @@ export function readSavedFilters(value: unknown, allowedKeys: ReadonlySet<string
       }
     }
     seen.add(raw.name)
-    result.push({ name: raw.name, search: typeof raw.search === "string" ? raw.search : "", filters })
+    result.push({
+      name: raw.name, search: typeof raw.search === "string" ? raw.search : "", filters,
+      ...(Array.isArray(raw.hiddenColumns) && raw.hiddenColumns.every(key => typeof key === "string")
+        ? { hiddenColumns: [...new Set<string>(raw.hiddenColumns)] } : {}),
+    })
   }
   return result.slice(0, MAX_SAVED_FILTERS)
 }
@@ -122,9 +128,9 @@ export function upsertSavedFilter(
   const name = entry.name.trim()
   const filters = activeFilterEntries(entry.filters)
   const search = entry.search.trim()
-  if (!name || (Object.keys(filters).length === 0 && !search)) return [...saved]
+  if (!name || (Object.keys(filters).length === 0 && !search && !entry.hiddenColumns)) return [...saved]
   const next = saved.filter((item) => item.name.toLowerCase() !== name.toLowerCase())
-  next.push({ name, search, filters })
+  next.push({ name, search, filters, ...(entry.hiddenColumns && { hiddenColumns: [...entry.hiddenColumns] }) })
   return next.slice(-MAX_SAVED_FILTERS)
 }
 

@@ -152,7 +152,7 @@
   "packages/ui/src/lib/pos-entity-configs.ts": 2,
   "packages/ui/src/lib/proposals-entity-configs.ts": 2,
   "packages/ui/src/lib/purchasing-entity-configs.ts": 2,
-  "packages/ui/src/lib/rbac-defaults.ts": 5,
+  "packages/ui/src/lib/rbac-defaults.ts": 2,
   "packages/ui/src/lib/rbac-types.ts": 1,
   "packages/ui/src/lib/record-search.ts": 1,
   "packages/ui/src/lib/runtime-list-config.ts": 3,

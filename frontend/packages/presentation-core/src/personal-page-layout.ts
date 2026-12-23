@@ -17,6 +17,11 @@ export type {
 
 const schemaId = "urn:lumiere:personal-page-layout:v1";
 const ajv = new Ajv({ strict: false, allErrors: false });
+ajv.addFormat("uint16", {
+  type: "number",
+  validate: (value: number) =>
+    Number.isInteger(value) && value >= 0 && value <= 65535,
+});
 ajv.addSchema(schema, schemaId);
 const saved = ajv.compile<PersonalPageLayoutResponse>({
   $ref: `${schemaId}#/definitions/PersonalPageLayoutResponse`,
@@ -46,6 +51,11 @@ function validPlacements(layout: PersonalPageLayout | null): boolean {
   const instances = new Set<string>();
   const builtins = new Set<string>();
   for (const widget of layout.widgets) {
+    if (
+      widget.section !== undefined &&
+      (!widget.section.trim() || /\p{Cc}/u.test(widget.section))
+    )
+      return false;
     if (instances.has(widget.id)) return false;
     instances.add(widget.id);
     if (widget.source === "saved") {

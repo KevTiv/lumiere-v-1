@@ -139,54 +139,28 @@ function readOrgPermissionEnumTag(value: unknown): string | null {
   return null
 }
 
-function orgPermissionActionToUiAction(action: unknown): Action | "*" {
-  const tag = readOrgPermissionEnumTag(action)
-  switch (tag) {
-    case "Read":
-      return "read"
-    case "Write":
-      return "write"
-    case "Create":
-      return "create"
-    case "Delete":
-      return "delete"
-    case "All":
-      return "*"
-    default:
-      return "read"
-  }
+function orgPermissionActionToUiAction(action: unknown): Action | "*" | null {
+  const tag = readOrgPermissionEnumTag(action)?.toLowerCase()
+  if (tag === "read" || tag === "write" || tag === "create" || tag === "delete") return tag
+  return tag === "all" ? "*" : null
 }
 
 function orgPermissionSubjectToPolicySubject(
   subject: unknown,
   roleId: bigint | number | null | undefined,
 ): string | null {
-  const tag = readOrgPermissionEnumTag(subject)
-  if (tag === "Role") {
-    const numeric =
-      typeof subject === "object" && subject !== null
-        ? (subject as Record<string, unknown>).Role ??
-          (subject as Record<string, unknown>).role ??
-          roleId
-        : roleId
-    if (numeric == null || numeric === "") return null
-    return String(numeric)
+  const tag = readOrgPermissionEnumTag(subject)?.toLowerCase()
+  const record = subject && typeof subject === "object" ? subject as Record<string, unknown> : {}
+  if (tag === "role") {
+    const numeric = record.Role ?? record.role ?? record.value ?? roleId
+    return numeric != null && /^\d+$/.test(String(numeric)) ? String(numeric) : null
   }
-  if (tag === "User") {
-    const raw =
-      typeof subject === "object" && subject !== null
-        ? (subject as Record<string, unknown>).User ??
-          (subject as Record<string, unknown>).user
-        : null
-    if (raw == null) return null
-    if (typeof raw === "string") return raw.toLowerCase()
-    if (typeof raw === "object" && raw !== null && "toHexString" in raw) {
-      return String((raw as { toHexString?: () => string }).toHexString?.() ?? raw)
-        .toLowerCase()
-    }
-    return String(raw).toLowerCase()
-  }
-  return null
+  if (tag !== "user") return null
+  const raw = record.User ?? record.user ?? record.value
+  const value = typeof raw === "object" && raw !== null
+    ? (raw as { toHexString?: () => string }).toHexString?.() ?? (raw as { __identity__?: unknown }).__identity__
+    : raw
+  return typeof value === "string" && value ? value.replace(/^0x/i, "").toLowerCase() : null
 }
 
 export function mapOrgPermissionRowsToPolicyRules(
@@ -202,9 +176,10 @@ export function mapOrgPermissionRowsToPolicyRules(
     const subject = orgPermissionSubjectToPolicySubject(row.subject, roleId)
     if (!subject) return
 
-    const effectTag = readOrgPermissionEnumTag(row.effect)
-    const effect: Effect = effectTag === "Deny" ? "deny" : "allow"
+    const effectTag = readOrgPermissionEnumTag(row.effect)?.toLowerCase()
     const action = orgPermissionActionToUiAction(row.action)
+    if (!action || (effectTag !== "allow" && effectTag !== "deny")) return
+    const effect: Effect = effectTag
     const rowId = row.id ?? index
 
     rules.push({
@@ -314,7 +289,7 @@ export function matchingPermissionRule<T extends Pick<PolicyRule, "resource" | "
 export function actionsMatch(ruleAction: Action | "*", requested: Action): boolean {
   if (String(ruleAction) === 'view') return String(requested) === 'read' || String(requested) === 'view'
   if (ruleAction === 'read' && String(requested) === 'view') return true
-  if (ruleAction === "*") return true
+  if (ruleAction === "*" || String(ruleAction) === "all") return true
   if (ruleAction === requested) return true
   // `admin` is a server-enforced capability. A broad UI `manage` policy must
   // not silently grant it; only an exact or wildcard rule can do that.
@@ -513,6 +488,32 @@ export const defaultPolicies: PolicyRule[] = []
 // Resource groups for admin UI
 export const resourceGroups: ResourceGroup[] = [
   {
+    id: "personalization",
+    label: "Personal pages and widgets",
+    resources: [
+      { resource: "personal_page", label: "Edit and reset own pages", actions: ["write"] },
+      { resource: "list_view_default", label: "Publish company and role list defaults", actions: ["write"] },
+      { resource: "dashboard_widget", label: "Reusable widgets", actions: ["read", "create", "write"] },
+      { resource: "dashboard", label: "Shared dashboards", actions: ["read", "create", "write"] },
+    ],
+  },
+  {
+    id: "finance",
+    label: "Accounting and reporting duties",
+    resources: [
+      { resource: "account_move", label: "Invoices, bills and journals", actions: ["read", "create", "write"] },
+      { resource: "account_move_line", label: "Journal items", actions: ["read"] },
+      { resource: "account_bank_statement", label: "Bank statements", actions: ["read", "write"] },
+      { resource: "account_bank_statement_line", label: "Statement lines", actions: ["read", "write"] },
+      { resource: "account_payment", label: "Payment records", actions: ["read", "write"] },
+      { resource: "payment", label: "Payment operations", actions: ["create", "post", "reconcile", "reverse", "cancel"] },
+      { resource: "financial_report", label: "Financial reports", actions: ["read", "create", "write", "delete"] },
+      { resource: "report_template", label: "Report templates", actions: ["read", "create", "write"] },
+      { resource: "scheduled_report", label: "Report schedules", actions: ["read", "create", "write"] },
+      { resource: "analytics_metric", label: "Analytics metrics", actions: ["read", "create", "write"] },
+    ],
+  },
+  {
     id: "modules",
     label: "Modules",
     resources: [
@@ -524,9 +525,11 @@ export const resourceGroups: ResourceGroup[] = [
       { resource: "module:purchasing", label: "Purchasing", actions: ["read"] },
       { resource: "module:hr", label: "HR & People", actions: ["read"] },
       { resource: "module:manufacturing", label: "Manufacturing", actions: ["read"] },
+      { resource: "farm_batch", label: "Production and jobs", actions: ["read"] },
       { resource: "module:projects", label: "Projects", actions: ["read"] },
       { resource: "module:iot", label: "IoT", actions: ["read"] },
       { resource: "module:map", label: "Map", actions: ["read"] },
+      { resource: "module:fleet", label: "Fleet", actions: ["read"] },
       { resource: "module:documents", label: "Documents", actions: ["read"] },
       { resource: "module:proposals", label: "Proposals", actions: ["read"] },
       { resource: "module:calendar", label: "Calendar", actions: ["read"] },

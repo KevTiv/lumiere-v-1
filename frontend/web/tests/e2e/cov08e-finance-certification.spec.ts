@@ -149,13 +149,16 @@ test.describe(
 
       const archiveAction = page.getByTestId("entity-action-arch")
       await expect(archiveAction).toBeEnabled()
+      await archiveAction.click()
+      const confirmation = page.getByTestId("entity-action-confirm")
+      await expect(confirmation).toContainText("Archive 1 of 1 selected reports?")
       const [accepted] = await Promise.all([
         page.waitForResponse(
           (response) =>
             matchesOperationResponse(response, "archive_financial_report"),
           { timeout: 30_000 },
         ),
-        archiveAction.click(),
+        confirmation.getByRole("button", { name: "Archive", exact: true }).click(),
       ])
       expect(accepted.ok()).toBe(true)
 

@@ -58,11 +58,11 @@ test("gallery preview, adding, sizing and drag reorder persist through reload", 
   const grid = page.getByTestId("page-composition-grid")
   const added = grid.locator('[data-widget-key="saved:101"]')
   await expect(added.locator(".recharts-bar").first()).toBeVisible()
-  await added
+  await page
     .getByRole("combobox", { name: "Width of Invoices by month" })
     .click()
   await page.getByRole("option", { name: "Wide", exact: true }).click()
-  await added
+  await page
     .getByRole("button", {
       name: "Move Invoices by month earlier",
       exact: true,
@@ -73,15 +73,16 @@ test("gallery preview, adding, sizing and drag reorder persist through reload", 
     "saved:101",
   )
 
+  await grid.getByRole("button", { name: "Edit Open orders" }).hover()
   await grid
     .getByRole("button", { name: "Drag Open orders", exact: true })
     .dragTo(
       grid.getByRole("button", {
-        name: "Drag Confirmed order value",
+        name: "Edit Confirmed order value",
         exact: true,
       }),
-      // The first movement activates the pointer sensor. Continue moving over the target.
-      { steps: 12 },
+      // Travel through the grip activation threshold before entering the target.
+      { steps: 16 },
     )
   await expect(grid.locator("[data-placement-id]").first()).toHaveAttribute(
     "data-widget-key",
@@ -208,6 +209,7 @@ test("native table accepts widgets immediately below it and remains movable at d
     header.getByRole("button", { name: "Edit page", exact: true }),
   ).toBeVisible()
   await header.getByRole("button", { name: "Edit page", exact: true }).click()
+  await page.getByRole("button", { name: "Edit Sales orders" }).hover()
   await page
     .getByRole("button", { name: "Add widget below Sales orders", exact: true })
     .click()
@@ -229,6 +231,9 @@ test("native table accepts widgets immediately below it and remains movable at d
     "builtin:order-table",
     "saved:101",
   ])
+  await page
+    .getByRole("button", { name: "Edit Sales orders", exact: true })
+    .click()
   await page
     .getByRole("button", { name: "Move Sales orders later", exact: true })
     .click()
@@ -264,4 +269,145 @@ test("native table accepts widgets immediately below it and remains movable at d
     ),
   ).toBeLessThanOrEqual(1)
   await page.getByRole("button", { name: "Cancel", exact: true }).click()
+})
+
+test("insertion below a KPI protects its row and accepts a companion chart, a heading and a responsive preview", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  const grid = page.getByTestId("page-composition-grid")
+  await button("Edit page").click()
+  await button("Add widget below Confirmed order value").click()
+  const gallery = page.getByRole("dialog")
+  await expect(
+    gallery.getByRole("button", { name: /^Invoices by month/ }),
+  ).toHaveAttribute("aria-pressed", "true")
+  const size = gallery.getByRole("combobox", { name: "New widget width" })
+  const chart = gallery.getByTestId("library-preview")
+  const half = await chart.evaluate((node) => node.clientWidth)
+  await size.click()
+  await page.getByRole("option", { name: "Full width" }).click()
+  await expect
+    .poll(() => chart.evaluate((node) => node.clientWidth))
+    .toBeGreaterThan(half)
+  await size.click()
+  await page.getByRole("option", { name: "Half width" }).click()
+  await button("Add to page").click()
+  const geometry = () =>
+    grid
+      .locator("[data-placement-id]")
+      .evaluateAll((items) =>
+        items.map((node) => node.getBoundingClientRect().top),
+      )
+  const positions = await geometry()
+  expect(positions[1]).toBe(positions[0])
+  expect(positions[2]).toBe(positions[0])
+  expect(positions[3]).toBeGreaterThan(positions[0]!)
+  await page.getByLabel("Section name", { exact: true }).fill("Invoicing")
+  await button("Apply section name").click()
+  await expect(grid.getByRole("heading", { name: "Invoicing" })).toBeVisible()
+  await button("Add beside").click()
+  await expect(
+    gallery.getByRole("button", { name: /^Invoice payment status/ }),
+  ).toHaveAttribute("aria-pressed", "true")
+  await button("Add to page").click()
+  const pair = await geometry()
+  expect(pair[3]).toBe(pair[4])
+  await button("Preview").click()
+  await button("Phone width").click()
+  await expect(button("Edit Open orders")).toHaveCount(0)
+  const stacked = await geometry()
+  expect(stacked[1]).toBeGreaterThan(stacked[0]!)
+  await expect(page.getByTestId("fixture-saved-layout")).toHaveText(
+    '{"value":null,"revision":null}',
+  )
+  await button("Back to editing").click()
+  await button("Done").click()
+  await button("Edit page").waitFor()
+  await page.reload()
+  await expect(grid.getByRole("heading", { name: "Invoicing" })).toBeVisible()
+  const saved = await geometry()
+  expect(saved[3]).toBe(saved[4])
+})
+
+test("keyboard sorting keeps focus through undo and redo across row changes", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  await button("Edit page").click()
+  const grip = button("Drag Open orders")
+  const first = page
+    .getByTestId("page-composition-grid")
+    .locator("[data-placement-id]")
+    .first()
+  await grip.focus()
+  await page.keyboard.press("Space")
+  await expect(grip).toHaveAttribute("aria-pressed", "true")
+  await page.keyboard.press("ArrowLeft")
+  // The keyboard sensor moves the widget before the drop target updates.
+  await expect(first).toHaveAttribute("data-drop-target", "true")
+  await page.keyboard.press("Space")
+  await expect(first).toHaveAttribute("data-widget-key", "builtin:open-orders")
+  await expect(grip).toBeFocused()
+  await page.keyboard.press("Control+z")
+  await expect(first).toHaveAttribute(
+    "data-widget-key",
+    "builtin:confirmed-order-value",
+  )
+  await expect(grip).toBeFocused()
+  await page.keyboard.press("Control+Shift+z")
+  await expect(first).toHaveAttribute("data-widget-key", "builtin:open-orders")
+  await expect(grip).toBeFocused()
+  await button("Add widget").click()
+  await page.getByRole("combobox", { name: "Placement" }).click()
+  await page.getByRole("option", { name: "Top of page" }).click()
+  await button("Add to page").click()
+  await expect(first).toHaveAttribute("data-widget-key", "saved:101")
+})
+
+test("resize snaps and undoes in one step, and phone settings modify the same draft", async ({
+  page,
+}) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  await button("Edit page").click()
+  const handle = button("Resize Confirmed order value")
+  const bounds = await handle.boundingBox()
+  if (!bounds) throw new Error("Missing resize handle")
+  await page.mouse.move(bounds.x + 10, bounds.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + 155, bounds.y + 10, { steps: 8 })
+  await page.mouse.up()
+  const width = page.getByRole("combobox", {
+    name: "Width of Confirmed order value",
+  })
+  await expect(width).toContainText("Half width")
+  await button("Undo").click()
+  await expect(width).toContainText("Third width")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole("complementary")).toHaveCount(0)
+  if (await page.getByRole("dialog").count())
+    await page.keyboard.press("Escape")
+  await button("Edit Open orders").click()
+  const sheet = page.getByRole("dialog", { name: "Widget settings" })
+  await sheet.getByLabel("Minimum height").click()
+  await page.getByRole("option", { name: "320 px" }).click()
+  await sheet.getByLabel("Start a new row").check()
+  await page.keyboard.press("Escape")
+  await expect(sheet).toHaveCount(0)
+  await button("Done").click()
+  await button("Edit page").waitFor()
+  await expect(page.getByTestId("fixture-saved-layout")).toContainText(
+    '"minHeight":320',
+  )
+  await expect(page.getByTestId("fixture-saved-layout")).toContainText(
+    '"startRow":true',
+  )
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBe(0)
 })

@@ -182,6 +182,8 @@ export interface StatCardsWidget extends BaseWidget {
 
 export interface CustomWidget extends BaseWidget {
   type: "custom"
+  /** Library classification only. Native rendering remains private to the host. */
+  libraryKind?: "kpi" | "chart" | "table"
   component: React.ComponentType<{ data: unknown }>
   data: unknown
 }

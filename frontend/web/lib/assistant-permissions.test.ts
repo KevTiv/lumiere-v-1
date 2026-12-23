@@ -161,9 +161,9 @@ test("record questions, typed reads and native cards use the same surface and re
 test("page editing and saved widget access are independent, actor-bound decisions", () => {
   const { rbac } = policy(["module:sales:read", "dashboard_widget:read"])
   const allows = assistantAllows(rbac, actor)
-  assert.deepEqual(assistantPagePermissions(allows, "sales"), { permitted: true, canReadWidgets: true, canCreateWidgets: false })
+  assert.deepEqual(assistantPagePermissions(allows, "sales"), { permitted: true, editable: false, canReadWidgets: true, canCreateWidgets: false })
   for (const denied of [assistantAllows(rbac, "other"), (resource: string) => resource === "dashboard_widget"]) {
-    assert.deepEqual(assistantPagePermissions(denied, "sales"), { permitted: false, canReadWidgets: false, canCreateWidgets: false })
+    assert.deepEqual(assistantPagePermissions(denied, "sales"), { permitted: false, editable: false, canReadWidgets: false, canCreateWidgets: false })
   }
   assert.equal(assistantPagePermissions(() => true, "unknown").permitted, false)
 })
