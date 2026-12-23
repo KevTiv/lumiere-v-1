@@ -1031,7 +1031,8 @@ fn row_with_both_spellings_or_a_missing_column_is_rejected() {
 
     let mut missing = full_row(&codec, |name| rust_field_name(name).to_owned());
     missing.remove("type_");
-    let error = validate_full_row(&codec, &identity, &Value::Object(missing.clone()), 7).unwrap_err();
+    let error =
+        validate_full_row(&codec, &identity, &Value::Object(missing.clone()), 7).unwrap_err();
     assert!(error.to_string().contains("exactly the generated full row"));
     assert!(normalize_row_for_codec(&codec, &Value::Object(missing)).is_err());
 
