@@ -117,6 +117,8 @@
     "preferences": "Workspace preferences",
     "preferencesDescription": "Make this workspace comfortable for you.",
     "appearance": "Appearance",
+    "layout": "Layout",
+    "language": "Language",
     "contentWidth": "Content width",
     "centered": "Centered",
     "fullWidth": "Full width",
@@ -513,7 +515,7 @@
         "trend": "Confirmed order trends",
         "measure": "Order value",
         "distribution": "Orders by current state",
-        "trendHint": "Confirmed and completed order totals by order month, clipped to the selected period. Partial months are not extrapolated.",
+        "trendHint": "Confirmed and completed order totals by order date within the selected period.",
         "basis": "Order totals include tax. Quotations are draft or sent orders. Confirmed order value is grouped by order date and current state, not a historical booking snapshot, recognized revenue, invoiced AR or cash received. Currencies are never combined.",
         "browse": "Browse orders in this currency"
       },
@@ -527,7 +529,7 @@
         "trend": "Opportunity creation trends",
         "measure": "Expected value",
         "distribution": "Opportunity outcomes",
-        "trendHint": "Expected value of opportunities created in the selected period that are currently open or won. Lost opportunities are excluded; partial months are not extrapolated.",
+        "trendHint": "Expected value of opportunities created in the selected period that are currently open or won. Lost opportunities are excluded.",
         "basis": "Pipeline is the current unweighted expected value, not committed sales or a historical pipeline snapshot. Only opportunities explicitly assigned to this company and currency are included. Organization-level unassigned opportunities are excluded. Currencies are never combined.",
         "browse": "Browse opportunities in this currency"
       },
@@ -541,7 +543,7 @@
         "trend": "Purchase order trends",
         "measure": "PO value",
         "distribution": "Purchase orders by current state",
-        "trendHint": "Confirmed and completed PO totals by order month, clipped to the selected period. Partial months are not extrapolated.",
+        "trendHint": "Confirmed and completed purchase order totals by order date within the selected period.",
         "basis": "PO totals include tax. Open confirmed POs are currently in the Purchase state. These are current document commitments grouped by order date, not billed expenses, cash paid or historical commitments. Late receipt queues exclude fully received orders; no on-time delivery rate is inferred. Currencies are never combined.",
         "browse": "Browse POs in this currency"
       },
@@ -555,7 +557,7 @@
         "trend": "Expense report trends",
         "measure": "Report value",
         "distribution": "Expense reports by current state",
-        "trendHint": "Submitted, approved, posted and completed report totals by creation month. Draft and refused reports are excluded; partial months are not extrapolated.",
+        "trendHint": "Submitted, approved, posted and completed expense totals by report creation date. Draft and refused reports are excluded.",
         "basis": "Figures use expense report headers only, not report headers plus expense lines. They describe current document states grouped by creation date, not approval-date history, ledger spend or reimbursement cash. Receipt/card review remains in the operations workspace. Currencies are never combined.",
         "browse": "Browse reports in this currency"
       },
@@ -569,7 +571,7 @@
         "trend": "Report creation trends",
         "measure": "Reports created",
         "distribution": "Reports by current state",
-        "trendHint": "Financial report header counts by creation month, not the reports' covered accounting periods. Partial months are not extrapolated.",
+        "trendHint": "Financial report counts use the date each report was created.",
         "basis": "Prepared outputs are currently generated or exported reports. Counts span currencies within the selected company; no financial amounts, different report periods, snapshots or ledger lines are added together. Exported is a recorded state, not proof of recipient delivery. Statements, trial balances, schedules and saved dashboards retain their existing workspaces.",
         "browse": "Browse financial reports"
       }
@@ -577,7 +579,14 @@
     "historySource": "These figures use the module records available to you. Inspect imported source history to see its complete date coverage and review status.",
     "availableHistory": "Available history",
     "forecastFinitePeriod": "Choose a custom date range or a calendar preset before creating a forecast snapshot.",
-    "basisLabel": "Calculation basis"
+    "basisLabel": "Calculation basis",
+    "interval": {
+      "day": "Grouped by day.",
+      "week": "Grouped by week.",
+      "month": "Grouped by month.",
+      "quarter": "Grouped by quarter.",
+      "year": "Grouped by year."
+    }
   },
   "moduleRecords": {
     "companyCatalogProductWording": "Company wording · {{product}} · Revision {{revision}}",

@@ -1,5 +1,7 @@
 "use client"
 
+import { Button } from "@lumiere/ui/components/button"
+import { Input } from "@lumiere/ui/components/input"
 import { useTranslation } from "@lumiere/i18n"
 import type { CustomField } from "@lumiere/ui/lib/form-types"
 import {
@@ -25,10 +27,10 @@ export function createBomComponentsField(products: readonly BomComponentOption[]
     const update = (index: number, changes: Partial<BomComponentValue>) =>
       onChange(lines.map((line, candidate) => candidate === index ? { ...line, ...changes } : line))
     return (
-      <div className="space-y-3" data-testid="bom-components">
+      <div className="@container/materials space-y-3" data-testid="bom-components">
         {lines.map((line, index) => (
-          <div key={index} className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1">
+          <div key={index} className="grid items-end gap-3 @xl/materials:grid-cols-[minmax(0,1fr)_9rem_auto]">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
               {t("manufacturing.forms.newBom.components.product")}
               <Select value={line.productId} onValueChange={(value) => {
                   const matches = products.filter((product) => product.id === value)
@@ -42,25 +44,24 @@ export function createBomComponentsField(products: readonly BomComponentOption[]
                 </SelectContent>
               </Select>
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
               {t("manufacturing.forms.newBom.components.quantity")}
-              <input
+              <Input
                 data-testid={`bom-component-quantity-${index}`}
-                className="w-28 rounded-md border bg-background p-2"
                 type="number" min="0.0001" step="any" value={line.productQty}
                 onChange={(event) => update(index, { productQty: event.target.value })}
               />
             </label>
-            <button type="button" className="rounded-md border p-2" data-testid={`bom-component-remove-${index}`}
+            <Button type="button" variant="outline" data-testid={`bom-component-remove-${index}`}
               onClick={() => onChange(lines.filter((_, candidate) => candidate !== index))}>
               {t("manufacturing.forms.newBom.components.remove")}
-            </button>
+            </Button>
           </div>
         ))}
-        <button type="button" className="rounded-md border p-2" data-testid="bom-component-add"
+        <Button type="button" variant="outline" data-testid="bom-component-add"
           onClick={() => onChange([...lines, { productId: "", productQty: "1", productUomId: "", sequence: (lines.length + 1) * 10 }])}>
           {t("manufacturing.forms.newBom.components.add")}
-        </button>
+        </Button>
       </div>
     )
   }

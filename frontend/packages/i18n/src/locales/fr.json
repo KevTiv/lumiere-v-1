@@ -5379,7 +5379,9 @@
       "recordLeftList": "L’enregistrement précédent ne figure plus dans cette liste.",
       "loadedRecordCount": "{{shown}} sur {{total}} enregistrements chargés",
       "bulkActions": "Actions groupées",
-      "clearAll": "Tout effacer"
+      "clearAll": "Tout effacer",
+      "gridView": "Vue grille",
+      "listView": "Vue liste"
     },
     "retry": "Réessayer",
     "recordsDenied": "Vous n’avez pas accès à ces enregistrements.",
@@ -8187,7 +8189,8 @@
       "uploadHint": "Les téléversements démarrent dès que vous choisissez ou déposez des fichiers.",
       "uploadLimitsLabel": "Types de fichiers et limites",
       "uploadLimits": "PDF jusqu’à 16 Mio. PNG, JPEG ou WebP jusqu’à 20 Mio. XLSX jusqu’à 5 Mo. CSV, texte ou JSON jusqu’à 2 Mo.",
-      "uploadUnconfirmed": "Téléversement non confirmé"
+      "uploadUnconfirmed": "Téléversement non confirmé",
+      "filesLoaded_other": "{{count}} fichiers chargés"
     },
     "studio": {
       "templateDesignActions": "Actions de conception du modèle",
@@ -13325,7 +13328,11 @@
       "total": "Total",
       "charge": "Encaisser {{amount}}",
       "reprintReceipt": "Réimprimer le dernier reçu ({{number}})",
-      "discountApplied": "Remise appliquée : {{pct}} % de réduction"
+      "discountApplied": "Remise appliquée : {{pct}} % de réduction",
+      "clear": "Vider le panier",
+      "remove": "Supprimer {{product}}",
+      "increase": "Augmenter la quantité de {{product}}",
+      "decrease": "Diminuer la quantité de {{product}}"
     },
     "admin": {
       "module": {
@@ -13638,7 +13645,9 @@
       "reviewedProposal": "Comptage examiné",
       "selectHistoricalSession": "Choisissez la session de caisse correspondante pour ce rapport fourni par l'utilisateur. Vérifiez le magasin, la date et la caisse. Les sessions clôturées n'acceptent que des pièces justificatives historiques.",
       "unverified": "Historique WhatsApp fourni par l'utilisateur · Expéditeur non vérifié"
-    }
+    },
+    "productHint": "Produit ou SKU",
+    "products": "Produits"
   },
   "helpdesk": {
     "actions": {
@@ -13833,7 +13842,9 @@
         "noAgents": "Aucun utilisateur chargé",
         "assignDisabledClosed": "Rouvrez le ticket pour modifier l'assignation.",
         "closeTicket": "Clôturer le ticket",
-        "reopenTicket": "Rouvrir le ticket"
+        "reopenTicket": "Rouvrir le ticket",
+        "actions": "Actions du ticket",
+        "unsaved": "Enregistrez vos modifications avant de changer le statut du ticket."
       },
       "csvImport": {
         "pasteLabel": "Contenu CSV",
@@ -14833,7 +14844,11 @@
       "notes": "Notes",
       "additionalNotes": "Notes supplémentaires...",
       "moveDown": "Descendre",
-      "moveUp": "Monter"
+      "moveUp": "Monter",
+      "priceLabel": "Prix unitaire",
+      "quantityLabel": "Quantité",
+      "details": "Remise et notes",
+      "delete": "Supprimer {{product}}"
     },
     "presenceBar": {
       "activeCollaborators": "Collaborateurs actifs",
@@ -14931,7 +14946,10 @@
     },
     "compliance": {
       "empty": "Aucune exigence de conformité pour le moment — lancez Analyser pour les générer.",
-      "title": "Conformité"
+      "title": "Conformité",
+      "required": "Obligatoire",
+      "waived": "Dispense accordée",
+      "open": "{{count}} à traiter"
     },
     "requestPdf": "Mettre le rendu PDF en file d'attente",
     "bidDecision": {
@@ -19248,17 +19266,21 @@
         }
       },
       "theme": "Thème",
-      "themeDesc": "Choisissez votre thème de couleurs",
+      "themeDesc": "Le mode Système suit le réglage clair ou sombre de votre appareil.",
       "themes": {
         "light": "Clair",
         "dark": "Sombre",
         "system": "Système"
       },
       "palette": "Palette de couleurs",
-      "paletteDesc": "Couleurs d’accent et graphiques. Mistral utilise des tons beiges, rouges et orange.",
+      "paletteDesc": "Choisissez les couleurs des commandes et des graphiques.",
+      "colorVision": "Aide à la perception des couleurs",
+      "colorVisionDesc": "Utilisez du bleu et de l’orange pour les états et des motifs dans les graphiques pour mieux distinguer les valeurs.",
       "palettes": {
         "default": "Mistral",
-        "ocean": "Océan"
+        "ocean": "Océan",
+        "clay": "Argile",
+        "plum": "Prune"
       },
       "shell": "Fond de l’interface",
       "shellDesc": "Aspect du fond de l’application",
@@ -21019,19 +21041,23 @@
       "queues": {
         "drafts": {
           "title": "Brouillons à activer",
-          "hint": "Vérifiez les lignes du contrat avant l’activation."
+          "hint": "Vérifiez les lignes du contrat avant l’activation.",
+          "action": "Examiner les brouillons"
         },
         "due": {
           "title": "Facturation à effectuer",
-          "hint": "Examinez les abonnements marqués pour la facturation."
+          "hint": "Examinez les abonnements marqués pour la facturation.",
+          "action": "Examiner les abonnements à facturer"
         },
         "overdue": {
           "title": "Paiements en retard",
-          "hint": "Examinez les soldes impayés et le recouvrement."
+          "hint": "Examinez les soldes impayés et le recouvrement.",
+          "action": "Examiner les paiements en retard"
         },
         "paused": {
           "title": "Facturation suspendue",
-          "hint": "Examinez les abonnements avant de reprendre la facturation."
+          "hint": "Examinez les abonnements avant de reprendre la facturation.",
+          "action": "Examiner les abonnements suspendus"
         }
       },
       "source": {
@@ -22000,6 +22026,8 @@
     "preferences": "Préférences de l’espace de travail",
     "preferencesDescription": "Adaptez cet espace de travail à vos besoins.",
     "appearance": "Apparence",
+    "layout": "Disposition",
+    "language": "Langue",
     "contentWidth": "Largeur du contenu",
     "centered": "Centré",
     "fullWidth": "Pleine largeur",
@@ -22396,7 +22424,7 @@
         "trend": "Tendances des commandes confirmées",
         "measure": "Valeur de la commande",
         "distribution": "Commandes par état actuel",
-        "trendHint": "Totaux des commandes confirmées et terminées par mois de commande, limités à la période sélectionnée. Les mois partiels ne sont pas extrapolés.",
+        "trendHint": "Totaux des commandes confirmées et terminées par date de commande sur la période sélectionnée.",
         "basis": "Les totaux des commandes incluent les taxes. Les devis sont des commandes en brouillon ou envoyées. La valeur des commandes confirmées est regroupée par date de commande et état actuel, et ne constitue ni un instantané historique des prises de commandes, ni du chiffre d'affaires comptabilisé, ni des créances clients facturées ou des encaissements reçus. Les devises ne sont jamais combinées.",
         "browse": "Parcourir les commandes dans cette devise"
       },
@@ -22410,7 +22438,7 @@
         "trend": "Tendances de création d'opportunités",
         "measure": "Valeur attendue",
         "distribution": "Résultats des opportunités",
-        "trendHint": "Valeur attendue des opportunités créées sur la période sélectionnée qui sont actuellement ouvertes ou gagnées. Les opportunités perdues sont exclues ; les mois partiels ne sont pas extrapolés.",
+        "trendHint": "Valeur attendue des opportunités créées sur la période sélectionnée qui sont actuellement ouvertes ou gagnées. Les opportunités perdues sont exclues.",
         "basis": "Le pipeline correspond à la valeur attendue actuelle non pondérée, et non aux ventes engagées ni à un instantané historique du pipeline. Seules les opportunités explicitement affectées à cette entreprise et à cette devise sont incluses. Les opportunités non affectées au niveau de l'organisation sont exclues. Les devises ne sont jamais combinées.",
         "browse": "Parcourir les opportunités dans cette devise"
       },
@@ -22424,7 +22452,7 @@
         "trend": "Tendances des bons de commande",
         "measure": "Valeur du bon de commande",
         "distribution": "Bons de commande par état actuel",
-        "trendHint": "Totaux des bons de commande confirmés et terminés par mois de commande, limités à la période sélectionnée. Les mois partiels ne sont pas extrapolés.",
+        "trendHint": "Totaux des bons de commande confirmés et terminés par date de commande sur la période sélectionnée.",
         "basis": "Les totaux des bons de commande incluent les taxes. Les bons de commande confirmés ouverts sont actuellement à l'état Achat. Il s'agit d'engagements documentaires actuels regroupés par date de commande, et non de dépenses facturées, de paiements effectués ou d'engagements historiques. Les files de réceptions en retard excluent les commandes entièrement reçues ; aucun taux de livraison à temps n'est déduit. Les devises ne sont jamais combinées.",
         "browse": "Parcourir les bons de commande dans cette devise"
       },
@@ -22438,7 +22466,7 @@
         "trend": "Tendances des notes de frais",
         "measure": "Valeur des notes de frais",
         "distribution": "Notes de frais par état actuel",
-        "trendHint": "Totaux des notes de frais soumises, approuvées, comptabilisées et terminées par mois de création. Les notes en brouillon et refusées sont exclues ; les mois partiels ne sont pas extrapolés.",
+        "trendHint": "Totaux des notes de frais soumises, approuvées, comptabilisées et terminées par date de création. Les brouillons et les notes refusées sont exclus.",
         "basis": "Les chiffres utilisent uniquement les en-têtes des notes de frais, et non les en-têtes plus les lignes de dépenses. Ils décrivent les états actuels des documents regroupés par date de création, et non l'historique par date d'approbation, les dépenses comptables ou la trésorerie des remboursements. La vérification des reçus et cartes reste dans l'espace des opérations. Les devises ne sont jamais combinées.",
         "browse": "Parcourir les notes dans cette devise"
       },
@@ -22452,7 +22480,7 @@
         "trend": "Tendances de création des rapports",
         "measure": "Notes de frais créées",
         "distribution": "Rapports par état actuel",
-        "trendHint": "Nombre d'en-têtes de rapports financiers par mois de création, et non les périodes comptables couvertes par les rapports. Les mois partiels ne sont pas extrapolés.",
+        "trendHint": "Les rapports financiers sont comptés selon leur date de création.",
         "basis": "Les sorties préparées sont les rapports actuellement générés ou exportés. Les comptages couvrent toutes les devises au sein de la société sélectionnée ; aucun montant financier, aucune période de rapport différente, aucun instantané ni aucune ligne comptable ne sont additionnés. Exporté est un état enregistré, pas une preuve de livraison au destinataire. Les états financiers, balances générales, tableaux annexes et tableaux de bord enregistrés conservent leurs espaces existants.",
         "browse": "Parcourir les rapports financiers"
       }
@@ -22460,7 +22488,14 @@
     "historySource": "Ces chiffres utilisent les enregistrements de module auxquels vous avez accès. Inspectez l'historique des sources importées pour voir la couverture complète des dates et l'état de révision.",
     "availableHistory": "Historique disponible",
     "forecastFinitePeriod": "Choisissez une plage de dates personnalisée ou un préréglage calendaire avant de créer un instantané de prévision.",
-    "basisLabel": "Base de calcul"
+    "basisLabel": "Base de calcul",
+    "interval": {
+      "day": "Regroupement par jour.",
+      "week": "Regroupement par semaine.",
+      "month": "Regroupement par mois.",
+      "quarter": "Regroupement par trimestre.",
+      "year": "Regroupement par année."
+    }
   },
   "moduleRecords": {
     "companyCatalogProductWording": "Terme de la société · {{product}} · Révision {{revision}}",

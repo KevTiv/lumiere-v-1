@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -53,6 +53,19 @@ export function CalendarView({
   const fallback = resolveCalendarTimezone(undefined, Intl.DateTimeFormat().resolvedOptions().timeZone)
   const timezone = timeZone ?? fallback.timeZone
   const source = timezoneSource ?? fallback.source
+  const monthViewport = useRef<HTMLDivElement>(null)
+  const currentTime = currentDate.getTime()
+  const selectedTime = selectedDate?.getTime()
+  useLayoutEffect(() => {
+    const viewport = monthViewport.current
+    if (!viewport) return
+    const anchor = viewport.querySelector("[data-calendar-anchor]")
+    if (!anchor) return
+    // Move only the inner grid, preserving the page position and subsequent manual scrolling.
+    const cell = anchor.getBoundingClientRect()
+    const frame = viewport.getBoundingClientRect()
+    viewport.scrollLeft += cell.left + cell.width / 2 - frame.left - frame.width / 2
+  }, [browserReady, timezoneReady, timezone, viewMode, currentTime, selectedTime])
   const days = useMemo(() => calendarPeriodDays(viewMode, currentDate, timezone), [viewMode, currentDate, timezone])
   const occurrences = useMemo(
     () => visibleCalendarOccurrences(events, days[0]!, shiftCalendarDate(days[days.length - 1]!, 1, timezone), timezone),
@@ -66,6 +79,9 @@ export function CalendarView({
   // first-client render must agree before those browser-specific values exist.
   if (!browserReady || !timezoneReady) return <div className={cn("min-w-0 space-y-4", className)} aria-busy="true" aria-label={t("common.loading", { defaultValue: "Loading" })} data-testid="calendar-workspace-loading"><Skeleton className="h-16 w-full" /><Skeleton className="h-64 w-full" /></div>
   const dayKey = (date: Date) => calendarDayKey(date, timezone)
+  const currentKey = dayKey(currentDate)
+  const selectedKey = selectedDate && dayKey(selectedDate)
+  const anchorKey = selectedKey?.slice(0, 7) === currentKey.slice(0, 7) ? selectedKey : currentKey
   const selectedEvent = occurrences.events.find((event) => event.id === selectedEventId)
   const labelDate = (date: Date) => date.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric", timeZone: timezone })
   const monthYear = currentDate.toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: timezone })
@@ -126,19 +142,19 @@ export function CalendarView({
             <Button size="icon" variant="outline" className="size-11" onClick={onNextMonth} aria-label={t("calendar.workspace.next", { defaultValue: "Next period" })}><ChevronRight className="size-4" /></Button>
           </div>
         </div>
-        <Input aria-label={t("calendar.events.searchPlaceholder")} placeholder={t("calendar.events.searchPlaceholder")} value={searchTerm} onChange={(event) => onSearchChange(event.target.value)} className="w-full sm:max-w-64" />
+        <Input aria-label={t("calendar.events.searchPlaceholder")} placeholder={t("calendar.events.searchPlaceholder")} value={searchTerm} onChange={(event) => onSearchChange(event.target.value)} className="h-11 w-full sm:max-w-64" />
       </div>
       {viewMode === "agenda" && <p className="text-sm text-muted-foreground">{t("calendar.workspace.agendaRange", { defaultValue: "{{start}} to {{end}}", start: labelDate(days[0]!), end: labelDate(days[days.length - 1]!) })}</p>}
       {viewMode === "month" ? (
         <div className="min-w-0 rounded-lg border bg-card">
-          <div className="min-w-0 overflow-x-auto p-3" data-testid="calendar-month-grid-scroll">
+          <div ref={monthViewport} className="min-w-0 overflow-x-auto p-3" data-testid="calendar-month-grid-scroll">
             <div className="grid min-w-[42rem] grid-cols-7 gap-2">
               {WEEKDAY_KEYS.map((key) => <div key={key} className="py-2 text-center text-xs font-medium text-muted-foreground">{t(`calendar.view.weekdaysShort.${key}`)}</div>)}
               {Array.from({ length: new Date(`${dayKey(days[0]!)}T12:00:00Z`).getUTCDay() }, (_, index) => <div key={`blank-${index}`} aria-hidden />)}
               {days.map((date) => {
                 const dayEvents = calendarEventsForDay(filteredEvents, date, timezone)
                 return (
-                  <div key={dayKey(date)} className={cn("min-h-28 min-w-0 space-y-1 rounded-md border p-2", selectedDate && dayKey(selectedDate) === dayKey(date) && "border-primary")}>
+                  <div key={dayKey(date)} data-calendar-anchor={dayKey(date) === anchorKey || undefined} className={cn("min-h-28 min-w-0 space-y-1 rounded-md border p-2", selectedDate && dayKey(selectedDate) === dayKey(date) && "border-primary")}>
                     <button type="button" className="flex size-11 items-center justify-center rounded-md text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" aria-label={labelDate(date)} aria-pressed={selectedDate != null && dayKey(selectedDate) === dayKey(date)} onClick={() => onSelectDate(date)}>{zonedCalendarParts(date, timezone).day}</button>
                     {dayEvents.slice(0, 2).map((event) => <button key={event.id} type="button" onClick={() => onSelectEvent(event.id)} aria-haspopup="dialog" className={cn("block min-h-11 w-full rounded bg-muted p-1 text-left text-xs hover:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring", event.status === "cancelled" && "line-through text-muted-foreground")}><span className="block truncate">{event.title}</span><span className="block text-muted-foreground">{timeLabel(event)}</span></button>)}
                     {dayEvents.length > 2 && <button type="button" className="min-h-11 text-xs text-primary underline" onClick={() => onSelectDate(date)}>{t("calendar.view.moreEvents", { count: dayEvents.length - 2 })}</button>}

@@ -8,7 +8,6 @@ import { tenderBalance, type PosTender, type RegisterMethod } from "@lumiere/erp
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogTitle } from "@/components/ui/dialog"
 import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
@@ -31,6 +30,22 @@ import {
   type POSCartItem,
   type POSOrder,
 } from "@/lib/finance-types"
+
+function ProductThumbnail({ product, className }: { product: POSProduct; className: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "flex shrink-0 items-center justify-center font-bold",
+        product.imageColor,
+        product.imageColor === "bg-accent" ? "text-accent-foreground" : "text-white",
+        className
+      )}
+    >
+      {product.name.slice(0, 1)}
+    </div>
+  )
+}
 
 type FormatAmount = (value: number) => string;
 
@@ -270,277 +285,396 @@ export function POSPage({
   const [shownReceiptId, setShownReceiptId] = useState("")
   const receipt = lastOrder && (receiptOpen || shownReceiptId !== lastOrder.id) ? lastOrder : null
 
+  const [showCart, setShowCart] = useState(false)
+  const cartLocked = register.isCharging || register.needsReconciliation
+  const needsSession = !register.sessionId && register.sessions.length > 1
+  const requiresCart = needsSession || register.needsReconciliation
+  const cartVisible = showCart || requiresCart
+  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0)
+
   return (
-    <div className={cn("flex h-full flex-col overflow-y-auto rounded-xl border bg-muted/20 md:flex-row md:overflow-hidden", className)}>
-
-      {/* Left — Product Grid */}
-      <div className="flex min-h-56 min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Toolbar */}
-        <div className="flex items-center gap-3 p-4 border-b bg-background">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              className="pl-9 h-9"
-              placeholder={t("pos.searchPlaceholder")}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <div className="flex gap-1 p-0.5 rounded-md bg-muted">
-            <Button
-              variant={gridMode === "grid" ? "default" : "ghost"}
-              size="icon" className="h-7 w-7"
-              onClick={() => setGridMode("grid")}
-            >
-              <Grid3x3 className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              variant={gridMode === "list" ? "default" : "ghost"}
-              size="icon" className="h-7 w-7"
-              onClick={() => setGridMode("list")}
-            >
-              <LayoutList className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
-
-        {/* Category Pills */}
-        <div className="flex gap-2 px-4 py-2.5 border-b bg-background overflow-x-auto">
-          {categories.map((cat) => (
-            <Button
-              key={cat}
-              onClick={() => setCategory(cat)}
-              className={cn(
-                "shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors border",
-                category === cat
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border hover:border-primary/40"
-              )}
-            >
-              {cat === "All" ? t("pos.categories.all") : cat}
-            </Button>
-          ))}
-        </div>
-
-        {/* Products */}
-        <ScrollArea className="flex-1 p-4">
-          {!register.sessions.length && setupPrompt ? (
-            <div className="mx-auto max-w-sm py-6 text-center">{setupPrompt}</div>
-          ) : !register.sessionId && register.sessions.length > 1 ? (
-            <p className="text-sm text-muted-foreground">{t("pos.register.chooseSession")}</p>
-          ) : register.productsError ? (
-            <p role="alert" className="p-4 text-sm text-destructive">{register.productsError}</p>
-          ) : register.productsLoading ? (
-            <p role="status" className="p-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
-          ) : filteredProducts.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">{t("pos.register.noProducts", { defaultValue: "No products match this view." })}</p>
-          ) : gridMode === "grid" ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-              {filteredProducts.map((product) => (
-                <button
-                  type="button"
-                  key={product.id}
-                  disabled={!register.sessionId || register.isCharging || register.needsReconciliation}
-                  onClick={() => addToCart(product)}
-                  className="group rounded-xl border bg-background p-3 text-left hover:border-primary/50 hover:shadow-md transition-all active:scale-95"
-                >
-                  <div className={cn("w-full aspect-square rounded-lg mb-3 flex items-center justify-center text-white font-bold text-2xl", product.imageColor)}>
-                    {product.name.slice(0, 1)}
-                  </div>
-                  <p className="text-sm font-semibold leading-tight truncate">{product.name}</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">{product.sku}</p>
-                  <div className="flex items-center justify-between mt-2">
-                    <span className="text-sm font-bold text-primary">{fmt(product.price)}</span>
-                    <Badge variant="secondary" className="text-xs">{t("pos.cart.left", { count: product.stock })}</Badge>
-                  </div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="space-y-1">
-              {filteredProducts.map((product) => (
-                <button
-                  type="button"
-                  key={product.id}
-                  disabled={!register.sessionId || register.isCharging || register.needsReconciliation}
-                  onClick={() => addToCart(product)}
-                  className="w-full flex items-center gap-3 p-3 rounded-lg border bg-background hover:border-primary/50 text-left transition-colors active:scale-[0.99]"
-                >
-                  <div className={cn("w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold shrink-0", product.imageColor)}>
-                    {product.name.slice(0, 1)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold truncate">{product.name}</p>
-                    <p className="text-xs text-muted-foreground">{product.sku} · {product.category}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-primary">{fmt(product.price)}</p>
-                    <p className="text-xs text-muted-foreground">{t("pos.cart.inStock", { count: product.stock })}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </ScrollArea>
+    <div
+      className={cn(
+        "@container/register flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-muted/20",
+        className
+      )}
+    >
+      {/* Both panes stay mounted so switching preserves filters and scroll positions. */}
+      <div className="flex shrink-0 gap-1 border-b bg-background p-2 @3xl/register:hidden">
+        <Button
+          variant={cartVisible ? "ghost" : "secondary"}
+          aria-pressed={!cartVisible}
+          disabled={requiresCart}
+          onClick={() => setShowCart(false)}
+          className="min-w-0 flex-1 px-2"
+        >
+          {t("pos.products")}
+        </Button>
+        <Button
+          variant={cartVisible ? "secondary" : "default"}
+          aria-pressed={cartVisible}
+          onClick={() => setShowCart(true)}
+          className="h-auto min-h-9 min-w-0 flex-[2] flex-wrap gap-x-2 gap-y-0 whitespace-normal px-2 py-1 [overflow-wrap:anywhere]"
+        >
+          <ShoppingCart aria-hidden="true" />
+          <span>
+            {t("pos.cart.title")} ({itemCount})
+          </span>
+          <span className="font-semibold tabular-nums">{fmt(total)}</span>
+        </Button>
       </div>
-
-      {/* Right — Cart */}
-      <div className="flex min-w-0 shrink-0 flex-col border-t bg-background md:w-80 md:border-l md:border-t-0">
-        {/* Cart header */}
-        <div className="flex items-center justify-between p-4 border-b">
-          <div className="flex items-center gap-2">
-            <ShoppingCart className="h-5 w-5 text-primary" />
-            <span className="font-semibold">{t("pos.cart.title")}</span>
-            {cart.length > 0 && (
-              <Badge className="h-5 w-5 p-0 flex items-center justify-center text-xs rounded-full">
-                {cart.reduce((s, it) => s + it.quantity, 0)}
-              </Badge>
-            )}
-          </div>
-          <div className="flex items-center gap-1">
-            {cart.length > 0 && (
-              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" disabled={register.isCharging || register.needsReconciliation} onClick={clearCart}>
-                <RotateCcw className="h-3.5 w-3.5" />
+      <div className="flex min-h-0 flex-1">
+        <div className={cn("min-w-0 flex-1 flex-col @3xl/register:flex", cartVisible ? "hidden" : "flex")}>
+          <div className="flex shrink-0 items-center gap-2 border-b bg-background p-3">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                aria-label={t("pos.searchPlaceholder")}
+                placeholder={t("pos.productHint")}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-1">
+              <Button
+                variant={gridMode === "grid" ? "default" : "ghost"}
+                size="icon"
+                aria-label={t("common.entityView.gridView")}
+                aria-pressed={gridMode === "grid"}
+                onClick={() => setGridMode("grid")}
+              >
+                <Grid3x3 />
               </Button>
+              <Button
+                variant={gridMode === "list" ? "default" : "ghost"}
+                size="icon"
+                aria-label={t("common.entityView.listView")}
+                aria-pressed={gridMode === "list"}
+                onClick={() => setGridMode("list")}
+              >
+                <LayoutList />
+              </Button>
+            </div>
+          </div>
+
+          {/* Category Pills */}
+          <div className="flex shrink-0 gap-2 overflow-x-auto border-b bg-background px-3 py-2">
+            {categories.map((cat) => (
+              <Button
+                key={cat}
+                aria-pressed={category === cat}
+                onClick={() => setCategory(cat)}
+                className={cn(
+                  "shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors border",
+                  category === cat
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-muted-foreground border-border hover:border-primary/40"
+                )}
+              >
+                {cat === "All" ? t("pos.categories.all") : cat}
+              </Button>
+            ))}
+          </div>
+
+          {/* Products */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="pos-catalog">
+            {!register.sessions.length && setupPrompt ? (
+              <div className="mx-auto max-w-sm py-6 text-center">{setupPrompt}</div>
+            ) : needsSession ? (
+              <p className="text-sm text-muted-foreground">{t("pos.register.chooseSession")}</p>
+            ) : register.productsError ? (
+              <p role="alert" className="p-4 text-sm text-destructive">
+                {register.productsError}
+              </p>
+            ) : register.productsLoading ? (
+              <p role="status" className="p-4 text-sm text-muted-foreground">
+                {t("common.loading", { defaultValue: "Loading…" })}
+              </p>
+            ) : filteredProducts.length === 0 ? (
+              <p className="p-4 text-sm text-muted-foreground">
+                {t("pos.register.noProducts", { defaultValue: "No products match this view." })}
+              </p>
+            ) : gridMode === "grid" ? (
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8rem),1fr))] gap-2 @lg/register:grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] @lg/register:gap-3">
+                {filteredProducts.map((product) => (
+                  <button
+                    type="button"
+                    key={product.id}
+                    disabled={!register.sessionId || cartLocked}
+                    onClick={() => addToCart(product)}
+                    className="flex min-w-0 flex-col rounded-xl border bg-background p-2 text-left transition-colors [overflow-wrap:anywhere] hover:border-primary/50 hover:shadow-md @lg/register:p-3"
+                  >
+                    <ProductThumbnail
+                      product={product}
+                      className="mb-2 aspect-[3/2] w-full rounded-lg text-2xl"
+                    />
+                    <p className="text-sm font-semibold leading-tight">{product.name}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{product.sku}</p>
+                    <div className="mt-auto flex w-full flex-wrap items-center justify-between gap-1 pt-2">
+                      <span className="text-sm font-bold text-primary">{fmt(product.price)}</span>
+                      <Badge variant="secondary" className="text-xs">
+                        {t("pos.cart.left", { count: product.stock })}
+                      </Badge>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {filteredProducts.map((product) => (
+                  <button
+                    type="button"
+                    key={product.id}
+                    disabled={!register.sessionId || cartLocked}
+                    onClick={() => addToCart(product)}
+                    className="w-full flex items-center gap-3 p-3 rounded-lg border bg-background hover:border-primary/50 text-left transition-colors active:scale-[0.99]"
+                  >
+                    <ProductThumbnail product={product} className="size-10 rounded-lg" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold [overflow-wrap:anywhere]">{product.name}</p>
+                      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                        {product.sku} · {product.category}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-bold text-primary">{fmt(product.price)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("pos.cart.inStock", { count: product.stock })}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         </div>
 
-        <div className="space-y-2 border-b p-3">
-          <label className="block space-y-1 text-sm font-medium">
-            <span>{t("pos.register.session", { defaultValue: "Session" })}</span>
-            <Select
-              value={register.sessionId}
-              disabled={register.sessions.length === 0 || register.isCharging || register.needsReconciliation || cart.length > 0}
-              onValueChange={register.setSessionId}
-            >
-              <SelectTrigger aria-label={t("pos.register.session", { defaultValue: "Session" })}>
-                <SelectValue placeholder={t("pos.register.chooseSession", { defaultValue: "Choose an open session" })} />
-              </SelectTrigger>
-              <SelectContent>
-                {register.sessions.map((session) => (
-                  <SelectItem key={String(session.id)} value={String(session.id)} data-testid={`pos-register-session-${session.id}`}>
-                    {session.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-          {!register.sessions.length && !setupPrompt ? (
-            <p className="text-xs text-muted-foreground">{t("pos.register.openSessionFirst", { defaultValue: "Open a session from Administration before charging." })}</p>
-          ) : !register.canCharge && register.sessionId && !register.needsReconciliation ? (
-            <p className="text-xs text-muted-foreground">{t("pos.register.checkoutUnavailable", { defaultValue: "Checkout unavailable. Confirm your permissions and the session’s currency and payment methods." })}</p>
-          ) : null}
-          {register.sessionId && register.canCharge && (
-            <p className="text-xs text-muted-foreground">
-              {register.postReceipts ? t("pos.payment.integrated") : t("pos.payment.standalone")}
-            </p>
+        {/* Right — Cart */}
+        <div
+          className={cn(
+            "w-full min-w-0 shrink-0 flex-col bg-background @3xl/register:flex @3xl/register:w-80 @3xl/register:border-l",
+            cartVisible ? "flex" : "hidden"
           )}
-          {register.needsReconciliation && register.sessionId ? (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <p className="w-full">{t("pos.payment.pendingOrder", { amount: fmt(register.pendingTotal ?? 0) })}</p>
-              <Button
-                size="sm"
-                disabled={register.isCharging || register.paymentMethodsLoading}
-                onClick={() => void register.checkReceipt()}
-              >
-                {t("pos.payment.checkReceipt")}
-              </Button>
-              {register.retryCheckout && (
-                <Button size="sm" variant="outline" disabled={register.isCharging} onClick={() => void register.retryCheckout?.()}>
-                  {t("pos.payment.retry")}
+        >
+          {/* Cart header */}
+          <div className="flex shrink-0 items-center justify-between border-b px-3 py-1 @3xl/register:py-2">
+            <div className="flex items-center gap-2">
+              <ShoppingCart className="h-5 w-5 text-primary" />
+              <span className="font-semibold">{t("pos.cart.title")}</span>
+              {cart.length > 0 && (
+                <Badge className="h-5 min-w-5 rounded-full px-1 text-xs">{itemCount}</Badge>
+              )}
+            </div>
+            <div className="flex items-center gap-1">
+              {cart.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("pos.cart.clear")}
+                  className="text-muted-foreground hover:text-destructive"
+                  disabled={cartLocked}
+                  onClick={clearCart}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
                 </Button>
               )}
-              <Link className="font-medium text-primary underline" href={`/pos/sessions/${register.sessionId}?tab=orders`}>
-                {t("pos.register.reviewSession", { defaultValue: "Review session orders" })}
-              </Link>
             </div>
-          ) : null}
-          {register.checkoutError && !showPayment ? <p role="alert" className="text-sm text-destructive">{register.checkoutError}</p> : null}
-        </div>
+          </div>
 
-        {/* Cart items */}
-        <ScrollArea className="flex-1">
-          {cart.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-40 text-muted-foreground gap-2">
-              <ShoppingCart className="h-8 w-8 opacity-30" />
-              <p className="text-sm">{t("pos.cart.empty")}</p>
-              <p className="text-xs">{t("pos.cart.emptyHint")}</p>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="space-y-2 border-b p-3">
+              <label className="block space-y-1 text-sm font-medium">
+                <span>{t("pos.register.session", { defaultValue: "Session" })}</span>
+                <Select
+                  value={register.sessionId}
+                  disabled={
+                    register.sessions.length === 0 ||
+                    register.isCharging ||
+                    register.needsReconciliation ||
+                    cart.length > 0
+                  }
+                  onValueChange={register.setSessionId}
+                >
+                  <SelectTrigger aria-label={t("pos.register.session", { defaultValue: "Session" })}>
+                    <SelectValue
+                      placeholder={t("pos.register.chooseSession", {
+                        defaultValue: "Choose an open session",
+                      })}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {register.sessions.map((session) => (
+                      <SelectItem
+                        key={String(session.id)}
+                        value={String(session.id)}
+                        data-testid={`pos-register-session-${session.id}`}
+                      >
+                        {session.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+              {!register.sessions.length && !setupPrompt ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("pos.register.openSessionFirst", {
+                    defaultValue: "Open a session from Administration before charging.",
+                  })}
+                </p>
+              ) : !register.canCharge && register.sessionId && !register.needsReconciliation ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("pos.register.checkoutUnavailable", {
+                    defaultValue:
+                      "Checkout unavailable. Confirm your permissions and the session’s currency and payment methods.",
+                  })}
+                </p>
+              ) : null}
+              {register.sessionId && register.canCharge && (
+                <p className="text-xs text-muted-foreground">
+                  {register.postReceipts ? t("pos.payment.integrated") : t("pos.payment.standalone")}
+                </p>
+              )}
+              {register.needsReconciliation && register.sessionId ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <p className="w-full">
+                    {t("pos.payment.pendingOrder", { amount: fmt(register.pendingTotal ?? 0) })}
+                  </p>
+                  <Button
+                    size="sm"
+                    disabled={register.isCharging || register.paymentMethodsLoading}
+                    onClick={() => void register.checkReceipt()}
+                  >
+                    {t("pos.payment.checkReceipt")}
+                  </Button>
+                  {register.retryCheckout && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={register.isCharging}
+                      onClick={() => void register.retryCheckout?.()}
+                    >
+                      {t("pos.payment.retry")}
+                    </Button>
+                  )}
+                  <Link
+                    className="font-medium text-primary underline"
+                    href={`/pos/sessions/${register.sessionId}?tab=orders`}
+                  >
+                    {t("pos.register.reviewSession", { defaultValue: "Review session orders" })}
+                  </Link>
+                </div>
+              ) : null}
+              {register.checkoutError && !showPayment ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {register.checkoutError}
+                </p>
+              ) : null}
             </div>
-          ) : (
-            <div className="p-3 space-y-2">
-              {cart.map((item) => (
-                <div key={item.product.id} className="flex gap-2 items-start p-2.5 rounded-lg bg-muted/40">
-                  <div className={cn("w-8 h-8 rounded-md flex items-center justify-center text-white text-xs font-bold shrink-0", item.product.imageColor)}>
-                    {item.product.name.slice(0, 1)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium leading-tight truncate">{item.product.name}</p>
-                    <p className="text-xs text-muted-foreground">{fmt(item.product.price)} {t("pos.cart.each")}</p>
-                    <div className="flex items-center gap-1.5 mt-1.5">
-                      <button
+
+            {/* Cart items */}
+            {cart.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-40 text-muted-foreground gap-2">
+                <ShoppingCart className="h-8 w-8 opacity-30" />
+                <p className="text-sm">{t("pos.cart.empty")}</p>
+                <p className="text-xs">{t("pos.cart.emptyHint")}</p>
+              </div>
+            ) : (
+              <div className="space-y-2 p-2">
+                {cart.map((item) => (
+                  <div key={item.product.id} className="flex items-start gap-2 rounded-lg bg-muted/40 p-2">
+                    <ProductThumbnail product={item.product} className="size-8 rounded-md text-xs" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium leading-tight [overflow-wrap:anywhere]">
+                        {item.product.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {fmt(item.product.price)} {t("pos.cart.each")}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-1.5">
+                        <button
+                          type="button"
+                          aria-label={t("pos.cart.decrease", { product: item.product.name })}
+                          disabled={cartLocked}
+                          onClick={() => updateQty(item.product.id, -1)}
+                          className="size-8 rounded-md border bg-background pointer-coarse:size-11 flex items-center justify-center hover:bg-muted transition-colors"
+                        >
+                          <Minus className="h-3 w-3" />
+                        </button>
+                        <span className="min-w-5 text-center text-sm font-semibold tabular-nums">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={t("pos.cart.increase", { product: item.product.name })}
+                          disabled={cartLocked}
+                          onClick={() => updateQty(item.product.id, 1)}
+                          className="size-8 rounded-md border bg-background pointer-coarse:size-11 flex items-center justify-center hover:bg-muted transition-colors"
+                        >
+                          <Plus className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <Button
                         type="button"
-                        disabled={register.isCharging || register.needsReconciliation} onClick={() => updateQty(item.product.id, -1)}
-                        className="w-5 h-5 rounded border flex items-center justify-center hover:bg-muted transition-colors"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("pos.cart.remove", { product: item.product.name })}
+                        disabled={cartLocked}
+                        onClick={() => removeItem(item.product.id)}
+                        className="text-muted-foreground hover:text-destructive"
                       >
-                        <Minus className="h-3 w-3" />
-                      </button>
-                      <span className="text-xs font-semibold w-5 text-center">{item.quantity}</span>
-                      <button
-                        type="button"
-                        disabled={register.isCharging || register.needsReconciliation} onClick={() => updateQty(item.product.id, 1)}
-                        className="w-5 h-5 rounded border flex items-center justify-center hover:bg-muted transition-colors"
-                      >
-                        <Plus className="h-3 w-3" />
-                      </button>
+                        <X />
+                      </Button>
+                      <span className="text-xs font-semibold">{fmt(item.lineTotal)}</span>
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-1">
-                    <button type="button" disabled={register.isCharging || register.needsReconciliation} onClick={() => removeItem(item.product.id)} className="text-muted-foreground hover:text-destructive transition-colors">
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="text-xs font-semibold">{fmt(item.lineTotal)}</span>
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Totals */}
+          <div className="shrink-0 space-y-1.5 border-t p-3 tabular-nums">
+            <div className="flex justify-between text-sm text-muted-foreground">
+              <span>{t("pos.cart.subtotal")}</span>
+              <span>{fmt(subtotal)}</span>
             </div>
-          )}
-        </ScrollArea>
+            <div className="flex justify-between text-sm text-muted-foreground">
+              <span>{t("pos.cart.tax")}</span>
+              <span>{fmt(taxTotal)}</span>
+            </div>
+            <Separator />
+            <div className="flex justify-between font-bold text-lg">
+              <span>{t("pos.cart.total")}</span>
+              <span className="text-primary">{fmt(total)}</span>
+            </div>
 
-        {/* Totals */}
-        <div className="p-4 border-t space-y-2">
-          <div className="flex justify-between text-sm text-muted-foreground">
-            <span>{t("pos.cart.subtotal")}</span><span>{fmt(subtotal)}</span>
-          </div>
-          <div className="flex justify-between text-sm text-muted-foreground">
-            <span>{t("pos.cart.tax")}</span><span>{fmt(taxTotal)}</span>
-          </div>
-          <Separator />
-          <div className="flex justify-between font-bold text-lg">
-            <span>{t("pos.cart.total")}</span><span className="text-primary">{fmt(total)}</span>
-          </div>
-
-          {/* Charge button */}
-          <Button
-            className="w-full h-12 text-base gap-2 mt-2"
-            disabled={cart.length === 0 || !register.canCharge || register.isCharging}
-            onClick={() => setShowPayment(true)}
-          >
-            <CreditCard className="h-5 w-5" />
-            {cart.length > 0 ? t("pos.cart.charge", { amount: fmt(total) }) : t("pos.cart.charge", { amount: "" })}
-          </Button>
-
-          {lastOrder && (
+            {/* Charge button */}
             <Button
-              variant="outline"
-              size="sm"
-              className="w-full gap-1.5 text-xs"
-              onClick={() => setReceiptOpen(true)}
+              className="w-full h-12 text-base gap-2 mt-2"
+              disabled={cart.length === 0 || !register.canCharge || cartLocked}
+              onClick={() => setShowPayment(true)}
             >
-              <Receipt className="h-3.5 w-3.5" />
-              {t("pos.cart.reprintReceipt", { number: lastOrder.orderNumber })}
+              <CreditCard className="h-5 w-5" />
+              {cart.length > 0
+                ? t("pos.cart.charge", { amount: fmt(total) })
+                : t("pos.cart.charge", { amount: "" })}
             </Button>
-          )}
+
+            {lastOrder && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full gap-1.5 text-xs"
+                onClick={() => setReceiptOpen(true)}
+              >
+                <Receipt className="h-3.5 w-3.5" />
+                {t("pos.cart.reprintReceipt", { number: lastOrder.orderNumber })}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -558,10 +692,14 @@ export function POSPage({
           onClose={() => setShowPayment(false)}
         />
       ) : null}
-      <ReceiptDialog order={receipt} fmt={fmt} onClose={() => {
-        setShownReceiptId(lastOrder?.id ?? "")
-        setReceiptOpen(false)
-      }} />
+      <ReceiptDialog
+        order={receipt}
+        fmt={fmt}
+        onClose={() => {
+          setShownReceiptId(lastOrder?.id ?? "")
+          setReceiptOpen(false)
+        }}
+      />
     </div>
   )
 }
