@@ -1,5 +1,6 @@
 import {
   canStage,
+  isNative,
   hasSelection,
   parseChangeset,
   type Changeset,
@@ -12,9 +13,10 @@ export type Producer = "erp" | "harness"
 type Edit = "stage" | "unstage" | "exclude" | "include" | "save"
 export type ReviewAction =
   | { action: Edit; groupId: string; note: string }
+  | { action: "recommend"; groupId: string; itemId: string; note: string }
   | { action: "stageAll"; note: string }
   | { action: "approve"; note: string }
-  | { action: "merge" | "cancel" }
+  | { action: "merge" | "cancel" | "recover" }
 
 export type ReviewFailure = "denied" | "stale" | "invalid" | "uncertain"
 
@@ -26,7 +28,10 @@ export function readyGroups(groups: Group[], review: Review) {
   const active = hasSelection(review)
   const staged = new Set(active ? review.staged : [])
   const excluded = new Set(active ? review.excluded : [])
-  return groups.filter((g) => canStage(g) && !isExcluded(g, excluded) && !staged.has(g.id))
+  if (groups.some((g) => staged.has(g.id) && isNative(g))) return []
+  return groups.filter(
+    (g) => !isNative(g) && canStage(g) && !isExcluded(g, excluded) && !staged.has(g.id),
+  )
 }
 
 // A command references the server comparison. It never contains financial values,
@@ -46,6 +51,10 @@ function command(data: Changeset, edit: ReviewAction) {
       return status === "approved" && review.canApply === true && selection && review.staged.length
         ? { action: "merge", selection }
         : null
+    case "recover":
+      return status === "stale" && review.canRecover && selection
+        ? { action: "recover", selection }
+        : null
     case "cancel":
       return hasSelection(review) ? { action: "cancel" } : null
   }
@@ -63,8 +72,29 @@ function command(data: Changeset, edit: ReviewAction) {
     if (!group) return null
     focus = group.id
     switch (edit.action) {
+      case "recommend":
+        if (
+          group.kind !== "conflict" ||
+          group.reason !== "possible_duplicate" ||
+          excluded.has(group.id) ||
+          !group.reports?.some((r) => r.itemId === edit.itemId)
+        )
+          return null
+        return {
+          action: "stage",
+          staged: [...staged],
+          excluded: [...excluded],
+          focus,
+          note,
+          preferReport: edit.itemId,
+        }
       case "stage":
         if (!canStage(group) || isExcluded(group, excluded)) return null
+        if (
+          staged.size &&
+          (isNative(group) || data.groups.some((g) => staged.has(g.id) && isNative(g)))
+        )
+          return null
         staged.add(group.id)
         break
       case "unstage":
@@ -86,6 +116,13 @@ function command(data: Changeset, edit: ReviewAction) {
   return { action: "stage", staged: [...staged], excluded: [...excluded], focus, note }
 }
 
+export function canWrite(data: Changeset, producer: Producer) {
+  if (!data.writeAccess) return true // V1 servers enforce access without a capability list
+  const allowed = new Set(data.writeAccess[producer] ?? [])
+  const staged = new Set(data.review?.staged)
+  return data.groups.every((g) => !staged.has(g.id) || allowed.has(g.adapter))
+}
+
 export async function submitReview(
   fetcher: typeof fetch,
   scope: PreviewScope,
@@ -100,6 +137,8 @@ export async function submitReview(
     data.companyId !== String(scope.companyId) ||
     data.organizationId !== String(scope.organizationId)
   )
+    return "denied"
+  if ((edit.action === "approve" || edit.action === "merge") && !canWrite(data, producer))
     return "denied"
   try {
     const response = await fetcher(

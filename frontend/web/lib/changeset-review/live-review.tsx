@@ -3,9 +3,11 @@ import { accountMoveBatchHref, moduleBackfillRecordHref } from "@lumiere/erp-sha
 import { Button } from "@lumiere/ui/components/button"
 import { isExcluded, readyGroups, type ReviewAction } from "./commands"
 import { holdLabel, type reviewLabels } from "./labels"
-import { canStage, hasSelection, type Group, type Review } from "./model"
+import { canStage, isNative, hasSelection, type Changeset, type Group, type Review } from "./model"
 
 export type LiveActions = {
+  earlier?: (before: number) => Promise<NonNullable<Changeset["activity"]>>
+  permitted?: boolean
   busy: boolean
   send: (action: ReviewAction) => void
   onHandoff?: () => void
@@ -61,6 +63,16 @@ export function ReviewStatus({ review, live, label, groups }: Props & { groups: 
         </p>
       )}
       <div className="flex flex-wrap gap-2">
+        {review.canRecover && (
+          <Button
+            type="button"
+            className={touch}
+            disabled={live.busy}
+            onClick={() => live.send({ action: "recover" })}
+          >
+            {label("recover")}
+          </Button>
+        )}
         {ready > 0 && (
           <Button
             type="button"
@@ -94,9 +106,53 @@ export function GroupActions({ group, review, live, label }: Props & { group: Gr
   const hidden = active && group.dependencies?.filter((id) => review.excluded.includes(id)).length
   const [note, setNote] = useState(active ? review.note : "")
   const disabled = live.busy || [...note].length > 500
+  const separate =
+    active &&
+    !staged &&
+    review.staged.length > 0 &&
+    (isNative(group) ||
+      review.effects?.some((e) => e.adapter === "sku" || e.adapter === "draft_amendment"))
   const groupId = group.id
   return (
     <div className="space-y-2">
+      {canStage(group) && (isNative(group) || separate) && <p>{label("separate")}</p>}
+      {group.reports && (
+        <>
+          <p>{label("pendingSource")}</p>
+          <ul className="divide-y">
+            {group.reports.map((r) => (
+              <li key={r.itemId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <strong>
+                    {label("report")} #{r.header ?? r.row} · {r.currency} {r.amount ?? "—"}
+                  </strong>
+                  <p>
+                    {label("sources")} #{r.row} · {label("computedAmount")} {r.computed ?? "—"}
+                  </p>
+                  {r.holds.map((code) => (
+                    <p key={code}>{holdLabel(code, label)}</p>
+                  ))}
+                </div>
+                {active && review.recommendations?.[group.id] === r.itemId ? (
+                  <strong>{label("recommended")}</strong>
+                ) : (
+                  <Button
+                    className={touch}
+                    type="button"
+                    disabled={disabled || excluded}
+                    variant="outline"
+                    onClick={() =>
+                      live.send({ action: "recommend", groupId, itemId: r.itemId, note })
+                    }
+                  >
+                    {label("recommend")} #{r.row}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {group.blocker && <p>{holdLabel(group.blocker, label)}</p>}
       {!!hidden && (
         <p>
@@ -108,7 +164,7 @@ export function GroupActions({ group, review, live, label }: Props & { group: Gr
           <Button
             type="button"
             className={touch}
-            disabled={disabled}
+            disabled={disabled || separate}
             onClick={() => live.send({ action: staged ? "unstage" : "stage", groupId, note })}
           >
             {label(staged ? "unstage" : "stage")}
@@ -122,7 +178,13 @@ export function GroupActions({ group, review, live, label }: Props & { group: Gr
             disabled={disabled}
             onClick={() => live.send({ action: excluded ? "include" : "exclude", groupId, note })}
           >
-            {label(excluded ? "include" : "exclude")}
+            {label(
+              excluded
+                ? "include"
+                : group.targetId && group.kind === "conflict"
+                  ? "keepErp"
+                  : "exclude",
+            )}
           </Button>
         )}
       </div>
@@ -147,8 +209,24 @@ export function SelectionImpact({ review, label }: Pick<Props, "review" | "label
   if (!hasSelection(review) || !review.staged.length) return null
   return (
     <div className="space-y-2 rounded-md border p-3">
-      <p>{label("safeEffect")}</p>
+      {!!review.impact.length && <p>{label("safeEffect")}</p>}
+      {review.effects?.some((e) =>
+        ["period_sale", "physical_count", "customer_summary"].includes(e.adapter),
+      ) && <p>{label("observationOnly")}</p>}
       <ul className="tabular-nums">
+        {review.effects?.map(({ adapter, amount, currency, groups }) => (
+          <li key={adapter + (currency ?? "")}>
+            <strong>
+              {label(adapter)} · {groups}
+            </strong>
+            {amount !== null && (
+              <>
+                {" "}
+                · {currency} {amount}
+              </>
+            )}
+          </li>
+        ))}
         {review.impact.map(({ currency, amount, lines, journals }) => (
           <li key={currency}>
             <strong>
@@ -171,8 +249,13 @@ export function Selection({ review, live, label }: Props) {
   return (
     <div className="space-y-2">
       <SelectionImpact review={review} label={label} />
+      {live.permitted === false && <p role="status">{label("disabled")}</p>}
       {review.status === "draft" && (
-        <Note title={label("financeNote")} note={note} onChange={setNote} />
+        <Note
+          title={label(review.impact.length ? "financeNote" : "note")}
+          note={note}
+          onChange={setNote}
+        />
       )}
       <div className="flex flex-wrap gap-2">
         {review.status === "approved" ? (
@@ -182,7 +265,7 @@ export function Selection({ review, live, label }: Props) {
             <Button
               type="button"
               className={touch}
-              disabled={live.busy}
+              disabled={live.busy || live.permitted === false}
               onClick={() => live.send({ action: "merge" })}
             >
               {label("merge")}
@@ -192,7 +275,9 @@ export function Selection({ review, live, label }: Props) {
           <Button
             type="button"
             className={touch}
-            disabled={live.busy || !note.trim() || [...note].length > 500}
+            disabled={
+              live.busy || live.permitted === false || !note.trim() || [...note].length > 500
+            }
             onClick={() => live.send({ action: "approve", note })}
           >
             {label("approve")}
@@ -228,41 +313,58 @@ export function Outcomes({
   const available = new Set(groups.map((group) => group.id))
   return (
     <ul className="divide-y">
-      {review.outcomes.map(({ groupId, journalId, status, reason, recordIds }) => (
-        <li key={groupId} className="space-y-1 py-2">
-          <strong>{label(status)}</strong> · {label("journal")} #{journalId}
-          {status === "blocked" ? (
-            <>
-              <p>{holdLabel(reason ?? "review_required", label)}</p>
-              {available.has(groupId) && (
-                <Button
-                  type="button"
-                  className={touch}
-                  variant="outline"
-                  onClick={() => openGroup(groupId)}
-                >
-                  {label("reviewGroup")}
-                </Button>
-              )}
-            </>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              <a className="underline" href={accountMoveBatchHref([journalId], companyId)}>
-                {label("journal")} #{journalId}
-              </a>
-              {recordIds.map((recordId) => (
-                <a
-                  key={recordId}
-                  className="underline"
-                  href={moduleBackfillRecordHref("shop_sales", { companyId, recordId })}
-                >
-                  {label("shop_sale")} #{recordId}
+      {review.outcomes.map(
+        ({ groupId, journalId, adapter, targetId, status, reason, recordIds }) => (
+          <li key={groupId} className="space-y-1 py-2">
+            <strong>{label(status)}</strong> · {label(adapter ?? "journal")}{" "}
+            {(journalId || targetId) && "#" + (journalId ?? targetId)}
+            {status === "blocked" ? (
+              <>
+                <p>{holdLabel(reason ?? "review_required", label)}</p>
+                {available.has(groupId) && (
+                  <Button
+                    type="button"
+                    className={touch}
+                    variant="outline"
+                    onClick={() => openGroup(groupId)}
+                  >
+                    {label("reviewGroup")}
+                  </Button>
+                )}
+              </>
+            ) : !journalId ? (
+              <div className="flex flex-wrap gap-2">
+                {recordIds.map((id) =>
+                  adapter === "draft_amendment" || adapter === "expense_link" ? (
+                    <a key={id} className="underline" href={accountMoveBatchHref([id], companyId)}>
+                      {label("journal")} #{id}
+                    </a>
+                  ) : (
+                    <span key={id}>
+                      {label("record")} #{id}
+                    </span>
+                  ),
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <a className="underline" href={accountMoveBatchHref([journalId], companyId)}>
+                  {label("journal")} #{journalId}
                 </a>
-              ))}
-            </div>
-          )}
-        </li>
-      ))}
+                {recordIds.map((recordId) => (
+                  <a
+                    key={recordId}
+                    className="underline"
+                    href={moduleBackfillRecordHref("shop_sales", { companyId, recordId })}
+                  >
+                    {label("shop_sale")} #{recordId}
+                  </a>
+                ))}
+              </div>
+            )}
+          </li>
+        ),
+      )}
     </ul>
   )
 }

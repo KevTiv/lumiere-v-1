@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { coverageUrl, evidenceLinks, exactAmount, readCoverage } from "./model"
+import { readObservations, coverageUrl, evidenceLinks, exactAmount, readCoverage } from "./model"
 import { insightLabels } from "./labels"
 
 const day = "2026-04-24"
@@ -35,11 +35,19 @@ const first = {
   amount: "32000.001",
   currency: "RWF",
 }
-const second = { ...first, recordId: "124", itemId: "8", unitPrice: "12890.999", amount: "12890.999" }
+const second = {
+  ...first,
+  recordId: "124",
+  itemId: "8",
+  unitPrice: "12890.999",
+  amount: "12890.999",
+}
 
 test("regional language variants select the matching page and verification labels", () => {
   for (const key of ["title", "ledger", "empty", "incomplete", "denied"] as const) {
-    const translated = ["en-GB", "fr-FR", "rw_RW", "sw-KE"].map((language) => insightLabels(language)(key))
+    const translated = ["en-GB", "fr-FR", "rw_RW", "sw-KE"].map((language) =>
+      insightLabels(language)(key),
+    )
     assert.equal(new Set(translated).size, 4)
     assert.equal(insightLabels("unknown")(key), translated[0])
   }
@@ -48,7 +56,11 @@ test("regional language variants select the matching page and verification label
 test("company summary and approved task detail share exact historical totals", () => {
   const view = readCoverage(summary, scope, period)
   assert.deepEqual(view.details, [])
-  const task = readCoverage({ ...summary, taskId, details: [first, second] }, { ...scope, taskId }, period)
+  const task = readCoverage(
+    { ...summary, taskId, details: [first, second] },
+    { ...scope, taskId },
+    period,
+  )
   assert.deepEqual(view.totals, task.totals)
   const links = evidenceLinks(scope.companyId, task.details[0])
   assert.equal(links.record, "/sales?tab=shop-sales&backfillCompany=7&backfillRecord=123")
@@ -91,9 +103,64 @@ test("verified zero, empty and incomplete stay distinct and decimal formatting i
   const zero = readCoverage({ ...summary, totals: [{ ...total, amount: "0" }] }, scope, period)
   assert.equal(zero.totals[0].amount, "0")
   for (const status of ["empty", "incomplete"]) {
-    assert.equal(readCoverage({ ...summary, status, asOf: null, totals: [] }, scope, period).status, status)
+    assert.equal(
+      readCoverage({ ...summary, status, asOf: null, totals: [] }, scope, period).status,
+      status,
+    )
   }
   assert.equal(exactAmount("0.008", "en"), "0.008")
   assert.equal(exactAmount("1234567890123456.000001", "en"), "1,234,567,890,123,456.000001")
   assert.equal(exactAmount("0.001", "fr"), "0,001")
+})
+
+test("period and customer totals stay separate and overlapping observations cannot inflate them", () => {
+  const row = {
+    id: "1",
+    adapter: "period_sale",
+    start: "2026-04-23",
+    endExclusive: "2026-04-25",
+    product: "Wings",
+    shop: "North",
+    customer: null,
+    location: null,
+    quantity: "1",
+    unit: "kg",
+    unitPrice: "0.1",
+    amount: "0.1",
+    currency: "RWF",
+    pieces: null,
+    kilograms: null,
+    batchId: "5",
+    itemId: "6",
+    revision: 1,
+    recordId: null,
+    coverage: "separate",
+  }
+  const totals = [{ adapter: "period_sale", currency: "RWF", amount: "0.1", lines: 1 }]
+  const source = {
+    version: 1,
+    organizationId: "4097",
+    companyId: "7",
+    status: "verified",
+    counts: 0,
+    partial: 0,
+    overlaps: 1,
+    details: [row, { ...row, coverage: "overlap", id: "2" }],
+    totals,
+  }
+  const range = { from: "2026-04-01", through: day }
+  assert.deepEqual(readObservations(source, scope, range).totals, totals)
+  assert.throws(() =>
+    readObservations({ ...source, totals: [{ ...totals[0], amount: "0.2" }] }, scope, range),
+  )
+  assert.throws(() => readObservations(source, scope, period))
+  assert.throws(() => readObservations(source, { ...scope, companyId: 9 }, range))
+  assert.throws(() => readObservations(source, { ...scope, taskId }, range))
+  assert.throws(() =>
+    readObservations(
+      { ...source, totals: [{ ...totals[0], adapter: "customer_summary" }] },
+      scope,
+      range,
+    ),
+  )
 })
