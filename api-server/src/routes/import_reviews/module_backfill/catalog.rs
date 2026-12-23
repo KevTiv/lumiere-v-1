@@ -1,6 +1,12 @@
 //! Resolve Shop Sales product evidence against the actor's native catalog.
+mod sku;
+
 use super::super::product_vocabulary::{self, term_key, valid_text};
-use std::{collections::BTreeMap, sync::OnceLock};
+use lumiere_policy_core::catalog_sku::{self, unit_key, usable};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::OnceLock,
+};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -29,6 +35,8 @@ impl Key {
 
 struct Entry {
     active: bool,
+    category: Option<u64>,
+    uom: Option<u64>,
     name: String,
     normalized_name: String,
     wording: Vec<String>,
@@ -41,6 +49,8 @@ struct Entry {
 pub(in crate::routes::import_reviews) struct Catalog {
     pub(super) available: bool,
     entries: BTreeMap<Key, Entry>,
+    units: BTreeMap<u64, String>,
+    occupied: BTreeSet<String>,
     vocabulary_keys: OnceLock<BTreeMap<String, Option<u64>>>,
 }
 
@@ -117,6 +127,18 @@ fn wording_tokens(label: &str) -> Vec<String> {
         .collect();
     tokens.sort_unstable();
     tokens
+}
+
+/// A contradiction vetoes a match. These words never establish an identity.
+fn cut(label: &str) -> Option<&'static str> {
+    label
+        .split(|c: char| !c.is_alphabetic())
+        .find_map(|word| match word {
+            "wing" | "wings" | "aile" | "ailes" => Some("wing"),
+            "breast" | "breasts" | "poitrine" | "poitrines" => Some("breast"),
+            "whole" | "entier" | "entière" | "entiers" | "entières" => Some("whole"),
+            _ => None,
+        })
 }
 
 fn one_word_edit(left: &str, right: &str) -> bool {
@@ -219,19 +241,35 @@ fn explicit_pack_size(label: &str) -> Option<PackSize> {
 
 fn identifier(value: &str) -> Option<&str> {
     let value = value.trim();
-    let archive = value
-        .get(..4)
-        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("hist"))
-        && value
-            .as_bytes()
-            .get(4)
-            .is_none_or(|separator| matches!(separator, b'-' | b'_' | b':'));
-    (!value.is_empty()
-        && value.len() <= 160
-        && !value.eq_ignore_ascii_case("unknown")
-        && !value.chars().any(char::is_control)
-        && !archive)
-        .then_some(value)
+    usable(value).then_some(value)
+}
+
+fn source_sku<'a>(row: &ReviewedFacts<'a>) -> Result<Option<&'a str>, &'static str> {
+    let mut found: Option<&str> = None;
+    for key in ["internal_reference", "default_code", "code", "sku"] {
+        if let Some(value) = source_identifier(row, key)? {
+            if found.is_some_and(|sku| sku.to_uppercase() != value.to_uppercase()) {
+                return Err("The supplied SKU columns disagree");
+            }
+            found = Some(value);
+        }
+    }
+    Ok(found)
+}
+
+fn supplied_id(row: &ReviewedFacts<'_>, key: &str) -> Result<Option<u64>, &'static str> {
+    let Some(value) = source_identifier(row, key)? else {
+        return Ok(None);
+    };
+    // Keep the original text, including leading zeroes, in the source evidence.
+    value
+        .bytes()
+        .all(|c| c.is_ascii_digit())
+        .then(|| value.parse::<u64>().ok())
+        .flatten()
+        .filter(|n| *n > 0)
+        .map(Some)
+        .ok_or("Confirm a valid catalog ID")
 }
 
 fn source_identifier<'a>(
@@ -251,11 +289,30 @@ fn source_identifier<'a>(
             .and_then(Option::as_deref)
             .is_some_and(present)
     {
-        return row
+        let value = row
             .value(&[key], &[])
             .and_then(identifier)
-            .map(Some)
-            .ok_or("Confirm a valid source SKU or barcode before mapping the sale");
+            .ok_or("Confirm a valid source identifier before mapping the sale")?;
+        for original in row
+            .original
+            .fields
+            .iter()
+            .filter(|field| field.key == key)
+            .filter_map(|field| field.source_value.as_deref())
+            .map(str::trim)
+            .filter(|s| present(s))
+        {
+            let same = match key {
+                "internal_reference" | "default_code" | "code" | "sku" => {
+                    original.to_uppercase() == value.to_uppercase()
+                }
+                _ => original == value,
+            };
+            if !same {
+                return Err("The approved identifier differs from the original source");
+            }
+        }
+        return Ok(Some(value));
     }
     Ok(None)
 }
@@ -269,22 +326,40 @@ impl Entry {
     }
 }
 
+fn sku_fields(row: &Value) -> impl Iterator<Item = &str> {
+    ["defaultCode", "default_code", "code"]
+        .into_iter()
+        .filter_map(|field| row[field].as_str())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+}
+
 fn row_entry(row: &Value, active: bool) -> Option<Entry> {
     let name = row["name"].as_str()?.trim();
     if name.is_empty() {
         return None;
     }
     let normalized_name = normalized_name(name);
+    let mut codes = sku_fields(row);
+    let first = codes.next();
+    let consistent = first.is_none_or(|value| {
+        usable(value) && codes.all(|other| other.to_uppercase() == value.to_uppercase())
+    });
+    let identifier_present = row["barcode"]
+        .as_str()
+        .is_some_and(|s| !s.trim().is_empty());
     Some(Entry {
-        active,
+        active: active
+            && consistent
+            && usable(name)
+            && (!identifier_present || row["barcode"].as_str().is_some_and(usable)),
+        category: row_u64(row, "categId", "categ_id").ok().flatten(),
+        uom: row_u64(row, "uomId", "uom_id").ok().flatten(),
         name: name.to_owned(),
         wording: wording_tokens(&normalized_name),
         pack: explicit_pack_size(&normalized_name),
         normalized_name,
-        sku: row["defaultCode"]
-            .as_str()
-            .and_then(identifier)
-            .map(str::to_owned),
+        sku: first.and_then(identifier).map(str::to_owned),
         barcode: row["barcode"]
             .as_str()
             .and_then(identifier)
@@ -304,7 +379,13 @@ impl Catalog {
             !has_resource_field_read_permission(access, "products", field)
                 || !has_resource_field_read_permission(access, "product_variant", field)
         }) || !has_resource_field_read_permission(access, "product_variant", "product_tmpl_id")
-            || !has_resource_field_read_permission(access, "products", "active")
+            || !has_resource_field_read_permission(access, "product_variant", "is_active")
+            || ["active", "code", "categ_id", "uom_id"]
+                .iter()
+                .any(|field| !has_resource_field_read_permission(access, "products", field))
+            || ["id", "organization_id", "name", "symbol", "is_active"]
+                .iter()
+                .any(|field| !has_resource_field_read_permission(access, "uoms", field))
         {
             return Err(ApiError::Forbidden(
                 "Product catalog read access is required to map Shop Sales".into(),
@@ -319,16 +400,43 @@ impl Catalog {
             .with_query_limits(50_000, 16 * 1024 * 1024)
             .map_err(ApiError::internal)?;
         let product_sql =
-            format!("SELECT {columns}, active FROM product WHERE organization_id = {org}");
+            format!("SELECT {columns}, active, code, categ_id, uom_id FROM product WHERE organization_id = {org}");
         let variant_sql = format!(
-            "SELECT {columns}, product_tmpl_id FROM product_variant WHERE organization_id = {org}"
+            "SELECT {columns}, product_tmpl_id, is_active FROM product_variant WHERE organization_id = {org}"
         );
-        let (products, variants) = tokio::try_join!(
+        let unit_sql = format!("SELECT id, organization_id, name, symbol, is_active FROM uom WHERE organization_id = {org}");
+        let (products, variants, units) = tokio::try_join!(
             client.query_sql(&product_sql),
-            client.query_sql(&variant_sql)
+            client.query_sql(&variant_sql),
+            client.query_sql(&unit_sql)
         )
         .map_err(ApiError::unavailable)?;
-        Ok(Self::from_rows(org, &products, &variants))
+        let mut catalog = Self::from_rows(org, &products, &variants);
+        catalog.units = units
+            .iter()
+            .filter_map(|row| {
+                if row_u64(row, "organizationId", "organization_id") != Ok(Some(org))
+                    || row
+                        .get("isActive")
+                        .or_else(|| row.get("is_active"))?
+                        .as_bool()
+                        != Some(true)
+                {
+                    return None;
+                }
+                let id = row_u64(row, "id", "id")
+                    .ok()
+                    .flatten()
+                    .filter(|id| *id > 0)?;
+                let unit = row["symbol"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| row["name"].as_str())?
+                    .trim();
+                usable(unit).then(|| (id, unit.to_owned()))
+            })
+            .collect();
+        Ok(catalog)
     }
 
     pub(in crate::routes::import_reviews) fn from_rows(
@@ -367,7 +475,15 @@ impl Catalog {
                 product,
                 variant: None,
             }) {
-                if let Some((variant, entry)) = scoped_id(row).zip(row_entry(row, parent.active)) {
+                if let Some((variant, entry)) = scoped_id(row).zip(row_entry(
+                    row,
+                    parent.active
+                        && row
+                            .get("isActive")
+                            .or_else(|| row.get("is_active"))
+                            .and_then(Value::as_bool)
+                            == Some(true),
+                )) {
                     entries.insert(
                         Key {
                             product,
@@ -381,6 +497,14 @@ impl Catalog {
         Self {
             available: true,
             entries,
+            occupied: products
+                .iter()
+                .chain(variants)
+                .filter(|row| scoped_id(row).is_some())
+                .flat_map(sku_fields)
+                .map(str::to_uppercase)
+                .collect(),
+            units: BTreeMap::new(),
             vocabulary_keys: OnceLock::new(),
         }
     }
@@ -431,6 +555,21 @@ impl Catalog {
         })
     }
 
+    /// The first assignment of a missing code must not invalidate an
+    /// otherwise unchanged, explicitly approved word-to-product mapping.
+    pub(in crate::routes::import_reviews) fn retains_alias(
+        &self,
+        entry: &product_vocabulary::Entry,
+    ) -> bool {
+        let Some(mut current) = self.vocabulary_entry(&entry.term, &entry.product_id) else {
+            return false;
+        };
+        if entry.sku.is_none() {
+            current.sku = None;
+        }
+        current == *entry
+    }
+
     pub(super) fn resolve(
         &self,
         row: &ReviewedFacts<'_>,
@@ -438,17 +577,29 @@ impl Catalog {
         product_id: Option<&str>,
         variant_id: Option<&str>,
     ) -> Result<Option<Mapping<'_>>, Hold<'_>> {
-        let selection = product_id.and_then(parse_id).map(|product| Key {
-            product,
-            variant: variant_id.and_then(parse_id),
-        });
+        let source_product = supplied_id(row, "product_id").map_err(|why| self.hold(why, &[]))?;
+        let source_variant = supplied_id(row, "variant_id").map_err(|why| self.hold(why, &[]))?;
+        let product = product_id.and_then(parse_id).or(source_product);
+        let variant = variant_id.and_then(parse_id).or(source_variant);
+        if product_id.is_some_and(|s| parse_id(s).is_none())
+            || variant_id.is_some_and(|s| parse_id(s).is_none())
+            || source_product.is_some_and(|id| Some(id) != product)
+            || source_variant.is_some_and(|id| Some(id) != variant)
+            || (variant.is_some() && product.is_none())
+        {
+            return Err(self.hold("Resolve conflicting product or variant IDs", &[]));
+        }
+        let selection = product.map(|product| Key { product, variant });
         let label = normalized_name(product_label);
-        let names: Vec<_> = self
+        let mut names: Vec<_> = self
             .entries
             .iter()
             .filter_map(|(key, entry)| (entry.normalized_name == label).then_some(*key))
             .collect();
-        let (sku, barcode) = source_identifier(row, "internal_reference")
+        if names.iter().any(|key| self.entries[key].active) {
+            names.retain(|key| self.entries[key].active);
+        }
+        let (sku, barcode) = source_sku(row)
             .and_then(|sku| source_identifier(row, "barcode").map(|barcode| (sku, barcode)))
             .map_err(|reason| self.hold(reason, &names))?;
         if !self.available && (selection.is_some() || sku.is_some() || barcode.is_some()) {
@@ -457,7 +608,7 @@ impl Catalog {
                 &[],
             ));
         }
-        if selection.is_some_and(|key| !self.entries.contains_key(&key)) {
+        if selection.is_some_and(|key| !self.entries.get(&key).is_some_and(|e| e.active)) {
             return Err(self.hold(
                 "Choose a product and variant available in this catalog",
                 &names,
@@ -469,7 +620,13 @@ impl Catalog {
                 .entries
                 .iter()
                 .filter_map(|(key, entry)| {
-                    (sku.is_none_or(|sku| entry.sku.as_deref() == Some(sku))
+                    (entry.active
+                        && sku.is_none_or(|sku| {
+                            entry
+                                .sku
+                                .as_deref()
+                                .is_some_and(|stored| stored.to_uppercase() == sku.to_uppercase())
+                        })
                         && barcode.is_none_or(|barcode| entry.barcode.as_deref() == Some(barcode)))
                     .then_some(*key)
                 })
@@ -534,6 +691,43 @@ impl Catalog {
                 }
             }
             [key] => {
+                let target = &self.entries[key];
+                let parent = &self.entries[&Key {
+                    product: key.product,
+                    variant: None,
+                }];
+                if !target.active || catalog_sku::reserved(&label) {
+                    return Err(self.hold("Choose an active operational catalog product", &[]));
+                }
+                if let Some(expected) = cut(&target.normalized_name) {
+                    let source_cut = row
+                        .original
+                        .fields
+                        .iter()
+                        .find(|f| f.key == "product_label")
+                        .and_then(|f| f.source_value.as_deref())
+                        .and_then(|s| cut(&normalized_name(s)));
+                    if [source_cut, cut(&label)]
+                        .into_iter()
+                        .flatten()
+                        .any(|actual| actual != expected)
+                    {
+                        return Err(
+                            self.hold("The supplied cut conflicts with the catalog product", &[])
+                        );
+                    }
+                }
+                if let Some(unit) = row.value(&["source_unit", "unit", "uom"], &[]) {
+                    if parent.uom.is_some_and(|id| {
+                        self.units
+                            .get(&id)
+                            .is_none_or(|current| unit_key(current) != unit_key(unit))
+                    }) {
+                        return Err(
+                            self.hold("The source sale unit conflicts with the catalog", &[])
+                        );
+                    }
+                }
                 if let Some(catalog_pack) = self.entries[key].pack {
                     let original_pack = row
                         .original
@@ -578,6 +772,7 @@ impl Catalog {
     fn hold(&self, reason: &'static str, keys: &[Key]) -> Hold<'_> {
         let candidates = keys
             .iter()
+            .filter(|key| self.entries[*key].active)
             .take(MAX_CANDIDATES)
             .map(|key| self.candidate(key, None))
             .collect();

@@ -55,7 +55,7 @@ fn move_ids(links: &[Value], company: u64) -> Result<BTreeSet<u64>, ApiError> {
     Ok(ids)
 }
 
-fn journal_day(timestamp: &Value) -> Option<String> {
+pub(super) fn journal_day(timestamp: &Value) -> Option<String> {
     let value = timestamp
         .get("microsSinceUnixEpoch")
         .or_else(|| timestamp.get("__timestamp_micros_since_unix_epoch__"))
@@ -139,6 +139,7 @@ fn bind(
     for link in &mut links {
         let entry = entries.get(&link_id(link)?).ok_or_else(unavailable)?;
         let currency = codes.get(&entry.currency_id).ok_or_else(unavailable)?;
+        link["currencyId"] = json!(entry.currency_id.to_string());
         link["currency"] = json!(currency);
         link["amount"] = json!(entry.amount);
         link["date"] = json!(entry.day);
@@ -273,7 +274,7 @@ mod tests {
             assert_eq!(row["amount"], "125.25");
             assert_eq!(row["state"], "posted");
             assert_eq!(row["currency"], "RWF");
-            assert!(row.get("currencyId").is_none());
+            assert_eq!(row["currencyId"], "3");
         }
         Ok(())
     }

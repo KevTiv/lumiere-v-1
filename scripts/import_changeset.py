@@ -1,5 +1,5 @@
 """Bounded, side-effect-free comparison of server-selected evidence and records."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
@@ -181,8 +181,25 @@ def compare_journals(lines, journals, groups):
     by_day, by_id = defaultdict(list), defaultdict(list)
     for line in lines:
         by_day[day(line)].append(line)
+    # Index the sheet once. A binding that spans several report dates must
+    # still block every affected day, even when it appears last in the file.
+    coordinates = defaultdict(list)
+    for index, line in enumerate(lines):
+        checksum, sheet, row = coordinate(line)
+        coordinates[(checksum, sheet)].append((row, index))
+    for positions in coordinates.values():
+        positions.sort()
+    candidates, days = defaultdict(set), defaultdict(set)
     for journal in journals:
-        by_id[journal["id"]].append(journal)
+        target = journal["id"]
+        by_id[target].append(journal)
+        positions = coordinates[(journal["sha256"], journal["sheet"])]
+        start = bisect_left(positions, (journal["first"],))
+        end = bisect_right(positions, (journal["last"], len(lines)))
+        for _, index in positions[start:end]:
+            report = day(lines[index])
+            candidates[report].add(target)
+            days[target].add(report)
     blocked = {(r["batchId"], r["itemId"]) for g in groups
                if g["kind"] in (Kind.CONFLICT, Kind.HELD) for r in g["sources"]}
     for members in by_day.values():
@@ -192,12 +209,21 @@ def compare_journals(lines, journals, groups):
             checksum, sheet, row = coordinate(line)
             return (checksum == entry["sha256"] and sheet == entry["sheet"]
                     and entry["first"] <= row <= entry["last"])
-        matches = [entries for entries in by_id.values()
-                   if any(covered(e, x) for e in entries for x in members)]
+        matches = [by_id[target] for target in candidates[day(members[0])]]
         if not matches and not controls:
             continue
         if len(matches) > 1 or len(controls) > 1:
-            yield group(members, Kind.CONFLICT, Reason.DUPLICATE, journal=True)
+            # A matching date is a review question, never evidence of a second
+            # sale. Compare each actual control with its own source line sum.
+            question = group(members, Kind.CONFLICT, Reason.DUPLICATE, journal=True,
+                             proposed={**members[0], "amount": None})
+            if len(controls) > 1:
+                question["reports"] = [
+                    {"batchId": x["batchId"], "itemId": x["itemId"], "row": x["source"]["row"],
+                     "header": x["headerRow"], "amount": x["amount"], "computed": x["computedAmount"],
+                     "currency": x["currency"], "holds": x["holds"]} for x in controls
+                ]
+            yield question
             continue
         ref = (controls or members)[0]
         if (not matches or not sales or ref["precision"] != "day" or
@@ -210,7 +236,7 @@ def compare_journals(lines, journals, groups):
         total = sum(Decimal(x["amount"]) for x in sales)
         proposal = {**ref, "amount": format(total, "f")}
         if (any(not any(covered(e, x) for e in links) for x in members)
-                or any(day(x) != day(ref) and any(covered(e, x) for e in links) for x in lines)
+                or len(days[entry["id"]]) != 1
                 or entry.get("date") != ref["start"] or entry.get("currency") != ref["currency"]
                 or entry.get("state") not in ("posted", "draft") or not entry.get("amount")
                 or (controls and Decimal(ref["amount"]) != total)):
@@ -229,6 +255,12 @@ def preview(payload):
             row["companyId"] != payload["companyId"]
             for name in ("items", "records", "journals") for row in payload[name]):
         raise ValueError("invalid scope or version")
+    # Database iteration and workbook extraction order are not business changes.
+    payload = {**payload,
+               "items": sorted(payload["items"], key=lambda item: (
+                   int(item.get("batchId", 0)), int(item.get("itemId", 0)), digest(item))),
+               "records": sorted(payload["records"], key=digest),
+               "journals": sorted(payload["journals"], key=digest)}
     lines = [fact for item in payload["items"] if (fact := normalize_item(item))]
     groups = list(compare_sales(lines, payload["records"]))
     groups.extend(list(compare_journals(lines, payload["journals"], groups)))
