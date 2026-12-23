@@ -16,7 +16,7 @@ import {
   gotoModule,
   isoDate,
   scalarQueryId,
-  selectEntityRowById,
+  selectEntityRowForAction,
   selectModuleTab,
   signIn,
   smokeName,
@@ -104,10 +104,9 @@ async function openSubscriptionAction(
 ) {
   // Exact focus keeps the newly created subscription visible after pagination fills.
   await gotoModule(page, `/subscriptions?tab=subscriptions&filter=id:${subscriptionId}`, "subscriptions")
-  await selectEntityRowById(page, subscriptionId)
-  const action = page.getByTestId(`entity-action-${actionId}`)
-  await expect(action).toBeEnabled()
-  return action
+  const actionTestId = `entity-action-${actionId}`
+  await selectEntityRowForAction(page, subscriptionId, actionTestId)
+  return page.getByTestId(actionTestId)
 }
 
 async function labelByCode(page: Page, resource: string, code: string) {
