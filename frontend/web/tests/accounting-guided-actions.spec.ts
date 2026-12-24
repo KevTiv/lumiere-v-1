@@ -78,7 +78,7 @@ const deskTest = test.extend({
     await page.goto("/", { waitUntil: "domcontentloaded", timeout: 60_000 })
     await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
     await use(page)
-  }, { timeout: 90_000 }],
+  }, { scope: "test", timeout: 90_000 }],
 })
 
 deskTest("accounting desk puts task queues before charts and preserves exact queue drill-through", async ({ page }, testInfo) => {
