@@ -276,14 +276,23 @@ test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () =
         enumTag(field(row, "status")).toLowerCase() === "posted",
       `posted supplier payment ${reference}`,
     )
-    expect(numberOf(field(originalBeforeReversal, "grossExternalAmount", "gross_external_amount"))).toBe(
-      fromMinor(SUPPLIER_SETTLEMENT_MINOR),
-    )
-    expect(numberOf(field(originalBeforeReversal, "netAccountAmount", "net_account_amount"))).toBe(
-      fromMinor(SUPPLIER_SETTLEMENT_MINOR - SUPPLIER_FEE_MINOR),
-    )
     const originalPaymentId = idOf(field(originalBeforeReversal, "accountPaymentId", "account_payment_id"))
     expect(originalPaymentId).toBeGreaterThan(0)
+
+    // The transaction list exposes settlement only. Read the actual split from the posted ledger.
+    const lines = (await queryRows(page, "account-move-lines"))
+      .filter((row) => idOf(field(row, "paymentId", "payment_id")) === originalPaymentId)
+      .map((row) => ({
+        accountId: idOf(field(row, "accountId", "account_id")),
+        debit: numberOf(field(row, "debit")),
+        credit: numberOf(field(row, "credit")),
+      }))
+    expect(lines).toHaveLength(3)
+    expect(lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ debit: fromMinor(SUPPLIER_SETTLEMENT_MINOR), credit: 0 }),
+      expect.objectContaining({ debit: 0, credit: fromMinor(SUPPLIER_SETTLEMENT_MINOR - SUPPLIER_FEE_MINOR) }),
+      { accountId: feeAccountId, debit: 0, credit: fromMinor(SUPPLIER_FEE_MINOR) },
+    ]))
 
     await callReducerBff(page, "reverse_payment_transaction", [
       organizationId,
