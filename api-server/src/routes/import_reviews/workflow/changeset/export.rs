@@ -103,25 +103,38 @@ impl Coverage {
     }
 }
 
+// A period observation produces one receipt per source row. Read one extra
+// receipt to detect overflow without returning a partial audit trail.
+const MAX_RECEIPTS: usize = 1_024;
+
+fn check_size(approvals: usize, receipts: usize, lines: usize) -> Result<(), ApiError> {
+    if approvals > 128 || receipts > MAX_RECEIPTS || lines > 1_024 {
+        return Err(ApiError::Unprocessable(
+            "Saved evidence exceeds the export limit".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub(super) async fn evidence(tx: &Transaction<'_>, task: &Task<'_>) -> Result<Value, ApiError> {
     let params = &task.params();
     let approvals = tx
         .query(include_str!("export/approvals.sql"), params)
         .await
         .map_err(ApiError::internal)?;
+    let [org, company, creator, request] = *params;
     let receipts = tx
-        .query(include_str!("export/receipts.sql"), params)
+        .query(
+            include_str!("export/receipts.sql"),
+            &[org, company, creator, request, &(MAX_RECEIPTS as i64 + 1)],
+        )
         .await
         .map_err(ApiError::internal)?;
     let lines = tx
         .query(include_str!("export/coverage.sql"), params)
         .await
         .map_err(ApiError::internal)?;
-    if approvals.len() > 128 || receipts.len() > 512 || lines.len() > 1024 {
-        return Err(ApiError::Unprocessable(
-            "Saved evidence exceeds the export limit".into(),
-        ));
-    }
+    check_size(approvals.len(), receipts.len(), lines.len())?;
     let mut coverage = BTreeMap::<String, Coverage>::new();
     for line in lines {
         let text = |field: &str| line.get::<_, Option<String>>(field).ok_or_else(stale);

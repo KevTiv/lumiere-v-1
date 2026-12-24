@@ -202,7 +202,11 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
         .await
         .map_err(failure)?
         .context("verified products")?;
-    let plan = plan::Plan::from([(group.clone(), bundle)]);
+    let mut plan = plan::Plan::from([(group.clone(), bundle)]);
+    ensure!(plan::prior_claims(&tx, &task, &plan)
+        .await
+        .map_err(failure)?
+        .is_empty());
     let revision = "b".repeat(64);
     let output = json!({"revision":revision,"groups":[{"id":group},{"id":dep},{"id":other}]});
     // Exercise native staging and stale recovery pointers against the same
@@ -486,6 +490,26 @@ async fn exercise(pool: &deadpool_postgres::Pool, path: &std::path::Path) -> Res
             && pack["receipts"].as_array().is_some_and(|r| r.len() == 1)
     );
     ensure!(!pack.to_string().contains("owner") && !pack.to_string().contains("WHOLE CHICKENS"));
+    // A different journal cannot claim an existing source item or a matched
+    // native sale from a new source, even when the new ledger is balanced.
+    plan.get_mut(&group).context("bundle")?.journal = "58".into();
+    ensure!(plan::prior_claims(&audit, &task, &plan)
+        .await
+        .map_err(failure)?
+        .contains(&group));
+    for detail in &mut plan.get_mut(&group).context("bundle")?.details {
+        detail.item += 100;
+    }
+    ensure!(plan::prior_claims(&audit, &task, &plan)
+        .await
+        .map_err(failure)?
+        .is_empty());
+    plan.get_mut(&group).context("bundle")?.details[0].preview["recordId"] =
+        pack["receipts"][0]["recordIds"][0].clone();
+    ensure!(plan::prior_claims(&audit, &task, &plan)
+        .await
+        .map_err(failure)?
+        .contains(&group));
     audit.commit().await?;
     let rows = client
         .query(

@@ -160,6 +160,47 @@ fn duplicate_conflicts_include_changed_observations_and_overlapping_periods() {
 }
 
 #[test]
+fn legacy_period_requires_confirmed_inclusive_dates_and_independent_sale_facts() {
+    let facts = sale().facts;
+    let mut row = json!({
+        "state":"confirmed",
+        "fields":[{"key":"period_start"},{"key":"period_end"}],
+        "proposed":{"period_start":"2024-04-28","period_end":"2024-04-29"}
+    });
+    assert!(facts.holds(&row, PERIOD).is_empty());
+    assert!(facts.holds(&row, CUSTOMER).contains(&"invalid_date"));
+    assert!(facts.holds(&row, COUNT).contains(&"invalid_date"));
+    row["fields"] =
+        json!([{"key":"x","label":"Report period start"},{"key":"y","label":"Report period end"}]);
+    row["proposed"] = json!({"x":"2024-04-28","y":"2024-04-29"});
+    assert!(facts.holds(&row, PERIOD).is_empty());
+    let mut incomplete = facts.clone();
+    incomplete.product.clear();
+    incomplete.unit = None;
+    incomplete.currency = None;
+    assert_eq!(
+        incomplete.holds(&row, PERIOD),
+        ["missing_product", "missing_unit", "missing_currency"]
+    );
+    for patch in [
+        json!({"state":"needs_review"}),
+        json!({"businessDate":{"precision":"invalid"}}),
+        json!({"businessDate":{"precision":"day","from":"2024-04-28","toExclusive":"2024-04-29"}}),
+        json!({"proposed":{"x":"2024-04-28","y":"2024-04-30"}}),
+        json!({"proposed":{"x":"2024-04-28","y":null}}),
+        json!({"fields":[{"key":"x","label":"Period start"},{"key":"y","label":"Period end"},
+            {"key":"z","label":"Report period end"}]}),
+    ] {
+        let mut invalid = row.clone();
+        invalid
+            .as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        assert_eq!(facts.holds(&invalid, PERIOD), ["invalid_date"]);
+    }
+}
+
+#[test]
 fn report_control_must_still_reconcile_after_a_proposal_change() {
     let mut line = customer();
     line["businessDate"] =

@@ -31,17 +31,22 @@ ALIASES = {
 FIELD_NAMES = {key: name for name, keys in ALIASES.items() for key in keys}
 LEGACY_LABELS = {
     "business location": "business_location",
+    "report period start": "period_start",
     "period start": "period_start",
     "period start (yyyy-mm-dd)": "period_start",
+    "report period end": "period_end",
     "period end": "period_end",
     "period end (yyyy-mm-dd)": "period_end",
     "original product label": "original_product_label",
     "source product label": "source_product_label",
+    "recorded sold quantity (kg)": "quantity_kg",
     "quantity (kg)": "quantity_kg",
     "recorded quantity (unit to confirm)": "recorded_quantity",
     "source quantity unit": "source_unit",
+    "recorded sales unit price (rwf/kg)": "unit_price_rwf",
     "unit price (rwf)": "unit_price_rwf",
     "recorded price per source unit (rwf)": "unit_price_rwf",
+    "recorded sales amount (rwf)": "amount_rwf",
     "sales total (rwf)": "sales_total_rwf",
     "recorded sales total (rwf)": "sales_total_rwf",
 }
@@ -129,12 +134,16 @@ def normalize_item(item: dict) -> dict | None:
         return None
     fields = {field["key"]: field for field in item.get("fields", [])}
     holds = set()
+    price_per_kg = False
     if item.get("state") == "confirmed":
         # Older reviews used generated keys. Keep the original key in lineage
         # and reject competing destinations instead of taking the last value.
         for field in item.get("fields", []):
             key = field["key"]
-            alias = LEGACY_LABELS.get((field.get("label") or "").strip().casefold())
+            label = (field.get("label") or "").strip().casefold()
+            alias = LEGACY_LABELS.get(label)
+            if label == "recorded sales unit price (rwf/kg)":
+                price_per_kg = True
             if not alias or alias == key:
                 continue
             conflicting_key = key in FIELD_NAMES and FIELD_NAMES[key] != FIELD_NAMES[alias]
@@ -209,7 +218,7 @@ def normalize_item(item: dict) -> dict | None:
         if any(key in fields and not (raw.get(key) or "").strip() for key in ALIASES["product"]):
             product = None  # Never take an automatically carried label as evidence.
             holds.add("unverified_product")
-        kg = any(key.endswith("_kg") for key in ALIASES["quantity"] if key in keys)
+        kg = price_per_kg or any(key.endswith("_kg") for key in ALIASES["quantity"] if key in keys)
         unit = read("unit", implied="kg" if kg else None)
         issuer, reference = read("issuer", False), read("reference", False)
         if bool(reference) != bool(issuer):

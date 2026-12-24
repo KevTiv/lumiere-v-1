@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import unittest
 
+from test_import_changeset import journal, payload, preview, target
 from test_import_task_prepare import csv_source, daily_shop_report, module as prepare
 from test_shop_sales_workbook_acceptance import SHEETS, audit_sheet, shop_workbook, source_file
 
@@ -34,6 +35,20 @@ def saved(**overrides):
                    for column, (key, value) in enumerate(proposed.items(), 1)],
         "proposed": proposed,
     }
+
+
+def legacy_report(*, generated=False, end="2024-02-29"):
+    labels = {
+        "location": "Business location", "product": "Original product label",
+        "quantity": "Recorded sold quantity (kg)", "unit_price": "Recorded sales unit price (RWF/kg)",
+        "amount": "Recorded sales amount (RWF)", "period_start": "Report period start",
+        "period_end": "Report period end",
+    }
+    item = saved(period_end=end)
+    for index, (field, (key, label)) in enumerate(zip(item["fields"], labels.items())):
+        field.update(key=f"field_{index}" if generated else key, label=label)
+    values = {field["key"]: field["sourceValue"] for field in item["fields"]}
+    return {**item, "companyId": "11", "proposed": values, "state": "confirmed"}
 
 
 def cohort():
@@ -99,6 +114,65 @@ class SavedEvidenceTests(unittest.TestCase):
         item["fields"][0]["label"] = "Original product label"
         item["proposed"]["sold_quantity"] = "2.5"
         self.assertIn("unverified_layout", normalize_item(item)["holds"])
+
+    def test_confirmed_legacy_shop_reports_keep_reviewed_dates_units_and_lineage(self):
+        for generated, end, stop, precision in [
+            (False, "2024-02-29", "2024-03-01", "day"),
+            (True, "2024-03-02", "2024-03-03", "period"),
+        ]:
+            with self.subTest(generated=generated):
+                item = legacy_report(generated=generated, end=end)
+                values = item["proposed"]
+                item["state"] = "needs_review"
+                if generated:
+                    self.assertIsNone(normalize_item(item))
+                else:
+                    self.assertEqual(normalize_item(item)["holds"], ["missing_currency", "missing_unit"])
+                item["state"] = "confirmed"
+                fact = normalize_item(item)
+                self.assertEqual((fact["start"], fact["endExclusive"], fact["precision"]),
+                                 ("2024-02-29", stop, precision))
+                self.assertEqual((fact["unit"], fact["currency"]), ("kg", "RWF"))
+                self.assertEqual(set(fact["fieldSources"]), set(values))
+                self.assertEqual(fact["holds"], [])
+                values.update(source_unit="piece", currency_code="USD")
+                self.assertEqual(normalize_item(item)["holds"], ["conflicting_currency", "conflicting_unit"])
+
+    def test_legacy_daily_report_needs_a_matching_journal_and_periods_stay_separate(self):
+        day = legacy_report()
+        day["source"]["sheet"] = "A"
+        entry = journal(amount="10000", day="2024-02-29")
+        sale, link = preview(payload([day], journals=[entry]))["groups"]
+        self.assertEqual((sale["kind"], link["kind"], link["reason"]), ("add", "link", "journal_match"))
+        period = legacy_report(generated=True, end="2024-03-02")
+        period["itemId"] = "1002"
+        period["source"].update(row=3, sheet="A")
+        daily, aggregate, *blocked = preview(payload([day, period], journals=[entry]))["groups"]
+        self.assertEqual([g["reason"] for g in (daily, aggregate)], ["period_overlap"] * 2)
+        self.assertEqual([g["kind"] for g in blocked], ["held", "held"])
+        duplicate = copy.deepcopy(day)
+        duplicate["itemId"] = "1003"
+        duplicate["source"]["row"] = 3
+        sale, blocked = preview(payload([day, duplicate], journals=[entry]))["groups"]
+        self.assertEqual((sale["reason"], blocked["kind"]), ("possible_duplicate", "held"))
+
+    def test_legacy_baseline_uses_the_confirmed_decision_without_changing_the_input(self):
+        original = legacy_report(generated=True)
+        changed = copy.deepcopy(original)
+        changed["proposed"].update(field_2="3", field_4="12000")
+        changed["revision"] += 1
+        record = dict(target(original), readback=None, acceptedHistory=True)
+        del record["baseline"]["state"]
+        request = payload([changed], records=[record])
+        before = copy.deepcopy(request)
+        change, = preview(request)["groups"]
+        self.assertEqual(request, before)
+        self.assertEqual((change["kind"], change["reason"]), ("update", "source_changed"))
+        record["acceptedHistory"] = False
+        self.assertEqual(preview(request)["groups"][0]["reason"], "missing_baseline")
+        record["acceptedHistory"] = True
+        record["baseline"]["state"] = "needs_review"
+        self.assertEqual(preview(request)["groups"][0]["reason"], "missing_baseline")
 
     def test_invalid_or_disagreeing_date_never_becomes_a_sale_day(self):
         for item, reason in [

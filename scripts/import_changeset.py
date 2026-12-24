@@ -101,7 +101,12 @@ def record_view(record):
                "source": record["source"]}
     view = {"current": current, "id": record["id"]}
     if record.get("baseline"):
-        prior = normalize_item(record["baseline"])
+        baseline = record["baseline"]
+        # records.sql proves confirmation at the exact source revision separately.
+        # Keep the hashed input unchanged when resolving its original field labels.
+        if record.get("acceptedHistory") is True and "state" not in baseline:
+            baseline = {**baseline, "state": "confirmed"}
+        prior = normalize_item(baseline)
         if prior and not prior["holds"] and coordinate(prior) == coordinate(current):
             view["accepted"] = prior
             # Keep explicit readbacks separate for adapters that accept overrides.
@@ -176,6 +181,18 @@ def compare_sales(lines, records):
             yield group(members, Kind.ADD, Reason.NEW)
 
 
+def journal_coordinate(line):
+    """The document viewer exposes one CSV sheet, even for older bare references."""
+    checksum, sheet, row = coordinate(line)
+    source = line["source"]
+    if source.get("rowBasis", "source_line") != "source_line":
+        return checksum, None, row
+    if (source.get("sheet") is None and not source.get("multiWorksheet")
+            and (source.get("file") or "").lower().endswith(".csv")):
+        sheet = "CSV"
+    return checksum, sheet, row
+
+
 def compare_journals(lines, journals, groups):
     """Only explicit reviewed spreadsheet bindings can nominate a journal."""
     by_day, by_id = defaultdict(list), defaultdict(list)
@@ -185,7 +202,7 @@ def compare_journals(lines, journals, groups):
     # still block every affected day, even when it appears last in the file.
     coordinates = defaultdict(list)
     for index, line in enumerate(lines):
-        checksum, sheet, row = coordinate(line)
+        checksum, sheet, row = journal_coordinate(line)
         coordinates[(checksum, sheet)].append((row, index))
     for positions in coordinates.values():
         positions.sort()
@@ -206,7 +223,7 @@ def compare_journals(lines, journals, groups):
         sales = [x for x in members if x["kind"] == "sale"]
         controls = [x for x in members if x["kind"] == "control"]
         def covered(entry, line):
-            checksum, sheet, row = coordinate(line)
+            checksum, sheet, row = journal_coordinate(line)
             return (checksum == entry["sha256"] and sheet == entry["sheet"]
                     and entry["first"] <= row <= entry["last"])
         matches = [by_id[target] for target in candidates[day(members[0])]]

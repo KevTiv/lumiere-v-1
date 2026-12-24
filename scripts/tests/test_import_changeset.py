@@ -201,6 +201,17 @@ class Comparison(unittest.TestCase):
         interval["proposed"].update(period_start="2024-04-21", period_end="2024-04-24")
         self.assertEqual([x["reason"] for x in self.compare([sale(), interval])], ["period_overlap"] * 2)
 
+    def test_only_csv_source_lines_can_inherit_the_viewer_sheet(self):
+        line = sale()
+        del line["source"]["sheet"]
+        line["source"]["file"] = "register.CSV"
+        posted = dict(journal("7000"), sheet="CSV", last=1)
+        self.assertEqual(self.compare([line], [], [posted])[-1]["reason"], "journal_match")
+        for changed in ({"file": "register.xlsx"}, {"sheet": "another"}, {"multiWorksheet": True},
+                        {"rowBasis": "import_row"}, {"sheet": "CSV", "rowBasis": "import_row"}):
+            other = dict(line, source={**line["source"], **changed})
+            self.assertEqual(len(self.compare([other], [], [posted])), 1)
+
     def test_posted_day_exact_match_is_only_a_link(self):
         lines = [sale(quantity="11.856", amount="41496"),
                  sale(2, "B", product="Wings", quantity="0.97", amount="3395")]
