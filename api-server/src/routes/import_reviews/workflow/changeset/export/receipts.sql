@@ -5,4 +5,4 @@ from lumiere_platform.import_changeset_receipt r
 where r.organization_id=$1::text::numeric and r.company_id=$2::text::numeric
     and r.actor_identity=$3 and r.request_id=$4
 order by r.verified_at,r.operation_id
-limit 513
+limit $5

@@ -12,7 +12,12 @@ where l.organization_id = $1::text::numeric and l.company_id = $2::text::numeric
         where t.organization_id = l.organization_id and t.company_id = l.company_id
             and t.actor_identity = $3 and t.request_id = $4 and not t.from_inspection
             and i.state <> 'excluded' and i.source_json #>> '{source,sha256}' = l.checksum
-            and i.source_json #>> '{source,sheet}' = l.sheet
+            -- Import ordinals do not identify a physical spreadsheet row.
+            and coalesce(i.source_json #>> '{source,rowBasis}', 'source_line') = 'source_line'
+            and coalesce(i.source_json #>> '{source,sheet}', case
+                when lower(i.source_json #>> '{source,file}') like '%.csv'
+                    and coalesce(i.source_json #>> '{source,multiWorksheet}', 'false') = 'false'
+                then 'CSV' end) = l.sheet
             and (i.source_json #>> '{source,row}')::bigint between l.first_row and l.last_row
     )
 order by l.record_id, l.id

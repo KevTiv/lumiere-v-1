@@ -136,3 +136,15 @@ fn electricity_requires_a_unique_binding_reference_accounts_day_and_exact_posted
         row["proposed"][field] = original;
     }
 }
+
+#[test]
+fn legacy_csv_coordinates_require_physical_rows_and_never_guess_workbook_sheets() {
+    let mut row = item("1", 2, json!({}));
+    row["source"]["sheet"] = Value::Null;
+    row["source"]["file"] = json!("register.xlsx");
+    assert!(coordinate(&row).is_none());
+    row["source"]["file"] = json!("register.CSV");
+    assert!(coordinate(&row).is_some_and(|value| value["sheet"] == "CSV"));
+    row["source"]["rowBasis"] = json!("import_row");
+    assert!(coordinate(&row).is_none());
+}

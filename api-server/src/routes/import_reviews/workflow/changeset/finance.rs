@@ -43,15 +43,30 @@ fn amount(v: &Value) -> Option<i64> {
 
 fn coordinate(item: &Value) -> Option<Value> {
     let source = &item["source"];
+    let sheet = match source["sheet"].as_str() {
+        Some(name) if !name.trim().is_empty() => name,
+        None if source["sheet"].is_null()
+            && source["multiWorksheet"] != true
+            && source["file"]
+                .as_str()?
+                .to_ascii_lowercase()
+                .ends_with(".csv") =>
+        {
+            "CSV"
+        }
+        _ => return None,
+    };
     if !lower_hex(source["sha256"].as_str()?, 64)
-        || source["sheet"].as_str()?.trim().is_empty()
+        || source["rowBasis"]
+            .as_str()
+            .is_some_and(|basis| basis != "source_line")
         || source["row"].as_u64()? == 0
         || item["revision"].as_i64()? <= 0
     {
         return None;
     }
     Some(
-        json!({"sha256":source["sha256"],"sheet":source["sheet"],"row":source["row"],
+        json!({"sha256":source["sha256"],"sheet":sheet,"row":source["row"],
         "itemId":item["itemId"],"batchId":item["batchId"],"revision":item["revision"]}),
     )
 }

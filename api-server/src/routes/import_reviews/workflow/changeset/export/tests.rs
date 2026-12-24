@@ -50,3 +50,13 @@ fn stale_or_unapproved_coverage_is_never_exported_as_verified() {
     assert!(coverage().attach(&mut receipt, &["a".repeat(64)]).is_err());
     assert!(receipt.get("recordIds").is_none());
 }
+
+#[test]
+fn export_accepts_full_legacy_batches_and_rejects_overflow() {
+    for receipts in [514, 515, 600, 1_024] {
+        assert!(check_size(128, receipts, 1_024).is_ok());
+    }
+    assert!(check_size(1, 1_025, 0).is_err());
+    assert!(check_size(129, 1, 0).is_err());
+    assert!(check_size(1, 1, 1_025).is_err());
+}

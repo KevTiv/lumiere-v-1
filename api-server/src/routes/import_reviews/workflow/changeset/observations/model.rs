@@ -208,16 +208,56 @@ impl Facts {
         ))
     }
 
+    // Before businessDate, reports stored both inclusive endpoints in the
+    // review. Require one declared field per boundary on this exact revision.
+    fn confirmed_period(&self, item: &Value) -> bool {
+        if item["state"] != "confirmed" {
+            return false;
+        }
+        let boundary = |keys: &[&str], labels: &[&str]| {
+            let mut matching = item["fields"].as_array()?.iter().filter(|field| {
+                field["key"].as_str().is_some_and(|k| keys.contains(&k))
+                    || field["label"].as_str().is_some_and(|label| {
+                        labels
+                            .iter()
+                            .any(|name| label.trim().eq_ignore_ascii_case(name))
+                    })
+            });
+            let key = matching.next()?["key"].as_str()?;
+            if matching.next().is_some() {
+                return None;
+            }
+            Some(item["proposed"][key].as_str()?.trim())
+        };
+        let start = boundary(
+            &["period_start", "report_start"],
+            &[
+                "Report period start",
+                "Period start",
+                "Period start (YYYY-MM-DD)",
+            ],
+        );
+        let end = boundary(
+            &["period_end", "report_end"],
+            &["Report period end", "Period end", "Period end (YYYY-MM-DD)"],
+        );
+        start == Some(self.start.as_str())
+            && end.and_then(next_day).as_deref() == Some(self.end_exclusive.as_str())
+    }
+
     pub fn holds(&self, item: &Value, adapter: &str) -> Vec<&'static str> {
         let mut holds = Vec::new();
-        let dates = serde_json::from_value::<BusinessDate>(item["businessDate"].clone()).ok();
-        if !dates.is_some_and(|d| {
-            d.validate().is_ok()
-                && d.from.as_ref() == Some(&self.start)
-                && d.to_exclusive.as_ref() == Some(&self.end_exclusive)
-                && (adapter != COUNT || d.precision == DatePrecision::Day)
-        }) || adapter == PERIOD && !self.multi_day()
-        {
+        let dates_match = if adapter == PERIOD && item.get("businessDate").is_none() {
+            self.confirmed_period(item)
+        } else {
+            serde_json::from_value::<BusinessDate>(item["businessDate"].clone()).is_ok_and(|d| {
+                d.validate().is_ok()
+                    && d.from.as_ref() == Some(&self.start)
+                    && d.to_exclusive.as_ref() == Some(&self.end_exclusive)
+                    && (adapter != COUNT || d.precision == DatePrecision::Day)
+            })
+        };
+        if !dates_match || (adapter == PERIOD && !self.multi_day()) {
             holds.push("invalid_date");
         }
         if self.product.is_empty() {

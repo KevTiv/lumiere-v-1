@@ -176,6 +176,50 @@ pub(super) async fn candidate(
     Ok((!bundle.details.is_empty() && Some(total) == money(&link["amount"])).then_some(bundle))
 }
 
+// A different journal may already cover the source or the native record
+// matched by a fresh export. Check both unique claims before offering staging.
+pub(super) async fn prior_claims(
+    tx: &Transaction<'_>,
+    task: &Task<'_>,
+    plan: &Plan,
+) -> Result<BTreeSet<String>, ApiError> {
+    if plan.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let mut groups = Vec::new();
+    let mut items = Vec::new();
+    let mut records = Vec::new();
+    for (group, bundle) in plan {
+        for detail in &bundle.details {
+            groups.push(group.as_str());
+            items.push(detail.item);
+            let record = &detail.preview["recordId"];
+            records.push(if record.is_null() {
+                None
+            } else {
+                Some(
+                    record
+                        .as_str()
+                        .ok_or_else(stale)?
+                        .parse::<i64>()
+                        .map_err(|_| stale())?,
+                )
+            });
+        }
+    }
+    let rows = tx.query(
+        "SELECT DISTINCT proposed.group_id
+         FROM unnest($3::text[], $4::bigint[], $5::bigint[]) AS proposed(group_id, item_id, record_id)
+         WHERE EXISTS (
+             SELECT 1 FROM lumiere_platform.import_changeset_detail d
+             WHERE d.organization_id=$1::text::numeric AND d.company_id=$2::text::numeric
+               AND (d.item_id=proposed.item_id OR d.record_id=proposed.record_id)
+         )",
+        &[&task.org, &task.company, &groups, &items, &records],
+    ).await.map_err(ApiError::internal)?;
+    Ok(rows.into_iter().map(|row| row.get(0)).collect())
+}
+
 pub(super) async fn build<'a>(
     tx: &Transaction<'_>,
     ctx: &TrustedOperationContext,
@@ -284,6 +328,19 @@ pub(super) async fn build<'a>(
             group["blocker"] = json!("missing_product");
             continue;
         };
+        plan.insert(text(group, "id")?.to_owned(), bundle);
+    }
+    let claimed = prior_claims(tx, task, &plan).await?;
+    for group in groups.iter_mut() {
+        let id = text(group, "id")?;
+        if claimed.contains(id) {
+            plan.remove(id);
+            group["blocker"] = json!("ambiguous_sale");
+            continue;
+        }
+        let Some(bundle) = plan.get(id) else {
+            continue;
+        };
         group["products"]=json!(bundle.dependencies.iter().zip(&bundle.details).map(|(group,detail)| {
             let facts=&detail.preview["facts"];
             json!({"groupId":group,"productId":facts["productId"],"name":facts["canonicalProductName"],"sku":facts["sku"]})
@@ -291,7 +348,6 @@ pub(super) async fn build<'a>(
         group["dependencies"] = json!(bundle.dependencies);
         group["eligible"] = json!(true);
         group["blocker"] = Value::Null;
-        plan.insert(text(group, "id")?.to_owned(), bundle);
     }
     Ok((plan, Some(owner)))
 }
