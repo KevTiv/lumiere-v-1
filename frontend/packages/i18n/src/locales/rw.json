@@ -5579,7 +5579,22 @@
     "status": "Imimerere",
     "summary": "Incamake",
     "viewAll": "Reba byose",
-    "reference": "Nomero iranga"
+    "reference": "Nomero iranga",
+    "switchingCompany": "Guhindura ikigo gikora…",
+    "manage": "Gucunga",
+    "organize": "Gutegura",
+    "maintenance": "Isanwa",
+    "lifecycle": "Urugendo rw’ubuzima",
+    "discussion": "Ikiganiro",
+    "recordViews": "Imbonerahamwe z’inyandiko",
+    "reloadPage": "Ongera ufungure urupapuro",
+    "tryAgain": "Ongera ugerageze",
+    "returnToOverview": "Subira ku incamake",
+    "returnToFinance": "Subira mu mari",
+    "backToWorkspace": "Subira aho ukorera",
+    "openWorkspace": "Fungura aho ukorera",
+    "openDashboard": "Fungura imbonerahamwe",
+    "dataUnavailableWithReason": "{{label}} {{status}}: {{message}}"
   },
   "ui": {
     "datePicker": {
@@ -5938,7 +5953,10 @@
       "productivity": "Umusaruro",
       "people": "Abantu",
       "system": "Sisitemu"
-    }
+    },
+    "aiHarness": "Ibikorwa bya AI",
+    "aiSkills": "Ubushobozi bwa AI",
+    "aiActionDrafts": "Kwemeza ibya AI"
   },
   "navigation": {
     "overview": "Incamake",
@@ -22104,7 +22122,54 @@
     "search": "Shakisha ibice n’inyandiko",
     "nextRecord": "Inyandiko ikurikira",
     "previousRecord": "Inyandiko ibanza",
-    "recordPager": "Guhinduranya impapuro z’inyandiko"
+    "recordPager": "Guhinduranya impapuro z’inyandiko",
+    "tools": {
+      "powerView": "Imbonerahamwe yagutse",
+      "myAccess": "Uburenganzira bwanjye",
+      "pinnedShortcuts": "Inzira ngufi zometse",
+      "myAccessTitle": "Uburenganzira bwanjye · {{title}}",
+      "pinsDescription": "Hitamo aho ujya hatarenze hatanu ukurikije uko uhakoresha. Kanda Alt + 1–5 kugira ngo ufungure inzira ngufi yometse.",
+      "accessDescription": "Ikigo {{companyId}} · Uburenganzira ufite ubu bugaragara hasi. Amategeko y’ikigo, inyandiko n’imikorere aracyakurikizwa.",
+      "restoreShortcuts": "Garura inzira ngufi zasabwe",
+      "denied": "Byanzwe",
+      "missingGrants": "Uburenganzira bubura",
+      "granted": "Byatanzwe",
+      "allowed": "Byemewe",
+      "explicitDenial": "Kwanga ku mugaragaro",
+      "noGrant": "Nta burenganzira",
+      "editPins": "Hindura inzira ngufi"
+    },
+    "landing": {
+      "brand": "Lumière ERP",
+      "eyebrow": "Urubuga rwa ERP rukora ako kanya",
+      "headline": "Yobora ibikorwa byawe mu rubuga rumwe rwubatswe mu bice.",
+      "subtitle": "Huza imari, kugurisha, ububiko, inganda, imishinga no kwemeza ku rufatiro rumwe rukora ako kanya.",
+      "footerLeft": "Lumière ERP · Urubuga rw’ibikorwa by’ibigo byinshi",
+      "footerRight": "Ibitabo by’imari, ububiko n’imikorere ako kanya",
+      "capabilities": {
+        "financeTitle": "Imari n’Ibaruramari",
+        "financeDescription": "Ibitabo by’amafaranga menshi, inyemezabuguzi, guhuza banki, ingengo y’imari na raporo z’imari ako kanya.",
+        "commerceTitle": "Kugurisha, Kugura n’Ububiko",
+        "commerceDescription": "Gutegura ibyatumijwe, gukurikirana ububiko, ikurikirana ry’ibice no kugura ku bagemura.",
+        "operationsTitle": "Imishinga, Abakozi n’Ibikorwa",
+        "operationsDescription": "Kugena umutungo, amasaha y’akazi, inganda, imodoka n’imbonerahamwe y’imirimo ya buri munsi.",
+        "aiTitle": "AI igenzurwa n’Ukwemeza",
+        "aiDescription": "Uburyo bwo kwemeza bugenzurwa n’abantu, imishinga y’ibikorwa bya AI igenzurwa n’uburenganzira bushingiye ku kigo."
+      }
+    },
+    "moduleError": {
+      "title": "Uru rubuga ntirwashoboye gufunguka",
+      "description": "Ushobora kuba udafite uburenganzira cyangwa amakuru ataboneka. Nta cyahindutse."
+    },
+    "firstOrgUnavailable": {
+      "eyebrow": "Urubuga rwa Lumière",
+      "title": "Uru rubuga ntiruraboneka",
+      "description": "Iki gice nticyarafungurirwa umuryango wawe. Ushobora gusubira mu bice by’imari bikora."
+    },
+    "sessionAuthority": {
+      "title": "Uburenganzira bw’isomo ntibuboneka",
+      "description": "Imiterere y’uburenganzira ntiboneka. Ongera ufungure urupapuro ugerageze."
+    }
   },
   "operationalWorkspaces": {
     "availability": {

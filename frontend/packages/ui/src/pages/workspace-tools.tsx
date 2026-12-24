@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Check, ChevronRight, Pin, ShieldCheck, SlidersHorizontal } from "lucide-react"
+import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Checkbox } from "../components/checkbox"
 import {
@@ -40,6 +41,7 @@ export function useWorkspaceTools(
   options?: WorkspaceToolsConfig,
   states?: Record<string, ModuleDataState>,
 ) {
+  const { t } = useTranslation()
   const { currentUser, permissionsReady, checkPermission, roles } = useRBAC()
   const pathname = usePathname()
   const search = useSearchParams()
@@ -123,15 +125,15 @@ export function useWorkspaceTools(
         size="sm"
         variant={power ? "default" : "outline"}
         aria-pressed={power}
-        title="Power view"
+        title={t("workspaceShell.tools.powerView")}
         onClick={() => update({ power: !power })}
       >
         <SlidersHorizontal className="size-3.5" aria-hidden />
-        <span data-slot="header-action-label">Power view</span>
+        <span data-slot="header-action-label">{t("workspaceShell.tools.powerView")}</span>
       </Button>
-      <Button size="sm" variant="ghost" title="My access" onClick={() => setPanel("access")}>
+      <Button size="sm" variant="ghost" title={t("workspaceShell.tools.myAccess")} onClick={() => setPanel("access")}>
         <ShieldCheck className="size-3.5" aria-hidden />
-        <span data-slot="header-action-label">My access</span>
+        <span data-slot="header-action-label">{t("workspaceShell.tools.myAccess")}</span>
       </Button>
       <Dialog
         open={panel !== null}
@@ -141,11 +143,15 @@ export function useWorkspaceTools(
       >
         <ErpModalContent size="form">
           <ErpModalHeader>
-            <DialogTitle>{panel === "pins" ? "Pinned shortcuts" : `My access · ${config.title}`}</DialogTitle>
+            <DialogTitle>
+              {panel === "pins"
+                ? t("workspaceShell.tools.pinnedShortcuts")
+                : t("workspaceShell.tools.myAccessTitle", { title: config.title })}
+            </DialogTitle>
             <DialogDescription>
               {panel === "pins"
-                ? "Choose up to five destinations in the order you use them. Press Alt + 1–5 to open a pinned destination."
-                : `Company ${options.companyId} · Your current permissions are shown below. Company, record and workflow rules still apply.`}
+                ? t("workspaceShell.tools.pinsDescription")
+                : t("workspaceShell.tools.accessDescription", { companyId: options.companyId })}
             </DialogDescription>
           </ErpModalHeader>
           <ErpModalBody>
@@ -172,7 +178,7 @@ export function useWorkspaceTools(
                   )
                 })}
                 <Button className="mt-4" size="sm" variant="outline" onClick={() => update({ pins: undefined })}>
-                  Restore suggested shortcuts
+                  {t("workspaceShell.tools.restoreShortcuts")}
                 </Button>
               </>
             ) : (
@@ -198,14 +204,14 @@ export function useWorkspaceTools(
                       >
                         {missing.length ? (
                           hasDenied ? (
-                            "Denied"
+                            t("workspaceShell.tools.denied")
                           ) : (
-                            "Missing grants"
+                            t("workspaceShell.tools.missingGrants")
                           )
                         ) : (
                           <>
                             <Check className="size-3.5" />
-                            Granted
+                            {t("workspaceShell.tools.granted")}
                           </>
                         )}
                       </span>
@@ -223,10 +229,10 @@ export function useWorkspaceTools(
                           </code>
                           <span>
                             {allowed
-                              ? (role?.name ?? "Allowed")
+                              ? (role?.name ?? t("workspaceShell.tools.allowed"))
                               : rule?.effect === "deny"
-                                ? "Explicit denial"
-                                : "No grant"}
+                                ? t("workspaceShell.tools.explicitDenial")
+                                : t("workspaceShell.tools.noGrant")}
                           </span>
                         </div>
                       )
@@ -243,7 +249,7 @@ export function useWorkspaceTools(
   const bar = power && eligible.length > 0 && (
     <nav
       ref={nav}
-      aria-label="Pinned shortcuts"
+      aria-label={t("workspaceShell.tools.pinnedShortcuts")}
       className="flex min-w-0 flex-wrap items-center gap-1 border-y py-1.5"
     >
       {visible.map((item, index) => {
@@ -287,7 +293,7 @@ export function useWorkspaceTools(
       })}
       <Button className="ml-auto" size="sm" variant="ghost" onClick={() => setPanel("pins")}>
         <Pin className="size-3.5" aria-hidden />
-        Edit pins
+        {t("workspaceShell.tools.editPins")}
       </Button>
     </nav>
   )

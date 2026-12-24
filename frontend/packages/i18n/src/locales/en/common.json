@@ -465,7 +465,22 @@
     "status": "Status",
     "summary": "Summary",
     "viewAll": "View all",
-    "reference": "Reference"
+    "reference": "Reference",
+    "switchingCompany": "Switching operating company…",
+    "manage": "Manage",
+    "organize": "Organize",
+    "maintenance": "Maintenance",
+    "lifecycle": "Lifecycle",
+    "discussion": "Discussion",
+    "recordViews": "Record views",
+    "reloadPage": "Reload page",
+    "tryAgain": "Try again",
+    "returnToOverview": "Return to Overview",
+    "returnToFinance": "Return to Finance",
+    "backToWorkspace": "Back to workspace",
+    "openWorkspace": "Open workspace",
+    "openDashboard": "Open dashboard",
+    "dataUnavailableWithReason": "{{label}} {{status}}: {{message}}"
   },
   "ui": {
     "datePicker": {
@@ -824,7 +839,10 @@
       "productivity": "Productivity",
       "people": "People & Delivery",
       "system": "Administration"
-    }
+    },
+    "aiHarness": "AI Operations",
+    "aiSkills": "AI Skills",
+    "aiActionDrafts": "AI Approvals"
   },
   "navigation": {
     "overview": "Overview",

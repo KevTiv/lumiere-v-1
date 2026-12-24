@@ -549,7 +549,7 @@ export function ModuleView({
 
   const headerDescription =
     activeTabConfig?.description ??
-    (activeTabConfig?.type === "entity" ? activeTabConfig.entityConfig.description : undefined) ??
+    (activeTabConfig?.type === "entity" ? activeTabConfig.entityConfig?.description : undefined) ??
     config.description
 
   return (

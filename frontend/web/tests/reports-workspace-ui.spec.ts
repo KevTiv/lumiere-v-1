@@ -96,7 +96,7 @@ test("pivot amounts render in both modes and disappear when balances cannot be v
   await page.getByRole("option", { name: "October trial balance" }).click()
   await expect(page.getByRole("cell", { name: "125", exact: true })).toBeVisible()
   await page.getByRole("combobox", { name: "Column dimension" }).click()
-  await page.getByRole("option", { name: "accountType", exact: true }).click()
+  await page.getByRole("option", { name: "Account type", exact: true }).click()
   await expect(page.getByRole("columnheader", { name: "Expense", exact: true })).toBeVisible()
   await expect(page.getByRole("cell", { name: "125", exact: true })).toBeVisible()
   const exportButton = page.getByRole("button", { name: "Export XLSX", exact: true })

@@ -279,7 +279,7 @@ export function CalendarView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div
-            className="inline-flex h-8 w-fit min-w-0 max-w-full items-center gap-0.5 rounded-md bg-muted p-0.5"
+            className="inline-flex h-8 w-fit min-w-0 max-w-full items-center rounded-(--control-radius) border border-border bg-muted/60 pointer-coarse:h-11"
             role="group"
             aria-label={t("calendar.workspace.view", { defaultValue: "Calendar view" })}
           >
@@ -291,8 +291,8 @@ export function CalendarView({
                 size="sm"
                 className={
                   viewMode === mode
-                    ? "h-7 pointer-coarse:min-h-11 rounded-sm bg-card px-2.5 text-[13px] font-medium text-foreground shadow-xs ring-1 ring-border hover:bg-card"
-                    : "h-7 pointer-coarse:min-h-11 rounded-sm px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+                    ? "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] bg-card px-2.5 text-[13px] font-medium text-foreground shadow-xs hover:bg-card"
+                    : "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
                 }
                 aria-pressed={viewMode === mode}
                 onClick={() => onViewModeChange(mode)}

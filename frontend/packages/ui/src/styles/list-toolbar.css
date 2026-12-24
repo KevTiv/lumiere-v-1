@@ -1,4 +1,3 @@
-@layer components {
 /* A list's local row setting must never resize its toolbar, while compact segmented controls keep their own height. */
 .ui-list-toolbar :is(input, button:not([role="radio"]):not([aria-pressed]):not([data-slot="scroll-arrow"])) {
   min-height: var(--control-height);
@@ -84,5 +83,4 @@
       }
     }
   }
-}
 }

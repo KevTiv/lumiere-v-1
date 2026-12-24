@@ -93,7 +93,7 @@ export function EntityRecordSheet({
                             data-testid="entity-record-sheet-open"
                           >
                             <ExternalLink className="size-4" />
-                            Open
+                            {t("common.open")}
                           </Button>
                         )}
                       </div>
@@ -120,7 +120,7 @@ export function EntityRecordSheet({
                           data-testid="entity-record-sheet-open"
                         >
                           <ExternalLink className="size-4" />
-                          Open
+                          {t("common.open")}
                         </Button>
                       )}
                     </div>
@@ -129,8 +129,8 @@ export function EntityRecordSheet({
               )}
 
               <Tabs defaultValue="overview" className="flex min-w-0 flex-col gap-(--section-gap)">
-                <ContextTabsList aria-label="Record views">
-                  <ContextTabsTrigger value="overview">Overview</ContextTabsTrigger>
+                <ContextTabsList aria-label={t("common.recordViews")}>
+                  <ContextTabsTrigger value="overview">{t("common.overview")}</ContextTabsTrigger>
                   {config.customTabs?.map((tab) => (
                     <ContextTabsTrigger
                       key={tab.id}
@@ -143,7 +143,7 @@ export function EntityRecordSheet({
                   ))}
                   {showDiscussion && (
                     <ContextTabsTrigger value="discussion" data-testid="entity-record-sheet-tab-discussion">
-                      Discussion
+                      {t("common.discussion")}
                     </ContextTabsTrigger>
                   )}
                   <ContextTabsTrigger value="audit">{t("businessHistory.title")}</ContextTabsTrigger>

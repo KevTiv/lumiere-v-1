@@ -69,7 +69,11 @@
       "download": "Download reviewed spreadsheet"
     },
     "tenantPrivacy": {
-      "title": "Tenant AI privacy"
+      "title": "Tenant AI privacy",
+      "description": "Manage AI privacy controls, redaction rules, and user access previews.",
+      "settingsDescription": "Control AI processing modes, sensitive field disclosure, and protected calculation overrides for your organization.",
+      "companiesUnavailable": "The company list is unavailable for user access previews.",
+      "loadingPolicy": "Loading privacy policy…"
     },
     "importTrace": {
       "title": "Trace",
@@ -1255,7 +1259,8 @@
       "unknownStatus": "Status unavailable",
       "backToResults": "Back to ERP results",
       "backToImports": "Back to Data import",
-      "loadMoreErrors": "Load more row errors"
+      "loadMoreErrors": "Load more row errors",
+      "breadcrumbImports": "Imports"
     },
     "importReview": {
       "sourceMeaning": "Interpret source notes",

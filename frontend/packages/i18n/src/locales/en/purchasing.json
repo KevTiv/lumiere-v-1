@@ -892,7 +892,11 @@
       "noOrder": "No purchase order",
       "recordIntegrationResult": "Record integration result",
       "vendorRiskFlag": "Flag vendor risk",
-      "vendorScorecard": "Vendor scorecard"
+      "vendorScorecard": "Vendor scorecard",
+      "groupSourcing": "Sourcing & RFQs",
+      "groupReturns": "Returns & Vendor Credits",
+      "groupContracts": "Contracts & Vendor Governance",
+      "groupIntegrations": "Integrations & Delegates"
     },
     "purchaseReturns": {
       "title": "Purchase returns",

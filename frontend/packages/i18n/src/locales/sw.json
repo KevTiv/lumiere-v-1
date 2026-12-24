@@ -5579,7 +5579,22 @@
     "status": "Hali",
     "summary": "Muhtasari",
     "viewAll": "Tazama zote",
-    "reference": "Rejeleo"
+    "reference": "Rejeleo",
+    "switchingCompany": "Inabadilisha kampuni inayofanya kazi…",
+    "manage": "Simamia",
+    "organize": "Panga",
+    "maintenance": "Matengenezo",
+    "lifecycle": "Mzunguko wa maisha",
+    "discussion": "Majadiliano",
+    "recordViews": "Mionekano ya rekodi",
+    "reloadPage": "Pakia upya ukurasa",
+    "tryAgain": "Jaribu tena",
+    "returnToOverview": "Rudi kwenye Muhtasari",
+    "returnToFinance": "Rudi kwenye Fedha",
+    "backToWorkspace": "Rudi kwenye nafasi ya kazi",
+    "openWorkspace": "Fungua nafasi ya kazi",
+    "openDashboard": "Fungua dashibodi",
+    "dataUnavailableWithReason": "{{label}} {{status}}: {{message}}"
   },
   "ui": {
     "datePicker": {
@@ -5938,7 +5953,10 @@
       "productivity": "Tija",
       "people": "Watu",
       "system": "Mfumo"
-    }
+    },
+    "aiHarness": "Operesheni za AI",
+    "aiSkills": "Ujuzi wa AI",
+    "aiActionDrafts": "Idhini za AI"
   },
   "navigation": {
     "overview": "Muhtasari",
@@ -22104,7 +22122,54 @@
     "search": "Tafuta moduli na rekodi",
     "nextRecord": "Rekodi inayofuata",
     "previousRecord": "Rekodi iliyotangulia",
-    "recordPager": "Kurasa za rekodi"
+    "recordPager": "Kurasa za rekodi",
+    "tools": {
+      "powerView": "Mwonekano wa kina",
+      "myAccess": "Ufikiaji wangu",
+      "pinnedShortcuts": "Njia za mkato zilizobandikwa",
+      "myAccessTitle": "Ufikiaji wangu · {{title}}",
+      "pinsDescription": "Chagua hadi maeneo matano kwa mpangilio unaotumia. Bonyeza Alt + 1–5 kufungua njia ya mkato iliyobandikwa.",
+      "accessDescription": "Kampuni {{companyId}} · Ruhusa zako za sasa zinaonyeshwa hapa chini. Kanuni za kampuni, rekodi na mtiririko wa kazi bado zinatumika.",
+      "restoreShortcuts": "Rejesha njia za mkato zilizopendekezwa",
+      "denied": "Imekataliwa",
+      "missingGrants": "Ruhusa zinazokosekana",
+      "granted": "Imetolewa",
+      "allowed": "Imeruhusiwa",
+      "explicitDenial": "Kukataa kwa wazi",
+      "noGrant": "Hakuna ruhusa",
+      "editPins": "Hariri njia za mkato"
+    },
+    "landing": {
+      "brand": "Lumière ERP",
+      "eyebrow": "Nafasi ya kazi ya ERP ya wakati halisi",
+      "headline": "Endesha shughuli zako kutoka nafasi moja ya kazi ya moduli.",
+      "subtitle": "Unganisha fedha, mauzo, hesabu, uzalishaji, miradi na idhini kwenye msingi mmoja wa wakati halisi.",
+      "footerLeft": "Lumière ERP · Nafasi ya kazi ya makampuni mengi",
+      "footerRight": "Leja, hesabu na mtiririko wa kazi wa wakati halisi",
+      "capabilities": {
+        "financeTitle": "Fedha na Uhasibu",
+        "financeDescription": "Leja za sarafu nyingi, ankara, upatanisho wa benki, bajeti na ripoti za fedha za moja kwa moja.",
+        "commerceTitle": "Mauzo, Ununuzi na Hesabu",
+        "commerceDescription": "Utekelezaji wa maagizo, ufuatiliaji wa hifadhi ya ghala, ufuatiliaji wa kura na ununuzi wa wauzaji.",
+        "operationsTitle": "Miradi, Rasilimali Watu na Operesheni",
+        "operationsDescription": "Ugawaji wa rasilimali, laha za saa, maagizo ya uzalishaji, magari na bodi za kazi za kila siku.",
+        "aiTitle": "AI Inayodhibitiwa na Idhini",
+        "aiDescription": "Mtiririko wa idhini za kibinadamu, rasimu za vitendo vya AI zinazokaguliwa na udhibiti wa ufikiaji wa kampuni."
+      }
+    },
+    "moduleError": {
+      "title": "Nafasi hii ya kazi haikuweza kupakiwa",
+      "description": "Huenda huna ruhusa ya kuifikia, au mojawapo ya vyanzo vyake vya data haipatikani. Hakuna kilichobadilishwa."
+    },
+    "firstOrgUnavailable": {
+      "eyebrow": "Nafasi ya Lumière",
+      "title": "Nafasi hii ya kazi bado haipatikani",
+      "description": "Sehemu hii bado haijawashwa kwa shirika lako. Unaweza kurudi kwenye nafasi zako za Fedha zinazofanya kazi."
+    },
+    "sessionAuthority": {
+      "title": "Idhini ya kipindi haipatikani",
+      "description": "Hali ya idhini haipatikani. Pakia upya ukurasa kujaribu tena."
+    }
   },
   "operationalWorkspaces": {
     "availability": {

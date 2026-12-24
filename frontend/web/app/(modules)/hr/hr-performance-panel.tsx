@@ -52,9 +52,8 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
   const employeeNameById = useMemo(() => {
     const map = new Map<number, string>()
     for (const row of employees as QueryRows) {
-      const r = row as Record<string, unknown>
-      const id = rowId(r)
-      const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : null
+      const id = rowId(row)
+      const name = typeof row.name === "string" && row.name.trim() ? row.name.trim() : null
       if (id && name) map.set(id, name)
     }
     return map
@@ -63,15 +62,14 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
   const cycleNameById = useMemo(() => {
     const map = new Map<number, string>()
     for (const row of cycles as QueryRows) {
-      const r = row as Record<string, unknown>
-      const id = rowId(r)
-      const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : null
+      const id = rowId(row)
+      const name = typeof row.name === "string" && row.name.trim() ? row.name.trim() : null
       if (id && name) map.set(id, name)
     }
     return map
   }, [cycles])
 
-  const formatReviewOption = (r: Record<string, unknown>) => {
+  const formatReviewOption = (r: QueryRows[number]) => {
     const employeeId = rowNumber(r, "employeeId", "employee_id")
     const cycleId = rowNumber(r, "cycleId", "cycle_id")
     const employeeName = employeeNameById.get(employeeId)

@@ -2,11 +2,10 @@
 /* Custom and shared tables use consistent cell-content alignment while allowing utility overrides. */
 @layer base {
   td {
-    vertical-align: var(--table-cell-align, middle);
+    vertical-align: var(--table-cell-align, top);
   }
 }
 
-@layer components {
 .ui-page-header {
   min-height: var(--control-height, 2rem);
   container-type: inline-size;
@@ -267,5 +266,4 @@
 .ui-sidebar-brand button:is(:hover, [aria-expanded="true"]) {
   background-color: hsl(var(--foreground) / 0.08);
   color: hsl(var(--foreground));
-}
 }

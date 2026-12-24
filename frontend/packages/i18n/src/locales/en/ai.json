@@ -1466,7 +1466,11 @@
         "configured": "Default AI setup configured. Existing overrides and disabled features were preserved.",
         "profile_required": "No eligible platform AI profile is available. Ask your platform administrator to publish a default profile, then retry.",
         "preserved": "Existing AI settings preserved. Disabled or custom settings still control availability."
-      }
+      },
+      "workspaceTitle": "AI workspace setup",
+      "workspaceDescription": "Apply eligible company defaults while preserving custom settings and disabled skills.",
+      "applyDefaults": "Apply default setup",
+      "applyingDefaults": "Applying defaults…"
     },
     "registry": {
       "draftTest": {

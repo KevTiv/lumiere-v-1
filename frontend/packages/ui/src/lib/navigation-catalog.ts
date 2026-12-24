@@ -134,9 +134,9 @@ export function buildNavGroups(
       label: t("nav.groups.system"),
       items: [
         { surfaceId: "workflows", label: t("nav.workflows"), href: "/workflows", icon: GitBranch, resource: "module:workflows" },
-        { surfaceId: "ai-harness", label: "AI Operations", href: "/ai-harness", icon: Activity, resource: "dashboard:analytics" },
-        { surfaceId: "ai-skills", label: "AI Skills", href: "/ai-skills", icon: Sparkles, resource: "ai_skill" },
-        { surfaceId: "ai-action-drafts", label: "AI Approvals", href: "/ai-action-drafts", icon: Sparkles, resource: "ai_action_draft" },
+        { surfaceId: "ai-harness", label: t("nav.aiHarness"), href: "/ai-harness", icon: Activity, resource: "dashboard:analytics" },
+        { surfaceId: "ai-skills", label: t("nav.aiSkills"), href: "/ai-skills", icon: Sparkles, resource: "ai_skill" },
+        { surfaceId: "ai-action-drafts", label: t("nav.aiActionDrafts"), href: "/ai-action-drafts", icon: Sparkles, resource: "ai_action_draft" },
         { surfaceId: "forensics", label: t("nav.forensics"), href: "/forensics", icon: FileSearch, resource: "dashboard:analytics" },
         { surfaceId: "trackers", label: t("nav.trackers"), href: "/trackers", icon: Activity, resource: "dashboard:analytics" },
         { surfaceId: "iot", label: t("nav.iot"), href: "/iot", icon: Cpu, resource: "module:iot" },

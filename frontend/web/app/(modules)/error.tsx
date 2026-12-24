@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { AlertCircle, RefreshCw } from "lucide-react"
+import { useTranslation } from "@lumiere/i18n"
 import { Button, buttonVariants } from "@lumiere/ui/components/button"
 
 /**
@@ -10,6 +11,8 @@ import { Button, buttonVariants } from "@lumiere/ui/components/button"
  * shell and gives the operator a recovery path instead of a bare application error.
  */
 export default function ModuleError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const { t } = useTranslation()
+
   return (
     <div className="mx-auto flex max-w-xl items-center justify-center px-6 py-16" data-testid="module-load-error">
       <section
@@ -21,9 +24,9 @@ export default function ModuleError({ reset }: { error: Error & { digest?: strin
             <AlertCircle className="size-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold tracking-tight">This workspace could not be loaded</h1>
+            <h1 className="text-lg font-semibold tracking-tight">{t("workspaceShell.moduleError.title")}</h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              You may not have access to it, or one of its data sources is unavailable. Nothing was changed.
+              {t("workspaceShell.moduleError.description")}
             </p>
           </div>
         </div>
@@ -36,10 +39,10 @@ export default function ModuleError({ reset }: { error: Error & { digest?: strin
             data-testid="module-load-error-retry"
           >
             <RefreshCw className="mr-1.5 size-3.5" aria-hidden="true" />
-            Try again
+            {t("common.tryAgain")}
           </Button>
           <Link href="/overview" className={buttonVariants({ size: "sm" })}>
-            Return to Overview
+            {t("common.returnToOverview")}
           </Link>
         </div>
       </section>

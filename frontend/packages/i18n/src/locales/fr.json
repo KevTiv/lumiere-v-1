@@ -5579,7 +5579,22 @@
     "status": "Statut",
     "summary": "Résumé",
     "viewAll": "Tout afficher",
-    "reference": "Référence"
+    "reference": "Référence",
+    "switchingCompany": "Changement de société en cours…",
+    "manage": "Gérer",
+    "organize": "Organiser",
+    "maintenance": "Maintenance",
+    "lifecycle": "Cycle de vie",
+    "discussion": "Discussion",
+    "recordViews": "Vues de l’enregistrement",
+    "reloadPage": "Recharger la page",
+    "tryAgain": "Réessayer",
+    "returnToOverview": "Retour à la vue d’ensemble",
+    "returnToFinance": "Retour aux finances",
+    "backToWorkspace": "Retour à l’espace de travail",
+    "openWorkspace": "Ouvrir l’espace de travail",
+    "openDashboard": "Ouvrir le tableau de bord",
+    "dataUnavailableWithReason": "{{label}} {{status}} : {{message}}"
   },
   "ui": {
     "datePicker": {
@@ -5938,7 +5953,10 @@
       "productivity": "Productivité",
       "people": "Personnel",
       "system": "Système"
-    }
+    },
+    "aiHarness": "Opérations IA",
+    "aiSkills": "Compétences IA",
+    "aiActionDrafts": "Approbations IA"
   },
   "navigation": {
     "overview": "Vue d’ensemble",
@@ -22104,7 +22122,54 @@
     "search": "Rechercher des modules et des enregistrements",
     "nextRecord": "Enregistrement suivant",
     "previousRecord": "Enregistrement précédent",
-    "recordPager": "Pagination des enregistrements"
+    "recordPager": "Pagination des enregistrements",
+    "tools": {
+      "powerView": "Vue avancée",
+      "myAccess": "Mes accès",
+      "pinnedShortcuts": "Raccourcis épinglés",
+      "myAccessTitle": "Mes accès · {{title}}",
+      "pinsDescription": "Choisissez jusqu’à cinq destinations dans l’ordre d’utilisation. Appuyez sur Alt + 1–5 pour ouvrir un raccourci épinglé.",
+      "accessDescription": "Société {{companyId}} · Vos autorisations actuelles figurent ci-dessous. Les règles de société, d’enregistrement et de workflow s’appliquent toujours.",
+      "restoreShortcuts": "Restaurer les raccourcis suggérés",
+      "denied": "Refusé",
+      "missingGrants": "Droits manquants",
+      "granted": "Accordé",
+      "allowed": "Autorisé",
+      "explicitDenial": "Refus explicite",
+      "noGrant": "Aucun droit",
+      "editPins": "Modifier les raccourcis"
+    },
+    "landing": {
+      "brand": "Lumière ERP",
+      "eyebrow": "Espace ERP modulaire en temps réel",
+      "headline": "Pilotez vos opérations depuis un seul espace modulaire.",
+      "subtitle": "Reliez finances, ventes, stocks, production, projets et approbations sur une base temps réel conçue pour la clarté opérationnelle.",
+      "footerLeft": "Lumière ERP · Espace opérationnel multi-sociétés",
+      "footerRight": "Grand livre, stocks et workflows en temps réel",
+      "capabilities": {
+        "financeTitle": "Finance & Comptabilité",
+        "financeDescription": "Grands livres multi-devises, facturation, rapprochement bancaire, budgets et rapports financiers en direct.",
+        "commerceTitle": "Ventes, Achats & Stocks",
+        "commerceDescription": "Exécution des commandes, suivi des stocks en entrepôt, traçabilité par lot et achats fournisseurs.",
+        "operationsTitle": "Projets, RH & Opérations",
+        "operationsDescription": "Affectation des ressources, feuilles de temps, ordres de fabrication, flotte et tableaux de travail quotidiens.",
+        "aiTitle": "IA gouvernée & Approbations",
+        "aiDescription": "Workflows d’approbation humains, propositions d’actions IA auditables et contrôle d’accès par société."
+      }
+    },
+    "moduleError": {
+      "title": "Impossible de charger cet espace de travail",
+      "description": "Vous n’y avez peut-être pas accès ou une source de données est indisponible. Aucune modification n’a été effectuée."
+    },
+    "firstOrgUnavailable": {
+      "eyebrow": "Espace Lumière",
+      "title": "Cet espace n’est pas encore disponible",
+      "description": "Cette section n’est pas encore activée pour votre organisation. Vous pouvez revenir à vos espaces Finance actifs."
+    },
+    "sessionAuthority": {
+      "title": "Autorisation de session indisponible",
+      "description": "L’état d’autorisation est indisponible. Rechargez la page pour réessayer."
+    }
   },
   "operationalWorkspaces": {
     "availability": {
