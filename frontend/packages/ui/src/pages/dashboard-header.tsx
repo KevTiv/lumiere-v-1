@@ -139,7 +139,7 @@ export function DashboardHeader({
   const hasExtraOverflow = extraOverflowItems != null && extraOverflowItems !== false
   const hasOverflowMenu = builtOverflow.length > 0 || hasExtraOverflow
 
-  const primaryLayout = primaryAction && !description && !breadcrumbs?.length && !actions?.length &&
+  const primaryLayout = hasPrimaryAction && !breadcrumbs?.length && !actions?.length &&
     !onTimeRangeChange && !onRefresh && !onExport && !trailing
 
   return (

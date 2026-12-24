@@ -285,6 +285,7 @@ function SidebarResizeHandle({ className, ...props }: React.ComponentProps<"div"
     data-testid="sidebar-resize-handle"
     className={cn(
       "absolute inset-y-0 -end-1 z-30 w-2 cursor-col-resize touch-none select-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 hover:after:bg-sidebar-primary/50 focus-visible:outline-none focus-visible:after:bg-sidebar-primary",
+      "group-data-[variant=workspace]:start-full group-data-[variant=workspace]:end-auto group-data-[variant=workspace]:ms-px group-data-[variant=workspace]:w-3",
       className,
     )}
     onPointerDown={(event) => {
@@ -407,7 +408,7 @@ function Sidebar({
         className={cn(
           "z-10 hidden w-(--sidebar-width) duration-200 ease-linear motion-reduce:transition-none md:flex",
           inFlow
-            ? "relative h-full border-sidebar-border bg-sidebar transition-[width] group-data-[side=left]:border-r group-data-[side=right]:border-l group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+            ? "relative h-full rounded-2xl border border-sidebar-border bg-sidebar shadow-sm transition-[width] group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
             : "fixed inset-y-0 h-svh transition-[left,right,width] data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
           (variant === "floating" || variant === "inset") &&
             "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]",
@@ -422,7 +423,7 @@ function Sidebar({
           data-slot="sidebar-inner"
           className={cn(
             "flex size-full min-h-0 min-w-0 flex-col",
-            !inFlow && "bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",
+            inFlow ? "rounded-[inherit] [&>aside]:rounded-[inherit]" : "bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",
           )}
         >
           {children}

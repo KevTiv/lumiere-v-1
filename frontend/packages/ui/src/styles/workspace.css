@@ -72,6 +72,9 @@
     justify-content: space-between;
     gap: 0.5rem;
   }
+  :root:is([data-density="compact"], [data-density-auto]) [data-layout="primary"] > [data-ui="page-header-copy"] {
+    flex: 1 1 6rem;
+  }
 }
 
 .ui-surface {

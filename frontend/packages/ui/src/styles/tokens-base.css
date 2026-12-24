@@ -78,7 +78,7 @@
 :root,
 [data-density="comfortable"] {
   --table-cell-y: 0.5rem;
-  --table-head-height: 2.25rem;
+  --table-head-height: 2.5rem;
 }
 
 @media screen {

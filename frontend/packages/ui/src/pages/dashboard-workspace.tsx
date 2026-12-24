@@ -328,7 +328,7 @@ export function WorkspaceAccountMenu({
   )
 }
 
-/** Shared shell composition, inspired by Linear's flush split-pane sidebar and crisp inset canvas. */
+/** The workspace and dock resize handles occupy the desktop panel gaps. */
 export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, notifications, headerTools, onOpenSearch, forceCollapsed = false, search, userProfile, onSignOut }: {
   sidebar: ReactNode | ((collapsed: boolean) => ReactNode)
   children: ReactNode
@@ -410,10 +410,10 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
     <DashboardWorkspaceContext value={true}>
       <WorkspaceAccountContext value={{ userProfile, onSignOut, contentWidth: width, onContentWidthChange: handleWidthChange }}>
       <SidebarProvider ref={shell} resizable open={sidebarOpen} onOpenChange={setSidebarOpen} forceCollapsed={collapseNavigation}
-        className="h-svh min-h-0 overflow-hidden bg-background text-foreground">
-        <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1">
+        className="h-svh min-h-0 overflow-hidden bg-muted/20 text-foreground md:gap-3 md:p-3">
+        <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 md:gap-3">
           {typeof sidebar === "function" ? sidebar(collapseNavigation) : sidebar}
-          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background">
+          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background md:rounded-2xl md:border md:border-border/70 md:shadow-sm">
             <header data-testid="workspace-header" className="@container sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border ui-workspace-header bg-header px-3 text-header-foreground sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <WorkspaceNavigationTrigger />
@@ -449,7 +449,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
           data-docked={docked ?? undefined}
           className={cn(
             "min-h-0 min-w-0",
-            docked ? "relative flex-none overflow-hidden bg-background md:border-l md:border-border" : "contents",
+            docked ? "relative flex-none overflow-hidden bg-background md:rounded-2xl md:border md:border-border/70 md:shadow-sm" : "contents",
           )}
           style={docked ? { width: docked === "assistant" ? assistantWidth : `${DOCK_MIN_REM[docked]}rem` } : undefined}
         />}

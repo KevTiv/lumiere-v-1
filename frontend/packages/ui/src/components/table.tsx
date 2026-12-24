@@ -137,7 +137,7 @@ function TableSortButton({ className, ...props }: React.ComponentProps<"button">
     <button
       type="button"
       className={cn(
-        "flex min-h-7 w-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 py-1 text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 [&>svg]:size-3.5 [&>svg]:shrink-0",
+        "flex min-h-[var(--table-head-height,2.5rem)] w-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 py-1 text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 [&>svg]:size-3.5 [&>svg]:shrink-0",
         className,
       )}
       {...props}
