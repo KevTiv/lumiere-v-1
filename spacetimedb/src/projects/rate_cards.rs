@@ -280,7 +280,7 @@ pub fn resolve_timesheet_rates(
     billable_project: bool,
     client_cost: Option<f64>,
     client_sell: Option<f64>,
-) -> Result<(f64, f64), String> {
+) -> Result<(f64, f64, &'static str), String> {
     let card = lookup_rate_card_rates(
         ctx,
         organization_id,
@@ -294,13 +294,18 @@ pub fn resolve_timesheet_rates(
 
     if billable_project {
         if let Some(rates) = card {
-            return Ok((rates.cost_rate, rates.sell_rate));
+            return Ok((rates.cost_rate, rates.sell_rate, "card"));
         }
     } else if let Some(rates) = card {
         // Non-billable: card still fills omitted rates
         let cost = client_cost.filter(|c| *c > 0.0).unwrap_or(rates.cost_rate);
         let sell = client_sell.unwrap_or(rates.sell_rate);
-        return Ok((cost, sell));
+        let basis = match (client_cost.is_some_and(|c| c > 0.0), client_sell.is_some()) {
+            (true, true) => "entry",
+            (false, false) => "card",
+            _ => "mixed",
+        };
+        return Ok((cost, sell, basis));
     }
 
     let cost = client_cost
@@ -310,7 +315,7 @@ pub fn resolve_timesheet_rates(
     if sell < 0.0 {
         return Err("sell_rate cannot be negative".to_string());
     }
-    Ok((cost, sell))
+    Ok((cost, sell, "entry"))
 }
 
 // ── Reducers ─────────────────────────────────────────────────────────────────

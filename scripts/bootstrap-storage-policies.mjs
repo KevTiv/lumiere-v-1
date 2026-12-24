@@ -24,7 +24,7 @@ const schemaPath = path.join(
 const policyPath = path.join(repoRoot, "lumiere-codegen", "storage-policy-manifest.json");
 const resourceRegistryPath = path.join(repoRoot, "crates", "stdb-auth", "assets", "resource_registry.json");
 const checkOnly = process.argv.includes("--check");
-const EXPECTED_SCHEMA_TABLES = 551;
+const EXPECTED_SCHEMA_TABLES = 552;
 
 // C0 no longer permits application-level platform-global tables. Former
 // exceptions must be organization-owned in schema source before policy
@@ -172,6 +172,7 @@ const EXPLICIT_MODULES = {
 const APPEND_HISTORY_TABLES = new Set([
   "formal_receipt",
   "formal_rule_revision",
+  "review_submission",
   "ai_work_program_version",
   "ai_work_program_output_nomination",
   "ai_work_program_recipe",
@@ -357,6 +358,7 @@ function moduleFor(tableName) {
     report_template: "analytics",
     res_partner_bank: "accounting",
     return_order: "sales",
+    review_submission: "submissions",
     saved_report: "analytics",
     scheduled_report: "analytics",
     scheduled_report_run: "analytics",

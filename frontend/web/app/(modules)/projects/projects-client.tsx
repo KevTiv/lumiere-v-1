@@ -92,8 +92,6 @@ import {
   useSetTaskParent,
   useAssignTaskUsers,
   useTaskAssignees,
-  useValidateTimesheets,
-  useRejectTimesheets,
   useBillTimesheets,
   useTimesheetApprovals,
   useEmployees,
@@ -145,6 +143,8 @@ import {
 import { allowedDeliveryTypes, deliveryProject } from "@lumiere/query-hooks/hooks/project-delivery"
 import { AdvancedPsaPanel } from "./advanced-psa-panel"
 import { TimesheetCapturePanel } from "./timesheet-capture-panel"
+import { eligibleTimesheet } from "./timesheet-review"
+import { TimesheetReviewDialog, type TimesheetSelection } from "./timesheet-review-dialog"
 import {
   enqueueTimesheetCapture,
   getOrCreateTimesheetCaptureDeviceId,
@@ -179,7 +179,6 @@ type LifecycleModalState =
   | { type: "taskState"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "taskParent"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "assignUsers"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "rejectTimesheets"; rows: EntityRow[]; form: FormConfig }
   | { type: "billTimesheets"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "expenseRebill"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "rateCardLine"; rows: Record<string, unknown>[]; form: FormConfig }
@@ -188,16 +187,6 @@ type LifecycleModalState =
   | { type: "changeOrder"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "subcontractorCost"; rows: Record<string, unknown>[]; form: FormConfig }
   | { type: "integrationIntent" | "queueDelivery"; rows: EntityRow[]; form: FormConfig }
-
-const rejectTimesheetsForm: FormConfig = {
-  id: "projects-reject-timesheets",
-  title: "Reject timesheets",
-  submitLabel: "Reject timesheets",
-  sections: [{
-    id: "decision",
-    fields: [{ id: "reason", name: "reason", type: "textarea", label: "Reason", required: true, width: "full" }],
-  }],
-}
 
 const assignUsersForm = (userOptions: Array<{ value: string; label: string; disabled?: boolean }>): FormConfig => ({
   id: "projects-assign-task-users",
@@ -345,6 +334,7 @@ function ProjectsClientLoaded({
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
   const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
   const [modal, setModal] = useState<ModalState>({ type: null })
+  const [timesheetSelection, setTimesheetSelection] = useState<TimesheetSelection | null>(null)
   const [lifecycleModal, setLifecycleModal] = useState<LifecycleModalState>({ type: null })
   const [lifecycleError, setLifecycleError] = useState<string | null>(null)
   const [csvKind, setCsvKind] = useState<ProjectsCsvImportKind | null>(null)
@@ -363,6 +353,7 @@ function ProjectsClientLoaded({
   useEffect(() => {
     if (previousAssignmentScope.current !== assignmentScopeKey) {
       previousAssignmentScope.current = assignmentScopeKey
+      setTimesheetSelection(null)
       setLifecycleModal((current) => current.type === "assignUsers" ? { type: null } : current)
     }
   }, [assignmentScopeKey])
@@ -483,8 +474,6 @@ function ProjectsClientLoaded({
   const toggleFavorite = useToggleProjectFavorite(orgId)
   const setTaskParent = useSetTaskParent(orgId)
   const assignTaskUsers = useAssignTaskUsers(orgId)
-  const validateTimesheets = useValidateTimesheets(orgId)
-  const rejectTimesheets = useRejectTimesheets(orgId)
   const billTimesheets = useBillTimesheets(orgId)
   const timesheetApprovalsRead = useCompanyReviewQueue(
     "project-timesheet-approvals", moduleCollection(useTimesheetApprovals(orgId)), orgId, operatingCompanyId,
@@ -1346,37 +1335,17 @@ function ProjectsClientLoaded({
                 successMessage: t("common.actionCompleted", { action: "Stop timer" }),
                 onClick: (rows) => runForSelectedIds(rows, (id) => stopTimer.mutateAsync(id)),
               },
-              {
-                id: "validate-timesheets",
-                permission: { resource: "project_timesheet", action: "validate" },
-                label: "Validate",
+              ...(["validate", "reject", "resubmit"] as const).map((action): EntityAction => ({
+                id: action === "resubmit" ? "resubmit-timesheet" : `${action}-timesheets`,
+                permission: { resource: "project_timesheet", action: action === "resubmit" ? "write" : "validate" },
+                label: t(`projects.timesheets.${action}`),
                 requiresSelection: true,
-                selection: "multiple",
-                isApplicable: (rows) => rows.every((row) => timesheetStatus(row) === "draft"),
-                successMessage: t("common.actionCompleted", { action: "Validate" }),
-                onClick: (rows) =>
-                  validateTimesheets.mutateAsync({
-                    companyId: operatingCompanyId,
-                    timesheetIds: selectedIds(rows),
-                  }),
-              },
-              {
-                id: "reject-timesheets",
-                permission: { resource: "project_timesheet", action: "validate" },
-                label: "Reject",
-                requiresSelection: true,
-                selection: "multiple",
-                isApplicable: (rows) =>
-                  rows.every((row) => {
-                    const status = timesheetStatus(row)
-                    return status === "draft" || status === "submitted"
-                  }),
-                variant: "destructive" as const,
-                onClick: (rows) => {
-                  setLifecycleError(null)
-                  setLifecycleModal({ type: "rejectTimesheets", rows, form: rejectTimesheetsForm })
-                },
-              },
+                selection: action === "resubmit" ? "single" : "multiple",
+                variant: action === "reject" ? "destructive" : "outline",
+                isApplicable: (rows) => rows.length > 0 && rows.every(row =>
+                  eligibleTimesheet(row, action, { organizationId: orgId, companyId: operatingCompanyId }, session.identity)),
+                onClick: (rows) => setTimesheetSelection({ action, rows, scopeKey: assignmentScopeKey, source: "timesheets" }),
+              })),
               {
                 id: "bill-timesheets",
                 permission: { resource: "account_move", action: "create" },
@@ -1416,7 +1385,13 @@ function ProjectsClientLoaded({
                   ...entityConfig.view,
                   actions: entityConfig.view.actions?.filter(({ id }) =>
                     id === "validate-timesheets" || id === "reject-timesheets" || id === "ask-timesheet"
-                  ),
+                  ).map(action => action.id === "ask-timesheet" ? action : {
+                    ...action,
+                    onClick: (rows: EntityRow[]) => setTimesheetSelection({
+                      action: action.id === "validate-timesheets" ? "validate" : "reject",
+                      rows, scopeKey: assignmentScopeKey, source: "timesheet-review",
+                    }),
+                  }),
                   emptyMessage: t("projects.timesheets.reviewEmpty", { defaultValue: "No timesheets are awaiting validation." }),
                 },
               },
@@ -1454,7 +1429,9 @@ function ProjectsClientLoaded({
       assignUsersFormConfig,
       billTimesheetsFormConfig,
       stopTimer,
-      validateTimesheets,
+      assignmentScopeKey,
+      orgId,
+      session.identity,
       canValidateTimesheets,
       session.activeCompanyReady,
       permissionsReady,
@@ -1521,7 +1498,6 @@ function ProjectsClientLoaded({
   }
   const lifecycleTabs: Record<NonNullable<LifecycleModalState["type"]>, ProjectsTab> = {
     taskState: "tasks", taskParent: "tasks", assignUsers: "tasks", billTimesheets: "timesheets",
-    rejectTimesheets: "timesheets",
     expenseRebill: "projects", projectMilestone: "projects", rateCardLine: "rate-cards",
     resourceAllocation: "resource-allocation", changeOrder: "advanced-psa",
     subcontractorCost: "advanced-psa", integrationIntent: "advanced-psa", queueDelivery: "advanced-psa",
@@ -1529,13 +1505,18 @@ function ProjectsClientLoaded({
   const csvTabs: Record<ProjectsCsvImportKind, ProjectsTab> = { project: "projects", task: "tasks", timesheet: "timesheets" }
   const modalUsable = modal.type === null || tabUsable(actionTabs[modal.action])
   const lifecycleUsable = lifecycleModal.type === null || tabUsable(lifecycleTabs[lifecycleModal.type])
+  const timesheetReviewUsable = timesheetSelection != null &&
+    timesheetSelection.scopeKey === assignmentScopeKey && dataState[timesheetSelection.source].status === "ready" &&
+    permissionsReady !== false && !!session.identity && session.activeCompanyReady !== false &&
+    (timesheetSelection.action === "resubmit" ? checkPermission("project_timesheet", "write").allowed : canValidateTimesheets)
   const csvUsable = csvKind == null || tabUsable(csvTabs[csvKind])
   useEffect(() => {
     // Dialogs close when the collection their rows came from is denied or fails.
     if (!modalUsable) setModal({ type: null })
     if (!lifecycleUsable) setLifecycleModal({ type: null })
+    if (!timesheetReviewUsable) setTimesheetSelection(null)
     // Keep CSV request identity and recovery mounted when the source becomes unavailable.
-  }, [modalUsable, lifecycleUsable])
+  }, [modalUsable, lifecycleUsable, timesheetReviewUsable])
 
   const handleFormSubmit = async (
     _tabId: string,
@@ -1643,8 +1624,6 @@ function ProjectsClientLoaded({
     toggleFavorite.isPending ||
     setTaskParent.isPending ||
     assignTaskUsers.isPending ||
-    validateTimesheets.isPending ||
-    rejectTimesheets.isPending ||
     billTimesheets.isPending ||
     projectRebill.isPending ||
     csvImports.importProject.isPending ||
@@ -1688,6 +1667,14 @@ function ProjectsClientLoaded({
           setModal({ type: null })
         }}
       />
+      {timesheetSelection && timesheetReviewUsable && <TimesheetReviewDialog
+        {...timesheetSelection}
+        organizationId={orgId} companyId={operatingCompanyId} online={assignmentOnline}
+        tasks={tasksRead.state.status === "ready" ? data.tasks : []}
+        approvals={data["timesheet-approvals"]}
+        currentRows={data[timesheetSelection.source]}
+        onClose={() => setTimesheetSelection(null)}
+      />}
       {lifecycleModal.type !== null && lifecycleUsable ? (
         <FormModal
           open
@@ -1756,12 +1743,6 @@ function ProjectsClientLoaded({
                     }),
                   ),
                 ) } finally { assigningTasks.current = false }
-              } else if (lifecycleModal.type === "rejectTimesheets") {
-                if (!canValidateTimesheets) throw new Error("Timesheet validation permission is required")
-                const reason = String(formData.reason ?? "").trim()
-                if (!reason) throw new Error("Enter a rejection reason")
-                await rejectTimesheets.mutateAsync({ companyId: operatingCompanyId, timesheetIds: ids, reason })
-                showWorkflowToast({ kind: "success", title: "Timesheets rejected" })
               } else if (lifecycleModal.type === "billTimesheets") {
                 if (ids.length === 0) throw new Error("Select at least one timesheet")
                 if (operatingCompanyId == null) throw new Error("Select an active company")

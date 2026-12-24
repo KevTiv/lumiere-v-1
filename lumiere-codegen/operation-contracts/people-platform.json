@@ -6550,6 +6550,26 @@
         "version": 1
       },
       "evidence": "spacetimedb/src/workflow/designer/control.rs: Company and workflow schedule permissions required. Changes and manual starts require the current control revision."
+    },
+    "resubmit_leave": {
+      "semantic_kind": "command",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/hr/leaves/submission.rs: resubmit_leave verifies the submitted revision and lifecycle state before mutation"
+    },
+    "decide_leave_submission": {
+      "semantic_kind": "command",
+      "client_facing": false,
+      "idempotency": "state_guarded",
+      "codec": {
+        "id": "spacetimedb-sats-json",
+        "version": 1
+      },
+      "evidence": "spacetimedb/src/hr/leaves/submission.rs: decide_leave_submission verifies the submitted revision and lifecycle state before mutation"
     }
   }
 }

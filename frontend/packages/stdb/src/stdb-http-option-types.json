@@ -5751,6 +5751,9 @@
   "StockTraceabilityReport": {
     "metadata": "string"
   },
+  "Submission": {
+    "previous_id": "u64"
+  },
   "SubmitPerformanceReviewParams": {
     "summary": "string"
   },

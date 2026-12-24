@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
   "operations": {
+    "amend_reviewed_import_draft": "erp.amend_reviewed_import_draft",
+    "assign_import_sku": "erp.assign_import_sku",
     "change_formality_rule": "erp.change_formality_rule",
     "run_formality_job": "erp.run_formality_job",
     "change_formality": "erp.change_formality",
@@ -1582,6 +1584,10 @@
     "record_payment_provider_verification": "erp.record_payment_provider_verification",
     "register_payment_provider_principal": "erp.register_payment_provider_principal",
     "retire_payment_provider_principal": "erp.retire_payment_provider_principal",
-    "upsert_payment_provider_connection": "erp.upsert_payment_provider_connection"
+    "upsert_payment_provider_connection": "erp.upsert_payment_provider_connection",
+    "resubmit_timesheet": "erp.resubmit_timesheet",
+    "decide_timesheet_submissions": "erp.decide_timesheet_submissions",
+    "resubmit_leave": "erp.resubmit_leave",
+    "decide_leave_submission": "erp.decide_leave_submission"
   }
 }

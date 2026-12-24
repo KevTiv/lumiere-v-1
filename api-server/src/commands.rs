@@ -646,6 +646,73 @@ pub(crate) async fn dispatch_personal_page_layout_save(
     Ok(context)
 }
 
+/// Keep the four submission reducers unavailable to generic BFF calls. Verify
+/// their released signatures before passing the authenticated caller through.
+pub(crate) async fn dispatch_submission_command(
+    state: &AppState,
+    session: &ApiSession,
+    command: &str,
+    organization: u64,
+    company: u64,
+    payload: Value,
+) -> Result<(), ApiError> {
+    if !matches!(
+        command,
+        "resubmit_timesheet"
+            | "decide_timesheet_submissions"
+            | "resubmit_leave"
+            | "decide_leave_submission"
+    ) || !payload.is_object()
+        || organization == 0
+        || company == 0
+    {
+        return Err(ApiError::BadRequest("Invalid submission command".into()));
+    }
+    let contract = stdb_client::reducer_contract(command).ok_or_else(|| {
+        ApiError::Unavailable("Submission commands require the released contract".into())
+    })?;
+    let expected = [
+        ("organization_id", ScalarKind::UnsignedInteger),
+        ("company_id", ScalarKind::UnsignedInteger),
+        ("payload_json", ScalarKind::String),
+    ];
+    if contract.name != command
+        || contract.contract_operation_id != format!("erp.{command}")
+        || contract.exposure != Exposure::Denied
+        || contract.organization_position != Some(0)
+        || contract.company_position != Some(1)
+        || contract.params.len() != expected.len()
+        || !contract
+            .params
+            .iter()
+            .zip(expected)
+            .all(|(param, (name, kind))| {
+                param.name == name && param.kind == kind && param.ref_target.is_none()
+            })
+    {
+        return Err(ApiError::Forbidden(
+            "Unexpected submission command contract".into(),
+        ));
+    }
+    let args = vec![
+        json!(organization),
+        json!(company),
+        Value::String(payload.to_string()),
+    ];
+    let context = TrustedOperationContext::from_session_with_placement(
+        session,
+        state.client_with_token(&session.stdb_token),
+        contract.contract_operation_id,
+        &state.organization_placements,
+    )?;
+    let companies = validate_reducer_scope(contract, &args, context.organization_id())?;
+    let companies = authorize_reducer_company_scope(&context, companies).await?;
+    let context = context.with_company_scope(companies)?;
+    context.require_current_placement(&state.organization_placements)?;
+    let _ = execute_reducer_call(&context, contract, args).await?;
+    Ok(())
+}
+
 /// Dispatch the user evidence-contribution reducer through one explicit API
 /// boundary while it remains denied to generic session operations.
 pub(crate) async fn dispatch_user_evidence_contribution(

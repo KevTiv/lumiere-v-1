@@ -198,7 +198,7 @@ export function resolveTimesheetStatusEffect(
   organizationId: bigint,
   companyId: bigint | null,
   timesheetId: bigint,
-  status: 'validated' | 'rejected',
+  status: 'draft' | 'validated' | 'rejected',
 ): CanonicalRecordRef | null {
   const row = exactRow(rows, ['id', 'id'], timesheetId, 'timesheet');
   if (!row || !scoped(row, organizationId, companyId ?? undefined)) return null;

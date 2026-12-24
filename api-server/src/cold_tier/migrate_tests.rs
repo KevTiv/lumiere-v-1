@@ -538,6 +538,24 @@ fn mobile_money_payment_providers_preserves_existing_catalog() {
 }
 
 #[test]
+fn immutable_review_submissions_preserves_existing_catalog() {
+    assert_eq!(
+        migration_catalog_checksum(&MIGRATIONS[..78]),
+        "sha256:d039e80efec9a28cb1b83f4b52212d6385e8a6b19d21ead27b58aaff75322101"
+    );
+    let migration = MIGRATIONS[78];
+    assert_eq!(migration.version, 79);
+    assert_eq!(migration.phase, MigrationPhase::Expand);
+    assert_eq!(
+        migration_checksum(migration.sql),
+        "sha256:2d36860d93557ba585d815dc3469bf42332806c7540005ca4ee7ebe8a3be7e2f"
+    );
+    assert!(migration
+        .sql
+        .contains("CREATE TABLE IF NOT EXISTS \"review_submission\""));
+}
+
+#[test]
 fn application_rollback_accepts_future_additive_migrations() {
     let mut history = MIGRATIONS
         .iter()

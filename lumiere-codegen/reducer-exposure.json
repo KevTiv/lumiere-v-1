@@ -2,6 +2,16 @@
   "version": 1,
   "reducers": [
     {
+      "name": "amend_reviewed_import_draft",
+      "exposure": "denied",
+      "reason": "restricted to the reviewed import changeset command boundary"
+    },
+    {
+      "name": "assign_import_sku",
+      "exposure": "denied",
+      "reason": "restricted to the reviewed import changeset command boundary"
+    },
+    {
       "name": "change_formality_rule",
       "exposure": "session",
       "reason": "Company-bound formality rules with live role, assignment and source checks."
@@ -5458,6 +5468,26 @@
       "name": "upsert_payment_provider_connection",
       "exposure": "denied",
       "reason": "spacetimedb/src/integrations/payment_provider.rs: Matches the company payment account, but updates opaque credential references, status and audit state."
+    },
+    {
+      "name": "resubmit_timesheet",
+      "exposure": "denied",
+      "reason": "Dedicated submission review endpoint verifies organization, company and a fixed payload contract."
+    },
+    {
+      "name": "decide_timesheet_submissions",
+      "exposure": "denied",
+      "reason": "Dedicated submission review endpoint verifies organization, company and a fixed payload contract."
+    },
+    {
+      "name": "resubmit_leave",
+      "exposure": "denied",
+      "reason": "Dedicated submission review endpoint verifies organization, company and a fixed payload contract."
+    },
+    {
+      "name": "decide_leave_submission",
+      "exposure": "denied",
+      "reason": "Dedicated submission review endpoint verifies organization, company and a fixed payload contract."
     }
   ]
 }

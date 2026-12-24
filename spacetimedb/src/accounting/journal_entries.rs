@@ -22,6 +22,7 @@ mod bill_correction;
 mod billing_projects;
 mod billing_purchasing;
 mod billing_sales;
+mod changeset;
 mod credit_notes;
 mod entries;
 mod helpers;
@@ -35,6 +36,7 @@ mod tables;
 pub use billing_projects::{bill_project_milestone, bill_timesheets};
 pub use billing_purchasing::create_bill_from_purchase_order;
 pub use billing_sales::create_invoice_from_sale_order;
+pub use changeset::amend_reviewed_import_draft;
 pub use credit_notes::create_credit_note_from_invoice;
 pub use entries::{
     cancel_account_move, create_account_move, post_account_move, post_account_move_impl,

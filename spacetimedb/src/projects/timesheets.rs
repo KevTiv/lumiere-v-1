@@ -1,11 +1,13 @@
-/// Timesheets Module — Time tracking for project tasks
-///
-/// # Tables
-/// | Table | Description |
-/// |-------|-------------|
-/// | **ProjectTimesheet** | Time log entries against tasks and projects |
-/// | **ProjectTimesheetApproval** | Append-only approval decisions (validate/reject/reopen) |
+//! Timesheets Module — Time tracking for project tasks
+//!
+//! # Tables
+//! | Table | Description |
+//! |-------|-------------|
+//! | **ProjectTimesheet** | Time log entries against tasks and projects |
+//! | **ProjectTimesheetApproval** | Append-only approval decisions (validate/reject/reopen) |
+
 use spacetimedb::{reducer, Identity, ReducerContext, SpacetimeType, Table, Timestamp};
+use std::collections::BTreeMap;
 
 use crate::core::business_changes::write_business_audit;
 use crate::core::organization::{company, company_id_from_scope};
@@ -20,8 +22,13 @@ use crate::projects::project_accounting::{
 };
 use crate::projects::projects::project_project;
 use crate::projects::rate_cards::resolve_timesheet_rates;
-use crate::projects::tasks::{project_task, ProjectTask};
+use crate::projects::tasks::project_task;
+use crate::submissions::{latest, SubmissionInput};
 use crate::types::TimesheetInvoiceType;
+
+mod submission;
+use submission::check_review;
+pub use submission::{decide_timesheet_submissions, resubmit_timesheet};
 
 // ── Tables ───────────────────────────────────────────────────────────────────
 
@@ -391,7 +398,7 @@ pub fn log_timesheet(
     require_timesheet_employee(ctx, organization_id, company_id, params.employee_id)?;
 
     let billable = project_is_billable(&project.bill_type);
-    let (employee_cost, sell_rate) = resolve_timesheet_rates(
+    let (employee_cost, sell_rate, rate_basis) = resolve_timesheet_rates(
         ctx,
         organization_id,
         company_id,
@@ -455,29 +462,8 @@ pub fn log_timesheet(
         metadata: params.metadata,
     });
 
-    // Update task effective hours and remaining hours
-    if let Some(tid) = params.task_id {
-        if let Some(task) = ctx.db.project_task().id().find(&tid) {
-            let effective_hours = task.effective_hours + params.unit_amount;
-            let total_hours_spent = task.total_hours_spent + params.unit_amount;
-            let remaining_hours = (task.planned_hours - effective_hours).max(0.0);
-            let progress = if task.planned_hours > 0.0 {
-                (effective_hours / task.planned_hours * 100.0).min(100.0)
-            } else {
-                0.0
-            };
-
-            ctx.db.project_task().id().update(ProjectTask {
-                effective_hours,
-                total_hours_spent,
-                remaining_hours,
-                progress,
-                write_uid: ctx.sender(),
-                write_date: ctx.timestamp,
-                ..task
-            });
-        }
-    }
+    SubmissionInput::logged_timesheet(ctx, &entry, rate_basis)
+        .commit_submission(ctx, "erp.log_timesheet")?;
 
     write_audit_log_v2(
         ctx,
@@ -578,7 +564,7 @@ pub fn start_timesheet_timer(
     require_timesheet_employee(ctx, organization_id, company_id, params.employee_id)?;
 
     let billable = project_is_billable(&project.bill_type);
-    let (employee_cost, sell_rate) = resolve_timesheet_rates(
+    let (employee_cost, sell_rate, _) = resolve_timesheet_rates(
         ctx,
         organization_id,
         company_id,
@@ -699,8 +685,10 @@ pub fn stop_timesheet_timer(
     let amount = unit_amount * entry.employee_cost;
     let revenue = unit_amount * entry.sell_rate;
 
-    ctx.db.project_timesheet().id().update(ProjectTimesheet {
+    let stopped = ctx.db.project_timesheet().id().update(ProjectTimesheet {
         is_timer_running: false,
+        amount_company: amount * entry.currency_rate,
+        timesheet_revenue_company: revenue * entry.currency_rate,
         unit_amount,
         amount,
         timesheet_revenue: revenue,
@@ -709,29 +697,8 @@ pub fn stop_timesheet_timer(
         ..entry.clone()
     });
 
-    // Update task hours
-    if let Some(tid) = entry.task_id {
-        if let Some(task) = ctx.db.project_task().id().find(&tid) {
-            let effective_hours = task.effective_hours + unit_amount;
-            let total_hours_spent = task.total_hours_spent + unit_amount;
-            let remaining_hours = (task.planned_hours - effective_hours).max(0.0);
-            let progress = if task.planned_hours > 0.0 {
-                (effective_hours / task.planned_hours * 100.0).min(100.0)
-            } else {
-                0.0
-            };
-
-            ctx.db.project_task().id().update(ProjectTask {
-                effective_hours,
-                total_hours_spent,
-                remaining_hours,
-                progress,
-                write_uid: ctx.sender(),
-                write_date: ctx.timestamp,
-                ..task
-            });
-        }
-    }
+    SubmissionInput::logged_timesheet(ctx, &stopped, "recorded")
+        .commit_submission(ctx, "erp.stop_timesheet_timer")?;
 
     write_audit_log_v2(
         ctx,
@@ -784,6 +751,15 @@ pub fn validate_timesheets(
     organization_id: u64,
     params: ValidateTimesheetsParams,
 ) -> Result<(), String> {
+    apply_validation(ctx, organization_id, params, None)
+}
+
+fn apply_validation(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: ValidateTimesheetsParams,
+    reviewed: Option<&BTreeMap<u64, Option<u64>>>,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "project_timesheet", "validate")?;
 
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
@@ -812,6 +788,7 @@ pub fn validate_timesheets(
         if entry.timesheet_invoice_id.is_some() {
             return Err(format!("Timesheet {} is already billed", tid));
         }
+        check_review(ctx, &entry, reviewed)?;
         // Separation of duties: validator must not be the logger
         if ctx.sender() == entry.user_id {
             return Err(format!(
@@ -828,7 +805,7 @@ pub fn validate_timesheets(
             .find(&entry.project_id)
             .ok_or("Project not found")?;
         let billable = project_is_billable(&project.bill_type);
-        let (employee_cost, sell_rate) = resolve_timesheet_rates(
+        let (employee_cost, sell_rate, _) = resolve_timesheet_rates(
             ctx,
             organization_id,
             company_id,
@@ -849,6 +826,8 @@ pub fn validate_timesheets(
             sell_rate,
             amount,
             timesheet_revenue: revenue,
+            amount_company: amount * entry.currency_rate,
+            timesheet_revenue_company: revenue * entry.currency_rate,
             ..entry
         };
         with_rates = ensure_timesheet_fx_snapshot(ctx, organization_id, with_rates)?;
@@ -924,6 +903,15 @@ pub fn reject_timesheets(
     organization_id: u64,
     params: RejectTimesheetsParams,
 ) -> Result<(), String> {
+    apply_rejection(ctx, organization_id, params, None)
+}
+
+fn apply_rejection(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    params: RejectTimesheetsParams,
+    reviewed: Option<&BTreeMap<u64, Option<u64>>>,
+) -> Result<(), String> {
     check_permission(ctx, organization_id, "project_timesheet", "validate")?;
 
     let company_id = company_id_from_scope(ctx, organization_id, params.company_id)?;
@@ -960,6 +948,7 @@ pub fn reject_timesheets(
             ));
         }
 
+        check_review(ctx, &entry, reviewed)?;
         let old_status = entry.validation_status.clone();
         insert_approval_snapshot(
             ctx,
@@ -1060,6 +1049,21 @@ pub fn reopen_timesheets(
             reason.clone(),
         );
 
+        if let Some(previous) = latest(ctx, "timesheet", entry.id) {
+            // Reopening unchanged hours and rates must not suggest an edit.
+            // Validation may have independently applied a newer rate card.
+            let prior: serde_json::Value = serde_json::from_str(&previous.fields_json)
+                .map_err(|_| "Cannot read timesheet submission")?;
+            let basis = if prior["employee_cost"] == entry.employee_cost
+                && prior["sell_rate"] == entry.sell_rate
+            {
+                prior["rate_basis"].as_str().unwrap_or("recorded")
+            } else {
+                "recorded"
+            };
+            SubmissionInput::timesheet(ctx, &entry, basis, None, true)
+                .commit_submission(ctx, "erp.reopen_timesheets")?;
+        }
         ctx.db.project_timesheet().id().update(ProjectTimesheet {
             validation_status: "draft".to_string(),
             validated_by: None,

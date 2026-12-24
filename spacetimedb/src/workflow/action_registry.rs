@@ -1032,7 +1032,7 @@ fn leave_snapshot(
         organization_id,
         company_id,
     )?;
-    let fields = vec![
+    let mut fields = vec![
         field("id", leave.id),
         field("organization_id", leave.organization_id),
         field("company_id", leave.company_id),
@@ -1044,6 +1044,11 @@ fn leave_snapshot(
         float_field("number_of_days", leave.number_of_days),
         field("manager_id", option_u64(leave.manager_id)),
     ];
+    // Identical dates can be submitted more than once. Bind votes to the
+    // exact submission while preserving previously issued unversioned tasks.
+    if let Some(submission) = crate::submissions::latest(ctx, "leave", leave_id) {
+        fields.push(field("submission_id", submission.id));
+    }
     Ok(material(
         GuardedActionSubjectKind::HrLeave,
         leave.id,

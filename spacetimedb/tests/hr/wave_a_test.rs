@@ -1166,6 +1166,23 @@ pub fn test_leave_approval_rejects_replay_and_self_approval(
 
     // Submit → approve, with replays of both.
     let approved = create_draft_leave(ctx, &fixture, employee_id, leave_type_id, 2.0, "cov09-a")?;
+    // An imported draft may not have passed the create form's validation.
+    let original = leave_row(ctx, approved)?;
+    ctx.db.hr_leave().id().update(HrLeave {
+        number_of_days: -1.0,
+        ..leave_row(ctx, approved)?
+    });
+    expect_rejected_unchanged(
+        ctx,
+        approved,
+        "invalid draft",
+        "Invalid leave duration",
+        || submit_leave(ctx, org, company, approved),
+    )?;
+    if crate::submissions::latest(ctx, "leave", approved).is_some() {
+        return Err("invalid leave produced a submission".into());
+    }
+    ctx.db.hr_leave().id().update(original);
     submit_leave(ctx, org, company, approved)?;
     if leave_row(ctx, approved)?.state != HrLeaveState::Confirm {
         return Err("submit did not reach Confirm".into());
@@ -1249,6 +1266,170 @@ pub fn test_leave_approval_rejects_replay_and_self_approval(
     expect_rejected_unchanged(ctx, own, "self approval", "your own leave", || {
         approve_leave(ctx, org, company, own)
     })?;
+    check_leave_resubmissions(ctx, org, company, own, dual)
+}
+
+fn check_leave_resubmissions(
+    ctx: &ReducerContext,
+    org: u64,
+    company: u64,
+    own: u64,
+    dual: u64,
+) -> Result<(), String> {
+    use crate::hr::leaves::{decide_leave_submission, reset_leave_to_draft, resubmit_leave};
+    use crate::submissions::{latest, review_submission};
+    use crate::workflow::action_registry::{
+        snapshot_guarded_action, GuardedActionInput, GuardedActionKey,
+        GUARDED_ACTION_SCHEMA_VERSION,
+    };
+    use serde_json::json;
+
+    let revision = |id| latest(ctx, "leave", id).ok_or("missing leave submission");
+    let first = revision(own)?;
+    let own_row = leave_row(ctx, own)?;
+    let reserved = || {
+        ctx.db
+            .hr_leave_allocation()
+            .leave_allocation_by_employee()
+            .filter(&own_row.employee_id)
+            .map(|row| row.used_days)
+            .sum::<f64>()
+    };
+    let correct = |id: u64, previous: u64, days: f64| {
+        resubmit_leave(
+            ctx,
+            org,
+            company,
+            json!({
+                "leaveId": id.to_string(), "expectedRevision": previous.to_string(),
+                "correction": {
+                    "leaveTypeId": own_row.leave_type_id.to_string(),
+                    "dateFrom": own_row.date_from.to_micros_since_unix_epoch().to_string(),
+                    "dateTo": own_row.date_to.to_micros_since_unix_epoch().to_string(),
+                    "numberOfDays": days
+                }
+            })
+            .to_string(),
+        )
+    };
+    let decide = |id: u64, version: u64, stage: &str, action: &str| {
+        decide_leave_submission(
+            ctx,
+            org,
+            company,
+            json!({
+                "leaveId": id.to_string(), "expectedRevision": version.to_string(),
+                "expectedState": stage, "decision": action
+            })
+            .to_string(),
+        )
+    };
+    expect_rejected_unchanged(ctx, own, "edit pending", "returned draft", || {
+        correct(own, first.id, 0.5)
+    })?;
+    reset_leave_to_draft(ctx, org, company, own)?;
+    expect_rejected_unchanged(ctx, own, "over balance", "insufficient leave", || {
+        correct(own, first.id, 31.0)
+    })?;
+    if reserved() != 0.0 || revision(own)?.id != first.id {
+        return Err("failed correction reserved leave or changed history".into());
+    }
+    correct(own, first.id, 0.5)?;
+    let second = revision(own)?;
+    let original = ctx
+        .db
+        .review_submission()
+        .id()
+        .find(first.id)
+        .ok_or("original submission lost")?;
+    let fields = serde_json::from_str::<serde_json::Value>(&second.fields_json)
+        .map_err(|e| e.to_string())?;
+    if second.previous_id != Some(first.id)
+        || second.revision != 2
+        || original.fields_json != first.fields_json
+        || second.fields_json == first.fields_json
+        || fields
+            != json!({
+                "leave_type_id": own_row.leave_type_id.to_string(),
+                "date_from": own_row.date_from.to_micros_since_unix_epoch().to_string(),
+                "date_to": own_row.date_to.to_micros_since_unix_epoch().to_string(),
+                "number_of_days": 0.5
+            })
+        || reserved() != 0.5
+    {
+        return Err("leave versions or corrected balance do not match".into());
+    }
+    expect_rejected_unchanged(
+        ctx,
+        own,
+        "self approval after correction",
+        "your own leave",
+        || decide(own, second.id, "Confirm", "approve"),
+    )?;
+    expect_rejected_unchanged(ctx, own, "unversioned refusal", "resubmission", || {
+        refuse_leave(ctx, org, company, own)
+    })?;
+    expect_rejected_unchanged(ctx, own, "stale refusal", "submission changed", || {
+        decide(own, first.id, "Confirm", "refuse")
+    })?;
+    decide(own, second.id, "Confirm", "refuse")?;
+    decide(own, second.id, "Refused", "reset")?;
+    expect_rejected_unchanged(ctx, own, "stale correction", "submission changed", || {
+        correct(own, first.id, 1.0)
+    })?;
+    if reserved() != 0.0 {
+        return Err("corrected reservation was not released".into());
+    }
+
+    // Same employee, dates, duration and stage as the original request.
+    // The guard must still invalidate decisions for the old submission.
+    let guard = || {
+        snapshot_guarded_action(
+            ctx,
+            org,
+            company,
+            GuardedActionKey::ApproveLeave,
+            GUARDED_ACTION_SCHEMA_VERSION,
+            GuardedActionInput::ApproveLeave { leave_id: dual },
+        )
+        .map(|guard| guard.subject_revision_hash)
+    };
+    let old_guard = guard()?;
+    let initial = revision(dual)?;
+    reset_leave_to_draft(ctx, org, company, dual)?;
+    expect_rejected_unchanged(ctx, dual, "employee ownership", "Only the employee", || {
+        correct(dual, initial.id, 3.0)
+    })?;
+    expect_rejected_unchanged(ctx, dual, "legacy submit", "previous submission", || {
+        submit_leave(ctx, org, company, dual)
+    })?;
+    resubmit_leave(
+        ctx,
+        org,
+        company,
+        json!({
+            "leaveId": dual.to_string(), "expectedRevision": initial.id.to_string()
+        })
+        .to_string(),
+    )?;
+    let current = revision(dual)?;
+    expect_rejected_unchanged(ctx, dual, "wrong stage", "stage changed", || {
+        decide(dual, current.id, "ValidatedOne", "approve")
+    })?;
+    expect_rejected_unchanged(ctx, dual, "stale vote", "submission changed", || {
+        decide(dual, initial.id, "Confirm", "approve")
+    })?;
+    decide(dual, current.id, "Confirm", "approve")?;
+    if old_guard == guard()? || leave_row(ctx, dual)?.state != HrLeaveState::ValidatedOne {
+        return Err("a resubmission must require two fresh approvals".into());
+    }
+    expect_rejected_unchanged(
+        ctx,
+        dual,
+        "same second approver",
+        "different approver",
+        || decide(dual, current.id, "ValidatedOne", "approve"),
+    )?;
     Ok(())
 }
 

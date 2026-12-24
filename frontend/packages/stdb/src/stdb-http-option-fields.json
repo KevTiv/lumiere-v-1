@@ -5751,6 +5751,9 @@
   "StockTraceabilityReport": [
     "metadata"
   ],
+  "Submission": [
+    "previous_id"
+  ],
   "SubmitPerformanceReviewParams": [
     "summary"
   ],

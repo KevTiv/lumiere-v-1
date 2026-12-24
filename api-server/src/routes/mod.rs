@@ -51,6 +51,7 @@ mod session;
 mod settings;
 mod statement_imports;
 mod statutory_adapters;
+mod submissions;
 mod team_chat;
 mod vertical_packs;
 mod whatsapp_history;
@@ -100,6 +101,7 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(admin::router())
         .merge(proposals::router())
         .merge(presentation::router())
+        .merge(submissions::router())
         .merge(reports::router())
         .merge(country_packs::router())
         .merge(statutory_adapters::router())

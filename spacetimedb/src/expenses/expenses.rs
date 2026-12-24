@@ -34,6 +34,7 @@ use crate::helpers::{check_permission, next_doc_number, AuditLogParams};
 use crate::hr::employees::hr_employee;
 use crate::inventory::product::product;
 use crate::projects::projects::project_project;
+use crate::submissions::{latest, review_submission, SubmissionInput};
 use crate::types::{
     AccountMoveState, ExpenseLineKind, ExpensePaymentMode, ExpenseSheetState, ExpenseState,
     MoveType, PaymentState, TaxAmountType, TaxTypeUse,
@@ -368,6 +369,138 @@ fn sheet_lines(ctx: &ReducerContext, sheet_id: u64) -> Vec<HrExpense> {
         .iter()
         .filter(|e| e.sheet_id == Some(sheet_id))
         .collect()
+}
+
+// Both the interactive command and CSV import must respect the same report boundary.
+pub(crate) fn validate_draft_expense_sheet(
+    ctx: &ReducerContext,
+    expense: &HrExpense,
+    sheet_id: u64,
+) -> Result<(), String> {
+    let sheet = ctx
+        .db
+        .expense_sheet()
+        .id()
+        .find(&sheet_id)
+        .ok_or("Expense sheet not found")?;
+    if sheet.organization_id != expense.organization_id {
+        return Err("Expense sheet belongs to a different organization".to_string());
+    }
+    if sheet.company_id != expense.company_id {
+        return Err("Expense and sheet must belong to the same company".to_string());
+    }
+    if sheet.employee_id != expense.employee_id {
+        return Err("Expense and sheet must belong to the same employee".to_string());
+    }
+    if sheet.currency_id != expense.currency_id {
+        return Err("Expense and sheet currencies must match".to_string());
+    }
+    if sheet.state != ExpenseSheetState::Draft {
+        return Err("Expenses can only be added to draft sheets".to_string());
+    }
+    Ok(())
+}
+
+fn expense_submission_fields(
+    line: &HrExpense,
+    currency_rate: f64,
+    company_currency_id: u64,
+) -> serde_json::Value {
+    let sorted_ids = |ids: &[u64]| {
+        let mut ids = ids.to_vec();
+        ids.sort_unstable();
+        ids.iter().map(u64::to_string).collect::<Vec<_>>()
+    };
+    serde_json::json!({
+        "date": line.date.to_micros_since_unix_epoch().to_string(),
+        "unit_amount": line.unit_amount,
+        "quantity": line.quantity,
+        "total_amount": line.total_amount,
+        "currency_id": line.currency_id.to_string(),
+        "currency_rate": currency_rate,
+        "company_currency_id": company_currency_id.to_string(),
+        "attachment_ids": sorted_ids(&line.attachment_ids),
+        "tax_ids": sorted_ids(&line.tax_ids),
+        "account_id": line.account_id.map(|id| id.to_string()),
+        "product_id": line.product_id.map(|id| id.to_string()),
+        "project_id": line.project_id.map(|id| id.to_string()),
+        "mileage_rate_id": line.mileage_rate_id.map(|id| id.to_string()),
+        "per_diem_rate_id": line.per_diem_rate_id.map(|id| id.to_string()),
+        "payment_mode": match line.payment_mode {
+            ExpensePaymentMode::OutOfPocket => "OutOfPocket",
+            ExpensePaymentMode::CorporateCard => "CorporateCard",
+        },
+    })
+}
+
+// EXP-007 / EXP-011 apply to both decisions, including guarded execution.
+fn require_expense_approver(ctx: &ReducerContext, organization_id: u64) -> Result<(), String> {
+    let active_employee = ctx
+        .db
+        .hr_employee()
+        .employee_by_org()
+        .filter(&organization_id)
+        .any(|e| e.user_id == Some(ctx.sender()) && e.is_active && e.deleted_at.is_none());
+    if !active_employee {
+        return Err("Approver must be an active employee of this organization".into());
+    }
+    Ok(())
+}
+
+// A submitted report can only be decided once. Its ID pins a particular
+// submission even when a refusal later moves the lines onto other reports.
+fn validate_expense_submission(
+    ctx: &ReducerContext,
+    sheet: &HrExpenseSheet,
+    approving: bool,
+) -> Result<(), String> {
+    let mut submitted: Vec<_> = ctx
+        .db
+        .review_submission()
+        .review_submission_by_container()
+        .filter((
+            &sheet.organization_id,
+            &sheet.company_id,
+            &"expense".to_owned(),
+            &sheet.id,
+        ))
+        .collect();
+    let mut lines = sheet_lines(ctx, sheet.id);
+    if approving && lines.iter().any(|line| line.fraud_hold) {
+        return Err("Cannot approve an expense on fraud hold".into());
+    }
+    // Historical reports have no immutable evidence. Keep their original
+    // state and separation-of-duties checks without inventing a submission.
+    if submitted.is_empty() {
+        return Ok(());
+    }
+    let total: f64 = lines.iter().map(|line| line.total_amount).sum();
+    if lines.len() != submitted.len()
+        || !sheet.total_amount.is_finite()
+        || !total.is_finite()
+        || (sheet.total_amount - total).abs() > 0.0001
+    {
+        return Err("Expense report membership or total changed since submission".into());
+    }
+    submitted.sort_unstable_by_key(|row| row.subject_id);
+    lines.sort_unstable_by_key(|line| line.id);
+    for (line, row) in lines.iter().zip(submitted) {
+        if row.subject_id != line.id
+            || row.employee_id != sheet.employee_id
+            || Some(row.submitted_by) != sheet.submitted_by
+            || line.organization_id != sheet.organization_id
+            || line.company_id != sheet.company_id
+            || line.employee_id != sheet.employee_id
+            || line.currency_id != sheet.currency_id
+            || line.state != ExpenseState::Submitted
+            || row.fields_json
+                != expense_submission_fields(line, sheet.currency_rate, sheet.company_currency_id)
+                    .to_string()
+        {
+            return Err("Expense report no longer matches the submitted expenses".into());
+        }
+    }
+    Ok(())
 }
 
 fn sync_line_states(ctx: &ReducerContext, sheet_id: u64, state: ExpenseState) {
@@ -1058,6 +1191,9 @@ pub fn update_expense(
     if expense.state != ExpenseState::Draft {
         return Err("Only draft expenses can be edited".to_string());
     }
+    if let Some(sheet_id) = expense.sheet_id {
+        validate_draft_expense_sheet(ctx, &expense, sheet_id)?;
+    }
 
     let (
         new_unit,
@@ -1363,30 +1499,12 @@ pub fn submit_expense(
         expense.employee_id,
         &expense.attachment_ids,
     )?;
-    let sheet = ctx
-        .db
-        .expense_sheet()
-        .id()
-        .find(&sheet_id)
-        .ok_or("Expense sheet not found")?;
-    if sheet.organization_id != organization_id {
-        return Err("Expense sheet belongs to a different organization".to_string());
+    // Imported drafts can already be assigned. Moving one must not remove it
+    // from a report that's been submitted.
+    if let Some(previous_sheet_id) = expense.sheet_id {
+        validate_draft_expense_sheet(ctx, &expense, previous_sheet_id)?;
     }
-    if sheet.company_id != expense.company_id {
-        return Err("Expense and sheet must belong to the same company".to_string());
-    }
-    if sheet.employee_id != expense.employee_id {
-        return Err("Expense and sheet must belong to the same employee".to_string());
-    }
-    if sheet.currency_id != expense.currency_id {
-        return Err("Expense and sheet currencies must match".to_string());
-    }
-    if !matches!(
-        sheet.state,
-        ExpenseSheetState::Draft | ExpenseSheetState::Submitted
-    ) {
-        return Err("Expenses can only be added to draft or submitted sheets".to_string());
-    }
+    validate_draft_expense_sheet(ctx, &expense, sheet_id)?;
     let company_id = expense.company_id;
     let history = |source: &HrExpense| history_fields!(source, state, sheet_id);
     let history_before = history(&expense);
@@ -1510,6 +1628,34 @@ pub fn submit_expense_sheet(
     }
     let pack_rules = pack_expense_evidence_rules(ctx, organization_id, sheet.company_id);
     for line in &lines {
+        if line.organization_id != organization_id
+            || line.company_id != sheet.company_id
+            || line.employee_id != sheet.employee_id
+            || !matches!(line.state, ExpenseState::Draft | ExpenseState::Submitted)
+        {
+            return Err("Expense does not belong to this draft report".into());
+        }
+        if !line.unit_amount.is_finite()
+            || !line.quantity.is_finite()
+            || !line.total_amount.is_finite()
+        {
+            return Err("Expense amounts and quantities must be finite".into());
+        }
+        // A refusal releases the same expense ID for another report. Never
+        // infer continuity from an attachment, date, name or matching amount.
+        if let Some(previous) = latest(ctx, "expense", line.id) {
+            let refused = ctx.db.expense_sheet().id().find(&previous.container_id);
+            if !refused.is_some_and(|prior| {
+                prior.organization_id == organization_id
+                    && prior.company_id == sheet.company_id
+                    && prior.employee_id == sheet.employee_id
+                    && prior.state == ExpenseSheetState::Refused
+            }) {
+                return Err(
+                    "Previous expense submission is not a refused report in this scope".into(),
+                );
+            }
+        }
         let is_standard = matches!(line.line_kind, ExpenseLineKind::Standard);
         // Wave A baseline: Standard lines need receipts. Pack flag can only tighten.
         let receipt_required = is_standard || pack_rules.require_receipt;
@@ -1554,12 +1700,6 @@ pub fn submit_expense_sheet(
                 line.id
             ));
         }
-        if line.company_id != sheet.company_id || line.employee_id != sheet.employee_id {
-            return Err(format!(
-                "Expense {} does not match sheet company/employee",
-                line.id
-            ));
-        }
         let allow_exception = has_approved_policy_exception(ctx, line.id);
         enforce_expense_product_policy(
             ctx,
@@ -1571,13 +1711,27 @@ pub fn submit_expense_sheet(
         )?;
     }
     let total_amount: f64 = lines.iter().map(|l| l.total_amount).sum();
-    if total_amount <= 0.0 {
+    if !total_amount.is_finite() || total_amount <= 0.0 {
         return Err("Expense sheet total must be positive".to_string());
     }
     let company_id = sheet.company_id;
     enforce_sheet_amount_cap(ctx, organization_id, company_id, total_amount)?;
     let (currency_rate, company_currency_id, from_ccy, to_ccy) =
         expense_exchange_rate_snapshot(ctx, organization_id, company_id, sheet.currency_id)?;
+    if !currency_rate.is_finite() || currency_rate <= 0.0 {
+        return Err("Expense exchange rate must be finite and positive".into());
+    }
+    for line in &lines {
+        SubmissionInput {
+            organization_id,
+            company_id,
+            employee_id: sheet.employee_id,
+            subject_id: line.id,
+            container_id: sheet.id,
+            fields: expense_submission_fields(line, currency_rate, company_currency_id),
+        }
+        .commit_submission(ctx, "erp.submit_expense_sheet")?;
+    }
     let metadata = merge_metadata(
         sheet.metadata.as_deref(),
         serde_json::json!({
@@ -1658,19 +1812,11 @@ pub fn approve_expense_sheet_impl(
     if sheet.organization_id != organization_id {
         return Err("Expense sheet belongs to a different organization".to_string());
     }
-    // EXP-007: Validate that the approver identity is an active hr_employee in this org.
-    let is_org_employee = ctx
-        .db
-        .hr_employee()
-        .employee_by_org()
-        .filter(&organization_id)
-        .any(|e| e.user_id == Some(ctx.sender()));
-    if !is_org_employee {
-        return Err("Approver must be an employee of this organization".to_string());
-    }
+    require_expense_approver(ctx, organization_id)?;
     if sheet.state != ExpenseSheetState::Submitted {
         return Err("Only submitted sheets can be approved".to_string());
     }
+    validate_expense_submission(ctx, &sheet, true)?;
     if !skip_approval_check {
         if let Some(submitter) = sheet.submitted_by {
             if submitter == ctx.sender() {
@@ -1749,23 +1895,11 @@ pub fn refuse_expense_sheet_impl(
     if sheet.organization_id != organization_id {
         return Err("Expense sheet belongs to a different organization".to_string());
     }
-    // EXP-011: Mirror approve_expense_sheet_impl's manager gate — refusal is the
-    // symmetric approval-workflow action, so it carries the same two guards. Like
-    // approve's employee check, this runs regardless of skip_approval_check —
-    // that flag only bypasses the SoD/guarded-action step, which needs a second
-    // identity tests can't simulate.
-    let is_org_employee = ctx
-        .db
-        .hr_employee()
-        .employee_by_org()
-        .filter(&organization_id)
-        .any(|e| e.user_id == Some(ctx.sender()));
-    if !is_org_employee {
-        return Err("Approver must be an employee of this organization".to_string());
-    }
+    require_expense_approver(ctx, organization_id)?;
     if sheet.state != ExpenseSheetState::Submitted {
         return Err("Only submitted sheets can be refused".to_string());
     }
+    validate_expense_submission(ctx, &sheet, false)?;
     if !skip_approval_check {
         if let Some(submitter) = sheet.submitted_by {
             if submitter == ctx.sender() {
@@ -1791,6 +1925,16 @@ pub fn refuse_expense_sheet_impl(
             sheet_id: None,
             ..line
         });
+    }
+    // A workflow execution owns the transition of its own task. Only a
+    // direct refusal must retire pending approvals for the now-frozen report.
+    if !skip_approval_check {
+        crate::workflow::approvals::expire_refused_expense_approvals(
+            ctx,
+            organization_id,
+            company_id,
+            sheet_id,
+        )?;
     }
     write_business_audit(
         ctx,

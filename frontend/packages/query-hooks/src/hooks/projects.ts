@@ -38,6 +38,7 @@ function invalidateTimesheetQueues(
   organizationId: bigint,
 ) {
   const k = rqBigIntKey(organizationId)
+  void qc.invalidateQueries({ queryKey: ['submission-review', k] })
   void qc.invalidateQueries({ queryKey: ['timesheets', k] })
   void qc.invalidateQueries({ queryKey: ['timesheets-to-validate', k] })
   void qc.invalidateQueries({ queryKey: ['timesheets-unbilled', k] })
@@ -51,7 +52,7 @@ function resolveTimesheetBatchStatus(
   organizationId: bigint,
   companyId: bigint | null,
   timesheetIds: readonly bigint[],
-  status: 'validated' | 'rejected',
+  status: 'draft' | 'validated' | 'rejected',
 ): CanonicalRecordRef | null {
   return timesheetIds.every((id) =>
     resolveTimesheetStatusEffect(rows, organizationId, companyId, id, status),
@@ -576,6 +577,39 @@ export function useAssignTaskUsers(organizationId: bigint) {
       }))
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks', rqBigIntKey(organizationId)] }),
+  })
+}
+
+/** A guarded decision must reach the reducer even if a different reviewer
+ * has already moved the row into the target state. Only reconcile its status
+ * once the revision-bound command has returned successfully. */
+export function useReviewedTimesheetCommand(organizationId: bigint) {
+  const qc = useQueryClient()
+  return useMutation<ResolvedOperationEffectOutcome, Error, {
+    companyId: bigint
+    timesheetIds: string[]
+    status: 'draft' | 'validated' | 'rejected'
+    submit: () => Promise<void>
+  }>({
+    mutationFn: async ({ companyId, timesheetIds, status, submit }) => {
+      const ids = timesheetIds.map((id) => toScalarU64(id))
+      requireUniqueTimesheetIds(ids)
+      await submit()
+      return requireResolvedOperationEffect(await executeOperationWithCanonicalReadback({
+        resolveBeforeDispatch: false,
+        dispatch: async () => ({ kind: 'accepted' }),
+        resolveEffect: async () => resolveTimesheetBatchStatus(
+          await fetchQueryList('/api/query/timesheets', 'Failed to read timesheets'),
+          organizationId, companyId, ids, status,
+        ),
+        readbackAttempts: 6,
+        readbackDelayMs: 150,
+      }))
+    },
+    onSettled: (_data, _error, { status }) => {
+      invalidateTimesheetQueues(qc, organizationId)
+      if (status === 'draft') void qc.invalidateQueries({ queryKey: ['tasks', rqBigIntKey(organizationId)] })
+    },
   })
 }
 

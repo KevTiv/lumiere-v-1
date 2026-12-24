@@ -79,6 +79,7 @@ pub mod purchasing; // Phase 6 — Purchase Orders & Supply Chain
 pub mod sales; // Phase 5 — Quotations, POS, Delivery
 #[cfg(feature = "dev-module")]
 pub mod seed;
+pub mod submissions;
 pub mod subscriptions; // Phase 9 — Subscription & Advanced Billing
 pub mod workflow; // Phase 13 — Workflow Engine // Dev-only — seed_dev_data reducer for local development
 

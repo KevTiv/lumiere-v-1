@@ -893,14 +893,7 @@ pub(crate) fn invalidate_workflow_human_task_internal(
     validate_key(&params.idempotency_key, "idempotency key")?;
     validate_key(&params.correlation_id, "correlation id")?;
     validate_required(&params.reason, "invalidation reason")?;
-    let input_hash = hash_fields(&[
-        organization_id.to_string(),
-        params.company_id.to_string(),
-        params.task_id.to_string(),
-        params.expected_revision.to_string(),
-        params.observed_subject_revision_hash.clone(),
-        params.reason.trim().to_string(),
-    ]);
+    let input_hash = invalidation_input_hash(organization_id, &params);
     let task = require_task(ctx, organization_id, params.company_id, params.task_id)?;
     let company_membership_bypass = authorize_task_management_actor(ctx, actor, &task)
         .map_err(|error| format!("Permission denied: {error}"))?;
@@ -930,6 +923,146 @@ pub(crate) fn invalidate_workflow_human_task_internal(
     if params.observed_subject_revision_hash == task.subject_revision_hash {
         return Err("task cannot be invalidated with an unchanged subject revision".to_string());
     }
+    finish_invalidation(
+        ctx,
+        actor,
+        task,
+        params,
+        input_hash,
+        company_membership_bypass,
+    )
+}
+
+fn invalidation_input_hash(
+    organization_id: u64,
+    params: &InvalidateWorkflowHumanTaskParams,
+) -> String {
+    hash_fields(&[
+        organization_id.to_string(),
+        params.company_id.to_string(),
+        params.task_id.to_string(),
+        params.expected_revision.to_string(),
+        params.observed_subject_revision_hash.clone(),
+        params.reason.trim().to_string(),
+    ])
+}
+
+pub(crate) fn expire_leave_approvals(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    leave_id: u64,
+) -> Result<(), String> {
+    expire_returned_approvals(
+        ctx,
+        organization_id,
+        company_id,
+        leave_id,
+        GuardedActionKey::ApproveLeave,
+    )
+}
+
+pub(crate) fn expire_refused_expense_approvals(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    sheet_id: u64,
+) -> Result<(), String> {
+    expire_returned_approvals(
+        ctx,
+        organization_id,
+        company_id,
+        sheet_id,
+        GuardedActionKey::ApproveExpenseSheet,
+    )
+}
+
+/// The domain reducer has already authorized the return. Retire only outstanding
+/// guarded tasks for that record whose pinned state is now obsolete.
+fn expire_returned_approvals(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    company_id: u64,
+    subject_id: u64,
+    key: GuardedActionKey,
+) -> Result<(), String> {
+    let (model, prefix, correlation, reason) = match key {
+        GuardedActionKey::ApproveLeave => (
+            "hr_leave",
+            "leave",
+            "hr-leave",
+            "Leave request refused or returned to draft",
+        ),
+        GuardedActionKey::ApproveExpenseSheet => (
+            "hr_expense_sheet",
+            "expense-sheet",
+            "expense-sheet",
+            "Expense report refused",
+        ),
+        _ => return Err("unsupported returned approval".into()),
+    };
+    let pending = ctx
+        .db
+        .workflow_human_task()
+        .human_task_by_company()
+        .filter(&company_id)
+        .filter(|task| {
+            task.organization_id == organization_id
+                && task.subject_model == model
+                && task.subject_id == subject_id
+                && task
+                    .guarded_action
+                    .as_ref()
+                    .is_some_and(|action| action.key == key)
+                && matches!(
+                    task.status,
+                    WorkflowHumanTaskStatus::Open | WorkflowHumanTaskStatus::Claimed
+                )
+        });
+    for task in pending {
+        let Some(action) = &task.guarded_action else {
+            continue;
+        };
+        let observed = snapshot_guarded_action(
+            ctx,
+            organization_id,
+            company_id,
+            key.clone(),
+            action.schema_version,
+            GuardedActionInput::for_subject(&key, subject_id),
+        )?;
+        if observed.subject_revision_hash == task.subject_revision_hash {
+            continue;
+        }
+        let bypass =
+            require_workflow_company_access(ctx, organization_id, company_id, ctx.sender())?;
+        let params = InvalidateWorkflowHumanTaskParams {
+            company_id,
+            task_id: task.id,
+            expected_revision: task.revision,
+            observed_subject_revision_hash: observed.subject_revision_hash,
+            reason: reason.into(),
+            idempotency_key: format!(
+                "{prefix}:{subject_id}:invalidate:{}:{}",
+                task.id, task.revision
+            ),
+            correlation_id: format!("{correlation}:{subject_id}:invalidate:{}", task.id),
+        };
+        let hash = invalidation_input_hash(organization_id, &params);
+        finish_invalidation(ctx, ctx.sender(), task, params, hash, bypass)?;
+    }
+    Ok(())
+}
+
+fn finish_invalidation(
+    ctx: &ReducerContext,
+    actor: Identity,
+    task: WorkflowHumanTask,
+    params: InvalidateWorkflowHumanTaskParams,
+    input_hash: String,
+    company_membership_bypass: bool,
+) -> Result<WorkflowHumanTask, String> {
+    let organization_id = task.organization_id;
     super::runtime::designed::cancel_escalation(ctx, &task)?;
     let next_revision = next_revision(task.revision)?;
     let updated = ctx.db.workflow_human_task().id().update(WorkflowHumanTask {

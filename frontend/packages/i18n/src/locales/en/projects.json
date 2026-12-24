@@ -104,6 +104,17 @@
       }
     },
     "timesheets": {
+      "resubmit": "Correct and resubmit",
+      "resubmitHelp": "Change the hours, task or work date in the same period. Your project and employee stay the same.",
+      "validate": "Validate timesheets",
+      "reject": "Reject timesheets",
+      "reason": "Reason",
+      "unchangedTask": "Keep the current task",
+      "clearTask": "No task",
+      "entry": "Timesheet #{{id}}",
+      "stale": "The selected timesheets changed. Close this review and check the latest entries.",
+      "resubmitted": "Timesheet resubmitted",
+      "previousReason": "Reason for rejection",
       "title": "Timesheets",
       "description": "Time entries logged against projects and tasks",
       "searchPlaceholder": "Search timesheets…",

@@ -270,6 +270,10 @@
       "name": "allocate_payment_transaction",
       "shape_fingerprint": "sha256:c081bbb722d43509b060a33cd0b2c089f93872591faa3e7c05d23506ed8e3a41"
     },
+    "erp.amend_reviewed_import_draft": {
+      "name": "amend_reviewed_import_draft",
+      "shape_fingerprint": "sha256:c8b35ff0b4768b6fcdabff5fff58ac1cfbef360c5272aca441f1ac73035627c6"
+    },
     "erp.amend_subscription": {
       "name": "amend_subscription",
       "shape_fingerprint": "sha256:3dcf78c3c1c9ccd1d0c48775d553ce17fbf1c7e37099927e8c88de8f610906a9"
@@ -465,6 +469,10 @@
     "erp.assign_contact_role": {
       "name": "assign_contact_role",
       "shape_fingerprint": "sha256:3d9a9945a5660c848d2b43c6edd04561fe35d7ff504fe99609734f8e3ca39b1f"
+    },
+    "erp.assign_import_sku": {
+      "name": "assign_import_sku",
+      "shape_fingerprint": "sha256:5e4ab645d914cf1d291183343757b308e1bd131ddf269ce25604bd7a17552fd2"
     },
     "erp.assign_onboarding_template": {
       "name": "assign_onboarding_template",
@@ -2153,6 +2161,14 @@
     "erp.decide_ai_symbolic_proposal": {
       "name": "decide_ai_symbolic_proposal",
       "shape_fingerprint": "sha256:089e49d41e71a0faad900623c08746eb78e55df04fa9ae2f172ae7cd1ad94061"
+    },
+    "erp.decide_leave_submission": {
+      "name": "decide_leave_submission",
+      "shape_fingerprint": "sha256:5c209001f7f0a6f15065bb665141bcadb7983bd2f79d081e8c078e16d0afb17b"
+    },
+    "erp.decide_timesheet_submissions": {
+      "name": "decide_timesheet_submissions",
+      "shape_fingerprint": "sha256:83f93e6cdacf1d9b6ab622d896730d0ceb93b35b300fe43424c08b2572173607"
     },
     "erp.decide_workflow_human_task": {
       "name": "decide_workflow_human_task",
@@ -3941,6 +3957,14 @@
     "erp.resubmit_bank_statement_settlement": {
       "name": "resubmit_bank_statement_settlement",
       "shape_fingerprint": "sha256:db3b7e46c443e56bb313a3a5c3fe96d7620365d15fae05bfcc9808554cc937ff"
+    },
+    "erp.resubmit_leave": {
+      "name": "resubmit_leave",
+      "shape_fingerprint": "sha256:af9fb4b65561bfd54d87e99bce5b06fa8a59ef216cc87d053740517fd70dc163"
+    },
+    "erp.resubmit_timesheet": {
+      "name": "resubmit_timesheet",
+      "shape_fingerprint": "sha256:20cbcac90426f220dfd142d00a9f3bf08f66a33b1a422284b027f8d22d709c00"
     },
     "erp.resubmit_workflow_human_task": {
       "name": "resubmit_workflow_human_task",
@@ -6856,6 +6880,22 @@
       "current_operations_fingerprint": "sha256:84e0c3b62391c5b2731783d55fd07b2e353c8624ff3b9d7662635a8e569adeef",
       "operation_count": 1582,
       "reason": "PR #596 adds nine MTN MoMo Rwanda payment provider and collection operations on top of v0.3.206"
+    },
+    {
+      "previous_release": "v0.3.207",
+      "previous_ir_sha256": "sha256:176074ddfcde2b39d82af2bc2153105598584d6f5526f00b77b206e679fee17f",
+      "previous_operations_fingerprint": "sha256:84e0c3b62391c5b2731783d55fd07b2e353c8624ff3b9d7662635a8e569adeef",
+      "current_operations_fingerprint": "sha256:46d6660d6367335f5b6b2118c2b0f386f0e106124e5d351efd6d6cde9552b004",
+      "operation_count": 1586,
+      "reason": "release on top of v0.3.207: add decide_leave_submission, decide_timesheet_submissions, resubmit_leave, resubmit_timesheet; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.210",
+      "previous_ir_sha256": "sha256:2b59296c3d4a3e70eb80953a9f37f1dd95edd720be9c0501b66bc030709ea683",
+      "previous_operations_fingerprint": "sha256:46d6660d6367335f5b6b2118c2b0f386f0e106124e5d351efd6d6cde9552b004",
+      "current_operations_fingerprint": "sha256:105c50c1b05ba43db5f8cad17eedcf9397352912923881b4161cd3e8328aecfd",
+      "operation_count": 1588,
+      "reason": "release on top of v0.3.210: add amend_reviewed_import_draft, assign_import_sku; change the shape of none"
     }
   ]
 }

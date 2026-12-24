@@ -3,13 +3,17 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
+use crate::core::reference::{require_active_currency_for_organization, uom};
 use crate::data_ops::helpers::*;
 use crate::data_ops::import_tracker::{
     begin_import_job, finish_import_job, import_job, import_job_error, record_import_created_id,
     record_import_error,
 };
 use crate::helpers::check_permission;
-use crate::inventory::product::{product, product_variant, CatalogSkus, Product, ProductVariant};
+use crate::inventory::product::{
+    archived_template, creation_code, product, product_variant, CatalogSkus, Product,
+    ProductVariant,
+};
 use crate::inventory::product_category::{product_category, ProductCategory};
 use crate::inventory::stock::stock_quant;
 use crate::inventory::stock::StockQuant;
@@ -123,18 +127,21 @@ fn claim_csv_sku(
     catalog_skus: &mut CatalogSkus,
     job_id: u64,
     row_number: u32,
-    sku: &str,
+    code: Result<String, &'static str>,
 ) -> Result<Option<String>, ()> {
-    catalog_skus.claim(sku).map_err(|error| {
-        record_import_error(
-            ctx,
-            job_id,
-            row_number,
-            Some("internal_reference"),
-            Some(sku),
-            error,
-        );
-    })
+    code.as_deref()
+        .map_err(|error| *error)
+        .and_then(|sku| catalog_skus.claim(sku))
+        .map_err(|error| {
+            record_import_error(
+                ctx,
+                job_id,
+                row_number,
+                Some("internal_reference"),
+                code.as_deref().ok(),
+                error,
+            );
+        })
 }
 
 #[spacetimedb::reducer]
@@ -161,19 +168,49 @@ pub fn import_product_csv(
             continue;
         }
 
-        let Ok(sku) = claim_csv_sku(
-            ctx,
-            &mut catalog_skus,
-            job.id,
-            row_num,
-            col(&headers, row, "internal_reference"),
-        ) else {
+        let category = parse_u64(col(&headers, row, "category_id"));
+        let uom_id = parse_u64(col(&headers, row, "uom_id"));
+        let uom_po_id = parse_u64(col(&headers, row, "uom_po_id"));
+        let supplied = col(&headers, row, "internal_reference");
+        // Preserve the existing supplied-code CSV contract. Do not generate a
+        // new operational identity from placeholder prices or missing units.
+        if supplied.trim().is_empty() {
+            let category_valid = ctx
+                .db
+                .product_category()
+                .id()
+                .find(&category)
+                .is_some_and(|c| c.organization_id == organization_id && c.deleted_at.is_none());
+            let units_valid = [uom_id, uom_po_id].iter().all(|id| {
+                ctx.db
+                    .uom()
+                    .id()
+                    .find(id)
+                    .is_some_and(|u| u.organization_id == organization_id && u.is_active)
+            });
+            let prices_valid = ["cost_price", "sale_price"].iter().all(|field| {
+                col(&headers, row, field)
+                    .parse::<f64>()
+                    .is_ok_and(f64::is_finite)
+            });
+            if !category_valid
+                || !units_valid
+                || !prices_valid
+                || require_active_currency_for_organization(ctx, organization_id, currency_id)
+                    .is_err()
+            {
+                record_import_error(ctx,job.id,row_num,None,None,"SKU generation requires a valid category, units, currency, cost and sale price");
+                errors += 1;
+                continue;
+            }
+        }
+        let list_price = parse_f64(col(&headers, row, "sale_price"));
+        let standard_price = parse_f64(col(&headers, row, "cost_price"));
+        let code = creation_code(ctx, organization_id, uom_id, &name, None, Some(supplied));
+        let Ok(sku) = claim_csv_sku(ctx, &mut catalog_skus, job.id, row_num, code) else {
             errors += 1;
             continue;
         };
-        let uom_id = parse_u64(col(&headers, row, "uom_id"));
-        let list_price = parse_f64(col(&headers, row, "sale_price"));
-        let standard_price = parse_f64(col(&headers, row, "cost_price"));
         let type_ = {
             let t = col(&headers, row, "type_field");
             match t {
@@ -192,10 +229,10 @@ pub fn import_product_csv(
             code: sku.clone(),
             default_code: sku,
             barcode: opt_str(col(&headers, row, "barcode")),
-            categ_id: parse_u64(col(&headers, row, "category_id")),
+            categ_id: category,
             type_,
             uom_id,
-            uom_po_id: parse_u64(col(&headers, row, "uom_po_id")),
+            uom_po_id,
             description: opt_str(col(&headers, row, "description")),
             description_purchase: None,
             description_sale: None,
@@ -308,17 +345,45 @@ pub fn import_product_variant_csv(
             continue;
         };
 
-        let Ok(sku) = claim_csv_sku(
+        let supplied = col(&headers, row, "internal_reference");
+        let (variant, standard_price) = if supplied.trim().is_empty() {
+            let cost = col(&headers, row, "cost_price")
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite());
+            let variant = opt_str(col(&headers, row, "name"));
+            let Some((variant, cost)) = variant
+                .zip(cost)
+                .filter(|_| template.active && !archived_template(&template))
+            else {
+                record_import_error(
+                    ctx,
+                    job.id,
+                    row_num,
+                    None,
+                    None,
+                    "SKU generation requires an active template, variant name and explicit cost",
+                );
+                errors += 1;
+                continue;
+            };
+            (Some(variant), cost)
+        } else {
+            (None, 0.0)
+        };
+        let code = creation_code(
             ctx,
-            &mut catalog_skus,
-            job.id,
-            row_num,
-            col(&headers, row, "internal_reference"),
-        ) else {
+            organization_id,
+            template.uom_id,
+            &template.name,
+            variant.as_deref(),
+            Some(supplied),
+        );
+        let Ok(sku) = claim_csv_sku(ctx, &mut catalog_skus, job.id, row_num, code) else {
             errors += 1;
             continue;
         };
-        let name = template.name;
+        let name = variant.unwrap_or(template.name);
         let lst_price = parse_f64(col(&headers, row, "price_extra"));
 
         ctx.db.product_variant().insert(ProductVariant {
@@ -334,7 +399,7 @@ pub fn import_product_variant_csv(
             attribute_value_ids: vec_u64(col(&headers, row, "attribute_values")),
             volume: 0.0,
             weight: 0.0,
-            standard_price: 0.0,
+            standard_price,
             lst_price,
             price: lst_price,
             price_extra: lst_price,
