@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test"
-import { stbTimestampFromDate } from "@lumiere/erp-shared/stb-timestamp"
 
 import {
   callReducerBff,
@@ -10,17 +9,13 @@ import {
   smokeName,
 } from "./helpers"
 import {
-  MINOR_SCALE,
   RECEIPT_ALLOCATIONS_MINOR,
   SUPPLIER_SETTLEMENT_MINOR,
   SUPPLIER_FEE_MINOR,
   none,
   some,
   unit,
-  POSTABLE_MOVE_DATE,
-  moveLineBase,
   fromMinor,
-  unwrapQueryValue,
   field,
   idOf,
   numberOf,
@@ -31,13 +26,10 @@ import {
   fetchPartnerId,
   createWallet,
   createTransaction,
-  fetchJournalIdByCode,
-  createPostedReceivableLine,
+  paymentTransactionParams,
   createAllocationInvoices,
   waitForAudit,
   createBranchCompany,
-  type QueryRow,
-  type Wallet,
 } from "./payment-fixtures"
 
 /**
@@ -50,7 +42,6 @@ import {
  * supplier contacts. The allocation test creates its own posted receivable lines.
  * Every mutable row has a scenario-specific name, reference, or metadata marker.
  */
-
 
 test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () => {
   test("P1-PAY-01 posts a partial incoming receipt across two invoices with allocation and audit evidence", async ({
@@ -152,7 +143,7 @@ test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () =
     }
   })
 
-  test("P1-PAY-02 rejects a normalized duplicate reference but permits it in a distinct account scope and denies company/tenant forgery", async ({
+  test("P1-PAY-02 rejects normalized duplicate references across company wallets and denies company/tenant forgery", async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -163,7 +154,7 @@ test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () =
     const reference = smokeName("mtn-duplicate").toUpperCase()
     const marker = smokeName("p1-pay-02")
 
-    await createTransaction(page, organizationId, {
+    const receipt = {
       companyId: wallet.companyId,
       paymentAccountId: wallet.id,
       partnerId: customerId,
@@ -175,30 +166,13 @@ test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () =
       settlementMinor: 1_000,
       netMinor: 1_000,
       marker,
-    })
-
-    const duplicate = await callReducerBffResult(page, "create_payment_transaction", [
-      organizationId,
-      {
-        company_id: wallet.companyId,
-        payment_account_id: wallet.id,
-        direction: unit("Inbound"),
-        partner_type: unit("Customer"),
-        partner_id: customerId,
-        external_reference: some(reference.replace(/-/g, "_")),
-        gross_external_amount: fromMinor(1_000),
-        settlement_amount: fromMinor(1_000),
-        net_account_amount: fromMinor(1_000),
-        currency_id: wallet.currencyId,
-        occurred_at: some(stbTimestampFromDate(new Date())),
-        source_entity: none,
-        source_entity_id: none,
-        evidence_document_ids: [],
-        metadata: some(JSON.stringify({ test: "mobile-money-payments", marker, duplicate: true })),
-      },
-    ])
-    expect(duplicate.ok).toBe(false)
-    expect(duplicate.error ?? "").toMatch(/duplicate external reference/i)
+    } as const
+    const originalId = await createTransaction(page, organizationId, receipt)
+    const attempt = (orgId: number, companyId: number, paymentAccountId: number, reference: string) =>
+      callReducerBffResult(page, "create_payment_transaction", [
+        orgId,
+        paymentTransactionParams({ ...receipt, companyId, paymentAccountId, reference }),
+      ])
 
     const alternateWalletId = await createWallet(
       page,
@@ -206,20 +180,23 @@ test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () =
       wallet,
       smokeName("mtn-duplicate-distinct-account"),
     )
-    const distinctScopeTransactionId = await createTransaction(page, organizationId, {
-      companyId: wallet.companyId,
+    expect(alternateWalletId).not.toBe(wallet.id)
+    const normalizedVariant = reference.toLowerCase().replace(/-/g, "_")
+    for (const accountId of [wallet.id, alternateWalletId]) {
+      const duplicate = await attempt(organizationId, wallet.companyId, accountId, normalizedVariant)
+      expect(duplicate.ok).toBe(false)
+      expect(duplicate.error).toContain("Duplicate payment blocked (ProviderReference)")
+      expect(duplicate.error).toContain(`manual_payment #${originalId}`)
+    }
+
+    // The company can receive the same amount again with a distinct provider reference.
+    const distinctId = await createTransaction(page, organizationId, {
+      ...receipt,
       paymentAccountId: alternateWalletId,
-      partnerId: customerId,
-      partnerType: "Customer",
-      direction: "Inbound",
-      currencyId: wallet.currencyId,
-      reference,
-      grossMinor: 1_000,
-      settlementMinor: 1_000,
-      netMinor: 1_000,
-      marker,
+      reference: smokeName("mtn-distinct"),
     })
-    expect(distinctScopeTransactionId).toBeGreaterThan(0)
+    expect(distinctId).toBeGreaterThan(0)
+    expect(distinctId).not.toBe(originalId)
 
     const branchCompanyId = await createBranchCompany(
       page,
@@ -227,50 +204,16 @@ test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () =
       wallet.currencyId,
       smokeName("payment-branch"),
     )
-    const crossCompany = await callReducerBffResult(page, "create_payment_transaction", [
-      organizationId,
-      {
-        company_id: branchCompanyId,
-        payment_account_id: wallet.id,
-        direction: unit("Inbound"),
-        partner_type: unit("Customer"),
-        partner_id: customerId,
-        external_reference: some(smokeName("mtn-cross-company")),
-        gross_external_amount: fromMinor(1_000),
-        settlement_amount: fromMinor(1_000),
-        net_account_amount: fromMinor(1_000),
-        currency_id: wallet.currencyId,
-        occurred_at: some(stbTimestampFromDate(new Date())),
-        source_entity: none,
-        source_entity_id: none,
-        evidence_document_ids: [],
-        metadata: some(JSON.stringify({ test: "mobile-money-payments", marker, scope: "branch" })),
-      },
-    ])
+    const crossCompany = await attempt(organizationId, branchCompanyId, wallet.id, smokeName("mtn-cross-company"))
     expect(crossCompany.ok).toBe(false)
     expect(crossCompany.error ?? "").toMatch(/different organization or company/i)
 
-    const foreignOrganizationId = organizationId + 9_000_000
-    const crossTenant = await callReducerBffResult(page, "create_payment_transaction", [
-      foreignOrganizationId,
-      {
-        company_id: wallet.companyId,
-        payment_account_id: wallet.id,
-        direction: unit("Inbound"),
-        partner_type: unit("Customer"),
-        partner_id: customerId,
-        external_reference: some(smokeName("mtn-cross-tenant")),
-        gross_external_amount: fromMinor(1_000),
-        settlement_amount: fromMinor(1_000),
-        net_account_amount: fromMinor(1_000),
-        currency_id: wallet.currencyId,
-        occurred_at: some(stbTimestampFromDate(new Date())),
-        source_entity: none,
-        source_entity_id: none,
-        evidence_document_ids: [],
-        metadata: some(JSON.stringify({ test: "mobile-money-payments", marker, scope: "tenant" })),
-      },
-    ])
+    const crossTenant = await attempt(
+      organizationId + 9_000_000,
+      wallet.companyId,
+      wallet.id,
+      smokeName("mtn-cross-tenant"),
+    )
     expect(crossTenant.ok).toBe(false)
     expect(crossTenant.error ?? "").toMatch(
       /organization scope mismatch|different organization or company|permission denied/i,
@@ -295,9 +238,9 @@ test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () =
       direction: "Outbound",
       currencyId: wallet.currencyId,
       reference,
-      grossMinor: SUPPLIER_SETTLEMENT_MINOR + SUPPLIER_FEE_MINOR,
+      grossMinor: SUPPLIER_SETTLEMENT_MINOR,
       settlementMinor: SUPPLIER_SETTLEMENT_MINOR,
-      netMinor: SUPPLIER_SETTLEMENT_MINOR,
+      netMinor: SUPPLIER_SETTLEMENT_MINOR - SUPPLIER_FEE_MINOR,
       marker: reference,
     })
 
@@ -335,6 +278,21 @@ test.describe("Mobile-money payment transactions", { tag: "@dev-fixture" }, () =
     )
     const originalPaymentId = idOf(field(originalBeforeReversal, "accountPaymentId", "account_payment_id"))
     expect(originalPaymentId).toBeGreaterThan(0)
+
+    // The transaction list exposes settlement only. Read the actual split from the posted ledger.
+    const lines = (await queryRows(page, "account-move-lines"))
+      .filter((row) => idOf(field(row, "paymentId", "payment_id")) === originalPaymentId)
+      .map((row) => ({
+        accountId: idOf(field(row, "accountId", "account_id")),
+        debit: numberOf(field(row, "debit")),
+        credit: numberOf(field(row, "credit")),
+      }))
+    expect(lines).toHaveLength(3)
+    expect(lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ debit: fromMinor(SUPPLIER_SETTLEMENT_MINOR), credit: 0 }),
+      expect.objectContaining({ debit: 0, credit: fromMinor(SUPPLIER_SETTLEMENT_MINOR - SUPPLIER_FEE_MINOR) }),
+      { accountId: feeAccountId, debit: 0, credit: fromMinor(SUPPLIER_FEE_MINOR) },
+    ]))
 
     await callReducerBff(page, "reverse_payment_transaction", [
       organizationId,

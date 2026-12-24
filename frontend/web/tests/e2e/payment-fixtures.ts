@@ -219,43 +219,46 @@ export async function createWallet(
   return id
 }
 
+type TransactionInput = {
+  companyId: number
+  paymentAccountId: number
+  partnerId: number
+  partnerType: "Customer" | "Supplier"
+  direction: "Inbound" | "Outbound"
+  currencyId: number
+  reference: string
+  grossMinor: number
+  settlementMinor: number
+  netMinor: number
+  marker: string
+}
+
+export function paymentTransactionParams(input: TransactionInput) {
+  return {
+    company_id: input.companyId,
+    payment_account_id: input.paymentAccountId,
+    direction: unit(input.direction),
+    partner_type: unit(input.partnerType),
+    partner_id: input.partnerId,
+    external_reference: some(input.reference),
+    gross_external_amount: fromMinor(input.grossMinor),
+    settlement_amount: fromMinor(input.settlementMinor),
+    net_account_amount: fromMinor(input.netMinor),
+    currency_id: input.currencyId,
+    occurred_at: some(stbTimestampFromDate(new Date())),
+    source_entity: none,
+    source_entity_id: none,
+    evidence_document_ids: [],
+    metadata: some(JSON.stringify({ test: "mobile-money-payments", marker: input.marker })),
+  }
+}
+
 export async function createTransaction(
   page: Page,
   organizationId: number,
-  input: {
-    companyId: number
-    paymentAccountId: number
-    partnerId: number
-    partnerType: "Customer" | "Supplier"
-    direction: "Inbound" | "Outbound"
-    currencyId: number
-    reference: string
-    grossMinor: number
-    settlementMinor: number
-    netMinor: number
-    marker: string
-  },
+  input: TransactionInput,
 ): Promise<number> {
-  await callReducerBff(page, "create_payment_transaction", [
-    organizationId,
-    {
-      company_id: input.companyId,
-      payment_account_id: input.paymentAccountId,
-      direction: unit(input.direction),
-      partner_type: unit(input.partnerType),
-      partner_id: input.partnerId,
-      external_reference: some(input.reference),
-      gross_external_amount: fromMinor(input.grossMinor),
-      settlement_amount: fromMinor(input.settlementMinor),
-      net_account_amount: fromMinor(input.netMinor),
-      currency_id: input.currencyId,
-      occurred_at: some(stbTimestampFromDate(new Date())),
-      source_entity: none,
-      source_entity_id: none,
-      evidence_document_ids: [],
-      metadata: some(JSON.stringify({ test: "mobile-money-payments", marker: input.marker })),
-    },
-  ])
+  await callReducerBff(page, "create_payment_transaction", [organizationId, paymentTransactionParams(input)])
 
   const row = await waitForRow(
     page,
