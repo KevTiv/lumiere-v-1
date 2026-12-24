@@ -61,7 +61,7 @@ export function aiAgentCreateFormConfig(t: TFunction): FormConfig {
             required: true,
             width: "1/2",
             defaultValue: "gemma4:e2b-mlx",
-            placeholder: "gemma4:e2b-mlx | mistral-small-latest | gemini-2.0-flash",
+            placeholder: "gemma4:e2b-mlx | mistral-5-nano | mistral-5-flash | gemini-2.0-flash",
             validation: { minLength: 1 },
           },
           {

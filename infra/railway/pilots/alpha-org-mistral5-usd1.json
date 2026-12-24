@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "organizationId": 1,
+  "companyId": 1,
+  "agentName": "mistral-alpha-usd1",
+  "policyKey": "mistral-alpha-usd1",
+  "policyVersion": 2,
+  "currency": "USD",
+  "monthlyLimitUnits": 1000000,
+  "priceReviewedAt": "2026-12-24",
+  "primary": {
+    "model": "mistral-5-nano",
+    "maxTokens": 4096,
+    "contextWindow": 131072,
+    "timeoutMs": 60000,
+    "maxConcurrency": 1,
+    "inputUnitsPer1k": 105,
+    "outputUnitsPer1k": 300
+  },
+  "review": {
+    "model": "mistral-5-flash",
+    "maxTokens": 4096,
+    "contextWindow": 131072,
+    "timeoutMs": 60000,
+    "maxConcurrency": 1,
+    "inputUnitsPer1k": 210,
+    "outputUnitsPer1k": 600
+  }
+}

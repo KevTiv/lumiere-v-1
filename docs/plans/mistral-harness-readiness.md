@@ -77,9 +77,11 @@ before provisioning profiles; aliases and account availability can change.
 
 | Offering | Suggested harness use | Integration state |
 | --- | --- | --- |
-| [Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03), documented `mistral-small-2603` | Initial cost-conscious typed decisions and generation candidate | Existing chat/tool transport; evaluate quality before assigning roles |
-| [Medium 3.5](https://docs.mistral.ai/models/mistral-medium-3-5-26-04), `mistral-medium-3-5` | Harder reasoning/generation or a distinct review profile | Existing chat/tool transport; exact-model opt-in reasoning control is implemented |
-| [Large 4](https://docs.mistral.ai/models/mistral-large-4-0) | Optional higher-capability evaluation/shadow | Public preview; model card displays `mistral-large-4` while reasoning docs reference `mistral-large-4-0`; resolve through the account catalog |
+| Mistral 5 Nano, `mistral-5-nano` | Recommended cost-conscious primary profile (decision, reasoning, generation); 1M context / 256K max output | Supported on direct chat/tool transport; always-reasoning (`low`/`high`/`max`, rejects `none`; decision adapter uses `low` and honors profile `max_tokens`) |
+| Mistral 5 Flash, `mistral-5-flash` | Recommended distinct review profile or higher-capability primary; 1M context / 256K max output | Supported on direct chat/tool transport; always-reasoning (`low`/`high`/`max`, rejects `none`) |
+| [Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03), documented `mistral-small-2603` | Legacy cost-conscious typed decisions and generation candidate | Existing chat/tool transport; hybrid reasoning (`none`/`high`) |
+| [Medium 3.5](https://docs.mistral.ai/models/mistral-medium-3-5-26-04), `mistral-medium-3-5` | Legacy reasoning/generation or distinct review profile | Existing chat/tool transport; exact-model opt-in reasoning control is implemented |
+| [Large 4](https://docs.mistral.ai/models/mistral-large-4-0), `mistral-large-4` | Optional flagship frontier evaluation/shadow | Always-reasoning (`low`/`medium`/`high`, rejects `none`); resolve exact account-visible ID through `/v1/models` |
 | [OCR 4.1](https://docs.mistral.ai/models/ocr-4-1) | Document ingestion | Existing OCR adapter flattens page markdown; it does not expose bounding boxes, structure or measured confidence |
 | [Embeddings](https://docs.mistral.ai/models) | Retrieval | `mistral-embed` is implemented; changing the vector space requires deliberate reindexing/collection migration |
 | Audio, moderation, Codestral FIM, provider-hosted agents/connectors | Later separate capabilities | No harness adapters for these APIs; require typed input/output, spend, evidence and effect contracts |

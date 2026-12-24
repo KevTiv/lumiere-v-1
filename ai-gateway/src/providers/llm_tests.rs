@@ -379,19 +379,28 @@ fn mistral_replay_requires_native_thinking_and_keeps_empty_signed_thinking() {
 fn mistral_effort_is_explicit_exact_model_opt_in_and_transport_local() {
     let mut client = client();
     let mut req = request(vec![]);
-    req.model = "mistral-large-4".into();
+    req.model = "mistral-5-nano".into();
     req.thinking = ThinkingMode::Enabled;
     assert!(client.validate_request(&req).is_err());
-    client.mistral_reasoning_models = vec!["mistral-large-4".into()];
+    client.mistral_reasoning_models = vec![
+        "mistral-5-nano".into(),
+        "mistral-5-flash".into(),
+        "mistral-small-2603".into(),
+    ];
     assert!(client.validate_request(&req).is_ok());
     assert_eq!(client.mistral_payload(&req)["reasoning_effort"], "high");
+    // Always-reasoning Mistral 5 models map Disabled to "low" (never "none", which HTTP-400s).
     req.thinking = ThinkingMode::Disabled;
-    assert_eq!(client.mistral_payload(&req)["reasoning_effort"], "none");
+    assert_eq!(client.mistral_payload(&req)["reasoning_effort"], "low");
     req.thinking = ThinkingMode::ProviderDefault;
     assert!(client
         .mistral_payload(&req)
         .get("reasoning_effort")
         .is_none());
+    client.mistral_reasoning_effort = Some(MistralReasoningEffort::Max);
+    assert_eq!(client.mistral_payload(&req)["reasoning_effort"], "max");
+    client.mistral_reasoning_effort = Some(MistralReasoningEffort::Low);
+    assert_eq!(client.mistral_payload(&req)["reasoning_effort"], "low");
     client.mistral_reasoning_effort = Some(MistralReasoningEffort::High);
     assert_eq!(client.mistral_payload(&req)["reasoning_effort"], "high");
     assert!(client
@@ -402,7 +411,14 @@ fn mistral_effort_is_explicit_exact_model_opt_in_and_transport_local() {
         .ollama_payload(&req, &req.model)
         .get("reasoning_effort")
         .is_none());
-    req.model = "MISTRAL-LARGE-4".into();
+
+    // Hybrid Mistral models that accept "none" retain Disabled -> "none".
+    req.model = "mistral-small-2603".into();
+    req.thinking = ThinkingMode::Disabled;
+    assert_eq!(client.mistral_payload(&req)["reasoning_effort"], "none");
+
+    // Case-sensitive exact-ID check still rejects mismatched casing.
+    req.model = "MISTRAL-5-NANO".into();
     req.thinking = ThinkingMode::Enabled;
     assert!(client.validate_request(&req).is_err());
     req.thinking = ThinkingMode::Disabled;
@@ -541,9 +557,9 @@ fn mistral_single_shot_requires_one_structured_outcome() {
 #[test]
 fn kong_payload_preserves_thinking_and_single_shot_tool() {
     let mut client = client();
-    client.mistral_reasoning_models = vec!["mistral-large-4".into()];
+    client.mistral_reasoning_models = vec!["mistral-5-flash".into(), "mistral-small-2603".into()];
     let mut req = request(vec![stock_tool()]);
-    req.model = "mistral-large-4".into();
+    req.model = "mistral-5-flash".into();
     req.thinking = ThinkingMode::Enabled;
     req.single_shot_tool = true;
 
@@ -553,7 +569,11 @@ fn kong_payload_preserves_thinking_and_single_shot_tool() {
     assert_eq!(payload["parallel_tool_calls"], false);
 
     req.thinking = ThinkingMode::Disabled;
+    assert_eq!(client.kong_payload(&req)["reasoning_effort"], "low");
+
+    req.model = "mistral-small-2603".into();
     assert_eq!(client.kong_payload(&req)["reasoning_effort"], "none");
+    req.model = "mistral-5-flash".into();
 
     req.thinking = ThinkingMode::ProviderDefault;
     assert!(client.kong_payload(&req).get("reasoning_effort").is_none());

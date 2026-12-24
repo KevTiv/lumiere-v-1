@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
 
-use crate::config::{Config, MistralReasoningEffort};
+use crate::config::{mistral_model_requires_reasoning, Config, MistralReasoningEffort};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LlmMessage {
@@ -423,7 +423,11 @@ impl LlmClient {
         {
             let effort = match req.thinking {
                 ThinkingMode::Enabled => Some(MistralReasoningEffort::High),
-                ThinkingMode::Disabled => Some(MistralReasoningEffort::None),
+                ThinkingMode::Disabled => Some(if mistral_model_requires_reasoning(&req.model) {
+                    MistralReasoningEffort::Low
+                } else {
+                    MistralReasoningEffort::None
+                }),
                 ThinkingMode::ProviderDefault => self.mistral_reasoning_effort,
             };
             if let Some(effort) = effort {

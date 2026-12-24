@@ -6,16 +6,30 @@ use stdb_config::{env_stdb_host_or_next_public, normalize_stdb_http_host, runtim
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MistralReasoningEffort {
     None,
+    Low,
+    Medium,
     High,
+    Max,
 }
 
 impl MistralReasoningEffort {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::None => "none",
+            Self::Low => "low",
+            Self::Medium => "medium",
             Self::High => "high",
+            Self::Max => "max",
         }
     }
+}
+
+/// Returns whether a Mistral model is always-reasoning and rejects
+/// `reasoning_effort = "none"` (requiring at least `"low"`).
+pub fn mistral_model_requires_reasoning(model: &str) -> bool {
+    model.starts_with("mistral-5-")
+        || model == "mistral-large-4"
+        || model.starts_with("mistral-large-4-")
 }
 
 impl std::str::FromStr for MistralReasoningEffort {
@@ -24,8 +38,11 @@ impl std::str::FromStr for MistralReasoningEffort {
     fn from_str(value: &str) -> Result<Self> {
         match value.trim() {
             "none" => Ok(Self::None),
+            "low" => Ok(Self::Low),
+            "medium" => Ok(Self::Medium),
             "high" => Ok(Self::High),
-            _ => anyhow::bail!("MISTRAL_REASONING_EFFORT must be none or high"),
+            "max" => Ok(Self::Max),
+            _ => anyhow::bail!("MISTRAL_REASONING_EFFORT must be none, low, medium, high, or max"),
         }
     }
 }
@@ -374,6 +391,15 @@ fn parse_mistral_reasoning(
             "MISTRAL_REASONING_EFFORT requires a nonempty MISTRAL_REASONING_MODELS allowlist"
         );
     }
+    if effort == Some(MistralReasoningEffort::None)
+        && allowed_models
+            .iter()
+            .any(|model| mistral_model_requires_reasoning(model))
+    {
+        anyhow::bail!(
+            "MISTRAL_REASONING_EFFORT=none is unsupported for always-reasoning Mistral models (use low, medium, high, or max)"
+        );
+    }
     Ok((effort, allowed_models))
 }
 
@@ -510,22 +536,41 @@ mod tests {
     fn mistral_reasoning_effort_is_typed_and_requires_admitted_models() {
         for (wire, effort) in [
             ("none", MistralReasoningEffort::None),
+            ("low", MistralReasoningEffort::Low),
+            ("medium", MistralReasoningEffort::Medium),
             ("high", MistralReasoningEffort::High),
+            ("max", MistralReasoningEffort::Max),
         ] {
             let (parsed, models) =
-                parse_mistral_reasoning(Some(wire), Some("mistral-large-4")).unwrap();
+                parse_mistral_reasoning(Some(wire), Some("mistral-small-2603")).unwrap();
             assert_eq!(parsed, Some(effort));
             assert_eq!(effort.as_str(), wire);
-            assert_eq!(models, ["mistral-large-4"]);
+            assert_eq!(models, ["mistral-small-2603"]);
             assert!(parse_mistral_reasoning(Some(wire), None).is_err());
             assert!(parse_mistral_reasoning(Some(wire), Some(" ")).is_err());
         }
-        for invalid in ["HIGH", "None", "medium", "true", "high,none"] {
-            assert!(parse_mistral_reasoning(Some(invalid), Some("mistral-large-4")).is_err());
+        for model in ["mistral-5-nano", "mistral-5-flash", "mistral-large-4"] {
+            assert!(parse_mistral_reasoning(Some("none"), Some(model)).is_err());
+            for (wire, effort) in [
+                ("low", MistralReasoningEffort::Low),
+                ("high", MistralReasoningEffort::High),
+                ("max", MistralReasoningEffort::Max),
+            ] {
+                let (parsed, models) = parse_mistral_reasoning(Some(wire), Some(model)).unwrap();
+                assert_eq!(parsed, Some(effort));
+                assert_eq!(models, [model]);
+            }
+        }
+        for invalid in ["HIGH", "None", "LOW", "MAX", "true", "high,none"] {
+            assert!(parse_mistral_reasoning(Some(invalid), Some("mistral-5-flash")).is_err());
         }
         assert_eq!(
             " high ".parse::<MistralReasoningEffort>().unwrap(),
             MistralReasoningEffort::High
+        );
+        assert_eq!(
+            " max ".parse::<MistralReasoningEffort>().unwrap(),
+            MistralReasoningEffort::Max
         );
         assert!("".parse::<MistralReasoningEffort>().is_err());
     }
@@ -534,21 +579,21 @@ mod tests {
     fn mistral_reasoning_allowlist_preserves_exact_ids_without_a_default() {
         let (effort, models) = parse_mistral_reasoning(
             None,
-            Some(" mistral-large-4, mistral-large-4-0,mistral-large-4,Mistral-Large-4 "),
+            Some(" mistral-5-nano, mistral-5-flash,mistral-5-nano,Mistral-5-Flash "),
         )
         .unwrap();
         assert_eq!(effort, None);
         assert_eq!(
             models,
-            ["mistral-large-4", "mistral-large-4-0", "Mistral-Large-4"]
+            ["mistral-5-nano", "mistral-5-flash", "Mistral-5-Flash"]
         );
         for invalid in [
             "*",
             "mistral-*",
             ",",
-            "mistral-large-4,",
-            "large 4",
-            "large\n4",
+            "mistral-5-flash,",
+            "mistral 5",
+            "mistral\n5",
         ] {
             assert!(parse_mistral_reasoning(None, Some(invalid)).is_err());
         }
