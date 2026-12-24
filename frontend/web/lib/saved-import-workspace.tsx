@@ -54,6 +54,7 @@ import { ImportPreparationPanel } from "./import-preparation-panel"
 import type { ImportPreparationSection } from "./import-preparation"
 import { SavedImportTrace } from "./saved-import-trace"
 import { SavedChangeset } from "./changeset-review/saved-changeset"
+import { ImportDestinationGuide } from "./import-destination-guide"
 
 export function SavedImportWorkspace({
   scope,
@@ -174,6 +175,7 @@ export function SavedImportWorkspace({
     : ((!initialReviewId && view !== "preview" ? eligibleCheckpointReview : undefined) ??
       (view === "preview" ? reviews?.find(review => review.confirmed > 0)?.id : pendingImportReviewId(reviews)) ??
       allowedReviewIds[0])
+  const selectedReview = reviews?.find(item => item.id === selectedReviewId)
   const counts = useMemo(
     () =>
       (reviews ?? []).reduce(
@@ -735,6 +737,18 @@ export function SavedImportWorkspace({
           ) : null}
         </TabsContent>
         <TabsContent value="decisions" keepMounted>
+          {view === "decisions" && allowImport && !saved.busy && !saved.pointer &&
+            task.requestId === taskId && task.companyId === String(scope.companyId) &&
+            task.handoff?.canManage !== false && selectedReview && (
+              <ImportDestinationGuide
+                key={selectedReview.id}
+                kind="saved"
+                scope={scope}
+                review={selectedReview}
+                capabilities={workflow.isFetching ? undefined : workflowData?.capabilities}
+                onPreview={() => navigate("preview", selectedReview.id, true)}
+              />
+            )}
           {view === "decisions" && canReview && !saved.busy && selectedReviewId && (
             <SavedChangeset
               scope={scope}

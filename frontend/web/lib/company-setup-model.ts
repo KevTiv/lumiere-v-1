@@ -1,3 +1,4 @@
+import { isHistoryDate } from "@lumiere/erp-shared/history-period"
 import type { CompanyQueryRow } from "@lumiere/stdb/resource-reads"
 
 export type TaxRegistration = "unknown" | "registered" | "not-registered"
@@ -50,6 +51,7 @@ export interface CompanySetupDraft {
   taxRegistration: TaxRegistration
   taxId: string
   historicalMode: HistoricalDataMode
+  cutoverDate: string
   fiscalYearEndMonth: string
   fiscalYearEndDay: string
   stage: CompanySetupStage
@@ -80,6 +82,7 @@ export function newCompanySetupDraft(
     taxRegistration: "unknown",
     taxId: company?.taxId ?? "",
     historicalMode: "undecided",
+    cutoverDate: "",
     fiscalYearEndMonth: String(company?.fiscalYearEndMonth ?? 12),
     fiscalYearEndDay: String(company?.fiscalYearEndDay ?? 31),
     stage: "editing",
@@ -112,6 +115,7 @@ export function newCompanySetupDraft(
           unitIds: setup.unitIds,
           taxRegistration: setup.taxRegistration,
           historicalMode: setup.historicalMode,
+          cutoverDate: "cutoverDate" in setup ? setup.cutoverDate : "",
         }),
         company.id,
       ) ?? draft
@@ -212,9 +216,13 @@ export function decodeCompanySetupDraft(
       value.savedCompanyId !== companyId
     )
       return null
+    // Older v1 plans did not collect a cutover date.
+    const cutoverDate = "cutoverDate" in value ? value.cutoverDate : ""
+    if (cutoverDate !== "" && !isHistoryDate(cutoverDate)) return null
     const draft = value as CompanySetupDraft
     return {
       ...draft,
+      cutoverDate,
       stage: draft.stage === "submitting" ? "uncertain" : draft.stage,
     }
   } catch {
@@ -240,6 +248,8 @@ export function companySetupValidation(
     return "A selected unit is no longer available. Review the units before continuing."
   if (draft.taxRegistration === "registered" && !draft.taxId.trim())
     return "Enter the VAT registration number, or keep VAT registration unknown."
+  if (draft.cutoverDate && !isHistoryDate(draft.cutoverDate))
+    return "Choose a valid cutover date."
   const month = Number(draft.fiscalYearEndMonth)
   const day = Number(draft.fiscalYearEndDay)
   const end = new Date(Date.UTC(2001, month - 1, day))
@@ -264,6 +274,7 @@ export function companySetupMetadata(draft: CompanySetupDraft): string {
       unitIds: draft.unitIds,
       taxRegistration: draft.taxRegistration,
       historicalMode: draft.historicalMode,
+      cutoverDate: draft.cutoverDate,
     },
   })
 }
@@ -292,7 +303,15 @@ export function findSubmittedCompany(
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export function companySetupLinks(companyId: string | null) {
+export function companySetupLinks(
+  companyId: string | null,
+  draft: Pick<CompanySetupDraft, "historicalMode" | "taxRegistration" | "unitIds" | "cutoverDate"> = {
+    historicalMode: "undecided",
+    taxRegistration: "unknown",
+    unitIds: [],
+    cutoverDate: "",
+  },
+) {
   const scope = companyId ? `&companyId=${encodeURIComponent(companyId)}` : ""
   return [
     {
@@ -309,7 +328,11 @@ export function companySetupLinks(companyId: string | null) {
     {
       title: "Taxes",
       detail:
-        "Review tax applicability and rates. This setup does not infer rates from country or registration.",
+        draft.taxRegistration === "unknown"
+          ? "Confirm VAT registration before mapping taxable, exempt or zero-rated lines. Leave missing tax evidence unresolved."
+          : draft.taxRegistration === "registered"
+            ? "Match source tax codes to the applicable sales and purchase rates, dates and posting accounts. Confirm whether prices include VAT."
+            : "Review the source tax treatment. A missing registration does not establish a zero rate or exemption.",
       href: `/accounting?tab=taxes${scope}`,
     },
     {
@@ -320,15 +343,51 @@ export function companySetupLinks(companyId: string | null) {
     },
     {
       title: "Units and products",
-      detail:
-        "Review units per product. Choosing a unit here does not convert quantities or prices.",
+      detail: draft.unitIds.length
+        ? "Match each source unit to the product unit. Check conversion factors before using counts or unit prices."
+        : "Source units are unresolved. Check weight versus pieces and confirm the unit on each product before mapping quantities.",
       href: `/products?tab=products${scope}`,
+    },
+    {
+      title: "Product identity",
+      detail:
+        "Match source names and SKUs to active products. Review duplicates and inactive historical items before creating another product. Confirm current cost and selling price separately.",
+      href: `/products?reviewDataQuality=1${scope}`,
+    },
+    {
+      title: "Warehouses",
+      detail:
+        "Identify the warehouse used by this company before assigning storage or delivery locations.",
+      href: `/warehouse?tab=warehouses${scope}`,
+    },
+    {
+      title: "Stock locations",
+      detail:
+        "Match each site to an active internal location. Check the customer delivery location separately before preparing transfers.",
+      href: `/warehouse?tab=locations${scope}`,
+    },
+    {
+      title: "Recorded counts",
+      detail:
+        "Match each dated count to a product, unit and location. Historical observations alone do not set stock on hand.",
+      href: `/warehouse?tab=recorded-counts${scope}`,
+    },
+    {
+      title: "Stock on hand",
+      detail: draft.cutoverDate
+        ? `Reconcile quantities by location at ${draft.cutoverDate} before applying any adjustments. Avoid counting the same stock twice.`
+        : "Choose a cutover date before reconciling physical counts with stock on hand.",
+      href: `/warehouse?tab=stock${scope}`,
     },
     {
       title: "Import source files",
       detail:
-        "Review unresolved values before creating drafts. Only posted activity appears in operational totals.",
-      href: "/settings?section=imports",
+        draft.historicalMode === "undecided"
+          ? "Decide whether to carry forward opening balances or import detailed history before posting."
+          : draft.historicalMode === "opening-balances"
+            ? "Reconcile opening balances and outstanding items. Exclude activity already represented in opening balances."
+            : "Reconcile imported activity by period. Keep overlapping opening balances out of the same ledger.",
+      href: `/settings?section=imports${scope}`,
     },
   ]
 }

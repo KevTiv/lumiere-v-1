@@ -414,6 +414,17 @@ export function CompanySetupPanel({
             <p id="setup-history-description" className="text-xs text-muted-foreground">
               {historicalCopy[draft.historicalMode]}
             </p>
+            <Label htmlFor="setup-cutover">Cutover date (optional)</Label>
+            <Input
+              id="setup-cutover"
+              type="date"
+              value={draft.cutoverDate}
+              onChange={(event) => change("cutoverDate", event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              First day of live operations. This is a review reminder. Imports
+              still require their own date and overlap checks.
+            </p>
             <p className="text-xs text-muted-foreground">
               Historical prices remain source evidence. Review current selling
               prices separately. Imported draft entries do not appear as posted
@@ -461,6 +472,10 @@ export function CompanySetupPanel({
                 <dd>{historicalCopy[draft.historicalMode]}</dd>
               </div>
               <div>
+                <dt className="text-muted-foreground">Cutover date</dt>
+                <dd>{draft.cutoverDate || "Still unknown"}</dd>
+              </div>
+              <div>
                 <dt className="text-muted-foreground">Fiscal year-end</dt>
                 <dd>
                   {draft.fiscalYearEndMonth.padStart(2, "0")}-
@@ -477,7 +492,7 @@ export function CompanySetupPanel({
             their own review.
           </p>
           <div className="grid gap-3 md:grid-cols-2">
-            {companySetupLinks(draft.savedCompanyId ?? draft.companyId).map(
+            {companySetupLinks(draft.savedCompanyId ?? draft.companyId, draft).map(
               (item) => (
                 <article
                   key={item.title}

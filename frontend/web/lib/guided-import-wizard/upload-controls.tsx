@@ -34,6 +34,7 @@ import {
 import type { CsvSourceDelimiter, SelectedWorksheet, WorkbookWorksheetChoices } from "@/lib/import-spreadsheet-file"
 import { SalesWorkbookFormulaReview, type PendingWorkbookReview } from "../sales-workbook-formula-review"
 import { NO_TEMPLATE } from "./helpers"
+import { ImportDestinationGuide } from "../import-destination-guide"
 
 export interface GuidedImportUploadControlsProps {
   workspaceProfile: WorkspaceProfile
@@ -104,6 +105,11 @@ export function GuidedImportUploadControls({
 
   return (
     <>
+      {!operationBusy && !hasImportRequest && !hasWorkbookProposal && !preparedPreview &&
+        !isWorkbookMode && !workbookChoice && !sourceFileName && rowCount === 0 &&
+        !worksheetChoices && !pendingWorkbook && !selectedTemplateId && (
+          <ImportDestinationGuide kind="guided" target={targetEntity} onChoose={onEntityChange} />
+        )}
       <div className="flex flex-wrap gap-3 items-end">
         <label className="text-sm space-y-1">
           <span className="block text-muted-foreground">{t("settings.import.entity", "Entity")}</span>
