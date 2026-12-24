@@ -344,7 +344,7 @@ export function companySetupLinks(
     {
       title: "Units and products",
       detail: draft.unitIds.length
-        ? "Match each source unit to the product unit. Check conversion factors before using counts or unit prices."
+        ? "Choosing a unit here does not convert quantities or prices. Match each source unit to the product unit and check the conversion factor."
         : "Source units are unresolved. Check weight versus pieces and confirm the unit on each product before mapping quantities.",
       href: `/products?tab=products${scope}`,
     },
