@@ -521,7 +521,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
       {/* Header */}
       <div
         className={cn(
-          "flex items-center justify-between px-2 py-2 border-b border-divider bg-card/50 select-none shrink-0",
+          "flex min-h-(--workspace-header-height) items-center justify-between px-2 py-1.5 border-b border-divider bg-card/50 select-none shrink-0",
           isMinimized && "border-b-0"
         )}
       >

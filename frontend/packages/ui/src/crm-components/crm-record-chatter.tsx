@@ -444,6 +444,7 @@ export function CrmRecordChatter({
 
       <div className="space-y-2">
         <Textarea
+          variant="plain"
           placeholder={t("crm.chatter.notePlaceholder")}
           value={noteBody}
           onChange={(e) => setNoteBody(e.target.value)}
@@ -459,8 +460,7 @@ export function CrmRecordChatter({
             disabled={busy}
           />
         ) : (
-          <input
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+          <Input
             placeholder={t("crm.chatter.attachmentIdsPlaceholder")}
             value={attachmentIdsRaw}
             onChange={(e) => setAttachmentIdsRaw(e.target.value)}
@@ -520,6 +520,7 @@ export function CrmRecordChatter({
           <div className="space-y-1 sm:col-span-2">
             <Label htmlFor="chatter-activity-note">{t("crm.chatter.activityNote")}</Label>
             <Textarea
+              variant="plain"
               id="chatter-activity-note"
               value={activityNote}
               onChange={(e) => setActivityNote(e.target.value)}

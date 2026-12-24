@@ -13,6 +13,8 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { assistantAllows, draftPermissions } from "@/lib/assistant-permissions"
 import { DashboardHeader, MissingOrganization, Button, Label, useRBAC } from "@lumiere/ui"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Textarea } from "@lumiere/ui/components/textarea"
 import {
@@ -279,12 +281,20 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
               Select an operating company to load your authorized task inbox.
             </div>
           ) : read.isError && (!exactRequested || exactScopeReady) ? (
-            <div role="alert" className="flex flex-col gap-(--section-gap) rounded-(--panel-radius) border bg-card p-(--group-gap) text-sm" data-testid="approvals-inbox-error">
-              <p>{t("approvals.errors.loadFailed", { defaultValue: "Approval tasks could not be loaded. Retry before making a decision." })}</p>
-              <Button size="sm" variant="outline" className="self-start" disabled={read.isFetching || busy} onClick={() => { void read.refetch() }}>{t("common.retry", { defaultValue: "Retry" })}</Button>
+            <div data-testid="approvals-inbox-error">
+              <ModuleDataNotice
+                state={{
+                  status: "error",
+                  message: t("approvals.errors.loadFailed", { defaultValue: "Approval tasks could not be loaded. Retry before making a decision." }),
+                  onRetry: read.isFetching || busy ? undefined : () => { void read.refetch() },
+                }}
+              />
             </div>
           ) : loading ? (
-            <p role="status">{t("approvals.loading", { defaultValue: "Loading approval tasks…" })}</p>
+            <PageSkeleton
+              kind="workspace"
+              aria-label={t("approvals.loading", { defaultValue: "Loading approval tasks…" })}
+            />
           ) : visibleTasks.length === 0 ? (
             <div
               className={workspaceStyles.emptyNotice}
@@ -347,16 +357,16 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                           {row.stepName && <span>{row.stepName} ·</span>}
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
-                            <span className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-0.5 text-xs font-normal">
+                            <Badge variant="secondary" className="gap-1 font-normal">
                               <Sparkles className="h-3 w-3" />
                               AI draft
-                            </span>
+                            </Badge>
                           ) : null}
                         </h2>
-                        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                          <span className="rounded-sm border border-border px-2 py-0.5 text-xs">{t(`workBoard.status.${status}`, { defaultValue: status })}</span>
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                          <Badge variant="outline">{t(`workBoard.status.${status}`, { defaultValue: status })}</Badge>
                           {!showActorSelection && <span>{t("approvals.review.actingAsSelf", { defaultValue: "Acting as yourself" })}</span>}
-                        </p>
+                        </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                       {exactRequested ? <AskAboutRecordButton entityType="workflow_human_task" recordId={String(row.id)} label={`#${row.id} · ${kindLabels[kind]}`} activeTab="dashboard" /> : null}
@@ -377,170 +387,185 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                       ? t("approvals.review.requestedEffect", { defaultValue: "Requested effect: {{effect}}", effect: requestedEffect })
                       : t("approvals.review.effectNotExposed", { defaultValue: "The exact requested effect is not exposed here. Review the request in its source workspace before approving; approval can execute a business action." })}</p>
 
-                    {isPending ? <details className="group rounded-lg border border-divider p-3">
-                      <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-primary" data-testid={`approval-review-${taskId}`}>
-                        {t("approvals.review.open", { defaultValue: "Review assignment" })}
-                      </summary>
-                      <div className="space-y-(--section-gap) border-t pt-(--section-gap)">
-                        <details className="text-xs text-muted-foreground">
-                          <summary className="cursor-pointer py-2">{t("approvals.review.provenance", { defaultValue: "Review provenance" })}</summary>
-                          <dl className="grid gap-2 break-words sm:grid-cols-2">
-                            <div><dt>{t("approvals.review.taskRevision", { defaultValue: "Task revision" })}</dt><dd>{humanTaskRevision(row)}</dd></div>
-                            <div><dt>{t("approvals.review.workflowRevision", { defaultValue: "Workflow revision" })}</dt><dd>{row.instanceRevision ?? row.instance_revision ?? "—"}</dd></div>
-                            <div className="sm:col-span-2"><dt>{t("approvals.review.sourceRevision", { defaultValue: "Reviewed source revision" })}</dt><dd className="break-all font-mono">{row.subjectRevisionHash ?? row.subject_revision_hash ?? "—"}</dd></div>
-                          </dl>
-                        </details>
-                        <p className="text-sm text-muted-foreground">
-                          {recordHref
-                            ? t("approvals.review.sourceHint", { defaultValue: "Open the source record to check its current details before deciding. A decision may execute the business action requested by this workflow." })
-                            : t("approvals.review.sourceUnavailable", { defaultValue: "A source record link is unavailable for this request. Review the request in its owning workspace before deciding." })}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {status === "Open"
-                            ? t("approvals.review.openHint", { defaultValue: "This assignment is open. Claim it before deciding if the workflow requires a claimant." })
-                            : t("approvals.review.claimedHint", { defaultValue: "This assignment has been claimed. Check the source record and your selected acting principal before deciding." })}
-                        </p>
-                    <div className="flex flex-wrap gap-2">
-                      {showActorSelection ? (
-                        <label className="grid min-w-0 gap-1 text-sm">
-                          {t("workBoard.actingAs", { defaultValue: "Acting as" })}
-                          <Select
-                            value={String(selectedActor ?? "") || "__none__"}
-                            onValueChange={(selectValue) => {
-                              const nextValue = selectValue === "__none__" ? "" : selectValue
-                              setActingForByTask((current) => ({
-                                ...current,
-                                [taskId]: nextValue,
-                              }))
+                    {isPending ? (
+                      <div className="space-y-3 border-t border-divider pt-3">
+                        <div className="flex flex-wrap items-end gap-2">
+                          {showActorSelection ? (
+                            <label className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
+                              {t("workBoard.actingAs", { defaultValue: "Acting as" })}
+                              <Select
+                                value={String(selectedActor ?? "") || "__none__"}
+                                onValueChange={(selectValue) => {
+                                  const nextValue = selectValue === "__none__" ? "" : selectValue
+                                  setActingForByTask((current) => ({
+                                    ...current,
+                                    [taskId]: nextValue,
+                                  }))
+                                }}
+                                disabled={busy}
+                              >
+                                <SelectTrigger
+                                  data-testid={`approval-acting-for-${taskId}`}
+                                  aria-label={"Acting as"}
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {row.directlyEligible === true ? <SelectItem value={"__none__"}>Myself</SelectItem> : null}
+                                  {row.directlyEligible !== true && needsActorSelection ? (
+                                    <SelectItem value={"__none__"}>Select an eligible principal</SelectItem>
+                                  ) : null}
+                                  {actorOptions.map((option) => (
+                                    <SelectItem key={option.identityHex} value={String(option.identityHex)}>
+                                      {option.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </label>
+                          ) : null}
+                          {canApprove && row.paymentPosting ? (
+                            <PaymentReviewButton
+                              task={row}
+                              organizationId={organizationId}
+                              companyId={humanTaskCompanyId(row)}
+                              actor={selectedActor}
+                              disabled={busy || needsActorSelection}
+                              approve={() => void runAction(() => handleDecide(row, "Approve"))}
+                            />
+                          ) : canApprove ? (
+                            <Button
+                              size="sm"
+                              data-testid={`approval-${completeOnly ? "complete" : "approve"}-${taskId}`}
+                              onClick={() => void runAction(() => handleDecide(row, completeOnly ? "Complete" : "Approve"))}
+                              disabled={busy || needsActorSelection}
+                            >
+                              <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                              {completeOnly ? t("approvals.completeTask", { defaultValue: "Complete task" }) : "Approve"}
+                            </Button>
+                          ) : null}
+                          {status === "Open" && canClaim ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              data-testid={`approval-claim-${taskId}`}
+                              onClick={() => void runAction(() => handleClaim(row))}
+                              disabled={busy || needsActorSelection}
+                            >
+                              <Hand className="mr-1.5 h-4 w-4" />
+                              Claim
+                            </Button>
+                          ) : null}
+                          {canReject && !completeOnly ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              data-testid={`approval-reject-${taskId}`}
+                              onClick={() => {
+                                setRejectingId(rejectingId === taskId ? null : taskId)
+                                setCommentingId(null)
+                                setRejectReason("")
+                              }}
+                              disabled={busy || needsActorSelection}
+                            >
+                              <XCircle className="mr-1.5 h-4 w-4" />
+                              Reject
+                            </Button>
+                          ) : null}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            data-testid={`approval-comment-${taskId}`}
+                            onClick={() => {
+                              setCommentingId(commentingId === taskId ? null : taskId)
+                              setRejectingId(null)
+                              setCommentText("")
                             }}
                             disabled={busy}
                           >
-                            <SelectTrigger
-                              className="rounded-md border border-ctl-border bg-background px-2 py-1"
-                              data-testid={`approval-acting-for-${taskId}`}
-                              aria-label={"Acting as"}
+                            Comment
+                          </Button>
+                        </div>
+
+                        {needsActorSelection ? (
+                          <p className="text-xs text-muted-foreground" role="status">
+                            Select a currently eligible principal before claiming or deciding this task.
+                          </p>
+                        ) : null}
+
+                        {commentingId === taskId ? (
+                          <div className="space-y-3 border-t border-divider pt-3">
+                            <Label htmlFor={`approval-comment-text-${taskId}`}>{t("approvals.review.comment")}</Label>
+                            <Textarea
+                              id={`approval-comment-text-${taskId}`}
+                              variant="plain"
+                              value={commentText}
+                              onChange={(e) => setCommentText(e.target.value)}
+                              rows={3}
+                              data-testid={`approval-comment-text-${taskId}`}
+                            />
+                            <Button
+                              size="sm"
+                              disabled={!commentText.trim() || busy}
+                              data-testid={`approval-comment-confirm-${taskId}`}
+                              onClick={() => void runAction(() => handleComment(row))}
                             >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {row.directlyEligible === true ? <SelectItem value={"__none__"}>Myself</SelectItem> : null}
-                              {row.directlyEligible !== true && needsActorSelection ? (
-                                <SelectItem value={"__none__"}>Select an eligible principal</SelectItem>
-                              ) : null}
-                              {actorOptions.map((option) => (
-                                <SelectItem key={option.identityHex} value={String(option.identityHex)}>
-                                  {option.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </label>
-                      ) : null}
-                      {status === "Open" && canClaim ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          data-testid={`approval-claim-${taskId}`}
-                          onClick={() => void runAction(() => handleClaim(row))}
-                          disabled={busy || needsActorSelection}
-                        >
-                          <Hand className="mr-1.5 h-4 w-4" />
-                          Claim
-                        </Button>
-                      ) : null}
-                      {canApprove && row.paymentPosting ? <PaymentReviewButton
-                        task={row} organizationId={organizationId} companyId={humanTaskCompanyId(row)}
-                        actor={selectedActor} disabled={busy || needsActorSelection}
-                        approve={() => void runAction(() => handleDecide(row, "Approve"))}
-                      /> : canApprove ? <Button
-                        size="sm"
-                        data-testid={`approval-${completeOnly ? "complete" : "approve"}-${taskId}`}
-                        onClick={() => void runAction(() => handleDecide(row, completeOnly ? "Complete" : "Approve"))}
-                        disabled={busy || needsActorSelection}
-                      >
-                        <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                        {completeOnly ? t("approvals.completeTask", { defaultValue: "Complete task" }) : "Approve"}
-                      </Button> : null}
-                      {canReject && !completeOnly ? <Button
-                        size="sm"
-                        variant="outline"
-                        data-testid={`approval-reject-${taskId}`}
-                        onClick={() => {
-                          setRejectingId(rejectingId === taskId ? null : taskId)
-                          setCommentingId(null)
-                          setRejectReason("")
-                        }}
-                        disabled={busy || needsActorSelection}
-                      >
-                        <XCircle className="mr-1.5 h-4 w-4" />
-                        Reject
-                      </Button> : null}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        data-testid={`approval-comment-${taskId}`}
-                        onClick={() => {
-                          setCommentingId(commentingId === taskId ? null : taskId)
-                          setRejectingId(null)
-                          setCommentText("")
-                        }}
-                        disabled={busy}
-                      >
-                        Comment
-                      </Button>
-                    </div>
+                              Save comment
+                            </Button>
+                          </div>
+                        ) : null}
 
-                    {needsActorSelection ? (
-                      <p className="text-xs text-muted-foreground" role="status">
-                        Select a currently eligible principal before claiming or deciding this task.
-                      </p>
-                    ) : null}
+                        {rejectingId === taskId ? (
+                          <div className="space-y-3 border-t border-divider pt-3">
+                            <Label htmlFor={`approval-reject-text-${taskId}`}>{requireComment ? t("approvals.review.rejectReasonRequired") : t("approvals.review.rejectReasonOptional")}</Label>
+                            <Textarea
+                              id={`approval-reject-text-${taskId}`}
+                              variant="plain"
+                              aria-required={requireComment}
+                              value={rejectReason}
+                              onChange={(e) => setRejectReason(e.target.value)}
+                              rows={3}
+                              data-testid={`approval-reject-reason-${taskId}`}
+                            />
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={(requireComment && !rejectReason.trim()) || busy}
+                              data-testid={`approval-reject-confirm-${taskId}`}
+                              onClick={() => void runAction(() => handleReject(row))}
+                            >
+                              Confirm rejection
+                            </Button>
+                          </div>
+                        ) : null}
 
-                    {commentingId === taskId ? (
-                      <div className="space-y-3 border-t pt-4">
-                        <Label htmlFor={`approval-comment-text-${taskId}`}>{t("approvals.review.comment")}</Label>
-                        <Textarea
-                          id={`approval-comment-text-${taskId}`}
-                          value={commentText}
-                          onChange={(e) => setCommentText(e.target.value)}
-                          rows={3}
-                          data-testid={`approval-comment-text-${taskId}`}
-                        />
-                        <Button
-                          size="sm"
-                          disabled={!commentText.trim() || busy}
-                          data-testid={`approval-comment-confirm-${taskId}`}
-                          onClick={() => void runAction(() => handleComment(row))}
-                        >
-                          Save comment
-                        </Button>
+                        <details className="group rounded-(--panel-radius) border border-border/80 bg-muted/20 px-3 py-2">
+                          <summary className="flex cursor-pointer items-center justify-between py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground" data-testid={`approval-review-${taskId}`}>
+                            {t("approvals.review.open", { defaultValue: "Review assignment" })}
+                          </summary>
+                          <div className="mt-2 space-y-2 border-t border-divider pt-2">
+                            <p className="text-xs text-muted-foreground">
+                              {recordHref
+                                ? t("approvals.review.sourceHint", { defaultValue: "Open the source record to check its current details before deciding. A decision may execute the business action requested by this workflow." })
+                                : t("approvals.review.sourceUnavailable", { defaultValue: "A source record link is unavailable for this request. Review the request in its owning workspace before deciding." })}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {status === "Open"
+                                ? t("approvals.review.openHint", { defaultValue: "This assignment is open. Claim it before deciding if the workflow requires a claimant." })
+                                : t("approvals.review.claimedHint", { defaultValue: "This assignment has been claimed. Check the source record and your selected acting principal before deciding." })}
+                            </p>
+                            <details className="text-xs text-muted-foreground">
+                              <summary className="cursor-pointer py-1 font-medium">{t("approvals.review.provenance", { defaultValue: "Review provenance" })}</summary>
+                              <dl className="mt-1 grid gap-2 break-words sm:grid-cols-2">
+                                <div><dt>{t("approvals.review.taskRevision", { defaultValue: "Task revision" })}</dt><dd>{humanTaskRevision(row)}</dd></div>
+                                <div><dt>{t("approvals.review.workflowRevision", { defaultValue: "Workflow revision" })}</dt><dd>{row.instanceRevision ?? row.instance_revision ?? "—"}</dd></div>
+                                <div className="sm:col-span-2"><dt>{t("approvals.review.sourceRevision", { defaultValue: "Reviewed source revision" })}</dt><dd className="break-all font-mono">{row.subjectRevisionHash ?? row.subject_revision_hash ?? "—"}</dd></div>
+                              </dl>
+                            </details>
+                          </div>
+                        </details>
                       </div>
                     ) : null}
-
-                    {rejectingId === taskId ? (
-                      <div className="space-y-3 border-t pt-4">
-                        <Label htmlFor={`approval-reject-text-${taskId}`}>{requireComment ? t("approvals.review.rejectReasonRequired") : t("approvals.review.rejectReasonOptional")}</Label>
-                        <Textarea
-                          id={`approval-reject-text-${taskId}`}
-                          aria-required={requireComment}
-                          value={rejectReason}
-                          onChange={(e) => setRejectReason(e.target.value)}
-                          rows={3}
-                          data-testid={`approval-reject-reason-${taskId}`}
-                        />
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          disabled={(requireComment && !rejectReason.trim()) || busy}
-                          data-testid={`approval-reject-confirm-${taskId}`}
-                          onClick={() => void runAction(() => handleReject(row))}
-                        >
-                          Confirm rejection
-                        </Button>
-                      </div>
-                    ) : null}
-                      </div>
-                    </details> : null}
                   </div>
                 )
               })}

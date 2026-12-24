@@ -178,6 +178,7 @@ import { MetricAuthoringPreview } from "./metric-authoring-preview"
 import { EntityView } from "@lumiere/ui/entity-views/entity-view"
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { ReportStart, ReportResult } from "./report-workspace"
 import { reportState } from "@lumiere/erp-shared/state-registry"
 import { reportWorkspaceHref, scopedReports, selectedReport, reportCanDownload, reportCanChange, reportStateValue } from "./report-workspace-model"
@@ -206,7 +207,15 @@ type ReportsClientLoadedProps = Omit<ReportsClientProps, "organizationId"> & {
 
 export function ReportsClient(props: ReportsClientProps) {
   const switchingCompany = useCompanyHandoff()
-  if (switchingCompany) return <p role="status">Switching operating company…</p>
+  if (switchingCompany) {
+    return (
+      <PageSkeleton
+        kind="workspace"
+        className="p-4"
+        aria-label="Switching operating company…"
+      />
+    )
+  }
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />
   }
@@ -655,6 +664,8 @@ function ReportsClientLoaded({
   const financialReportsEntityConfig = useMemo((): EntityViewConfig => {
     const base = financialReportsTableConfig(t)
     const view = base.view as EntityTableConfig
+    const exportGroup = { id: "reports-export", label: t("common.export", { defaultValue: "Export" }) }
+    const manageGroup = { id: "reports-manage", label: "Manage" }
     const columns = view.columns.map((column) => column.key === "name" ? { ...column, render: (_value: unknown, row: EntityRow) => <Button variant="link" className="h-auto max-w-full whitespace-normal p-0 text-left" onClick={(event) => { event.stopPropagation(); openReport(String(row.id)) }}>{String(row.name ?? row.id)}</Button> } : column)
     return {
       ...base,
@@ -665,6 +676,7 @@ function ReportsClientLoaded({
           {
             id: "open-report",
             label: t("reports.workspace.open"),
+            variant: "default",
             icon: Eye,
             requiresSelection: true,
             selection: "single",
@@ -672,6 +684,7 @@ function ReportsClientLoaded({
           },
           {
             id: "exp-pdf",
+            toolbarGroup: exportGroup,
             permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.exportPdf"),
             icon: FileDown,
@@ -692,6 +705,7 @@ function ReportsClientLoaded({
           },
           {
             id: "exp-xlsx",
+            toolbarGroup: exportGroup,
             permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.exportXlsx"),
             icon: FileSpreadsheet,
@@ -712,6 +726,7 @@ function ReportsClientLoaded({
           },
           {
             id: "exp-csv",
+            toolbarGroup: exportGroup,
             permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.exportCsv"),
             icon: FileText,
@@ -732,6 +747,7 @@ function ReportsClientLoaded({
           },
           {
             id: "regen",
+            toolbarGroup: manageGroup,
             permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.regenerate"),
             confirm: {
@@ -755,6 +771,7 @@ function ReportsClientLoaded({
           },
           {
             id: "arch",
+            toolbarGroup: manageGroup,
             permission: { resource: "financial_report", action: "write" },
             label: t("reports.actions.archive"),
             confirm: {
@@ -778,6 +795,7 @@ function ReportsClientLoaded({
           },
           {
             id: "del",
+            toolbarGroup: manageGroup,
             permission: { resource: "financial_report", action: "delete" },
             label: t("reports.actions.delete"),
             confirm: {
@@ -1454,7 +1472,15 @@ function ReportsClientLoaded({
   // The actor is part of ModuleView's scope key. Mounting its interactive state
   // before initial authorization resolves would discard selections and drafts
   // as soon as that key acquires the actor, even though the session did not change.
-  if (permissionsReady === false || !currentUser?.id) return <p role="status" className="m-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+  if (permissionsReady === false || !currentUser?.id) {
+    return (
+      <PageSkeleton
+        kind="workspace"
+        className="p-4"
+        aria-label={t("common.loading", { defaultValue: "Loading…" })}
+      />
+    )
+  }
 
   if (periodRequested && periodState.status !== "ready") return <ReportPeriodNotice state={periodState} context={periodContext} />
 
@@ -1877,7 +1903,7 @@ function ReportsClientLoaded({
                     <p
                       role="status"
                       data-testid="stored-dashboard-export-blocked"
-                      className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-muted-foreground"
+                      className="rounded-md border border-warning/35 bg-warning/8 px-3 py-2 text-sm text-foreground"
                     >
                       {storedDashboardExport.reason}
                     </p>

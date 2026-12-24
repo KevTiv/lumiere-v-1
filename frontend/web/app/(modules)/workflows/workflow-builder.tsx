@@ -283,7 +283,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
           {problem && (
             <button
               type="button"
-              className="text-start text-amber-700 hover:underline dark:text-amber-400"
+              className="text-start text-warning hover:underline"
               onClick={() => problem.node && setSelected(problem.node)}
             >
               {problem.node && draft.nodes.find((n) => n.key === problem.node)?.name}{" "}

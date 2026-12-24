@@ -116,6 +116,8 @@ export function useCrmEntityConfigs({
       formatContactDisplayName: contactPrimaryLabel,
     });
     const actCfg = activitiesTableConfig(t);
+    const editGroup = { id: 'edit', label: t('common.edit') };
+    const organizeGroup = { id: 'organize', label: 'Organize' };
 
     const leadsEntity: EntityViewConfig = {
       ...leadsCfg,
@@ -131,18 +133,21 @@ export function useCrmEntityConfigs({
             },
             {
               id: 'edit-lead-details',
+              toolbarGroup: editGroup,
               label: t('crm.actions.editLeadDetails'),
               requiresSelection: true,
               onClick: openEditLeadDetailsModal,
             },
             {
               id: 'edit-lead-address',
+              toolbarGroup: editGroup,
               label: t('crm.actions.editLeadAddress'),
               requiresSelection: true,
               onClick: openEditLeadAddressModal,
             },
             {
               id: 'edit-lead-revenue',
+              toolbarGroup: editGroup,
               label: t('crm.actions.editLeadRevenue'),
               requiresSelection: true,
               onClick: openEditLeadRevenueModal,
@@ -150,6 +155,7 @@ export function useCrmEntityConfigs({
             {
               id: 'qualify-lead',
               label: t('crm.workflow.actions.qualify'),
+              variant: 'default',
               permission: { resource: 'lead', action: 'write' },
               requiresSelection: true,
               isApplicable: (rows) => rows.length === 1 && crmLeadState(rows[0]!) === 'new',
@@ -160,6 +166,7 @@ export function useCrmEntityConfigs({
             {
               id: 'convert-lead',
               label: t('crm.actions.convertToCustomer'),
+              variant: 'default',
               requiresSelection: true,
               ...workflowTableAction('lead', 'convertLead'),
             },
@@ -265,42 +272,49 @@ export function useCrmEntityConfigs({
             },
             {
               id: 'edit-contact',
+              toolbarGroup: editGroup,
               label: t('crm.actions.editContact'),
               requiresSelection: true,
               onClick: openEditContactModal,
             },
             {
               id: 'edit-contact-address',
+              toolbarGroup: editGroup,
               label: t('crm.actions.editContactAddress'),
               requiresSelection: true,
               onClick: openEditContactAddressModal,
             },
             {
               id: 'edit-contact-business',
+              toolbarGroup: editGroup,
               label: t('crm.actions.editContactBusiness'),
               requiresSelection: true,
               onClick: openEditContactBusinessModal,
             },
             {
               id: 'edit-contact-details',
+              toolbarGroup: editGroup,
               label: t('crm.actions.editContactDetails'),
               requiresSelection: true,
               onClick: openEditContactDetailsModal,
             },
             {
               id: 'assign-tag',
+              toolbarGroup: organizeGroup,
               label: t('crm.actions.assignTag'),
               requiresSelection: true,
               onClick: openAssignTagModal,
             },
             {
               id: 'assign-category',
+              toolbarGroup: organizeGroup,
               label: t('crm.actions.assignCategory'),
               requiresSelection: true,
               onClick: openAssignCategoryModal,
             },
             {
               id: 'replace-contact-categories',
+              toolbarGroup: organizeGroup,
               label: t('crm.actions.replaceContactCategories', {
                 defaultValue: 'Replace categories',
               }),
@@ -342,6 +356,7 @@ export function useCrmEntityConfigs({
             },
             {
               id: 'remove-contact-category',
+              toolbarGroup: organizeGroup,
               label: t('crm.actions.removeContactCategory', { defaultValue: 'Remove category' }),
               requiresSelection: true,
               isApplicable: (rows) => rows.every(canManageContactCategories),
@@ -384,6 +399,7 @@ export function useCrmEntityConfigs({
             },
             {
               id: 'clear-contact-categories',
+              toolbarGroup: organizeGroup,
               label: t('crm.actions.clearContactCategories', {
                 defaultValue: 'Clear categories',
               }),

@@ -23,7 +23,6 @@ import {
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
-  RecordNextStepCard,
   RecordPage,
   RecordWorkflowActions,
   SaleOrderLineGrid,
@@ -49,10 +48,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
+import { Badge } from '@lumiere/ui/components/badge';
 import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { buttonVariants } from '@lumiere/ui/components/button';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { moduleQueryState } from '@lumiere/ui/lib/module-data-state';
+import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import {
@@ -601,7 +602,7 @@ function SaleOrderPageLoaded({
   );
 
   if (ordersQuery.isError) {
-    return <div role="alert" className="space-y-3 p-4"><p>{t('sales.workspace.orderReadFailed', { defaultValue: 'The order could not be loaded. Refresh to try again.' })}</p><Button variant="outline" onClick={() => void ordersQuery.refetch()}>{t('common.retry', { defaultValue: 'Retry' })}</Button></div>;
+    return <ModuleDataNotice state={moduleQueryState(ordersQuery)} />;
   }
 
   if (!order) {
@@ -957,69 +958,9 @@ function SaleOrderPageLoaded({
     },
   };
 
-  const railNextStep =
-    continueStep && !blockedReason
-      ? step === 'add-products'
-        ? {
-            title: t('sales.workspace.steps.add-products.title', { defaultValue: 'Add products to this quotation' }),
-            description: t('sales.workspace.steps.add-products.description', { defaultValue: 'Add at least one product line before sending or confirming.' }),
-            actionLabel: t('sales.workspace.steps.add-products.action', { defaultValue: 'Add products' }),
-            onAction: continueStep,
-          }
-        : step === 'send' && recommendedAction
-          ? {
-              title: t('sales.workspace.steps.send.title', { defaultValue: 'Send quotation' }),
-              description: t('sales.workspace.steps.send.description', { defaultValue: 'Review prices and send this draft quotation to the customer.' }),
-              actionLabel: recommendedAction.label,
-              onAction: continueStep,
-            }
-          : step === 'accept' && recommendedAction
-            ? {
-                title: t('sales.workspace.steps.accept.title', { defaultValue: 'Record customer acceptance' }),
-                description: t('sales.workspace.steps.accept.description', { defaultValue: 'Record who accepted the quotation before confirming.' }),
-                actionLabel: recommendedAction.label,
-                onAction: continueStep,
-              }
-            : step === 'confirm' && recommendedAction
-              ? {
-                  title: t('sales.workspace.steps.confirm.title', { defaultValue: 'Confirm sales order' }),
-                  description: t('sales.workspace.steps.confirm.description', { defaultValue: 'Confirm the order to unlock delivery and invoicing.' }),
-                  actionLabel: recommendedAction.label,
-                  onAction: continueStep,
-                }
-              : step === 'approval'
-                ? {
-                    title: t('sales.workspace.steps.approval.title', { defaultValue: 'Awaiting approval' }),
-                    description: t('sales.workspace.steps.approval.description', { defaultValue: 'Review the pending approval request before continuing.' }),
-                    actionLabel: t('sales.workspace.steps.approval.action', { defaultValue: 'View approvals' }),
-                    onAction: continueStep,
-                  }
-                : step === 'delivery'
-                  ? {
-                      title: t('sales.workspace.steps.delivery.title', { defaultValue: 'Complete delivery' }),
-                      description: t('sales.workspace.steps.delivery.description', { defaultValue: 'Open linked deliveries before invoicing delivered quantities.' }),
-                      actionLabel: t('sales.workspace.steps.delivery.action', { defaultValue: 'View deliveries' }),
-                      onAction: continueStep,
-                    }
-                  : step === 'invoice' && recommendedAction
-                    ? {
-                        title: t('sales.workspace.steps.invoice.title', { defaultValue: 'Create customer invoice' }),
-                        description: t('sales.workspace.steps.invoice.description', { defaultValue: 'Generate an invoice for the confirmed quantities on this order.' }),
-                        actionLabel: recommendedAction.label,
-                        onAction: continueStep,
-                      }
-                    : step === 'locked' && recommendedAction
-                      ? {
-                          title: t('sales.workspace.steps.locked.title', { defaultValue: 'Unlock order' }),
-                          description: t('sales.workspace.steps.locked.description', { defaultValue: 'Unlock this order to resume workflow actions.' }),
-                          actionLabel: recommendedAction.label,
-                          onAction: continueStep,
-                        }
-                      : null
-      : null;
-
   return (
     <>
+      <div className="min-w-0 space-y-(--section-gap)">
       <RelatedProductionJobs source="sale" recordId={String(orderId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="sale-order"
@@ -1030,10 +971,18 @@ function SaleOrderPageLoaded({
         ]}
         title={label}
         subtitle={customer || undefined}
+        badge={
+          status.terminal ? (
+            <Badge variant={status.terminal.variant ?? 'destructive'}>{status.terminal.label}</Badge>
+          ) : (
+            <Badge variant={status.current === 'Sale' || status.current === 'Locked' ? 'default' : 'secondary'}>
+              {statusLabel}
+            </Badge>
+          )
+        }
         statusBar={<StatusBar steps={status.steps} current={status.current} terminal={status.terminal} />}
         pager={pager}
         smartButtons={
-          <div className="space-y-4">
           <OrderFlowActions
             testIdPrefix="sale-order"
             onViewFlow={hasFlow && activeTab !== 'handoffs' ? () => selectRelatedRecord(null) : undefined}
@@ -1071,9 +1020,8 @@ function SaleOrderPageLoaded({
               },
             ]}
           />
-          {step === 'review' && hasFlow && !transitionError ? null : nextAction}
-          </div>
         }
+        guidance={step === 'review' && hasFlow && !transitionError ? null : nextAction}
         actions={
           <>
             <AskAboutRecordButton entityType="sale_order" recordId={orderId} label={label} activeTab={activeTab} />
@@ -1114,16 +1062,6 @@ function SaleOrderPageLoaded({
         }
         rail={
           <>
-            {railNextStep ? (
-              <RecordNextStepCard
-                testId="sale-order-rail-next-step"
-                title={railNextStep.title}
-                description={railNextStep.description}
-                actionLabel={railNextStep.actionLabel}
-                onAction={railNextStep.onAction}
-                disabled={saleOrderWorkflow.isPending}
-              />
-            ) : null}
             <section
               className={workspaceStyles.surface}
               aria-label={t('sales.order.summary', { defaultValue: 'Order summary' })}
@@ -1393,6 +1331,7 @@ function SaleOrderPageLoaded({
           },
         ]}
       />
+      </div>
 
       {dialog === 'invoice' ? (
         <CreateInvoiceFromOrderDialog

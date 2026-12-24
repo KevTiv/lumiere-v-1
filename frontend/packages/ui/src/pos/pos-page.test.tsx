@@ -5,12 +5,21 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { POSPage, type POSPageProps } from "./pos-page";
 
 vi.mock("@lumiere/i18n", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
+
+beforeAll(() => {
+  if (typeof globalThis.PointerEvent === "undefined") {
+    Object.defineProperty(globalThis, "PointerEvent", {
+      value: MouseEvent,
+      configurable: true,
+    });
+  }
+});
 
 afterEach(cleanup);
 

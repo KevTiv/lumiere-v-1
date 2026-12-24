@@ -98,8 +98,8 @@ export const manufacturingDashboard: DashboardConfig = {
           data: {
             xAxisKey: "week",
             series: [
-              { name: "Planned", color: "#94a3b8" },
-              { name: "Actual", color: "#6366f1" },
+              { name: "Planned", color: "hsl(var(--muted-foreground))" },
+              { name: "Actual", color: "hsl(var(--chart-1))" },
             ],
             values: [],
           },
@@ -144,6 +144,16 @@ export const manufacturingModuleConfig = (t: TFunction): ModuleConfig => ({
   title: "Manufacturing",
   description: "Production orders, work center utilization, and quality metrics",
   defaultTab: "dashboard",
+  workspaceNav: {
+    label: t("modules.workspaces.label"),
+    overflowLabel: t("modules.workspaces.advanced"),
+    workspaces: [
+      { id: "overview", label: t("modules.workspaces.overview"), tabIds: ["dashboard"] },
+      { id: "production", label: "Production", tabIds: ["orders", "workorders"] },
+      { id: "engineering", label: "Engineering", tabIds: ["boms", "bom-lines", "bom-byproducts", "workcenters", "routing-operations"] },
+      { id: "quality", label: t("modules.tabGroups.quality"), tabIds: ["quality", "cost-settings"] },
+    ],
+  },
   tabs: [
     {
       id: "dashboard",
@@ -282,8 +292,8 @@ export const projectsDashboard: DashboardConfig = {
           data: {
             categoryKey: "project",
             series: [
-              { name: "Budget", color: "#94a3b8" },
-              { name: "Spent", color: "#6366f1" },
+              { name: "Budget", color: "hsl(var(--muted-foreground))" },
+              { name: "Spent", color: "hsl(var(--chart-1))" },
             ],
             values: [],
           },
@@ -320,6 +330,16 @@ export const projectsModuleConfig = (t: TFunction): ModuleConfig => ({
   title: "Projects",
   description: "Project portfolio, milestones, team utilization, and budget health",
   defaultTab: "dashboard",
+  workspaceNav: {
+    label: t("modules.workspaces.label"),
+    overflowLabel: t("modules.workspaces.advanced"),
+    workspaces: [
+      { id: "overview", label: t("modules.workspaces.overview"), tabIds: ["dashboard"] },
+      { id: "delivery", label: "Delivery", tabIds: ["projects", "tasks", "gantt"] },
+      { id: "time", label: "Time & Billing", tabIds: ["timesheets", "timesheet-review", "timesheet-approvals", "rate-cards"] },
+      { id: "planning", label: t("modules.tabGroups.planning"), tabIds: ["resource-allocation", "utilisation", "resources", "advanced-psa"] },
+    ],
+  },
   tabs: [
     {
       id: "dashboard",
@@ -435,8 +455,8 @@ export const iotDashboard: DashboardConfig = {
           data: {
             xAxisKey: "time",
             series: [
-              { name: "Events", color: "#6366f1" },
-              { name: "Alerts", color: "#ef4444" },
+              { name: "Events", color: "hsl(var(--chart-1))" },
+              { name: "Alerts", color: "hsl(var(--destructive))" },
             ],
             values: [],
           },
@@ -481,6 +501,15 @@ export const iotModuleConfig = (t: TFunction): ModuleConfig => ({
   title: t("iot.title"),
   description: t("iot.description"),
   defaultTab: "dashboard",
+  workspaceNav: {
+    label: t("modules.workspaces.label"),
+    overflowLabel: t("modules.workspaces.advanced"),
+    workspaces: [
+      { id: "overview", label: t("modules.workspaces.overview"), tabIds: ["dashboard"] },
+      { id: "devices", label: t("iot.tabs.devices"), tabIds: ["iot-hubs", "iot-devices", "iot-pairing-tokens", "iot-actions"] },
+      { id: "monitoring", label: "Monitoring", tabIds: ["iot-telemetry", "iot-alerts", "iot-thresholds"] },
+    ],
+  },
   tabs: [
     {
       id: "dashboard",

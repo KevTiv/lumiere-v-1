@@ -60,7 +60,7 @@ export default function ForgotPasswordPage() {
   if (submitted) {
     return (
       <Card>
-        <CardContent className="pt-8 pb-6 text-center space-y-4">
+        <CardContent className="py-6 text-center space-y-4">
           <p className="text-base font-medium">{t("auth.forgotPassword.successTitle")}</p>
           <p className="text-sm text-muted-foreground">
             <Trans

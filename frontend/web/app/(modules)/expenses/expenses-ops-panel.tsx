@@ -244,10 +244,6 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
       </details>
       </>}
       {section === "rates" && <div className="space-y-3 border-t border-divider pt-3" data-testid="expenses-ops-rates">
-        <div className="space-y-0.5">
-          <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">{t("expenses.ops.ratesTitle")}</h3>
-          <p className="text-xs text-muted-foreground">{t("expenses.ops.ratesDescription")}</p>
-        </div>
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"

@@ -23,8 +23,15 @@ import {
 import { hasValidOrganizationId } from "@/lib/org-scoped"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
-import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
+import { DashboardHeader } from "@lumiere/ui/pages/dashboard-header"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
+import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyTitle,
+} from "@lumiere/ui/components/empty"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 
 interface ImportJobPageClientProps {
@@ -43,9 +50,23 @@ export function ImportJobPageClient({ jobId, organizationId, fromTask, fromCompa
     return <MissingOrganization />
   }
 
-  if (!activeCompanyReady) return <p role="status" className="p-4 text-sm text-muted-foreground sm:p-6">{t("common.loading", { defaultValue: "Loading…" })}</p>
+  if (!activeCompanyReady) {
+    return (
+      <PageSkeleton
+        kind="record"
+        aria-label={t("common.loading", { defaultValue: "Loading…" })}
+      />
+    )
+  }
   if (!Number.isSafeInteger(operatingCompanyId) || operatingCompanyId <= 0) {
-    return <p className="p-4 text-sm text-muted-foreground sm:p-6">{t("settings.importTask.companyRequired", { defaultValue: "Select an operating company to start or review an import." })}</p>
+    return (
+      <div
+        role="status"
+        className="rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-sm text-muted-foreground"
+      >
+        {t("settings.importTask.companyRequired", { defaultValue: "Select an operating company to start or review an import." })}
+      </div>
+    )
   }
 
   const savedTaskHref = activeCompanyReady && Number.isSafeInteger(operatingCompanyId) && operatingCompanyId > 0 &&
@@ -127,48 +148,70 @@ function ImportJobPageLoaded({
     }
   }
 
+  const backButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      render={<Link href={savedTaskHref ?? "/settings?section=imports"} />}
+      nativeButton={false}
+    >
+      {savedTaskHref
+        ? t("settings.importJob.backToResults", { defaultValue: "Back to ERP results" })
+        : t("settings.importJob.backToImports", { defaultValue: "Back to Data import" })}
+    </Button>
+  )
+
   return (
-    <main className="mx-auto w-full min-w-0 max-w-4xl space-y-(--group-gap) p-(--panel-padding) sm:p-(--group-gap)">
-      <header className={workspaceStyles.pageHeader}>
-        <div className="min-w-0" data-ui="page-header-copy">
-          <h1 className="ui-page-title">{title}</h1>
-          <p className="text-sm text-muted-foreground">#{jobId}</p>
-        </div>
-        <div className={workspaceStyles.actions} data-ui="page-header-actions">
-          <Button
-            variant="outline"
-            size="sm"
-            render={<Link href={savedTaskHref ?? "/settings?section=imports"} />}
-            nativeButton={false}
-          >
-            {savedTaskHref
-              ? t("settings.importJob.backToResults", { defaultValue: "Back to ERP results" })
-              : t("settings.importJob.backToImports", { defaultValue: "Back to Data import" })}
-          </Button>
-        </div>
-      </header>
+    <div className="min-w-0 space-y-(--group-gap)">
+      <DashboardHeader
+        title={title}
+        description={`#${jobId}`}
+        breadcrumbs={[
+          { label: "Settings", href: "/settings" },
+          { label: "Imports", href: "/settings?section=import" },
+          { label: `#${jobId}` },
+        ]}
+        secondaryAction={backButton}
+      />
       {rollbackError ? (
         <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
           {rollbackError}
         </p>
       ) : null}
       <ModuleDataNotice state={jobsState} />
-      {jobsState.status === "ready" ? <>
-      <ModuleDataNotice state={errorsState} />
-      {errorsState.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">{t("settings.importJob.errorsLoading", { defaultValue: "Loading import row errors…" })}</p> : null}
-      <ImportJobStatusPanel
-        job={job}
-        onRollback={errorsState.status === "ready" && !errors.hasNextPage ? () => void handleRollback() : undefined}
-        isRollbackPending={rollbackJob.isPending}
-        errors={errorsState.status === "ready" ? errorRows : []}
-        onLoadMoreErrors={errorsState.status === "ready" && errors.hasNextPage ? () => void errors.fetchNextPage() : undefined}
-        isLoadingMoreErrors={errors.isFetchingNextPage}
-        isLoading={false}
-        fileName={String(job?.fileName ?? job?.file_name ?? "") || undefined}
-      />
-      {job ? <SubmittedImportLinks job={job} organizationId={organizationId} companyId={companyId} /> : null}
-      </> : jobsState.status === "loading" ? <p role="status">{t("common.importAssistant.jobPending")}</p> : null}
+      {jobsState.status === "ready" ? (
+        job ? (
+          <>
+            <ModuleDataNotice state={errorsState} />
+            {errorsState.status === "loading" ? (
+              <p role="status" className="text-sm text-muted-foreground">
+                {t("settings.importJob.errorsLoading", { defaultValue: "Loading import row errors…" })}
+              </p>
+            ) : null}
+            <ImportJobStatusPanel
+              job={job}
+              onRollback={errorsState.status === "ready" && !errors.hasNextPage ? () => void handleRollback() : undefined}
+              isRollbackPending={rollbackJob.isPending}
+              errors={errorsState.status === "ready" ? errorRows : []}
+              onLoadMoreErrors={errorsState.status === "ready" && errors.hasNextPage ? () => void errors.fetchNextPage() : undefined}
+              isLoadingMoreErrors={errors.isFetchingNextPage}
+              isLoading={false}
+              fileName={String(job.fileName ?? job.file_name ?? "") || undefined}
+            />
+            <SubmittedImportLinks job={job} organizationId={organizationId} companyId={companyId} />
+          </>
+        ) : (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t("common.importAssistant.jobNotFound")}</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>{backButton}</EmptyContent>
+          </Empty>
+        )
+      ) : jobsState.status === "loading" ? (
+        <PageSkeleton kind="record" aria-label={t("common.importAssistant.jobPending")} />
+      ) : null}
       {dialog}
-    </main>
+    </div>
   )
 }

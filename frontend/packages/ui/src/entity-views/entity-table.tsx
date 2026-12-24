@@ -61,6 +61,7 @@ function EntityTableContent({
   allowExport,
   externalFilter,
   emptyAssistantAction,
+  framed = true,
 }: EntityTableProps) {
   const { power, listScope } = useWorkspaceView()
   const synced = useListViews()
@@ -363,7 +364,14 @@ function EntityTableContent({
           setDensity={setDensity}
         />
 
-        <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
+        <div
+          className={cn(
+            "overflow-hidden",
+            framed
+              ? "rounded-(--panel-radius) border border-border bg-card"
+              : "border-t border-divider",
+          )}
+        >
           {emptyKind !== "none" ? (
             <EntityTableEmptyState
               config={config}

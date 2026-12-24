@@ -95,7 +95,7 @@ function SingleTile({ tile }: { tile: IosTile }) {
   return (
     <div
       className={cn(
-        "group relative flex flex-col justify-between rounded-xl p-4 transition-[background-color,border-color,box-shadow] duration-150",
+        "group relative flex flex-col justify-between rounded-(--panel-radius) p-4 transition-[background-color,border-color,box-shadow] duration-150",
         "border border-border bg-card",
         "hover:border-border/90 hover:bg-muted/20",
         isLarge ? "col-span-2 row-span-2 p-5" : "",
@@ -145,7 +145,7 @@ function SingleTile({ tile }: { tile: IosTile }) {
         )}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-border to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
     </div>
   )
 }

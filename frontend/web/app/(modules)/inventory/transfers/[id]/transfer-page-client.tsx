@@ -95,10 +95,23 @@ export function TransferPageClient(props: TransferPageClientProps) {
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />;
   }
-  if (!activeCompanyReady || companyId == null) {
-    return <p role="status">{!activeCompanyReady
-      ? t('availableHistory.loadingCompany', { defaultValue: 'Loading the current company…' })
-      : t('inventory.transfers.selectCompany', { defaultValue: 'Select an operating company to open this transfer.' })}</p>;
+  if (!activeCompanyReady) {
+    return (
+      <PageSkeleton
+        kind="record"
+        aria-label={t('availableHistory.loadingCompany', { defaultValue: 'Loading the current company…' })}
+      />
+    );
+  }
+  if (companyId == null) {
+    return (
+      <div
+        role="status"
+        className="rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-sm text-muted-foreground"
+      >
+        {t('inventory.transfers.selectCompany', { defaultValue: 'Select an operating company to open this transfer.' })}
+      </div>
+    );
   }
   return <TransferPageLoaded key={`${identity}:${props.organizationId}:${companyId}:${props.transferId}`}
     transferId={props.transferId} organizationId={props.organizationId} operatingCompanyId={companyId} />;
@@ -431,6 +444,7 @@ function TransferPageLoaded({
 
   return (
     <>
+      <div className="min-w-0 space-y-(--section-gap)">
       <ModuleDataNotice state={pickingState} />
       {pickingState.status === 'ready' && <RelatedProductionJobs source="transfer" recordId={String(transferId)} companyId={operatingCompanyId} />}
       <RecordPage
@@ -748,6 +762,7 @@ function TransferPageLoaded({
           },
         ]}
       />
+      </div>
 
       <AlertDialog open={pendingConfirm != null && pickingState.status === 'ready'} onOpenChange={(open) => !open && setPendingConfirm(null)}>
         <AlertDialogContent data-testid="transfer-action-confirm">

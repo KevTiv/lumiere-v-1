@@ -7,7 +7,7 @@ import { useOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operat
 import { DashboardHeader, MissingOrganization, useRBAC } from "@lumiere/ui"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
-import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { OperationalPageComposition } from "../../../components/operational-page-composition"
 import { DistributorWorklist } from "./distributor-worklist"
@@ -25,8 +25,8 @@ export function DistributorClient() {
   const ready = activeCompanyReady && (!hasCompany || permissionsReady !== false)
 
   return (
-    <main
-      className="flex w-full min-w-0 flex-col gap-(--section-gap) p-(--panel-padding) md:p-(--group-gap)"
+    <div
+      className="min-w-0 space-y-(--group-gap)"
       data-testid="module-view-distributor"
       data-hydrated={ready ? "true" : "false"}
     >
@@ -38,7 +38,7 @@ export function DistributorClient() {
       <OperationalPageComposition moduleId="distributor" title={t("distributor.title")} actionTarget={compositionTarget}>
         <div className="min-w-0 space-y-(--section-gap)">
           {!ready ? (
-            <Skeleton className="h-24 w-full" aria-label={t("distributor.loading")} />
+            <PageSkeleton kind="workspace" aria-label={t("distributor.loading")} />
           ) : !hasCompany ? (
             <Empty>
               <EmptyHeader>
@@ -59,6 +59,6 @@ export function DistributorClient() {
           )}
         </div>
       </OperationalPageComposition>
-    </main>
+    </div>
   )
 }

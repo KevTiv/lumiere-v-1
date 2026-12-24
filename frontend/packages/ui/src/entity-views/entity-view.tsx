@@ -49,7 +49,9 @@ interface EntityViewProps {
   record?: Record<string, unknown>
   useCard?: boolean
   /** Omit repeated heading copy when a module already identifies its embedded list. */
-  moduleHeading?: Pick<EntityViewConfig, "title" | "description">
+  moduleHeading?: Pick<EntityViewConfig, "title" | "description"> & {
+    activeTabLabel?: string
+  }
   /** Rendered on the title row, right-aligned (e.g. the tab's create button). */
   headerAction?: ReactNode
   aiFocusRowKey?: string
@@ -430,6 +432,7 @@ export function EntityView({
             initialFilters={initialFilters}
             onInitialFilterClear={onInitialFilterClear}
             externalFilter={externalFilter}
+            framed={!useCard}
           />
         )
       }
@@ -557,6 +560,7 @@ export function EntityView({
           initialFilters={initialFilters}
           onInitialFilterClear={onInitialFilterClear}
           externalFilter={externalFilter}
+          framed={!useCard}
         />
       )
     }
@@ -582,9 +586,16 @@ export function EntityView({
     ) : null
 
   if (!useCard) {
-    const sameTitle = config.title === moduleHeading?.title
+    const normalizedTitle = config.title.trim().toLowerCase()
+    const sameTitle =
+      config.title === moduleHeading?.title ||
+      (moduleHeading?.activeTabLabel != null &&
+        normalizedTitle === moduleHeading.activeTabLabel.trim().toLowerCase())
     const title = sameTitle ? undefined : config.title
-    const description = sameTitle && config.description === moduleHeading?.description ? undefined : config.description
+    const description =
+      config.description != null && config.description === moduleHeading?.description
+        ? undefined
+        : config.description
     return (
       <div className={cn("space-y-(--section-gap)", className)}>
         {title || description || headerControls ? (
@@ -604,7 +615,7 @@ export function EntityView({
   }
 
   return (
-    <Card className={cn("bg-card border-border/50", className)}>
+    <Card className={cn("bg-card border-border", className)}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
         <div className="min-w-0 space-y-1">
           <CardTitle>{config.title}</CardTitle>

@@ -45,8 +45,45 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
   const [goalTitle, setGoalTitle] = useState("")
   const [selfRating, setSelfRating] = useState("3")
   const [managerRating, setManagerRating] = useState("3")
-  const [selectedReviewId, setSelectedReviewId] = useState<string>("")
+  const [selectedDraftReviewId, setSelectedDraftReviewId] = useState<string>("")
+  const [selectedSubmittedReviewId, setSelectedSubmittedReviewId] = useState<string>("")
   const [error, setError] = useState<string | null>(null)
+
+  const employeeNameById = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const row of employees as QueryRows) {
+      const r = row as Record<string, unknown>
+      const id = rowId(r)
+      const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : null
+      if (id && name) map.set(id, name)
+    }
+    return map
+  }, [employees])
+
+  const cycleNameById = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const row of cycles as QueryRows) {
+      const r = row as Record<string, unknown>
+      const id = rowId(r)
+      const name = typeof r.name === "string" && r.name.trim() ? r.name.trim() : null
+      if (id && name) map.set(id, name)
+    }
+    return map
+  }, [cycles])
+
+  const formatReviewOption = (r: Record<string, unknown>) => {
+    const employeeId = rowNumber(r, "employeeId", "employee_id")
+    const cycleId = rowNumber(r, "cycleId", "cycle_id")
+    const employeeName = employeeNameById.get(employeeId)
+    const cycleName = cycleNameById.get(cycleId)
+    if (employeeName && cycleName) return `${employeeName} · ${cycleName}`
+    if (employeeName) return `${employeeName} · #${cycleId}`
+    return t("hr.performance.reviews.option", {
+      defaultValue: "Employee {{employeeId}} / cycle {{cycleId}}",
+      employeeId,
+      cycleId,
+    })
+  }
 
   const cycleStateLabels: Record<string, string> = {
     active: t("hr.performance.status.active", { defaultValue: "Active" }),
@@ -242,8 +279,8 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
           })}
         </h3>
         <div className="flex flex-wrap items-end gap-2">
-          <Select value={selectedReviewId} onValueChange={setSelectedReviewId}>
-            <SelectTrigger className="w-[220px]">
+          <Select value={selectedDraftReviewId} onValueChange={setSelectedDraftReviewId}>
+            <SelectTrigger className="w-[240px]">
               <SelectValue
                 placeholder={t("hr.performance.reviews.draftPlaceholder", {
                   defaultValue: "Draft review",
@@ -255,11 +292,7 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
                 const r = row as Record<string, unknown>
                 return (
                   <SelectItem key={String(r.id)} value={String(r.id)}>
-                    {t("hr.performance.reviews.option", {
-                      defaultValue: "Employee {{employeeId}} / cycle {{cycleId}}",
-                      employeeId: rowNumber(r, "employeeId", "employee_id"),
-                      cycleId: rowNumber(r, "cycleId", "cycle_id"),
-                    })}
+                    {formatReviewOption(r)}
                   </SelectItem>
                 )
               })}
@@ -276,13 +309,14 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
           />
           <Button
             size="sm"
-            disabled={!selectedReviewId || submitReview.isPending}
+            disabled={!selectedDraftReviewId || submitReview.isPending}
             onClick={() =>
               void run(async () => {
                 await submitReview.mutateAsync({
-                  reviewId: Number(selectedReviewId),
+                  reviewId: Number(selectedDraftReviewId),
                   selfRating: Number(selfRating),
                 })
+                setSelectedDraftReviewId("")
               })
             }
           >
@@ -298,8 +332,8 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
           })}
         </h3>
         <div className="flex flex-wrap items-end gap-2">
-          <Select value={selectedReviewId} onValueChange={setSelectedReviewId}>
-            <SelectTrigger className="w-[220px]">
+          <Select value={selectedSubmittedReviewId} onValueChange={setSelectedSubmittedReviewId}>
+            <SelectTrigger className="w-[240px]">
               <SelectValue
                 placeholder={t("hr.performance.reviews.submittedPlaceholder", {
                   defaultValue: "Submitted review",
@@ -311,11 +345,7 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
                 const r = row as Record<string, unknown>
                 return (
                   <SelectItem key={String(r.id)} value={String(r.id)}>
-                    {t("hr.performance.reviews.option", {
-                      defaultValue: "Employee {{employeeId}} / cycle {{cycleId}}",
-                      employeeId: rowNumber(r, "employeeId", "employee_id"),
-                      cycleId: rowNumber(r, "cycleId", "cycle_id"),
-                    })}
+                    {formatReviewOption(r)}
                   </SelectItem>
                 )
               })}
@@ -332,13 +362,14 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
           />
           <Button
             size="sm"
-            disabled={!selectedReviewId || completeReview.isPending}
+            disabled={!selectedSubmittedReviewId || completeReview.isPending}
             onClick={() =>
               void run(async () => {
                 await completeReview.mutateAsync({
-                  reviewId: Number(selectedReviewId),
+                  reviewId: Number(selectedSubmittedReviewId),
                   managerRating: Number(managerRating),
                 })
+                setSelectedSubmittedReviewId("")
               })
             }
           >

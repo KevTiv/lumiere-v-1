@@ -29,8 +29,8 @@ function CountdownCard({ item }: { item: CountdownItem }) {
   return (
     <div
       className={cn(
-        "relative flex flex-col items-center justify-center p-4 rounded-2xl",
-        "bg-gradient-to-b border backdrop-blur-sm",
+        "relative flex flex-col items-center justify-center rounded-(--panel-radius) p-4",
+        "bg-linear-to-b border backdrop-blur-sm",
         "transition-[transform,width] duration-300 hover:scale-105",
         widgetCountdownGradientClass[color]
       )}

@@ -362,6 +362,7 @@ function ManufacturingOrderPageLoaded({
 
   return (
     <>
+      <div className="min-w-0 space-y-(--section-gap)">
       <ModuleDataNotice state={productionsRead.state} />
       {canReadFarm && farmOrigin && (
         <Link className="text-sm font-medium text-primary hover:underline" href={farmOrigin} data-testid="manufacturing-back-to-processing">
@@ -616,6 +617,7 @@ function ManufacturingOrderPageLoaded({
           },
         ]}
       />
+      </div>
 
       {confirmDialog}
       {formDialog}

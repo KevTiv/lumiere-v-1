@@ -66,7 +66,7 @@ export function ImportPreviewGrid({ preview, viewportLabel }: ImportPreviewGridP
           />
         </div>
       ) : (
-        <p className="flex items-center gap-2 text-sm text-emerald-600">
+        <p className="flex items-center gap-2 text-sm text-success">
           <CheckCircle2 className="h-4 w-4" />
           {t("common.importAssistant.previewClean", { count: preview.rows.length })}
         </p>

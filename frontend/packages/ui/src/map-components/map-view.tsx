@@ -38,18 +38,35 @@ export function MapView({
   const markersRef = useRef<L.CircleMarker[]>([])
   const [mapReady, setMapReady] = useState(false)
   const [hovered, setHovered] = useState<HoverState | null>(null)
+  const [themeRevision, setThemeRevision] = useState(0)
 
-  // Init map once — raw Leaflet avoids react-leaflet's React-19 StrictMode bug
+  const [centerLat, centerLng] = defaultCenter
+  const initialViewRef = useRef({ lat: centerLat, lng: centerLng, zoom: defaultZoom })
+  const onPinClickRef = useRef(onPinClick)
+  onPinClickRef.current = onPinClick
+
+  // Track theme toggles so marker strokes stay in sync with semantic surface tokens
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof MutationObserver === "undefined") return
+    const root = document.documentElement
+    const observer = new MutationObserver(() => setThemeRevision((v) => v + 1))
+    observer.observe(root, { attributes: true, attributeFilter: ["class", "data-preview-mode"] })
+    return () => observer.disconnect()
+  }, [])
+
+  // Init map once — raw Leaflet avoids react-leaflet's React-19 StrictMode bug.
+  // Never depend on array-reference `defaultCenter` here, or parent re-renders will tear down and flicker the map.
   useEffect(() => {
     if (!mapDivRef.current || mapRef.current) return
     let cancelled = false
+    const { lat, lng, zoom } = initialViewRef.current
 
     import("leaflet").then((L) => {
       if (cancelled || !mapDivRef.current || mapRef.current) return
 
       const map = L.map(mapDivRef.current, {
-        center: defaultCenter,
-        zoom: defaultZoom,
+        center: [lat, lng],
+        zoom,
         zoomControl: true,
         scrollWheelZoom: true,
       })
@@ -67,14 +84,15 @@ export function MapView({
       cancelled = true
       mapRef.current?.remove()
       mapRef.current = null
+      setMapReady(false)
     }
-  }, [defaultCenter, defaultZoom])  
+  }, [])
 
-  // Update view when center/zoom props change
+  // Update view only when primitive coordinates or zoom actually change
   useEffect(() => {
-    if (!mapRef.current) return
-    mapRef.current.setView(defaultCenter, defaultZoom)
-  }, [defaultCenter, defaultZoom])
+    if (!mapReady || !mapRef.current) return
+    mapRef.current.setView([centerLat, centerLng], defaultZoom)
+  }, [mapReady, centerLat, centerLng, defaultZoom])
 
   useEffect(() => {
     const element = mapDivRef.current
@@ -86,17 +104,23 @@ export function MapView({
     return () => observer.disconnect()
   }, [mapReady])
 
-  // Sync circle markers whenever pins/layers/visibility change (or map becomes ready)
+  // Sync circle markers whenever pins/layers/visibility/theme change (or map becomes ready)
   useEffect(() => {
     if (!mapReady) return
+    let cancelled = false
 
     import("leaflet").then((L) => {
       const map = mapRef.current
-      if (!map) return
+      if (cancelled || !map) return
 
-      markersRef.current.map((m) => m.remove())
+      markersRef.current.forEach((m) => m.remove())
       markersRef.current = []
 
+      const cardToken =
+        typeof window !== "undefined" && wrapperRef.current
+          ? getComputedStyle(wrapperRef.current).getPropertyValue("--card").trim()
+          : ""
+      const strokeColor = cardToken ? `hsl(${cardToken})` : "var(--color-card, currentColor)"
       const layerMap = new Map(layers.map((l) => [l.id, l]))
 
       pins
@@ -109,7 +133,7 @@ export function MapView({
             radius: 8,
             fillColor: layer.color,
             fillOpacity: 0.9,
-            color: "#fff",
+            color: strokeColor,
             weight: 2,
           })
 
@@ -119,13 +143,17 @@ export function MapView({
           })
 
           marker.on("mouseout", () => setHovered(null))
-          if (onPinClick) marker.on("click", () => onPinClick(pin))
+          marker.on("click", () => onPinClickRef.current?.(pin))
 
           marker.addTo(map)
           markersRef.current.push(marker)
         })
     })
-  }, [pins, layers, visibleLayers, mapReady, onPinClick])
+
+    return () => {
+      cancelled = true
+    }
+  }, [pins, layers, visibleLayers, mapReady, themeRevision])
 
   const layerMap = new Map(layers.map((l) => [l.id, l]))
   const CARD_WIDTH = 224
@@ -145,13 +173,23 @@ export function MapView({
   const mapH = wrapperRef.current?.offsetHeight ?? 500
 
   return (
-    <div ref={wrapperRef} className={cn('rounded-2xl', className)} style={{ position: "relative", borderRadius: "calc(var(--radius) * 1.8" }}>
-      <div ref={mapDivRef} style={{ width: "100%", height: "100%" }} />
+    <div
+      ref={wrapperRef}
+      className={cn(
+        "relative overflow-hidden rounded-(--panel-radius) border border-border bg-muted",
+        "dark:[&_.leaflet-tile-pane]:brightness-[0.86] dark:[&_.leaflet-tile-pane]:contrast-[1.06] dark:[&_.leaflet-tile-pane]:hue-rotate-180 dark:[&_.leaflet-tile-pane]:invert",
+        "dark:[&_.leaflet-control-attribution]:bg-card/85 dark:[&_.leaflet-control-attribution]:text-muted-foreground",
+        "dark:[&_.leaflet-bar_a]:border-border dark:[&_.leaflet-bar_a]:bg-card dark:[&_.leaflet-bar_a]:text-foreground dark:[&_.leaflet-bar_a:hover]:bg-muted",
+        className,
+      )}
+      style={{ borderRadius: "calc(var(--radius) * 1.8)" }}
+    >
+      <div ref={mapDivRef} className="size-full" />
 
       {hovered && layerMap.has(hovered.pin.layerId) &&
         (() => {
           const { left, top } = getCardPosition(hovered.x, hovered.y, mapW, mapH)
-          const layerIds = layerMap.get(hovered.pin.layerId);
+          const layerIds = layerMap.get(hovered.pin.layerId)
           return (
             <div
               style={{ position: "absolute", left, top, zIndex: 1000, pointerEvents: "none" }}

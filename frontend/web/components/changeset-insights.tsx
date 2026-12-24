@@ -350,7 +350,7 @@ export function PageChangesetInsights({
   if (!scope) return null
   return (
     <details
-      className="max-h-[45vh] shrink-0 overflow-y-auto border-b px-4 open:pb-3"
+      className="mb-3 max-h-[45vh] shrink-0 overflow-y-auto rounded-(--panel-radius) border border-border bg-card px-3.5 py-2 open:pb-3"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer py-2 text-sm font-medium">

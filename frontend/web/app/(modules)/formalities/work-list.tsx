@@ -50,7 +50,7 @@ export function FormalWork({ view }: { view: keyof typeof titles }) {
   const items = openWork(rows, actor, view)
   if (!items.length) return null
   return (
-    <section aria-label={titles[view]} className="mx-4 my-2 rounded-lg border bg-card px-4 py-3 text-sm">
+    <section aria-label={titles[view]} className="mb-3 rounded-lg border bg-card px-4 py-3 text-sm">
       <details open={view === "approvals" || view === "tasks"}>
         <summary className="cursor-pointer font-medium">
           {titles[view]} · {items.length}

@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from '@lumiere/i18n'
 import { useErpSession } from '@lumiere/erp-session'
 import { DashboardHeader } from '@lumiere/ui/pages/dashboard-header'
+import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice'
 import { HistoryFieldDiff } from '@lumiere/ui/entity-views/history-field-diff'
 import { ComposedCollectionDetailHost } from '@lumiere/ui/composed/ComposedCollectionDetailHost'
 import { Button } from '@lumiere/ui/components/button'
 import { Field, FieldGroup, FieldLabel } from '@lumiere/ui/components/field'
 import { Input } from '@lumiere/ui/components/input'
+import { PageSkeleton } from '@lumiere/ui/components/skeleton'
 import { decodePreviewOptions, decodePreviewResponse } from '@lumiere/presentation-core/preview-decoder'
 import { decodeSavedDraft, decodeSavedDraftList } from '@lumiere/presentation-core/saved-draft-decoder'
 import type { ModuleDraft, PageNode } from '@lumiere/presentation-core/module-contract'
@@ -20,7 +22,7 @@ import { savedLayoutChanges } from './saved-layout-review'
 export function PreviewComposer({ organizationId }: { organizationId: number }) {
   const { identity, activeCompanyId, activeCompanyReady } = useErpSession()
   if (!identity || !activeCompanyReady) {
-    return <p role="status">Loading preview workspace…</p>
+    return <PageSkeleton kind="workspace" aria-label="Loading preview workspace…" />
   }
   const companyId = activeCompanyId && activeCompanyId > 0 ? String(activeCompanyId) : undefined
   return <Composer
@@ -261,15 +263,22 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
 
   const collectionFields = useMemo(() => fieldsFor(draft?.definition ?? createInitialDraft(''), 'collection'), [draft])
   const detailFields = useMemo(() => fieldsFor(draft?.definition ?? createInitialDraft(''), 'detail'), [draft])
-  if (!draft) return <div className="space-y-4">
-    <DashboardHeader title="Module preview" />
-    <p role={error ? 'alert' : 'status'}>{error ?? 'Loading saved drafts…'}</p>
+  if (!draft) return <div className="min-w-0 space-y-(--group-gap)">
+    <DashboardHeader
+      title="Module preview"
+      description="Choose fields for accounting entries in your active company. Saved definitions are private to you in this organization."
+    />
+    {error ? (
+      <ModuleDataNotice state={{ status: 'error', message: error }} />
+    ) : (
+      <PageSkeleton kind="workspace" aria-label="Loading saved drafts…" />
+    )}
   </div>
 
   const changes = pendingSaved && options && companyId
     ? savedLayoutChanges(draft, pendingSaved, options, companyId)
     : []
-  return <div className="mx-auto max-w-5xl space-y-6">
+  return <div className="min-w-0 space-y-(--group-gap)">
     <DashboardHeader title="Module preview" description="Choose fields for accounting entries in your active company. Saved definitions are private to you in this organization." />
     {!companyId ? <p role="status">Select an active company to preview this draft.</p> : null}
     {boundElsewhere ? <p role="status">Switch to the company that owns this draft’s evidence to preview or update it.</p> : null}

@@ -11,6 +11,7 @@ import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { ModuleWorkView } from "../../../components/work-board/module-work-view"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
 import { useGenericExpenseCreate } from "./use-generic-expense-create"
 import { retainedExpenseForm } from "./generic-expense-attempt"
@@ -151,7 +152,9 @@ type ExpensesCsvImportKind = "expense" | "sheet"
 
 export function ExpensesClient(props: ExpensesClientProps) {
   const switchingCompany = useCompanyHandoff()
-  if (switchingCompany) return <p role="status">Switching operating company…</p>
+  if (switchingCompany) {
+    return <PageSkeleton kind="workspace" aria-label="Switching operating company…" />
+  }
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />
   }

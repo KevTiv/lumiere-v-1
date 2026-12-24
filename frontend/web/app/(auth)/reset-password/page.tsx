@@ -51,7 +51,7 @@ export default function ResetPasswordPage() {
   if (!token) {
     return (
       <Card>
-        <CardContent className="pt-8 pb-6 text-center space-y-4">
+        <CardContent className="py-6 text-center space-y-4">
           <p className="text-base font-medium">{t("auth.resetPassword.invalidTitle")}</p>
           <p className="text-sm text-muted-foreground">{t("auth.resetPassword.invalidDescription")}</p>
           <Link href="/forgot-password" className="text-sm font-medium hover:underline">
@@ -124,7 +124,11 @@ export default function ResetPasswordPage() {
             />
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
 
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading ? t("auth.resetPassword.submitting") : t("auth.resetPassword.submit")}

@@ -31,9 +31,9 @@ function formatQueueAmount(item: BankExceptionQueueItem, value: number): string 
 function categoryBadgeClass(category: BankExceptionCategory): string {
   switch (category) {
     case "short":
-      return "bg-amber-500/15 text-amber-800 dark:text-amber-200"
+      return "bg-warning/15 text-warning"
     case "excess":
-      return "bg-blue-500/15 text-blue-800 dark:text-blue-200"
+      return "bg-info/15 text-info"
     case "unmatched":
       return "bg-muted text-muted-foreground"
     case "conflicting":

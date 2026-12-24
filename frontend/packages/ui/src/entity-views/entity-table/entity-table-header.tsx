@@ -34,12 +34,12 @@ function SortIcon({
 }) {
   if (!sortable) return null
   if (sortedBy?.id !== columnKey) {
-    return <ArrowUpDown className="ml-1 h-4 w-4 opacity-50" />
+    return <ArrowUpDown className="ml-1 h-3.5 w-3.5 opacity-50" />
   }
   return !sortedBy.desc ? (
-    <ArrowUp className="ml-1 h-4 w-4" />
+    <ArrowUp className="ml-1 h-3.5 w-3.5" />
   ) : (
-    <ArrowDown className="ml-1 h-4 w-4" />
+    <ArrowDown className="ml-1 h-3.5 w-3.5" />
   )
 }
 
@@ -57,7 +57,7 @@ export function EntityTableHeader({
   hasQuickRowAction,
 }: EntityTableHeaderProps) {
   return (
-    <TableHeader className="bg-muted/25">
+    <TableHeader className="bg-muted/35">
       <TableRow>
         {showSelectColumn && (
           <TableHead className="w-10">
@@ -89,7 +89,6 @@ export function EntityTableHeader({
             <TableSortButton
               aria-label={col.shortLabel ? col.label : undefined}
               className={cn(
-                "min-h-10",
                 effectiveAlign === "right" && "justify-end text-right",
                 effectiveAlign === "center" && "justify-center text-center",
                 helpConfig && "pr-1",

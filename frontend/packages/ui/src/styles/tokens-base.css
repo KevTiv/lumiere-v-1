@@ -5,6 +5,7 @@
 :root {
   --control-height: 2rem;
   --control-height-sm: 2rem;
+  --workspace-header-height: 3rem;
   --control-radius: 0.375rem;
   --control-padding-y: 0.375rem;
   --control-gap: 0.5rem;
@@ -17,8 +18,8 @@
   --form-row-gap: 1.25rem;
   --metric-size: 1.5rem;
 
-  --background: 60 12% 97%;
-  --foreground: 191 38% 15%;
+  --background: 210 14% 97.5%;
+  --foreground: 204 28% 14%;
   --card: 0 0% 100%;
   --card-foreground: var(--foreground);
   --popover: var(--card);
@@ -27,31 +28,35 @@
   --ring: var(--primary);
   --sidebar-accent-foreground: var(--sidebar-foreground);
   --sidebar-ring: var(--sidebar-primary);
-  --sidebar-title: var(--sidebar-primary);
+  --sidebar-title: var(--sidebar-foreground);
   --sidebar-title-bg: var(--sidebar);
-  --destructive: 353 70% 37%;
+  --sidebar-title-muted: var(--sidebar-muted-foreground);
+  --destructive: 354 72% 38%;
   --destructive-foreground: 0 0% 100%;
 
-  --primary: 174 100% 21%;
+  --primary: 174 84% 24%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 120 5% 92%;
-  --muted: 80 11% 95%;
-  --muted-foreground: 185 14% 34%;
-  --accent: 158 44% 89%;
-  --accent-foreground: 176 85% 18%;
-  --divider: var(--muted);
+  --secondary: 210 12% 93%;
+  --muted: 210 12% 92.5%;
+  --muted-foreground: 204 14% 40%;
+  --accent: 174 30% 93%;
+  --accent-foreground: 174 78% 20%;
+  --divider: 205 14% 89%;
   --ctl-border: var(--border);
-  --border: 158 14% 85%;
-  --input: 184 6% 53%;
+  --border: 205 14% 86%;
+  --input: 205 14% 54%;
 
-  --header: 60 100% 99%;
-  --header-foreground: 177 38% 21%;
-  --sidebar: 156 23% 94%;
-  --sidebar-foreground: 173 26% 26%;
-  --sidebar-primary: 174 100% 21%;
+  --header: 0 0% 100%;
+  --header-foreground: 204 28% 16%;
+  --header-muted-foreground: 204 14% 44%;
+  --header-muted: 210 14% 93%;
+  --sidebar: 204 14% 95%;
+  --sidebar-foreground: 204 24% 20%;
+  --sidebar-muted-foreground: 204 14% 44%;
+  --sidebar-primary: 174 84% 24%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 162 22% 85%;
-  --sidebar-border: 161 17% 79%;
+  --sidebar-accent: 200 16% 89%;
+  --sidebar-border: 204 14% 86%;
 
   --chart-1: 172 100% 23%;
   --chart-2: 33 77% 39%;
@@ -104,6 +109,7 @@
   [data-density] {
     --control-height: 2.75rem;
     --control-height-sm: 2.75rem;
+    --workspace-header-height: 3.5rem;
     --table-cell-y: 0.75rem;
     --table-head-height: 2.75rem;
   }
@@ -111,9 +117,9 @@
 
 [data-preview-mode="dark"],
 .dark {
-  --background: 193 22% 10%;
-  --foreground: 153 33% 95%;
-  --card: 196 19% 14%;
+  --background: 210 18% 9%;
+  --foreground: 204 20% 94%;
+  --card: 210 16% 12.5%;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
@@ -121,31 +127,35 @@
   --ring: var(--primary);
   --sidebar-accent-foreground: var(--sidebar-foreground);
   --sidebar-ring: var(--sidebar-primary);
-  --sidebar-title: var(--sidebar-primary);
+  --sidebar-title: var(--sidebar-foreground);
   --sidebar-title-bg: var(--sidebar);
-  --destructive: 352 100% 78%;
-  --destructive-foreground: 0 0% 5%;
+  --sidebar-title-muted: var(--sidebar-muted-foreground);
+  --destructive: 6 86% 76%;
+  --destructive-foreground: 4 55% 11%;
 
-  --primary: 166 66% 65%;
+  --primary: 171 62% 54%;
   --primary-foreground: 177 74% 11%;
-  --secondary: 194 19% 21%;
-  --muted: 194 23% 19%;
-  --muted-foreground: 175 16% 72%;
-  --accent: 179 45% 19%;
-  --accent-foreground: 165 64% 75%;
-  --divider: var(--muted);
+  --secondary: 210 14% 18%;
+  --muted: 210 14% 17%;
+  --muted-foreground: 204 14% 66%;
+  --accent: 175 34% 18%;
+  --accent-foreground: 171 64% 76%;
+  --divider: 210 14% 20%;
   --ctl-border: var(--border);
-  --border: 185 18% 25%;
-  --input: 185 6% 58%;
+  --border: 210 14% 22%;
+  --input: 210 14% 41%;
 
-  --header: 191 35% 12%;
-  --header-foreground: 162 42% 85%;
-  --sidebar: 178 63% 12%;
-  --sidebar-foreground: 172 31% 81%;
-  --sidebar-primary: 167 61% 66%;
-  --sidebar-primary-foreground: 179 71% 12%;
-  --sidebar-accent: 178 38% 18%;
-  --sidebar-border: 177 28% 25%;
+  --header: 210 18% 11%;
+  --header-foreground: 204 20% 92%;
+  --header-muted-foreground: 204 12% 64%;
+  --header-muted: 210 14% 17%;
+  --sidebar: 210 18% 11%;
+  --sidebar-foreground: 204 18% 86%;
+  --sidebar-muted-foreground: 204 12% 60%;
+  --sidebar-primary: 171 62% 54%;
+  --sidebar-primary-foreground: 179 71% 11%;
+  --sidebar-accent: 210 16% 18%;
+  --sidebar-border: 210 14% 20%;
 
   --chart-1: 164 59% 61%;
   --chart-2: 36 77% 66%;

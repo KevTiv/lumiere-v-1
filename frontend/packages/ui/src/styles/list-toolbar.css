@@ -1,5 +1,6 @@
-/* A list's local row setting must never resize its toolbar. */
-.ui-list-toolbar :is(button, input) {
+@layer components {
+/* A list's local row setting must never resize its toolbar, while compact segmented controls keep their own height. */
+.ui-list-toolbar :is(input, button:not([role="radio"]):not([aria-pressed]):not([data-slot="scroll-arrow"])) {
   min-height: var(--control-height);
 }
 /* A single line plus control padding and borders fits the 2rem desktop target. */
@@ -16,7 +17,7 @@
       padding: 0;
       border: 0;
     }
-    .ui-list-toolbar button {
+    .ui-list-toolbar button:not([role="radio"]):not([aria-pressed]):not([data-slot="scroll-arrow"]) {
       padding-block: var(--control-padding-y);
     }
     .ui-list-toolbar .ui-list-clear:disabled {
@@ -53,10 +54,12 @@
     }
 
     /* Use the available pane width, including with a sidebar or assistant open. */
-    @container list-fields (width < 52rem) {
+    @container list-fields (min-width: 28rem) and (width < 52rem) {
       .ui-list-strip [data-slot="list-toolbar-search"] {
         flex-basis: 7rem;
       }
+    }
+    @container list-fields (width < 52rem) {
       .ui-list-toggle {
         display: inline-flex;
         max-width: 100%;
@@ -81,4 +84,5 @@
       }
     }
   }
+}
 }

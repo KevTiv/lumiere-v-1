@@ -305,6 +305,7 @@ function CalendarEventPageLoaded({
 
   return (
     <>
+      <div className="min-w-0 space-y-(--section-gap)">
       {calendarTimezone.fallbackReason && <p role="status" className="break-words text-sm text-muted-foreground">{t(`calendar.workspace.timezoneFallback.${calendarTimezone.fallbackReason}`, { defaultValue: "The account timezone is unavailable. The labelled fallback timezone is in use." })}</p>}
       <RecordPage
         testIdPrefix="calendar-event"
@@ -525,6 +526,7 @@ function CalendarEventPageLoaded({
           },
         ]}
       />
+      </div>
 
       {editing ? (
         <FormModal

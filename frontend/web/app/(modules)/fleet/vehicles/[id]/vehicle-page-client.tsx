@@ -170,7 +170,17 @@ function VehiclePageLoaded({
   );
 
   if (workspace.scopeState.status !== 'ready') return workspace.scopeState.status === 'loading'
-    ? <p role="status">{t('common.loading', { defaultValue: 'Loading…' })}</p>
+    ? (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={t('common.loading', { defaultValue: 'Loading…' })}
+        data-testid="vehicle-page-loading"
+      >
+        <span className="sr-only">{t('common.loading', { defaultValue: 'Loading…' })}</span>
+        <PageSkeleton kind="record" aria-label={t('common.loading', { defaultValue: 'Loading…' })} role={undefined} />
+      </div>
+    )
     : <ModuleDataNotice state={workspace.scopeState} />;
   if (!canUseModuleData(workspace.states.vehicles)) return <ModuleDataNotice state={workspace.states.vehicles} />;
 
@@ -263,6 +273,7 @@ function VehiclePageLoaded({
 
   return (
     <>
+      <div className="min-w-0 space-y-(--section-gap)">
       <ModuleDataNotice state={workspace.states.vehicles} />
       <FleetRecoveryNotice key={`${organizationId}:${company}`} actions={fleetActions} />
       <RecordPage
@@ -326,7 +337,7 @@ function VehiclePageLoaded({
               <dl className="divide-y divide-divider px-4 text-[13px]">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t('fleet.table.status')}</dt>
-                  <dd className="min-w-0 truncate text-right font-medium capitalize text-foreground">{status || '—'}</dd>
+                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{status ? vehicleStatusLabels(t)[status] : '—'}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t('fleet.table.licensePlate')}</dt>
@@ -404,7 +415,7 @@ function VehiclePageLoaded({
                 <div className="grid items-start gap-4 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
                   <VehicleLocationMap vehicle={vehicle as unknown as Row} />
                   {recentMaintenance.length > 0 && (
-                    <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4" aria-labelledby="fleet-maintenance-heading">
+                    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-4`} aria-labelledby="fleet-maintenance-heading">
                       <h2 id="fleet-maintenance-heading" className="text-sm font-semibold">
                         {t('fleet.maintenanceTimeline', { defaultValue: 'Recent maintenance' })}
                       </h2>
@@ -470,6 +481,7 @@ function VehiclePageLoaded({
           },
         ]}
       />
+      </div>
 
       {form && canWrite && workspace.states.vehicles.status === 'ready' && (form === 'service' ? workspace.serviceFormReady : form === 'inspection' ? workspace.inspectionReady : workspace.assignmentReady) ? (
         <FormModal

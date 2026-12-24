@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { tenderBalance, type PosTender, type RegisterMethod } from "@lumiere/erp-shared/pos-tenders"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Separator } from "@/components/ui/separator"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogTitle } from "@/components/ui/dialog"
@@ -133,9 +134,13 @@ function PaymentDialog({
             </div>
             {balance?.external ? (
               <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" className="mt-1" checked={confirmed} disabled={pending}
-                  onChange={(event) => setConfirmed(event.target.checked)} />
-                {t("pos.payment.confirmExternal")}
+                <Checkbox
+                  className="mt-0.5"
+                  checked={confirmed}
+                  disabled={pending}
+                  onCheckedChange={(checked) => setConfirmed(checked === true)}
+                />
+                <span>{t("pos.payment.confirmExternal")}</span>
               </label>
             ) : null}
             {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}

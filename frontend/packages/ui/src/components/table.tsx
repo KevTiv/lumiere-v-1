@@ -77,7 +77,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("bg-muted/30 [&_tr]:border-b [&_tr]:border-divider", className)}
+      className={cn("bg-muted/35 [&_tr]:border-b [&_tr]:border-divider", className)}
       {...props}
     />
   )
@@ -111,7 +111,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b border-divider transition-colors hover:bg-muted/40 data-[state=selected]:bg-accent/60 data-[state=selected]:outline data-[state=selected]:-outline-offset-1 data-[state=selected]:outline-primary",
+        "border-b border-divider transition-colors hover:bg-muted/40 data-[state=selected]:bg-accent/45",
         className
       )}
       {...props}
@@ -137,7 +137,7 @@ function TableSortButton({ className, ...props }: React.ComponentProps<"button">
     <button
       type="button"
       className={cn(
-        "flex min-h-10 w-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 [&>svg]:shrink-0",
+        "flex min-h-7 w-full min-w-0 flex-1 items-center gap-1 rounded-sm px-3 py-1 text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 [&>svg]:size-3.5 [&>svg]:shrink-0",
         className,
       )}
       {...props}
@@ -150,7 +150,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "px-3 py-[var(--table-cell-y,0.625rem)] align-top whitespace-nowrap [&:has([role=checkbox])]:pr-0",
+        "px-3 py-[var(--table-cell-y,0.625rem)] align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         className
       )}
       {...props}

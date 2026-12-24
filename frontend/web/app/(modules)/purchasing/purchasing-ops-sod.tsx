@@ -451,7 +451,7 @@ export function PurchasingOpsSod({
             <p className="text-xs text-muted-foreground">
               {t('purchasing.ops.advancedHelp', {
                 defaultValue:
-                  'Blanket orders, contracts, scorecards, consignment, and customs/e-invoice intents (no list subscriptions yet).',
+                  'Manage RFQs, returns, blanket orders, vendor governance, and external procurement integrations.',
               })}
             </p>
           </div>
@@ -460,183 +460,214 @@ export function PurchasingOpsSod({
               {actionError}
             </p>
           ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onCreatePurchaseRfq}
-              data-testid="purchasing-ops-create-rfq"
-              onClick={() => void runAdvanced(onCreatePurchaseRfq)}
-            >
-              {t('purchasing.ops.createRfq', {
-                defaultValue: 'Create RFQ',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onAddPurchaseRfqBid}
-              data-testid="purchasing-ops-add-rfq-bid"
-              onClick={() => void runAdvanced(onAddPurchaseRfqBid)}
-            >
-              {t('purchasing.ops.addRfqBid', {
-                defaultValue: 'Add RFQ bid',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onAwardPurchaseRfqBid}
-              data-testid="purchasing-ops-award-rfq-bid"
-              onClick={() => void runAdvanced(onAwardPurchaseRfqBid)}
-            >
-              {t('purchasing.ops.awardRfqBid', {
-                defaultValue: 'Award RFQ bid',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onCreatePurchaseReturn}
-              data-testid="purchasing-ops-create-return"
-              onClick={() => void runAdvanced(onCreatePurchaseReturn)}
-            >
-              {t('purchasing.ops.createPurchaseReturn', {
-                defaultValue: 'Create purchase return',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onConfirmPurchaseReturn}
-              data-testid="purchasing-ops-confirm-return"
-              onClick={() => void runAdvanced(onConfirmPurchaseReturn)}
-            >
-              {t('purchasing.ops.confirmPurchaseReturn', {
-                defaultValue: 'Confirm purchase return',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onCreateVendorCreditFromReturn}
-              data-testid="purchasing-ops-vendor-credit"
-              onClick={() => void runAdvanced(onCreateVendorCreditFromReturn)}
-            >
-              {t('purchasing.ops.vendorCreditFromReturn', {
-                defaultValue: 'Vendor credit from return',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onCreateBlanketOrder}
-              data-testid="purchasing-ops-create-blanket"
-              onClick={() => void runAdvanced(onCreateBlanketOrder)}
-            >
-              {t('purchasing.ops.createBlanket', {
-                defaultValue: 'Create blanket order',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onReleaseBlanketToPo}
-              data-testid="purchasing-ops-release-blanket"
-              onClick={() => void runAdvanced(onReleaseBlanketToPo)}
-            >
-              {t('purchasing.ops.releaseBlanket', {
-                defaultValue: 'Release blanket → PO',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onCreatePurchaseContract}
-              data-testid="purchasing-ops-create-contract"
-              onClick={() => void runAdvanced(onCreatePurchaseContract)}
-            >
-              {t('purchasing.ops.createContract', {
-                defaultValue: 'Create contract',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onUpsertVendorScorecard}
-              data-testid="purchasing-ops-upsert-scorecard"
-              onClick={() => void runAdvanced(onUpsertVendorScorecard)}
-            >
-              {t('purchasing.ops.upsertScorecard', {
-                defaultValue: 'Upsert vendor scorecard',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onSetVendorRiskFlag}
-              data-testid="purchasing-ops-set-risk"
-              onClick={() => void runAdvanced(onSetVendorRiskFlag)}
-            >
-              {t('purchasing.ops.setRiskFlag', {
-                defaultValue: 'Set vendor risk flag',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onCreateConsignmentAgreement}
-              data-testid="purchasing-ops-create-consignment"
-              onClick={() => void runAdvanced(onCreateConsignmentAgreement)}
-            >
-              {t('purchasing.ops.createConsignment', {
-                defaultValue: 'Create consignment',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onSetApprovalDelegate}
-              data-testid="purchasing-ops-set-delegate"
-              onClick={() => void runAdvanced(onSetApprovalDelegate)}
-            >
-              {t('purchasing.ops.setDelegate', {
-                defaultValue: 'Set approval delegate',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onSetCommodityPriceIndex}
-              data-testid="purchasing-ops-set-commodity"
-              onClick={() => void runAdvanced(onSetCommodityPriceIndex)}
-            >
-              {t('purchasing.ops.setCommodity', {
-                defaultValue: 'Set commodity index',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onCreateIntegrationIntent}
-              data-testid="purchasing-ops-create-intent"
-              onClick={() => void runAdvanced(onCreateIntegrationIntent)}
-            >
-              {t('purchasing.ops.createIntent', {
-                defaultValue: 'Create customs/e-invoice intent',
-              })}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={advancedPending || !onRecordIntegrationResult}
-              data-testid="purchasing-ops-record-intent"
-              onClick={() => void runAdvanced(onRecordIntegrationResult)}
-            >
-              {t('purchasing.ops.recordIntentResult', {
-                defaultValue: 'Record integration result',
-              })}
-            </Button>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
+              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Sourcing &amp; RFQs
+              </h4>
+              <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onCreatePurchaseRfq}
+                  data-testid="purchasing-ops-create-rfq"
+                  onClick={() => void runAdvanced(onCreatePurchaseRfq)}
+                >
+                  {t('purchasing.ops.createRfq', {
+                    defaultValue: 'Create RFQ',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onAddPurchaseRfqBid}
+                  data-testid="purchasing-ops-add-rfq-bid"
+                  onClick={() => void runAdvanced(onAddPurchaseRfqBid)}
+                >
+                  {t('purchasing.ops.addRfqBid', {
+                    defaultValue: 'Add RFQ bid',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onAwardPurchaseRfqBid}
+                  data-testid="purchasing-ops-award-rfq-bid"
+                  onClick={() => void runAdvanced(onAwardPurchaseRfqBid)}
+                >
+                  {t('purchasing.ops.awardRfqBid', {
+                    defaultValue: 'Award RFQ bid',
+                  })}
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
+              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Returns &amp; Vendor Credits
+              </h4>
+              <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onCreatePurchaseReturn}
+                  data-testid="purchasing-ops-create-return"
+                  onClick={() => void runAdvanced(onCreatePurchaseReturn)}
+                >
+                  {t('purchasing.ops.createPurchaseReturn', {
+                    defaultValue: 'Create purchase return',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onConfirmPurchaseReturn}
+                  data-testid="purchasing-ops-confirm-return"
+                  onClick={() => void runAdvanced(onConfirmPurchaseReturn)}
+                >
+                  {t('purchasing.ops.confirmPurchaseReturn', {
+                    defaultValue: 'Confirm purchase return',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onCreateVendorCreditFromReturn}
+                  data-testid="purchasing-ops-vendor-credit"
+                  onClick={() => void runAdvanced(onCreateVendorCreditFromReturn)}
+                >
+                  {t('purchasing.ops.vendorCreditFromReturn', {
+                    defaultValue: 'Vendor credit from return',
+                  })}
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
+              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Contracts &amp; Vendor Governance
+              </h4>
+              <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onCreateBlanketOrder}
+                  data-testid="purchasing-ops-create-blanket"
+                  onClick={() => void runAdvanced(onCreateBlanketOrder)}
+                >
+                  {t('purchasing.ops.createBlanket', {
+                    defaultValue: 'Create blanket order',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onReleaseBlanketToPo}
+                  data-testid="purchasing-ops-release-blanket"
+                  onClick={() => void runAdvanced(onReleaseBlanketToPo)}
+                >
+                  {t('purchasing.ops.releaseBlanket', {
+                    defaultValue: 'Release blanket → PO',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onCreatePurchaseContract}
+                  data-testid="purchasing-ops-create-contract"
+                  onClick={() => void runAdvanced(onCreatePurchaseContract)}
+                >
+                  {t('purchasing.ops.createContract', {
+                    defaultValue: 'Create contract',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onUpsertVendorScorecard}
+                  data-testid="purchasing-ops-upsert-scorecard"
+                  onClick={() => void runAdvanced(onUpsertVendorScorecard)}
+                >
+                  {t('purchasing.ops.upsertScorecard', {
+                    defaultValue: 'Upsert vendor scorecard',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onSetVendorRiskFlag}
+                  data-testid="purchasing-ops-set-risk"
+                  onClick={() => void runAdvanced(onSetVendorRiskFlag)}
+                >
+                  {t('purchasing.ops.setRiskFlag', {
+                    defaultValue: 'Set vendor risk flag',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onCreateConsignmentAgreement}
+                  data-testid="purchasing-ops-create-consignment"
+                  onClick={() => void runAdvanced(onCreateConsignmentAgreement)}
+                >
+                  {t('purchasing.ops.createConsignment', {
+                    defaultValue: 'Create consignment',
+                  })}
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
+              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Integrations &amp; Delegates
+              </h4>
+              <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onSetApprovalDelegate}
+                  data-testid="purchasing-ops-set-delegate"
+                  onClick={() => void runAdvanced(onSetApprovalDelegate)}
+                >
+                  {t('purchasing.ops.setDelegate', {
+                    defaultValue: 'Set approval delegate',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onSetCommodityPriceIndex}
+                  data-testid="purchasing-ops-set-commodity"
+                  onClick={() => void runAdvanced(onSetCommodityPriceIndex)}
+                >
+                  {t('purchasing.ops.setCommodity', {
+                    defaultValue: 'Set commodity index',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onCreateIntegrationIntent}
+                  data-testid="purchasing-ops-create-intent"
+                  onClick={() => void runAdvanced(onCreateIntegrationIntent)}
+                >
+                  {t('purchasing.ops.createIntent', {
+                    defaultValue: 'Create customs/e-invoice intent',
+                  })}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={advancedPending || !onRecordIntegrationResult}
+                  data-testid="purchasing-ops-record-intent"
+                  onClick={() => void runAdvanced(onRecordIntegrationResult)}
+                >
+                  {t('purchasing.ops.recordIntentResult', {
+                    defaultValue: 'Record integration result',
+                  })}
+                </Button>
+              </div>
+            </div>
           </div>
           {children ? <div className="border-t border-divider pt-3">{children}</div> : null}
         </section>

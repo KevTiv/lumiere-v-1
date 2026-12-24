@@ -599,7 +599,6 @@ function DocumentPageLoaded({
 
   return (
     <>
-      <DocumentUploadReceipts rows={versionReceipts} error={uploads.error} onResume={uploads.resume} />
       {documentImport?.scope === importScopeKey && importScope ? (
         <Dialog open onOpenChange={(open) => { if (!open) setDocumentImport(null); }}>
           <ErpModalContent size="record">
@@ -617,6 +616,8 @@ function DocumentPageLoaded({
         <DocumentVersionComparison documentCompanyId={documentViewerCompanyId(document)} organizationId={orgId} documentId={documentId}
           {...comparison} onOpenChange={(open) => { if (!open) setComparison(null); }} />
       )}
+      <div className="min-w-0 space-y-(--section-gap)">
+      <DocumentUploadReceipts rows={versionReceipts} error={uploads.error} onResume={uploads.resume} />
       <RecordPage
         testIdPrefix="document"
         breadcrumbs={[
@@ -1040,6 +1041,7 @@ function DocumentPageLoaded({
           },
         ]}
       />
+      </div>
 
       {formConfig ? (
         <FormModal

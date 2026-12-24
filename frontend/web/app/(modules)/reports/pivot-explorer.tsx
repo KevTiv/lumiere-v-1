@@ -205,8 +205,12 @@ export function PivotExplorer({
           >
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {["accountCode", "accountName", "accountType"].map((opt) => (
-                <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+              {([
+                ["accountCode", t("reports.pivot.field.accountCode", { defaultValue: "Account code" })],
+                ["accountName", t("reports.pivot.field.accountName", { defaultValue: "Account name" })],
+                ["accountType", t("reports.pivot.field.accountType", { defaultValue: "Account type" })],
+              ] as const).map(([value, label]) => (
+                <SelectItem key={value} value={value}>{label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -218,8 +222,11 @@ export function PivotExplorer({
             <SelectTrigger aria-label={t("reports.pivot.columnDimension")}><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="__none__">{t("reports.pivot.none")}</SelectItem>
-              {["accountType", "accountCode"].filter((opt) => opt !== rowDimension).map((opt) => (
-                <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+              {([
+                ["accountType", t("reports.pivot.field.accountType", { defaultValue: "Account type" })],
+                ["accountCode", t("reports.pivot.field.accountCode", { defaultValue: "Account code" })],
+              ] as const).filter(([value]) => value !== rowDimension).map(([value, label]) => (
+                <SelectItem key={value} value={value}>{label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -230,8 +237,13 @@ export function PivotExplorer({
           <Select value={measureField} onValueChange={setMeasureField}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
-              {["closingDebit", "closingCredit", "periodDebit", "periodCredit"].map((opt) => (
-                <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+              {([
+                ["closingDebit", t("reports.pivot.field.closingDebit", { defaultValue: "Closing debit" })],
+                ["closingCredit", t("reports.pivot.field.closingCredit", { defaultValue: "Closing credit" })],
+                ["periodDebit", t("reports.pivot.field.periodDebit", { defaultValue: "Period debit" })],
+                ["periodCredit", t("reports.pivot.field.periodCredit", { defaultValue: "Period credit" })],
+              ] as const).map(([value, label]) => (
+                <SelectItem key={value} value={value}>{label}</SelectItem>
               ))}
             </SelectContent>
           </Select>

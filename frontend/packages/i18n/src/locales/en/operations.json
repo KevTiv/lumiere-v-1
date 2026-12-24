@@ -937,7 +937,7 @@
     "activeVehicles": "Active Vehicles",
     "openPOS": "Open POS",
     "warehouseFallback": "Warehouse {{id}}",
-    "liveDataHint": "Live data from SpacetimeDB. Use fleet reducers to update GPS positions.",
+    "liveDataHint": "Live fleet locations. Positions update automatically from vehicle telemetry.",
     "emptyDataHint": "No live map pins yet — create fleet vehicles (with position), POS terminals, or warehouse geo to populate coordinates.",
     "fleet": {
       "title": "Fleet",

@@ -290,7 +290,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
                   !variance || variance.amount === 0
                     ? ""
                     : (invertPolarity ? variance.amount < 0 : variance.amount > 0)
-                      ? "text-emerald-700 dark:text-emerald-400"
+                      ? "text-success"
                       : "text-destructive"
                 return (
                   <TableRow

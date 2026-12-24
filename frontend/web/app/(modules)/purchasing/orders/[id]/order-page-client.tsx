@@ -630,6 +630,7 @@ function PurchaseOrderPageLoaded({
 
   return (
     <>
+      <div className="min-w-0 space-y-(--section-gap)">
       <RelatedProductionJobs source="purchase" recordId={String(orderId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="purchase-order"
@@ -951,6 +952,7 @@ function PurchaseOrderPageLoaded({
           },
         ]}
       />
+      </div>
 
       {billDialogOpen ? (
         <CreateBillFromPurchaseOrderDialog

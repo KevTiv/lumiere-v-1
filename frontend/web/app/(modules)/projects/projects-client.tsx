@@ -1057,7 +1057,7 @@ function ProjectsClientLoaded({
           }
         }
         if (w.id === "proj-progress-bars") {
-          const colors = ["#6366f1", "#22c55e", "#f59e0b", "#6366f1", "#8b5cf6"]
+          const colors = ["hsl(var(--chart-1))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))", "hsl(var(--chart-5))"]
           const metrics = projects.slice(0, 5).map((p, i) => {
             const total = Number(p.taskCount ?? 0)
             const closed = Number(p.taskCountClosed ?? 0)
@@ -1066,7 +1066,7 @@ function ProjectsClientLoaded({
               label: String(p.name ?? t("projects.dashboard.projectFallback", { number: i + 1 })),
               value: progress,
               max: 100,
-              color: colors[i] ?? "#6366f1",
+              color: colors[i] ?? "hsl(var(--chart-1))",
             }
           })
           return { ...w, data: { metrics } }
@@ -1090,8 +1090,8 @@ function ProjectsClientLoaded({
             data: {
               categoryKey: "project",
               series: [
-                { name: "Budget", color: "#94a3b8" },
-                { name: "Spent", color: "#6366f1" },
+                { name: "Budget", color: "hsl(var(--muted-foreground))" },
+                { name: "Spent", color: "hsl(var(--chart-1))" },
               ],
               values,
               testId: "proj-margin-panel",
@@ -1176,7 +1176,6 @@ function ProjectsClientLoaded({
     () =>
       ({
         ...moduleConfig,
-        tabNavigation: "areas",
         tabGroups: [
           { label: t("projects.title", { defaultValue: "Projects" }), tabIds: ["projects", "tasks", "gantt"] },
           { label: t("projects.timesheets.title"), tabIds: ["timesheets", "timesheet-review", "timesheet-approvals"] },
@@ -1654,7 +1653,10 @@ function ProjectsClientLoaded({
   return (
     <>
       {contactsReferenceStatus && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p
+          role="status"
+          className="mb-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground"
+        >
           Contacts reference data: {contactsReferenceStatus}. Partner selection requires CRM contact read access; project and timesheet workflows remain available.
         </p>
       )}

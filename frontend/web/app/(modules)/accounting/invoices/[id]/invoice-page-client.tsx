@@ -881,6 +881,7 @@ function InvoicePageLoaded({
   return (
     <>
       {emailDialog}
+      <div className="min-w-0 space-y-(--section-gap)">
       <ModuleDataNotice state={movesRead.state} />
       {isCommercialDocument && <RelatedProductionJobs source="invoice" recordId={String(moveId)} companyId={operatingCompanyId} />}
       <RecordPage
@@ -1266,6 +1267,7 @@ function InvoicePageLoaded({
           },
         ]}
       />
+      </div>
 
       {activeCorrection && activeCorrection.key === correction?.key && (
         <BillLineCorrectionDialog

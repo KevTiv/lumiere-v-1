@@ -227,7 +227,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3">
           {selectedQueue === "overdue" && activeQueue.state.status === "ready" ? money(activeQueue, tr("noOutstanding", "No outstanding balance")) : <span className="text-xs text-muted-foreground">{tr("liveWorkspace", "Current company workspace")}</span>}
-          {queueHref ? <Link href={queueHref} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium">{tr("openQueue", "Open filtered list")}<ArrowRight className="size-4" /></Link>
+          {queueHref ? <Link href={queueHref} className="inline-flex min-h-8 items-center gap-2 text-sm font-medium text-primary hover:underline pointer-coarse:min-h-11">{tr("openQueue", "Open filtered list")}<ArrowRight className="size-4" /></Link>
             : <Button variant="ghost" size="sm" onClick={() => onNavigate(activeDef.tab)}>{selectedQueue === "bills-due" ? tr("allBills", "All vendor bills") : tr("openWorkspace", "Open workspace")}<ArrowRight /></Button>}
         </div>
       </section>

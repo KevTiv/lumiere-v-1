@@ -41,7 +41,7 @@ function ScheduleRow({ item, onOpenVersion }: { item: Schedule; onOpenVersion: P
     </span>
     <span>{item.owner}</span>
     <span className="flex items-center gap-2">
-      <span aria-hidden className={`size-2 rounded-full ${active ? "bg-emerald-500" : "bg-muted-foreground/50"}`} />
+      <span aria-hidden className={`size-2 rounded-full ${active ? "bg-success" : "bg-muted-foreground/50"}`} />
       {item.status}
     </span>
     <span>

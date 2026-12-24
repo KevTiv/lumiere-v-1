@@ -1,6 +1,7 @@
 "use client"
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import { WorkspaceProfileProvider, useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
@@ -99,8 +100,9 @@ function ModulesContent({
   const [isNotebookDocked, setIsNotebookDocked] = useState(true)
   const [isJournalOpen, setIsJournalOpen] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const searchParams = useSearchParams()
+  const activeSearch = searchParams?.toString() ?? ""
   const workspaceProfile = useWorkspaceProfile()
-  const messagesVisible = isWorkspaceSurfaceVisible(workspaceProfile, "messages")
   const journalVisible = isWorkspaceSurfaceVisible(workspaceProfile, "journal")
   const notebookVisible = isWorkspaceSurfaceVisible(workspaceProfile, "notebook")
   const isAIChatOpen = workspaceTool === "assistant"
@@ -111,6 +113,7 @@ function ModulesContent({
   const { organizationId, identity } = useErpSession()
   const orgId = organizationId ?? 0
   const orgReady = organizationId != null && organizationId > 0
+  const signedIn = orgReady && Boolean(identity && identity !== "unknown")
   const operatingCompanyId = useOperatingCompanyId(organizationId)
   const nativeFormScope = assistantHistoryScope(identity, organizationId, operatingCompanyId)
   const previousReaderScope = useRef(nativeFormScope)
@@ -189,11 +192,12 @@ function ModulesContent({
     <ErpAiChatControllerProvider open={openAiChat}>
       <DashboardWorkspace
         dockRequest={dockRequest}
+        search={activeSearch}
         onOpenSearch={() => setIsSearchOpen(true)}
         onSignOut={performSignOut}
         userProfile={currentUserProfile.data}
-        headerTools={<>{firstOrgProfile && <RealtimeStatus />}<SpecialistTools firstOrgProfile={firstOrgProfile} /></>}
-        notifications={orgReady && messagesVisible ? <HeaderNotificationBell organizationId={orgId} /> : null}
+        headerTools={<><RealtimeStatus /><SpecialistTools firstOrgProfile={firstOrgProfile} /></>}
+        notifications={signedIn ? <HeaderNotificationBell organizationId={orgId} /> : null}
         sidebar={(collapsed) => (
           <DashboardSidebar
             firstOrgProfile={firstOrgProfile}

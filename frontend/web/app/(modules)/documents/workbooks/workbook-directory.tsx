@@ -4,6 +4,11 @@ import { useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
+import { Button } from "@lumiere/ui/components/button"
+import { Empty, EmptyDescription, EmptyHeader } from "@lumiere/ui/components/empty"
+import { Input } from "@lumiere/ui/components/input"
+import { PageSkeleton, Skeleton } from "@lumiere/ui/components/skeleton"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { z } from "zod"
 import { apiFetch } from "@/lib/api-fetch"
 import { readWorkbookDirectory, workbookImportHref } from "@/lib/sales-workbook-activity"
@@ -44,8 +49,8 @@ function VersionHistory({ book, context }: { book: string; context: DirectorySco
     },
     retry: false,
   })
-  if (query.isError) return <p role="alert">{t("workbookActivity.error")}</p>
-  if (!query.data) return <p role="status">{t("workbookActivity.loading")}</p>
+  if (query.isError) return <ModuleDataNotice state={{ status: "error", message: t("workbookActivity.error") }} />
+  if (!query.data) return <div role="status" aria-busy="true" aria-label={t("workbookActivity.loading")} className="space-y-2 border-t pt-2"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
   const versions = query.data.versions
   return <div className="space-y-2 border-t pt-2">
     <ul className="divide-y">{versions.map(v => <li key={v.revision} className="flex flex-wrap gap-3 py-1 text-sm">
@@ -75,13 +80,13 @@ export function WorkbookDirectory({ context, onPrepare }: { context: DirectorySc
       event.preventDefault()
       setSearch(input.trim()); setAfter(""); setExpanded("")
     }}>
-      <input type="search" maxLength={128} value={input} onChange={(event) => setInput(event.target.value)}
-        aria-label={t("workbookActivity.search")} placeholder={t("workbookActivity.search")} className="min-w-0 flex-1 rounded border bg-background px-3 py-1" />
-      <button type="submit" className="text-primary underline">{t("workbookActivity.find")}</button>
+      <Input type="search" maxLength={128} value={input} onChange={(event) => setInput(event.target.value)}
+        aria-label={t("workbookActivity.search")} placeholder={t("workbookActivity.search")} className="min-w-0 flex-1" />
+      <Button type="submit" variant="outline" size="sm">{t("workbookActivity.find")}</Button>
     </form>
-    {query.isError ? <p role="alert">{t("workbookActivity.error")}</p>
-      : !books ? <p role="status">{t("workbookActivity.loading")}</p>
-      : books.length === 0 ? <p>{t("workbookActivity.noMatches")}</p>
+    {query.isError ? <ModuleDataNotice state={{ status: "error", message: t("workbookActivity.error") }} />
+      : !books ? <PageSkeleton kind="workspace" aria-label={t("workbookActivity.loading")} />
+      : books.length === 0 ? <Empty><EmptyHeader><EmptyDescription>{t("workbookActivity.noMatches")}</EmptyDescription></EmptyHeader></Empty>
       : <ul className="divide-y divide-border rounded-lg border">{books.map(book => <li key={book.id} className="space-y-2 p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {onPrepare ? <div className="min-w-0">

@@ -17,6 +17,7 @@ import { createPageContentSection } from "@lumiere/ui/lib/page-composition";
 import { vehicleStatusLabels } from "@lumiere/ui/lib/fleet-state";
 import { FleetReadinessPanel } from "./fleet-readiness-panel";
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice";
+import { PageSkeleton } from "@lumiere/ui/components/skeleton";
 import { mergeModuleStates } from "@lumiere/ui/lib/module-data-state";
 import { fleetModuleConfig } from "@/lib/module-dashboard-configs";
 import { useFleetModuleSubscription } from "@/lib/module-subscription-hooks";
@@ -195,7 +196,10 @@ function FleetClientLoaded({
 
   if (workspace.scopeState.status !== "ready")
     return workspace.scopeState.status === "loading" ? (
-      <p role="status">{t("common.loading", { defaultValue: "Loading…" })}</p>
+      <PageSkeleton
+        kind="workspace"
+        aria-label={t("common.loading", { defaultValue: "Loading…" })}
+      />
     ) : (
       <ModuleDataNotice state={workspace.scopeState} />
     );

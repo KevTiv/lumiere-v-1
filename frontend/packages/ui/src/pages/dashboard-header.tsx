@@ -145,7 +145,7 @@ export function DashboardHeader({
   return (
     <header className={`${workspaceStyles.pageHeader} @container/page-header`} data-ui="page-header" data-layout={primaryLayout ? "primary" : undefined}>
       {breadcrumbs && breadcrumbs.length > 0 ? (
-        <Breadcrumb className="col-span-full">
+        <Breadcrumb className="col-span-full" data-slot="record-breadcrumbs">
           <BreadcrumbList>
             {breadcrumbs.map((crumb, index) => {
               const isLast = index === breadcrumbs.length - 1

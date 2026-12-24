@@ -635,7 +635,7 @@ export function SalesOpsPanel({
                   isApprovalRequester
                     ? t('sales.ops.cannotSelfApprove', {
                         defaultValue:
-                          'Requester cannot approve their own request (SoD)',
+                          'Requester cannot approve their own request (dual approval)',
                       })
                     : undefined
                 }
@@ -767,7 +767,7 @@ export function SalesOpsPanel({
                 >
                   {t('sales.ops.cannotSelfApprove', {
                     defaultValue:
-                      'Requester cannot approve their own request (SoD)',
+                      'Requester cannot approve their own request (dual approval)',
                   })}
                 </p>
               )}
@@ -1036,7 +1036,7 @@ export function SalesOpsPanel({
         <p className="text-xs text-muted-foreground">
           {t('sales.ops.advancedHelp', {
             defaultValue:
-              'Create commission plans, contracts, and fiscal/carrier intents (no list subscriptions yet).',
+              'Create commission plans, contracts, and fiscal/carrier integration requests.',
           })}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -1092,7 +1092,7 @@ export function SalesOpsPanel({
             onClick={() => void runAdvanced(onCreateIntegrationIntent)}
           >
             {t('sales.ops.createIntegrationIntent', {
-              defaultValue: 'Create fiscal/carrier intent',
+              defaultValue: 'Create fiscal/carrier request',
             })}
           </Button>
           <Button

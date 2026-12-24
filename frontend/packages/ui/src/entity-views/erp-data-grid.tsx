@@ -103,8 +103,8 @@ function columnCellClasses(kind: ErpGridColumnKind | undefined, pin: "left" | "r
     kind === "status" && "w-px whitespace-nowrap",
     kind === "reference" && "w-px whitespace-nowrap font-mono text-xs",
     kind === "flag" && "w-px text-center",
-    pin === "left" && "sticky left-0 z-10 bg-background group-hover/row:bg-muted/40 shadow-[1px_0_0_hsl(var(--border))]",
-    pin === "right" && "sticky right-0 z-10 bg-background group-hover/row:bg-muted/40 shadow-[-1px_0_0_hsl(var(--border))]",
+    pin === "left" && "sticky left-0 z-10 bg-card group-hover/row:bg-muted group-data-[grid-active-row=true]/row:bg-muted group-data-[state=selected]/row:bg-accent shadow-[1px_0_0_hsl(var(--border))]",
+    pin === "right" && "sticky right-0 z-10 bg-card group-hover/row:bg-muted group-data-[grid-active-row=true]/row:bg-muted group-data-[state=selected]/row:bg-accent shadow-[-1px_0_0_hsl(var(--border))]",
   )
 }
 
@@ -354,7 +354,7 @@ export function ErpDataGrid<T>({
               >
                 {selectable ? (
                   <TableCell
-                    className="sticky left-0 z-10 w-10 min-w-10 bg-background group-hover/row:bg-muted/40"
+                    className="sticky left-0 z-10 w-10 min-w-10 bg-card group-hover/row:bg-muted group-data-[grid-active-row=true]/row:bg-muted group-data-[state=selected]/row:bg-accent shadow-[1px_0_0_hsl(var(--border))]"
                     onClick={(event) => event.stopPropagation()}
                   >
                     <Checkbox

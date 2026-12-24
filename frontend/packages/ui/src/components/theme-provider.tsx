@@ -87,18 +87,21 @@ export function ThemeProvider({
   paletteStorageKey = PALETTE_STORAGE_KEY,
   shellStorageKey = SHELL_STORAGE_KEY,
 }: ThemeProviderProps) {
-  // Use the supplied defaults for SSR and the first client render so hydration
-  // never depends on browser-only storage.
-  const [theme, setThemeState] = useState<Theme>(defaultTheme);
+  // Use undefined until browser storage is read so hydration matches SSR and
+  // we never overwrite the pre-hydration theme/shell class before mount.
+  const [theme, setThemeState] = useState<Theme>();
   const [colorVisionSupport, setColorVisionState] = useState<boolean>();
   const [palette, setPaletteState] = useState<PaletteId>();
-  const [shell, setShellState] = useState<ShellId>(defaultShell);
+  const [shell, setShellState] = useState<ShellId>();
   const [densityChoice, setDensityChoice] = useState<Density>();
   const [automaticDensity, setAutomaticDensity] = useState<Density>();
   const density = densityChoice ?? automaticDensity;
-  const [systemTheme, setSystemTheme] = useState<"light" | "dark">("light");
+  const [systemTheme, setSystemTheme] = useState<"light" | "dark">();
 
-  const resolvedTheme: "light" | "dark" = theme === "system" ? systemTheme : theme;
+  const activeTheme = theme ?? defaultTheme;
+  const resolvedTheme: "light" | "dark" =
+    activeTheme === "system" ? (systemTheme ?? "light") : activeTheme;
+  const themeReady = theme !== undefined && (theme !== "system" || systemTheme !== undefined);
 
   useLayoutEffect(() => {
     setColorVisionState(readPreference(COLOR_VISION_KEY) === "true");
@@ -115,28 +118,31 @@ export function ThemeProvider({
     setColorVisionState(enabled);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const storedTheme = readPreference(storageKey) as Theme | null;
     if (storedTheme === "light" || storedTheme === "dark" || storedTheme === "system") {
       setThemeState(storedTheme);
+    } else {
+      setThemeState(defaultTheme);
     }
     const storedPalette = readPreference(paletteStorageKey);
     setPaletteState(storedPalette === null ? defaultPalette : parsePalette(storedPalette));
     const storedShell = readPreference(shellStorageKey);
-    if (storedShell !== null) setShellState(parseShell(storedShell));
-  }, [storageKey, paletteStorageKey, shellStorageKey, defaultPalette]);
+    setShellState(storedShell === null ? defaultShell : parseShell(storedShell));
+  }, [storageKey, paletteStorageKey, shellStorageKey, defaultTheme, defaultPalette, defaultShell]);
 
-  useEffect(() => {
-    applyTheme(resolvedTheme);
-  }, [resolvedTheme]);
+  useLayoutEffect(() => {
+    // Preserve the pre-hydration theme class until preferences & system scheme load.
+    if (themeReady) applyTheme(resolvedTheme);
+  }, [themeReady, resolvedTheme]);
 
   useLayoutEffect(() => {
     // Preserve the palette set before hydration until local preferences are ready.
     if (palette) applyPalette(palette);
   }, [palette]);
 
-  useEffect(() => {
-    applyShell(shell);
+  useLayoutEffect(() => {
+    if (shell) applyShell(shell);
   }, [shell]);
 
   useLayoutEffect(() => {
@@ -161,14 +167,14 @@ export function ThemeProvider({
     root.dataset.density = density;
   }, [density, densityChoice]);
 
-  useEffect(() => {
-    if (theme !== "system") return;
+  useLayoutEffect(() => {
+    if (activeTheme !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const updateSystemTheme = () => setSystemTheme(mq.matches ? "dark" : "light");
     updateSystemTheme();
     mq.addEventListener("change", updateSystemTheme);
     return () => mq.removeEventListener("change", updateSystemTheme);
-  }, [theme]);
+  }, [activeTheme]);
 
   const setTheme = useCallback(
     (next: Theme) => {
@@ -202,14 +208,14 @@ export function ThemeProvider({
   return (
     <ThemeContext
       value={{
-        theme,
+        theme: activeTheme,
         resolvedTheme,
         setTheme,
         colorVisionSupport: colorVisionSupport ?? false,
         setColorVisionSupport,
         palette: palette ?? defaultPalette,
         setPalette,
-        shell,
+        shell: shell ?? defaultShell,
         setShell,
         density: density ?? "comfortable",
         setDensity,

@@ -408,7 +408,7 @@ function AiSkillsLoaded({
       {canProvisionSurfaces ? <section aria-labelledby="ai-feature-setup-title" className="space-y-3 rounded-xl border border-border bg-card p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
-            <h2 id="ai-feature-setup-title" className="text-sm font-semibold">AI binding and catalog setup</h2>
+            <h2 id="ai-feature-setup-title" className="text-sm font-semibold">AI workspace setup</h2>
             <p className="text-sm text-muted-foreground">Apply eligible company defaults while preserving custom settings and disabled skills.</p>
           </div>
           <Button
@@ -419,7 +419,7 @@ function AiSkillsLoaded({
             onClick={() => provisionSurfaces.mutate()}
             data-testid="ai-skills-provision-surfaces"
           >
-            {provisionSurfaces.isPending ? "Applying bindings…" : "Apply binding/catalog defaults"}
+            {provisionSurfaces.isPending ? "Applying defaults…" : "Apply default setup"}
           </Button>
         </div>
         {!operatingCompanyId ? (
@@ -478,7 +478,7 @@ function AiSkillsLoaded({
         {matchingSkills.map((skill) => (
           <div
             key={`${skill.skill_key}-${skill.id}`}
-            className="min-w-0 rounded-xl border border-border bg-card p-4 [overflow-wrap:anywhere]"
+            className="min-w-0 rounded-(--panel-radius) border border-border bg-card p-4 [overflow-wrap:anywhere]"
           >
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm font-semibold">{skill.name}</p>
@@ -508,7 +508,8 @@ function AiSkillsLoaded({
                 </Button>
                 <Button
                   type="button"
-                  className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted/50"
+                  size="sm"
+                  variant="outline"
                   disabled={!operatingCompanyId}
                   onClick={() => {
                     if (!operatingCompanyId) return

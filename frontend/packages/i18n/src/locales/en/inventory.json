@@ -45,6 +45,8 @@
       "expiredLots": "Expired lots",
       "openQc": "Open quality failures",
       "summary": "Summary",
+      "summaryColumn": "Exception",
+      "productColumn": "Product",
       "empty": "No open exceptions in this queue."
     },
     "warehouseSetup": {

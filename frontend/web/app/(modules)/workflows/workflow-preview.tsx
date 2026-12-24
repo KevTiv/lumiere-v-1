@@ -166,7 +166,7 @@ export function PreviewInspector({ draft, options, preview, update }: {
     <p className="text-xs leading-relaxed text-muted-foreground">Walk through a single run without creating tasks, starting timers or changing records.</p>
     <ol className="space-y-2 border-b pb-4 text-xs text-muted-foreground">
       {path.map(key => <li key={key} className="flex items-center gap-2">
-        <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <CheckCircle2 className="size-4 shrink-0 text-success" />
         {names[key] ?? draft.steps.find(s => s.key === key)?.name}{outcomes[key] && " · " +
           (draft.steps.find(s => s.key === key)?.kind === "Condition" ? outcomes[key] === "approved" ? "true" : "false" : outcomes[key])}
       </li>)}

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import { DashboardHeader } from "@lumiere/ui/pages/dashboard-header"
 import { resolveApiServerBaseUrl } from "@/lib/api-server-forward"
 import { getBrowserStdbSession } from "@/lib/browser-session"
 import { PreviewComposer } from "./preview-composer"
@@ -18,7 +19,19 @@ export default async function PresentationPreviewPage() {
     },
   }).catch(() => null) : null
   if (response?.status === 401 || response?.status === 403) notFound()
-  if (!response?.ok) return <p role="alert">Module preview is temporarily unavailable.</p>
+  if (!response?.ok) {
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title="Module preview" />
+        <div
+          role="alert"
+          className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground"
+        >
+          Module preview is temporarily unavailable.
+        </div>
+      </div>
+    )
+  }
 
   return <PreviewComposer organizationId={session.organizationId} />
 }

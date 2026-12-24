@@ -11,6 +11,7 @@ import {
   type TimeRangeValue,
 } from '@lumiere/ui';
 import { canUseModuleData } from '@lumiere/ui/lib/module-data-state';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import type { EntityRow } from '@lumiere/ui/lib/entity-view-types';
 import { useErpSession } from '@lumiere/erp-session';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
@@ -76,13 +77,13 @@ export function InventoryClient(props: InventoryClientProps) {
   const switchingCompany = useCompanyHandoff();
   if (!hasValidOrganizationId(props.organizationId)) return <MissingOrganization />;
   if (switchingCompany || !activeCompanyReady || sessionOrganizationId !== props.organizationId) {
-    return <p role="status" className="p-4 text-sm text-muted-foreground">{t('common.loading')}</p>;
+    return <PageSkeleton kind="workspace" aria-label={t('common.loading')} />;
   }
   if (!companyId) {
     return (
-      <p role="status" className="p-4 text-sm text-muted-foreground">
+      <div role="status" className="rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-sm text-muted-foreground">
         {t('financeReview.selectCompany', { defaultValue: 'Select a company' })}
-      </p>
+      </div>
     );
   }
   return (

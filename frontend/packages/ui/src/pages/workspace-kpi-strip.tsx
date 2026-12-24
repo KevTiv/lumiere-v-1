@@ -16,9 +16,9 @@ export interface KpiStripItem {
 
 const toneClasses: Record<NonNullable<KpiStripItem["tone"]>, string> = {
   default: "text-foreground",
-  warning: "text-amber-700 dark:text-amber-400",
+  warning: "text-warning",
   destructive: "text-destructive",
-  positive: "text-emerald-700 dark:text-emerald-400",
+  positive: "text-success",
 }
 
 /**

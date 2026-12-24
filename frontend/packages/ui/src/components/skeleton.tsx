@@ -51,14 +51,26 @@ export function PageSkeleton({ kind, className, ...props }: PageSkeletonProps) {
 
 export function TableSkeleton({ rows = 6 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-border/60">
-      <Skeleton className="h-(--table-head-height)" />
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex items-center justify-between py-(--table-cell-y)">
-          <Skeleton className="h-5 w-1/2" />
-          <Skeleton className="h-4 w-1/4" />
-        </div>
-      ))}
+    <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
+      <div className="grid h-(--table-head-height) grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.75fr)] items-center gap-4 border-b border-divider bg-muted/35 px-3">
+        <Skeleton className="h-3 w-24" />
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="ml-auto h-3 w-14" />
+      </div>
+      <div className="divide-y divide-divider">
+        {Array.from({ length: rows }, (_, i) => (
+          <div
+            key={i}
+            className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.75fr)] items-center gap-4 px-3 py-(--table-cell-y)"
+          >
+            <Skeleton className={cn("h-4", i % 2 === 0 ? "w-3/4" : "w-3/5")} />
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="ml-auto h-4 w-16" />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

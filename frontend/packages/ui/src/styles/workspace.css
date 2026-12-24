@@ -1,16 +1,19 @@
 /* Quiet precision: a small renderer vocabulary, never per-module brand CSS. */
-/* Custom and shared tables use the same cell-content alignment. */
-td {
-  vertical-align: var(--table-cell-align, top);
+/* Custom and shared tables use consistent cell-content alignment while allowing utility overrides. */
+@layer base {
+  td {
+    vertical-align: var(--table-cell-align, middle);
+  }
 }
 
+@layer components {
 .ui-page-header {
   min-height: var(--control-height, 2rem);
   container-type: inline-size;
   container-name: page-header;
 }
 
-/* The title shares the module gutter. Keep its accent in the gutter. */
+/* The title shares the module gutter without a protruding left stripe. */
 [data-ui="page-header"] {
   position: relative;
   container: page-header / inline-size;
@@ -19,16 +22,8 @@ td {
   align-items: start;
   gap: 0.75rem;
   padding-inline-start: 0;
-  padding-block-end: var(--page-header-inset, 1.25rem);
+  padding-block-end: var(--page-header-inset, 1rem);
   border-inline-start: 0;
-}
-[data-ui="page-header"]::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: -0.5rem;
-  inset-block: 0 var(--page-header-inset, 1.25rem);
-  width: 2px;
-  background: hsl(var(--primary) / 0.45);
 }
 [data-ui="page-header"] > * {
   grid-column: 1 / -1;
@@ -242,10 +237,10 @@ td {
   }
 }
 
-/* Keep controls readable on independently coloured rails and headers. */
+/* Keep controls readable with proper typographic hierarchy on independently coloured rails and headers. */
 .ui-workspace-sidebar {
   --foreground: var(--sidebar-foreground);
-  --muted-foreground: var(--sidebar-foreground);
+  --muted-foreground: var(--sidebar-muted-foreground, var(--sidebar-foreground));
   --muted: var(--sidebar-accent);
   --divider: var(--sidebar-border);
   --ring: var(--sidebar-ring);
@@ -255,21 +250,22 @@ td {
   background: hsl(var(--sidebar-title-bg));
   --sidebar-foreground: var(--sidebar-title);
   --foreground: var(--sidebar-title);
-  --muted-foreground: var(--sidebar-title);
-  --ring: var(--sidebar-title);
+  --muted-foreground: var(--sidebar-title-muted, var(--sidebar-title));
+  --ring: var(--sidebar-ring);
 }
 
 .ui-workspace-header {
   --foreground: var(--header-foreground);
-  --muted-foreground: var(--header-foreground);
+  --muted-foreground: var(--header-muted-foreground, var(--header-foreground));
   --sidebar-foreground: var(--header-foreground);
-  --muted: var(--header);
+  --muted: var(--header-muted, var(--header));
   --ring: var(--header-foreground);
   --background: var(--header);
 }
 
 .ui-workspace-header button:is(:hover, [aria-expanded="true"]),
 .ui-sidebar-brand button:is(:hover, [aria-expanded="true"]) {
-  background-color: hsl(var(--foreground) / 0.12);
+  background-color: hsl(var(--foreground) / 0.08);
   color: hsl(var(--foreground));
+}
 }

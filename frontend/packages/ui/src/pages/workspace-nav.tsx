@@ -62,7 +62,8 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 variant="ghost"
                 size="sm"
                 className={cn(
-                  "-mb-px h-auto min-h-9 min-w-0 max-w-full pointer-coarse:min-h-11 gap-1.5 rounded-none border-b-2 border-transparent px-1 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground sm:ml-auto",
+                  workspaceStyles.workspaceLink,
+                  "h-auto sm:ml-auto",
                   activeOverflow && workspaceStyles.workspaceLinkActive,
                 )}
                 aria-current={activeOverflow ? "page" : undefined}
@@ -108,13 +109,12 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
       {localTabs.length > 1 && (
         <ContextTabsList
           aria-label={`${activeWorkspace?.label ?? activeOverflow?.label ?? "Workspace"} views`}
-          className="border-b-0 pt-1"
         >
           {localTabs.map((tab) => (
             <ContextTabsTrigger
               key={tab.id}
               value={tab.id}
-              className="min-h-7 rounded-sm border-b-0 px-2.5 text-xs text-muted-foreground hover:bg-muted/70 hover:text-foreground data-active:font-semibold data-active:text-foreground data-active:underline data-active:underline-offset-4 group-data-[variant=line]/tabs-list:data-active:bg-muted dark:group-data-[variant=line]/tabs-list:data-active:bg-muted"
+              className="px-2.5 py-1.5 text-[13px]"
               data-testid={`module-tab-${moduleId}-${tab.id}`}
             >
               {tab.label}

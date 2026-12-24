@@ -7,32 +7,32 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
 
 function marker(label: string) {
   switch (label) {
-    case "Run started": return { Icon: Play, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" }
+    case "Run started": return { Icon: Play, color: "bg-info/12 text-info" }
     case "Approved": case "Task completed": case "Purchase order confirmed": case "All parallel tasks completed":
-      return { Icon: Check, color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" }
+      return { Icon: Check, color: "bg-success/12 text-success" }
     case "Condition checked": case "Condition matched": case "Condition did not match":
-      return { Icon: GitBranch, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" }
+      return { Icon: GitBranch, color: "bg-info/12 text-info" }
     case "Parallel tasks started":
-      return { Icon: ListChecks, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" }
-    case "Webhook delivered": return { Icon: Webhook, color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" }
-    case "Task escalated": return { Icon: ArrowUp, color: "bg-amber-500/10 text-amber-700 dark:text-amber-300" }
+      return { Icon: ListChecks, color: "bg-info/12 text-info" }
+    case "Webhook delivered": return { Icon: Webhook, color: "bg-success/12 text-success" }
+    case "Task escalated": return { Icon: ArrowUp, color: "bg-warning/12 text-warning" }
     case "Rejected": case "Run cancelled": case "Permission denied":
-      return { Icon: X, color: "bg-rose-500/10 text-rose-700 dark:text-rose-300" }
-    case "Delay elapsed": return { Icon: Clock3, color: "bg-amber-500/10 text-amber-700 dark:text-amber-300" }
+      return { Icon: X, color: "bg-destructive/12 text-destructive" }
+    case "Delay elapsed": return { Icon: Clock3, color: "bg-warning/12 text-warning" }
     default: return { Icon: CircleDot, color: "bg-muted text-muted-foreground" }
   }
 }
 
 export function WorkflowExecutionTrace({ versionName, ...input }: ExecutionInput & { versionName: string }) {
   const { entries, partial, waiting } = executionTrace(input)
-  return <section className="space-y-3 rounded-xl border p-4" aria-label="Execution path">
+  return <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-4" aria-label="Execution path">
     <div className="flex flex-wrap items-baseline justify-between gap-1">
       <h3 className="text-sm font-semibold">Execution path</h3>
       <span className="text-xs text-muted-foreground">Times in UTC</span>
     </div>
     {versionName && <p className="break-words text-sm text-muted-foreground">{versionName}</p>}
-    {waiting && <div className="flex items-center gap-2 rounded-lg bg-amber-500/10 p-3 text-sm">
-      <Clock3 aria-hidden className="size-4 shrink-0 text-amber-700 dark:text-amber-300" />
+    {waiting && <div className="flex items-center gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
+      <Clock3 aria-hidden className="size-4 shrink-0 text-warning" />
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{waiting.status}</p>
         <p className="break-words font-medium">{waiting.name}</p>

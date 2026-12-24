@@ -292,7 +292,7 @@ export function EntityTableBody({
                   rowsAreInteractive &&
                     "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/20",
                   isAiFocused && "bg-primary/10 ring-1 ring-inset ring-primary/40",
-                  isSelected && !isAiFocused && "bg-muted/50",
+                  isSelected && !isAiFocused && "bg-accent/45",
                 )}
               >
                 {showSelectColumn && (
@@ -396,7 +396,7 @@ export function EntityTableBody({
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 pointer-coarse:size-11"
+                            className="h-7 w-7 pointer-coarse:size-11"
                             aria-label="Row actions"
                             data-testid={`entity-row-actions-${key}`}
                           >

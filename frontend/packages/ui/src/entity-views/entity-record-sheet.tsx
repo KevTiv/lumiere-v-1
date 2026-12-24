@@ -77,26 +77,53 @@ export function EntityRecordSheet({
             </SheetHeader>
 
             <SheetBody className={cn(modalRegionClass, "flex flex-col gap-(--section-gap)")}>
-              {(config.statusKey || config.actions || openHref) && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {config.statusKey && statusRaw && (
-                    <Badge variant={statusVariant} className="max-w-full whitespace-normal">{statusLabel}</Badge>
-                  )}
-                  {actions && (
-                    <div className={cn("flex min-w-0 flex-wrap gap-2 [&_button]:h-auto [&_button]:min-h-(--control-height-sm) [&_button]:max-w-full [&_button]:whitespace-normal", typeof config.actions === "function" && "w-full")}>{actions}</div>
-                  )}
-                  {openHref && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="ms-auto"
-                      nativeButton={false}
-                      render={<Link href={openHref} onClick={() => commitRecordListFor(openHref)} />}
-                      data-testid="entity-record-sheet-open"
-                    >
-                      <ExternalLink className="size-4" />
-                      Open
-                    </Button>
+              {((config.statusKey && statusRaw) || actions || openHref) && (
+                <div className="flex flex-col gap-2">
+                  {config.statusKey && statusRaw ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge variant={statusVariant} className="max-w-full whitespace-normal">{statusLabel}</Badge>
+                        {openHref && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="ms-auto shrink-0"
+                            nativeButton={false}
+                            render={<Link href={openHref} onClick={() => commitRecordListFor(openHref)} />}
+                            data-testid="entity-record-sheet-open"
+                          >
+                            <ExternalLink className="size-4" />
+                            Open
+                          </Button>
+                        )}
+                      </div>
+                      {actions && (
+                        <div className="flex min-w-0 flex-wrap items-center gap-2 [&_button]:h-auto [&_button]:min-h-(--control-height-sm) [&_button]:max-w-full [&_button]:whitespace-normal">
+                          {actions}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {actions && (
+                        <div className="flex min-w-0 flex-wrap items-center gap-2 [&_button]:h-auto [&_button]:min-h-(--control-height-sm) [&_button]:max-w-full [&_button]:whitespace-normal">
+                          {actions}
+                        </div>
+                      )}
+                      {openHref && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="ms-auto shrink-0"
+                          nativeButton={false}
+                          render={<Link href={openHref} onClick={() => commitRecordListFor(openHref)} />}
+                          data-testid="entity-record-sheet-open"
+                        >
+                          <ExternalLink className="size-4" />
+                          Open
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

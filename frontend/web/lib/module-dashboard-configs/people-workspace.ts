@@ -111,7 +111,7 @@ export const hrDashboard: DashboardConfig = {
           width: "1/2",
           data: {
             categoryKey: "dept",
-            series: [{ name: "Employees", color: "#6366f1" }],
+            series: [{ name: "Employees", color: "hsl(var(--chart-1))" }],
             values: [],
           },
         },
@@ -129,7 +129,7 @@ export const hrDashboard: DashboardConfig = {
           width: "1/2",
           data: {
             xAxisKey: "month",
-            series: [{ name: "Headcount", color: "#6366f1" }],
+            series: [{ name: "Headcount", color: "hsl(var(--chart-1))" }],
             values: [],
           },
         },
@@ -165,6 +165,29 @@ export const hrModuleConfig = (t: TFunction): ModuleConfig => ({
   title: "HR & People",
   description: "Workforce overview, recruitment, attendance, and performance",
   defaultTab: "dashboard",
+  workspaceNav: {
+    label: t("modules.workspaces.label"),
+    overflowLabel: t("modules.workspaces.advanced"),
+    workspaces: [
+      { id: "overview", label: t("modules.workspaces.overview"), tabIds: ["dashboard"] },
+      {
+        id: "people",
+        label: t("modules.tabGroups.people", { defaultValue: "People" }),
+        tabIds: ["employees", "departments", "org-chart", "job-positions", "recruitment", "onboarding-templates", "performance"],
+      },
+      {
+        id: "timeoff",
+        label: t("modules.tabGroups.timeoff", { defaultValue: "Time off" }),
+        tabIds: ["leaves", "leave-review", "leave-allocations", "attendance", "leave-types"],
+      },
+      {
+        id: "pay",
+        label: t("modules.tabGroups.pay", { defaultValue: "Pay" }),
+        tabIds: ["contracts", "payslips", "payroll-structures", "salary-rules", "benefits"],
+      },
+      { id: "operations", label: t("modules.workspaces.operations"), tabIds: ["operations"] },
+    ],
+  },
   tabGroups: [
     { label: t("modules.tabGroups.people", { defaultValue: "People" }), tabIds: ["employees", "departments", "org-chart", "job-positions", "recruitment", "onboarding-templates", "performance"] },
     { label: t("modules.tabGroups.timeoff", { defaultValue: "Time off" }), tabIds: ["leaves", "leave-allocations", "attendance", "leave-types"] },

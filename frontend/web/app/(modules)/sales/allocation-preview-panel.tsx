@@ -314,7 +314,7 @@ export function AllocationPreviewPanel({
                         </li>
                       ))}
                       {line.backorder ? (
-                        <li className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                        <li className="flex items-center gap-1.5 text-warning">
                           <Badge variant="secondary">BO</Badge>
                           <span>
                             {line.backorder.warehouseName || line.backorder.warehouseCode}
@@ -346,7 +346,7 @@ export function AllocationPreviewPanel({
                         <li key={`${line.lineId}-why-${slice.warehouseId}`}>{slice.rationale}</li>
                       ))}
                       {line.backorder ? (
-                        <li className="text-amber-700 dark:text-amber-400">
+                        <li className="text-warning">
                           {line.backorder.rationale}
                         </li>
                       ) : null}

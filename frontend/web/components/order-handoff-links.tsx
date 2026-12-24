@@ -18,7 +18,7 @@ export function CrossRecordLinks({
   return (
     <div className="space-y-2">
     {result.paymentNotice ? (
-      <p role="alert" className="text-xs text-amber-700 dark:text-amber-300" data-testid={`${testIdPrefix}-payment-${result.paymentNotice.status}`}>{result.paymentNotice.reason}</p>
+      <p role="alert" className="text-xs font-medium text-warning" data-testid={`${testIdPrefix}-payment-${result.paymentNotice.status}`}>{result.paymentNotice.reason}</p>
     ) : null}
     <ul data-testid={`${testIdPrefix}-list`} className="flex flex-wrap items-center gap-2 p-2">
       {result.links.map((link) => (
@@ -42,15 +42,15 @@ export function CrossRecordLinks({
 function handoffToneDot(state?: string): string {
   const normalized = (state ?? "").toLowerCase()
   if (normalized.includes("paid") || normalized.includes("done") || normalized.includes("posted") || normalized.includes("completed")) {
-    return "bg-emerald-500"
+    return "bg-success"
   }
   if (normalized.includes("cancel") || normalized.includes("reject")) {
     return "bg-destructive"
   }
   if (normalized.includes("draft") || normalized.includes("waiting") || normalized.includes("pending")) {
-    return "bg-amber-500"
+    return "bg-warning"
   }
-  return "bg-sky-500"
+  return "bg-info"
 }
 
 /**
@@ -114,7 +114,7 @@ export function OrderHandoffLinks({
         </li>
       ))}
       {handoffs.paymentNotice ? (
-        <li role="alert" data-testid={`${testIdPrefix}-payment-${handoffs.paymentNotice}`} className="text-xs text-amber-700 dark:text-amber-300">
+        <li role="alert" data-testid={`${testIdPrefix}-payment-${handoffs.paymentNotice}`} className="text-xs font-medium text-warning">
           {handoffs.paymentNotice === "relation_unavailable"
             ? "Payment relation is unavailable"
             : "Payment relation failed its identity check"}

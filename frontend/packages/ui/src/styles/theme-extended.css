@@ -37,6 +37,7 @@
   --category-7: 175 45% 34%;
 }
 
+[data-preview-mode="dark"],
 .dark {
   --neutral-50: 0 0% 5%;
   --neutral-100: 0 0% 8%;

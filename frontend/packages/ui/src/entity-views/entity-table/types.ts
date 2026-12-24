@@ -35,6 +35,8 @@ export interface EntityTableProps {
   externalFilter?: { active: boolean; onClear?: () => void }
   /** Optional assistant shortcut shown below primary/secondary CTAs on first-time empty states. */
   emptyAssistantAction?: { label?: string; onClick: () => void }
+  /** Render the outer bordered card frame around the table. Set false when already wrapped inside a Card. */
+  framed?: boolean
 }
 
 export interface PendingConfirmState {

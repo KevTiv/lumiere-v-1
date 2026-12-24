@@ -70,17 +70,17 @@ export function InvoicePreview({
       data-testid="invoice-preview"
       data-invoice-print-root={printRoot ? "" : undefined}
       className={cn(
-        "mx-auto w-full max-w-3xl rounded-xl border border-border bg-white p-6 text-sm text-neutral-900 shadow-sm sm:p-8",
+        "mx-auto w-full max-w-3xl rounded-(--panel-radius) border border-border bg-white p-6 text-sm text-[#18181b] shadow-sm [color-scheme:light] sm:p-8",
         className,
       )}
     >
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
-          <p className="mt-1 text-neutral-500">{model.number || "Draft — number assigned on posting"}</p>
+          <p className="mt-1 text-[#52525b]">{model.number || "Draft — number assigned on posting"}</p>
         </div>
         {model.statusLabel ? (
-          <span className="rounded-full border border-neutral-300 px-3 py-1 text-xs font-medium">
+          <span className="rounded-full border border-[#d4d4d8] px-3 py-1 text-xs font-medium text-[#18181b]">
             {model.statusLabel}
           </span>
         ) : null}
@@ -88,25 +88,25 @@ export function InvoicePreview({
 
       <section className="mt-6 grid gap-4 sm:grid-cols-2">
         <div>
-          <p className="text-xs uppercase tracking-wide text-neutral-500">
+          <p className="text-xs uppercase tracking-wide text-[#52525b]">
             {model.kind === "bill" ? "Vendor" : "Bill to"}
           </p>
           <p className="mt-1 font-medium">{model.partnerName || "—"}</p>
         </div>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-right sm:text-left">
-          <dt className="text-neutral-500">{model.kind === "bill" ? "Bill date" : "Issued"}</dt>
+          <dt className="text-[#52525b]">{model.kind === "bill" ? "Bill date" : "Issued"}</dt>
           <dd className="font-medium">{formatDate(model.invoiceDate)}</dd>
-          <dt className="text-neutral-500">Due</dt>
+          <dt className="text-[#52525b]">Due</dt>
           <dd className="font-medium">{formatDate(model.dueDate)}</dd>
           {model.reference ? (
             <>
-              <dt className="text-neutral-500">Reference</dt>
+              <dt className="text-[#52525b]">Reference</dt>
               <dd className="font-medium">{model.reference}</dd>
             </>
           ) : null}
           {model.paymentReference ? (
             <>
-              <dt className="text-neutral-500">Payment ref.</dt>
+              <dt className="text-[#52525b]">Payment ref.</dt>
               <dd className="font-medium">{model.paymentReference}</dd>
             </>
           ) : null}
@@ -116,7 +116,7 @@ export function InvoicePreview({
       <div className="mt-6 overflow-x-auto">
         <table className="w-full min-w-[420px] border-collapse">
           <thead>
-            <tr className="border-b border-neutral-300 text-left text-xs uppercase tracking-wide text-neutral-500">
+            <tr className="border-b border-[#d4d4d8] text-left text-xs uppercase tracking-wide text-[#52525b]">
               <th className="py-2 pr-2 font-medium">Description</th>
               <th className="px-2 py-2 text-right font-medium">Qty</th>
               <th className="px-2 py-2 text-right font-medium">Price</th>
@@ -126,17 +126,17 @@ export function InvoicePreview({
           <tbody>
             {model.lines.length === 0 ? (
               <tr>
-                <td colSpan={4} className="py-6 text-center text-neutral-500">
+                <td colSpan={4} className="py-6 text-center text-[#52525b]">
                   No lines yet.
                 </td>
               </tr>
             ) : (
               model.lines.map((line) => (
-                <tr key={line.key} className="border-b border-neutral-200 align-top">
+                <tr key={line.key} className="border-b border-[#e4e4e7] align-top">
                   <td className="py-2 pr-2">
                     <span className="font-medium">{line.description || "—"}</span>
                     {line.discount > 0 || line.taxLabel ? (
-                      <span className="block text-xs text-neutral-500">
+                      <span className="block text-xs text-[#52525b]">
                         {[line.discount > 0 ? `${line.discount}% off` : "", line.taxLabel ?? ""].filter(Boolean).join(" · ")}
                       </span>
                     ) : null}
@@ -152,36 +152,36 @@ export function InvoicePreview({
       </div>
 
       <dl className="mt-4 ml-auto grid w-full max-w-xs grid-cols-2 gap-y-1">
-        <dt className="text-neutral-500">Subtotal</dt>
+        <dt className="text-[#52525b]">Subtotal</dt>
         <dd className="text-right tabular-nums">{money(model.totals.subtotal)}</dd>
         {model.totals.taxBreakdown.length > 0
           ? model.totals.taxBreakdown.map((entry) => (
               <div key={entry.label} className="contents">
-                <dt className="text-neutral-500">{entry.label}</dt>
+                <dt className="text-[#52525b]">{entry.label}</dt>
                 <dd className="text-right tabular-nums">{money(entry.amount)}</dd>
               </div>
             ))
           : (
               <>
-                <dt className="text-neutral-500">Tax</dt>
+                <dt className="text-[#52525b]">Tax</dt>
                 <dd className="text-right tabular-nums">{money(model.totals.tax)}</dd>
               </>
             )}
-        <dt className="mt-1 border-t border-neutral-300 pt-2 font-semibold">Total</dt>
-        <dd className="mt-1 border-t border-neutral-300 pt-2 text-right text-base font-semibold tabular-nums">
+        <dt className="mt-1 border-t border-[#d4d4d8] pt-2 font-semibold">Total</dt>
+        <dd className="mt-1 border-t border-[#d4d4d8] pt-2 text-right text-base font-semibold tabular-nums">
           {money(model.totals.total)}
         </dd>
         {model.amountDue !== undefined && Math.abs(model.amountDue - model.totals.total) > 0.005 ? (
           <>
-            <dt className="text-neutral-500">Amount due</dt>
+            <dt className="text-[#52525b]">Amount due</dt>
             <dd className="text-right font-medium tabular-nums">{money(model.amountDue)}</dd>
           </>
         ) : null}
       </dl>
 
       {model.notes?.trim() ? (
-        <section className="mt-6 border-t border-neutral-200 pt-4">
-          <p className="text-xs uppercase tracking-wide text-neutral-500">Notes</p>
+        <section className="mt-6 border-t border-[#e4e4e7] pt-4">
+          <p className="text-xs uppercase tracking-wide text-[#52525b]">Notes</p>
           <p className="mt-1 whitespace-pre-wrap text-sm">{model.notes}</p>
         </section>
       ) : null}

@@ -558,9 +558,6 @@ export function ModularForm({
 
           {aiPanelOpen ? (
             <div className="space-y-3 rounded-lg border border-divider bg-muted/25 p-3.5">
-              <p className={workspaceStyles.sectionDescription}>
-                {t("forms.aiAssist.description", { defaultValue: "Suggestions only update this form after you apply them." })}
-              </p>
               <Textarea
                 variant="plain"
                 aria-label={t("forms.aiAssist.promptLabel", { defaultValue: "Notes for form suggestions" })}
@@ -568,7 +565,7 @@ export function ModularForm({
                 onChange={(event) => setAiPrompt(event.target.value)}
                 placeholder={t("forms.aiAssist.placeholder", { defaultValue: "Paste notes or describe what this form should contain…" })}
                 rows={4}
-                className="max-h-48 min-h-24 resize-y bg-background"
+                className="max-h-48 min-h-24 resize-y"
               />
               {aiValidationNotes.length > 0 ? (
                 <div className="space-y-1">
@@ -740,7 +737,7 @@ export function ModularForm({
         <FormActions
           data-form-actions
           className={cn(
-            scrollable ? "ui-form-actions items-start border-divider bg-background/95 py-3 sm:items-center sm:py-(--panel-padding)" : workspaceStyles.formActions,
+            scrollable ? "ui-form-actions items-start border-divider bg-muted/35 py-3 sm:items-center sm:py-(--panel-padding)" : workspaceStyles.formActions,
             leadingActions ? "justify-between sm:justify-between" : "justify-end",
           )}
         >

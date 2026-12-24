@@ -699,7 +699,16 @@
       "exportFailed": "Could not export the pivot table. Try again.",
       "noSourceReports": "Generate a financial report to preview a pivot.",
       "empty": "Select a generated report to preview the pivot.",
-      "searchPlaceholder": "Search pivot rows…"
+      "searchPlaceholder": "Search pivot rows…",
+      "field": {
+        "accountCode": "Account code",
+        "accountName": "Account name",
+        "accountType": "Account type",
+        "closingDebit": "Closing debit",
+        "closingCredit": "Closing credit",
+        "periodDebit": "Period debit",
+        "periodCredit": "Period credit"
+      }
     },
     "vat": {
       "title": "EU VAT return",

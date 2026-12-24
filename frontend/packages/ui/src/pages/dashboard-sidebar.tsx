@@ -108,8 +108,8 @@ function DashboardSidebarContent({
 
   return (
     <Sidebar collapsible="icon" variant={inWorkspace ? "workspace" : "sidebar"}>
-    <aside id="dashboard-navigation" data-testid="dashboard-sidebar" className="ui-workspace-sidebar flex h-full min-h-0 min-w-0 flex-col bg-sidebar text-sidebar-foreground group-data-[variant=workspace]:rounded-2xl">
-      <div className={cn("ui-sidebar-brand flex h-[52px] rounded-t-[inherit] shrink-0 items-center justify-between gap-1 border-b border-divider px-3", isCollapsed && "justify-center px-0")}>
+    <aside id="dashboard-navigation" data-testid="dashboard-sidebar" className="ui-workspace-sidebar flex h-full min-h-0 min-w-0 flex-col bg-sidebar text-sidebar-foreground">
+      <div className={cn("ui-sidebar-brand flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-1 border-b border-sidebar-border px-3", isCollapsed && "justify-center px-0")}>
         <CompanySwitcher
           variant="sidebar-header"
           collapsed={isCollapsed}
@@ -131,7 +131,13 @@ function DashboardSidebarContent({
       <nav aria-label={t("workspaceShell.navigation", { defaultValue: "Navigation" })}
         className={cn("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-2.5", isCollapsed && "gap-1 px-2 [scrollbar-width:none]")}>
         {navGroups.map((group, groupIndex) => {
-          const groupKey = group.items[0]!.surfaceId
+          const hasProductsAndWarehouse =
+            group.items.some((item) => item.surfaceId === "products") &&
+            group.items.some((item) => item.surfaceId === "warehouse")
+          const visibleItems = hasProductsAndWarehouse
+            ? group.items.filter((item) => item.surfaceId !== "inventory")
+            : group.items
+          const groupKey = group.id || group.items[0]?.surfaceId || ""
           const expanded = !group.label || isCollapsed || !collapsedGroups.includes(groupKey)
           const groupId = `sidebar-category-${groupIndex}`
           return (
@@ -139,13 +145,13 @@ function DashboardSidebarContent({
             {!isCollapsed && group.label && (
               <button type="button" aria-expanded={expanded} aria-controls={groupId}
                 onClick={() => toggleGroup(groupKey)}
-                className={cn("mb-1 flex min-h-(--control-height-sm) w-full items-center justify-between gap-2 rounded-(--control-radius) px-2.5 text-xs font-medium pointer-coarse:min-h-11", itemInteraction, inactiveItem)}>
+                className={cn("mb-1 flex min-h-7 w-full items-center justify-between gap-2 rounded-(--control-radius) px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground pointer-coarse:min-h-11", itemInteraction)}>
                 <span className="truncate">{group.label}</span>
                 <ChevronDown aria-hidden="true" className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")} />
               </button>
             )}
             <div id={groupId} hidden={!expanded} className="flex flex-col gap-0.5">
-              {group.items.map((item) => {
+              {visibleItems.map((item) => {
                 const Icon = item.icon
                 const active = isActive(item.href)
                 const hasAccess = checkPermission(item.resource, "read").allowed
@@ -162,7 +168,7 @@ function DashboardSidebarContent({
                       aria-current={active ? "page" : undefined}
                       onClick={() => setOpenMobile(false)}
                       onMouseEnter={() => router.prefetch(item.href)}
-                      className={cn(itemLayout, itemInteraction, active ? activeItem : inactiveItem)}
+                      className={cn("group/nav-link", itemLayout, itemInteraction, active ? activeItem : inactiveItem)}
                     >
                       <Icon className="size-4 shrink-0" />
                       {!isCollapsed && (
@@ -171,8 +177,12 @@ function DashboardSidebarContent({
                       {badgeCount > 0 ? (
                         <span
                           className={cn(
-                            "inline-flex h-[18px] min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground",
-                            isCollapsed ? "absolute -top-0.5 -right-0.5 h-4 min-w-4 bg-primary px-1 text-primary-foreground" : "ml-auto",
+                            "inline-flex h-[18px] min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums transition-colors",
+                            isCollapsed
+                              ? "absolute -top-0.5 -right-0.5 h-4 min-w-4 bg-sidebar-primary px-1 text-sidebar-primary-foreground ring-1 ring-sidebar"
+                              : active
+                                ? "ml-auto bg-sidebar-primary-foreground/15 text-sidebar-primary-foreground"
+                                : "ml-auto bg-sidebar-foreground/10 text-sidebar-foreground/80 group-hover/nav-link:bg-sidebar-foreground/15 group-hover/nav-link:text-sidebar-accent-foreground",
                           )}
                         >
                           {badgeCount > 99 ? "99+" : badgeCount}

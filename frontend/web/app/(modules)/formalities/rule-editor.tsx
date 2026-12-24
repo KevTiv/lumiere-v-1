@@ -2,6 +2,7 @@
 import { useRef, useState, type FormEvent } from "react"
 import { useQuery, useMutation } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui/components/button"
+import { Input } from "@lumiere/ui/components/input"
 import { RuleRevisionChanges } from "./rule-revision-changes"
 import { FormalitySelect } from "./formality-select"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
@@ -399,9 +400,10 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
             )}
             {manager && head.stage === "active" && (
               <>
-                <input
+                <Input
                   aria-label="Suspension reason"
                   placeholder="Suspension reason"
+                  className="w-56"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                 />

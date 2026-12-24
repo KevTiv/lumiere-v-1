@@ -8,6 +8,8 @@ import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-
 import { useTranslation } from "@lumiere/i18n"
 import { AssistantGuideViewer } from "@lumiere/ui"
 import { Button } from "@lumiere/ui/components/button"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
+import { DashboardHeader } from "@lumiere/ui/pages/dashboard-header"
 import { useUnsavedChangesGuard } from "@lumiere/ui/forms/use-unsaved-changes-guard"
 import type { GuideDocument } from "@lumiere/ui/lib/assistant-guide-types"
 import { useAssistantGuideConversation } from "@/lib/assistant-guide-context"
@@ -93,14 +95,39 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
     router.replace(`/documents/knowledge/${guideId}?${query}`)
   }
 
-  return <div className="flex min-h-[calc(100dvh-5rem)] min-w-0 flex-col p-(--panel-padding) sm:p-(--group-gap)">
+  const guideLabel = guide?.title?.trim() || `#${guideId}`
+  const savedGuidesHref = companyId ? guideLibraryHref(String(companyId), guide?.module) : "/documents"
+
+  return <div className="flex min-h-[calc(100dvh-5rem)] min-w-0 flex-col space-y-(--group-gap)">
     {navigationGuard}
-    <nav className="mb-(--section-gap) flex flex-wrap items-center gap-(--section-gap) text-sm" aria-label={t("aiChat.guide.navigation", { defaultValue: "Guide navigation" })}>
-      <Link href={backHref} className="text-primary underline underline-offset-4">{t("aiChat.guide.backToTask", { defaultValue: "Back to task" })}</Link>
-      <Link href={companyId ? guideLibraryHref(String(companyId), guide?.module) : "/documents"} className="text-muted-foreground underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link>
-    </nav>
-    {!inCompany ? <p role="alert" className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground">{t("aiChat.guide.chooseCompany", { defaultValue: "Select the company this guide belongs to before opening it." })}</p>
-      : !parseGuideId(guideId) || revision === null ? <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{t("aiChat.guide.invalidReference", { defaultValue: "This guide link is invalid." })}</p>
+    <DashboardHeader
+      title={guideLabel}
+      breadcrumbs={[
+        { label: "Documents", href: "/documents" },
+        { label: "Knowledge base", href: "/documents/knowledge" },
+        { label: guideLabel },
+      ]}
+      secondaryAction={
+        <>
+          <Button variant="outline" size="sm" render={<Link href={backHref} />} nativeButton={false}>
+            {t("aiChat.guide.backToTask", { defaultValue: "Back to task" })}
+          </Button>
+          <Button variant="outline" size="sm" render={<Link href={savedGuidesHref} />} nativeButton={false}>
+            {t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}
+          </Button>
+        </>
+      }
+    />
+    {!inCompany ? (
+      <div role="alert" className="rounded-(--panel-radius) border border-warning/35 bg-warning/8 px-4 py-3 text-sm text-foreground">
+        {t("aiChat.guide.chooseCompany", { defaultValue: "Select the company this guide belongs to before opening it." })}
+      </div>
+    )
+      : !parseGuideId(guideId) || revision === null ? (
+        <div role="alert" className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+          {t("aiChat.guide.invalidReference", { defaultValue: "This guide link is invalid." })}
+        </div>
+      )
       : guide ? <div className="flex h-[calc(100dvh-10rem)] min-h-96 flex-col overflow-hidden rounded-lg border border-border bg-card">
         <AssistantGuideViewer document={guide} {...revisions} busy={busy} error={error} onDirtyChange={setDirty}
           onLoadVerificationChoices={async()=>{
@@ -163,7 +190,19 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
             } finally { setSaving(false) }
           }} />
       </div>
-      : error ? <div className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4"><p role="alert" className="text-sm text-destructive">{error}</p><Button type="button" variant="outline" size="sm" onClick={() => retryVerification.current?.()}>{t("aiChat.guide.retryAccess", { defaultValue: "Retry access check" })}</Button></div>
-      : <p role="status" className="text-sm text-muted-foreground">{t("aiChat.guide.loading", { defaultValue: "Loading the guide in your current access scope…" })}</p>}
+      : error ? (
+        <div className="space-y-3 rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 p-4">
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => retryVerification.current?.()}>
+            {t("aiChat.guide.retryAccess", { defaultValue: "Retry access check" })}
+          </Button>
+        </div>
+      )
+      : (
+        <PageSkeleton
+          kind="record"
+          aria-label={t("aiChat.guide.loading", { defaultValue: "Loading the guide in your current access scope…" })}
+        />
+      )}
   </div>
 }

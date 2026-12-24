@@ -146,12 +146,12 @@ export function WarehouseViewer({
         {view === 'floor' ? (
           <WarehouseFloorPlan lowStockLocationIds={lowStockLocationIds} />
         ) : (
-          <div className="relative min-h-0 flex-1" data-testid="warehouse-3d-canvas">
+          <div className="relative min-h-0 flex-1 bg-muted/60 dark:bg-background" data-testid="warehouse-3d-canvas">
             <Canvas
               shadows
-              gl={{ antialias: true, alpha: false }}
+              gl={{ antialias: true, alpha: true }}
               dpr={[1, 2]}
-              style={{ background: '#0f172a' }}
+              className="bg-transparent"
             >
               <Suspense fallback={null}>
                 <WarehouseScene

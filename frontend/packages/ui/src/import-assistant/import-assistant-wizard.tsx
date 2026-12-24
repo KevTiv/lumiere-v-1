@@ -657,7 +657,7 @@ export function ImportAssistantWizard({
           ) : null}
 
           {isRetrySession && step !== "done" ? (
-            <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-800 dark:text-amber-200">
+            <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
               {t("common.importAssistant.retrySessionHint", { count: rows.length })}
             </div>
           ) : null}
@@ -688,7 +688,7 @@ export function ImportAssistantWizard({
                     })}
                   </p>
                   {safety?.isSafeForAi ? (
-                    <p className="mt-2 flex items-center gap-1 text-emerald-600">
+                    <p className="mt-2 flex items-center gap-1 text-success">
                       <CheckCircle2 className="h-4 w-4" />
                       {t("common.importAssistant.safetyPassed")}
                     </p>

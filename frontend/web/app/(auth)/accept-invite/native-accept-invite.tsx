@@ -26,7 +26,7 @@ export default function NativeAcceptInvitePage() {
   if (!token) {
     return (
       <Card>
-        <CardContent className="pt-8 pb-6 text-center space-y-4">
+        <CardContent className="py-6 text-center space-y-4">
           <p className="text-base font-medium">{t("auth.acceptInvite.invalidTitle")}</p>
           <p className="text-sm text-muted-foreground">{t("auth.acceptInvite.invalidDescription")}</p>
           <Link href="/sign-in" className="text-sm font-medium hover:underline">
@@ -113,7 +113,11 @@ export default function NativeAcceptInvitePage() {
             />
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
 
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading ? t("auth.acceptInvite.submitting") : t("auth.acceptInvite.submit")}

@@ -271,13 +271,14 @@ function FarmList({
         secondaryAction={
           <>
             {canConfigure && query.isSuccess && (
-              <Button variant="outline" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>
+              <Button size="sm" variant="outline" aria-expanded={setupOpen} onClick={() => setSetupOpen(!setupOpen)}>
                 {t("batchFlow.setup")}
               </Button>
             )}
             {comparison && (
               <Button
                 type="button"
+                size="sm"
                 variant="outline"
                 aria-expanded={pinned ? undefined : showComparison}
                 onClick={() => {
