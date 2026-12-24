@@ -47,7 +47,8 @@ fn inspect(submission: Submission, documents: &[Document]) -> Result<Evidence, A
     }
     let mut lengths = BTreeMap::new();
     for (file, document) in originals.iter().zip(documents) {
-        if !file.file_name.to_ascii_lowercase().ends_with(".csv") || file.sha256 != document.checksum
+        if !file.file_name.to_ascii_lowercase().ends_with(".csv")
+            || file.sha256 != document.checksum
         {
             return Err(stale());
         }
@@ -119,7 +120,9 @@ pub(super) async fn connect(
         actor: ctx.actor_identity(),
     };
     if super::super::rollout_guard::refusal().await.is_some() {
-        return Err(ApiError::Unavailable("Import preparation is paused.".into()));
+        return Err(ApiError::Unavailable(
+            "Import preparation is paused.".into(),
+        ));
     }
     if batch < 1
         || !(1..=1000).contains(&body.revisions.len())

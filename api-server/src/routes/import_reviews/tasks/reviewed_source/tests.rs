@@ -44,14 +44,16 @@ fn revision(id: &str, revision: i32) -> Revision {
 fn rejects_stale_partial_duplicate_and_unverified_coordinates() -> Result<()> {
     let saved = evidence()?;
     let source = original(&saved);
-    let valid = |items: &[Revision], source| {
-        verify_rows(items, [("14".into(), 4, source)], &saved).is_ok()
-    };
+    let valid =
+        |items: &[Revision], source| verify_rows(items, [("14".into(), 4, source)], &saved).is_ok();
     ensure!(valid(&[revision("14", 4)], source.clone()));
     ensure!(!valid(&[], source.clone()));
     ensure!(!valid(&[revision("14", 3)], source.clone()));
     for id in ["14", "15"] {
-        ensure!(!valid(&[revision("14", 4), revision(id, 4)], source.clone()));
+        ensure!(!valid(
+            &[revision("14", 4), revision(id, 4)],
+            source.clone()
+        ));
     }
     for bad in [
         SourceReference {
