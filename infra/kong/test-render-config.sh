@@ -38,6 +38,16 @@ assert_contains 'policy: cluster'
 assert_contains "- /health/ready"
 assert_contains "body: '{\"status\":\"ok\",\"service\":\"api-gateway\"}'"
 
+# A prefix with strip_path and a service path appends the remaining text
+# as a new segment, breaking directory, version and activity requests.
+sales="$(sed -n '/^  - name: api-sales$/,/^    plugins:/p' "$tmp/kong.yml")"
+for line in '    url: http://web.railway.internal:3000' '          - /api/sales' '        strip_path: false'; do
+  if ! printf '%s\n' "$sales" | grep -Fxq -- "$line"; then
+    echo "render-kong-config test: sales and workbook paths must reach the web service unchanged" >&2
+    exit 1
+  fi
+done
+
 if grep -Eq '__[A-Z0-9_]+__' "$tmp/kong.yml"; then
   echo 'render-kong-config test: unresolved placeholder' >&2
   exit 1

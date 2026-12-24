@@ -276,13 +276,14 @@ services:
         strip_path: true
     plugins: *auth_plugins
 
+  # Preserve both /api/sales/... and /api/sales-workbook-* verbatim.
   - name: api-sales
-    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__/api/sales
+    url: http://__WEB_UPSTREAM_HOST__:__WEB_UPSTREAM_PORT__
     routes:
       - name: api-sales
         paths:
           - /api/sales
-        strip_path: true
+        strip_path: false
     plugins: &domain_plugins
       - name: rate-limiting
         config:
