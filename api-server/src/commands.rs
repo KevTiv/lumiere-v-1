@@ -222,10 +222,61 @@ pub(crate) async fn dispatch_session_reducer(
     reducer: &str,
     args: Value,
 ) -> Result<TrustedOperationContext, ApiError> {
+    let contract = session_reducer_contract(reducer)?;
+    dispatch_scoped_command(state, session, contract, args).await
+}
+
+// Reviewed changesets must never open these reducers to generic ERP commands.
+// Reject incomplete releases, including any drift in argument names or order.
+fn changeset_contract(reducer: &str) -> Option<&'static ReducerContract> {
+    let (operation, tail): (&str, &[&str]) = match reducer {
+        "assign_import_sku" => ("erp.assign_import_sku", &["idempotency_key", "review_json"]),
+        "amend_reviewed_import_draft" => ("erp.amend_reviewed_import_draft", &["request_json"]),
+        _ => return None,
+    };
+    let contract = stdb_client::reducer_contract(reducer)?;
+    (contract.name == reducer
+        && contract.contract_operation_id == operation
+        && contract.exposure == Exposure::Denied
+        && contract.organization_position == Some(0)
+        && contract.company_position == Some(1)
+        && contract.params.len() == 2 + tail.len()
+        && contract.params[0].name == "organization_id"
+        && contract.params[0].kind == ScalarKind::UnsignedInteger
+        && contract.params[1].name == "company_id"
+        && contract.params[1].kind == ScalarKind::UnsignedInteger
+        && contract.params[2..]
+            .iter()
+            .zip(tail)
+            .all(|(param, name)| param.name == *name && param.kind == ScalarKind::String))
+    .then_some(contract)
+}
+
+pub(crate) fn changeset_mutation_available(reducer: &str) -> bool {
+    changeset_contract(reducer).is_some()
+}
+
+pub(crate) async fn dispatch_changeset_mutation(
+    state: &AppState,
+    session: &ApiSession,
+    reducer: &str,
+    args: Value,
+) -> Result<(), ApiError> {
+    let contract = changeset_contract(reducer)
+        .ok_or_else(|| ApiError::Forbidden("Reviewed command unavailable".into()))?;
+    dispatch_scoped_command(state, session, contract, args).await?;
+    Ok(())
+}
+
+async fn dispatch_scoped_command(
+    state: &AppState,
+    session: &ApiSession,
+    contract: &'static ReducerContract,
+    args: Value,
+) -> Result<TrustedOperationContext, ApiError> {
     let args = args.as_array().cloned().ok_or_else(|| {
         ApiError::Internal("trusted route reducer arguments must be an array".into())
     })?;
-    let contract = session_reducer_contract(reducer)?;
     let client = state.client_with_token(&session.stdb_token);
     let context = TrustedOperationContext::from_session_with_placement(
         session,

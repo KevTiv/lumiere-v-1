@@ -21,6 +21,8 @@ import { OrgChartPanel, HrOpsQueuePanel } from "../../../../app/(modules)/hr/hr-
 import { createBomComponentsField } from "../../../../app/(modules)/manufacturing/bom-components-field"
 import { ProjectGanttPanel } from "../../../../app/(modules)/projects/projects-panels"
 import { PurchaseDiscrepancyPanel } from "../../../../app/(modules)/purchasing/purchase-discrepancy-panel"
+import { BillLineCorrectionDialog } from "../../../../app/(modules)/accounting/bill-line-correction-dialog"
+import { RevisionReview } from "./revision-review"
 
 // Only the presentation components run here. All records and interactions are local.
 const noWrite = () => {}
@@ -197,8 +199,30 @@ function Requirements() {
   )
 }
 
+function BillCorrection() {
+  const [client] = useState(() => new QueryClient())
+  const [open, setOpen] = useState(false)
+  return (
+    <QueryClientProvider client={client}>
+      <button type="button" onClick={() => setOpen(true)}>Correct draft bill</button>
+      {open && <BillLineCorrectionDialog
+        review={{
+          billId: "284", lineId: "78", productId: "2", currencyId: "17", orderLineId: "7", order: "PO-1042",
+          priceUnit: 10, quantity: 120, received: 114, orderPrice: 11, discount: 0,
+        }}
+        companyId={2n} currencyCode="USD" isPending={false}
+        onClose={() => setOpen(false)} onSave={async () => {}}
+      />}
+    </QueryClientProvider>
+  )
+}
+
 function Preview({ view }: { view: string }) {
   switch (view) {
+    case "bill-correction":
+      return <BillCorrection />
+    case "revisions":
+      return <RevisionReview />
     case "manufacturing":
       return <Materials />
     case "pos":

@@ -8,6 +8,7 @@ import {
   compareAgreementRevisions,
   evaluateActivationReadiness,
   extractAgreementRows,
+  formatMinorCurrency,
   planAmendmentReminderReplacement,
   summarizeAgreementPortfolio,
 } from "./agreement-lifecycle-model"
@@ -427,4 +428,29 @@ test("extractAgreementRows, portfolio summary, and e-sign callback metadata enco
     "cfo@tenant.example",
     "dana@northwind.example",
   ])
+})
+
+test("agreement totals use currency precision and preserve exact minor units", () => {
+  assert.match(formatMinorCurrency(490000, "RWF"), /^RWF\s*490,000$/)
+  assert.match(formatMinorCurrency(11125, "KWD"), /^KWD\s*11\.125$/)
+  assert.equal(formatMinorCurrency(Number.MAX_SAFE_INTEGER, "USD"), "$90,071,992,547,409.91")
+  assert.equal(formatMinorCurrency(0, "USD"), "$0.00")
+  assert.equal(formatMinorCurrency(5, ""), "—")
+  assert.equal(formatMinorCurrency(5, "ZZZ"), "—")
+  assert.equal(formatMinorCurrency(2 ** 53, "USD"), "—")
+  const [first] = sampleAgreement().revisions
+  const updated = { ...first, terms: { ...first.terms, currency: "RWF" } }
+  assert.deepEqual(compareAgreementRevisions(first, updated).termDiffs.map((row) => row.field), ["currency", "totalValueMinor"])
+})
+
+test("agreement and source document must both match the selected company and record", () => {
+  const agreement = sampleAgreement()
+  const scope = { organizationId: 1, companyId: 10 }
+  const doc = { id: 42, companyId: 10n, metadata: JSON.stringify({ commercialAgreement: agreement }) }
+  assert.equal(extractAgreementRows([doc], scope).length, 1)
+  for (const bad of [{ ...doc, id: 32 }, { ...doc, companyId: null }, { ...doc, companyId: 11n }]) {
+    assert.equal(extractAgreementRows([bad], scope).length, 0)
+  }
+  assert.equal(extractAgreementRows([doc], { ...scope, organizationId: 2 }).length, 0)
+  assert.equal(extractAgreementRows([{ ...doc, companyId: 11n }], { ...scope, companyId: 11 }).length, 0)
 })

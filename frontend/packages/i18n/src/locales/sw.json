@@ -585,6 +585,10 @@
       }
     },
     "worklists": {
+      "outstanding": "Salio linalodaiwa",
+      "totals": "Jumla za hati",
+      "balanceHint": "Inajumuisha hati zilizochelewa kulipwa na zilizolipwa kwa sehemu ambazo bado zina salio.",
+      "matchingRecord": "rekodi inayolingana",
       "scopeRequired": "Chagua shirika na kampuni ili kuona rekodi hizi.",
       "incompleteScope": "Utambulisho wa rekodi au wigo wa kampuni haupatikani. Onyesha upya rekodi kamili kabla ya kutumia orodha hii ya kazi.",
       "openStatus": "Wazi",
@@ -2586,7 +2590,12 @@
       "quantity": "Kiasi cha bili",
       "price": "Bei kwa kipimo",
       "unavailable": "Mstari huu wa bili hauna chanzo halisi cha agizo la ununuzi kinachotumika. Sasisha na ukague asili yake.",
-      "description": "Kagua bili ya msambazaji na usahihishe thamani zake za kiuchumi. Bei ya kipimo ya agizo la ununuzi: {{price}}; kiasi kilichopokelewa: {{received}}. Gharama, madeni ya kulipa, jumla za bili na kiasi kilichotozwa cha agizo la ununuzi husasishwa pamoja. Punguzo zilizopo huhifadhiwa. Safu za kodi za asilimia zilizounganishwa na kiasi cha sarafu hukokotolewa upya kwa kutumia kiwango cha ubadilishaji cha tarehe ya bili. Ushahidi wa kodi au sarafu usiolingana lazima ukaguliwe; usipanue uvumilivu wa ulinganishaji ili kuondoa tofauti."
+      "description": "Agizo linaonyesha bei ya kipimo ya {{price}} na kiasi kilichopokelewa cha {{received}}.",
+      "source": "Bili #{{bill}} · Mstari #{{line}} · {{order}} · Mstari wa agizo #{{orderLine}}",
+      "effect": "Bili itabaki kama rasimu. Kuhifadhi husasisha gharama, madeni, jumla na kiasi kilichotozwa kwenye agizo. Seva huhifadhi punguzo na kukokotoa upya kodi za asilimia na kiasi cha fedha kwa kiwango cha ubadilishaji cha tarehe ya bili. Tatua tofauti kabla ya kuingiza kwenye leja.",
+      "saved": "Rasimu iliyohifadhiwa",
+      "proposed": "Badiliko lililopendekezwa",
+      "invalid": "Weka kiasi kikubwa kuliko sifuri na bei ya kipimo ya sifuri au zaidi. Hakikisha jumla iko ndani ya mipaka."
     },
     "importReview": {
       "title": "Jumla za udhibiti za chanzo",
@@ -5516,6 +5525,39 @@
       "apply": "Tumia mapendekezo"
     },
     "listToolbar": {
+      "sync": "Mionekano yako binafsi ya kampuni hii husawazishwa kwenye vifaa vyako vyote.",
+      "conflict": "Kifaa kingine kimebadilisha mionekano hii. Onyesha upya na ukague kabla ya kuhifadhi tena.",
+      "denied": "Ruhusa zimebadilika. Onyesha upya ili ukague ruhusa zako.",
+      "failed": "Imeshindikana kusawazisha mionekano. Mabadiliko yako hayajathibitishwa.",
+      "readOnly": "Unaweza kutumia mionekano. Unahitaji ruhusa kuhifadhi mionekano binafsi.",
+      "updated": "Mwonekano chaguomsingi umesasishwa. Utaanza kutumika orodha hii itakapofunguliwa tena.",
+      "companyDefault": "Chaguomsingi la kampuni",
+      "roleDefault": "Chaguomsingi la jukumu",
+      "applyDefault": "Tumia chaguomsingi",
+      "legacy": "Katika kivinjari hiki pekee. Tumia mwonekano kisha uuhifadhi ili uusawazishe.",
+      "manage": "Dhibiti chaguomsingi za kampuni {{company}}",
+      "audience": "Walengwa",
+      "choose": "Chagua kampuni au jukumu",
+      "everyone": "Kila mtu katika kampuni hii",
+      "defaultName": "Jina la mwonekano chaguomsingi",
+      "setDefault": "Tumia mwonekano wa sasa",
+      "removeDefault": "Ondoa chaguomsingi",
+      "existing": "Chaguomsingi la sasa · {{name}}",
+      "publishPrompt": "Je, unataka kushiriki “{{name}}” kama chaguomsingi la {{audience}}?",
+      "clearPrompt": "Ondoa chaguomsingi la {{audience}}?",
+      "limit": "Una mionekano 20. Badilisha au futa mwonekano mmoja ili uhifadhi mwingine.",
+      "publishGrant": "Mionekano chaguomsingi ya orodha",
+      "columns": "Safu wima",
+      "savedViews": "Mionekano iliyohifadhiwa",
+      "noSaved": "Mionekano uliyohifadhi itaonekana hapa.",
+      "saveCurrent": "Hifadhi mwonekano wa sasa",
+      "viewName": "Jina la mwonekano",
+      "deleteSaved": "Futa {{name}}",
+      "replace": "Badilisha",
+      "presets": "Mipangilio ya safu wima",
+      "allColumns": "Safu wima zote",
+      "visibleColumns": "Safu wima {{visible}} kati ya {{total}}",
+      "savesLayout": "Inajumuisha utafutaji wako, vichujio na safu wima zinazoonekana.",
       "filters": "Vichujio",
       "more": "Zaidi",
       "clearSelection": "Ondoa uteuzi",
@@ -6159,6 +6201,8 @@
     "resetDescription": "Rejesha hati hii iliyoghairiwa kuwa rasimu ili ihaririwe? Hati ambazo hazijawahi kuingizwa katika daftari la uhasibu pekee ndizo zinaweza kurejeshwa."
   },
   "recordChanges": {
+    "search": "Tafuta mabadiliko",
+    "showing": "Inaonyesha mabadiliko {{shown}} kati ya {{total}}",
     "valueAbsent": "Sehemu haipo",
     "valueRestricted": "Imezuiliwa",
     "valueUnavailable": "Thamani haikurekodiwa",
@@ -6380,7 +6424,8 @@
     "conflict": "Neno au bidhaa inakinzana na taarifa zilizopo. Kagua data ya sasa kabla ya kujaribu tena.",
     "unverified": "Haikuwezekana kuthibitisha mabadiliko. Kagua msamiati wa sasa kabla ya kujaribu tena.",
     "unavailable": "Msamiati au bidhaa za kampuni hazipatikani.",
-    "refresh": "Pakia msamiati upya"
+    "refresh": "Pakia msamiati upya",
+    "restoreImpact": "Kurejesha neno hili kutaathiri uingizaji wa data wa baadaye. Idadi ya ukaguzi na rasimu inapatikana kwa maneno yanayotumika tu."
   },
   "crm": {
     "attribution": {
@@ -7028,6 +7073,8 @@
         }
       },
       "mergeContacts": {
+        "archive": "Mwasiliani wa kuhifadhi kwenye kumbukumbu",
+        "keep": "Mwasiliani wa kubakiza",
         "title": "Unganisha wawasiliani",
         "description": "Chagua rekodi ya mwasiliani ya kuhifadhi. Nyingine itahifadhiwa kwenye kumbukumbu na rekodi zinazohusiana zitaelekezwa upya.",
         "sections": {
@@ -7542,6 +7589,25 @@
     }
   },
   "documents": {
+    "revisions": {
+      "revision": "Toleo {{number}}",
+      "compare": "Linganisha",
+      "history": "Historia",
+      "empty": "Bado hakuna matoleo.",
+      "unchanged": "Hakuna mabadiliko ya masharti au vifungu.",
+      "clauses": "Vifungu · {{total}}",
+      "title": "Kichwa cha kifungu",
+      "category": "Aina",
+      "material": "Kifungu muhimu",
+      "materiality": "Muhimu",
+      "materialChanges": "Mabadiliko muhimu",
+      "effectiveDate": "Tarehe ya kuanza kutumika",
+      "endDate": "Tarehe ya mwisho",
+      "autoRenews": "Kuongeza muda kiotomatiki",
+      "noticeDays": "Muda wa ilani kwa siku",
+      "renewalMonths": "Muda wa nyongeza kwa miezi",
+      "law": "Sheria inayotumika"
+    },
     "library": {
       "title": "Faili zangu",
       "organization": "Shirika langu",
@@ -8681,6 +8747,7 @@
       }
     },
     "workflow": {
+      "refusedLines": "Ripoti ilipokataliwa, gharama ziliondolewa na kurejeshwa kwenye rasimu. Gharama zilizosahihishwa zinaweza kuonekana kwenye ripoti mpya.",
       "expenseTitle": "Gharama",
       "reportTitle": "Ripoti ya matumizi",
       "actionsTitle": "Vitendo",
@@ -9773,6 +9840,10 @@
       }
     },
     "workflow": {
+      "currentRequest": "Ombi la sasa",
+      "created": "Iliundwa",
+      "firstApprover": "Muidhinishaji wa kwanza",
+      "secondApprover": "Muidhinishaji wa pili",
       "approvalTimeline": "Ratiba ya uidhinishaji"
     },
     "operationsTab": "Shughuli",
@@ -10803,7 +10874,8 @@
       "reviewApproved": "Ombi #{{id}} limeidhinishwa.",
       "reviewDone": "Ombi #{{id}} limekataliwa au limeshindwa kutumika.",
       "reviewSource": "Ghala #{{warehouse}} · Imewasilishwa na {{actor}}",
-      "reviewBaseline": "Iliyotarajiwa {{expected}} · Iliyohesabiwa {{counted}} · Toleo {{revision}}",
+      "reviewExpected": "Iliyotarajiwa katika toleo {{revision}}",
+      "reviewItem": "Kipindi #{{cycle}} · Bidhaa #{{product}} · Eneo #{{location}}",
       "reviewLot": "Fungu nambari {{id}}",
       "reviewApprove": "Idhinisha hesabu",
       "reviewReject": "Kataa hesabu",
@@ -11720,6 +11792,7 @@
       }
     },
     "rowActions": {
+      "outputQuantity": "Kiasi cha bidhaa inayozalishwa",
       "description": "Tekeleza vitendo vya mtiririko wa kazi kwa rekodi iliyochaguliwa.",
       "runAction": "Tekeleza kitendo",
       "importSubmit": "Ingiza",
@@ -12883,6 +12956,9 @@
       "showOcr": "Kagua maandishi ya risiti",
       "ocrTruncated": "Maandishi hayajakamilika. Kagua faili asili na uingize thamani wewe mwenyewe.",
       "ocrCheck": "Kagua kila thamani dhidi ya nakala asili. Kuchagua thamani kunasasisha rasimu pekee.",
+      "fromReceipt": "Kwenye risiti",
+      "currentDraft": "Rasimu ya sasa",
+      "proposed": "Sahihisho lililopendekezwa",
       "useOcr": "Tumia {{field}} · {{value}}",
       "ocrNoChanges": "Hakuna mapendekezo mapya ya sehemu. Thibitisha rasimu dhidi ya nakala asili.",
       "includeScanned": "Jumuisha faili za ujumbe uliochaguliwa (3 MiB kila moja). Seva lazima ithibitishe kila faili kuwa haina programu hasidi kabla ya kupakua, kutoa maandishi au kuidhinisha.",
@@ -13161,6 +13237,7 @@
       "unavailable": "Haikuweza kuthibitisha shughuli hii au upatikanaji wake. Onyesha upya kalenda na ujaribu tena."
     },
     "sync": {
+      "mergeResult": "Muda kwenye kalenda zote mbili baada ya kuunganisha",
       "both": "Kalenda zote mbili zimebadilika. Chagua muda uliotengwa wa kubakiza.",
       "cancel": "Ghairi kipindi hiki cha shughuli? Rekodi iliyoghairiwa inabaki katika Lumière ili usawazishaji uweze kuachilia muda uliotengwa unaohusishwa.",
       "cancelled": "Imeghairiwa",
@@ -13686,7 +13763,7 @@
         "partnerEmail": "Barua pepe",
         "state": "Hali",
         "priority": "Kipaumbele",
-        "slaReached": "SLA imefikiwa",
+        "slaReached": "Ukiukaji wa SLA umerekodiwa",
         "slaDeadline": "Muda wa mwisho wa SLA",
         "createdAt": "Imeundwa"
       },
@@ -13932,7 +14009,8 @@
         "title": "Mgawo wa dereva",
         "description": "Mkabidhi au ondoa mfanyakazi hai kama dereva wa gari.",
         "action": "Badilisha dereva",
-        "unassign": "Hakuna dereva (ondoa mgawo)"
+        "unassign": "Hakuna dereva (ondoa mgawo)",
+        "unavailable": "Haikuwezekana kuthibitisha dereva aliyepangiwa gari hili sasa."
       },
       "service": {
         "title": "Historia ya matengenezo",
@@ -14076,7 +14154,9 @@
           "telemetry": "Rekodi telemetri ya majaribio",
           "test": "Tuma kitendo cha majaribio",
           "delete": "Futa kifaa"
-        }
+        },
+        "thresholdUnitNotice": "Kanuni hii haihifadhi kipimo. Hakiki vikomo vyote viwili kwenye kifaa kabla ya kuhifadhi.",
+        "severity": "Ukali"
       },
       "errors": {
         "invalidHubId": "Ingiza ID halali ya kituo kikuu.",
@@ -17100,6 +17180,8 @@
       "replace": "Badilisha hadhira",
       "invalidAudience": "Tumia vitambulisho vya watumiaji vya heksadesimali vyenye herufi 64 na ID za majukumu za nambari chanya.",
       "replaceImpact": "Watumiaji {{oldUsers}} → {{users}}. Majukumu {{oldGroups}} → {{groups}}. Watazamaji bado wanahitaji ruhusa ya kufikia kila chanzo.",
+      "userChanges": "Vitambulisho vya watumiaji",
+      "roleChanges": "Vitambulisho vya majukumu",
       "incomplete": "Baadhi ya maarifa hayakuweza kuthibitishwa. Uchapishaji na usafirishaji vimesitishwa.",
       "personal": "Mpangilio wa kibinafsi unatumika",
       "arrangeMine": "Panga mwonekano wangu",
@@ -17578,7 +17660,9 @@
         "nonNegativePrice": "Bei haiwezi kuwa hasi",
         "pickProduct": "Chagua bidhaa",
         "quantityAboveZero": "Kiasi lazima kiwe juu ya sufuri"
-      }
+      },
+      "manualEdit": "Mabadiliko ya mkono",
+      "inlineSave": "Bonyeza Enter au uondoke kwenye sehemu hii ili kuhifadhi. Bonyeza Esc ili kughairi."
     },
     "pricelistItems": {
       "title": "Kanuni za orodha ya bei",
@@ -20870,6 +20954,7 @@
       "importSubscriptionCsv": "Ingiza usajili (CSV)"
     },
     "amendments": {
+      "discount": "Punguzo",
       "columns": {
         "amendmentType": "Aina",
         "creditNoteMoveId": "Hati ya mkopo",
@@ -21202,6 +21287,8 @@
       "choose": "Chagua…",
       "path": "Njia",
       "openBuilder": "Kagua katika kihariri",
+      "connection": "Muunganisho",
+      "selectStep": "Chagua hatua · {{name}}",
       "preview": {
         "signal": "Anza mwenyewe kisha tumia ishara kwa kila hatua.",
         "wait": "Anza mwenyewe, subiri mara moja kisha umalize.",
@@ -21573,6 +21660,13 @@
     "inboxDescription": "Kagua maombi ya kampuni iliyochaguliwa. Fungua rekodi kabla ya kuidhinisha au kuikataa.",
     "loading": "Inapakia majukumu ya idhini…",
     "review": {
+      "confirmPurchase": "Thibitisha agizo la ununuzi",
+      "sendPurchase": "Tuma agizo la ununuzi",
+      "confirmSale": "Thibitisha agizo la mauzo",
+      "postMove": "Weka hati kwenye vitabu vya hesabu",
+      "postPayment": "Weka malipo kwenye vitabu vya hesabu",
+      "approveExpenses": "Idhinisha ripoti ya gharama",
+      "reverseSettlement": "Tengua malipo ya benki",
       "paymentFiles": {
         "open": "Kagua malipo",
         "title": "Malipo na faili za uthibitisho",
@@ -23008,6 +23102,11 @@
     "originalRequest": "Ombi la awali",
     "independentReviewer": "Kitendo chenye mamlaka ya juu kinahitaji mthibitishaji aliyethibitishwa asiye mwombaji.",
     "elevated": "Kagua vigezo kwa makini kabla ya kuidhinisha kitendo hiki chenye mamlaka ya juu.",
+    "moduleTitle": "Kichwa cha moduli",
+    "collectionFields": "Sehemu za orodha",
+    "detailFields": "Sehemu za maelezo",
+    "replaceEdits": "Ukipakia toleo hili, litachukua nafasi ya mabadiliko ambayo hujahifadhi.",
+    "loadSaved": "Pakia rasimu iliyohifadhiwa",
     "previewMismatch": "Onyesho hili la awali ni la toleo lingine lililorekebishwa. Hakiki upya onyesho la awali la rasimu yako.",
     "revision": "Kulingana na marekebisho {{revision}}",
     "newDraft": "Rasimu mpya",
@@ -23036,6 +23135,13 @@
     }
   },
   "formalities": {
-    "title": "Daftari la wajibu wa biashara"
+    "title": "Daftari la wajibu wa biashara",
+    "owner": "Mhusika",
+    "reviewer": "Mkaguzi",
+    "proof": "Ushahidi unaohitajika",
+    "zone": "Saa za eneo",
+    "due": "Tarehe ya mwisho ya kipindi kinachoisha {{end}} (UTC)",
+    "compare": "Kagua mabadiliko ya kanuni hii ({{count}})",
+    "revision": "Toleo {{revision}}"
   }
 }

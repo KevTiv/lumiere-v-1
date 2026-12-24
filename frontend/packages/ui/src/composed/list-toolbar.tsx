@@ -1,5 +1,7 @@
 "use client"
 
+import { PowerListToolbar, type PowerListTools } from "./power-list-toolbar"
+import { useWorkspaceView } from "../lib/power-view"
 import { Children, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react"
 import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
@@ -10,11 +12,18 @@ import { workspaceStyles } from "../lib/workspace-styles"
 
 /** Presentation only: lists retain their own filtering, selection and persistence. */
 export function ListToolbar({
-  className,
+  className, defaultOpen, open, onOpenChange,
   ...props
 }: Omit<ComponentProps<typeof Collapsible>, "className"> & { className?: string }) {
+  const [expanded, setExpanded] = useState(defaultOpen ?? false)
+  useEffect(() => { setExpanded(defaultOpen ?? false) }, [defaultOpen])
   return (
     <Collapsible
+      open={open ?? expanded}
+      onOpenChange={(value, details) => {
+        onOpenChange?.(value, details)
+        if (!details.isCanceled) setExpanded(value)
+      }}
       className={cn(
         "@container/list-toolbar ui-list-toolbar flex min-w-0 flex-col gap-2 rounded-(--panel-radius) border border-border/60 p-2.5 [overflow-wrap:anywhere]",
         className,
@@ -161,6 +170,7 @@ export function ListToolbarFields({
   actions,
   activeFilterCount = 0,
   pinFilters = false,
+  powerTools,
 }: {
   leading?: ReactNode
   search?: ReactNode
@@ -170,12 +180,27 @@ export function ListToolbarFields({
   actions?: ReactNode
   activeFilterCount?: number
   pinFilters?: boolean
+  powerTools?: PowerListTools
 }) {
   const { t } = useTranslation()
   const filters = useListDisclosure()
   const more = useListDisclosure()
   const actionsId = useId()
   const filterCount = Children.count(children)
+  const { listScope } = useWorkspaceView()
+  if (powerTools) {
+    return (
+      <PowerListToolbar
+        key={listScope}
+        tools={powerTools}
+        leading={leading && <ListToolbarScrollStrip>{leading}</ListToolbarScrollStrip>}
+        filters={filterCount ? children : undefined}
+        activeFilterCount={activeFilterCount}
+        search={search}
+        actions={actions}
+      />
+    )
+  }
   if (!leading && !search && !filterCount && !settings) return actions ?? null
 
   const inlineTracks = [

@@ -1,25 +1,18 @@
 "use client"
 
 import type { Dispatch, SetStateAction } from "react"
+import { useListViews } from "../../lib/list-view-sync"
+import { useWorkspaceView } from "../../lib/power-view"
 import { useTranslation } from "@lumiere/i18n"
 import { Bookmark, Columns3, Trash2 } from "lucide-react"
 import { TableDensityControl } from "../../composed/table-density-control"
+import type { PowerListTools } from "../../composed/power-list-toolbar"
 import type { TableDensity } from "../../hooks/use-table-density"
 import { ListToolbarField, ListToolbarSettings } from "../../composed/list-toolbar"
-import type {
-  EntityColumn,
-  EntityFilter,
-  EntityTableConfig,
-} from "../../lib/entity-view-types"
+import type { EntityColumn, EntityFilter, EntityTableConfig } from "../../lib/entity-view-types"
 import { Button } from "../../components/button"
 import { Input } from "../../components/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../../components/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/select"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -29,6 +22,9 @@ import {
 } from "../../components/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/popover"
 import {
+  activeFilterEntries,
+  readTableView,
+  readSavedFilters,
   removeSavedFilter,
   toggleHiddenColumn,
   upsertSavedFilter,
@@ -75,8 +71,6 @@ export function EntityTableViewSettings({
   densityOverride,
   setDensity,
 }: EntityTableViewSettingsProps) {
-  const { t } = useTranslation()
-
   return (
     <ListToolbarSettings>
       <div className="flex min-w-0 max-w-full flex-wrap items-end gap-3">
@@ -139,9 +133,7 @@ export function EntityTableViewSettings({
                 className="flex items-center gap-2"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  setSavedFilters((prev) =>
-                    upsertSavedFilter(prev, { name: newFilterName, search, filters }),
-                  )
+                  setSavedFilters((prev) => upsertSavedFilter(prev, { name: newFilterName, search, filters }))
                   setNewFilterName("")
                 }}
               >
@@ -166,28 +158,7 @@ export function EntityTableViewSettings({
             </PopoverContent>
           </Popover>
         )}
-        {groupableFilters.length > 0 && (
-          <ListToolbarField label={t("common.entityView.groupBy", { defaultValue: "Group by" })}>
-            <Select
-              value={view.groupBy ?? "__none__"}
-              onValueChange={(val) =>
-                setView((prev) => ({ ...prev, groupBy: val === "__none__" ? null : String(val) }))
-              }
-            >
-              <SelectTrigger className="w-40 min-w-0 max-w-full" aria-label="Group by" data-testid="entity-group-by">
-                <SelectValue placeholder="Group by" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__">No grouping</SelectItem>
-                {groupableFilters.map((filter) => (
-                  <SelectItem key={filter.key} value={filter.key}>
-                    Group by {filter.label.toLowerCase()}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </ListToolbarField>
-        )}
+        <GroupBy groupableFilters={groupableFilters} view={view} setView={setView} />
         {permittedColumns.length > 1 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -202,7 +173,10 @@ export function EntityTableViewSettings({
                 Columns
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-[min(70vh,28rem)] max-w-[calc(100vw-2rem)] overflow-y-auto">
+            <DropdownMenuContent
+              align="end"
+              className="max-h-[min(70vh,28rem)] max-w-[calc(100vw-2rem)] overflow-y-auto"
+            >
               <DropdownMenuLabel>Show columns</DropdownMenuLabel>
               {permittedColumns.map((col) => (
                 <DropdownMenuCheckboxItem
@@ -227,4 +201,168 @@ export function EntityTableViewSettings({
       </div>
     </ListToolbarSettings>
   )
+}
+
+function GroupBy({
+  groupableFilters,
+  view,
+  setView,
+}: Pick<EntityTableViewSettingsProps, "groupableFilters" | "view" | "setView">) {
+  const { t } = useTranslation()
+  if (!groupableFilters.length) return null
+  return (
+    <ListToolbarField label={t("common.entityView.groupBy", { defaultValue: "Group by" })}>
+      <Select
+        value={view.groupBy ?? "__none__"}
+        onValueChange={(val) =>
+          setView((prev) => ({ ...prev, groupBy: val === "__none__" ? null : String(val) }))
+        }
+      >
+        <SelectTrigger
+          className="w-40 min-w-0 max-w-full"
+          aria-label="Group by"
+          data-testid="entity-group-by"
+        >
+          <SelectValue placeholder="Group by" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">No grouping</SelectItem>
+          {groupableFilters.map((filter) => (
+            <SelectItem key={filter.key} value={filter.key}>
+              Group by {filter.label.toLowerCase()}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </ListToolbarField>
+  )
+}
+
+export function useEntityPowerTools(
+  {
+    config,
+    search,
+    setSearch,
+    filters,
+    setPersistedFilters,
+    savedFilters,
+    setSavedFilters,
+    permittedColumns,
+    permittedColumnKeys,
+    view,
+    setView,
+    groupableFilters,
+    densityOverride,
+    setDensity,
+  }: EntityTableViewSettingsProps,
+  initialFilters?: Record<string, string>,
+): PowerListTools | undefined {
+  const { power, presets } = useWorkspaceView()
+  const { t } = useTranslation()
+  const sync = useListViews()
+  if (!power && !sync) return undefined
+  const allowed = new Set((config.filters ?? []).map((f) => f.key))
+  const entries = sync ? readSavedFilters(sync.snapshot?.views, allowed) : savedFilters
+
+  // Exclude route constraints and IDs from saved preferences. Link filters still take priority on apply.
+  const local = activeFilterEntries(
+    Object.fromEntries(
+      (config.filters ?? [])
+        .filter(({ key }) => !Object.hasOwn(initialFilters ?? {}, key))
+        .map(({ key }) => [key, filters[key] ?? ""]),
+    ),
+  )
+  const hidden = (entry: SavedTableFilter) => readTableView(entry, permittedColumnKeys, []).hiddenColumns
+  const apply = (entry: SavedTableFilter) => {
+    const clean = readSavedFilters([entry], allowed)[0]
+    if (!clean) return
+    if (config.searchable) setSearch(clean.search)
+    setPersistedFilters((prev) => ({
+      ...Object.fromEntries(Object.keys(prev).map((key) => [key, "__all__"])),
+      ...clean.filters,
+    }))
+    if (clean.hiddenColumns) setView((prev) => ({ ...prev, hiddenColumns: hidden(clean) }))
+  }
+  const detail = (key: string, value: string) => {
+    const field = config.filters?.find((f) => f.key === key)
+    return field?.options?.find((option) => option.value === value)?.label ?? value
+  }
+  const saved = config.listViewKey
+    ? {
+        label: t("common.listToolbar.savedViews", { defaultValue: "Saved views" }),
+        draft: {
+          current: { search, filters: local, hiddenColumns: view.hiddenColumns },
+          legacy: savedFilters,
+          apply,
+          summary: [
+            search,
+            ...Object.entries(local).map(
+              ([key, value]) =>
+                (config.filters?.find((f) => f.key === key)?.label ?? key) + " · " + detail(key, value),
+            ),
+            permittedColumns
+              .filter((col) => !view.hiddenColumns.includes(col.key))
+              .map((col) => col.label)
+              .join(", "),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        },
+        entries: entries.map((entry) => {
+          const active = Object.entries(activeFilterEntries(entry.filters))
+          const columns = entry.hiddenColumns && hidden(entry)
+          return {
+            name: entry.name,
+            summary: [
+              entry.search,
+              ...active.map(([key, value]) => detail(key, value)),
+              columns &&
+                t("common.listToolbar.visibleColumns", {
+                  defaultValue: "{{visible}} of {{total}} columns",
+                  visible: permittedColumnKeys.length - columns.length,
+                  total: permittedColumnKeys.length,
+                }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            matches:
+              entry.search === search.trim() &&
+              Object.keys(local).length === active.length &&
+              active.every(([key, value]) => local[key] === value) &&
+              (!columns ||
+                permittedColumnKeys.every(
+                  (key) => view.hiddenColumns.includes(key) === columns.includes(key),
+                )),
+          }
+        }),
+        description: t("common.listToolbar.savesLayout", {
+          defaultValue: "Includes your search, filters and visible columns.",
+        }),
+        onApply: (name: string) => {
+          const entry = entries.find((item) => item.name === name)
+          if (entry) apply(entry)
+        },
+        onSave: (name: string) =>
+          setSavedFilters((prev) =>
+            upsertSavedFilter(prev, {
+              name,
+              search,
+              filters: local,
+              hiddenColumns: view.hiddenColumns,
+            }),
+          ),
+        onRemove: (name: string) => setSavedFilters((prev) => removeSavedFilter(prev, name)),
+      }
+    : undefined
+  return {
+    saved,
+    columns: {
+      items: permittedColumns,
+      hidden: view.hiddenColumns,
+      onChange: (hiddenColumns) => setView((prev) => ({ ...prev, hiddenColumns })),
+      presets,
+      density: <TableDensityControl value={densityOverride} onChange={setDensity} />,
+      grouping: <GroupBy groupableFilters={groupableFilters} view={view} setView={setView} />,
+    },
+  }
 }

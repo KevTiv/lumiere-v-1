@@ -408,3 +408,47 @@ test("change review tracks step edits by stable key and returns to empty on undo
   assert.deepEqual(changeRows(draft, structuredClone(draft)), [])
   assert.ok(changeRows(draft, removeNode(edited, "check")).some(({ after }) => after === undefined))
 })
+
+test("renaming a step does not reroute its incoming or outgoing connections", () => {
+  const original = templateDraft("signal", "demo", label)
+  const edited = structuredClone(original)
+  edited.nodes[1]!.name = "Review budget"
+  assert.deepEqual(changeRows(original, edited).map(({ key }) => key), ["node/check"])
+  edited.edges[0]!.signal = "submit"
+  assert.deepEqual(changeRows(original, edited).map(({ key }) => key), ["node/check", "edge/begin"])
+})
+
+test("connections to identically named steps retain distinct stable endpoints", () => {
+  const original = templateDraft("signal", "demo", label)
+  original.name = "Review expenses"
+  original.nodes[2]!.name = "Complete"
+  original.nodes.push({ ...original.nodes[2]!, key: "archived" })
+  original.edges.push({ ...original.edges[1]!, key: "archive", signal: "archive", target: "archived" })
+  const edited = structuredClone(original)
+  edited.edges[1]!.target = "archived"
+  edited.edges[2]!.target = "done"
+  assert.equal(validateDraft(edited), null)
+  const rows = changeRows(original, edited)
+  assert.deepEqual(rows.map(({ key }) => key), ["edge/finish", "edge/archive"])
+  assert.match(rows[0]!.before!, /Complete \[done\]/)
+  assert.match(rows[0]!.after!, /Complete \[archived\]/)
+  assert.match(rows[1]!.before!, /Complete \[archived\]/)
+  assert.match(rows[1]!.after!, /Complete \[done\]/)
+})
+
+test("a replacement endpoint with the same caption and position remains visible", () => {
+  const original = templateDraft("wait", "timer", label)
+  const edited = structuredClone(original)
+  edited.nodes[1]!.key = "replacement"
+  edited.edges[0]!.target = "replacement"
+  edited.edges[1]!.source = "replacement"
+  const changes = changeRows(original, edited)
+  assert.match(changes.find(({ key }) => key === "node/check")!.before!, /\[check\]/)
+  assert.match(changes.find(({ key }) => key === "node/replacement")!.after!, /\[replacement\]/)
+  const rows = changes.filter(({ key }) => key.startsWith("edge/"))
+  assert.equal(rows.length, 2)
+  for (const row of rows) {
+    assert.match(row.before!, /\[check\]/)
+    assert.match(row.after!, /\[replacement\]/)
+  }
+})

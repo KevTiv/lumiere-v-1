@@ -15,6 +15,7 @@ import type { ResolvedOperationEffectOutcome } from "@lumiere/query-hooks/hooks/
 import type { QualityCheck } from "@lumiere/stdb/types"
 import type { ResourceQueryRowMap } from "@lumiere/stdb/resource-reads"
 import type { QueryRows } from "@/lib/query-fetch"
+import { bomQuantityPreview, type BomPreviewSource } from "./bom-quantity-preview"
 import { submitManufacturingRowAction } from "@/lib/manufacturing-row-action-submit"
 
 type TabEntity = "orders" | "boms" | "workorders" | "workcenters"
@@ -25,6 +26,7 @@ export interface ManufacturingRowDialogProps {
   onActionResult?: (outcome: ResolvedOperationEffectOutcome) => void;
   tabId: string | null;
   row: Record<string, unknown> | null;
+  bomPreviewSource?: BomPreviewSource;
   workcenters: QueryRows;
   workcenterCostRates?: ResourceQueryRowMap["mrp-workcenter-cost-rates"][];
   iotDevices: QueryRows;
@@ -51,6 +53,7 @@ export function ManufacturingRowDialog({
   onActionResult,
   tabId,
   row,
+  bomPreviewSource,
   workcenters,
   workcenterCostRates,
   iotDevices,
@@ -184,6 +187,9 @@ export function ManufacturingRowDialog({
         config={formConfig}
         closeOnSubmit={false}
         submitError={submitError}
+        renderPreview={entity === "boms" && row && bomPreviewSource
+          ? (values) => bomQuantityPreview(t, bomPreviewSource, row, values)
+          : undefined}
         onSubmit={async (data) => {
           setSubmitError(null)
           try {

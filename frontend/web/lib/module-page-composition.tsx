@@ -12,6 +12,8 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ListViewStoreContext } from "@lumiere/ui/lib/list-view-sync";
+import { listViewStore } from "./list-view-store";
 import { useErpSession } from "@lumiere/erp-session";
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company";
 import { stdbQueryKey } from "@lumiere/query-hooks/hooks/stdb";
@@ -132,6 +134,12 @@ export function ModulePageCompositionProvider({
   const { identity, organizationId } = useErpSession();
   const companyId = useOperatingCompanyId(organizationId);
   const scopeKey = assistantHistoryScope(identity, organizationId, companyId);
+  const listStore = useMemo(
+    () => scopeKey && identity && organizationId && companyId
+      ? listViewStore(scopeKey, identity, String(organizationId), String(companyId))
+      : null,
+    [scopeKey, identity, organizationId, companyId],
+  );
   const currentScope = useRef(scopeKey);
   currentScope.current = scopeKey;
   const [pending, setPending] =
@@ -219,7 +227,7 @@ export function ModulePageCompositionProvider({
   return (
     <CompositionContext.Provider value={value}>
       <PageCompositionHostProvider component={ModulePageHost}>
-        {children}
+        <ListViewStoreContext.Provider value={listStore}>{children}</ListViewStoreContext.Provider>
       </PageCompositionHostProvider>
     </CompositionContext.Provider>
   );
@@ -282,6 +290,7 @@ function scopedWidgetRows<Row extends WidgetScopeRow>(
 type WidgetEditor = {
   id: string;
   initialDraft?: QueryBuilderDraft;
+  kind?: PageWidgetCatalogItem["kind"];
   resolve: (item: PageWidgetCatalogItem | null) => void;
 };
 
@@ -290,6 +299,7 @@ function ScopedModulePageHost({
   pageId,
   title,
   sections,
+  sourceModel,
   placement = "dashboard",
   historyBounds,
   savedWidgetScopeNote,
@@ -305,7 +315,7 @@ function ScopedModulePageHost({
   environment: CompositionEnvironment;
 }) {
   const { t } = useTranslation();
-  const { permitted, canReadWidgets, canCreateWidgets } = assistantPagePermissions(
+  const { permitted, editable, canReadWidgets, canCreateWidgets } = assistantPagePermissions(
     assistantAllows(useRBAC(), scope.identity),
     moduleId,
   );
@@ -337,6 +347,7 @@ function ScopedModulePageHost({
     staleTime: 30_000,
     retry: false,
   });
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const savedCatalogState: ModuleDataState = canReadWidgets
     ? moduleQueryState(widgetsQuery)
     : { status: "denied" };
@@ -368,10 +379,11 @@ function ScopedModulePageHost({
       ...new Set(
         [...(layout.data?.layout?.widgets ?? []), ...(draft ?? [])]
           .filter((widget) => widget.source === "saved")
-          .map((widget) => widget.widgetId),
+          .map((widget) => widget.widgetId)
+          .concat(previewId && savedById.has(previewId) ? [previewId] : []),
       ),
     ],
-    [draft, layout.data],
+    [draft, layout.data, previewId, savedById],
   );
   const models = useMemo(
     () => [
@@ -484,6 +496,7 @@ function ScopedModulePageHost({
     () =>
       savedRows.map((row) => {
         const id = String(row.id);
+        const definition = queryBuilderDraftFromWidget(row);
         const issue = resolution.issues.find((entry) => entry.widgetId === id);
         return {
           source: "saved",
@@ -492,9 +505,12 @@ function ScopedModulePageHost({
           category: t("pageComposition.savedWidgets", {
             defaultValue: "Saved widgets",
           }),
-          description: String(row.model ?? ""),
-          configurable:
-            canCreateWidgets && queryBuilderDraftFromWidget(row) !== null,
+          description: String(row.model ?? "").replaceAll("_", " "),
+          kind: definition?.kind,
+          recommended: !!sourceModel && sourceModel === row.model,
+          timeField: definition?.timeField,
+          filterCount: definition?.filters.length,
+          configurable: canCreateWidgets && definition !== null,
           widget: bounds ? renderedById.get(id) : undefined,
           unavailableReason: !bounds
             ? t("pageComposition.invalidPeriod", {
@@ -504,7 +520,15 @@ function ScopedModulePageHost({
             : issue?.message,
         };
       }),
-    [savedRows, resolution.issues, canCreateWidgets, bounds, renderedById, t],
+    [
+      savedRows,
+      resolution.issues,
+      canCreateWidgets,
+      bounds,
+      renderedById,
+      sourceModel,
+      t,
+    ],
   );
   const catalog = useMemo(
     () => [...builtinCatalog, ...savedCatalog],
@@ -516,7 +540,7 @@ function ScopedModulePageHost({
   );
   const { register, settle, isCurrent } = environment;
   useEffect(() => {
-    if (!permitted || layout.error) return;
+    if (!editable || layout.error) return;
     const widgets = JSON.parse(
       catalogSignature,
     ) as AssistantPageCatalog["widgets"];
@@ -527,7 +551,7 @@ function ScopedModulePageHost({
     moduleId,
     owner,
     pageId,
-    permitted,
+    editable,
     register,
     scopeKey,
   ]);
@@ -545,13 +569,16 @@ function ScopedModulePageHost({
     setEditor(null);
     setEditorStatus(null);
   }, [canCreateWidgets]);
-  const openEditor = (initialDraft?: QueryBuilderDraft) =>
+  const openEditor = (
+    initialDraft?: QueryBuilderDraft,
+    kind?: PageWidgetCatalogItem["kind"],
+  ) =>
     new Promise<PageWidgetCatalogItem | null>((resolve) => {
       if (!canEditSavedWidgets || !isCurrent(scopeKey) || editorRef.current) {
         resolve(null);
         return;
       }
-      const next = { id: crypto.randomUUID(), initialDraft, resolve };
+      const next = { id: crypto.randomUUID(), initialDraft, kind, resolve };
       editorRef.current = next;
       setEditor(next);
       setEditorStatus(null);
@@ -615,7 +642,7 @@ function ScopedModulePageHost({
     placements: PageCompositionValue,
     expectedRevision: string | null,
   ) => {
-    if (!isCurrent(scopeKey) || !permitted)
+    if (!isCurrent(scopeKey) || !editable)
       throw new Error(
         t("pageComposition.scopeChanged", {
           defaultValue:
@@ -664,8 +691,11 @@ function ScopedModulePageHost({
     }
   };
   const pending = environment.pending;
+  useEffect(() => {
+    if (!editable && pending?.moduleId === moduleId) settle(pending.requestId, "unavailable");
+  }, [editable, pending, moduleId, settle]);
   const request =
-    pending &&
+    editable && pending &&
     pending.moduleId === moduleId &&
     (!pending.pageId || pending.pageId === pageId) &&
     pending.expiresAt > Date.now()
@@ -717,19 +747,25 @@ function ScopedModulePageHost({
         )}
         {shopSales.controls}
         <PageComposition
+          key={editable ? "editor" : "viewer"}
           value={layout.error ? null : (layout.data?.layout?.widgets ?? null)}
           defaultValue={defaultValue}
           catalog={catalog}
           savedCatalogState={savedCatalogState}
           revision={layout.data?.revision ?? null}
-          canEdit={permitted && !layout.error && layout.isSuccess}
+          canEdit={editable && !layout.error && layout.isSuccess}
           isLoading={isLoading || layout.isPending}
           onSave={onSave}
           onDraftChange={setDraft}
           focusSavedWidgetId={savedWidgetFocus}
           focusSavedPlacementId={savedPlacementFocus}
           onAssistantWidgetPlaced={markAssistantWidget}
-          onCreateWidget={canEditSavedWidgets ? () => openEditor() : undefined}
+          onPreviewWidget={setPreviewId}
+          onCreateWidget={
+            canEditSavedWidgets && bounds
+              ? (kind) => openEditor(undefined, kind)
+              : undefined
+          }
           onConfigureWidget={
             canEditSavedWidgets
               ? (placement: PageWidgetPlacement) => {
@@ -745,12 +781,10 @@ function ScopedModulePageHost({
           insights={insights}
           scopeNote={
             savedWidgetScopeNote ??
-            (placement !== "dashboard"
-              ? t("pageComposition.insightScope", {
-                  defaultValue:
-                    "Widgets use the operating company and their own filters. A date range applies to each widget’s configured date field.",
-                })
-              : undefined)
+            t("pageComposition.insightScope", {
+              defaultValue:
+                "Widgets use the operating company and their own filters. A date range applies to each widget’s configured date field.",
+            })
           }
         >
           {insights ? undefined : children}
@@ -774,6 +808,12 @@ function ScopedModulePageHost({
                     "Choose a metric, its filters and a display. Preview the result before adding it to this page.",
                 })}
               </SheetDescription>
+              <p className="text-xs text-muted-foreground">
+                {t("pageComposition.reusable", {
+                  defaultValue:
+                    "Saving creates a reusable widget. Cancelling the page layout keeps it in Saved widgets.",
+                })}
+              </p>
             </SheetHeader>
             {editor && (
               <SheetBody className="pb-6">
@@ -783,6 +823,8 @@ function ScopedModulePageHost({
                   companyId={BigInt(scope.companyId)}
                   dashboards={[]}
                   initialDraft={editor.initialDraft}
+                  initialModel={sourceModel}
+                  initialKind={editor.kind}
                   pageTitle={title}
                   historyBounds={bounds}
                   timeZone={periodTimeZone}

@@ -218,12 +218,12 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   )
   const recentContent = <section aria-labelledby={sectionId("recent")} className={`${workspaceStyles.surface} min-w-0 space-y-3 p-4 sm:p-5`}><h2 id={sectionId("recent")} className={workspaceStyles.sectionTitle}>{t("moduleInsights.recent")}</h2><p className="text-xs text-muted-foreground">{t("moduleInsights.recentHint")}</p>{model.recent.value ? <ul className="divide-y">{model.recent.value.length ? model.recent.value.map((record) => <li key={record.id}><Link className="flex pointer-coarse:min-h-11 flex-wrap items-center justify-between gap-2 rounded-sm py-3 text-sm hover:text-primary focus-visible:outline-2 focus-visible:outline-ring" href={insightRecordHref(input.module, record.id)}><span className="min-w-0 break-words">{record.name}</span><span className="text-xs text-muted-foreground">{status(record.status)} · {date(record.time)}</span></Link></li>) : <li className="py-3 text-sm text-muted-foreground">{t("moduleInsights.queueEmpty")}</li>}</ul> : <SourceNotice state={model.recent.state} />}</section>
   const compositionSections: DashboardSection[] = [
-    ...metricCards.map(({ key, content }) => createPageContentSection({ id: sectionId(key), title: label(key), content: <div className={workspaceStyles.surface}>{content}</div>, width: "1/4" })),
-    createPageContentSection({ id: sectionId("trend"), title: trend.title, content: trendContent, width: "1/2" }),
-    createPageContentSection({ id: sectionId("states"), title: breakdown.title, content: breakdownContent, width: "1/2" }),
+    ...metricCards.map(({ key, content }) => createPageContentSection({ id: sectionId(key), title: label(key), kind: "kpi", content: <div className={workspaceStyles.surface}>{content}</div>, width: "1/4" })),
+    createPageContentSection({ id: sectionId("trend"), title: trend.title, kind: "chart", content: trendContent, width: "1/2" }),
+    createPageContentSection({ id: sectionId("states"), title: breakdown.title, kind: "chart", content: breakdownContent, width: "1/2" }),
     ...curatedDomainSections,
     createPageContentSection({ id: sectionId("actions"), title: t("moduleInsights.actions"), content: actionsContent }),
-    createPageContentSection({ id: sectionId("recent"), title: t("moduleInsights.recent"), content: recentContent }),
+    createPageContentSection({ id: sectionId("recent"), title: t("moduleInsights.recent"), kind: "table", content: recentContent }),
   ]
   return <div className="@container/insights min-w-0 space-y-6 [&_button]:pointer-coarse:min-h-11 [&_button]:pointer-coarse:min-w-11" data-testid={`module-insights-${input.module}`}>
     <section aria-labelledby={sectionId("overview")} className="space-y-3">
@@ -299,7 +299,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
         </div>
       )}
     </section>
-    <ModulePageComposition moduleId={input.module} pageId="dashboard" title={label("title")} sections={compositionSections}
+    <ModulePageComposition moduleId={input.module} pageId="dashboard" title={label("title")} sections={compositionSections} sourceModel={insightDefinitions[input.module].model}
       historyBounds={invalidPeriod ? null : model.bounds}
       savedWidgetScopeNote={t("pageComposition.savedWidgetScope", { defaultValue: "Saved widgets follow the operating company and date range, with their own model, date field and filters. Currency and queue selections above apply to the built-in insights." })}
     >

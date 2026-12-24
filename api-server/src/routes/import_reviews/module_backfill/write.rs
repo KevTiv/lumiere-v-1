@@ -113,6 +113,20 @@ pub(super) async fn apply_reviewed_rows(
     task: Option<PreparedTask<'_>>,
     lookups: &BackfillLookups,
 ) -> Result<Value, ApiError> {
+    apply_rows(tx, scope, batch, body, task, lookups, None).await
+}
+
+// Only the server-derived journal bundle can opt in to group review. Ordinary
+// CSV review and durable imports retain their existing field-level requirements.
+pub(super) async fn apply_rows(
+    tx: &tokio_postgres::Transaction<'_>,
+    scope: StorageScope<'_>,
+    batch: i64,
+    body: WriteBody,
+    task: Option<PreparedTask<'_>>,
+    lookups: &BackfillLookups,
+    evidence: Option<&super::changeset::Evidence>,
+) -> Result<Value, ApiError> {
     if batch <= 0 || body.rows.is_empty() || body.rows.len() > 200 {
         return Err(ApiError::BadRequest("select 1–200 reviewed rows".into()));
     }
@@ -228,17 +242,27 @@ pub(super) async fn apply_reviewed_rows(
             results.push(json!({"itemId":id.to_string(),"status":"held","reason":"Source review changed. Refresh before saving."}));
             continue;
         }
-        let original: ReviewItem =
+        let mut original: ReviewItem =
             serde_json::from_value(item.get("source_json")).map_err(ApiError::internal)?;
-        let values =
+        let mut values =
             serde_json::from_value(item.get("proposed_json")).map_err(ApiError::internal)?;
         let confirmed: Vec<String> =
             serde_json::from_value(item.get("confirmed_fields")).map_err(ApiError::internal)?;
+        let group = evidence.and_then(|rows| rows.get(&id));
+        if state == "confirmed" {
+            if let Some(changes) = group {
+                super::changeset::project_legacy(&mut original, &mut values, changes);
+            }
+        }
         let reviewed = ReviewedFacts {
             original: &original,
             values: &values,
             confirmed: &confirmed,
-            fully_confirmed: state == "confirmed",
+            fully_confirmed: state == "confirmed"
+                || (group.is_some()
+                    && matches!(body.module, Module::ShopSales)
+                    && state == "needs_review"
+                    && original.proposed == values),
         };
         let (start, end, mut facts) = match prepare(
             body.module,

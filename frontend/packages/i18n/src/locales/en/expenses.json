@@ -75,6 +75,7 @@
       }
     },
     "workflow": {
+      "refusedLines": "Refusal returned the expenses to draft and removed them from this report. Corrected expenses may appear on a new report.",
       "expenseTitle": "Expense",
       "reportTitle": "Expense report",
       "actionsTitle": "Actions",

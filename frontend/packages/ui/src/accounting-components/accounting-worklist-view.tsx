@@ -29,6 +29,7 @@ import { KpiStrip } from "../components/kpi-strip"
 import { EmptyStateCard } from "../components/empty-state-card"
 import { useEntityTable } from "../entity-views/use-entity-table"
 import { useEntityTableExport } from "../entity-views/use-entity-table-export"
+import { ListViewBoundary, useListViews } from "../lib/list-view-sync"
 import { useRBAC } from "../lib/rbac-context"
 import type { AccountMove } from "../lib/accounting-types"
 import type { ModuleDataState } from "../lib/module-data-state"
@@ -145,7 +146,12 @@ export function AccountingWorklistView(props: AccountingWorklistViewProps) {
       />
     )
   const key = `${props.kind}:${props.worklistScope?.organizationId}:${props.worklistScope?.companyId}:${props.worklistScope?.userId ?? "session"}`
-  return <ReadyAccountingWorklist key={key} {...props} />
+  return (
+    <ListViewBoundary key={key} listId={props.kind === "bill" ? "bills" : "invoices"}
+      company={String(props.worklistScope?.companyId)} organization={String(props.worklistScope?.organizationId)}>
+      <ReadyAccountingWorklist {...props} />
+    </ListViewBoundary>
+  )
 }
 
 function useWorklistPreferences(key: string | null) {
@@ -187,10 +193,18 @@ function ReadyAccountingWorklist(props: AccountingWorklistViewProps) {
   const { t } = useTranslation()
   const storageKey = accountingWorklistKey(props.worklistScope, props.kind)
   const preferenceKey = storageKey && props.preferenceContext ? `${storageKey}:${props.preferenceContext}` : storageKey
+  const sync = useListViews()
   const { preferences, update, persistent } = useWorklistPreferences(preferenceKey)
+  const [startingView, setStartingView] = useState(() => {
+    if (!sync?.initial) return null
+    const { current } = readAccountingWorklistPreferences({version: 1, current: sync.initial})
+    return props.preferenceContext || Object.keys(props.initialFilters ?? {}).length
+      ? { ...EMPTY_WORKLIST, hiddenColumns: current.hiddenColumns } : current
+  })
   // Mount the table owner only after its effective saved filters are known.
   if (!preferences) return <p role="status" className="p-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
-  return <AccountingWorklistTable {...props} preferences={preferences} update={update} persistent={persistent} storageKey={storageKey} />
+  return <AccountingWorklistTable {...props} preferences={startingView ? {...preferences, current: startingView} : preferences}
+    update={startingView ? (next) => setStartingView(next.current) : update} persistent={persistent} storageKey={storageKey} />
 }
 
 function AccountingWorklistTable({
@@ -572,10 +586,11 @@ function AccountingWorklistTable({
         <CardContent className="min-w-0 space-y-2">
           <p className={workspaceStyles.sectionDescription}>
             {filtered.length}{" "}
-            {t("accounting.worklists.matchingRecords", {
-              defaultValue:
-                "matching records · totals reflect the current filters, across all pages",
-            })}
+            {filtered.length === 1
+              ? t("accounting.worklists.matchingRecord", { defaultValue: "matching record" })
+              : t("accounting.worklists.matchingRecords", {
+                  defaultValue: "matching records · totals reflect the current filters, across all pages",
+                })}
           </p>
           {filtered.length === 0 ? (
             <div className="min-w-0 [&_button]:min-h-11">
@@ -645,13 +660,13 @@ function AccountingWorklistTable({
                         key={column.key}
                         className={cn(
                           "whitespace-normal break-words p-0",
-                          column.key === "name" || column.key === "partner"
-                            ? "min-w-40"
-                            : "w-px",
+                          column.key === "name" && "min-w-28",
+                          column.key === "partner" && "min-w-40",
+                          column.key !== "name" && column.key !== "partner" && "w-px",
                           column.type === "date" && "min-w-28",
                           isMoneyColumn(column.key) && "min-w-28 text-right",
-                          column.key === "currency" && "min-w-20",
-                          column.key === "status" && "min-w-24",
+                          column.key === "currency" && "min-w-24",
+                          column.key === "status" && "min-w-28",
                         )}
                         aria-sort={
                           engine.sortedBy?.id === column.key
@@ -750,7 +765,7 @@ function AccountingWorklistTable({
                             className={cn(
                               "whitespace-normal [overflow-wrap:anywhere]",
                               column.key === "name" && "py-0",
-                              column.type === "date" && "whitespace-nowrap",
+                              (column.type === "date" || (column.key === "status" && density === "compact")) && "whitespace-nowrap",
                               isMoneyColumn(column.key) && "text-right whitespace-nowrap tabular-nums",
                             )}
                           >

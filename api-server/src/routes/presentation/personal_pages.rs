@@ -54,7 +54,17 @@ fn require_page_read(
     }
 }
 
-async fn page_context(
+fn require_page_write(access: &FieldAccessContext) -> Result<(), ApiError> {
+    if permission_allowed(access, "personal_page", "write") {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden(
+            "You can view this page but cannot change its layout".into(),
+        ))
+    }
+}
+
+pub(super) async fn page_context(
     state: &AppState,
     session: &ApiSession,
     company_id: u64,
@@ -365,6 +375,7 @@ pub(super) async fn save_layout(
     let session = session(&state, &headers, &cookies).await?;
     let (module, company, key) = path_scope(&module_id, &page_id, &query.company_id)?;
     let context = page_context(&state, &session, company, module).await?;
+    require_page_write(context.field_access())?;
     let expected = request
         .expected_revision
         .as_deref()
@@ -771,6 +782,26 @@ mod tests {
         assert!(require_page_read(&access, PersonalPageModule::Sales).is_err());
         access.role_permissions.push("*:*".into());
         assert!(require_page_read(&access, PersonalPageModule::Sales).is_err());
+    }
+
+    #[test]
+    fn viewing_and_resetting_a_page_have_separate_permissions() {
+        let mut access = access();
+        assert!(require_page_read(&access, PersonalPageModule::Sales).is_ok());
+        assert!(matches!(
+            require_page_write(&access),
+            Err(ApiError::Forbidden(_))
+        ));
+        access.role_permissions.push("personal_page:write".into());
+        assert!(require_page_write(&access).is_ok());
+        assert!(require_page_read(&access, PersonalPageModule::Accounting).is_err());
+        access.role_permissions.push("*:*".into());
+        access.org_permissions.push(stdb_auth::ActionPermission {
+            resource: "personal_page".into(),
+            action: "write".into(),
+            allow: false,
+        });
+        assert!(require_page_write(&access).is_err());
     }
 
     #[test]

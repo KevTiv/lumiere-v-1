@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from '@lumiere/i18n'
 import { useErpSession } from '@lumiere/erp-session'
 import { DashboardHeader } from '@lumiere/ui/pages/dashboard-header'
+import { HistoryFieldDiff } from '@lumiere/ui/entity-views/history-field-diff'
 import { ComposedCollectionDetailHost } from '@lumiere/ui/composed/ComposedCollectionDetailHost'
 import { Button } from '@lumiere/ui/components/button'
 import { Field, FieldGroup, FieldLabel } from '@lumiere/ui/components/field'
@@ -14,6 +15,7 @@ import type { ModuleDraft, PageNode } from '@lumiere/presentation-core/module-co
 import type { PreviewOptions, PreviewRequest, PreviewResponse } from '@lumiere/presentation-core/preview-contract'
 import type { SavedDraft, SavedDraftList, SavedDraftSummary } from '@lumiere/presentation-core'
 import { createInitialDraft, draftScopeKey, saveRequest, stateAfterConflict, stateAfterSave, stateFromSavedDraft, type DraftEditorState, updateDraft } from './draft-state'
+import { savedLayoutChanges } from './saved-layout-review'
 
 export function PreviewComposer({ organizationId }: { organizationId: number }) {
   const { identity, activeCompanyId, activeCompanyReady } = useErpSession()
@@ -138,7 +140,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
       } else {
         const initial = createInitialDraft(previewOptions.applicationContract)
         const defaults = ['id', 'name', 'state', 'amount_total'].filter((field) => previewOptions.fields.includes(field))
-        setDraft({ definition: updateNode(updateNode(initial, 'collection', defaults), 'detail', defaults), revision: null, dirty: false, conflictRevision: null })
+        setDraft({ definition: updateNode(updateNode(initial, 'collection', defaults), 'detail', defaults), baseline: null, revision: null, dirty: false, conflictRevision: null })
       }
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Unable to load drafts')
@@ -158,6 +160,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
 
   async function reopen() {
     reopenRequestRef.current?.abort()
+    setPendingSaved(null)
     const controller = new AbortController()
     reopenRequestRef.current = controller
     const requestScope = scopeKey
@@ -228,9 +231,10 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
   }
 
   async function save() {
-    if (!draft || !companyId || boundElsewhere || conflict || saving) return
+    if (!draft || !companyId || boundElsewhere || conflict || saving || pendingSaved) return
     const submittedDefinition = editorDefinition(draft.definition, companyId)
     if (!submittedDefinition) return
+    reopenRequestRef.current?.abort()
     saveRequestRef.current?.abort()
     const controller = new AbortController()
     saveRequestRef.current = controller
@@ -262,13 +266,33 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     <p role={error ? 'alert' : 'status'}>{error ?? 'Loading saved drafts…'}</p>
   </div>
 
+  const changes = pendingSaved && options && companyId
+    ? savedLayoutChanges(draft, pendingSaved, options, companyId)
+    : []
   return <div className="mx-auto max-w-5xl space-y-6">
     <DashboardHeader title="Module preview" description="Choose fields for accounting entries in your active company. Saved definitions are private to you in this organization." />
     {!companyId ? <p role="status">Select an active company to preview this draft.</p> : null}
     {boundElsewhere ? <p role="status">Switch to the company that owns this draft’s evidence to preview or update it.</p> : null}
     {savedRevision && !draft.dirty && !evidenceDirty ? <p role="status">Draft saved.</p> : null}
-    {conflict ? <div role="alert" className="space-y-2"><p>This draft changed elsewhere. Your edits are preserved.</p><Button type="button" onClick={() => void reopen()}>Reload saved draft</Button></div> : null}
-    {pendingSaved ? <div role="alert" className="space-y-2"><p>A newer saved draft is available.</p><Button type="button" onClick={() => applySavedDraft(pendingSaved)}>Load saved draft</Button><Button type="button" variant="ghost" onClick={() => setPendingSaved(null)}>Keep editing</Button></div> : null}
+    {conflict && !pendingSaved ? <div role="alert" className="space-y-2"><p>This draft changed elsewhere. Your edits are preserved.</p><Button type="button" onClick={() => void reopen()}>Reload saved draft</Button></div> : null}
+    {pendingSaved ? <section className="space-y-3 rounded-lg border p-4">
+      <h2 className="font-semibold" role="status">{t('workflows.builder.saved', { revision: pendingSaved.revision })}</h2>
+      {changes.length > 0 && <HistoryFieldDiff
+        beforeLabel={t('workflows.builder.saved', { revision: draft.revision })}
+        afterLabel={t('workflows.builder.saved', { revision: pendingSaved.revision })}
+        fields={changes.map(({ field, before, after }) => ({
+          id: field,
+          label: t(`specialistTools.${field}`),
+          before: { kind: 'value', value: before },
+          after: { kind: 'value', value: after },
+        }))}
+      />}
+      <p className="text-sm">{t('specialistTools.replaceEdits')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" onClick={() => applySavedDraft(pendingSaved)}>{t('specialistTools.loadSaved')}</Button>
+        <Button type="button" onClick={() => setPendingSaved(null)}>{t('common.discardChanges.keep')}</Button>
+      </div>
+    </section> : null}
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void preview() }}>
       <fieldset className="space-y-4">
         <Field>
@@ -315,8 +339,8 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
       </fieldset>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={!options || !companyId || boundElsewhere || loading || saving}>Preview module</Button>
-        <Button type="button" variant="secondary" disabled={!companyId || boundElsewhere || saving || conflict || (!draft.dirty && !evidenceDirty)} onClick={() => void save()}>Save draft</Button>
-        {savedSummary ? <Button type="button" variant="ghost" disabled={saving} onClick={() => void reopen()}>Reopen saved draft</Button> : null}
+        <Button type="button" variant="secondary" disabled={!companyId || boundElsewhere || saving || conflict || !!pendingSaved || (!draft.dirty && !evidenceDirty)} onClick={() => void save()}>Save draft</Button>
+        {savedSummary && !conflict && !pendingSaved ? <Button type="button" variant="ghost" disabled={saving} onClick={() => void reopen()}>Reopen saved draft</Button> : null}
       </div>
     </form>
     {currentPreview ? <div className="flex flex-wrap items-center justify-between gap-3">

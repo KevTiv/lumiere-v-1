@@ -231,12 +231,14 @@ describe("PageComposition adding and editing", () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     render(<PageComposition {...props({ onSave })} />)
     click("Edit page")
+    click("Edit Orders")
     click("Move Orders earlier")
     expect(placementOrder()).toEqual(["orders-instance", "revenue-instance"])
     chooseSelectValue(
       screen.getByRole("combobox", { name: "Width of Orders" }),
       "3",
     )
+    click("Edit Revenue")
     click("Remove Revenue")
     expect(placementOrder()).toEqual(["orders-instance"])
     click("Undo")
@@ -529,7 +531,7 @@ describe("PageComposition adding and editing", () => {
     )
     expect(placementOrder()).toHaveLength(64)
     expect(
-      screen.getAllByRole("button", { name: "Remove Late invoices" }),
+      screen.getAllByRole("button", { name: "Edit Late invoices" }),
     ).toHaveLength(64)
     click("Reset to default")
     expect(placementOrder()).toHaveLength(2)
@@ -604,7 +606,7 @@ describe("PageComposition adding and editing", () => {
     expect(placementOrder()).toHaveLength(4)
     expect(new Set(placementOrder()).size).toBe(4)
     expect(
-      screen.getAllByRole("button", { name: "Remove Late invoices" }),
+      screen.getAllByRole("button", { name: "Edit Late invoices" }),
     ).toHaveLength(2)
     expect(initial.onSave).not.toHaveBeenCalled()
   })
@@ -644,5 +646,63 @@ describe("PageComposition adding and editing", () => {
     await waitFor(() =>
       expect(screen.getByTestId("page-header-overflow")).toBeTruthy(),
     )
+  })
+})
+
+describe("page library and selected widget", () => {
+  it("offers a guided starting point when only existing native widgets are in the library", async () => {
+    const onCreateWidget = vi.fn().mockResolvedValue(saved)
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(
+      <PageComposition
+        {...props({ catalog: [revenue, orders], onCreateWidget, onSave })}
+      />,
+    )
+    click("Edit page")
+    click("Add widget")
+    const library = within(screen.getByRole("dialog"))
+    expect(
+      library.queryByRole("button", { pressed: true, name: /On this page/ }),
+    ).toBeNull()
+    chooseSelectValue(library.getByRole("combobox", { name: "Placement" }), "top")
+    fireEvent.click(
+      library.getByRole("button", { name: "Show a count or total" }),
+    )
+    await waitFor(() => expect(placementOrder()).toHaveLength(3))
+    expect(onCreateWidget).toHaveBeenCalledWith("kpi")
+    click("Duplicate widget")
+    expect(placementOrder()).toHaveLength(4)
+    expect(new Set(placementOrder()).size).toBe(4)
+    fireEvent.keyDown(screen.getByTestId("page-composition"), {
+      ctrlKey: true,
+      key: "z",
+    })
+    expect(placementOrder()).toHaveLength(3)
+    click("Done")
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({ source: "saved", widgetId: "42" }),
+          { ...defaultValue[0], startRow: true },
+          defaultValue[1],
+        ],
+        "4",
+      ),
+    )
+  })
+
+  it("requests only the selected reusable preview and clears it on close", async () => {
+    const onPreviewWidget = vi.fn()
+    render(<PageComposition {...props({ onPreviewWidget })} />)
+    click("Edit page")
+    click("Add widget")
+    await waitFor(() => expect(onPreviewWidget).toHaveBeenCalledWith("42"))
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Cancel",
+      }),
+    )
+    await waitFor(() => expect(onPreviewWidget).toHaveBeenLastCalledWith(null))
+    expect(placementOrder()).toEqual(defaultValue.map((item) => item.id))
   })
 })

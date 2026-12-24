@@ -1,3 +1,4 @@
+import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState, serverPrefetchQueryLists } from "@/lib/server-query"
 import { ReportsClient } from "./reports-client"
@@ -23,15 +24,18 @@ export default async function ReportsPage() {
   ])
 
   return (
-    <ReportsClient
-      initialReports={reports.status === "ready" || reports.status === "empty" ? reports.rows : undefined}
-      initialBalances={balances.status === "ready" || balances.status === "empty" ? balances.rows : undefined}
-      initialReportTemplates={templates}
-      initialScheduledReports={scheduled}
-      initialAnalyticsMetrics={metrics}
-      initialDashboards={dashboards}
-      initialDashboardWidgets={widgets}
-      organizationId={session.organizationId}
-    />
+    <>
+      <PageChangesetInsights organizationId={session.organizationId} surface="reports" />
+      <ReportsClient
+        initialReports={reports.status === "ready" || reports.status === "empty" ? reports.rows : undefined}
+        initialBalances={balances.status === "ready" || balances.status === "empty" ? balances.rows : undefined}
+        initialReportTemplates={templates}
+        initialScheduledReports={scheduled}
+        initialAnalyticsMetrics={metrics}
+        initialDashboards={dashboards}
+        initialDashboardWidgets={widgets}
+        organizationId={session.organizationId}
+      />
+    </>
   )
 }

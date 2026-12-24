@@ -364,6 +364,12 @@ it("resolves simultaneous edit conflicts using the Merge times strategy", async 
   actions.refetch.mockResolvedValue({ isSuccess: true, data: [{ ...block, start: at(4), stop: at(5) }] })
   render(<CalendarSyncPanel {...props} />)
   const mergeBtn = await screen.findByText("Merge times")
+  const comparison = screen.getByTestId("history-field-diff")
+  expect(comparison.textContent).toContain("Lumière")
+  expect(comparison.textContent).toContain("Microsoft 365")
+  expect(comparison.textContent).not.toContain(block.name)
+  expect(screen.getByText("Time on both calendars after merging · UTC")).toBeTruthy()
+  expect(Array.from(document.querySelectorAll("time"), node => node.dateTime)).toEqual([at(2), at(5)])
   expect(calls()).toEqual(["status", "pull"])
   expect(actions.update).not.toHaveBeenCalled()
   fireEvent.click(mergeBtn)
@@ -377,6 +383,49 @@ it("resolves simultaneous edit conflicts using the Merge times strategy", async 
     },
   })
   expect(requests.at(-1)).toEqual({ ...scope, provider: "microsoft", action: "push", version: "v2", localId: "72" })
+})
+
+it("distinguishes repeated local times and keeps the exact seconds across a daylight-saving change", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] })
+  vi.setSystemTime(new Date("2027-11-06T01:00:00Z"))
+  const local = { start: "2027-11-07T05:10:17.000Z", stop: "2027-11-07T05:30:25.000Z" }
+  const repeated = { start: "2027-11-07T06:10:17.000Z", stop: "2027-11-07T06:30:25.000Z" }
+  api(true, [{ ...binding, baseline: { start: "2027-11-07T04:00:00Z", stop: "2027-11-07T05:00:00Z" }, remote: repeated }])
+  actions.refetch.mockResolvedValue({ isSuccess: true, data: [{ ...block, ...local }] })
+  render(<CalendarSyncPanel {...props} timeZone="America/New_York" />)
+  const comparison = await screen.findByTestId("history-field-diff")
+  expect(comparison.textContent).toContain("GMT-4")
+  expect(comparison.textContent).toContain("GMT-5")
+  const times = Array.from(document.querySelectorAll("time"))
+  expect(times.map(node => node.dateTime)).toEqual([local.start, repeated.stop])
+  expect(times[0]?.textContent).toContain("1:10:17")
+  expect(times[1]?.textContent).toContain("1:30:25")
+  expect(actions.update).not.toHaveBeenCalled()
+})
+
+it("shows the actual local fallback when the interval would exceed a day and clears a stale choice", async () => {
+  const match = { ...binding }
+  api(true, [match])
+  actions.refetch.mockResolvedValue({ isSuccess: true, data: [{ ...block, start: at(29), stop: at(30) }] })
+  render(<CalendarSyncPanel {...props} />)
+  const merge = await screen.findByText("Merge times")
+  expect(Array.from(document.querySelectorAll("time"), node => node.dateTime)).toEqual([at(29), at(30)])
+  match.version = "v3"
+  fireEvent.click(merge)
+  await screen.findByRole("alert")
+  expect(screen.queryByTestId("history-field-diff")).toBeNull()
+  expect(actions.update).not.toHaveBeenCalled()
+  expect(calls()).toEqual(["status", "pull", "status", "pull"])
+})
+
+it("keeps a confirmed provider cancellation separate from mergeable time changes", async () => {
+  api(true, [{ ...binding, remote: null, version: null }])
+  actions.refetch.mockResolvedValue({ isSuccess: true, data: [{ ...block, start: at(4), stop: at(5) }] })
+  render(<CalendarSyncPanel {...props} />)
+  await screen.findByText("Cancel in Lumière")
+  expect(screen.queryByTestId("history-field-diff")).toBeNull()
+  expect(screen.queryByText("Merge times")).toBeNull()
+  expect(actions.update).not.toHaveBeenCalled()
 })
 
 it("supports self-service OAuth start for Google and Microsoft, iCloud CalDAV connect, and disconnect/revoke", async () => {

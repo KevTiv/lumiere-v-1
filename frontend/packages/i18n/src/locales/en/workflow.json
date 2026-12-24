@@ -8,6 +8,8 @@
       "choose": "Choose…",
       "path": "Path",
       "openBuilder": "Review in Builder",
+      "connection": "Connection",
+      "selectStep": "Select step · {{name}}",
       "preview": {
         "signal": "Start manually and advance each step with a signal.",
         "wait": "Start manually, wait once, then finish.",
@@ -379,6 +381,13 @@
     "inboxDescription": "Review requests for the selected company. Open a record before you approve or reject it.",
     "loading": "Loading approval tasks…",
     "review": {
+      "confirmPurchase": "Confirm the purchase order",
+      "sendPurchase": "Send the purchase order",
+      "confirmSale": "Confirm the sales order",
+      "postMove": "Post the accounting document",
+      "postPayment": "Post the payment",
+      "approveExpenses": "Approve the expense report",
+      "reverseSettlement": "Reverse the bank settlement",
       "paymentFiles": {
         "open": "Review payment",
         "title": "Payment and supporting files",

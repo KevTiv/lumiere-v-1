@@ -56,13 +56,15 @@ import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use
 import { useRBAC } from '@lumiere/ui/lib/rbac-context';
 import { CrossRecordLinks } from '../../../../../components/order-handoff-links';
 import { expenseSheetState } from '@lumiere/erp-shared/state-registry';
+import { parseRecordId } from '@lumiere/erp-shared/u64';
+import { useErpSession } from '@lumiere/erp-session';
 import { mapExpenseRow, mapExpenseSheetRow } from '@/lib/expense-state';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
 import { useExpensesModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { financeKindsFor, type FinanceKind } from '../../expense-report-finance';
 import { useExpenseReportFinance } from '../../expense-report-finance-dialogs';
-import { expenseReportStatusBar, expensesOfReport } from '../../expense-report';
+import { currentReportLine, expenseReportStatusBar, expensesOfReport } from '../../expense-report';
 
 interface ExpenseReportPageClientProps {
   sheetId: string;
@@ -125,7 +127,9 @@ function ExpenseReportPageLoaded({
   const finance = useExpenseReportFinance(orgId, operatingCompanyId, sourcesReady);
   const decision = useExpenseReportDecision(orgId, operatingCompanyId, sourcesReady);
 
-  const [selectedLine, setSelectedLine] = useState<Row | null>(null);
+  const { identity } = useErpSession();
+  const lineScope = JSON.stringify([identity, organizationId, String(operatingCompanyId), sheetId]);
+  const [lineSelection, setLineSelection] = useState<{ scope: string; id: bigint } | null>(null);
 
   const sheets = useMemo(() => sheetsRaw.map((row) => mapExpenseSheetRow(row as Row)), [sheetsRaw]);
   const sheet = useMemo(() => sheets.find((row) => String(row.id) === sheetId), [sheets, sheetId]);
@@ -148,6 +152,14 @@ function ExpenseReportPageLoaded({
     () => expensesOfReport(expensesRaw.map((row) => mapExpenseRow(row as Row)), sheetId),
     [expensesRaw, sheetId],
   );
+  const canReviewLine = sourcesReady && expensesRead.state.status === 'ready' && identity && permissionsReady === true
+    && checkPermission('hr_expense', 'read').allowed && checkPermission('hr_expense_sheet', 'read').allowed;
+  const selectedLine = canReviewLine && sheet && lineSelection?.scope === lineScope
+    ? currentReportLine(expenses, sheet, lineSelection.id, orgId, operatingCompanyId)
+    : null;
+  useEffect(() => {
+    if (lineSelection && !selectedLine) setLineSelection(null);
+  }, [lineSelection, selectedLine]);
 
   const scopedSheets = useMemo(() => {
     if (operatingCompanyId <= 0n) return sheets;
@@ -592,7 +604,14 @@ function ExpenseReportPageLoaded({
                 config={{ ...expensesTableConfig(t), title: '', description: undefined }}
                 data={expenses}
                 useCard={false}
-                onRowClick={(row) => setSelectedLine(row)}
+                onRowClick={(row) => {
+                  const id = parseRecordId(row.id);
+                  if (id && canReviewLine && currentReportLine(expenses, sheet, id, orgId, operatingCompanyId)) {
+                    setLineSelection({ scope: lineScope, id });
+                  } else {
+                    showWorkflowToast({ kind: 'info', title: t('common.recordsUnavailable') });
+                  }
+                }}
               />
             ),
           },
@@ -601,6 +620,7 @@ function ExpenseReportPageLoaded({
             label: t('expenses.workflow.approvalTimeline'),
             content: (
               <div className="max-w-2xl space-y-3" data-testid="expense-report-approvals">
+                {state === 'Refused' && <p className="rounded-md border p-3 text-sm" role="note">{t('expenses.workflow.refusedLines')}</p>}
                 <div className="rounded-md border p-3 text-sm space-y-1">
                   <div>
                     <span className="text-muted-foreground">{t('expenses.workflow.timelineSubmittedBy')}: </span>
@@ -651,7 +671,7 @@ function ExpenseReportPageLoaded({
 
       <EntityRecordSheet
         open={selectedLine != null}
-        onOpenChange={(open) => !open && setSelectedLine(null)}
+        onOpenChange={(open) => !open && setLineSelection(null)}
         record={selectedLine}
         config={{
           titleKey: 'name',

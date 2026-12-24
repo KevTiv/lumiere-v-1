@@ -57,6 +57,27 @@ afterEach(() => {
 })
 
 describe("EntityTable selection", () => {
+  it("withdraws a pending confirmation when the required grant is revoked", async () => {
+    const onClick = vi.fn()
+    const config: EntityTableConfig = {
+      mode: "table", rowKey: "id", columns: [{ key: "reference", label: "Reference" }],
+      actions: [{
+        id: "archive", label: "Archive report", permission: {resource:"financial_report",action:"write"},
+        confirm: {title:"Confirm archive", description:"Review reports", confirmLabel:"Continue", cancelLabel:"Cancel"}, onClick,
+      }],
+    }
+    const view = (deny: boolean) => <RBACProvider useDefaultFixtures initialPolicies={deny ? [
+      {id:"blocked", subject:"user-1", resource:"financial_report", action:"write", effect:"deny"}
+    ] : []}><EntityTable config={config} data={rows} /></RBACProvider>
+    const table = render(view(false))
+    fireEvent.click(screen.getByRole("button", {name:"Archive report"}))
+    await screen.findByText("Confirm archive")
+    table.rerender(view(true))
+    await waitFor(() => expect(screen.queryByText("Confirm archive")).toBeNull())
+    expect(screen.queryByRole("button", {name:"Archive report"})).toBeNull()
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
   it("only exposes one checked, filtered record to page shortcuts and clears it on unmount", () => {
     const changed = vi.fn()
     const table = renderTable([], {

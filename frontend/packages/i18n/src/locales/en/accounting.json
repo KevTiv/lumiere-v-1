@@ -585,12 +585,16 @@
       }
     },
     "worklists": {
+      "outstanding": "Outstanding balances",
+      "totals": "Document totals",
+      "balanceHint": "Includes overdue and partially paid documents with a balance due.",
       "scopeRequired": "Select an organization and company to view these records.",
       "incompleteScope": "Record identity or company scope is unavailable. Refresh the complete records before using this worklist.",
       "openStatus": "Open",
       "unavailable": "Unavailable",
       "currency": "Currency",
       "statusHint": "Open is a balance state, not proof of delivery or approval. CSV exports always include currency context.",
+      "matchingRecord": "matching record",
       "matchingRecords": "matching records · totals reflect the current filters, across all pages",
       "selection": "Export selection",
       "pagination": "Worklist pages",
@@ -2586,7 +2590,12 @@
       "quantity": "Bill quantity",
       "price": "Unit price",
       "unavailable": "This bill line has no supported exact PO source. Refresh and review its lineage.",
-      "description": "Review the supplier bill and correct its economic values. PO unit price: {{price}}; received quantity: {{received}}. Expense, payable, bill totals and PO billed quantities update together. Existing discounts are preserved. Linked percentage tax rows and currency amounts are recalculated using the bill-date exchange rate. Inconsistent tax or currency evidence must be reviewed; do not widen matching tolerances to clear a variance."
+      "description": "The order lists a unit price of {{price}} and a received quantity of {{received}}.",
+      "source": "Bill #{{bill}} · Line #{{line}} · {{order}} · Order line #{{orderLine}}",
+      "effect": "The bill stays in draft. Saving updates expenses, payables, totals and the billed quantity on the order. The server preserves discounts and recalculates linked percentage taxes and currency amounts at the bill-date rate. Resolve any discrepancies before posting.",
+      "saved": "Saved draft",
+      "proposed": "Proposed edit",
+      "invalid": "Enter a positive quantity and a unit price of zero or more. Check that the total is within range."
     },
     "importReview": {
       "title": "Source control totals",

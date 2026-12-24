@@ -585,6 +585,10 @@
       }
     },
     "worklists": {
+      "outstanding": "Soldes dus",
+      "totals": "Totaux des documents",
+      "balanceHint": "Inclut les documents en retard ou partiellement réglés dont le solde reste dû.",
+      "matchingRecord": "enregistrement correspondant",
       "scopeRequired": "Sélectionnez une organisation et une société pour afficher ces enregistrements.",
       "incompleteScope": "L'identité de l'enregistrement ou le périmètre de la société est indisponible. Actualisez les enregistrements complets avant d'utiliser cette liste de travail.",
       "openStatus": "Ouvert",
@@ -2586,7 +2590,12 @@
       "quantity": "Quantité facturée",
       "price": "Prix unitaire",
       "unavailable": "Cette ligne de facture n'a aucune source de bon de commande exacte prise en charge. Actualisez et vérifiez sa traçabilité.",
-      "description": "Vérifiez la facture fournisseur et corrigez ses valeurs économiques. Prix unitaire du bon de commande : {{price}} ; quantité reçue : {{received}}. Les charges, les dettes fournisseurs, les totaux de la facture et les quantités facturées du bon de commande sont mis à jour ensemble. Les remises existantes sont conservées. Les lignes de taxes en pourcentage liées et les montants en devise sont recalculés à l'aide du taux de change à la date de la facture. Toute incohérence de taxe ou de devise doit être examinée ; n'élargissez pas les tolérances de rapprochement pour effacer un écart."
+      "description": "La commande indique un prix unitaire de {{price}} et une quantité reçue de {{received}}.",
+      "source": "Facture n° {{bill}} · Ligne n° {{line}} · {{order}} · Ligne de commande n° {{orderLine}}",
+      "effect": "La facture reste en brouillon. L’enregistrement actualise les charges, les dettes, les totaux et la quantité facturée de la commande. Le serveur conserve les remises et recalcule les taxes en pourcentage et les montants en devise au taux de la date de facturation. Résolvez les écarts avant de comptabiliser.",
+      "saved": "Brouillon enregistré",
+      "proposed": "Modification proposée",
+      "invalid": "Saisissez une quantité positive et un prix unitaire positif ou nul. Vérifiez que le total est dans les limites autorisées."
     },
     "importReview": {
       "title": "Totaux de contrôle source",
@@ -5516,6 +5525,39 @@
       "apply": "Appliquer les suggestions"
     },
     "listToolbar": {
+      "sync": "Vos vues personnelles pour cette société sont synchronisées sur tous vos appareils.",
+      "conflict": "Ces vues ont été modifiées sur un autre appareil. Actualisez et vérifiez avant de les enregistrer à nouveau.",
+      "denied": "Vos droits ont changé. Actualisez pour vérifier vos autorisations.",
+      "failed": "Échec de la synchronisation des vues. Vos modifications restent à confirmer.",
+      "readOnly": "Vous pouvez appliquer des vues. Une autorisation est nécessaire pour enregistrer vos vues personnelles.",
+      "updated": "La nouvelle vue par défaut sera utilisée à la prochaine ouverture de cette liste.",
+      "companyDefault": "Vue par défaut de la société",
+      "roleDefault": "Vue par défaut du rôle",
+      "applyDefault": "Appliquer la vue par défaut",
+      "legacy": "Sur ce navigateur uniquement. Appliquez une vue et enregistrez-la pour la synchroniser.",
+      "manage": "Gérer les vues par défaut de la société {{company}}",
+      "audience": "Destinataires",
+      "choose": "Choisir la société ou un rôle",
+      "everyone": "Toute la société",
+      "defaultName": "Nom de la vue par défaut",
+      "setDefault": "Utiliser la vue actuelle",
+      "removeDefault": "Retirer la vue par défaut",
+      "existing": "Vue par défaut actuelle · {{name}}",
+      "publishPrompt": "Définir « {{name}} » comme vue par défaut pour {{audience}} ?",
+      "clearPrompt": "Retirer la vue par défaut pour {{audience}} ?",
+      "limit": "Vous avez 20 vues. Remplacez ou supprimez une vue pour en enregistrer une autre.",
+      "publishGrant": "Vues de liste par défaut",
+      "columns": "Colonnes",
+      "savedViews": "Vues enregistrées",
+      "noSaved": "Vos vues enregistrées apparaîtront ici.",
+      "saveCurrent": "Enregistrer la vue actuelle",
+      "viewName": "Nom de la vue",
+      "deleteSaved": "Supprimer {{name}}",
+      "replace": "Remplacer",
+      "presets": "Préréglages de colonnes",
+      "allColumns": "Toutes les colonnes",
+      "visibleColumns": "{{visible}} colonnes sur {{total}}",
+      "savesLayout": "Inclut la recherche, les filtres et les colonnes visibles.",
       "filters": "Filtres",
       "more": "Plus",
       "clearSelection": "Effacer la sélection",
@@ -6159,6 +6201,8 @@
     "resetDescription": "Remettre ce document annulé en brouillon pour le modifier ? Seuls les documents qui n'ont jamais été comptabilisés peuvent être réinitialisés."
   },
   "recordChanges": {
+    "search": "Rechercher des modifications",
+    "showing": "{{shown}} modifications affichées sur {{total}}",
     "valueAbsent": "Champ absent",
     "valueRestricted": "Accès restreint",
     "valueUnavailable": "Valeur non enregistrée",
@@ -6380,7 +6424,8 @@
     "conflict": "Le terme ou le produit est en conflit avec les données actuelles. Vérifiez la dernière version avant de réessayer.",
     "unverified": "Modification non vérifiée. Consultez le vocabulaire actuel avant de réessayer.",
     "unavailable": "Vocabulaire ou produits de la société indisponibles.",
-    "refresh": "Recharger le vocabulaire"
+    "refresh": "Recharger le vocabulaire",
+    "restoreImpact": "La restauration de ce terme concerne les prochains imports. Seuls les termes actifs disposent de compteurs de vérifications et de brouillons."
   },
   "crm": {
     "attribution": {
@@ -7028,6 +7073,8 @@
         }
       },
       "mergeContacts": {
+        "archive": "Contact à archiver",
+        "keep": "Contact à conserver",
         "title": "Fusionner les contacts",
         "description": "Choisissez la fiche contact à conserver. L'autre sera archivée et les enregistrements associés seront réaffectés.",
         "sections": {
@@ -7542,6 +7589,25 @@
     }
   },
   "documents": {
+    "revisions": {
+      "revision": "Révision {{number}}",
+      "compare": "Comparer",
+      "history": "Historique",
+      "empty": "Aucune révision pour le moment.",
+      "unchanged": "Aucune modification des conditions ou des clauses.",
+      "clauses": "Clauses · {{total}}",
+      "title": "Titre de la clause",
+      "category": "Catégorie",
+      "material": "Clause essentielle",
+      "materiality": "Essentielle",
+      "materialChanges": "Modifications importantes",
+      "effectiveDate": "Date de prise d’effet",
+      "endDate": "Date de fin",
+      "autoRenews": "Renouvellement automatique",
+      "noticeDays": "Préavis en jours",
+      "renewalMonths": "Durée du renouvellement en mois",
+      "law": "Droit applicable"
+    },
     "library": {
       "title": "Mes fichiers",
       "organization": "Mon organisation",
@@ -8681,6 +8747,7 @@
       }
     },
     "workflow": {
+      "refusedLines": "Le refus a remis les dépenses à l’état de brouillon et les a retirées de cette note de frais. Les dépenses corrigées peuvent figurer sur une nouvelle note.",
       "expenseTitle": "Charge",
       "reportTitle": "Note de frais",
       "actionsTitle": "Actions",
@@ -9773,6 +9840,10 @@
       }
     },
     "workflow": {
+      "currentRequest": "Demande actuelle",
+      "created": "Création",
+      "firstApprover": "Premier approbateur",
+      "secondApprover": "Deuxième approbateur",
       "approvalTimeline": "Historique d'approbation"
     },
     "operationsTab": "Opérations",
@@ -10803,7 +10874,8 @@
       "reviewApproved": "La demande #{{id}} a été approuvée.",
       "reviewDone": "La demande #{{id}} a été rejetée ou n'a pas pu être appliquée.",
       "reviewSource": "Entrepôt #{{warehouse}} · Soumis par {{actor}}",
-      "reviewBaseline": "Attendu {{expected}} · Compté {{counted}} · Révision {{revision}}",
+      "reviewExpected": "Quantité attendue à la révision {{revision}}",
+      "reviewItem": "Session n° {{cycle}} · Produit n° {{product}} · Emplacement n° {{location}}",
       "reviewLot": "Lot n° {{id}}",
       "reviewApprove": "Approuver le comptage",
       "reviewReject": "Rejeter le comptage",
@@ -11720,6 +11792,7 @@
       }
     },
     "rowActions": {
+      "outputQuantity": "Quantité produite",
       "description": "Exécuter les actions de flux de travail pour l'enregistrement sélectionné.",
       "runAction": "Exécuter l'action",
       "importSubmit": "Importer",
@@ -12883,6 +12956,9 @@
       "showOcr": "Consulter le texte du reçu",
       "ocrTruncated": "Le texte est incomplet. Vérifiez le fichier original et saisissez les valeurs manuellement.",
       "ocrCheck": "Vérifiez chaque valeur par rapport à l’original. Choisir une valeur met uniquement le brouillon à jour.",
+      "fromReceipt": "Sur le reçu",
+      "currentDraft": "Brouillon actuel",
+      "proposed": "Correction proposée",
       "useOcr": "Utiliser {{field}} · {{value}}",
       "ocrNoChanges": "Aucune nouvelle suggestion de champ. Vérifiez le brouillon par rapport à l’original.",
       "includeScanned": "Inclure les fichiers des messages sélectionnés (3 MiB chacun). Le serveur doit valider l’absence de logiciel malveillant pour chaque fichier avant téléchargement, extraction de texte ou approbation.",
@@ -13161,6 +13237,7 @@
       "unavailable": "Impossible de vérifier cette activité ou sa disponibilité. Actualisez le calendrier et réessayez."
     },
     "sync": {
+      "mergeResult": "Horaire des deux calendriers après fusion",
       "both": "Les deux calendriers ont été modifiés. Choisissez la réservation à conserver.",
       "cancel": "Annuler ce créneau d'activité ? L'enregistrement annulé reste dans Lumière afin que la synchronisation puisse libérer la réservation associée.",
       "cancelled": "Annulé",
@@ -13686,7 +13763,7 @@
         "partnerEmail": "E-mail",
         "state": "Statut",
         "priority": "Priorité",
-        "slaReached": "SLA respecté",
+        "slaReached": "Dépassement du SLA enregistré",
         "slaDeadline": "Échéance SLA",
         "createdAt": "Créé"
       },
@@ -13932,7 +14009,8 @@
         "title": "Assignation du conducteur",
         "description": "Assigner ou désassigner un employé actif comme conducteur du véhicule.",
         "action": "Changer de conducteur",
-        "unassign": "Aucun conducteur (désassigner)"
+        "unassign": "Aucun conducteur (désassigner)",
+        "unavailable": "Impossible de vérifier l’affectation actuelle du conducteur."
       },
       "service": {
         "title": "Historique d’entretien",
@@ -14076,7 +14154,9 @@
           "telemetry": "Enregistrer une télémétrie de test",
           "test": "Envoyer une action de test",
           "delete": "Supprimer l'appareil"
-        }
+        },
+        "thresholdUnitNotice": "Cette règle ne conserve pas l’unité. Vérifiez les deux limites sur l’appareil avant d’enregistrer.",
+        "severity": "Gravité"
       },
       "errors": {
         "invalidHubId": "Saisissez un ID de hub valide.",
@@ -17100,6 +17180,8 @@
       "replace": "Remplacer les destinataires",
       "invalidAudience": "Utilisez des identités hexadécimales de 64 caractères et des identifiants de rôle numériques positifs.",
       "replaceImpact": "Utilisateurs {{oldUsers}} → {{users}}. Rôles {{oldGroups}} → {{groups}}. Chaque destinataire doit avoir accès à chaque source.",
+      "userChanges": "Identifiants des utilisateurs",
+      "roleChanges": "Identifiants des rôles",
       "incomplete": "Certains indicateurs n’ont pas pu être vérifiés. La publication et l’export sont suspendus.",
       "personal": "Disposition personnelle active",
       "arrangeMine": "Organiser ma vue",
@@ -17578,7 +17660,9 @@
         "nonNegativePrice": "Le prix ne peut pas être négatif",
         "pickProduct": "Choisissez un produit",
         "quantityAboveZero": "La quantité doit être supérieure à zéro"
-      }
+      },
+      "manualEdit": "Modification manuelle",
+      "inlineSave": "Appuyez sur Entrée ou quittez le champ pour enregistrer. Appuyez sur Échap pour annuler."
     },
     "pricelistItems": {
       "title": "Règles de tarification",
@@ -20870,6 +20954,7 @@
       "importSubscriptionCsv": "Importer des abonnements (CSV)"
     },
     "amendments": {
+      "discount": "Remise",
       "columns": {
         "amendmentType": "Type",
         "creditNoteMoveId": "Avoir",
@@ -21202,6 +21287,8 @@
       "choose": "Choisir…",
       "path": "Parcours",
       "openBuilder": "Vérifier dans l’éditeur",
+      "connection": "Connexion",
+      "selectStep": "Sélectionner l’étape · {{name}}",
       "preview": {
         "signal": "Démarrage manuel, puis un signal par étape.",
         "wait": "Démarrage manuel, une attente, puis fin.",
@@ -21573,6 +21660,13 @@
     "inboxDescription": "Examinez les demandes de l'entreprise sélectionnée. Ouvrez un enregistrement avant de l'approuver ou de le rejeter.",
     "loading": "Chargement des tâches d'approbation…",
     "review": {
+      "confirmPurchase": "Confirmer le bon de commande fournisseur",
+      "sendPurchase": "Envoyer le bon de commande fournisseur",
+      "confirmSale": "Confirmer la commande client",
+      "postMove": "Comptabiliser la pièce comptable",
+      "postPayment": "Comptabiliser le paiement",
+      "approveExpenses": "Approuver la note de frais",
+      "reverseSettlement": "Contrepasser le règlement bancaire",
       "paymentFiles": {
         "open": "Examiner le paiement",
         "title": "Paiement et pièces justificatives",
@@ -23008,6 +23102,11 @@
     "originalRequest": "Demande initiale",
     "independentReviewer": "Cette action sensible nécessite un approbateur vérifié autre que le demandeur.",
     "elevated": "Vérifiez les paramètres avant d’approuver cette action sensible.",
+    "moduleTitle": "Titre du module",
+    "collectionFields": "Champs de la liste",
+    "detailFields": "Champs de la fiche",
+    "replaceEdits": "Le chargement de cette révision remplacera vos modifications non enregistrées.",
+    "loadSaved": "Charger le brouillon enregistré",
     "previewMismatch": "Cet aperçu correspond à une autre révision. Relancez l’aperçu du brouillon.",
     "revision": "D’après la révision {{revision}}",
     "newDraft": "Nouveau brouillon",
@@ -23036,6 +23135,13 @@
     }
   },
   "formalities": {
-    "title": "Registre des formalités"
+    "title": "Registre des formalités",
+    "owner": "Responsable",
+    "reviewer": "Vérificateur",
+    "proof": "Justificatifs requis",
+    "zone": "Fuseau horaire",
+    "due": "Échéance pour la période se terminant le {{end}} (UTC)",
+    "compare": "Examiner les modifications de cette règle ({{count}})",
+    "revision": "Révision {{revision}}"
   }
 }

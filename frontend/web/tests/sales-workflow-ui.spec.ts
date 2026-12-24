@@ -54,3 +54,25 @@ for (const width of [390, 768, 1440]) test(`sales workspace stays within the vie
     await page.getByTestId('sale-order-page').screenshot({ path: `${directory}/before.png` });
   }
 });
+
+for (const width of [320, 1280]) test(`quotation comparison follows the edit at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const price = page.getByTestId('sale-order-lines-price-1');
+  await price.fill('95');
+  const diff = page.getByTestId('history-field-diff');
+  await expect(diff).toContainText('100 USD');
+  await expect(diff).toContainText('95 USD');
+  await expect(price).toBeFocused();
+  // On a phone the grid scrolls sideways. The comparison remains in view.
+  await price.evaluate((input) => input.scrollIntoView({ inline: 'center', block: 'center' }));
+  const box = await diff.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+  await price.press('Escape');
+  await expect(diff).toHaveCount(0);
+  await expect(price).toHaveValue('100');
+  await price.fill('90');
+  await price.press('Enter');
+  await expect(diff).toHaveCount(0);
+  await expect(price).toHaveValue('90');
+});

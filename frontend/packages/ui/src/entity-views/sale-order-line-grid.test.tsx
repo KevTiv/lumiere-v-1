@@ -56,6 +56,24 @@ describe("SaleOrderLineGrid", () => {
     expect(text("untaxed")).toBe("305.00")
   })
 
+  it("keeps the active page and input when a comparison opens, then clears it on Escape", () => {
+    const many = Array.from({ length: 28 }, (_, index) => ({ ...lines[0], id: index + 1, sequence: index }))
+    const { onUpdateLine } = setup({
+      lines: many,
+      renderLinePreview: (id, patch) => <span>Line {id} at {patch.priceUnit}</span>,
+    })
+    fireEvent.click(screen.getByLabelText("Page 2"))
+    const input = screen.getByTestId("sale-order-lines-price-26")
+    input.focus()
+    fireEvent.change(input, { target: { value: "30" } })
+    expect(document.activeElement).toBe(input)
+    expect(screen.getByText("Line 26 at 30")).toBeTruthy()
+    expect(screen.getAllByTestId(/^sale-order-lines-row-/)).toHaveLength(3)
+    fireEvent.keyDown(input, { key: "Escape" })
+    expect(screen.queryByText("Line 26 at 30")).toBeNull()
+    expect(onUpdateLine).not.toHaveBeenCalled()
+  })
+
   it("lists lines in the order they were entered, with their totals", () => {
     setup()
 

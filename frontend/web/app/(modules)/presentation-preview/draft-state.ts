@@ -3,6 +3,8 @@ import type { SaveDraftRequest, SavedDraft } from '@lumiere/presentation-core'
 
 export interface DraftEditorState {
   definition: ModuleDraft
+  /** The verified definition at revision, kept separate from unsaved edits. */
+  baseline: ModuleDraft | null
   revision: string | null
   dirty: boolean
   conflictRevision: string | null
@@ -51,8 +53,10 @@ export function createInitialDraft(applicationContract: string): ModuleDraft {
 }
 
 export function stateFromSavedDraft(saved: SavedDraft): DraftEditorState {
+  const definition = { ...saved.definition, baseRevision: saved.revision }
   return {
-    definition: { ...saved.definition, baseRevision: saved.revision },
+    definition,
+    baseline: definition,
     revision: saved.revision,
     dirty: false,
     conflictRevision: null,
@@ -83,6 +87,7 @@ export function stateAfterSave(
   return {
     ...state,
     definition: { ...state.definition, baseRevision: saved.revision },
+    baseline: savedState.baseline,
     revision: saved.revision,
     dirty: true,
     conflictRevision: null,

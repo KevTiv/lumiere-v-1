@@ -2,6 +2,7 @@
 import { useRef, useState, type FormEvent } from "react"
 import { useQuery, useMutation } from "@tanstack/react-query"
 import { Button } from "@lumiere/ui/components/button"
+import { RuleRevisionChanges } from "./rule-revision-changes"
 import { FormalitySelect } from "./formality-select"
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { apiFetch } from "@/lib/api-fetch"
@@ -27,7 +28,7 @@ export function RuleEditor(props: Props) {
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium">Rules, previews and scheduling</summary>
-      {open && <Editor {...props} />}
+      {open && <Editor key={JSON.stringify(props.scope)} {...props} />}
     </details>
   )
 }
@@ -343,6 +344,7 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
               <h4 className="font-semibold">
                 {plan.effective.key} · {plan.effective.due.zone}
               </h4>
+              <RuleRevisionChanges rows={rows} head={head} plan={plan} people={people} />
               {plan.blockers.map((b) => (
                 <p key={b} role="alert">
                   Review required · {b}

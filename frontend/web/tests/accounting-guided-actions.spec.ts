@@ -72,9 +72,16 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 640, height: 320 }
   })
 }
 
-test("accounting desk puts task queues before charts and preserves exact queue drill-through", async ({ page }, testInfo) => {
-  await page.goto("/")
-  await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+// A cold Next.js route can take longer than the interaction budget on CI.
+const deskTest = test.extend({
+  page: [async ({ page }, use) => {
+    await page.goto("/", { waitUntil: "domcontentloaded", timeout: 60_000 })
+    await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+    await use(page)
+  }, { scope: "test", timeout: 90_000 }],
+})
+
+deskTest("accounting desk puts task queues before charts and preserves exact queue drill-through", async ({ page }, testInfo) => {
   const queue = page.getByRole("region", { name: "Needs attention", exact: true })
   await expect(queue).toBeVisible()
   const positions = await page.evaluate(() => ({ queues: document.getElementById("accountant-attention-title")!.getBoundingClientRect().top, insights: document.getElementById("financial-overview-title")!.getBoundingClientRect().top }))
@@ -91,8 +98,7 @@ test("Farm editors validate localized dates and submit the ISO values", async ({
   await page.route(/\/api\/farm-batches(?:\/|\?)/, async (route) => {
     await route.fulfill({ json: { data: { id: "2" } } })
   })
-  await page.goto("/usability-forms")
-  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+  await openUsabilityForms(page)
   await page.getByRole("button", { name: "New farm batch fixture" }).click()
   const batch = page.getByRole("dialog", { name: "New farm batch" })
   await expect(batch).toHaveAttribute("data-size", "form")
@@ -123,14 +129,23 @@ test("Farm editors validate localized dates and submit the ISO values", async ({
   await expect(event).toBeHidden()
 })
 
-for (const width of [390, 768, 1440]) {
-  test(`record form columns follow the editor width at ${width}px`, async ({ page }) => {
-    test.setTimeout(60_000)
-    await page.setViewportSize({ width, height: 844 })
-    await page.goto("/usability-forms", { waitUntil: "domcontentloaded" })
-    await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
-    await page.evaluate(async () => { await document.fonts.ready })
+async function openUsabilityForms(page: Page) {
+  await page.goto("/usability-forms", { timeout: 60_000, waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+  await page.evaluate(async () => { await document.fonts.ready })
+}
 
+for (const width of [390, 768, 1440]) {
+  // Keep cold route compilation outside the interaction and layout assertion budget.
+  const formTest = test.extend({
+    page: [async ({ page }, use) => {
+      await page.setViewportSize({ width, height: 844 })
+      await openUsabilityForms(page)
+      await use(page)
+    }, { scope: "test", timeout: 90_000 }],
+  })
+
+  formTest(`record form columns follow the editor width at ${width}px`, async ({ page }) => {
     for (const form of [
       { trigger: "Price rule columns", id: "new-pricelist-item", fields: ["productId", "categId", "minQuantity"] },
       { trigger: "Price rule review", id: "new-pricelist-item", fields: ["productId", "categId", "minQuantity"], preview: true },
@@ -188,8 +203,7 @@ function productionJobsFixture<Write>(setup: (page: Page, writes: Write[]) => Pr
       const writes: Write[] = []
       await page.setViewportSize({ width: 390, height: 660 })
       await setup(page, writes)
-      await page.goto("/usability-forms", { timeout: 60_000 })
-      await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true")
+      await openUsabilityForms(page)
       await use(writes)
     }, { timeout: 90_000 }],
   })

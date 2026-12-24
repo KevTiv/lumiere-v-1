@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { Plus, Trash2 } from "lucide-react"
 
@@ -46,6 +46,7 @@ export interface SaleOrderLineGridProps {
   products: ReadonlyArray<LineGridProduct>
   /** Whether lines can be changed: an unlocked quotation. The server still has the last word. */
   editable: boolean
+  renderLinePreview?: (lineId: string, patch: LineEdit) => ReactNode
   onUpdateLine: (lineId: string, patch: LineEdit) => Promise<void>
   onCreateLine: (line: NewLine) => Promise<void>
   onDeleteLine: (lineId: string) => Promise<void>
@@ -79,6 +80,7 @@ export function SaleOrderLineGrid({
   lines,
   products,
   editable,
+  renderLinePreview,
   onUpdateLine,
   onCreateLine,
   onDeleteLine,
@@ -122,7 +124,7 @@ export function SaleOrderLineGrid({
 
   return (
     <div className="space-y-3" data-testid={testIdPrefix}>
-      <div className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
+      <div className="@container overflow-hidden rounded-(--panel-radius) border border-border bg-card">
         <Table>
           <TableHeader className="bg-muted/25">
             <TableRow>
@@ -149,9 +151,14 @@ export function SaleOrderLineGrid({
               const label = product?.label ?? String(
                 line.name ?? t("sales.orderLines.productFallback", { id: line.productId ?? "" }),
               )
-              const amounts = lineAmounts(line, drafts[id])
+              const draft = drafts[id]
+              const amounts = lineAmounts(line, draft)
               return (
-                <TableRow key={id} data-testid={`${testIdPrefix}-row-${id}`}>
+                <LineWithPreview
+                  key={id}
+                  testId={`${testIdPrefix}-row-${id}`}
+                  preview={editable && draft ? renderLinePreview?.(id, draft) : null}
+                >
                   <TableCell className="font-medium">{label}</TableCell>
                   <TableCell className="text-muted-foreground">
                     {String(line.name ?? "")}
@@ -215,7 +222,7 @@ export function SaleOrderLineGrid({
                       </Button>
                     </TableCell>
                   ) : null}
-                </TableRow>
+                </LineWithPreview>
               )
             })}
           </TableBody>
@@ -260,6 +267,22 @@ export function SaleOrderLineGrid({
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+// The table pager must count a line and its live preview as a single item.
+function LineWithPreview({ children, testId, preview }: { children: ReactNode; testId: string; preview?: ReactNode }) {
+  return (
+    <>
+      <TableRow data-testid={testId}>{children}</TableRow>
+      {preview && (
+        <TableRow>
+          <TableCell colSpan={7} className="whitespace-normal">
+            <div className="sticky start-3 w-[calc(100cqw-1.5rem)]">{preview}</div>
+          </TableCell>
+        </TableRow>
+      )}
+    </>
   )
 }
 
