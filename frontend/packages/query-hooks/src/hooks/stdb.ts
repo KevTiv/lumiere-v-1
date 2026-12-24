@@ -215,6 +215,40 @@ const HR_RESOURCE_QUERY_KEY_ALIASES: Record<string, string> = {
   'hr-integration-intents': 'hr-integration-intents-pending',
 }
 
+// Recovery can acknowledge hundreds of resources. Index their primitive prefixes
+// once so TanStack scans the cache once per phase, not once per prefix.
+type PrefixIndex = Map<unknown, PrefixIndex | true>
+
+function recoveryPredicate(prefixes: Iterable<QueryKey>) {
+  const root: PrefixIndex = new Map()
+  for (const prefix of prefixes) {
+    let node = root
+    for (let i = 0; i < prefix.length; i++) {
+      const part = prefix[i]
+      const child = node.get(part)
+      if (child === true) break
+      if (i === prefix.length - 1) {
+        node.set(part, true)
+      } else {
+        const next: PrefixIndex = child ?? new Map()
+        if (!child) node.set(part, next)
+        node = next
+      }
+    }
+  }
+
+  return ({ queryKey }: { queryKey: QueryKey }) => {
+    let node = root
+    for (const part of queryKey) {
+      const child = node.get(part)
+      if (child === true) return true
+      if (!child) return false
+      node = child
+    }
+    return false
+  }
+}
+
 /** Invalidate `useStdbQuery` caches for the given resource names (same `organizationId` as the query). */
 export function invalidateStdbQueryResources(
   qc: QueryClient,
@@ -234,6 +268,12 @@ export function invalidateStdbQueryResources(
         : workProjectionQueryKeysForResource(resource, organizationId)),
     ]
     for (const queryKey of keys) uniqueKeys.set(JSON.stringify(queryKey), queryKey)
+  }
+  // Only recovery coalesces overlapping prefixes. Ordinary changes must
+  // retain their existing cancellation and refetch behavior.
+  if (options?.cancelRefetch === false && uniqueKeys.size > 1) {
+    void qc.invalidateQueries({ predicate: recoveryPredicate(uniqueKeys.values()) }, options)
+    return
   }
   for (const queryKey of uniqueKeys.values()) {
     void qc.invalidateQueries({ queryKey }, options)
