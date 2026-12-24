@@ -564,6 +564,7 @@ export function ModuleView({
       <DashboardHeader
         title={config.title}
         description={headerDescription}
+        inlineDescription={Boolean(showHeaderCreate)}
         primaryAction={showHeaderCreate ? (
           <Button size="sm" onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
             <Plus className="h-4 w-4" />

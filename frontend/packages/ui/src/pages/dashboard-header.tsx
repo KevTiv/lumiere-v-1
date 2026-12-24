@@ -52,6 +52,8 @@ interface BreadcrumbItemConfig {
 interface DashboardHeaderProps {
   title: string
   description?: string
+  /** Let catalog copy share a row with create controls when space permits. */
+  inlineDescription?: boolean
   breadcrumbs?: BreadcrumbItemConfig[]
   primaryAction?: ReactNode
   secondaryAction?: ReactNode
@@ -85,6 +87,7 @@ export const HeaderTrailingProvider = HeaderTrailingContext.Provider
 export function DashboardHeader({
   title,
   description,
+  inlineDescription = false,
   breadcrumbs,
   primaryAction,
   secondaryAction,
@@ -139,7 +142,7 @@ export function DashboardHeader({
   const hasExtraOverflow = extraOverflowItems != null && extraOverflowItems !== false
   const hasOverflowMenu = builtOverflow.length > 0 || hasExtraOverflow
 
-  const primaryLayout = hasPrimaryAction && !breadcrumbs?.length && !actions?.length &&
+  const primaryLayout = hasPrimaryAction && (!description || inlineDescription) && !breadcrumbs?.length && !actions?.length &&
     !onTimeRangeChange && !onRefresh && !onExport && !trailing
 
   return (
