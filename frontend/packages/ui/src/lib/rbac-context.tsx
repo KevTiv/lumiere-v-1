@@ -14,7 +14,7 @@ import {
   defaultRoles,
   defaultUsers,
   defaultPolicies,
-  matchingPermissionRule,
+  createPermissionLookup,
   roleHasWildcardPermission,
 } from "./rbac-defaults"
 
@@ -85,15 +85,18 @@ export function RBACProvider({
     return [...rolePolicies, ...directPolicies]
   }, [activeRoles, policies])
 
-  const applicablePolicies = useMemo(() => getUserPolicies(currentUser), [currentUser, getUserPolicies])
+  const lookup = useMemo(
+    () => createPermissionLookup(currentUser?.isSuperuser ? [] : getUserPolicies(currentUser)),
+    [currentUser, getUserPolicies],
+  )
   const checkPermission = useCallback((resource: Resource, action: Action): PermissionCheckResult => {
     if (!currentUser) return { allowed: false, reason: "No user logged in" }
     if (currentUser.isSuperuser) return { allowed: true, reason: "Platform superuser" }
-    const rule = matchingPermissionRule(applicablePolicies, resource, action)
+    const rule = lookup(resource, action)
     if (!rule) return { allowed: false, reason: "No matching policy found" }
     const allowed = rule.effect === "allow"
     return { allowed, rule, reason: `${allowed ? "Allowed" : "Denied"} by policy: ${rule.id}` }
-  }, [currentUser, applicablePolicies])
+  }, [currentUser, lookup])
 
   // Check if user has a specific role
   const hasRole = useCallback((roleId: string): boolean => {

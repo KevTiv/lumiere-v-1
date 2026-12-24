@@ -301,15 +301,46 @@ export function actionsMatch(ruleAction: Action | "*", requested: Action): boole
   return false
 }
 
+const RESOURCE_ALIASES = new Map([
+  ["admin:users", "user_organization"],
+  ["admin:roles", "role"],
+  ["admin:permissions", "org_permission"],
+  ["admin:audit-log", "audit_log"],
+  ["admin:organization", "organization"],
+])
+
+function canonicalResource(resource: string): string {
+  return (RESOURCE_ALIASES.get(resource) ?? resource).replace(/-/g, "_")
+}
+
 /** Whether a stored rule resource satisfies a requested UI resource. */
 export function resourcesMatch(ruleResource: Resource | "*", requested: Resource): boolean {
-  if (ruleResource === "*") return true
-  const canonical = (resource: string) => ({
-    'admin:users': 'user_organization', 'admin:roles': 'role',
-    'admin:permissions': 'org_permission', 'admin:audit-log': 'audit_log',
-    'admin:organization': 'organization',
-  }[resource] ?? resource).replace(/-/g, '_')
-  return canonical(ruleResource) === canonical(requested)
+  return ruleResource === "*" || canonicalResource(ruleResource) === canonicalResource(requested)
+}
+
+/** Index one effective policy snapshot. Keep the shared scorer and its first-match tie break. */
+export function createPermissionLookup(rules: readonly PolicyRule[]) {
+  if (rules.length <= 1 || rules.every((rule) => rule.resource === "*")) {
+    return (resource: Resource, action: Action) => matchingPermissionRule(rules, resource, action)
+  }
+
+  const byResource = new Map<string, number[]>()
+  rules.forEach((rule, index) => {
+    const key = canonicalResource(rule.resource)
+    const positions = byResource.get(key)
+    if (positions) positions.push(index)
+    else byResource.set(key, [index])
+  })
+
+  const wildcard = byResource.get("*") ?? []
+  return (resource: Resource, action: Action) => {
+    const exact = byResource.get(canonicalResource(resource))
+    // An exact resource with a wildcard action can tie a wildcard resource with an exact action.
+    const positions = !exact || exact === wildcard
+      ? wildcard
+      : wildcard.length === 0 ? exact : [...exact, ...wildcard].sort((a, b) => a - b)
+    return matchingPermissionRule(positions.map((i) => rules[i]!), resource, action)
+  }
 }
 
 // ── Default fixtures (dev / storybook) ───────────────────────────────────────
