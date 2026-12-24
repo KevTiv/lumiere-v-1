@@ -1,5 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import {
+  observationGroups,
+  previewObservationGroup,
+} from "./import-review-groups"
 import type { ReviewRow } from "./import-review-model"
 import {
   buildBulkConfirmationPreview,
@@ -498,4 +502,154 @@ test("confirmation preview rejects stale or oversized selections and requires a 
   assert.throws(() => buildBulkConfirmationPreview({ ...args, items: [item, item] }), /Reload/)
   assert.throws(() => buildBulkConfirmationPreview({ ...args, mode: "confirm_fields", fieldKeys: [] }), /Select at least one field/)
   assert.throws(() => buildBulkConfirmationPreview({ ...args, selectedIds: new Set(Array.from({ length: 1001 }, (_, index) => String(index))) }), /1,000/)
+})
+
+function observation(index: number) {
+  const item = breast(index)
+  item.source.issue = "Proposed classification matched 'umuriro'."
+  item.source.label = "UMURIRO | " + item.values.amount
+  for (const [key, value] of Object.entries({
+    observation_kind: "expense",
+    category: "electricity",
+    business_location: null,
+  })) {
+    item.source.fields.push({
+      key,
+      label: key,
+      kind: "text",
+      sourceValue: null,
+      required: key === "observation_kind",
+    })
+    item.values[key] = value
+    item.source.proposed[key] = value
+  }
+  item.confirmedFields = ["amount"]
+  return item
+}
+
+test("repeated proposals keep their confidence and preserve each revision, amount and existing decision", () => {
+  const items = Array.from({ length: 1000 }, (_, index) => observation(index))
+  const original = structuredClone(items)
+  const ids = new Set(items.map((item) => item.id))
+  const groups = observationGroups(items, ids, "observation_kind")
+  assert.equal(groups.length, 1)
+  const [group] = groups
+  assert.equal(group.confidence, "proposed")
+  assert.equal(group.items.length, 1000)
+  assert.equal(group.value, "expense")
+  assert.throws(() => previewObservationGroup(group, "", ""), /evidence/)
+  const preview = previewObservationGroup(
+    group,
+    "Reviewed electricity receipts",
+    "ignored",
+  )
+  assert.equal(preview.kind, "confirmation")
+  assert.equal(preview.data.decisions.length, 1000)
+  for (const [index, decision] of preview.data.decisions.entries()) {
+    assert.equal(decision.expectedRevision, items[index].revision)
+    assert.equal(decision.state, "needs_review")
+    assert.deepEqual(decision.confirmedFields, ["amount", "observation_kind"])
+    assert.deepEqual(decision.values, items[index].values)
+  }
+  assert.deepEqual(items, original)
+  assert.deepEqual(observationGroups(items, ids, "amount"), [])
+  ids.add("stale")
+  assert.deepEqual(observationGroups(items, ids), [])
+})
+
+test("source, scope, source conflicts, edits, exclusions and confirmed decisions bound repeated classifications", () => {
+  const items = Array.from({ length: 13 }, (_, index) => observation(index))
+  const ids = new Set(items.map((item) => item.id))
+  items[2].source.source.sha256 = "c".repeat(64)
+  items[3].source.source.sheet = "other"
+  items[4].source.issue = "Other interpretation"
+  items[5].values.category = "rent"
+  items[6].values.observation_kind = "note"
+  items[7].confirmedFields?.push("observation_kind")
+  items[8].state = "excluded"
+  items[9].state = "confirmed"
+  for (const item of items.slice(10)) {
+    const field = item.source.fields.find(
+      ({ key }) => key === "observation_kind",
+    )!
+    field.sourceValue = item === items[10] ? "transfer_note" : "expense"
+  }
+  const groups = observationGroups(items, ids, "observation_kind")
+  assert.equal(groups.length, 2)
+  assert.deepEqual(
+    groups.find((g) => g.confidence === "recorded")?.items,
+    items.slice(11),
+  )
+  assert.deepEqual(
+    groups.find((g) => g.confidence === "proposed")?.items,
+    items.slice(0, 2),
+  )
+  ids.delete(items[1].id)
+  assert.equal(observationGroups(items, ids, "observation_kind").length, 1)
+})
+
+test("unrelated free-text notes and unknown markers never become a common fact", () => {
+  const items = [observation(0), observation(1)]
+  const ids = new Set(items.map((item) => item.id))
+  for (const kind of ["note", "unknown", "N/A", "?", "=SUM(A1)"]) {
+    for (const item of items) {
+      item.values.observation_kind = item.source.proposed.observation_kind = kind
+    }
+    assert.deepEqual(observationGroups(items, ids, "observation_kind"), [])
+  }
+})
+
+test("missing units and locations take one explicit value without rewriting other products or confirmed fields", () => {
+  const items = [observation(0), observation(1), observation(2)]
+  const ids = new Set(items.map((item) => item.id))
+  for (const item of items) {
+    item.source.proposed.source_unit = item.values.source_unit = null
+    item.source.fields.find(({ key }) => key === "source_unit")!.required = false
+  }
+  items[2].values.product = items[2].source.proposed.product = "WING"
+  const issues = reviewIssueGroups(items, true)
+  for (const key of ["missing:business_location", "missing:source_unit"]) {
+    assert.ok(issues.some((issue) => issue.key === key))
+    assert.ok(!reviewIssueGroups(items).some((issue) => issue.key === key))
+  }
+  const [unit] = observationGroups(items, ids, "source_unit")
+  assert.equal(unit.confidence, "missing")
+  assert.deepEqual(unit.items, items.slice(0, 2))
+  assert.throws(
+    () => previewObservationGroup(unit, "Supplier", "unknown"),
+    /known value/,
+  )
+  const preview = previewObservationGroup(unit, "Weighed product", "kg")
+  assert.equal(preview.kind, "shared_value")
+  assert.equal(preview.data.decisions.length, 2)
+  for (const [index, decision] of preview.data.decisions.entries()) {
+    assert.deepEqual(decision.values, {
+      ...items[index].values,
+      source_unit: "kg",
+    })
+    assert.deepEqual(decision.confirmedFields, ["amount", "source_unit"])
+    assert.equal(decision.state, "needs_review")
+    assert.equal(items[index].values.source_unit, null)
+  }
+  items[2].values.report_row = "18"
+  const [location] = observationGroups(items, ids, "business_location")
+  assert.deepEqual(location.items, items.slice(0, 2))
+  assert.equal(
+    previewObservationGroup(location, "Header confirmed", "Kigali").data
+      .decisions[0].values.business_location,
+    "Kigali",
+  )
+})
+
+test("duplicate source lines are held even if one copy is outside the selection", () => {
+  const items = [observation(0), observation(1), observation(2), observation(3)]
+  items[3].source.source = { ...items[2].source.source }
+  const ids = new Set(items.slice(0, 3).map((item) => item.id))
+  const [group] = observationGroups(items, ids, "observation_kind")
+  assert.deepEqual(group.items, items.slice(0, 2))
+  const [location] = observationGroups(items, ids, "business_location")
+  assert.throws(
+    () => previewObservationGroup(location, "é".repeat(1001), "Kigali"),
+    /reason/,
+  )
 })

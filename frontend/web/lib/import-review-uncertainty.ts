@@ -121,8 +121,18 @@ export function confirmedReviewFields(item: ReviewRow): string[] {
   )
 }
 
+/** Only these historical facts are eligible for repeated-issue decisions. */
+export function observationField(key: string) {
+  if (["source_unit", "unit", "uom"].includes(key)) return "unit"
+  if (["shop", "business_location", "location"].includes(key)) return "location"
+  if (["observation_kind", "category"].includes(key)) return "classification"
+}
+
 /** Group by the same missing fact or unconfirmed proposal, never by row position. */
-export function reviewIssueGroups(items: ReviewRow[]): ReviewIssueGroup[] {
+export function reviewIssueGroups(
+  items: ReviewRow[],
+  sourceObservations = false,
+): ReviewIssueGroup[] {
   const groups = new Map<string, ReviewIssueGroup>()
   const add = (
     key: string,
@@ -139,7 +149,9 @@ export function reviewIssueGroups(items: ReviewRow[]): ReviewIssueGroup[] {
     const confirmed = new Set(confirmedReviewFields(item))
     let grouped = false
     for (const field of item.source.fields) {
-      if (field.required && !item.values[field.key]?.trim()) {
+      const fact = sourceObservations && observationField(field.key)
+      const commonIssue = fact === "location" || fact === "unit"
+      if ((field.required || commonIssue) && !item.values[field.key]?.trim()) {
         add(`missing:${field.key}`, `Unknown: ${field.label}`, item, field.key)
         grouped = true
       } else if (
@@ -213,7 +225,10 @@ export function buildBulkReviewPreview(args: {
   replaceConfirmed: boolean
   reason: string
 }): BulkReviewPreview {
-  if (args.reason.trim().length < 3 || args.reason.length > 2000)
+  if (
+    args.reason.trim().length < 3 ||
+    new TextEncoder().encode(args.reason).length > 2000
+  )
     throw new Error("Enter a reason for this bulk correction.")
   const selected = args.items.filter((item) => args.selectedIds.has(item.id))
   if (!selected.length) throw new Error("Select at least one row to preview.")

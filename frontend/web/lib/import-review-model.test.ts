@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { reviewBusinessDate } from "./import-review-business-date"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
 import {
   reviewArithmetic,
@@ -247,4 +248,47 @@ test("mapped contacts establish their destination before approval without changi
   assert.equal(field?.required, true)
   assert.equal(field?.sourceValue, null)
   await assert.rejects(() => reviewDatasetFromCsv({ ...args, mapping: { name: "name", email: "company_id" } }), /selected operating company/)
+})
+
+test("confirmed source dates use the exact revision and preserve explicit calendar evidence", () => {
+  const source: ReviewRow["source"] = {
+    key: "history",
+    label: "History",
+    source: { file: "history.csv", row: 1, sha256: "a".repeat(64) },
+    issue: "Check report dates",
+    fields: [
+      { key: "start", label: " Report period start ", kind: "text", required: true, sourceValue: null },
+      { key: "report_end", label: "Through", kind: "date", required: true, sourceValue: null },
+    ],
+    proposed: { start: "2001-01-01" },
+  }
+  const values = { start: "2024-02-28", report_end: "2024-02-29" }
+  const row = { source, state: "confirmed" as const, values }
+  assert.deepEqual(reviewBusinessDate(row), {
+    precision: "interval", from: "2024-02-28", toExclusive: "2024-03-01",
+  })
+  assert.equal(reviewBusinessDate({ ...row, state: "needs_review" }), undefined)
+  assert.equal(reviewBusinessDate({ ...row, state: "excluded" }), undefined)
+  assert.equal(reviewBusinessDate({ ...row, values: {} }), undefined)
+  const businessDate = { precision: "undated" as const }
+  assert.equal(reviewBusinessDate({ ...row, source: { ...source, businessDate } }), businessDate)
+  for (const invalid of [
+    { ...values, start: null },
+    { ...values, start: "2024-03-01" },
+    { ...values, report_end: "2023-02-29" },
+    { ...values, report_end: "9999-12-31" },
+  ]) {
+    assert.deepEqual(reviewBusinessDate({ ...row, values: invalid }), { precision: "invalid" })
+  }
+  const day = { key: "sale_date", label: "Sale", kind: "date" as const, required: true, sourceValue: null }
+  const sale = { ...row, source: { ...source, fields: [day] }, values: { sale_date: "2024-02-29" } }
+  assert.deepEqual(reviewBusinessDate(sale), {
+    precision: "day", from: "2024-02-29", toExclusive: "2024-03-01",
+  })
+  for (const field of [day, { ...day, key: "period_start" }, { ...day, label: "Period end" }]) {
+    const mixed = { ...source, fields: [...source.fields, field] }
+    assert.deepEqual(reviewBusinessDate({
+      ...row, source: mixed, values: { ...values, [field.key]: "2024-02-28" },
+    }), { precision: "invalid" })
+  }
 })

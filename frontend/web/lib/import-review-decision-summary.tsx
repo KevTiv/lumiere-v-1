@@ -6,6 +6,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { shiftHistoryDate } from "./history-data"
 import { wizardEntityByKey } from "./import-entities"
+import { reviewBusinessDate } from "./import-review-business-date"
 import type { ReviewDetail } from "./import-review-model"
 import { confirmedReviewFields } from "./import-review-uncertainty"
 
@@ -39,7 +40,7 @@ export function ImportReviewDecisionSummary({
       counts[item.state] += 1
       if (item.state === "needs_review" && confirmedReviewFields(item).length)
         partial += 1
-      const date = item.source.businessDate
+      const date = reviewBusinessDate(item)
       if (isHistoryDate(date?.from) && isHistoryDate(date.toExclusive) && date.from < date.toExclusive) {
         if (!from || date.from < from) from = date.from
         if (!toExclusive || date.toExclusive > toExclusive) toExclusive = date.toExclusive

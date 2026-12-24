@@ -67,6 +67,8 @@ import {
 import { ReviewVocabulary } from "./product-vocabulary-panel"
 import { ImportReviewEditor, ReviewRequestError } from "./import-review-editor"
 import { ImportReviewBulk } from "./import-review-bulk"
+import { reviewBusinessDate } from "./import-review-business-date"
+import { ReviewedSourceTask } from "./reviewed-source-task"
 import { ModuleBackfillAction } from "./module-backfill-action"
 import { FarmImportAction } from "./farm-import-action"
 import { reviewDecisionDiff, reviewSourceDate, reviewSourceLabel } from "./import-review-decision-diff"
@@ -338,9 +340,11 @@ function ReviewWorkspace({
     getNextPageParam: (last) => last.nextBeforeRevision ?? undefined,
     retry: false,
   })
+  const sourceObservations = detail.data?.targetEntity === "source_observation"
+  const standaloneSource = sourceObservations && !historySource?.taskId
   const groups = useMemo(
-    () => reviewIssueGroups(detail.data?.items ?? []),
-    [detail.data],
+    () => reviewIssueGroups(detail.data?.items ?? [], sourceObservations),
+    [detail.data, sourceObservations],
   )
   const activeGroupIndex = groups.findIndex((entry) => entry.key === group)
   const activeGroup = groups[activeGroupIndex]
@@ -511,7 +515,13 @@ function ReviewWorkspace({
       const saved = position.data?.checkpoint
       const items = current.data?.items ?? []
       const target = saved && position.data?.status === "saved"
-        ? resolveImportReviewCheckpoint(saved, current.data?.id ?? "", items, reviewIssueGroups(items)) : null
+        ? resolveImportReviewCheckpoint(
+            saved,
+            current.data?.id ?? "",
+            items,
+            reviewIssueGroups(items, current.data?.targetEntity === "source_observation"),
+          )
+        : null
       if (!target) {
         setCheckpointState("stale")
         return
@@ -729,6 +739,7 @@ function ReviewWorkspace({
             item?.source.fields ?? [],
             t,
           )
+          const date = item && reviewBusinessDate({ ...entry, source: item.source })
           const changedFields = new Set(fields.map(({ id }) => id))
           const savedValues = pinnedReview
             ? Object.entries(entry.values).filter(([key]) => !changedFields.has(`value:${key}`))
@@ -751,9 +762,9 @@ function ReviewWorkspace({
                     <time dateTime={entry.createdAt}>{entry.createdAt}</time>
                     {" · "}{resolveIdentityLabel(entry.actor, identityLabels)}
                   </p>
-                  {item?.source.businessDate && (
+                  {date && (
                     <p className="text-muted-foreground">
-                      {t("availableHistory.businessDate")}{" · "}{reviewSourceDate(item.source.businessDate, t)}
+                      {t("availableHistory.businessDate")}{" · "}{reviewSourceDate(date, t)}
                     </p>
                   )}
                   {entry.reason && (
@@ -883,7 +894,7 @@ function ReviewWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-medium">{detail.data.title}</h3>
             <div className="flex flex-wrap gap-2">
-              {allowImport && detail.data.targetEntity !== "farm_event" ? <Button
+              {allowImport && !standaloneSource && detail.data.targetEntity !== "farm_event" ? <Button
                 variant="outline"
                 disabled={
                   !confirmed ||
@@ -941,6 +952,15 @@ function ReviewWorkspace({
                       "Check the current import result before loading another source.",
                   })}
             </p>
+          ) : null}
+          {allowImport && standaloneSource ? (
+            <ReviewedSourceTask
+              key={JSON.stringify([organizationId, companyId, actor, detail.data.id])}
+              detail={detail.data}
+              organizationId={organizationId}
+              companyId={companyId}
+              disabled={unavailable || !!selected || !!continuationBlock}
+            />
           ) : null}
           {allowImport ? (
             <ModuleBackfillAction detail={detail.data} taskId={historySource?.taskId} companyId={companyId}
@@ -1131,6 +1151,7 @@ function ReviewWorkspace({
               key={`${selectedId}:${activeGroup?.fieldKey ?? ""}`}
               items={detail.data.items}
               selectedIds={checked}
+              sourceObservations={sourceObservations}
               initialField={activeGroup?.fieldKey}
               product={productReview}
               organizationId={organizationId}

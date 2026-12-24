@@ -31,6 +31,7 @@ mod checkpoint;
 pub(super) mod handoff;
 mod managed_source;
 mod manifest;
+mod reviewed_source;
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -238,10 +239,34 @@ async fn accept(
 ) -> Result<(), ApiError> {
     let mut client = pool.get().await.map_err(ApiError::internal)?;
     let tx = client.transaction().await.map_err(ApiError::internal)?;
+    accept_in(
+        &tx,
+        scope,
+        body,
+        originals,
+        hash,
+        placement_generation,
+        allow_product_vocabulary,
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)
+}
+
+// Keep original bytes, the preparation decision and any pre-existing review
+// binding atomic, including when a second browser retries a lost response.
+async fn accept_in(
+    tx: &Transaction<'_>,
+    scope: StorageScope<'_>,
+    body: &Submission,
+    originals: &[Original],
+    hash: &str,
+    placement_generation: Option<PlacementGeneration>,
+    allow_product_vocabulary: bool,
+) -> Result<bool, ApiError> {
     let org = scope.organization.to_string();
     let company = scope.company.to_string();
     handoff::lock_task_alias(
-        &tx,
+        tx,
         scope.organization,
         scope.company,
         scope.actor,
@@ -310,7 +335,7 @@ async fn accept(
             )))[..32]
                 .to_owned();
             append_decision(
-                &tx,
+                tx,
                 scope,
                 &body.request_id,
                 hash,
@@ -335,7 +360,7 @@ async fn accept(
             return Err(ApiError::Conflict("this import request identity belongs to different source bytes or company settings".into()));
         }
     }
-    tx.commit().await.map_err(ApiError::internal)
+    Ok(inserted.is_some())
 }
 
 fn validate_decision(body: &DecisionBody, company: u64) -> Result<(), ApiError> {
@@ -951,6 +976,9 @@ async fn create(
     if body
         .conversation_key
         .starts_with(managed_source::DOCUMENT_TASK_PREFIX)
+        || body
+            .conversation_key
+            .starts_with(managed_source::REVIEW_TASK_PREFIX)
     {
         return Err(ApiError::BadRequest(
             "reserved import source identity".into(),
@@ -1621,6 +1649,10 @@ async fn download(
 
 pub(super) fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .route(
+            "/import-reviews/:batch/connect",
+            post(reviewed_source::connect),
+        )
         .route("/import-tasks", get(list).post(create))
         .route("/import-tasks/from-document", post(create_from_document))
         .route("/import-tasks/:request", get(read))

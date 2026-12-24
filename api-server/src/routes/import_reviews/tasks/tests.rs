@@ -730,6 +730,7 @@ async fn exercise(pool: &deadpool_postgres::Pool) -> Result<()> {
     exercise_managed_document_lookup(pool, scoped).await?;
     exercise_unattended_assessment(pool, scoped).await?;
     exercise_product_vocabulary(pool, scoped).await?;
+    reviewed_source::tests::exercise_binding(pool, scoped).await?;
     Ok(())
 }
 
@@ -1000,6 +1001,11 @@ fn document_import_identity_is_stable_and_scoped_to_company_and_exact_version() 
         Some(json!({"documentId": "60", "versionId": "7"}))
     );
     assert!(managed_source::document_reference("managed-document-v1:060:7").is_none());
+    assert_eq!(
+        managed_source::document_reference("reviewed-source-v1:9:60:7"),
+        managed_source::document_reference(&conversation)
+    );
+    assert!(managed_source::document_reference("reviewed-source-v1:9:multiple").is_none());
 }
 
 #[test]

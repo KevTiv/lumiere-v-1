@@ -266,8 +266,23 @@ async fn read(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let review_operations = capabilities::review_operations(&target_entity, &source_items);
+    let comparison_task: Option<String> = if target_entity == "source_observation" {
+        client
+            .query_opt(
+                "SELECT request_id FROM lumiere_platform.import_task_review
+                 WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+                   AND batch_id=$3 AND actor_identity=$4 AND NOT from_inspection
+                 ORDER BY request_id LIMIT 1",
+                &[&org, &company, &id, &context.actor_identity()],
+            )
+            .await
+            .map_err(ApiError::internal)?
+            .map(|row| row.get("request_id"))
+    } else {
+        None
+    };
     Ok(Json(
-        json!({"id":batch.get::<_,String>("id"),"title":batch.get::<_,String>("title"),"targetEntity":target_entity,"sourceFile":batch.get::<_,String>("source_file"),"sourceSha256":batch.get::<_,String>("source_sha256"),"items":items.iter().map(item_json).collect::<Vec<_>>(),"history":history.iter().map(history_json).collect::<Vec<_>>(),"reviewOperations":review_operations }),
+        json!({"id":batch.get::<_,String>("id"),"title":batch.get::<_,String>("title"),"targetEntity":target_entity,"sourceFile":batch.get::<_,String>("source_file"),"sourceSha256":batch.get::<_,String>("source_sha256"),"items":items.iter().map(item_json).collect::<Vec<_>>(),"history":history.iter().map(history_json).collect::<Vec<_>>(),"reviewOperations":review_operations,"comparisonTaskId":comparison_task }),
     ))
 }
 

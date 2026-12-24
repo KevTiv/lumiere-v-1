@@ -134,6 +134,7 @@ async function mockReview(
     loseRowReply?: boolean
     targetEntity?: string
     incompleteBulkReceipt?: boolean
+    comparisonTaskId?: string | null
     reviewOperations?: ReviewDetail["reviewOperations"]
   } = {},
 ) {
@@ -155,6 +156,7 @@ async function mockReview(
     sourceFile: "farm-review.json",
     items: [...items.values()],
     history: history.slice().reverse().slice(0, 100),
+    comparisonTaskId: options.comparisonTaskId,
     reviewOperations: options.reviewOperations,
   })
   const apply = (decision: ReviewDecision) => {
@@ -498,6 +500,7 @@ test("review progress distinguishes confirmed source evidence from importable re
   excluded.source.source.sha256 = "b".repeat(64)
   await mockReview(page, [confirmed, partial, excluded], {
     targetEntity: "source_observation",
+    comparisonTaskId: "a".repeat(32),
   })
   await page.goto("/import-review")
   const summary = page.getByRole("region", { name: "Review progress and scope" })
@@ -511,7 +514,8 @@ test("review progress distinguishes confirmed source evidence from importable re
   await summary.getByText("Source file versions (2)").click()
   await expect(summary.getByText("aaaaaaaaaaaa")).toBeVisible()
   await expect(summary.getByText("bbbbbbbbbbbb")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Continue import (1 confirmed)" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: /Continue import/ })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Open saved comparison" })).toBeVisible()
   await expect(page.getByRole("link", { name: "View confirmed historical facts" })).toBeVisible()
   await page.getByRole("button", { name: "Select all 1 matching rows", exact: true }).click()
   const bulk = page.getByRole("region", { name: "Bulk corrections" })
@@ -1021,9 +1025,10 @@ test("133 distinct historical volumes use one confirmation preview and one bulk 
     fullPage: true,
   })
   await page.reload()
-  await expect(page.getByRole("button", {
-    name: "Continue import (133 confirmed)", exact: true,
-  })).toBeVisible()
+  const summary = page.getByRole("region", { name: "Review progress and scope" })
+  await expect(summary.getByText("2022-06-13 to 2022-06-18")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Continue import/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Connect reviewed source" })).toBeVisible()
   expect(server.writes()).toBe(133)
 })
 
