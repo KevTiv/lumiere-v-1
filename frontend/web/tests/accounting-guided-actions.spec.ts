@@ -72,9 +72,16 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 640, height: 320 }
   })
 }
 
-test("accounting desk puts task queues before charts and preserves exact queue drill-through", async ({ page }, testInfo) => {
-  await page.goto("/")
-  await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true")
+// A cold Next.js route can take longer than the interaction budget on CI.
+const deskTest = test.extend({
+  page: [async ({ page }, use) => {
+    await page.goto("/", { waitUntil: "domcontentloaded", timeout: 60_000 })
+    await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+    await use(page)
+  }, { timeout: 90_000 }],
+})
+
+deskTest("accounting desk puts task queues before charts and preserves exact queue drill-through", async ({ page }, testInfo) => {
   const queue = page.getByRole("region", { name: "Needs attention", exact: true })
   await expect(queue).toBeVisible()
   const positions = await page.evaluate(() => ({ queues: document.getElementById("accountant-attention-title")!.getBoundingClientRect().top, insights: document.getElementById("financial-overview-title")!.getBoundingClientRect().top }))

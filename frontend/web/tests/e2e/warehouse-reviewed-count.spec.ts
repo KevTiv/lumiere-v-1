@@ -186,8 +186,8 @@ test(
       await expect(panel).toContainText("Saved on this device.")
       await employee.context.setOffline(false)
       await worker.reload()
-      const detail = `Session #${cycleId} · Product #${productId} · Location #${locationId} · 8 units`
-      const item = panel.getByRole("listitem").filter({ hasText: detail })
+      const detail = `Session #${cycleId} · Product #${productId} · Location #${locationId}`
+      const item = panel.getByRole("listitem").filter({ hasText: `${detail} · 8 units` })
       await item.getByRole("button", { name: "Sync observation" }).click()
       await expect(item).toContainText("Waiting for manager approval")
       const intent = (await item.innerText()).match(/Receipt #(\d+)/)?.[1]
@@ -198,10 +198,16 @@ test(
         "warehouse",
       )
       const review = manager.page.getByRole("region", { name: "Count approvals" })
-      await expect(review).toContainText(detail)
-      await expect(review).toContainText("Expected 0 · Counted 8")
-      await review.getByRole("button", { name: "Approve count", exact: true }).click()
-      await review.getByRole("button", { name: "Confirm · Approve count" }).click()
+      const request = review.getByRole("listitem").filter({ hasText: `Receipt #${intent} · ${detail}` })
+      const diff = request.getByTestId("history-field-diff")
+      const expected = diff.locator('[data-diff-mark="removed"]')
+      const counted = diff.locator('[data-diff-mark="added"]')
+      await expect(expected.getByText(/^Expected at revision [0-9]+$/)).toBeVisible()
+      await expect(expected.getByText("0", { exact: true })).toBeVisible()
+      await expect(counted.getByText("Counted", { exact: true })).toBeVisible()
+      await expect(counted.getByText("8", { exact: true })).toBeVisible()
+      await request.getByRole("button", { name: "Approve count", exact: true }).click()
+      await request.getByRole("button", { name: "Confirm · Approve count" }).click()
       await expect(review).toContainText(`Request #${intent} was approved.`)
       expect(await sheet()).toEqual({ state: "in_progress", lines: [] })
       expect(await receipts()).toEqual([])
