@@ -90,6 +90,7 @@ test.describe("HR wave lifecycle e2e @hr", () => {
     await fillField(page, "name", leaveTypeName)
     await chooseFirstOption(page, "allocationType")
     await fillField(page, "maxLeaves", "10")
+    await page.getByTestId("form-field-isActive").check()
     await submitForm(page, "new-leave-type")
 
     await selectModuleTab(page, "hr", "leave-types")
