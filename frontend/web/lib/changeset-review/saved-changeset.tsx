@@ -8,6 +8,7 @@ import { apiFetch } from "../api-fetch"
 import { ChangesetReview } from "./changeset-review"
 import {
   canWrite,
+  disabledWriteAdapters,
   submitReview,
   type Producer,
   type ReviewAction,
@@ -102,25 +103,38 @@ function LiveChangeset({ scope, producer = "erp", ...options }: Options & { scop
     mutation.mutate(edit)
   }
   if (query.isFetching) return <p role="status">{label("loading")}</p>
+  const preview =
+    query.isError || query.isPaused || !data || typeof data.preview === "string"
+      ? undefined
+      : data.preview
+  const disabled = preview ? disabledWriteAdapters(preview, producer) : []
   return (
     <div className="space-y-2 py-2">
       {failure && failure !== "denied" && (
         <p role="alert">{label(failure === "invalid" ? "rejected" : failure)}</p>
       )}
-      {query.isError || query.isPaused || !data || typeof data.preview === "string" ? (
+      {disabled.length > 0 && (
+        <p role="status" className="rounded-md border p-3">
+          <strong>
+            {producer === "erp" ? "ERP" : "Harness"} · {disabled.map(label).join(", ")}
+          </strong>{" "}
+          {label("reviewOnly")}
+        </p>
+      )}
+      {!preview ? (
         <p role="alert">{label(data?.preview === "denied" ? "denied" : "unavailable")}</p>
       ) : (
         <ChangesetReview
-          key={data.preview.revision}
-          data={data.preview}
+          key={preview.revision}
+          data={preview}
           live={{
             ...options,
             busy,
             send,
-            permitted: canWrite(data.preview, producer),
+            permitted: canWrite(preview, producer),
             earlier: (before) => earlierActivity(apiFetch, scope, before),
           }}
-          storageKey={data.storageKey}
+          storageKey={data?.storageKey}
           sourceHref={(batchId) => sourceHref(scope, batchId)}
         />
       )}

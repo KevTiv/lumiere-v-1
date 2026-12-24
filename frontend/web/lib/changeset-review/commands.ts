@@ -116,11 +116,26 @@ function command(data: Changeset, edit: ReviewAction) {
   return { action: "stage", staged: [...staged], excluded: [...excluded], focus, note }
 }
 
+function allowsWrite(data: Changeset, producer: Producer, adapter: Group["adapter"]) {
+  // V1 servers enforce access without a capability list.
+  return !data.writeAccess || data.writeAccess[producer]?.includes(adapter) === true
+}
+
+// Staging saves a review decision. The company release applies to approval and merge.
+export function disabledWriteAdapters(data: Changeset, producer: Producer) {
+  const disabled = new Set<Group["adapter"]>()
+  if (data.review && data.writeAccess) {
+    for (const group of data.groups) {
+      if (!allowsWrite(data, producer, group.adapter) && canStage(group))
+        disabled.add(group.adapter)
+    }
+  }
+  return [...disabled]
+}
+
 export function canWrite(data: Changeset, producer: Producer) {
-  if (!data.writeAccess) return true // V1 servers enforce access without a capability list
-  const allowed = new Set(data.writeAccess[producer] ?? [])
   const staged = new Set(data.review?.staged)
-  return data.groups.every((g) => !staged.has(g.id) || allowed.has(g.adapter))
+  return data.groups.every((g) => !staged.has(g.id) || allowsWrite(data, producer, g.adapter))
 }
 
 export async function submitReview(
