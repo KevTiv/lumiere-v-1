@@ -626,11 +626,11 @@
     },
     {
       "path": "api-server/src/routes/import_reviews/mod.rs",
-      "sha256": "d82e5b93a541b4aca1bbe1fa6f7f796c8d0b89f3a84d9f647caf1a9a4c769d23"
+      "sha256": "973d5d705cbbf978012399f04f797f50909a34a6d082602f50b7cfde3eeeb6eb"
     },
     {
       "path": "api-server/src/routes/import_reviews/tasks.rs",
-      "sha256": "2e75317160133a341fcd249329423159e67e66ccbfa8da603f9087e5866e4895"
+      "sha256": "af1bbb67ccf0c4b5a088ecfb8aabd2287ffb4a7376484b8eeef87bfd138f5d8f"
     },
     {
       "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
@@ -2439,7 +2439,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import_reviews/mod.rs",
       "function": "decide",
-      "line": 274,
+      "line": 289,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",
@@ -2452,7 +2452,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import_reviews/mod.rs",
       "function": "decide_bulk",
-      "line": 393,
+      "line": 408,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",
@@ -2465,7 +2465,7 @@
       "surface": "settings",
       "source": "api-server/src/routes/import_reviews/tasks.rs",
       "function": "finish",
-      "line": 717,
+      "line": 742,
       "owner": "source-review/import API",
       "authority": "existing-service-owner-not-a-new-native-operation",
       "history_policy": "review-store-or-exact-native-receipt-owner-review-required",
