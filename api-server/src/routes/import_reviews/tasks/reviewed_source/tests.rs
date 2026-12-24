@@ -10,7 +10,7 @@ fn evidence() -> Result<Evidence> {
     };
     let submission = Submission {
         company_id: 9001,
-        request_id: "9".repeat(32),
+        request_id: doc.checksum[..32].to_owned(),
         conversation_key: "reviewed-source-v1:1:fixture".into(),
         files: vec![SourceFile {
             file_name: "test.csv".into(),
