@@ -11,7 +11,7 @@ import {
   type PreviewScope,
 } from "./model"
 import { holdLabel, reviewLabels } from "./labels"
-import { canWrite, readyGroups, submitReview } from "./commands"
+import { canWrite, disabledWriteAdapters, readyGroups, submitReview } from "./commands"
 
 const scope: PreviewScope = {
   identity: "user",
@@ -334,6 +334,29 @@ test("terminal receipts remain available when a new comparison has no matching g
   assert.ok(typeof terminal !== "string")
   assert.equal(restoreCheckpoint(terminal, null).tab, "activity")
   assert.deepEqual(terminal.review?.outcomes, [outcome])
+})
+
+test("pre-stage restrictions list only eligible operations for the current surface", () => {
+  const period = {
+    ...other,
+    adapter: "period_sale" as const,
+    kind: "add" as const,
+    targetId: null,
+    id: "f".repeat(64),
+  }
+  const preview: Changeset = {
+    ...live,
+    groups: [...live.groups, period],
+    writeAccess: { erp: ["journal"], harness: ["period_sale"] },
+  }
+  assert.deepEqual(disabledWriteAdapters(preview, "erp"), ["period_sale"])
+  assert.deepEqual(disabledWriteAdapters(preview, "harness"), ["journal"])
+  assert.deepEqual(disabledWriteAdapters({ ...preview, writeAccess: {} }, "erp"), [
+    "journal",
+    "period_sale",
+  ])
+  assert.deepEqual(disabledWriteAdapters({ ...preview, review: undefined }, "erp"), [])
+  assert.deepEqual(disabledWriteAdapters(live, "erp"), [])
 })
 
 test("SKU assignments stay separate and producer grants are checked before approval", async () => {

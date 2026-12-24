@@ -73,6 +73,12 @@ const labels = {
     "Hitamo iyi mpinduka yonyine.",
     "Chagua badiliko hili pekee.",
   ],
+  reviewOnly: [
+    "This company has not enabled approval or application here for these operations. You can still stage them for review.",
+    "Cette entreprise n’a pas activé l’approbation ni l’application de ces opérations ici. Vous pouvez les sélectionner pour vérification.",
+    "Iyi sosiyete ntiyafunguye kwemeza no gushyira mu bikorwa izi mpinduka hano. Ushobora kuzihitamo kugira ngo uzisuzume.",
+    "Kampuni hii haijawasha idhini wala utekelezaji wa shughuli hizi hapa. Unaweza kuzichagua ili kuzikagua.",
+  ],
   disabled: [
     "Applying these changes is disabled here. You can still review the selection.",
     "Application désactivée ici. La sélection reste consultable.",

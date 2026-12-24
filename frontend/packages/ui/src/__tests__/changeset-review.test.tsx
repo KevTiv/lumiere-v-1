@@ -165,7 +165,7 @@ const approved = {
   note: "Matched to the posted entry",
 }
 
-function response(snapshot: unknown) {
+function response(snapshot: unknown, writeAccess?: Changeset["writeAccess"]) {
   return Response.json({
     version: 1,
     companyId: "7",
@@ -173,6 +173,7 @@ function response(snapshot: unknown) {
     taskId,
     revision: "b".repeat(64),
     review: snapshot,
+    writeAccess,
     groups: [
       {
         id: groupId,
@@ -209,6 +210,24 @@ function mountLive() {
   fireEvent.click(screen.getByText("Compare business records"))
   return { client, onHandoff }
 }
+
+it("names disabled operations before staging and keeps the harness review available", async () => {
+  const access = { erp: ["journal" as const] }
+  vi.mocked(apiFetch)
+    .mockResolvedValueOnce(response(review, access))
+    .mockResolvedValueOnce(response(draft, access))
+  mountLive()
+  expect(await screen.findByText("Harness · Accounting")).toBeTruthy()
+  expect(screen.getByText(/You can still stage them for review/)).toBeTruthy()
+  expect(apiFetch).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole("button", { name: "Stage all ready groups (1)" }))
+  fireEvent.change(await screen.findByRole("textbox", { name: /verify the postings/ }), {
+    target: { value: approved.note },
+  })
+  const approve = screen.getByRole("button", { name: "Approve selection" })
+  expect(approve.hasAttribute("disabled")).toBe(true)
+  expect(apiFetch).toHaveBeenCalledTimes(2)
+})
 
 it("stages the server groups, requires a fresh finance note and applies only after approval", async () => {
   const outcome = {
