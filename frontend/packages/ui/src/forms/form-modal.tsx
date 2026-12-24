@@ -216,7 +216,7 @@ export function FormModal({
               </div>
             )}
             <div className="min-w-0">
-              <DialogTitle className={cn(workspaceStyles.sectionTitle, "[overflow-wrap:anywhere]")} data-testid="form-modal-title">
+              <DialogTitle className={cn(workspaceStyles.sectionTitle, "[overflow-wrap:anywhere] [@media(max-height:40rem)]:leading-tight")} data-testid="form-modal-title">
                 {config.title}
               </DialogTitle>
             </div>

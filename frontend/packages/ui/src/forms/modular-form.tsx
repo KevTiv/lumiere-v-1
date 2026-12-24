@@ -443,8 +443,12 @@ export function ModularForm({
           ? Math.max(controlRect.bottom, messageRect.bottom)
           : controlRect.bottom
       }
-      if (top < bodyRect.top) body.scrollTop += top - bodyRect.top
-      else if (bottom > bodyRect.bottom) body.scrollTop += bottom - bodyRect.bottom
+      // Leave space for the focus ring and round outward at fractional zoom levels.
+      const inset = Math.max(0, Math.min(4, (bodyRect.height - (bottom - top)) / 2))
+      const start = top - bodyRect.top - inset
+      const end = bottom - bodyRect.bottom + inset
+      if (start < 0) body.scrollTop += Math.floor(start)
+      else if (end > 0) body.scrollTop += Math.ceil(end)
     } else {
       field.scrollIntoView?.({ block: "nearest" })
     }
