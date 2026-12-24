@@ -414,6 +414,13 @@ export function CompanySetupPanel({
             <p id="setup-history-description" className="text-xs text-muted-foreground">
               {historicalCopy[draft.historicalMode]}
             </p>
+            <p className="text-xs text-muted-foreground">
+              Historical prices remain source evidence. Review current selling
+              prices separately. Imported draft entries do not appear as posted
+              activity.
+            </p>
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="setup-cutover">Cutover date (optional)</Label>
             <Input
               id="setup-cutover"
@@ -424,11 +431,6 @@ export function CompanySetupPanel({
             <p className="text-xs text-muted-foreground">
               First day of live operations. This is a review reminder. Imports
               still require their own date and overlap checks.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Historical prices remain source evidence. Review current selling
-              prices separately. Imported draft entries do not appear as posted
-              activity.
             </p>
           </div>
           <Button type="submit">Review linked setup</Button>
