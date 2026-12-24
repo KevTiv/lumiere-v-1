@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/table"
 import { apiFetch } from "./api-fetch"
 import { companySetupFromQuery, newCompanySetupDraft } from "./company-setup-model"
+import { useCompanyImportPlan } from "./use-company-import-plan"
 import {
   ImportChoice as Choice,
   ImportTextField as TextField,
@@ -124,6 +125,8 @@ function ExecutionPanel({
   const companies = companiesQuery.isError ? [] : (companiesQuery.data ?? [])
   const company = companies.find((row) => String(row.id) === String(companyId))
   const companySetup = company && newCompanySetupDraft(taskId, companySetupFromQuery(company))
+  const devicePlan = useCompanyImportPlan(actor, organizationId, companySetup)
+  const reviewPlan = devicePlan ?? companySetup
   const currencyId =
     company?.currencyId == null ? "" : String(company.currencyId)
   const currencyCode = currenciesQuery.isError
@@ -348,15 +351,21 @@ function ExecutionPanel({
       {view === "preview" && (
         <section className="space-y-2 rounded-md border p-3 text-sm" aria-label={t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}>
           <h4 className="font-medium">{t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}</h4>
-          {companySetup ? (
+          {companySetup && reviewPlan ? (
             <>
               <p>{companySetup.name} · {companySetup.countryCode || t("settings.importWorkflow.countryUnspecified", { defaultValue: "Country unspecified" })} · {currencyCode || t("settings.importWorkflow.currencyUnknown", { defaultValue: "Base currency unavailable" })}</p>
               <p className="text-muted-foreground">
-                {companySetup.historicalMode === "opening-balances"
+                {devicePlan && <strong>Review plan on this device · </strong>}
+                {reviewPlan.historicalMode === "opening-balances"
                   ? t("settings.importWorkflow.historicalModeOpenings", { defaultValue: "Saved historical-data choice: opening balances at cutover." })
-                  : companySetup.historicalMode === "full-history"
+                  : reviewPlan.historicalMode === "full-history"
                     ? t("settings.importWorkflow.historicalModeFull", { defaultValue: "Saved historical-data choice: detailed history." })
                     : t("settings.importWorkflow.historicalModeUnknown", { defaultValue: "No saved historical-data choice. Check the source dates and cutover before preparing opening balances or posting." })}
+              </p>
+              <p className="text-muted-foreground">
+                {reviewPlan.cutoverDate ? `Cutover · ${reviewPlan.cutoverDate}` : "Cutover date unresolved"}
+                {" · "}{reviewPlan.unitIds.length ? `Units to check · ${reviewPlan.unitIds.length}` : "Source units unresolved"}
+                {" · "}{reviewPlan.taxRegistration === "unknown" ? "VAT status unresolved" : "Check the tax mapping for each line"}
               </p>
               <p className="text-muted-foreground">{t("settings.importWorkflow.sourceOptionsStillRequired", { defaultValue: "Confirm date formats, units and currency from the source before saving. A historical export can contain a different currency than the company base currency." })}</p>
             </>
