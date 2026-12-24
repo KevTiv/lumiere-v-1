@@ -2,8 +2,12 @@ import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, BarChart3, Boxes, CheckCircle2, Layers, ShieldCheck } from "lucide-react"
 import { getBrowserStdbSession, hasAuthenticatedIdentity } from "@/lib/browser-session"
-import { buttonVariants } from "@lumiere/ui/components/button"
 import { LandingActions } from "./landing-actions"
+
+const PRIMARY_LINK_CLASS =
+  "inline-flex h-8 items-center justify-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+const GHOST_LINK_CLASS =
+  "inline-flex h-8 items-center justify-center rounded-(--control-radius) px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 
 const CAPABILITIES = [
   {
@@ -62,16 +66,16 @@ export default async function LandingPage() {
 
           <nav className="flex items-center gap-2">
             {authenticated ? (
-              <Link href="/overview" className={buttonVariants({ size: "sm" })}>
+              <Link href="/overview" className={PRIMARY_LINK_CLASS}>
                 Open workspace
                 <ArrowRight className="ml-1.5 size-3.5" />
               </Link>
             ) : (
               <>
-                <Link href="/sign-in" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                <Link href="/sign-in" className={GHOST_LINK_CLASS}>
                   Sign in
                 </Link>
-                <Link href="/sign-up" className={buttonVariants({ size: "sm" })}>
+                <Link href="/sign-up" className={PRIMARY_LINK_CLASS}>
                   Create account
                 </Link>
               </>

@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { Lock } from "lucide-react"
-import { buttonVariants } from "@lumiere/ui/components/button"
 
 export default function FirstOrgUnavailablePage() {
   return (
@@ -20,7 +19,10 @@ export default function FirstOrgUnavailablePage() {
           </p>
         </div>
         <div className="pt-1">
-          <Link href="/accounting" className={buttonVariants({ size: "sm" })}>
+          <Link
+            href="/accounting"
+            className="inline-flex h-8 items-center justify-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          >
             Return to Finance
           </Link>
         </div>
