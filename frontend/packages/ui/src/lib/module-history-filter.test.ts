@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   MODULE_HISTORY_FIELDS,
   configuredModuleHistoryField,
@@ -79,6 +79,49 @@ describe("module history drilldown", () => {
       { id: "invalid", dateOrder: "2024-02-30" },
     ]
     expect(filterModuleHistoryRows(rows, filter).map((row) => row.id)).toEqual(["date-only", "start", "last"])
+  })
+
+  it("resolves repeated company dates only once per filter pass", () => {
+    const filter = resolveModuleHistoryFilter("sales", "orders", "custom:2024-11-03:2024-11-03", {
+      timeZone: "America/New_York",
+    })
+    const dates = ["2024-11-03", "2024-11-04"]
+    const calls = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts")
+    try {
+      filterModuleHistoryRows(dates.map((dateOrder) => ({ dateOrder })), filter)
+      const uniqueCost = calls.mock.calls.length
+      expect(uniqueCost).toBeGreaterThan(0)
+      calls.mockClear()
+      const rows = Array.from({ length: 200 }, (_, id) => ({
+        id, date_order: id % 4 < 2 ? dates[id % 2] : { some: dates[id % 2] },
+      }))
+      expect(filterModuleHistoryRows(rows, filter)).toEqual(rows.filter(({ id }) => id % 2 === 0))
+      expect(calls.mock.calls.length).toBe(uniqueCost)
+    } finally {
+      calls.mockRestore()
+    }
+  })
+
+  it("keeps skipped calendar dates scoped to the current zone and ignores stale rows on refresh", () => {
+    const rows = [
+      { id: 1, dateOrder: "2011-12-30" },
+      { id: 2, dateOrder: { some: "2011-12-30" } },
+      { id: 3, dateOrder: "2011-12-31" },
+      { id: 4, dateOrder: "2011-12-32" },
+    ]
+    const day = (timeZone: string) =>
+      resolveModuleHistoryFilter("sales", "orders", "custom:2011-12-31:2011-12-31", { timeZone })
+    // Apia skipped Dec 30. The calendar resolver maps that date to the first instant of Dec 31.
+    expect(filterModuleHistoryRows(rows, day("Pacific/Apia"))).toEqual(rows.slice(0, 3))
+    expect(filterModuleHistoryRows(rows, day("UTC"))).toEqual([rows[2]])
+    expect(filterModuleHistoryRows(rows.slice(0, 2), day("UTC"))).toEqual([])
+  })
+
+  it("distinguishes ten-digit millisecond strings from calendar dates at epoch", () => {
+    const rows = ["1970-01-01", "0000000000", "1970-01-01", "0000000001", "2000-99-99"]
+      .map((dateOrder) => ({ dateOrder }))
+    const filter = resolveModuleHistoryFilter("sales", "orders", "custom:1970-01-01:1970-01-01")
+    expect(filterModuleHistoryRows(rows, filter)).toEqual(rows.slice(0, 4))
   })
 
   it("reports malformed period/zone links and fails closed until they are cleared", () => {

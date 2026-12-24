@@ -79,6 +79,15 @@ export function moduleHistoryTimestampMs(
   timeZone = "UTC",
   numericUnit: "milliseconds" | "microseconds" = "milliseconds",
 ): number | null {
+  return decodeTimestamp(value, timeZone, numericUnit)
+}
+
+function decodeTimestamp(
+  value: unknown,
+  timeZone: string,
+  numericUnit: "milliseconds" | "microseconds",
+  dayStarts?: Map<string, number | null>,
+): number | null {
   if (value != null && typeof value === "object" && Object.hasOwn(value, "some")) {
     value = (value as { some: unknown }).some
   }
@@ -88,8 +97,14 @@ export function moduleHistoryTimestampMs(
     const key = microsKeys.find((candidate) => Object.hasOwn(row, candidate))
     return key ? numericMillis(row[key], "microseconds") : null
   }
-  if (typeof value === "string" && isHistoryDate(value)) {
-    return resolveHistoryPeriod({ kind: "custom", from: value, through: value }, { timeZone }).startMs
+  if (typeof value === "string" && value.length === 10) {
+    const cached = dayStarts?.get(value)
+    if (cached !== undefined) return cached
+    if (isHistoryDate(value)) {
+      const start = resolveHistoryPeriod({ kind: "custom", from: value, through: value }, { timeZone }).startMs
+      dayStarts?.set(value, start)
+      return start
+    }
   }
   if (typeof value === "string" && value.includes("T")) {
     const iso = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value)
@@ -141,9 +156,12 @@ export function resolveModuleHistoryFilter(
 export function filterModuleHistoryRows<T extends object>(rows: T[], filter: ModuleHistoryFilter): T[] {
   if (filter.status === "inactive") return rows
   if (filter.status === "invalid") return []
-  return rows.filter((row) => isHistoryTimestampInRange(
-    moduleHistoryTimestampMs(moduleHistoryDateValue(row, filter.field.dateField), filter.timeZone), filter.bounds,
-  ))
+  // A company calendar day can occur on many records. Keep its resolved midnight local to this pass and zone.
+  const dayStarts = new Map<string, number | null>()
+  return rows.filter((row) => {
+    const value = moduleHistoryDateValue(row, filter.field.dateField)
+    return isHistoryTimestampInRange(decodeTimestamp(value, filter.timeZone, "milliseconds", dayStarts), filter.bounds)
+  })
 }
 
 /** Clear only the period controls; retain tab, currency, record and other URL filters. */
