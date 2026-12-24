@@ -9,6 +9,7 @@ use crate::{
 
 use super::{Original, StorageScope};
 
+pub(super) const REVIEW_TASK_PREFIX: &str = "reviewed-source-v1:";
 pub(super) const DOCUMENT_TASK_PREFIX: &str = "managed-document-v1:";
 
 pub(super) fn document_task_identity(
@@ -22,15 +23,14 @@ pub(super) fn document_task_identity(
 }
 
 pub(super) fn document_reference(conversation_key: &str) -> Option<Value> {
-    let (document, version) = conversation_key
-        .strip_prefix(DOCUMENT_TASK_PREFIX)?
-        .split_once(':')?;
-    let canonical_id = |value: &str| {
-        value
-            .parse::<u64>()
-            .ok()
-            .is_some_and(|id| id > 0 && id.to_string() == value)
+    let canonical_id = |value: &str| crate::wire_format::positive_decimal_id(value).is_some();
+    let reference = if let Some(review) = conversation_key.strip_prefix(REVIEW_TASK_PREFIX) {
+        let (batch, reference) = review.split_once(':')?;
+        canonical_id(batch).then_some(reference)?
+    } else {
+        conversation_key.strip_prefix(DOCUMENT_TASK_PREFIX)?
     };
+    let (document, version) = reference.split_once(':')?;
     (canonical_id(document) && canonical_id(version))
         .then(|| json!({"documentId": document, "versionId": version}))
 }

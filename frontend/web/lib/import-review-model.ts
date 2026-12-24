@@ -95,6 +95,7 @@ export type ReviewDetail = {
   sourceFile: string
   items: ReviewRow[]
   history: ReviewHistory[]
+  comparisonTaskId?: string | null
   reviewOperations?: ReviewedRecordOperation[]
 }
 export type ReviewedImportSource = {

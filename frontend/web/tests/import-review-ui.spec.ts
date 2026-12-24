@@ -134,6 +134,7 @@ async function mockReview(
     loseRowReply?: boolean
     targetEntity?: string
     incompleteBulkReceipt?: boolean
+    comparisonTaskId?: string | null
     reviewOperations?: ReviewDetail["reviewOperations"]
   } = {},
 ) {
@@ -155,6 +156,7 @@ async function mockReview(
     sourceFile: "farm-review.json",
     items: [...items.values()],
     history: history.slice().reverse().slice(0, 100),
+    comparisonTaskId: options.comparisonTaskId,
     reviewOperations: options.reviewOperations,
   })
   const apply = (decision: ReviewDecision) => {
@@ -481,6 +483,61 @@ test("the review renders and dispatches server-registered operations", async ({
   ])
 })
 
+test("connecting reviewed sources pins a selected copy, retries and preserves decisions", async ({ page }) => {
+  const row = source()
+  const server = await mockReview(page, [row], { targetEntity: "source_observation" })
+  const checksum = row.source.source.sha256
+  const document = {
+    id: 21,
+    organizationId: 8001,
+    companyId: 9001,
+    name: "Original shop report",
+    fileName: row.source.source.file,
+    mimetype: "text/csv",
+    fileSize: 321,
+    checksum,
+    url: "/api/documents/blobs/object/8001/default/csv-current",
+    isDeleted: false,
+    currentVersionId: 23,
+    versionCount: 1,
+  }
+  await page.route("**/api/query/documents**", (route) =>
+    route.fulfill({ json: { data: [
+      document,
+      { ...document, id: 22, currentVersionId: 24 },
+      { ...document, id: 30, companyId: 9002 },
+      { ...document, id: 31, checksum: "b".repeat(64) },
+    ] } }),
+  )
+  const taskId = "c".repeat(32)
+  const requests: unknown[] = []
+  await page.route("**/api/import-reviews/1/connect", (route) => {
+    requests.push(route.request().postDataJSON())
+    return requests.length === 1
+      ? route.fulfill({ status: 409, json: { error: "Review changed" } })
+      : route.fulfill({ json: { companyId: 9001, reviewId: "1", taskId } })
+  })
+  await page.goto("/import-review")
+  await page.getByRole("button", { name: "Connect reviewed source" }).click()
+  const choice = page.getByRole("combobox", { name: /historic-shop\.csv/ })
+  await expect(choice.locator("option")).toHaveCount(3)
+  const save = page.getByRole("button", { name: "Save for comparison" })
+  await expect(save).toBeDisabled()
+  await choice.selectOption("22:24")
+  await save.click()
+  await expect(page.getByText(/Could not connect/)).toBeVisible()
+  await save.click()
+  const link = page.getByRole("link", { name: "Open saved comparison" })
+  await expect(link).toHaveAttribute("href", new RegExp("importTask=" + taskId + ".*sourceReview=1"))
+  const expected = {
+    companyId: 9001,
+    documents: [{ documentId: "22", versionId: "24", checksum }],
+    revisions: [{ itemId: row.id, revision: row.revision }],
+  }
+  expect(requests).toEqual([expected, expected])
+  expect(server.writes()).toBe(0)
+})
+
 test("review progress distinguishes confirmed source evidence from importable records", async ({
   page,
 }) => {
@@ -498,6 +555,7 @@ test("review progress distinguishes confirmed source evidence from importable re
   excluded.source.source.sha256 = "b".repeat(64)
   await mockReview(page, [confirmed, partial, excluded], {
     targetEntity: "source_observation",
+    comparisonTaskId: "a".repeat(32),
   })
   await page.goto("/import-review")
   const summary = page.getByRole("region", { name: "Review progress and scope" })
@@ -511,7 +569,8 @@ test("review progress distinguishes confirmed source evidence from importable re
   await summary.getByText("Source file versions (2)").click()
   await expect(summary.getByText("aaaaaaaaaaaa")).toBeVisible()
   await expect(summary.getByText("bbbbbbbbbbbb")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Continue import (1 confirmed)" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: /Continue import/ })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Open saved comparison" })).toBeVisible()
   await expect(page.getByRole("link", { name: "View confirmed historical facts" })).toBeVisible()
   await page.getByRole("button", { name: "Select all 1 matching rows", exact: true }).click()
   const bulk = page.getByRole("region", { name: "Bulk corrections" })
@@ -1021,9 +1080,10 @@ test("133 distinct historical volumes use one confirmation preview and one bulk 
     fullPage: true,
   })
   await page.reload()
-  await expect(page.getByRole("button", {
-    name: "Continue import (133 confirmed)", exact: true,
-  })).toBeVisible()
+  const summary = page.getByRole("region", { name: "Review progress and scope" })
+  await expect(summary.getByText("2022-06-13 to 2022-06-18")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Continue import/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Connect reviewed source" })).toBeVisible()
   expect(server.writes()).toBe(133)
 })
 

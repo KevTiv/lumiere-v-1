@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -33,6 +33,12 @@ import {
 } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { reviewDecisionDiff, reviewSourceLabel } from "./import-review-decision-diff"
+import { observationLabels, ReviewGroupPicker } from "./import-review-group-picker"
+import {
+  observationGroups,
+  previewObservationGroup,
+  type ObservationGroup,
+} from "./import-review-groups"
 import type { ReviewRow } from "./import-review-model"
 import {
   buildBulkConfirmationPreview,
@@ -46,7 +52,7 @@ import {
 import { ReviewRequestError, ReviewValueInput } from "./import-review-editor"
 import type { ProductReviewReferences } from "./import-review-product-references"
 
-type BatchAction = "shared_value" | BulkConfirmationMode
+type BatchAction = "shared_value" | "grouped" | BulkConfirmationMode
 
 type BatchPreview =
   | { kind: "shared_value"; data: BulkReviewPreview }
@@ -56,6 +62,7 @@ export function ImportReviewBulk({
   items,
   selectedIds,
   initialField,
+  sourceObservations = false,
   product,
   organizationId,
   references,
@@ -66,6 +73,7 @@ export function ImportReviewBulk({
   items: ReviewRow[]
   selectedIds: Set<string>
   initialField?: string
+  sourceObservations?: boolean
   product: boolean
   organizationId: number
   references?: ProductReviewReferences
@@ -73,7 +81,16 @@ export function ImportReviewBulk({
   onClear: () => void
   onLockChange: (locked: boolean) => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const label = observationLabels(i18n?.language)
+  const groups = useMemo(
+    () => sourceObservations ? observationGroups(items, selectedIds, initialField) : [],
+    [items, selectedIds, initialField, sourceObservations],
+  )
+  const [picked, setPicked] = useState<ObservationGroup>()
+  // A changed selection or refreshed batch requires choosing the group again.
+  const selectedGroup = picked && groups.includes(picked) ? picked : undefined
+  const [groupValue, setGroupValue] = useState("")
   const fields = [
     ...new Map(
       items
@@ -137,31 +154,40 @@ export function ImportReviewBulk({
   const prepare = () => {
     setError(null)
     try {
-      setPreview(
-        action === "shared_value"
-          ? {
-              kind: "shared_value",
-              data: buildBulkReviewPreview({
-                items,
-                selectedIds,
-                fieldKey,
-                value,
-                reason,
-                confirm,
-                replaceConfirmed,
-              }),
-            }
-          : {
-              kind: "confirmation",
-              data: buildBulkConfirmationPreview({
-                items,
-                selectedIds,
-                mode: action,
-                fieldKeys,
-                reason,
-              }),
-            },
-      )
+      if (action === "grouped") {
+        if (!selectedGroup) return
+        const batch = previewObservationGroup(selectedGroup, reason, groupValue)
+        const included = new Set(selectedGroup.items.map((row) => row.id))
+        for (const item of items) {
+          if (selectedIds.has(item.id) && !included.has(item.id))
+            batch.data.skipped.push({ item, reason: label("outside") })
+        }
+        setPreview(batch)
+      } else if (action === "shared_value") {
+        setPreview({
+          kind: "shared_value",
+          data: buildBulkReviewPreview({
+            items,
+            selectedIds,
+            fieldKey,
+            value,
+            reason,
+            confirm,
+            replaceConfirmed,
+          }),
+        })
+      } else {
+        setPreview({
+          kind: "confirmation",
+          data: buildBulkConfirmationPreview({
+            items,
+            selectedIds,
+            mode: action,
+            fieldKeys,
+            reason,
+          }),
+        })
+      }
       setHeldIds(new Set())
       setSaved(false)
       setPage(0)
@@ -232,6 +258,7 @@ export function ImportReviewBulk({
                 onValueChange={(next) => {
                   const candidate = next[0]
                   if (
+                    candidate === "grouped" ||
                     candidate === "shared_value" ||
                     candidate === "complete_rows" ||
                     candidate === "confirm_fields"
@@ -252,9 +279,14 @@ export function ImportReviewBulk({
                 <ToggleGroupItem value="confirm_fields">
                   {t("settings.importReview.grouped.confirmSelected")}
                 </ToggleGroupItem>
+                {groups.length > 0 || action === "grouped" ? (
+                  <ToggleGroupItem value="grouped">
+                    {label("title")} ({groups.length})
+                  </ToggleGroupItem>
+                ) : null}
               </ToggleGroup>
               <FieldDescription>
-                {t(
+                {action === "grouped" ? label("hint") : t(
                   action === "shared_value"
                     ? "settings.importReview.grouped.sharedValueHint"
                     : action === "complete_rows"
@@ -263,7 +295,34 @@ export function ImportReviewBulk({
                 )}
               </FieldDescription>
             </Field>
-            {action === "shared_value" ? (
+            {action === "grouped" ? (
+              <>
+                <ReviewGroupPicker
+                  groups={groups}
+                  selected={selectedGroup}
+                  onSelect={(next) => {
+                    setPicked(next)
+                    setGroupValue("")
+                    setReason("")
+                    setError(null)
+                  }}
+                />
+                {selectedGroup?.confidence === "missing" ? (
+                  <Field>
+                    <FieldLabel>{label("missing")}</FieldLabel>
+                    <ReviewValueInput
+                      field={selectedGroup.field}
+                      label={label("missing")}
+                      value={groupValue}
+                      onChange={setGroupValue}
+                      disabled={false}
+                      product={false}
+                      organizationId={organizationId}
+                    />
+                  </Field>
+                ) : null}
+              </>
+            ) : action === "shared_value" ? (
               <>
                 <Field>
                   <FieldLabel>{t("settings.importReview.grouped.field")}</FieldLabel>
@@ -369,7 +428,12 @@ export function ImportReviewBulk({
             <Button
               variant="outline"
               onClick={prepare}
-              disabled={action === "shared_value" ? !field : action === "confirm_fields" && !fieldKeys.length}
+              disabled={
+                (action === "shared_value" && !field) ||
+                (action === "confirm_fields" && !fieldKeys.length) ||
+                (action === "grouped" &&
+                  (!selectedGroup || (selectedGroup.confidence === "missing" && !groupValue.trim())))
+              }
             >
               {t("settings.importReview.grouped.previewBulk")}
             </Button>

@@ -16,6 +16,7 @@ import {
 } from "./document-viewer"
 
 import { documentImportSource } from "./document-import-source"
+import { connectionTaskId, reviewedSources } from "./reviewed-source"
 
 const bytes = new TextEncoder().encode("Name,Amount\nCoffee,1200\n")
 const checksum = createHash("sha256").update(bytes).digest("hex")
@@ -645,4 +646,28 @@ test("document import actions pin exact current and historical spreadsheet versi
   assert.equal(documentImportSource(scope, "1", { ...document, fileName: "farm.pdf", mimetype: "application/pdf" }), null)
   assert.equal(documentImportSource(scope, "1", { ...document, fileSize: 5_000_001 }), null)
   assert.equal(documentImportSource(scope, "1", document, { id: "10", row: { ...oldVersion, documentId: 2 } }), null)
+})
+
+test("standalone review preserves distinct exact versions and rejects missing or mismatched sources", () => {
+  const ref = { file: "farm.csv", sha256: checksum, row: 2 }
+  const sources = reviewedSources(scope, [ref, { ...ref, row: 3 }], [
+    document,
+    { ...document, id: "2", currentVersionId: 12 },
+    { ...document, id: "3", fileName: "copy.csv" },
+    { ...document, id: "4", companyId: 8 },
+    { ...document, id: "5", checksum: "b".repeat(64) },
+    { ...document, id: "6", currentVersionId: null },
+  ])
+  assert.equal(sources.length, 1)
+  assert.deepEqual(sources[0].choices, [
+    { documentId: "1", versionId: "11", checksum },
+    { documentId: "2", versionId: "12", checksum },
+  ])
+  assert.deepEqual(reviewedSources(scope, [{ ...ref, rowBasis: "import_row" }], [document]), [])
+  assert.deepEqual(reviewedSources(scope, [{ ...ref, sheet: "Other" }], [document]), [])
+  const result = { companyId: 3, reviewId: "14", taskId: "a".repeat(32) }
+  assert.equal(connectionTaskId(result, 3, "14"), result.taskId)
+  assert.equal(connectionTaskId(result, 4, "14"), null)
+  assert.equal(connectionTaskId(result, 3, "15"), null)
+  assert.equal(connectionTaskId({ ...result, taskId: "../other" }, 3, "14"), null)
 })
