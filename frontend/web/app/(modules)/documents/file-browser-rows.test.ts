@@ -99,3 +99,70 @@ test('creation metadata stays separate when a document has no modification times
   assert.equal(file!.updatedAt, null);
   assert.equal(file!.modifiedBy, '—');
 });
+
+test('folder totals match a direct scan and only visit each file once per refresh', () => {
+  const folders = Array.from({ length: 64 }, (_, id) => ({
+    id,
+    name: String(id),
+    sequence: id,
+    isHidden: id % 11 === 0,
+    writeDate: 1100,
+  }));
+  const files = toBrowserFiles(
+    Array.from({ length: 512 }, (_, id) => ({
+      ...documents[0]!,
+      id: BigInt(id),
+      fileSize: id % 29 ? id : null,
+      folderId: id % 17 ? id % 70 : null,
+      writeDate: id % 7 ? id + 1000 : null,
+    })),
+    labels,
+  );
+  let reads = 0;
+  const counted = files.map((file) => ({
+    ...file,
+    get folderId() {
+      reads++;
+      return file.folderId;
+    },
+  }));
+  const projected = toBrowserFolders(folders, counted);
+  assert.equal(reads, files.length);
+  assert.equal(projected.length, folders.filter((folder) => !folder.isHidden).length);
+  for (const folder of projected) {
+    const own = files.filter((file) => file.folderId === folder.id);
+    assert.equal(folder.fileCount, own.length);
+    assert.equal(
+      folder.totalSize,
+      own.some((file) => file.size == null) ? null : own.reduce((total, file) => total + file.size!, 0),
+    );
+    assert.equal(folder.updatedAt, Math.max(1100, ...own.map((file) => file.updatedAt ?? 0)));
+  }
+});
+
+test('a refreshed snapshot replaces cached totals after a file move or loss of access', () => {
+  const folders = [
+    { id: 5, name: 'Budget', sequence: 1 },
+    { id: 6, name: 'Archive', sequence: 2 },
+  ];
+  const cached = toBrowserFiles(documents, labels);
+  const old = toBrowserFolders(folders, cached);
+  const refreshed = toBrowserFolders(folders, [{ ...cached[0]!, folderId: '6' }]);
+  assert.deepEqual(
+    refreshed.map(({ fileCount, totalSize, updatedAt }) => [fileCount, totalSize, updatedAt]),
+    [
+      [0, 0, null],
+      [1, 2048, 2_000_000],
+    ],
+  );
+  assert.deepEqual(toBrowserFolders(folders, cached), old);
+});
+
+test('a folder with more files than the JS argument limit can still be displayed', () => {
+  const file = toBrowserFiles(documents, labels)[0]!;
+  const files = Array<typeof file>(150_000).fill(file);
+  const [folder] = toBrowserFolders([{ id: 5, name: 'Budget' }], files);
+  assert.equal(folder!.fileCount, files.length);
+  assert.equal(folder!.totalSize, files.length * 2048);
+  assert.equal(folder!.updatedAt, 2_000_000);
+});
