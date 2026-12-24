@@ -410,7 +410,26 @@ test.describe(
           sheetId,
           "approve",
         )
-        await approveAction.click()
+        const [review] = await Promise.all([
+          financePage.waitForResponse((response) => {
+            const url = new URL(response.url())
+            return (
+              url.pathname.endsWith("/submissions") &&
+              url.searchParams.get("kind") === "expense" &&
+              url.searchParams.get("subjectId") === String(sheetId)
+            )
+          }, { timeout: 45_000 }),
+          approveAction.click(),
+        ])
+        expect(review.status()).toBe(200)
+        expect(await review.json()).toMatchObject({
+          organizationId: String(organizationId),
+          companyId: String(companyId),
+          subjectId: String(sheetId),
+          kind: "expense",
+          state: "Submitted",
+          resubmitted: false,
+        })
         const approveConfirmation = financePage.getByTestId("expense-report-confirm")
         await expect(approveConfirmation).toBeVisible()
         const [approved] = await Promise.all([
