@@ -1,6 +1,6 @@
 "use client"
 
-import { AtSign, FileUp, Paperclip, Plus, Sparkles, Workflow } from "lucide-react"
+import { AtSign, FileUp, Paperclip, Plus, Workflow, Wrench } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import {
@@ -41,7 +41,7 @@ export function ComposerAddMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="max-w-[calc(100vw-2rem)]">
         <DropdownMenuItem onClick={onSkills}>
-          <Sparkles aria-hidden="true" />
+          <Wrench aria-hidden="true" />
           {t("aiChat.deck.cards")}
         </DropdownMenuItem>
         {onWorkflow && (

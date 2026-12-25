@@ -22,7 +22,7 @@ import { Slider } from "@/components/ui/slider"
 import { Badge } from "@/components/ui/badge"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { CalendarIcon, X, Sparkles } from "lucide-react"
+import { CalendarIcon, X, Bot } from "lucide-react"
 import { format } from "date-fns"
 import type { ParsedFormField, FieldOption } from "../config/types"
 import { isPlainTextareaField } from "../../lib/form-types"
@@ -641,7 +641,7 @@ function AISuggestions({
 }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      <Sparkles className="h-3 w-3 text-primary" />
+      <Bot className="h-3 w-3 text-primary" aria-hidden="true" />
       <span className="text-xs text-muted-foreground">Suggestions:</span>
       {suggestions.map((suggestion, index) => (
         <button

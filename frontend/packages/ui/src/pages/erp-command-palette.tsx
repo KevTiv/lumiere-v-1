@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation"
 import { defaultFilter } from "cmdk"
 import {
   BookOpen,
-  Sparkles,
   BookMarked,
   Clock,
   FilePlus2,
+  MessageSquare,
   Moon,
   Receipt,
   Rows3,
@@ -407,7 +407,7 @@ export function ErpCommandPalette({
                     value={`${t("nav.aiAssistant")} ai assistant`}
                     onSelect={() => runAction(visibleAiChat)}
                   >
-                    <Sparkles className="h-4 w-4" />
+                    <MessageSquare className="h-4 w-4" aria-hidden="true" />
                     {t("nav.aiAssistant")}
                   </CommandItem>
                 ) : null}

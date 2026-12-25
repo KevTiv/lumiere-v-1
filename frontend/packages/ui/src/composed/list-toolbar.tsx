@@ -82,7 +82,7 @@ export function ListToolbarScrollStrip({ children, className }: { children: Reac
         {children}
       </div>
       {overflow.left ? (
-        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center bg-linear-to-r from-background via-background/85 to-transparent pr-3 [[data-slot=card]_&]:from-card [[data-slot=card]_&]:via-card/85">
+        <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center bg-background pr-1.5 [[data-slot=card]_&]:bg-card">
           <button
             type="button"
             tabIndex={-1}
@@ -97,7 +97,7 @@ export function ListToolbarScrollStrip({ children, className }: { children: Reac
         </div>
       ) : null}
       {overflow.right ? (
-        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center bg-linear-to-l from-background via-background/85 to-transparent pl-3 [[data-slot=card]_&]:from-card [[data-slot=card]_&]:via-card/85">
+        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center bg-background pl-1.5 [[data-slot=card]_&]:bg-card">
           <button
             type="button"
             tabIndex={-1}

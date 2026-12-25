@@ -3,10 +3,10 @@ import type { TFunction } from 'i18next';
 import {
   FolderTree,
   ListChecks,
+  MessageSquare,
   PackageOpen,
   Pencil,
   Plus,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
@@ -230,7 +230,7 @@ export function configureProductsTab(
           {
             id: 'ask-ai',
             label: 'Ask AI',
-            icon: Sparkles,
+            icon: MessageSquare,
             requiresSelection: true,
             onClick: (rows) => {
               const first = rows[0] as EntityRow | undefined;

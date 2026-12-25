@@ -145,6 +145,7 @@ export * from "./lib/chart-format";
 export * from "./charts/combo-trend-chart";
 export * from "./charts/step-anomaly-chart";
 export * from "./charts/ranked-bar-list";
+export * from "./components/show-more-list";
 export * from "./charts/segmented-share-bar";
 export * from "./charts/radial-gauge";
 export * from "./lib/dashboard-config";

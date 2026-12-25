@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Sparkles } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { useErpSession } from "@lumiere/erp-session";
 import { useTranslation } from "@lumiere/i18n";
 import { buildEntitySelection } from "@lumiere/query-hooks/ai-ui-context";
@@ -99,7 +99,7 @@ function FleetClientLoaded({
                   {
                     id: "ask-about-record",
                     label: t("aiChat.workspace.askAboutRecord", { defaultValue: "Ask Lumière" }),
-                    icon: Sparkles,
+                    icon: MessageSquare,
                     onClick: (row) => openErpAiChat({
                       selection: buildEntitySelection({ activeTab: tab.id, entityType: historyEntity, row }),
                     }),

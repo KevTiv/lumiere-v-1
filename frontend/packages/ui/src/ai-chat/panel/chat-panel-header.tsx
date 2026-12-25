@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode, RefObject } from "react"
-import { History, PanelRight, PanelRightClose, SlidersHorizontal, Sparkles, SquarePen, X } from "lucide-react"
+import { History, MessageSquare, PanelRight, PanelRightClose, SlidersHorizontal, SquarePen, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { useTranslation } from "@lumiere/i18n"
@@ -50,7 +50,7 @@ export function ChatPanelHeader({
     <header className={cn("flex min-h-[calc(2rem+var(--group-gap))] shrink-0 items-center justify-between gap-3 px-(--panel-padding)", !docked && "border-b border-border")}>
       <div className="flex min-w-0 items-center gap-3">
         <div className="hidden size-8 shrink-0 items-center justify-center rounded-lg @min-[28rem]/chat-workspace:flex">
-          <Sparkles className="size-4 text-foreground" aria-hidden="true" />
+          <MessageSquare className="size-4 text-foreground" aria-hidden="true" />
         </div>
         <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold tracking-tight">{title}</h2>

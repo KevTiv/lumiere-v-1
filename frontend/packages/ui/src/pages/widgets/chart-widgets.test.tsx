@@ -42,16 +42,35 @@ test("area chart renders axes and series", () => {
   expect(html).toContain("recharts-area")
 })
 
-test("area gradients are valid and unique across charts with identical, translated or punctuated series labels", () => {
-  const data = { xAxisKey: "month", series: [{ name: "Expected value / Q4 (€)", color: "hsl(var(--chart-1))" }], values: [{ month: "Jan", "Expected value / Q4 (€)": 1 }, { month: "Feb", "Expected value / Q4 (€)": 3 }] }
-  const html = renderToStaticMarkup(<><AreaChartWidget data={data} /><AreaChartWidget data={data} /></>)
+test("area charts use flat fills without gradients and render square marks including isolated points", () => {
+  const data = {
+    xAxisKey: "month",
+    series: [{ name: "Expected value / Q4 (€)", color: "hsl(var(--chart-1))" }],
+    values: [
+      { month: "Jan", "Expected value / Q4 (€)": null },
+      { month: "Feb", "Expected value / Q4 (€)": 3 },
+      { month: "Mar", "Expected value / Q4 (€)": null },
+    ],
+  }
+  const html = renderToStaticMarkup(<AreaChartWidget data={data} />)
   const document = new DOMParser().parseFromString(html, "text/html")
-  const ids = [...document.querySelectorAll("linearGradient")].map((gradient) => gradient.id)
-  expect(ids).toHaveLength(2)
-  expect(new Set(ids).size).toBe(2)
-  expect(ids.every((id) => /^[a-zA-Z0-9_-]+$/.test(id))).toBe(true)
+  expect(document.querySelectorAll("linearGradient")).toHaveLength(0)
   const fills = [...document.querySelectorAll(".recharts-area-area")].map((area) => area.getAttribute("fill"))
-  expect(fills).toEqual(ids.map((id) => `url(#${id})`))
+  expect(fills).toEqual(["hsl(var(--chart-1))"])
+  expect(document.querySelectorAll('rect[data-chart-mark="square"]')).toHaveLength(1)
+})
+
+test("line charts render square marks for isolated points", () => {
+  const isolated = [
+    { month: "Jan", revenue: null },
+    { month: "Feb", revenue: 140 },
+    { month: "Mar", revenue: null },
+  ]
+  const html = renderToStaticMarkup(
+    <LineChartWidget data={{ xAxisKey: "month", series, values: isolated }} />,
+  )
+  const document = new DOMParser().parseFromString(html, "text/html")
+  expect(document.querySelectorAll('rect[data-chart-mark="square"]')).toHaveLength(1)
 })
 
 test.each(["horizontal", "vertical"] as const)("count bar chart (%s) has whole-record numeric ticks", (layout) => {

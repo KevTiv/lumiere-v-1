@@ -155,8 +155,8 @@ export function CalendarView({
                     onClick={() => onSelectDate(day)}
                     className={cn(
                       "size-7 rounded-full text-xs font-medium pointer-coarse:size-11",
-                      isToday && "bg-primary font-semibold text-primary-foreground ring-2 ring-primary/30 hover:bg-primary/90 hover:text-primary-foreground",
-                      !isToday && isSelected && "bg-accent font-semibold text-accent-foreground",
+                      isToday && "bg-primary text-primary-foreground ring-2 ring-primary/30 hover:bg-primary/90 hover:text-primary-foreground",
+                      !isToday && isSelected && "bg-accent text-accent-foreground",
                     )}
                   >
                     {zonedCalendarParts(day, timezone).day}
@@ -336,8 +336,8 @@ export function CalendarView({
                       size="icon-sm"
                       className={cn(
                         "size-7 rounded-full text-xs font-medium pointer-coarse:size-11",
-                        isToday && "bg-primary font-semibold text-primary-foreground ring-2 ring-primary/30 hover:bg-primary/90 hover:text-primary-foreground",
-                        !isToday && isSelected && "bg-accent font-semibold text-accent-foreground",
+                        isToday && "bg-primary text-primary-foreground ring-2 ring-primary/30 hover:bg-primary/90 hover:text-primary-foreground",
+                        !isToday && isSelected && "bg-accent text-accent-foreground",
                       )}
                       aria-label={labelDate(date)}
                       aria-pressed={isSelected}

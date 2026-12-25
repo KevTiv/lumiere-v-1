@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import type { ReactElement, ReactNode } from "react"
 import { ChartTooltipContent, type ChartConfig } from "../components/chart"
 import { chartColor, formatChartValue, type ChartSeriesSpec, type ChartValueFormat } from "../lib/chart-format"
 
@@ -28,6 +28,72 @@ export function categoryClickProps(onClick?: (category: string) => void) {
 /** The series colour, falling back to the theme token for its position. */
 export function seriesColor(series: ChartSeriesSpec, index: number): string {
   return series.color ?? chartColor(index)
+}
+
+interface SquareDotProps {
+  cx?: number
+  cy?: number
+  value?: unknown
+  index?: number
+}
+
+function hasNumericPointValue(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    const top = value[value.length - 1]
+    return top != null && !Number.isNaN(Number(top))
+  }
+  return value != null && !Number.isNaN(Number(value))
+}
+
+/**
+ * Square mark renderer for Recharts Line/Area series.
+ * Always renders every valid point, including isolated single points with null neighbors.
+ */
+export function renderSquareDot(color: string, size = 6) {
+  const half = size / 2
+  return function SquareDot(rawProps: unknown): ReactElement<SVGElement> {
+    const { cx, cy, value, index } = (rawProps ?? {}) as SquareDotProps
+    const key = `square-dot-${index ?? `${cx ?? "x"}-${cy ?? "y"}`}`
+    if (cx == null || cy == null || !hasNumericPointValue(value)) {
+      return <g key={key} />
+    }
+    return (
+      <rect
+        key={key}
+        data-chart-mark="square"
+        x={cx - half}
+        y={cy - half}
+        width={size}
+        height={size}
+        fill={color}
+      />
+    )
+  }
+}
+
+/** Hover/active square mark with background stroke separation. */
+export function renderActiveSquareDot(color: string, size = 8) {
+  const half = size / 2
+  return function ActiveSquareDot(rawProps: unknown): ReactElement<SVGElement> {
+    const { cx, cy, value, index } = (rawProps ?? {}) as SquareDotProps
+    const key = `square-active-dot-${index ?? `${cx ?? "x"}-${cy ?? "y"}`}`
+    if (cx == null || cy == null || !hasNumericPointValue(value)) {
+      return <g key={key} />
+    }
+    return (
+      <rect
+        key={key}
+        data-chart-mark="square-active"
+        x={cx - half}
+        y={cy - half}
+        width={size}
+        height={size}
+        fill={color}
+        stroke="hsl(var(--background))"
+        strokeWidth={1.5}
+      />
+    )
+  }
 }
 
 /** One tooltip row: swatch, series label, formatted value. */

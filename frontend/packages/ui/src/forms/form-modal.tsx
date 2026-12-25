@@ -9,16 +9,6 @@ import { toast } from "sonner"
 
 import { Button } from "../components/button"
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "../components/alert-dialog"
-import {
   Dialog,
   DialogDescription,
   DialogSkeleton,
@@ -223,6 +213,56 @@ export function FormModal({
           </div>
         </ErpModalHeader>
 
+        {confirmingDiscard ? (
+          <div
+            role="alert"
+            aria-labelledby={`discard-title-${config.id}`}
+            aria-describedby={`discard-desc-${config.id}`}
+            data-testid="discard-changes-dialog"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <p id={`discard-title-${config.id}`} className="text-sm font-medium text-foreground">
+                {t("common.discardChanges.title", { defaultValue: "Discard changes?" })}
+              </p>
+              <p id={`discard-desc-${config.id}`} className="text-xs text-muted-foreground">
+                {t("common.discardChanges.description", {
+                  defaultValue: "You have edits that were not saved. They will be lost if you close this form.",
+                })}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="discard-changes-keep"
+                onClick={() => setConfirmingDiscard(false)}
+              >
+                {t("common.discardChanges.keep", { defaultValue: "Keep editing" })}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                data-testid="discard-changes-confirm"
+                onClick={() => {
+                  setConfirmingDiscard(false)
+                  setDirty(false)
+                  // An explicit discard must not come back as a restored draft.
+                  if (draft !== false) clearFormDraft(draftStorageKey)
+                  // Closing animations can keep the form mounted. Drop its values
+                  // and pending draft timer before the dialog can reopen.
+                  setFormRevision((revision) => revision + 1)
+                  onOpenChange(false)
+                }}
+              >
+                {t("common.discardChanges.discard", { defaultValue: "Discard" })}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {initialState ? (
           <>
             <ErpModalBody className="bg-card">
@@ -259,38 +299,6 @@ export function FormModal({
             draftKey={draftKey}
           />
         </ErpModalBody>}
-        <AlertDialog open={confirmingDiscard} onOpenChange={setConfirmingDiscard}>
-          <AlertDialogContent data-testid="discard-changes-dialog">
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t("common.discardChanges.title", { defaultValue: "Discard changes?" })}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {t("common.discardChanges.description", {
-                  defaultValue: "You have edits that were not saved. They will be lost if you close this form.",
-                })}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel data-testid="discard-changes-keep">
-                {t("common.discardChanges.keep", { defaultValue: "Keep editing" })}
-              </AlertDialogCancel>
-              <AlertDialogAction
-                data-testid="discard-changes-confirm"
-                onClick={() => {
-                  setConfirmingDiscard(false)
-                  setDirty(false)
-                  // An explicit discard must not come back as a restored draft.
-                  if (draft !== false) clearFormDraft(draftStorageKey)
-                  // Closing animations can keep the form mounted. Drop its values
-                  // and pending draft timer before the dialog can reopen.
-                  setFormRevision((revision) => revision + 1)
-                  onOpenChange(false)
-                }}
-              >
-                {t("common.discardChanges.discard", { defaultValue: "Discard" })}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
         {navigationDialog}
       </ErpModalContent>
     </Dialog>

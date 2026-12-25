@@ -51,7 +51,7 @@ describe("DashboardHeader action hierarchy", () => {
     expect(create).toHaveBeenCalledOnce()
   })
 
-  it("keeps unspecified actions secondary when the caller supplies the primary action", () => {
+  it("demotes extra default actions to secondary when the caller supplies the primary action", () => {
     render(<DashboardHeader title="Accounting" primaryAction={<Button>New invoice</Button>} actions={[
       { label: "Import", onClick: vi.fn() },
       { label: "Export", onClick: vi.fn() },
@@ -61,7 +61,17 @@ describe("DashboardHeader action hierarchy", () => {
     expect(screen.getByRole("button", { name: "New invoice" }).classList.contains("bg-primary")).toBe(true)
     expect(screen.getByRole("button", { name: "Import" }).classList.contains("bg-primary")).toBe(false)
     expect(screen.getByRole("button", { name: "Export" }).classList.contains("bg-primary")).toBe(false)
-    expect(screen.getByRole("button", { name: "Explicit primary" }).classList.contains("bg-primary")).toBe(true)
+    expect(screen.getByRole("button", { name: "Explicit primary" }).classList.contains("bg-primary")).toBe(false)
+  })
+
+  it("allows at most one filled primary button when multiple actions request variant default", () => {
+    render(<DashboardHeader title="Accounting" actions={[
+      { label: "Create invoice", variant: "default", onClick: vi.fn() },
+      { label: "Post batch", variant: "default", onClick: vi.fn() },
+    ]} />)
+
+    expect(screen.getByRole("button", { name: "Create invoice" }).classList.contains("bg-primary")).toBe(true)
+    expect(screen.getByRole("button", { name: "Post batch" }).classList.contains("bg-primary")).toBe(false)
   })
 
   it("keeps actions neutral when the primary slot is empty", () => {

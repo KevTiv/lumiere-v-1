@@ -52,7 +52,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Bot, Database, Loader2, Plus, RefreshCw, Shield, Sparkles, Trash2, Coins } from "lucide-react"
+import { Bot, Database, Loader2, Plus, RefreshCw, Search, Shield, Trash2, Coins } from "lucide-react"
 import { hasCompleteAiAgentConfiguration } from "./ai-agent-configuration"
 
 type Row = Record<string, unknown>
@@ -426,14 +426,9 @@ export function AiSettings() {
   return (
     <div className="space-y-(--group-gap)">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="p-3 rounded-lg bg-primary/10">
-            <Sparkles className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-xl font-semibold">{t("settings.ai.title")}</h2>
-            <p className="text-muted-foreground text-sm">{t("settings.ai.description")}</p>
-          </div>
+        <div>
+          <h2 className="text-xl font-semibold">{t("settings.ai.title")}</h2>
+          <p className="text-muted-foreground text-sm">{t("settings.ai.description")}</p>
         </div>
         <Button
           variant="outline"
@@ -447,7 +442,7 @@ export function AiSettings() {
         </Button>
       </div>
 
-      <p className="text-sm text-muted-foreground border-l-2 border-muted pl-3">
+      <p className="text-sm text-muted-foreground">
         {t("settings.ai.spendNote")}
       </p>
 
@@ -701,7 +696,7 @@ export function AiSettings() {
               {memorySearchMutation.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin mr-1" />
               ) : (
-                <Sparkles className="h-4 w-4 mr-1" />
+                <Search className="h-4 w-4 mr-1" aria-hidden="true" />
               )}
               {t("settings.ai.memorySearchRun")}
             </Button>

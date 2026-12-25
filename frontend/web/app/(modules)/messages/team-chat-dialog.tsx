@@ -326,7 +326,7 @@ function Conversation({ chat, title, data, person, canWrite, post, manage, befor
                 <Reply />{t("messages.team.reply", { defaultValue: "Reply" })}
               </Button>}
             </div>
-            {item.replyPreview && <blockquote className="border-l-2 pl-2 text-muted-foreground">{item.replyPreview}</blockquote>}
+            {item.replyPreview && <blockquote className="rounded-md bg-muted/40 px-2.5 py-1.5 text-muted-foreground">{item.replyPreview}</blockquote>}
             <p className="whitespace-pre-wrap" dir="auto">{item.body}</p>
           </li>
         ))}
