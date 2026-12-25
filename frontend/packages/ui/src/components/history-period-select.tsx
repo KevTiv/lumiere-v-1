@@ -396,7 +396,7 @@ export function HistoryPeriodSelect({
           </SelectTrigger>
           <SelectContent align="end">
             <SelectGroup>
-              <SelectLabel className="py-1 pl-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+ <SelectLabel className="py-1 pl-2 text-[11px] font-medium text-muted-foreground">
                 {t("common.historyPeriod.calendarGroup", { defaultValue: "Calendar" })}
               </SelectLabel>
               <SelectItem value="today">
@@ -416,7 +416,7 @@ export function HistoryPeriodSelect({
             </SelectGroup>
             <SelectSeparator />
             <SelectGroup>
-              <SelectLabel className="py-1 pl-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+ <SelectLabel className="py-1 pl-2 text-[11px] font-medium text-muted-foreground">
                 {t("common.historyPeriod.rollingGroup", { defaultValue: "Rolling" })}
               </SelectLabel>
               {ROLLING_PRESETS.map((preset) => (

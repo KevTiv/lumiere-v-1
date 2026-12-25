@@ -12,7 +12,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import {
   Select,
@@ -313,14 +312,14 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                         <span className="font-medium text-sm">{field.label}</span>
-                        <Badge variant="secondary" className="text-xs capitalize">
+                        <span className="text-xs text-muted-foreground capitalize">
                           {field.type}
-                        </Badge>
-                        <Badge variant="outline" className="text-[11px]">
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground">
                           {field.fieldId}
-                        </Badge>
+                        </span>
                       </div>
                       {field.description ? (
                         <p className="text-xs text-muted-foreground mt-0.5 truncate">

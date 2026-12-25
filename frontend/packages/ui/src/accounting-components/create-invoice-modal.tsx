@@ -434,7 +434,7 @@ function ReleasedCreateInvoiceModal({
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3 border-t pt-(--section-gap)"><h3 className="font-semibold">{t("accounting.forms.newInvoice.lineItems")}</h3><Button type="button" variant="outline" size="sm" onClick={() => setLineItems((previous) => [...previous, newLine(crypto.randomUUID())])}><Plus className="mr-2 h-4 w-4" />{t("accounting.forms.newInvoice.addItem")}</Button></div>
           {lineItems.map((line, index) => <div key={line.id} className="rounded-lg border bg-muted/15 p-(--panel-padding)">
-            <div className="mb-4 flex items-center justify-between"><span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Item {index + 1}</span><Button type="button" aria-label={`Remove item ${index + 1}`} variant="ghost" size="icon" disabled={lineItems.length === 1} onClick={() => setLineItems((previous) => previous.filter((item) => item.id !== line.id))}><Trash2 className="h-4 w-4" /></Button></div>
+ <div className="mb-4 flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Item {index + 1}</span><Button type="button"aria-label={`Remove item ${index + 1}`} variant="ghost"size="icon"disabled={lineItems.length === 1} onClick={() => setLineItems((previous) => previous.filter((item) => item.id !== line.id))}><Trash2 className="h-4 w-4"/></Button></div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <FieldSelect label="Product" value={line.productId || NONE} onChange={(value) => chooseProduct(line, value)} options={[{ value: NONE, label: "No product" }, ...productOptions]} />
             <div className="space-y-2 xl:col-span-2"><Label>Description</Label><Input aria-label={`Item ${index + 1} description`} data-testid={index === 0 ? "create-invoice-line-description" : undefined} value={line.description} onChange={(event) => updateLine(line.id, { description: event.target.value })} /></div>
@@ -659,7 +659,11 @@ function LegacyCreateInvoiceModal({
           <div className="space-y-2"><Label htmlFor="legacy-line-price">Unit price</Label><Input id="legacy-line-price" data-testid="create-invoice-line-unit-price" type="number" min={0} step="0.01" value={line.unitPrice} onChange={(event) => setLine((value) => ({ ...value, unitPrice: Number(event.target.value) }))} /></div>
           <FieldSelect label="Tax" testId="create-invoice-line-tax" value={line.taxId || NONE} onChange={(value) => setLine((current) => ({ ...current, taxId: value === NONE ? "" : value }))} options={[{ value: NONE, label: "No tax" }, ...taxOptions]} />
         </div>
-        <div className="text-right text-sm">Subtotal: {formatLegacyAmount(amountUntaxed, currencyCode)} · Tax: {formatLegacyAmount(amountTax, currencyCode)} · <strong>Total: {formatLegacyAmount(amountTotal, currencyCode)}</strong></div>
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-sm tabular-nums">
+          <span>Subtotal: {formatLegacyAmount(amountUntaxed, currencyCode)}</span>
+          <span>Tax: {formatLegacyAmount(amountTax, currencyCode)}</span>
+          <strong>Total: {formatLegacyAmount(amountTotal, currencyCode)}</strong>
+        </div>
       </ErpModalBody>
       <ErpModalFooter><Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button><Button data-testid="create-invoice-save-draft" onClick={() => void save()} disabled={!canSave}>{documentKind === "bill" ? "Save bill draft" : t("accounting.forms.newInvoice.saveDraft")}</Button></ErpModalFooter>
     </ErpModalContent>

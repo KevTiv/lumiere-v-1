@@ -43,7 +43,7 @@ export function DemoReadinessView({ checks }: { checks: DemoReadinessCheck[] }) 
         ← {t("common.backToWorkspace")}
       </Link>
       <header className="space-y-2 border-b border-border pb-5">
-        <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+ <p className="text-xs font-medium text-muted-foreground">
           {t("demo.readiness.eyebrow")}
         </p>
         <h1 className="text-2xl font-semibold tracking-tight">{t("demo.readiness.title")}</h1>

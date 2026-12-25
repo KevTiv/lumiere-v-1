@@ -21,7 +21,7 @@ export function TableWidget({ data }: { data: TableWidgetType["data"] }) {
               <th
                 key={col.key}
                 className={cn(
-                  "px-3 py-2.5 text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground",
+"px-3 py-2.5 text-xs font-medium tracking-[0.06em] text-muted-foreground",
                   alignmentClass(col.align),
                 )}
               >

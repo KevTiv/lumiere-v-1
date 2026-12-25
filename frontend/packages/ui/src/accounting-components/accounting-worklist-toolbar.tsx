@@ -185,8 +185,9 @@ export function AccountingWorklistToolbar({
               })}
               onClick={() => updateFilter(key, "")}
             >
-              <span className="truncate">
-                {filterLabel(key)} · {filterValueLabel(key, value.filters[key])}
+              <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                <span className="text-primary/80">{filterLabel(key)}</span>
+                <span>{filterValueLabel(key, value.filters[key])}</span>
               </span>
               <X className="size-3.5" aria-hidden />
             </Button>
