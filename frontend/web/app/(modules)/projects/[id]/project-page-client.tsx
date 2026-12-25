@@ -50,6 +50,8 @@ import {
   DropdownMenuTrigger,
 } from '@lumiere/ui/components/dropdown-menu';
 import { PageSkeleton } from '@lumiere/ui/components/skeleton';
+import { moduleQueryState } from '@lumiere/ui/lib/module-data-state';
+import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { formatTimestampLike, humanizeEnumValue } from '@lumiere/ui/lib/entity-row-values';
 import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { useContacts } from '@lumiere/query-hooks/hooks/crm';
@@ -119,7 +121,10 @@ function ProjectPageLoaded({
   const { orgId } = orgBigInts(organizationId);
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n;
 
-  const { data: projects = [], isLoading } = useProjects(orgId, initialProjects as never);
+  const projectsQuery = useProjects(orgId, initialProjects as never);
+  const projectsState = moduleQueryState(projectsQuery);
+  const projects = projectsQuery.data ?? [];
+  const isLoading = projectsQuery.isLoading;
   const { data: tasks = [] } = useTasks(orgId, initialTasks as never);
   const { data: timesheets = [] } = useTimesheets(orgId, initialTimesheets as never);
   const { data: pricelists = [] } = usePricelists(orgId, initialPricelists as never);
@@ -169,7 +174,14 @@ function ProjectPageLoaded({
     [pathname, router, searchParams],
   );
 
+  if (projectsState.status === 'denied' || projectsState.status === 'error') {
+    return <ModuleDataNotice state={projectsState} />;
+  }
+
   if (!project) {
+    if (projectsState.status === 'partial') {
+      return <ModuleDataNotice state={projectsState} />;
+    }
     if (isLoading) {
       return (
         <PageSkeleton
@@ -294,6 +306,7 @@ function ProjectPageLoaded({
 
   return (
     <>
+      <div className="min-w-0 space-y-(--section-gap)">
       <RelatedProductionJobs source="project" recordId={String(projectId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="project"
@@ -498,6 +511,7 @@ function ProjectPageLoaded({
           },
           {
             id: 'board',
+            fullWidth: true,
             label: t('projects.page.board', { defaultValue: 'Board' }),
             content: (
               <div data-testid="project-board">
@@ -551,6 +565,7 @@ function ProjectPageLoaded({
           },
         ]}
       />
+      </div>
 
       {editing ? (
         <FormModal

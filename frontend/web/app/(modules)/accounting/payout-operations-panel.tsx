@@ -159,9 +159,11 @@ export function PayoutOperationsPanel({
             </div>
             <div className="rounded-md border p-3">
               <div className="text-xs text-muted-foreground">Daily Budget Used ({currencyCode.toUpperCase()})</div>
-              <div className="text-lg font-semibold">
-                {summary.dailyUsedMinor.toString()}
-                {limitPolicy ? ` / ${limitPolicy.dailyLimitMinor.toString()}` : " (limit not set)"}
+              <div className="text-lg font-semibold tabular-nums">
+                {(Number(summary.dailyUsedMinor) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {limitPolicy
+                  ? ` / ${(Number(limitPolicy.dailyLimitMinor) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                  : " (limit not set)"}
               </div>
             </div>
           </div>
@@ -186,13 +188,13 @@ export function PayoutOperationsPanel({
                         <div className="font-medium">
                           Payout #{payout.id} · {payout.beneficiaryDisplayName} ({payout.beneficiaryDestinationMasked})
                         </div>
-                        <div className="text-xs text-muted-foreground">
-                          Ref: {payout.providerReference} · {payout.amountMinor.toString()} {payout.currencyCode} · Requested by {payout.requesterId}
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          Ref: {payout.providerReference} · {(Number(payout.amountMinor) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {payout.currencyCode.toUpperCase()} · Requested by {payout.requesterId}
                           {payout.approverId ? ` · Approved by ${payout.approverId}` : ""}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge variant={payoutBadgeVariant(payout.state)}>{payout.state}</Badge>
+                        <Badge variant={payoutBadgeVariant(payout.state)} className="capitalize">{payout.state.replace(/_/g, " ")}</Badge>
                         <Badge variant={linkage.verified ? "outline" : "destructive"} className="gap-1">
                           {linkage.verified ? (
                             <CheckCircle2Icon className="size-3" />
@@ -224,7 +226,7 @@ export function PayoutOperationsPanel({
                               Approve Payout
                             </Button>
                           ) : (
-                            <span className="text-xs text-amber-700 dark:text-amber-400">
+                            <span className="text-xs font-medium text-warning">
                               {approvalGuard.reason}
                             </span>
                           )}

@@ -189,7 +189,7 @@
     "tabs": {
       "reportComposer": "Report composer",
       "lowStock": "Low stock",
-      "redActionDrafts": "Red action drafts",
+      "redActionDrafts": "High-risk AI approvals",
       "evidenceReviewer": "Evidence reviewer",
       "runLifecycle": "Run lifecycle"
     },
@@ -250,12 +250,12 @@
       "catalogUnavailable": "The report catalog could not be loaded."
     },
     "redAction": {
-      "title": "Red Action Drafts",
+      "title": "High-risk AI approvals",
       "productIdLabel": "Product ID",
       "unitIdLabel": "Sales unit ID",
       "quantityLabel": "Quantity",
       "redSkillBadge": "Red skill",
-      "description": "Create a proposed sales order for independent human approval. This workflow never executes the sales-order reducer directly.",
+      "description": "Create a proposed sales order for independent human approval. This workflow never executes the sales-order action directly.",
       "approvalTitle": "Independent approval required",
       "approvalDescription": "Submitting creates a pending, elevated action draft. Review and approve it from the AI Action Approvals inbox before any ERP mutation can occur.",
       "formTitle": "Propose a sales order",
@@ -272,7 +272,7 @@
       "notePlaceholder": "Optional note for the approver",
       "previewTitle": "Draft preview",
       "previewSummary": "Proposed sales order awaiting independent approval.",
-      "approvalWarning": "This is a red action draft requiring independent human approval.",
+      "approvalWarning": "This is a high-risk AI action draft requiring independent human approval.",
       "createDraftButton": "Create approval draft",
       "errorTitle": "Draft creation failed",
       "errorDescription": "Could not create the approval draft. Please try again.",
@@ -415,7 +415,7 @@
       "recordReview": "Record review",
       "recordType": "Record type",
       "recordVerdict": "Record reviewer verdict",
-      "recordVerdictDescription": "The authenticated reviewer and timestamp are recorded by the evidence reducer.",
+      "recordVerdictDescription": "The authenticated reviewer and timestamp are recorded by the audit log.",
       "rejected": "Rejected",
       "reviewNote": "Review note",
       "reviewRecorded": "{{kind}} review recorded.",
@@ -1363,7 +1363,7 @@
       "createSkill": "Create skill",
       "saveConfig": "Save config",
       "setActive": "Set active",
-      "syncBundledSkills": "Sync bundled skills → STDB",
+      "syncBundledSkills": "Sync built-in skills",
       "syncing": "Syncing…",
       "unassign": "Unassign",
       "update": "Update"
@@ -1441,7 +1441,7 @@
       "skillNumber": "Skill #{{id}}"
     },
     "messages": {
-      "syncSuccess": "Synced {{count}} bundled skill(s) to SpacetimeDB."
+      "syncSuccess": "Synced {{count}} built-in skill(s)."
     },
     "setup": {
       "title": "AI feature setup",
@@ -1463,10 +1463,14 @@
       },
       "companyRequired": "Select a company before setting up AI features.",
       "companyStatus": {
-        "configured": "Default AI bindings configured. Existing overrides and disabled features were preserved.",
+        "configured": "Default AI setup configured. Existing overrides and disabled features were preserved.",
         "profile_required": "No eligible platform AI profile is available. Ask your platform administrator to publish a default profile, then retry.",
         "preserved": "Existing AI settings preserved. Disabled or custom settings still control availability."
-      }
+      },
+      "workspaceTitle": "AI workspace setup",
+      "workspaceDescription": "Apply eligible company defaults while preserving custom settings and disabled skills.",
+      "applyDefaults": "Apply default setup",
+      "applyingDefaults": "Applying defaults…"
     },
     "registry": {
       "draftTest": {
@@ -1571,7 +1575,7 @@
     "sources": {
       "localMd": "Local MD",
       "organization": "Organization",
-      "systemStdb": "System (STDB)"
+      "systemStdb": "Built-in"
     },
     "states": {
       "loadingSkills": "Loading skills…"

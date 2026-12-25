@@ -410,7 +410,7 @@ export function CycleCountPlanner({
                 {(!owner.startsWith("user/") ||
                   !["daily", "weekly", "monthly"].includes(frequency) ||
                   (schedule && !validSettings(schedule))) && (
-                  <p role="status" className="text-amber-700">
+                  <p role="status" className="text-sm font-medium text-warning">
                     {t("inventory.countPlan.requirements")}
                   </p>
                 )}

@@ -936,6 +936,7 @@
     "history": {
       "unavailable": "This draft is unavailable. Check your company, permissions and activity types.",
       "unlinked": "Saved in Lumière. The link to the WhatsApp history could not be verified. Check the saved record before creating another."
-    }
+    },
+    "dataLabel": "Calendar data"
   }
 }

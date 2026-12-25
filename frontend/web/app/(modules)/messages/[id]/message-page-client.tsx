@@ -29,7 +29,7 @@ import {
 } from '@lumiere/ui';
 import { Badge } from '@lumiere/ui/components/badge';
 import { MarkdownView } from '@lumiere/ui/components/markdown-view';
-import { Skeleton } from '@lumiere/ui/components/skeleton';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { useUsers } from '@lumiere/query-hooks/hooks/crm';
 import {
   useMailFollowers,
@@ -85,18 +85,22 @@ const TAB_IDS = ['overview', 'thread'] as const;
 type TabId = (typeof TAB_IDS)[number];
 
 export function MessagePageClient(props: MessagePageClientProps) {
+  const { t } = useTranslation();
   const session = useErpSession();
   const { currentUser, roles, policies, permissionsReady } = useRBAC();
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />;
   }
   const scopeKey = JSON.stringify({ organizationId: props.organizationId, companyId: session.activeCompanyId, identity: session.identity, currentUser, roles, policies });
-  if (permissionsReady === false || session.activeCompanyReady === false) return <Skeleton className="h-64 w-full" />;
+  if (permissionsReady === false || session.activeCompanyReady === false) {
+    return <PageSkeleton kind="record" aria-label={t('common.loading', { defaultValue: 'Loading…' })} />;
+  }
   return <MessagePageLoaded key={`${scopeKey}:${props.messageId}`} {...props} scopeKey={scopeKey} organizationId={props.organizationId} />;
 }
 
 function MessagePageLoaded({
   messageId,
+  initialMessages,
   organizationId,
   scopeKey,
 }: MessagePageClientProps & { organizationId: number; scopeKey: string }) {
@@ -107,7 +111,7 @@ function MessagePageLoaded({
   const searchParams = useSearchParams();
   const { orgId } = orgBigInts(organizationId);
 
-  const messagesQuery = useMailMessages(orgId, undefined, scopeKey);
+  const messagesQuery = useMailMessages(orgId, initialMessages, scopeKey);
   const messagesRead = moduleCollection(messagesQuery);
   const messages = messagesRead.rows;
   const isLoading = messagesRead.state.status === 'loading';
@@ -166,11 +170,11 @@ function MessagePageLoaded({
   if (!message) {
     if (isLoading) {
       return (
-        <div className="space-y-4" data-testid="message-page-loading">
-          <Skeleton className="h-6 w-64" />
-          <Skeleton className="h-10 w-96" />
-          <Skeleton className="h-64 w-full" />
-        </div>
+        <PageSkeleton
+          kind="record"
+          aria-label={t('common.loading', { defaultValue: 'Loading…' })}
+          data-testid="message-page-loading"
+        />
       );
     }
     return (
@@ -266,7 +270,7 @@ function MessagePageLoaded({
       <RecordPage
         testIdPrefix="message"
         breadcrumbs={[
-          { label: t('nav.messages', { defaultValue: 'Messages' }), href: `/messages?tab=messages&message=${messageId}` },
+          { label: t('nav.messages', { defaultValue: 'Messages' }), href: '/messages' },
           { label: t('messages.messages.title'), href: buildModuleTabHref('messages', 'messages') },
           { label: title },
         ]}

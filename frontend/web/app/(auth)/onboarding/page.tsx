@@ -248,7 +248,11 @@ export default function OnboardingPage() {
 
           <SetupConfirmation checked={setupConfirmed} onCheckedChange={setSetupConfirmed} label={t("auth.onboarding.confirmSetup", { defaultValue: "I have checked the base currency, company timezone and fiscal year-end." })} />
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <div role="alert" className="rounded-md border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm text-destructive">
+              {error}
+            </div>
+          )}
 
           <Button
             type="submit"
@@ -258,18 +262,18 @@ export default function OnboardingPage() {
           >
             {loading ? t("auth.onboarding.submitting") : t("auth.onboarding.submit")}
           </Button>
-
-          <p className="text-center text-sm text-muted-foreground">
-            <button
-              type="button"
-              className="font-medium text-foreground underline underline-offset-4 hover:text-primary"
-              onClick={() => void performSignOut()}
-            >
-              {t("nav.signOut")}
-            </button>
-          </p>
         </form>
       </CardContent>
+
+      <div className="border-t border-border px-(--panel-padding) py-3 text-center text-sm text-muted-foreground">
+        <button
+          type="button"
+          className="font-medium text-foreground underline underline-offset-4 transition-colors hover:text-primary"
+          onClick={() => void performSignOut()}
+        >
+          {t("nav.signOut")}
+        </button>
+      </div>
     </Card>
   )
 }

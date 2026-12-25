@@ -4,6 +4,8 @@ import { Fragment, useEffect, useState, type FormEvent } from "react"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import {
   radixSelectControlledValue,
   radixSelectItemValue,
@@ -147,7 +149,7 @@ function FieldRules({ fields, catalog, tightenOnly = false, onChange }: {
   )
 }
 
-export function TenantPrivacyPanel({ organizationId, companies }: { organizationId: string; companies: readonly CompanyLookupRow[] }) {
+export function TenantPrivacyPanel({ organizationId, companies, hideTitle = false }: { organizationId: string; companies: readonly CompanyLookupRow[]; hideTitle?: boolean }) {
   const [document, setDocument] = useState<PolicyDocument>()
   const [draft, setDraft] = useState<Policy>()
   const [group, setGroup] = useState<"roles" | "users">("roles")
@@ -183,12 +185,17 @@ export function TenantPrivacyPanel({ organizationId, companies }: { organization
   }, [organizationId, loadVersion])
 
   if (!draft || !document) return (
-    <div className="space-y-2">
-      {message ? <>
-        <p role="alert">{message.text}</p>
-        <Button type="button" variant="outline" onClick={() => setLoadVersion(version => version + 1)}>Retry</Button>
-      </> : <p role="status">Loading privacy policy…</p>}
-    </div>
+    message ? (
+      <ModuleDataNotice
+        state={{
+          status: "error",
+          message: message.text,
+          onRetry: () => setLoadVersion(version => version + 1),
+        }}
+      />
+    ) : (
+      <PageSkeleton kind="workspace" aria-label="Loading privacy policy…" />
+    )
   )
 
   const strict = draft.preset === "strict"
@@ -251,7 +258,7 @@ export function TenantPrivacyPanel({ organizationId, companies }: { organization
 
   return (
     <form onSubmit={save} className="max-w-3xl space-y-4 rounded-lg border p-4 text-sm">
-      <h2 className="text-base font-semibold">Tenant AI privacy</h2>
+      {!hideTitle && <h2 className="text-base font-semibold">Tenant AI privacy</h2>}
       <fieldset disabled={saving || previewPending} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1">Preset

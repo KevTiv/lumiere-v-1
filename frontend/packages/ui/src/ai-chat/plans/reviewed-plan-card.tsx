@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import {
   deriveReviewedPlanViewModel,
@@ -32,10 +33,10 @@ export interface ReviewedPlanCardProps {
 
 const TONE_CLASSES = {
   neutral: "bg-muted text-muted-foreground",
-  info: "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  warning: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  info: "bg-info/10 text-info",
+  warning: "bg-warning/10 text-warning",
   danger: "bg-destructive/10 text-destructive",
-  success: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  success: "bg-success/10 text-success",
 } as const
 
 export function ReviewedPlanCard({
@@ -89,7 +90,7 @@ export function ReviewedPlanCard({
       {vm.staleApprovalBanner ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-200"
+          className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2.5 text-xs text-warning"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{vm.staleApprovalBanner}</span>
@@ -128,7 +129,7 @@ export function ReviewedPlanCard({
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-1.5 font-medium">
                     {step.status === "completed" ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                     ) : null}
                     <span>
                       {step.stepIndex + 1}. {step.title}
@@ -168,7 +169,7 @@ export function ReviewedPlanCard({
               </div>
 
               {step.budgetWarning ? (
-                <p className="rounded bg-amber-500/10 px-2 py-1 text-[11px] text-amber-800 dark:text-amber-200">
+                <p className="rounded bg-warning/10 px-2 py-1 text-[11px] text-warning">
                   {step.budgetWarning}
                 </p>
               ) : null}
@@ -229,13 +230,13 @@ export function ReviewedPlanCard({
           >
             Escalation approver identity (required over budget)
           </label>
-          <input
+          <Input
             id={`plan-escalation-${plan.planId}`}
             type="text"
             value={escalationApprover}
             onChange={(event) => setEscalationApprover(event.target.value)}
             placeholder="e.g. controller-dave"
-            className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-xs"
+            className="text-xs"
           />
         </div>
       ) : null}

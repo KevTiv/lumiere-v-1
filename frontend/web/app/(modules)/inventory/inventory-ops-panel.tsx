@@ -132,12 +132,12 @@ export function InventoryOpsPanel({
                 <Table bounded viewportLabel={label}>
                   <TableHeader>
                     <TableRow>
-                      <TableCell
-                        colSpan={2}
-                        className="py-(--panel-padding) text-muted-foreground"
-                      >
-                        {t('inventory.ops.empty')}
-                      </TableCell>
+                      <TableHead>
+                        {t('inventory.ops.summaryColumn', { defaultValue: 'Exception' })}
+                      </TableHead>
+                      <TableHead>
+                        {t('inventory.ops.productColumn', { defaultValue: 'Product' })}
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

@@ -59,7 +59,10 @@ export function guideMarkdownWithoutHtml(markdown: string): string {
 }
 
 /** Static, isolated rendering: no network endpoints, forms, active content or navigation. */
-export function buildGuideHtmlPreview(html: string): string {
+export function buildGuideHtmlPreview(
+  html: string,
+  colorScheme: "light dark" | "light" | "dark" = "light dark",
+): string {
   const safe = DOMPurify.sanitize(html, {
     WHOLE_DOCUMENT: false,
     ALLOWED_TAGS: [
@@ -72,7 +75,7 @@ export function buildGuideHtmlPreview(html: string): string {
     ALLOW_ARIA_ATTR: false,
     ALLOW_DATA_ATTR: false,
   })
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox"><meta name="referrer" content="no-referrer"><style>body{margin:0;padding:24px;font:15px/1.7 system-ui,sans-serif;color:#202529;background:#fff;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ddd;padding:8px}pre{white-space:pre-wrap}h1,h2,h3{line-height:1.3}</style></head><body>${safe}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="${colorScheme}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; sandbox"><meta name="referrer" content="no-referrer"><style>:root{color-scheme:${colorScheme}}body{margin:0;padding:24px;font:15px/1.7 system-ui,sans-serif;color:light-dark(#18292d,#e9f5ef);background:light-dark(#ffffff,#1d282c);overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}td,th{border:1px solid light-dark(#d4deda,#344a4d);padding:8px}th{background:light-dark(#f2f5f3,#253439)}pre,code{background:light-dark(#f2f5f3,#253439);border-radius:4px}pre{white-space:pre-wrap;padding:12px}code{padding:1px 4px}h1,h2,h3{line-height:1.3}</style></head><body>${safe}</body></html>`
 }
 
 export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filedDocumentId, onArchive, onSave, onAsk, onLoadVerificationChoices, onRequestVerification, onRecordReview, onOpenFullPage, history, historyState, onRevisionChange, onDirtyChange, moduleOptions, busy = false, verificationUnavailable = false, onRetryVerification, error, className }: AssistantGuideViewerProps) {
@@ -93,8 +96,9 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
   const [localError, setLocalError] = useState<string | null>(null)
   const [format, setFormat] = useState<"markdown" | "html">("markdown")
   const html = useMemo(() => markdown === guide.markdown ? guide.html : extractGuideHtmlDerivative(markdown), [guide.markdown, guide.html, markdown])
-  const [preview, setPreview] = useState<{ source: string; body: string }>()
-  const htmlPreview = html && preview?.source === html ? preview.body : undefined
+  const [previewScheme, setPreviewScheme] = useState<"light dark" | "light" | "dark">("light dark")
+  const [preview, setPreview] = useState<{ source: string; scheme: "light dark" | "light" | "dark"; body: string }>()
+  const htmlPreview = html && preview?.source === html && preview.scheme === previewScheme ? preview.body : undefined
   const saved = isSavedGuide(guide)
   const invalidIdentity = "guideId" in guide && !saved
   const identity = JSON.stringify([guide.companyId, saved ? guide.guideId : guide.draftKey, saved ? guide.revision : null])
@@ -116,8 +120,22 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
   const filingLabel = moduleOptions?.find((option) => option.value === module)?.label ?? guideDisplayLabel(module)
   useEffect(() => { onDirtyChange?.(hasPendingInput) }, [hasPendingInput, onDirtyChange])
   useEffect(() => {
-    if (!edit && html) setPreview({ source: html, body: buildGuideHtmlPreview(html) })
-  }, [html, edit])
+    if (typeof document === "undefined") return
+    const root = document.documentElement
+    const readScheme = (): "light dark" | "light" | "dark" => {
+      if (root.classList.contains("dark") || root.getAttribute("data-preview-mode") === "dark") return "dark"
+      if (root.classList.contains("light") || root.getAttribute("data-preview-mode") === "light") return "light"
+      return "light dark"
+    }
+    setPreviewScheme(readScheme())
+    if (typeof MutationObserver === "undefined") return
+    const observer = new MutationObserver(() => setPreviewScheme(readScheme()))
+    observer.observe(root, { attributes: true, attributeFilter: ["class", "data-preview-mode"] })
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!edit && html) setPreview({ source: html, scheme: previewScheme, body: buildGuideHtmlPreview(html, previewScheme) })
+  }, [html, edit, previewScheme])
 
   useEffect(() => {
     setTitle(guide.title)
@@ -215,7 +233,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
         if (currentIdentity.current === identity) setArchived({ documentId, markdown, title, module, identity })
         return
       }
-      const staticReport = !edit && format === "html" ? htmlPreview : undefined
+      const staticReport = !edit && format === "html" && html ? buildGuideHtmlPreview(html, "light dark") : undefined
       const blob = new Blob([staticReport ?? markdown], { type: staticReport ? "text/html;charset=utf-8" : "text/markdown;charset=utf-8" })
       const url = URL.createObjectURL(blob)
       const link = globalThis.document.createElement("a")
@@ -288,7 +306,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
         <label className="block space-y-1.5 text-sm" htmlFor={`${id}-title`}><span>{t("aiChat.guide.title", { defaultValue: "Title" })}</span><Input id={`${id}-title`} value={title} disabled={disabled} onChange={(event) => setTitle(event.target.value)} maxLength={200} /></label>
         {saved ? <div className="space-y-1 text-sm"><p>{t("aiChat.guide.fileUnder", { defaultValue: "File under module" })}: {moduleLabel}</p><p className="text-xs text-muted-foreground">{t("aiChat.guide.moduleFixed", { defaultValue: "The module stays fixed when you revise a saved guide." })}</p></div> : moduleOptions?.length ? <label className="block space-y-1.5 text-sm"><span>{t("aiChat.guide.fileUnder", { defaultValue: "File under module" })}</span><Select value={module} disabled={disabled} onValueChange={setModule}><SelectTrigger aria-label={t("aiChat.guide.fileUnder", { defaultValue: "File under module" })}><SelectValue /></SelectTrigger><SelectContent>{!moduleOptions.some((option) => option.value === guide.module) ? <SelectItem value={guide.module}>{moduleLabel}</SelectItem> : null}{moduleOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></label> : <label className="block space-y-1.5 text-sm" htmlFor={`${id}-module`}><span>{t("aiChat.guide.fileUnder", { defaultValue: "File under module" })}</span><Input id={`${id}-module`} value={module} disabled={disabled} onChange={(event) => setModule(event.target.value)} maxLength={80} /></label>}
         <label className="block space-y-1.5 text-sm" htmlFor={`${id}-content`}><span>{t("aiChat.guide.content", { defaultValue: "Guide content (Markdown)" })}</span><Textarea variant="plain" id={`${id}-content`} value={markdown} disabled={disabled} onChange={(event) => { setMarkdown(event.target.value); setUndo(undefined) }} className="min-h-72 font-mono text-sm" /></label>
-      </div> : format === "html" && htmlPreview ? <iframe title={t("aiChat.guide.htmlDocument", { defaultValue: "Static HTML document preview" })} sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreview} className="h-[55dvh] min-h-72 w-full rounded-lg border border-border bg-white" /> : <MarkdownView value={guideMarkdownWithoutHtml(markdown)} />}
+      </div> : format === "html" && htmlPreview ? <iframe title={t("aiChat.guide.htmlDocument", { defaultValue: "Static HTML document preview" })} sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreview} className="h-[55dvh] min-h-72 w-full rounded-(--panel-radius) border border-border bg-card" /> : <MarkdownView value={guideMarkdownWithoutHtml(markdown)} />}
       {guide.sources.length > 0 ? <aside className="mt-8 border-t border-border pt-4" aria-label={t("aiChat.guide.sources", { defaultValue: "Sources used" })}>
         <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t("aiChat.guide.sources", { defaultValue: "Sources used" })}</h3>
         <ul className="space-y-2 text-sm">{guide.sources.map((source, index) => {
@@ -397,9 +415,9 @@ export interface AssistantGuideCardProps {
 
 export function AssistantGuideCard({ title, module, kind, revision, onOpen }: AssistantGuideCardProps) {
   const { t } = useTranslation()
-  return <button type="button" onClick={onOpen} className="mt-3 flex w-full max-w-lg items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="assistant-guide-card">
+  return <Button type="button" variant="outline" onClick={onOpen} className="mt-3 flex h-auto w-full max-w-lg items-center justify-start gap-3 rounded-(--panel-radius) bg-card px-4 py-3 text-left font-normal whitespace-normal hover:bg-muted" data-testid="assistant-guide-card">
     <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background"><FileText className="size-5 text-primary" aria-hidden="true" /></span>
     <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{title}</span><span className="mt-0.5 block text-xs text-muted-foreground">{kind ? `${kind} · ` : ""}{module ? `${guideDisplayLabel(module)} · ` : ""}{revision ? t("aiChat.guide.savedRevision", { defaultValue: "Saved · revision {{revision}}", revision }) : t("aiChat.guide.unsavedDraft", { defaultValue: "Unsaved draft" })}</span></span>
     <span className="text-xs font-medium text-primary">{t("aiChat.guide.open", { defaultValue: "Open document" })}</span>
-  </button>
+  </Button>
 }

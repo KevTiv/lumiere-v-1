@@ -13,19 +13,24 @@
   --muted-foreground: 18 17% 37%;
   --accent: 26 84% 90%;
   --accent-foreground: 16 61% 33%;
-  --border: 33 19% 85%;
-  --input: 23 6% 55%;
+  --border: 33 18% 85%;
+  --divider: 33 16% 89%;
+  --input: 28 14% 52%;
 
-  --header: 18 69% 30%;
-  --header-foreground: 36 100% 95%;
-  --sidebar: 37 39% 93%;
-  --sidebar-foreground: 23 31% 28%;
-  --sidebar-primary: 32 100% 75%;
-  --sidebar-primary-foreground: 20 71% 20%;
-  --sidebar-accent: 35 43% 81%;
-  --sidebar-border: 34 20% 82%;
+  --header: 18 56% 28%;
+  --header-foreground: 36 90% 96%;
+  --header-muted-foreground: 32 45% 78%;
+  --header-muted: 18 46% 36%;
+  --sidebar: 37 28% 94%;
+  --sidebar-foreground: 23 28% 24%;
+  --sidebar-muted-foreground: 23 16% 46%;
+  --sidebar-primary: 16 70% 39%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 35 30% 86%;
+  --sidebar-border: 34 18% 83%;
   --sidebar-title: var(--header-foreground);
   --sidebar-title-bg: var(--header);
+  --sidebar-title-muted: var(--header-muted-foreground);
   --sidebar-ring: var(--primary);
 
   --chart-1: 15 67% 43%;
@@ -48,19 +53,24 @@
   --muted-foreground: 24 31% 74%;
   --accent: 13 44% 24%;
   --accent-foreground: 20 100% 80%;
-  --border: 18 17% 27%;
-  --input: 32 12% 58%;
+  --border: 18 16% 25%;
+  --divider: 18 14% 22%;
+  --input: 24 14% 42%;
 
-  --header: 18 65% 20%;
-  --header-foreground: 31 100% 94%;
-  --sidebar: 23 30% 15%;
-  --sidebar-foreground: 34 61% 80%;
+  --header: 18 48% 18%;
+  --header-foreground: 31 85% 94%;
+  --header-muted-foreground: 28 36% 72%;
+  --header-muted: 18 36% 25%;
+  --sidebar: 23 24% 14%;
+  --sidebar-foreground: 34 45% 86%;
+  --sidebar-muted-foreground: 28 20% 62%;
   --sidebar-primary: 30 100% 75%;
   --sidebar-primary-foreground: 20 65% 17%;
   --sidebar-accent: 25 24% 22%;
   --sidebar-border: 27 22% 28%;
   --sidebar-title: var(--header-foreground);
   --sidebar-title-bg: var(--header);
+  --sidebar-title-muted: var(--header-muted-foreground);
 
   --chart-1: 17 100% 72%;
   --chart-2: 174 52% 64%;

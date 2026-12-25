@@ -137,7 +137,54 @@
     "search": "Search modules and records",
     "nextRecord": "Next record",
     "previousRecord": "Previous record",
-    "recordPager": "Record pagination"
+    "recordPager": "Record pagination",
+    "tools": {
+      "powerView": "Power view",
+      "myAccess": "My access",
+      "pinnedShortcuts": "Pinned shortcuts",
+      "myAccessTitle": "My access · {{title}}",
+      "pinsDescription": "Choose up to five destinations in the order you use them. Press Alt + 1–5 to open a pinned destination.",
+      "accessDescription": "Company {{companyId}} · Your current permissions are shown below. Company, record and workflow rules still apply.",
+      "restoreShortcuts": "Restore suggested shortcuts",
+      "denied": "Denied",
+      "missingGrants": "Missing grants",
+      "granted": "Granted",
+      "allowed": "Allowed",
+      "explicitDenial": "Explicit denial",
+      "noGrant": "No grant",
+      "editPins": "Edit pins"
+    },
+    "landing": {
+      "brand": "Lumière ERP",
+      "eyebrow": "Real-time modular ERP workspace",
+      "headline": "Run your operations from one modular workspace.",
+      "subtitle": "Connect finance, sales, inventory, manufacturing, projects, and approvals on a single real-time foundation built for quiet operational clarity.",
+      "footerLeft": "Lumière ERP · Multi-company operational workspace",
+      "footerRight": "Real-time ledger, inventory, and workflow execution",
+      "capabilities": {
+        "financeTitle": "Finance & Accounting",
+        "financeDescription": "Multi-currency ledgers, invoicing, bank reconciliation, budgets, and live financial reporting.",
+        "commerceTitle": "Sales, Purchasing & Inventory",
+        "commerceDescription": "End-to-end order fulfillment, warehouse stock tracking, lot traceability, and vendor procurement.",
+        "operationsTitle": "Projects, HR & Operations",
+        "operationsDescription": "Resource allocation, timesheets, manufacturing workorders, fleet, and unified daily work boards.",
+        "aiTitle": "Governed AI & Approvals",
+        "aiDescription": "Human-in-the-loop approval workflows, auditable AI action drafts, and company-scoped access control."
+      }
+    },
+    "moduleError": {
+      "title": "This workspace could not be loaded",
+      "description": "You may not have access to it, or one of its data sources is unavailable. Nothing was changed."
+    },
+    "firstOrgUnavailable": {
+      "eyebrow": "Lumière Workspace",
+      "title": "This workspace isn’t available yet",
+      "description": "This area isn’t enabled for your organization yet. You can return to your active Finance workspaces to continue working."
+    },
+    "sessionAuthority": {
+      "title": "Session authorization unavailable",
+      "description": "Authorization state is unavailable. Reload to try again."
+    }
   },
   "operationalWorkspaces": {
     "availability": {
@@ -672,7 +719,14 @@
       "expenses": "Expenses",
       "expenseReports": "Expense reports",
       "operations": "Operations",
-      "myWork": "My Work"
+      "myWork": "My Work",
+      "production": "Production",
+      "engineering": "Engineering",
+      "delivery": "Delivery",
+      "timeAndBilling": "Time & Billing",
+      "monitoring": "Monitoring",
+      "workflows": "Workflows",
+      "runsAndSchedules": "Runs & Schedules"
     },
     "tabGroups": {
       "banking": "Banking",
@@ -745,7 +799,9 @@
         "reference": "Reference",
         "vendor": "Vendor",
         "amount": "Amount"
-      }
+      },
+      "resourceStatusLabel": "Dashboard resource status",
+      "salesTrendLabel": "Sales trend: {{state}}"
     },
     "financial": {
       "selectCompany": "Select an operating company",
@@ -1120,7 +1176,8 @@
     "unchanged": "This file matches the approved revision.",
     "reviewProposal": "Review proposed changes",
     "backToFiles": "Back to files",
-    "prepareReview": "Prepare review"
+    "prepareReview": "Prepare review",
+    "description": "Monitor connected sales spreadsheets, sync status, and revision history."
   },
   "distributor": {
     "title": "Distributor",
@@ -1201,7 +1258,12 @@
     "revision": "Based on revision {{revision}}",
     "newDraft": "New draft",
     "unsaved": "Unsaved changes",
-    "backToEditor": "Back to editor"
+    "backToEditor": "Back to editor",
+    "previewTitle": "Module preview",
+    "previewDescription": "Choose fields for accounting entries in your active company. Saved definitions are private to you in this organization.",
+    "previewUnavailable": "Module preview is temporarily unavailable.",
+    "loadingWorkspace": "Loading preview workspace…",
+    "loadingDrafts": "Loading saved drafts…"
   },
   "productivity": {
     "navigation": {
@@ -1221,7 +1283,8 @@
       "title": "Trackers",
       "description": "Dashboards and KPI trackers",
       "emptyHint": "Edit this page to add a saved KPI, chart, or table for the active company.",
-      "emptyTitle": "No trackers on this page"
+      "emptyTitle": "No trackers on this page",
+      "activeDescription": "Track saved KPIs, charts, and tables for the active company."
     }
   },
   "formalities": {
@@ -1232,6 +1295,8 @@
     "zone": "Time zone",
     "due": "Deadline for period ending {{end}} (UTC)",
     "compare": "Review changes to this rule ({{count}})",
-    "revision": "Revision {{revision}}"
+    "revision": "Revision {{revision}}",
+    "loading": "Loading formalities…",
+    "registerUnavailable": "Register unavailable. Check your company and access."
   }
 }

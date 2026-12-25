@@ -81,7 +81,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-px left-px z-10 w-9 rounded-l-[7px] bg-gradient-to-r from-card to-transparent"
+            className="pointer-events-none absolute inset-y-px left-px z-10 w-9 rounded-l-md bg-linear-to-r from-card to-transparent"
           />
           <button
             type="button"
@@ -173,7 +173,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-px right-px z-10 w-9 rounded-r-[7px] bg-gradient-to-l from-card to-transparent"
+            className="pointer-events-none absolute inset-y-px right-px z-10 w-9 rounded-r-md bg-linear-to-l from-card to-transparent"
           />
           <button
             type="button"

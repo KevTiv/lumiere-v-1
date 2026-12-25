@@ -312,7 +312,7 @@ export function useSalesDashboardSections({
             label: rep,
             value: Math.round(repOrders.reduce((s, o) => s + Number(o.amountTotal ?? 0), 0)),
             max: 0,
-            color: '#6366f1',
+            color: 'hsl(var(--chart-1))',
           }))
           .sort((a, b) => b.value - a.value)
           .slice(0, 4);

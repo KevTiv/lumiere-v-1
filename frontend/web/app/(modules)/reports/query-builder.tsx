@@ -749,7 +749,7 @@ export function QueryBuilder({
               <p
                 role={status.kind === "ok" ? "status" : "alert"}
                 className={
-                  status.kind === "ok" ? "text-sm text-emerald-600" : "text-sm text-destructive"
+                  status.kind === "ok" ? "text-sm text-success" : "text-sm text-destructive"
                 }
               >
                 {status.href ? (

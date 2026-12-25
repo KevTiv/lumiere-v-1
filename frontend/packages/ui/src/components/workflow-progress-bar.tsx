@@ -90,7 +90,7 @@ export function WorkflowProgressBar({
                 isCompleted && "bg-primary/10 text-primary",
                 inferred === "current" && "bg-primary text-primary-foreground shadow-xs",
                 inferred === "blocked" &&
-                  "bg-amber-500/15 text-amber-800 ring-1 ring-amber-500/40 dark:text-amber-300",
+                  "bg-warning/15 text-warning ring-1 ring-warning/40",
                 inferred === "upcoming" && "text-muted-foreground",
                 inferred === "cancelled" && "bg-destructive/10 text-destructive line-through",
               )}

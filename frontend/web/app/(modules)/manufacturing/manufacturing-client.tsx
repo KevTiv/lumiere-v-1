@@ -415,12 +415,12 @@ function ManufacturingClientLoaded({
         }
       }
       if (w.id === "mfg-work-centers") {
-        const colors = ["#22c55e", "#6366f1", "#22c55e", "#f59e0b", "#f59e0b"]
+        const colors = ["hsl(var(--chart-1))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))", "hsl(var(--chart-5))"]
         const metrics = workcenters.slice(0, 5).map((wc, i) => ({
           label: String(wc.name ?? t("manufacturing.dashboard.workCenterFallback", { number: i + 1 })),
           value: Math.round(Number(wc.oee ?? 0)),
           max: 100,
-          color: colors[i] ?? "#6366f1",
+          color: colors[i] ?? "hsl(var(--chart-1))",
         }))
         return { ...w, data: { metrics } }
       }
@@ -432,8 +432,8 @@ function ManufacturingClientLoaded({
             ...w.data,
             allowDecimals: false,
             series: [
-              { name: "Planned", color: "#94a3b8" },
-              { name: "Actual", color: "#6366f1" },
+              { name: "Planned", color: "hsl(var(--muted-foreground))" },
+              { name: "Actual", color: "hsl(var(--chart-1))" },
             ],
             values: manufacturingCompletionTrend(enrichedProductions, new Date()).map(({ week, planned, finished }) => ({
               week,

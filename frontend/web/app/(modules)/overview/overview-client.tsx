@@ -76,6 +76,30 @@ interface OverviewClientProps {
   initialContacts?: Contact[]
 }
 
+const RESOURCE_LABELS: Record<string, string> = {
+  "sale-orders": "Sales orders",
+  "account-moves": "Invoices & bills",
+  "stock-quants": "Stock on hand",
+  "replenishment-rules": "Replenishment rules",
+  tasks: "Tasks",
+  projects: "Projects",
+  "purchase-orders": "Purchase orders",
+  contacts: "Contacts",
+  "payment-transactions": "Payment transactions",
+  "payment-reconciliations": "Payment reconciliations",
+  "message-batches": "Message batches",
+  "ai-action-drafts": "AI action drafts",
+  "expense-sheets-to-approve": "Expense approvals",
+  currencies: "Currencies",
+}
+
+function formatResourceLabel(resource: string): string {
+  const mapped = RESOURCE_LABELS[resource]
+  if (mapped) return mapped
+  const words = resource.replaceAll("-", " ").trim()
+  return words ? words[0]!.toUpperCase() + words.slice(1) : resource
+}
+
 function matchesCompany(row: Record<string, unknown>, companyId: number | null): boolean {
   if (companyId == null || companyId <= 0) return false
   return String(row.companyId ?? row.company_id ?? "") === String(companyId)
@@ -425,16 +449,16 @@ function OverviewClientLoaded({
   const createMenuItems = useMemo(
     () => [
       ...(isWorkspaceSurfaceVisible(workspaceProfile, "purchasing")
-        ? [{ id: "purchase-order", label: t("overview.createMenu.purchaseOrder", { defaultValue: "Purchase order" }), href: "/purchasing?tab=orders", icon: ShoppingCart }]
+        ? [{ id: "purchase-order", label: t("overview.createMenu.purchaseOrder", { defaultValue: "Purchase order" }), href: "/purchasing?tab=orders&create=1", icon: ShoppingCart }]
         : []),
       ...(isWorkspaceSurfaceVisible(workspaceProfile, "sales")
-        ? [{ id: "sales-quotation", label: t("overview.createMenu.salesQuotation", { defaultValue: "Sales quotation" }), href: "/sales?tab=orders", icon: FileSpreadsheet }]
+        ? [{ id: "sales-quotation", label: t("overview.createMenu.salesQuotation", { defaultValue: "Sales quotation" }), href: "/sales?tab=orders&create=1", icon: FileSpreadsheet }]
         : []),
       ...(isWorkspaceSurfaceVisible(workspaceProfile, "accounting")
-        ? [{ id: "invoice", label: t("overview.createMenu.invoice", { defaultValue: "Invoice" }), href: "/accounting?tab=invoices", icon: Receipt }]
+        ? [{ id: "invoice", label: t("overview.createMenu.invoice", { defaultValue: "Invoice" }), href: "/accounting?tab=invoices&create=1", icon: Receipt }]
         : []),
       ...(isWorkspaceSurfaceVisible(workspaceProfile, "crm")
-        ? [{ id: "lead", label: t("overview.createMenu.lead", { defaultValue: "Lead" }), href: "/crm?tab=leads", icon: UserPlus }]
+        ? [{ id: "lead", label: t("overview.createMenu.lead", { defaultValue: "Lead" }), href: "/crm?tab=leads&create=1", icon: UserPlus }]
         : []),
     ],
     [t, workspaceProfile],
@@ -480,25 +504,45 @@ function OverviewClientLoaded({
         exportDisabled={!exportGate.allowed}
         exportDisabledReason={exportGate.allowed ? undefined : exportGate.reason}
       />
-      {invalidPeriod && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
+      {invalidPeriod && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" size="sm" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
       {isHydrated && !exportGate.allowed ? (
         <div
           role="status"
           data-testid="overview-export-blocked"
-          className="rounded-md border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-sm text-muted-foreground"
+          className="rounded-(--panel-radius) border border-warning/35 bg-warning/8 px-3.5 py-2 text-sm text-foreground"
         >
           {exportGate.reason}
         </div>
       ) : null}
       {isHydrated ? (
         <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
-          <section aria-label="Dashboard resource status" data-testid="overview-resource-status" className="space-y-1 text-sm">
+          <section
+            aria-label="Dashboard resource status"
+            data-testid="overview-resource-status"
+            className="flex flex-wrap items-center gap-1.5 empty:hidden"
+          >
             {Object.entries(resourceStates).flatMap(([resource, state]) => {
               const label = resourceStatusLabel(state)
-              return label ? [<p key={resource} data-resource={resource} data-state={state}>{resource}: {label}</p>] : []
+              return label ? [
+                <p
+                  key={resource}
+                  data-resource={resource}
+                  data-state={state}
+                  className="inline-flex items-center gap-1 rounded-sm border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground"
+                >
+                  {formatResourceLabel(resource)}: {label}
+                </p>,
+              ] : []
             })}
           </section>
-          {salesState ? <p data-testid="overview-sales-trend-state">Sales trend: {salesState}</p> : null}
+          {salesState ? (
+            <p
+              data-testid="overview-sales-trend-state"
+              className="rounded-(--panel-radius) border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
+            >
+              Sales trend: {salesState}
+            </p>
+          ) : null}
           <ModulePageComposition
             moduleId="overview"
             pageId="dashboard"

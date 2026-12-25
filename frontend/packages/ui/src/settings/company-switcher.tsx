@@ -56,8 +56,8 @@ function companySubtitle(row: CompanyOption | undefined): string | null {
 interface CompanySwitcherProps {
   collapsed?: boolean
   className?: string
-  /** `"sidebar-header"` replaces the brand slot at the top of the sidebar. */
-  variant?: "default" | "sidebar-header"
+  /** `"sidebar-header"` replaces the brand slot at the top of the sidebar; `"header"` matches the workspace top bar. */
+  variant?: "default" | "sidebar-header" | "header"
 }
 
 export function CompanySwitcher({
@@ -97,19 +97,20 @@ export function CompanySwitcher({
   )
 
   const isHeader = variant === "sidebar-header"
+  const isTopHeader = variant === "header"
 
   if (!orgReady) {
     if (!isHeader) return null
     return (
       <div
         className={cn(
-          "flex h-10 w-full items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
+          "flex h-9 w-full items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
           collapsed && "justify-center px-0",
           className,
         )}
         data-testid="company-switcher-brand"
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-primary text-xs font-bold text-primary-foreground">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
           L
         </span>
         {!collapsed ? (
@@ -126,17 +127,19 @@ export function CompanySwitcher({
       <div
         className={cn(
           isHeader
-            ? "flex h-10 w-full items-center gap-2.5 rounded-md px-1 text-sm text-muted-foreground"
-            : "flex items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-2 text-sm text-muted-foreground",
+            ? "flex h-9 w-full items-center gap-2.5 rounded-md px-1 text-sm text-muted-foreground"
+            : isTopHeader
+              ? "flex h-8 items-center gap-2 rounded-md border border-border bg-transparent px-2 text-xs text-header-foreground/75"
+              : "flex items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-2 text-sm text-muted-foreground",
           collapsed && "justify-center px-0",
           className,
         )}
         data-testid="company-switcher-loading"
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-muted text-muted-foreground">
+        <span className={cn("flex shrink-0 items-center justify-center rounded-md", isTopHeader ? "size-5 text-header-foreground/70" : "size-7 bg-muted text-muted-foreground")}>
           <Loader2 className="size-3.5 animate-spin" />
         </span>
-        {!collapsed ? <span className="truncate text-[13px]">{t("nav.companySwitcher.loading")}</span> : null}
+        {!collapsed ? <span className={cn("truncate", isTopHeader ? "text-xs" : "text-[13px]")}>{t("nav.companySwitcher.loading")}</span> : null}
       </div>
     )
   }
@@ -147,13 +150,13 @@ export function CompanySwitcher({
       return (
         <div
           className={cn(
-            "flex h-10 w-full items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
+            "flex h-9 w-full items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
             collapsed && "justify-center px-0",
             className,
           )}
           data-testid="company-switcher-static"
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-primary text-xs font-bold text-primary-foreground">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
             L
           </span>
           {!collapsed ? (
@@ -170,14 +173,14 @@ export function CompanySwitcher({
       return (
         <div
           className={cn(
-            "flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
+            "flex h-9 w-full min-w-0 items-center gap-2.5 rounded-md px-1 text-sidebar-foreground",
             collapsed && "justify-center px-0",
             className,
           )}
           title={label}
           data-testid="company-switcher-static"
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-sidebar-primary text-[11px] font-bold tracking-wide text-sidebar-primary-foreground">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-[11px] font-bold tracking-wide text-sidebar-primary-foreground">
             {companyInitials(label)}
           </span>
           {!collapsed ? (
@@ -198,14 +201,16 @@ export function CompanySwitcher({
     return (
       <div
         className={cn(
-          "flex items-center gap-2 rounded-md border border-sidebar-border bg-sidebar-accent/40 px-2.5 py-1.5 text-sm text-sidebar-foreground",
+          isTopHeader
+            ? "flex h-8 items-center gap-2 rounded-md border border-border bg-transparent px-2 text-xs text-header-foreground"
+            : "flex items-center gap-2 rounded-md border border-sidebar-border bg-sidebar-accent/40 px-2.5 py-1.5 text-sm text-sidebar-foreground",
           collapsed && "justify-center px-2",
           className,
         )}
         title={label}
         data-testid="company-switcher-static"
       >
-        <Building2 className="h-4 w-4 shrink-0" />
+        <Building2 className={cn("shrink-0", isTopHeader ? "size-3.5 text-header-foreground/75" : "h-4 w-4")} />
         {!collapsed ? <span className="truncate font-medium">{label}</span> : null}
       </div>
     )
@@ -221,11 +226,14 @@ export function CompanySwitcher({
       <DropdownMenuTrigger asChild>
         <Button
           type="button"
-          variant={isHeader ? "ghost" : "outline"}
+          variant={isHeader || isTopHeader ? "ghost" : "outline"}
+          size={isTopHeader ? "sm" : undefined}
           className={cn(
             isHeader
-              ? "h-10 w-full justify-start gap-2.5 rounded-md px-1 text-sidebar-foreground hover:bg-muted aria-expanded:bg-muted"
-              : "h-8 w-full justify-start gap-2 rounded-md border-sidebar-border bg-sidebar-accent/40 px-2.5 text-sidebar-foreground hover:bg-sidebar-accent",
+              ? "h-9 w-full justify-start gap-2.5 rounded-md px-1 text-sidebar-foreground hover:bg-sidebar-accent/70 aria-expanded:bg-sidebar-accent"
+              : isTopHeader
+                ? "h-8 w-full justify-start gap-1.5 rounded-md border border-border bg-transparent px-2 text-header-foreground hover:bg-foreground/10 hover:text-header-foreground aria-expanded:bg-foreground/10"
+                : "h-8 w-full justify-start gap-2 rounded-md border-sidebar-border bg-sidebar-accent/40 px-2.5 text-sidebar-foreground hover:bg-sidebar-accent",
             collapsed && "w-full justify-center px-0",
             className,
           )}
@@ -233,16 +241,23 @@ export function CompanySwitcher({
           data-testid="company-switcher-trigger"
         >
           {isHeader ? (
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-sidebar-primary text-[11px] font-bold tracking-wide text-sidebar-primary-foreground">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-[11px] font-bold tracking-wide text-sidebar-primary-foreground">
               {companyInitials(currentLabel)}
             </span>
           ) : (
-            <Building2 className="h-4 w-4 shrink-0" />
+            <Building2 className={cn("shrink-0", isTopHeader ? "size-3.5 text-header-foreground/75" : "h-4 w-4")} />
           )}
           {!collapsed ? (
             <>
               <span className="min-w-0 flex-1 text-left">
-                <span className="block truncate text-[13.5px] font-semibold leading-tight tracking-tight text-sidebar-foreground">
+                <span
+                  className={cn(
+                    "block truncate leading-tight",
+                    isTopHeader
+                      ? "text-xs font-medium text-header-foreground"
+                      : "text-[13.5px] font-semibold tracking-tight text-sidebar-foreground",
+                  )}
+                >
                   {currentLabel}
                 </span>
                 {isHeader && currentSub ? (
@@ -251,7 +266,7 @@ export function CompanySwitcher({
                   </span>
                 ) : null}
               </span>
-              <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+              <ChevronsUpDown className={cn("size-3.5 shrink-0", isTopHeader ? "text-header-foreground/70" : "text-muted-foreground")} />
             </>
           ) : null}
         </Button>
@@ -273,7 +288,7 @@ export function CompanySwitcher({
               className="flex items-center gap-2.5 py-2"
               data-testid={`company-switcher-option-${id}`}
             >
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-[5px] bg-muted text-[11px] font-semibold text-foreground">
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold text-foreground">
                 {companyInitials(label)}
               </div>
               <div className="min-w-0 flex-1">
@@ -292,7 +307,7 @@ export function CompanySwitcher({
           <>
             <DropdownMenuSeparator />
             <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-              <span className="flex size-4 items-center justify-center rounded-[3px] bg-primary text-[11px] font-bold text-primary-foreground">
+              <span className="flex size-4 items-center justify-center rounded-sm bg-primary text-[11px] font-bold text-primary-foreground">
                 L
               </span>
               <span>{t("nav.erpSystem")}</span>

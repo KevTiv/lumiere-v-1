@@ -1,5 +1,6 @@
 "use client"
 
+import { Button } from "../components/button"
 import { cn } from "@lumiere/ui/lib/utils"
 import type { MapLayerConfig } from "@/lib/map-types"
 
@@ -16,25 +17,35 @@ export function MapLayerLegend({ layers, visibleLayers, onToggle, className }: M
       {layers.map((layer) => {
         const active = visibleLayers.has(layer.id)
         return (
-          <button
+          <Button
             key={layer.id}
             type="button"
+            variant="outline"
+            size="xs"
+            aria-pressed={active}
             data-testid={`map-layer-${layer.id}`}
             onClick={() => onToggle(layer.id)}
             className={cn(
-              "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-all",
+              "h-7 gap-1.5 rounded-full px-2.5 text-xs font-medium",
               active
-                ? "border-transparent text-white shadow-sm"
-                : "border-border bg-card text-muted-foreground opacity-60 hover:opacity-80"
+                ? "text-foreground shadow-xs"
+                : "border-border bg-card text-muted-foreground opacity-65 hover:opacity-90"
             )}
-            style={active ? { backgroundColor: layer.color } : undefined}
+            style={
+              active
+                ? {
+                    borderColor: layer.color,
+                    backgroundColor: `color-mix(in srgb, ${layer.color} 14%, transparent)`,
+                  }
+                : undefined
+            }
           >
             <span
               className="size-2 shrink-0 rounded-full"
-              style={{ backgroundColor: active ? "white" : layer.color, opacity: active ? 0.9 : 1 }}
+              style={{ backgroundColor: layer.color, opacity: active ? 1 : 0.7 }}
             />
             {layer.label}
-          </button>
+          </Button>
         )
       })}
     </div>

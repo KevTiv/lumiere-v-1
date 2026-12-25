@@ -1108,7 +1108,7 @@ export function PageComposition({
       {conflict ? (
         <p
           role="alert"
-          className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
+          className="rounded-lg border border-warning/35 bg-warning/8 p-3 text-sm"
         >
           {t("pageComposition.conflict", {
             defaultValue:

@@ -65,7 +65,7 @@ export function HrOffboardingPanel({ state, isLoading, isError, employeeId }: Hr
           <li key={item.key} className="rounded-md border p-3 text-sm">
             <div className="flex items-center justify-between gap-2">
               <span>{t(ITEM_LABELS[item.key].key, { defaultValue: ITEM_LABELS[item.key].defaultValue })}</span>
-              <span className={item.done ? "text-emerald-600" : "text-muted-foreground"}>
+              <span className={item.done ? "font-medium text-success" : "text-muted-foreground"}>
                 {item.done
                   ? t("hr.offboarding.done", { defaultValue: "Done" })
                   : t("hr.offboarding.pending", { defaultValue: "Pending" })}

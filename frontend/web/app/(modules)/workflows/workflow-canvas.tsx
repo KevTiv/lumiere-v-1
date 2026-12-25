@@ -15,15 +15,15 @@ import { type Currency, type Draft, type NodeLayout, type Step, type StepKind } 
 import { canvasGraph, cardHeight, cardWidth, reconnectSteps, type Card } from "./workflow-canvas-model"
 
 const styles = {
-  Task: { icon: ListChecks, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" },
-  Parallel: { icon: UsersRound, color: "bg-sky-500/10 text-sky-700 dark:text-sky-300" },
-  External: { icon: Webhook, color: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300" },
-  Approval: { icon: CircleCheckBig, color: "bg-violet-500/10 text-violet-700 dark:text-violet-300" },
-  Delay: { icon: Timer, color: "bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  Trigger: { icon: MousePointerClick, color: "bg-teal-500/10 text-teal-700 dark:text-teal-300" },
-  Schedule: { icon: Clock3, color: "bg-teal-500/10 text-teal-700 dark:text-teal-300" },
-  Condition: { icon: GitBranch, color: "bg-amber-500/10 text-amber-700 dark:text-amber-300" },
-  Confirm: { icon: ClipboardCheck, color: "bg-teal-500/10 text-teal-700 dark:text-teal-300" },
+  Task: { icon: ListChecks, color: "bg-info/12 text-info" },
+  Parallel: { icon: UsersRound, color: "bg-info/12 text-info" },
+  External: { icon: Webhook, color: "bg-category-1/12 text-category-1" },
+  Approval: { icon: CircleCheckBig, color: "bg-category-3/12 text-category-3" },
+  Delay: { icon: Timer, color: "bg-warning/12 text-warning" },
+  Trigger: { icon: MousePointerClick, color: "bg-primary/12 text-primary" },
+  Schedule: { icon: Clock3, color: "bg-primary/12 text-primary" },
+  Condition: { icon: GitBranch, color: "bg-warning/12 text-warning" },
+  Confirm: { icon: ClipboardCheck, color: "bg-primary/12 text-primary" },
   Finish: { icon: Flag, color: "bg-muted text-muted-foreground" },
 }
 
@@ -59,8 +59,8 @@ type FlowNode = Node<{
 }, "step">
 
 const neutral = "hsl(var(--muted-foreground))"
-const positive = "var(--color-emerald-500)"
-const negative = "var(--color-rose-500)"
+const positive = "hsl(var(--success))"
+const negative = "hsl(var(--destructive))"
 
 function Port({ id, position, label, color = neutral, target = false, left, hidden = false }: {
   id: string; position: Position; label?: string; color?: string; target?: boolean; left?: string; hidden?: boolean
@@ -72,7 +72,7 @@ function Port({ id, position, label, color = neutral, target = false, left, hidd
       isConnectable={hidden ? false : undefined}
       className="rounded-full border-2 border-card transition-shadow hover:ring-4 hover:ring-primary/25" />
     {label && <span className={`pointer-events-none absolute whitespace-nowrap rounded-md bg-background px-1 text-[11px] font-semibold ${labelClass}
-      ${color === negative ? "text-rose-700 dark:text-rose-300" : color === neutral ? "text-muted-foreground" : "text-emerald-700 dark:text-emerald-300"}`}>{label}</span>}
+      ${color === negative ? "text-destructive" : color === neutral ? "text-muted-foreground" : "text-success"}`}>{label}</span>}
   </>
 }
 
@@ -84,8 +84,8 @@ function StepCard({ data, selected }: NodeProps<FlowNode>) {
   useEffect(() => { updateHandles(id) }, [id, kind, gate, targetColor, updateHandles])
   return (
     <div data-flow-node={id} aria-current={active ? "step" : undefined}
-      className={`relative flex h-full w-full items-center rounded-xl border bg-card text-card-foreground shadow-sm
-        ${active || selected ? "border-primary ring-2 ring-primary/20" : visited ? "border-emerald-500" : ""}`}>
+      className={`relative flex h-full w-full items-center rounded-(--panel-radius) border bg-card text-card-foreground shadow-sm
+        ${active || selected ? "border-primary ring-2 ring-primary/20" : visited ? "border-success" : ""}`}>
       {id !== "start" && <Port target id="in" position={kind === "Confirm" ? Position.Top : Position.Left}
         left={kind === "Confirm" ? "74%" : undefined} />}
       {kind === "Confirm" && <Port target id="direct" position={Position.Top} left="50%" />}
@@ -99,7 +99,7 @@ function StepCard({ data, selected }: NodeProps<FlowNode>) {
           <span className="mt-1 line-clamp-2 text-xs leading-4 text-muted-foreground">{detail}</span>
         </span>
       </button>
-      {visited && <Check className="me-3 size-4 text-emerald-600" aria-label="Visited" />}
+      {visited && <Check className="me-3 size-4 text-success" aria-label="Visited" />}
       {id !== "end" && <Port id="next" position={gate && approval ? Position.Bottom : Position.Right}
         color={approval || kind === "Condition" ? positive : neutral}
         label={approval ? "Approve" : kind === "Condition" ? "Yes" : undefined} />}

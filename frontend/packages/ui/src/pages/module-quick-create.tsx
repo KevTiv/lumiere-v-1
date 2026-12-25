@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
+import { AlertCircle, AlertTriangle, ShieldAlert } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { quickCreateTarget, type QUICK_CREATE_TARGETS } from "../lib/quick-create"
+import { cn } from "../lib/utils"
 
 type QuickCreateTarget = (typeof QUICK_CREATE_TARGETS)[keyof typeof QUICK_CREATE_TARGETS]
 type QuickCreateBlock = "company" | "denied" | "busy" | "unavailable"
@@ -45,7 +47,7 @@ export function useModuleQuickCreate(
 
 export function QuickCreateNotice({ blocked }: { blocked: QuickCreateBlock | null }) {
   const { t } = useTranslation()
-  const alert = useRef<HTMLParagraphElement>(null)
+  const alert = useRef<HTMLDivElement>(null)
   useEffect(() => { if (blocked) alert.current?.focus() }, [blocked])
 
   if (!blocked) return null
@@ -55,7 +57,24 @@ export function QuickCreateNotice({ blocked }: { blocked: QuickCreateBlock | nul
     busy: t("commandPalette.quickCreate.busy", { defaultValue: "Close the current form or finish the pending operation, then try Quick Create again." }),
     unavailable: t("commandPalette.quickCreate.unavailable", { defaultValue: "The create form is unavailable. Check the workspace for required data or setup, then try again." }),
   }
-  return <p ref={alert} role="alert" tabIndex={-1} className="rounded-md border border-destructive/30 p-3 text-sm text-destructive">{messages[blocked]}</p>
+  const isWarning = blocked === "company" || blocked === "busy"
+  const Icon = blocked === "denied" ? ShieldAlert : isWarning ? AlertTriangle : AlertCircle
+  return (
+    <div
+      ref={alert}
+      role="alert"
+      tabIndex={-1}
+      className={cn(
+        "flex items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        isWarning
+          ? "border-warning/35 bg-warning/8 text-foreground"
+          : "border-destructive/30 bg-destructive/5 text-destructive",
+      )}
+    >
+      <Icon className={cn("size-3.5 shrink-0", isWarning ? "text-warning" : "text-destructive")} aria-hidden="true" />
+      <p className="min-w-0 leading-4">{messages[blocked]}</p>
+    </div>
+  )
 }
 
 export function QuickCreateCompanyNotice({ moduleId, ready }: { moduleId: string; ready: boolean }) {

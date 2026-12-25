@@ -133,7 +133,7 @@ test.describe("COV-22 form publish and idempotent import commit", { tag: ["@cov2
     test.setTimeout(180_000)
     await gotoModule(page, "/hr", "hr")
     await selectModuleTab(page, "hr", "payslips")
-    await expect(page.getByTestId("module-area-hr")).toHaveText("Pay")
+    await expect(page.getByTestId("module-workspace-hr-pay")).toHaveAttribute("aria-current", "page")
     const organizationId = await fetchSessionOrganizationId(page)
     const employeeId = await firstId(page, "employees")
     const structId = await firstId(page, "payroll-structures")

@@ -92,7 +92,7 @@ export function BankStatementDetailDialog({
           }
         }}
       >
-        <ErpModalContent size="review" className="[&_button]:min-h-11 [&_button]:min-w-11">
+        <ErpModalContent size="review" className="pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11">
           <ErpModalHeader>
             <DialogTitle>
               {t("accounting.bankStatementDetail.title")}
@@ -123,7 +123,7 @@ export function BankStatementDetailDialog({
                   </div>
                 </div>
                 {enumTag(currentBankStatement.state) === "Open" && !statementBalancesMatch ? (
-                  <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-100">
+                  <p className="rounded-md border border-warning/35 bg-warning/10 px-3 py-2 text-foreground">
                     {t("accounting.bankStatementDetail.balanceMismatch")}
                   </p>
                 ) : null}

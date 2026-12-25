@@ -32,10 +32,10 @@ export interface DocumentChainProps {
 
 const dotClass: Record<DocumentChainTone, string> = {
   default: "bg-muted-foreground/60",
-  success: "bg-emerald-500",
-  warning: "bg-amber-500",
+  success: "bg-success",
+  warning: "bg-warning",
   destructive: "bg-destructive",
-  info: "bg-sky-500",
+  info: "bg-info",
 }
 
 /**

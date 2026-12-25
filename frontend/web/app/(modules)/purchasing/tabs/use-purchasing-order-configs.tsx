@@ -213,6 +213,7 @@ export function usePurchasingOrderConfigs({
       recordHref: orderHref,
     });
     const runtimeView = purchaseOrdersTableRuntime;
+    const maintenanceGroup = { id: 'po-maintenance', label: 'Maintenance' };
     return {
       ...base,
       view: {
@@ -258,6 +259,7 @@ export function usePurchasingOrderConfigs({
           }),
           {
             id: 'po-recalc',
+            toolbarGroup: maintenanceGroup,
             label: t('purchasing.actions.recalculateTotals'),
             requiresSelection: true,
             selection: 'multiple',
@@ -272,6 +274,7 @@ export function usePurchasingOrderConfigs({
           },
           {
             id: 'po-recalc-lines',
+            toolbarGroup: maintenanceGroup,
             label: t('purchasing.actions.recalculateLineTotals'),
             requiresSelection: true,
             selection: 'multiple',
@@ -286,6 +289,7 @@ export function usePurchasingOrderConfigs({
           },
           {
             id: 'po-refresh-receipt-status',
+            toolbarGroup: maintenanceGroup,
             label: t('purchasing.actions.refreshReceiptStatus'),
             requiresSelection: true,
             selection: 'multiple',
@@ -300,6 +304,7 @@ export function usePurchasingOrderConfigs({
           },
           {
             id: 'po-refresh-invoice-status',
+            toolbarGroup: maintenanceGroup,
             label: t('purchasing.actions.refreshInvoiceStatus'),
             requiresSelection: true,
             selection: 'multiple',

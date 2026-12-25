@@ -304,7 +304,7 @@ export function BlockerPopover({
           <Icon
             className={cn(
               "mt-0.5 size-4 shrink-0",
-              tone === "warning" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"
+              tone === "warning" ? "text-warning" : "text-muted-foreground"
             )}
             aria-hidden="true"
           />

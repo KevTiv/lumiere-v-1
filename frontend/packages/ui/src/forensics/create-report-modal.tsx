@@ -156,8 +156,9 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                         key={template.id}
                         onClick={() => handleTemplateSelect(template.id)}
                         className={cn(
-                          "p-4 rounded-lg border border-border text-left hover:border-primary/50 transition-colors",
-                          "hover:bg-accent/50"
+                          "rounded-(--panel-radius) border border-border p-4 text-left transition-colors",
+                          "hover:border-primary/50 hover:bg-accent/50",
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                         )}
                       >
                         <div className="flex items-start gap-3">
@@ -196,7 +197,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
           ) : (
             <ModalStack>
               {template && (
-                <div className="p-3 bg-primary/5 rounded-lg border border-primary/20 mb-4">
+                <div className="mb-4 rounded-(--panel-radius) border border-primary/20 bg-primary/5 p-3">
                   <div className="flex items-center gap-2 text-sm">
                     <Lightbulb className="h-4 w-4 text-primary" />
                     <span className="font-medium">{t("forensics.createModal.usingTemplate", { name: template.name })}</span>
@@ -350,7 +351,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                     {formData.tags.map((tag) => (
                       <Badge key={tag} variant="secondary" className="gap-1">
                         {tag}
-                        <button type="button" onClick={() => handleRemoveTag(tag)} className="ml-1 hover:text-destructive">
+                        <button type="button" onClick={() => handleRemoveTag(tag)} className="ml-1 rounded-xs hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           <X className="h-3 w-3" />
                         </button>
                       </Badge>
@@ -389,7 +390,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                     {formData.immediateActions.map((action, idx) => (
                       <li key={Number(idx)} className="flex items-center gap-2 text-sm bg-muted px-3 py-2 rounded-lg">
                         <span className="flex-1">{action}</span>
-                        <button type="button" onClick={() => handleRemoveAction(action)} className="text-muted-foreground hover:text-destructive">
+                        <button type="button" onClick={() => handleRemoveAction(action)} className="rounded-xs text-muted-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           <X className="h-4 w-4" />
                         </button>
                       </li>
@@ -412,7 +413,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                               }))
                             }
                           }}
-                          className="text-xs px-2 py-1 bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors"
+                          className="rounded bg-primary/10 px-2 py-1 text-xs text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           + {action}
                         </button>

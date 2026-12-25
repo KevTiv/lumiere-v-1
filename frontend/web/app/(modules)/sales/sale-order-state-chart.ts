@@ -4,12 +4,12 @@ import type { DonutChartWidget } from '@lumiere/ui/lib/dashboard-types';
 import type { TFunction } from 'i18next';
 
 const colors: Record<SaleOrderStateId, string> = {
-  Draft: '#94a3b8',
-  Sent: '#6366f1',
-  ToApprove: '#f59e0b',
-  Sale: '#22c55e',
-  Done: '#8b5cf6',
-  Cancelled: '#ef4444',
+  Draft: 'hsl(var(--muted-foreground))',
+  Sent: 'hsl(var(--chart-1))',
+  ToApprove: 'hsl(var(--warning))',
+  Sale: 'hsl(var(--success))',
+  Done: 'hsl(var(--chart-4))',
+  Cancelled: 'hsl(var(--destructive))',
 };
 
 /** Preserve the total for unresolved rows without linking them to a guessed state. */

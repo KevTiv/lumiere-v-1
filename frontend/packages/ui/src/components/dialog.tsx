@@ -34,7 +34,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-black/45 duration-150 dark:bg-black/65 supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -101,7 +101,7 @@ function DialogContent({
         data-reserve-close={overlaySize && showCloseButton ? layout ?? "legacy" : undefined}
         className={mergeOverlayClassName(
           cn(
-            "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-(--section-gap) overflow-y-auto rounded-(--panel-radius) bg-background px-4 py-(--panel-padding) text-sm [overflow-wrap:anywhere] ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-(--section-gap) overflow-y-auto rounded-(--panel-radius) border border-border bg-card px-4 py-(--panel-padding) text-sm shadow-xl [overflow-wrap:anywhere] duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
             layout === "bounded" ? "flex flex-col" : "grid grid-cols-1",
             overlaySize ? "group/dialog min-h-0" : "sm:max-w-sm",
             fullscreen && "inset-0 h-dvh max-h-dvh max-w-none translate-x-0 translate-y-0 rounded-none sm:max-w-none",
@@ -213,7 +213,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-(--panel-padding) flex flex-col-reverse gap-2 rounded-b-(--panel-radius) border-t bg-muted/50 px-4 py-(--panel-padding) sm:flex-row sm:justify-end",
+        "-mx-4 -mb-(--panel-padding) flex flex-col-reverse gap-2 rounded-b-(--panel-radius) border-t bg-muted/35 px-4 py-(--panel-padding) sm:flex-row sm:justify-end",
         "group-data-[layout=bounded]/dialog:min-w-0 group-data-[layout=bounded]/dialog:shrink-0 group-data-[layout=bounded]/dialog:flex-col sm:group-data-[layout=bounded]/dialog:flex-row sm:group-data-[layout=bounded]/dialog:flex-wrap",
         "group-data-[layout=bounded]/dialog:[&_:is(button,[data-slot=button])]:h-auto group-data-[layout=bounded]/dialog:[&_:is(button,[data-slot=button])]:min-h-(--control-height) group-data-[layout=bounded]/dialog:[&_:is(button,[data-slot=button])]:max-w-full group-data-[layout=bounded]/dialog:[&_:is(button,[data-slot=button])]:whitespace-normal pointer-coarse:group-data-[layout=bounded]/dialog:[&_:is(button,[data-slot=button])]:min-h-11",
         className

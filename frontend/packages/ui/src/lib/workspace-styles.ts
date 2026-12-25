@@ -21,8 +21,8 @@ export const workspaceStyles = {
   actions: "ui-actions flex min-w-0 flex-wrap items-center gap-2 [&>button]:max-w-full [&>button]:whitespace-normal [&>a]:max-w-full [&>a]:whitespace-normal",
   document: "ui-document min-w-0 rounded-lg border border-border bg-card text-card-foreground shadow-sm",
   metricValue: "font-semibold tracking-tight tabular-nums text-foreground",
-  workspaceNav: "flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5",
-  workspaceLink: "ui-workspace-link inline-flex min-h-8 pointer-coarse:min-h-11 min-w-0 max-w-full items-center rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-normal [overflow-wrap:anywhere] text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-  workspaceLinkActive: "bg-accent font-semibold text-accent-foreground underline underline-offset-4 hover:bg-accent hover:text-accent-foreground",
-  tabTrigger: "-mb-px h-auto pointer-coarse:min-h-11 min-w-0 max-w-full flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-(--control-padding-y) whitespace-normal [overflow-wrap:anywhere] after:hidden data-active:border-primary data-active:text-primary",
+  workspaceNav: "flex min-w-0 flex-wrap items-center gap-1",
+  workspaceLink: "ui-workspace-link inline-flex min-h-8 pointer-coarse:min-h-11 min-w-0 max-w-full items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-normal [overflow-wrap:anywhere] text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+  workspaceLinkActive: "bg-accent text-accent-foreground font-medium shadow-2xs hover:bg-accent hover:text-accent-foreground",
+  tabTrigger: "-mb-px h-auto pointer-coarse:min-h-11 min-w-0 max-w-full flex-none rounded-none border-0 border-b-2 border-transparent px-3 py-(--control-padding-y) text-sm font-medium whitespace-normal [overflow-wrap:anywhere] text-muted-foreground transition-colors hover:text-foreground after:hidden data-active:border-primary data-active:text-foreground",
 } as const

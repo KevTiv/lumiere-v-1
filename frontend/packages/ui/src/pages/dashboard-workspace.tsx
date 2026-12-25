@@ -47,52 +47,138 @@ const DOCK_MIN_REM: Record<WorkspaceTool, number> = { assistant: 22.5, notebook:
 // Leave 32rem for work, 4rem for its gutters, and 3rem for icon navigation.
 const WORKSPACE_MIN_REM = 32 + 4 + 3
 
-function WorkspaceBreadcrumbs() {
+const BREADCRUMB_ROOT_SLUGS = new Set(["dashboard", "overview"])
+
+const BREADCRUMB_WORD_OVERRIDES: Record<string, string> = {
+  ai: "AI",
+  ap: "AP",
+  ar: "AR",
+  bom: "BOM",
+  boms: "BOMs",
+  crm: "CRM",
+  csv: "CSV",
+  fx: "FX",
+  gl: "GL",
+  hr: "HR",
+  id: "ID",
+  iot: "IoT",
+  kpi: "KPI",
+  kpis: "KPIs",
+  mrp: "MRP",
+  po: "PO",
+  pos: "POS",
+  rfq: "RFQ",
+  sla: "SLA",
+  slas: "SLAs",
+  so: "SO",
+  sso: "SSO",
+  vat: "VAT",
+  "3d": "3D",
+}
+
+function humanizeBreadcrumbSlug(slug: string): string {
+  const trimmed = slug.trim()
+  if (!trimmed) return ""
+  if (/^\d+$/.test(trimmed)) return `#${trimmed}`
+  const words = trimmed
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+  if (words.length === 0) return ""
+  return words
+    .map((word, index) => {
+      const lower = word.toLowerCase()
+      const override = BREADCRUMB_WORD_OVERRIDES[lower]
+      if (override) return override
+      if (index === 0) return lower[0]!.toUpperCase() + lower.slice(1)
+      return lower
+    })
+    .join(" ")
+}
+
+function WorkspaceBreadcrumbs({ search }: { search?: string }) {
   const pathname = usePathname()
   const { t } = useTranslation()
-  const modulePath = pathname?.split("/").slice(0, 2).join("/")
-  const module = buildNavGroups(t).flatMap((group) => group.items).find((item) => item.href === modulePath)
+  const segments = pathname?.split("/").filter(Boolean) ?? []
+  const modulePath = segments.length > 0 ? `/${segments[0]}` : ""
+  const navGroups = buildNavGroups(t)
+  const matchedGroup = navGroups.find((group) => group.items.some((item) => item.href === modulePath))
+  const module = matchedGroup?.items.find((item) => item.href === modulePath)
   if (!module) return null
   const isPrivacySettings = pathname === TENANT_PRIVACY_SETTINGS_PATH
 
+  let subLabel: string | null = null
+  if (isPrivacySettings) {
+    subLabel = t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" })
+  } else if (segments.length > 1) {
+    subLabel = humanizeBreadcrumbSlug(decodeURIComponent(segments[segments.length - 1] ?? "")) || null
+  } else if (search) {
+    const params = new URLSearchParams(search)
+    const rawSlug = params.get("tab") ?? params.get("section")
+    const normalized = rawSlug?.trim().toLowerCase()
+    if (rawSlug && normalized && !BREADCRUMB_ROOT_SLUGS.has(normalized)) {
+      subLabel = humanizeBreadcrumbSlug(rawSlug) || null
+    }
+  }
+
+  // On top-level root views (no sub-tab/subpage), show the parent domain group instead of
+  // repeating the module title already rendered as the page's <h1> directly below.
+  if (!subLabel && !matchedGroup?.label) return null
+
   return (
-    <Breadcrumb
-      aria-label={t("workspaceShell.breadcrumb", { defaultValue: "Breadcrumb" })}
-      data-testid="workspace-breadcrumbs"
-      className="hidden min-w-0 text-xs text-muted-foreground md:block group-has-[[data-slot=record-breadcrumbs]]/workspace:hidden!"
-    >
-      {pathname === module.href || isPrivacySettings ? (
-        <span aria-current="page" className="block max-w-56 truncate font-medium text-foreground">
-          {isPrivacySettings ? t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" }) : module.label}
-        </span>
-      ) : (
-        <Link href={module.href} className="block max-w-56 truncate rounded px-1 py-0.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
-          {module.label}
-        </Link>
-      )}
-    </Breadcrumb>
+    <div className="flex min-w-0 items-center gap-2 group-has-[[data-slot=record-breadcrumbs]]/workspace:hidden!">
+      <span className="h-4 w-px shrink-0 bg-header-foreground/20" aria-hidden="true" />
+      <Breadcrumb
+        aria-label={t("workspaceShell.breadcrumb", { defaultValue: "Breadcrumb" })}
+        data-testid="workspace-breadcrumbs"
+        className="flex min-w-0 items-center gap-1.5 truncate text-sm text-muted-foreground"
+      >
+        {subLabel ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Link
+              href={module.href}
+              className="max-w-36 shrink-0 truncate rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 sm:max-w-48"
+            >
+              {module.label}
+            </Link>
+            <span aria-hidden="true" className="shrink-0 text-muted-foreground/60">/</span>
+            <span aria-current="page" className="min-w-0 truncate font-medium text-foreground">
+              {subLabel}
+            </span>
+          </span>
+        ) : (
+          <span className="block max-w-48 truncate text-xs font-medium text-muted-foreground sm:max-w-56">
+            {matchedGroup?.label}
+          </span>
+        )}
+      </Breadcrumb>
+    </div>
   )
 }
 
 function WorkspaceNavigationTrigger() {
   const { isMobile, openMobile, open, forceCollapsed } = useSidebar()
   const { t } = useTranslation()
-  return <SidebarTrigger aria-label={t("workspaceShell.toggleNavigation", { defaultValue: "Toggle navigation" })}
+  return <SidebarTrigger className="size-8" aria-label={t("workspaceShell.toggleNavigation", { defaultValue: "Toggle navigation" })}
     aria-expanded={isMobile ? openMobile : open} aria-controls="dashboard-navigation" data-testid="workspace-navigation-toggle"
     disabled={!isMobile && forceCollapsed} />
 }
 
 function MobileCompanySwitcher() {
   const { isMobile, openMobile } = useSidebar()
-  return isMobile && !openMobile ? <div className="max-w-32 min-w-0"><CompanySwitcher className="h-8 max-w-full py-1" /></div> : null
+  return isMobile && !openMobile ? (
+    <div className="max-w-36 min-w-0">
+      <CompanySwitcher variant="header" className="h-8 max-w-full" />
+    </div>
+  ) : null
 }
 
 function MobileAccountMenu() {
   const { isMobile } = useSidebar()
   const account = useWorkspaceAccount()
   return isMobile && account ? (
-    <div className="w-11 shrink-0">
-      <WorkspaceAccountMenu {...account} collapsed />
+    <div className="shrink-0">
+      <WorkspaceAccountMenu {...account} collapsed surface="header" />
     </div>
   ) : null
 }
@@ -122,10 +208,12 @@ export function WorkspaceAccountMenu({
   contentWidth,
   onContentWidthChange,
   collapsed = false,
+  surface = "sidebar",
 }: DashboardAccountProps & {
   contentWidth: ContentWidth
   onContentWidthChange: (next: ContentWidth) => void
   collapsed?: boolean
+  surface?: "sidebar" | "header"
 }) {
   const { t } = useTranslation()
   const { isMobile, setOpenMobile } = useSidebar()
@@ -137,6 +225,7 @@ export function WorkspaceAccountMenu({
   const roleLabel = roleId ? roles.find((role) => role.id === roleId)?.name || roleId : t("nav.noRole")
   const secondaryLine = userEmail || roleLabel
   const canOpenSettings = checkPermission("dashboard:settings", "read").allowed
+  const isHeaderSurface = surface === "header"
 
   return (
     <Popover>
@@ -148,13 +237,25 @@ export function WorkspaceAccountMenu({
             aria-label={t("workspaceShell.accountAndPreferences", { defaultValue: "Account and preferences" })}
             title={collapsed ? userLabel : undefined}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-md px-1 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-sidebar-accent",
-              collapsed ? "h-10 justify-center px-0 pointer-coarse:h-11" : "h-11",
+              "flex items-center gap-2.5 rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isHeaderSurface
+                ? "size-8 justify-center px-0 text-header-foreground hover:bg-foreground/10 aria-expanded:bg-foreground/10 pointer-coarse:size-11"
+                : cn(
+                    "w-full px-1 hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent",
+                    collapsed ? "h-10 justify-center px-0 pointer-coarse:h-11" : "h-11",
+                  ),
             )}
           />
         }
       >
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground">
+        <span
+          className={cn(
+            "flex shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+            isHeaderSurface
+              ? "size-7 bg-primary text-primary-foreground"
+              : "size-8 bg-sidebar-primary text-sidebar-primary-foreground",
+          )}
+        >
           {accountUserInitials(userLabel)}
         </span>
         {!collapsed ? (
@@ -163,11 +264,11 @@ export function WorkspaceAccountMenu({
               <span className="block truncate text-[13px] font-medium leading-tight text-sidebar-foreground">
                 {userLabel}
               </span>
-              <span className="block truncate mt-0.5 text-xs leading-tight text-sidebar-foreground">
+              <span className="mt-0.5 block truncate text-xs leading-tight text-sidebar-foreground/75">
                 {secondaryLine}
               </span>
             </span>
-            <ChevronsUpDown className="size-3.5 shrink-0 text-sidebar-foreground" />
+            <ChevronsUpDown className="size-3.5 shrink-0 text-sidebar-foreground/70" />
           </>
         ) : null}
       </PopoverTrigger>
@@ -175,7 +276,7 @@ export function WorkspaceAccountMenu({
         side={isMobile ? "bottom" : "right"}
         align="end"
         sideOffset={isMobile ? 6 : 14}
-        className="max-h-[min(var(--available-height),calc(100dvh-1rem))] w-96 max-w-[calc(100vw-1rem)] gap-2 overflow-y-auto overscroll-contain rounded-2xl p-4 shadow-xl [&>*]:shrink-0"
+        className="max-h-[min(var(--available-height),calc(100dvh-1rem))] w-96 max-w-[calc(100vw-1rem)] gap-2 overflow-y-auto overscroll-contain rounded-(--panel-radius) p-4 shadow-xl [&>*]:shrink-0"
       >
         <div className="-mx-4 -mt-4 flex min-w-0 items-center gap-3 border-b bg-primary/5 p-4" data-testid="workspace-user">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground" aria-hidden="true">
@@ -227,8 +328,8 @@ export function WorkspaceAccountMenu({
   )
 }
 
-/** Shared shell composition, inspired by Linear's flush split-pane sidebar and crisp inset canvas. */
-export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, notifications, headerTools, onOpenSearch, forceCollapsed = false, userProfile, onSignOut }: {
+/** The workspace and dock resize handles occupy the desktop panel gaps. */
+export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, notifications, headerTools, onOpenSearch, forceCollapsed = false, search, userProfile, onSignOut }: {
   sidebar: ReactNode | ((collapsed: boolean) => ReactNode)
   children: ReactNode
   overlays?: ReactNode | ((dock: WorkspaceDock) => ReactNode)
@@ -237,6 +338,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
   headerTools?: ReactNode
   onOpenSearch: () => void
   forceCollapsed?: boolean
+  search?: string
 } & DashboardAccountProps) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const { t } = useTranslation()
@@ -311,20 +413,19 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
         className="h-svh min-h-0 overflow-hidden bg-muted/20 text-foreground md:gap-3 md:p-3">
         <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 md:gap-3">
           {typeof sidebar === "function" ? sidebar(collapseNavigation) : sidebar}
-          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background [--workspace-header-height:3rem] md:rounded-2xl md:border md:border-border/70 md:shadow-sm">
-            <header data-testid="workspace-header" className="@container sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border/60 ui-workspace-header bg-header px-3 text-header-foreground sm:px-4">
+          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background md:rounded-2xl md:border md:border-border/70 md:shadow-sm">
+            <header data-testid="workspace-header" className="@container sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border ui-workspace-header bg-header px-3 text-header-foreground sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <WorkspaceNavigationTrigger />
-                <span className="h-4 w-px bg-divider" aria-hidden="true" />
-                <WorkspaceBreadcrumbs />
+                <WorkspaceBreadcrumbs search={search} />
                 <MobileCompanySwitcher />
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <Button variant="ghost" size="sm" onClick={onOpenSearch} aria-label={t("workspaceShell.search", { defaultValue: "Search modules and records" })}
-                  data-testid="workspace-search" className="h-8 min-w-0 gap-2 border border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/60 pointer-coarse:min-w-11 @lg:w-52 @lg:justify-start">
+                  data-testid="workspace-search" className="h-8 min-w-0 gap-2 rounded-md border border-border/70 bg-transparent px-2.5 text-header-foreground/75 hover:border-border hover:bg-foreground/10 hover:text-header-foreground pointer-coarse:min-w-11 @lg:w-52 @lg:justify-start">
                   <Search className="size-3.5 shrink-0" />
                   <span className="hidden truncate text-xs @lg:inline">{t("workspaceShell.searchShort", { defaultValue: "Search..." })}</span>
-                  <kbd aria-hidden="true" className="ml-auto hidden rounded border border-border/80 bg-muted/70 px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground @lg:inline-block">{shortcutLabel}</kbd>
+                  <kbd aria-hidden="true" className="ml-auto hidden rounded border border-border/80 bg-foreground/5 px-1.5 py-0.5 font-mono text-[10px] leading-none text-header-foreground/75 @lg:inline-block">{shortcutLabel}</kbd>
                 </Button>
                 {headerTools}
                 {notifications}

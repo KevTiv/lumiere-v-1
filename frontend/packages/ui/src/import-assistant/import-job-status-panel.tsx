@@ -81,9 +81,9 @@ export function ImportJobStatusPanel({
     <section aria-label={t("common.importAssistant.jobStatusTitle")} className="@container/job-status space-y-3 rounded-md border border-border p-(--panel-padding) [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2">
         {isSuccess ? (
-          <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+          <CheckCircle2 className="h-5 w-5 text-success" />
         ) : isPartial ? (
-          <AlertCircle className="h-5 w-5 text-amber-600" />
+          <AlertCircle className="h-5 w-5 text-warning" />
         ) : status === "failed" ? (
           <AlertCircle className="h-5 w-5 text-destructive" />
         ) : isRolledBack ? (

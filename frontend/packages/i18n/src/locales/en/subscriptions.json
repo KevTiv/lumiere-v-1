@@ -560,7 +560,7 @@
       "title": "Past due"
     },
     "paymentIntents": {
-      "description": "Card + local rail charge intents for workers",
+      "description": "Scheduled card and local payment charges",
       "emptyMessage": "No payment intents yet.",
       "tabLabel": "Payment intents",
       "title": "Payment intents"

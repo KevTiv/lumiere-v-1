@@ -29,6 +29,7 @@ import type { PosFormAction } from "@lumiere/ui"
 import { Tabs, TabsContent } from "@lumiere/ui/components/tabs"
 import { WorkspaceTabsList as TabsList, WorkspaceTabsTrigger as TabsTrigger } from "@lumiere/ui/components/workspace-tabs"
 import { Button } from "@lumiere/ui/components/button"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { posModuleConfig } from "@/lib/module-dashboard-configs"
 import { usePosModuleSubscription } from "@/lib/module-subscription-hooks"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
@@ -71,9 +72,13 @@ export function PosClient(props: PosClientProps) {
 }
 
 function PosCompanyWorkspace(props: PosClientLoadedProps) {
+  const { t } = useTranslation()
   const { activeCompanyReady, identity } = useErpSession()
   const companyId = useDefaultOperatingCompanyBigInt(props.organizationId) ?? 0n
-  return <PosClientLoaded key={`${props.organizationId}:${companyId}:${identity}`} {...props} companyId={activeCompanyReady ? companyId : 0n} />
+  if (!activeCompanyReady) {
+    return <PageSkeleton kind="workspace" aria-label={t("common.loading")} />
+  }
+  return <PosClientLoaded key={`${props.organizationId}:${companyId}:${identity}`} {...props} companyId={companyId} />
 }
 
 function PosClientLoaded({
@@ -288,7 +293,7 @@ function PosClientLoaded({
             <div className="flex h-[calc(100dvh-14rem)] min-h-[32rem] min-w-0 flex-col">
               <POSPage {...pos} setupPrompt={
                 !setupReady ? (
-                  <p role="status">{t("common.loading")}</p>
+                  <PageSkeleton kind="workspace" aria-label={t("common.loading")} />
                 ) : setupFailed ? (
                   <p role="alert">{t("pos.register.readFailed")}</p>
                 ) : nextAction ? (

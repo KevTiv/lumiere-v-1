@@ -65,7 +65,7 @@ export function MarginSupplySuggestionReview({ data }: { data: unknown }) {
 
   return (
     <div className="space-y-3" data-testid="margin-supply-suggestions">
-      <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+      <div className="rounded-md border border-warning/35 bg-warning/10 p-3 text-sm text-foreground">
         These are deterministic review warnings, not automatic actions. Marking an item reviewed does not change a price, create a purchase order, or update a replenishment rule.
       </div>
       {suggestions.map((suggestion) => {
@@ -102,7 +102,7 @@ export function MarginSupplySuggestionReview({ data }: { data: unknown }) {
             </div>
 
             {suggestion.dataQuality.length > 0 ? (
-              <p className="text-xs text-amber-700 dark:text-amber-300">
+              <p className="text-xs text-warning">
                 Data quality: {suggestion.dataQuality.map(readableCode).join(", ")}
               </p>
             ) : null}

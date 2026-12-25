@@ -144,7 +144,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   const bankBalance: AreaChartWidget = { id: "insight-bank-balance", type: "area-chart", width: "full", title: t("accounting.insights.bankBalanceTitle"), data: { xAxisKey: "month", series: [{ name: balanceLabel, color: "hsl(var(--chart-1))" }], values: (model.cash.value?.months ?? []).flatMap((point) => point.balance === null ? [] : [{ month: point.label, [balanceLabel]: point.balance }]) } }
   const budgets: BarChartWidget = { id: "insight-budgets", type: "bar-chart", width: "full", title: t("accounting.insights.budgetTitle"), data: { categoryKey: "budget", series: [{ name: plannedLabel, color: "hsl(var(--chart-1))" }, { name: actualLabel, color: "hsl(var(--chart-2))" }], values: (model.budgets.value ?? []).slice(0, 8).map((point) => ({ budget: `#${point.id}`, [plannedLabel]: point.planned, [actualLabel]: point.actual })) } }
 
-  return <div className="min-w-0 space-y-5 [&_button]:min-h-11 [&_button]:min-w-11 [&_summary]:min-h-11" data-testid="accountant-insights">
+  return <div className="min-w-0 space-y-5 [&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11 pointer-coarse:[&_summary]:min-h-11" data-testid="accountant-insights">
     <section aria-labelledby="financial-overview-title" className="space-y-(--section-gap)">
       <div className="flex min-w-0 flex-col justify-between gap-(--section-gap) xl:flex-row xl:items-end">
         <div className="space-y-1"><h2 id="financial-overview-title" className="flex scroll-mt-24 items-center gap-2 text-lg font-semibold tracking-tight"><ChartNoAxesCombined className="size-5 text-primary" aria-hidden="true" />{t("accounting.insights.title")}</h2><p className={workspaceStyles.sectionDescription}>{t("accounting.insights.description")}</p></div>
@@ -248,8 +248,8 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       </div>
       <PaymentTimingPreview key={agingScope} model={model} money={money} date={date} />
       <nav aria-label={t("accounting.insights.browse")} className="flex flex-wrap gap-2">
-        {[{ tab: "invoices", label: t("accounting.insights.browseInvoices") }, { tab: "bills", label: t("accounting.insights.browseBills") }].map((item) => <Link key={item.tab} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href={`/accounting?tab=${item.tab}&filter=${encodeURIComponent(`currencyId:${model.selectedId}`)}`}>{item.label}<ArrowUpRight className="size-3.5" /></Link>)}
-        <Link className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href="/accounting?tab=budgets">{t("accounting.insights.browseBudgets")}<ArrowUpRight className="size-3.5" /></Link>
+        {[{ tab: "invoices", label: t("accounting.insights.browseInvoices") }, { tab: "bills", label: t("accounting.insights.browseBills") }].map((item) => <Link key={item.tab} className="inline-flex min-h-(--control-height) items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href={`/accounting?tab=${item.tab}&filter=${encodeURIComponent(`currencyId:${model.selectedId}`)}`}>{item.label}<ArrowUpRight className="size-3.5" /></Link>)}
+        <Link className="inline-flex min-h-(--control-height) items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href="/accounting?tab=budgets">{t("accounting.insights.browseBudgets")}<ArrowUpRight className="size-3.5" /></Link>
       </nav>
     </section>
     {agingDetail && agingSide && (

@@ -203,8 +203,8 @@ function Editor({
           <Button variant="destructive" onClick={() => { clearBackup(); onClose() }}>Discard</Button>
         </> : <>
           <p role={error ? "alert" : "status"} className={`me-auto flex max-h-14 min-w-0 basis-full items-center gap-2 overflow-auto text-xs sm:flex-1 ${error ? "text-destructive" : "text-muted-foreground"}`}>
-            {(error || (onSave && !preview && problem)) ? <CircleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" /> :
-              <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}
+            {(error || (onSave && !preview && problem)) ? <CircleAlert className="size-4 shrink-0 text-warning" /> :
+              <CircleCheck className="size-4 shrink-0 text-success" />}
             {error || (preview ? "Preview only" : onSave ? problem ?? "Ready to save. Publish separately from Versions." : "Clone this version to edit it.")}
           </p>
           <Button variant="outline" disabled={!preview && (pending || !!problem)} onClick={() => {

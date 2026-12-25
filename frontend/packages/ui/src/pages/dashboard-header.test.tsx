@@ -21,6 +21,20 @@ describe("DashboardHeader action hierarchy", () => {
     expect(screen.getByRole("button", { name: "New Product" })).toBeTruthy()
   })
 
+  it("keeps catalog descriptions visible beside an inline create action", () => {
+    render(
+      <DashboardHeader
+        title="Products"
+        description="Product catalog"
+        inlineDescription
+        primaryAction={<Button>New Product</Button>}
+      />,
+    )
+    expect(screen.getByRole("banner").dataset.layout).toBe("primary")
+    expect(screen.getByText("Product catalog")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "New Product" })).toBeTruthy()
+  })
+
   it("keeps routine actions neutral while honoring explicit variants", () => {
     const create = vi.fn()
     render(<DashboardHeader title="Accounting" actions={[

@@ -2,6 +2,7 @@
 
 import { usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 import { OperationalPageComposition } from "../../../components/operational-page-composition"
+import { TasksModeTabs } from "../../../components/daily-work-workspace"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
@@ -362,7 +363,7 @@ function TasksClientLoaded({
   }, [editScope])
 
   return (
-    <div className="flex min-h-[calc(100vh-12rem)] flex-col gap-4">
+    <div className="flex min-h-[calc(100dvh-12rem)] min-w-0 flex-col gap-4">
       <DashboardHeader
         title={t("tasks.page.title")}
         description={t("tasks.page.description")}
@@ -381,8 +382,9 @@ function TasksClientLoaded({
           {compositionSlot}
         </>}
       />
+      <TasksModeTabs activeMode="projects" />
       <OperationalPageComposition moduleId="tasks" title={t("tasks.page.title")} actionTarget={compositionTarget}>
-        <div className="flex min-h-[calc(100dvh-12rem)] min-w-0 flex-col gap-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
 
           {taskLink ? (
             <section className="space-y-3 rounded-lg border bg-card p-4" aria-label={t("tasks.link.title", { defaultValue: "Linked task" })}>
@@ -418,14 +420,26 @@ function TasksClientLoaded({
                   </div>
                 </>
               ) : linkedTaskQuery.isFetching ? (
-                <p role="status" className="text-sm">{t("tasks.link.loading", { defaultValue: "Loading task…" })}</p>
-              ) : linkedTaskQuery.isError && canReadLinkedTask ? (
-                <div className="space-y-2">
-                  <p role="alert" className="text-sm">{t("tasks.link.error", { defaultValue: "The task could not be loaded." })}</p>
-                  <Button size="sm" variant="outline" onClick={() => { void linkedTaskQuery.refetch() }}>{t("common.retry")}</Button>
+                <div role="status" aria-busy="true" className="space-y-2.5">
+                  <p className="text-xs text-muted-foreground">{t("tasks.link.loading", { defaultValue: "Loading task…" })}</p>
+                  <Skeleton className="h-5 w-48" />
+                  <Skeleton className="h-4 w-72" />
                 </div>
+              ) : linkedTaskQuery.isError && canReadLinkedTask ? (
+                <ModuleDataNotice
+                  state={{
+                    status: "error",
+                    message: t("tasks.link.error", { defaultValue: "The task could not be loaded." }),
+                    onRetry: () => { void linkedTaskQuery.refetch() },
+                  }}
+                />
               ) : (
-                <p role="status" className="text-sm">{t("tasks.link.unavailable", { defaultValue: "This task is unavailable in the current company." })}</p>
+                <ModuleDataNotice
+                  state={{
+                    status: "denied",
+                    message: t("tasks.link.unavailable", { defaultValue: "This task is unavailable in the current company." }),
+                  }}
+                />
               )}
               <Link href="/tasks" className="inline-block text-sm text-primary underline-offset-4 hover:underline">{t("workspace.actions.openMyWork", { defaultValue: "Open my work" })}</Link>
             </section>

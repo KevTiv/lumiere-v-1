@@ -82,7 +82,7 @@ export function AbandonedAccountingImportCleanup({
   };
 
   return (
-    <section className="space-y-3 rounded-md border border-amber-500/40 bg-amber-500/5 p-4">
+    <section className="space-y-3 rounded-md border border-warning/40 bg-warning/10 p-4">
       <div className="space-y-1">
         <p className="text-sm font-medium">
           {t("common.importAssistant.abandonedDraftsTitle", {

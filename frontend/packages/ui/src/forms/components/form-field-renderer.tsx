@@ -71,6 +71,7 @@ export function FormFieldRenderer({
             onChange={(e) => onChange(e.target.value)}
             onBlur={onBlur}
             disabled={disabled}
+            aria-invalid={Boolean(error)}
             className={cn(error && "border-destructive")}
           />
         )
@@ -84,6 +85,7 @@ export function FormFieldRenderer({
             onChange={(e) => onChange(e.target.value)}
             onBlur={onBlur}
             disabled={disabled}
+            aria-invalid={Boolean(error)}
             className={cn(error && "border-destructive", "min-h-[100px]")}
           />
         )
@@ -97,6 +99,7 @@ export function FormFieldRenderer({
             onChange={(e) => onChange(e.target.value === "" ? "" : Number(e.target.value))}
             onBlur={onBlur}
             disabled={disabled}
+            aria-invalid={Boolean(error)}
             className={cn(error && "border-destructive")}
           />
         )
@@ -108,7 +111,7 @@ export function FormFieldRenderer({
             onValueChange={(v) => onChange(storedValueFromRadixSelect(v))}
             disabled={disabled}
           >
-            <SelectTrigger className={cn(error && "border-destructive")}>
+            <SelectTrigger aria-invalid={Boolean(error)} className={cn(error && "border-destructive")}>
               <SelectValue placeholder={field.placeholder || "Select..."} />
             </SelectTrigger>
             <SelectContent>
@@ -150,6 +153,7 @@ export function FormFieldRenderer({
             checked={(value as boolean) || false}
             onCheckedChange={onChange}
             disabled={disabled}
+            aria-invalid={Boolean(error)}
           />
         )
 
@@ -159,6 +163,7 @@ export function FormFieldRenderer({
             checked={(value as boolean) || false}
             onCheckedChange={onChange}
             disabled={disabled}
+            aria-invalid={Boolean(error)}
           />
         )
 
@@ -168,6 +173,7 @@ export function FormFieldRenderer({
             value={(value as string) || ""}
             onValueChange={onChange}
             disabled={disabled}
+            aria-invalid={Boolean(error)}
             className="flex flex-col gap-2"
           >
             {field.options?.map((option) => (
@@ -196,6 +202,7 @@ export function FormFieldRenderer({
             value={(value as string) || ""}
             onChange={onChange}
             disabled={disabled}
+            invalid={Boolean(error)}
           />
         )
 
@@ -205,6 +212,7 @@ export function FormFieldRenderer({
             value={(value as string) || ""}
             onChange={onChange}
             disabled={disabled}
+            invalid={Boolean(error)}
           />
         )
 
@@ -249,6 +257,7 @@ export function FormFieldRenderer({
             onChange={onChange}
             placeholder={field.placeholder}
             disabled={disabled}
+            invalid={Boolean(error)}
           />
         )
 
@@ -259,7 +268,7 @@ export function FormFieldRenderer({
             id={fileInputId}
             name={field.name}
             aria-label={field.label}
-            aria-invalid={!!error}
+            aria-invalid={Boolean(error)}
             aria-describedby={error ? `${fileInputId}-error` : undefined}
             multiple
             required={field.validation?.required}
@@ -284,6 +293,7 @@ export function FormFieldRenderer({
             value={(value as string) || ""}
             onChange={onChange}
             disabled={disabled}
+            invalid={Boolean(error)}
           />
         )
 
@@ -366,10 +376,12 @@ function DatePicker({
   value,
   onChange,
   disabled,
+  invalid,
 }: {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  invalid?: boolean
 }) {
   const date = value ? new Date(value) : undefined
 
@@ -379,9 +391,11 @@ function DatePicker({
         render={
           <Button
             variant="outline"
+            aria-invalid={invalid}
             className={cn(
               "w-full justify-start text-left font-normal",
-              !value && "text-muted-foreground"
+              !value && "text-muted-foreground",
+              invalid && "border-destructive",
             )}
             disabled={disabled}
           >
@@ -406,10 +420,12 @@ function DateTimePicker({
   value,
   onChange,
   disabled,
+  invalid,
 }: {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  invalid?: boolean
 }) {
   const date = value ? new Date(value) : undefined
 
@@ -420,9 +436,11 @@ function DateTimePicker({
           render={
             <Button
               variant="outline"
+              aria-invalid={invalid}
               className={cn(
                 "flex-1 justify-start text-left font-normal",
-                !value && "text-muted-foreground"
+                !value && "text-muted-foreground",
+                invalid && "border-destructive",
               )}
               disabled={disabled}
             >
@@ -450,7 +468,8 @@ function DateTimePicker({
       </Popover>
       <Input
         type="time"
-        className="w-[140px]"
+        aria-invalid={invalid}
+        className={cn("w-[140px]", invalid && "border-destructive")}
         disabled={disabled}
         value={date ? format(date, "HH:mm") : ""}
         onChange={(e) => {
@@ -503,11 +522,13 @@ function TagsField({
   onChange,
   placeholder,
   disabled,
+  invalid,
 }: {
   value: string[]
   onChange: (value: string[]) => void
   placeholder?: string
   disabled?: boolean
+  invalid?: boolean
 }) {
   const [inputValue, setInputValue] = React.useState("")
 
@@ -542,6 +563,8 @@ function TagsField({
           <Input
             placeholder={placeholder || "Add tag..."}
             value={inputValue}
+            aria-invalid={invalid}
+            className={cn(invalid && "border-destructive")}
             onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
@@ -564,11 +587,13 @@ function UserSelectField({
   value,
   onChange,
   disabled,
+  invalid,
 }: {
   options: FieldOption[]
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  invalid?: boolean
 }) {
   const selectedIsAvailable = options.some(option => option.value === value)
   const displayOptions = value && !selectedIsAvailable
@@ -589,7 +614,7 @@ function UserSelectField({
       onValueChange={(next) => onChange(storedValueFromRadixSelect(next))}
       disabled={disabled || !hasSelectableUser}
     >
-      <SelectTrigger>
+      <SelectTrigger aria-invalid={invalid} className={cn(invalid && "border-destructive")}>
         <SelectValue placeholder={options.length > 0 ? "Select user..." : "No users available"} />
       </SelectTrigger>
       <SelectContent>

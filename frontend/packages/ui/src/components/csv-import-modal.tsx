@@ -252,7 +252,7 @@ export function CsvImportModal({
                 </p>
               ) : null}
               {analysis.unknownColumns.length > 0 ? (
-                <p className="text-sm text-amber-600">
+                <p className="text-sm text-warning">
                   {t("common.csvImportDialog.unknownColumns", {
                     defaultValue: "These columns are not used and will be ignored: {{columns}}",
                     columns: analysis.unknownColumns.join(", "),

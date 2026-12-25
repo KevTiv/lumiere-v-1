@@ -9,6 +9,10 @@ import { useAgreementDocuments } from "@lumiere/query-hooks/hooks/documents"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Button } from "@lumiere/ui/components/button"
+import { Input } from "@lumiere/ui/components/input"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
+import { DashboardHeader } from "@lumiere/ui/pages/dashboard-header"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 
 import {
   AGREEMENT_STATE_LABELS,
@@ -59,16 +63,33 @@ function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
+const AGREEMENTS_BREADCRUMBS = [
+  { label: "Documents", href: "/documents" },
+  { label: "Commercial Agreements" },
+]
+
 export function AgreementsWorkspace() {
   const { identity, organizationId } = useErpSession()
   const companyId = useOperatingCompanyId(organizationId)
   const { t } = useTranslation()
   const { currentUser, checkPermission, permissionsReady } = useRBAC()
-  if (!permissionsReady) return <p role="status">{t("common.loading")}</p>
+  if (!permissionsReady) return <PageSkeleton kind="workspace" aria-label={t("common.loading")} />
   if (!identity || !organizationId || currentUser?.id !== identity || !checkPermission("document", "read").allowed) {
-    return <p role="status">{t("common.recordsDenied")}</p>
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title="Commercial Agreements" breadcrumbs={AGREEMENTS_BREADCRUMBS} />
+        <ModuleDataNotice state={{ status: "denied", message: t("common.recordsDenied") }} />
+      </div>
+    )
   }
-  if (!companyId) return <p role="status">{t("availableHistory.companyRequired")}</p>
+  if (!companyId) {
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title="Commercial Agreements" breadcrumbs={AGREEMENTS_BREADCRUMBS} />
+        <ModuleDataNotice state={{ status: "denied", message: t("availableHistory.companyRequired") }} />
+      </div>
+    )
+  }
   return (
     <ScopedAgreements
       key={JSON.stringify([identity, organizationId, companyId])}
@@ -152,34 +173,28 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
     return canActorApproveRevision(selectedItem.agreement, identity, Number(companyId))
   }, [selectedItem, identity, companyId])
 
-  if (documentsQuery.isError) return <p role="alert">{t("recordChanges.error")}</p>
-  if (!ready) return <p role="status">{t("common.loading")}</p>
+  if (documentsQuery.isError) {
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title="Commercial Agreements" breadcrumbs={AGREEMENTS_BREADCRUMBS} />
+        <ModuleDataNotice state={{ status: "error", message: t("recordChanges.error") }} />
+      </div>
+    )
+  }
+  if (!ready) return <PageSkeleton kind="workspace" aria-label={t("common.loading")} />
 
   return (
-    <section className="mx-auto w-full max-w-6xl space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Link href="/documents" className="text-primary underline">
-              Documents
-            </Link>
-            <span>/</span>
-            <span>Commercial Agreements</span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Commercial Agreements</h1>
-          <p className="text-sm text-muted-foreground">
-            Counterparties, numbered revisions, independent approval, verified signed-copy intake,
-            amendments, commitments, and notice reminders.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link href="/documents">
-            <Button variant="outline" size="sm">
-              Back to Files
-            </Button>
-          </Link>
-        </div>
-      </header>
+    <div className="min-w-0 space-y-(--group-gap)">
+      <DashboardHeader
+        title="Commercial Agreements"
+        description="Counterparties, numbered revisions, independent approval, verified signed-copy intake, amendments, commitments, and notice reminders."
+        breadcrumbs={AGREEMENTS_BREADCRUMBS}
+        secondaryAction={
+          <Button variant="outline" size="sm" render={<Link href="/documents" />} nativeButton={false}>
+            Back to Files
+          </Button>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-lg border border-border bg-card p-3">
@@ -231,13 +246,13 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
             </Button>
           ))}
         </div>
-        <input
+        <Input
           type="search"
           value={searchText}
           onChange={(event) => setSearchText(event.target.value)}
           placeholder="Search agreement title, ID, or counterparty..."
           aria-label="Search commercial agreements"
-          className="w-full max-w-xs rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+          className="w-full max-w-xs"
         />
       </div>
 
@@ -560,6 +575,6 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
           )}
         </div>
       )}
-    </section>
+    </div>
   )
 }

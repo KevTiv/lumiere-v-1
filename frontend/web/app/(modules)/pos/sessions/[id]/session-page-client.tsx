@@ -145,18 +145,27 @@ function PosSessionPageLoaded({
   );
 
   if (sessionRead.error || configRead.error) {
+    const loadError = sessionRead.error ?? configRead.error;
+    const status = loadError && typeof loadError === 'object' && 'status' in loadError ? loadError.status : undefined;
     return (
-      <Empty data-testid="pos-session-page-unavailable">
-        <EmptyHeader>
-          <EmptyTitle>{t('pos.session.unavailable', { defaultValue: 'Session could not be loaded' })}</EmptyTitle>
-          <EmptyDescription>{(sessionRead.error ?? configRead.error)?.message}</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button variant="outline" onClick={() => { void sessionRead.refetch(); void configRead.refetch(); }}>
-            {t('common.retry', { defaultValue: 'Retry' })}
-          </Button>
-        </EmptyContent>
-      </Empty>
+      <div data-testid="pos-session-page-unavailable">
+        <ModuleDataNotice
+          state={
+            status === 401 || status === 403
+              ? { status: 'denied' }
+              : {
+                  status: 'error',
+                  message:
+                    (loadError instanceof Error ? loadError.message : undefined) ||
+                    t('pos.session.unavailable', { defaultValue: 'Session could not be loaded' }),
+                  onRetry: () => {
+                    void sessionRead.refetch();
+                    void configRead.refetch();
+                  },
+                }
+          }
+        />
+      </div>
     );
   }
   if (!session) {

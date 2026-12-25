@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Check, Pin, ShieldCheck, SlidersHorizontal } from "lucide-react"
+import { Check, ChevronRight, Pin, ShieldCheck, SlidersHorizontal } from "lucide-react"
+import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
+import { Checkbox } from "../components/checkbox"
 import {
   Dialog,
   DialogDescription,
@@ -39,6 +41,7 @@ export function useWorkspaceTools(
   options?: WorkspaceToolsConfig,
   states?: Record<string, ModuleDataState>,
 ) {
+  const { t } = useTranslation()
   const { currentUser, permissionsReady, checkPermission, roles } = useRBAC()
   const pathname = usePathname()
   const search = useSearchParams()
@@ -119,16 +122,18 @@ export function useWorkspaceTools(
   const actions = (
     <>
       <Button
+        size="sm"
         variant={power ? "default" : "outline"}
         aria-pressed={power}
+        title={t("workspaceShell.tools.powerView")}
         onClick={() => update({ power: !power })}
       >
-        <SlidersHorizontal aria-hidden />
-        Power view
+        <SlidersHorizontal className="size-3.5" aria-hidden />
+        <span data-slot="header-action-label">{t("workspaceShell.tools.powerView")}</span>
       </Button>
-      <Button variant="ghost" onClick={() => setPanel("access")}>
-        <ShieldCheck aria-hidden />
-        My access
+      <Button size="sm" variant="ghost" title={t("workspaceShell.tools.myAccess")} onClick={() => setPanel("access")}>
+        <ShieldCheck className="size-3.5" aria-hidden />
+        <span data-slot="header-action-label">{t("workspaceShell.tools.myAccess")}</span>
       </Button>
       <Dialog
         open={panel !== null}
@@ -138,11 +143,15 @@ export function useWorkspaceTools(
       >
         <ErpModalContent size="form">
           <ErpModalHeader>
-            <DialogTitle>{panel === "pins" ? "Pinned shortcuts" : `My access · ${config.title}`}</DialogTitle>
+            <DialogTitle>
+              {panel === "pins"
+                ? t("workspaceShell.tools.pinnedShortcuts")
+                : t("workspaceShell.tools.myAccessTitle", { title: config.title })}
+            </DialogTitle>
             <DialogDescription>
               {panel === "pins"
-                ? "Choose up to five destinations in the order you use them. Press Alt + 1–5 to open a pinned destination."
-                : `Company ${options.companyId} · Your current permissions are shown below. Company, record and workflow rules still apply.`}
+                ? t("workspaceShell.tools.pinsDescription")
+                : t("workspaceShell.tools.accessDescription", { companyId: options.companyId })}
             </DialogDescription>
           </ErpModalHeader>
           <ErpModalBody>
@@ -151,46 +160,58 @@ export function useWorkspaceTools(
                 {eligible.map((item) => {
                   const pinned = ids.includes(item.id)
                   return (
-                    <label key={item.id} className="flex min-h-11 items-center gap-3 border-b text-sm">
-                      <input
-                        type="checkbox"
+                    <label key={item.id} className="flex min-h-11 cursor-pointer items-center gap-3 border-b text-sm">
+                      <Checkbox
                         checked={pinned}
                         disabled={!pinned && ids.length >= limit}
-                        onChange={() =>
+                        onCheckedChange={() =>
                           update({ pins: pinned ? ids.filter((id) => id !== item.id) : [...ids, item.id] })
                         }
                       />
-                      {item.label}
+                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       {pinned && (
-                        <span className="ml-auto text-xs text-muted-foreground">
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
                           Alt + {ids.indexOf(item.id) + 1}
                         </span>
                       )}
                     </label>
                   )
                 })}
-                <Button className="mt-4" variant="outline" onClick={() => update({ pins: undefined })}>
-                  Restore suggested shortcuts
+                <Button className="mt-4" size="sm" variant="outline" onClick={() => update({ pins: undefined })}>
+                  {t("workspaceShell.tools.restoreShortcuts")}
                 </Button>
               </>
             ) : (
               options.duties.map((duty) => {
                 const missing = missingRequirements(duty.requires, checkPermission)
+                const hasDenied = missing.some((item) => item.denied)
                 return (
-                  <details key={duty.label} className="border-b py-3 text-sm">
-                    <summary className="cursor-pointer font-medium">
-                      {duty.label}
-                      <span className="float-right inline-flex items-center gap-1 text-xs text-muted-foreground">
+                  <details key={duty.label} className="group/duty border-b py-3 text-sm">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-medium [&::-webkit-details-marker]:hidden">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/duty:rotate-90" aria-hidden />
+                        <span className="truncate">{duty.label}</span>
+                      </span>
+                      <span
+                        className={cn(
+                          "inline-flex shrink-0 items-center gap-1 text-xs",
+                          missing.length
+                            ? hasDenied
+                              ? "text-destructive"
+                              : "text-warning"
+                            : "text-success",
+                        )}
+                      >
                         {missing.length ? (
-                          missing.some((item) => item.denied) ? (
-                            "Denied"
+                          hasDenied ? (
+                            t("workspaceShell.tools.denied")
                           ) : (
-                            "Missing grants"
+                            t("workspaceShell.tools.missingGrants")
                           )
                         ) : (
                           <>
-                            <Check className="size-4" />
-                            Granted
+                            <Check className="size-3.5" />
+                            {t("workspaceShell.tools.granted")}
                           </>
                         )}
                       </span>
@@ -208,10 +229,10 @@ export function useWorkspaceTools(
                           </code>
                           <span>
                             {allowed
-                              ? (role?.name ?? "Allowed")
+                              ? (role?.name ?? t("workspaceShell.tools.allowed"))
                               : rule?.effect === "deny"
-                                ? "Explicit denial"
-                                : "No grant"}
+                                ? t("workspaceShell.tools.explicitDenial")
+                                : t("workspaceShell.tools.noGrant")}
                           </span>
                         </div>
                       )
@@ -228,7 +249,7 @@ export function useWorkspaceTools(
   const bar = power && eligible.length > 0 && (
     <nav
       ref={nav}
-      aria-label="Pinned shortcuts"
+      aria-label={t("workspaceShell.tools.pinnedShortcuts")}
       className="flex min-w-0 flex-wrap items-center gap-1 border-y py-1.5"
     >
       {visible.map((item, index) => {
@@ -259,8 +280,8 @@ export function useWorkspaceTools(
               router.push(href, { scroll: false })
             }}
             className={cn(
-              "inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-muted",
-              current && "bg-accent text-accent-foreground",
+              "inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-2 rounded-md px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              current && "bg-accent text-accent-foreground shadow-2xs hover:bg-accent hover:text-accent-foreground",
             )}
           >
             {item.label}
@@ -270,9 +291,9 @@ export function useWorkspaceTools(
           </a>
         )
       })}
-      <Button className="ml-auto" variant="ghost" onClick={() => setPanel("pins")}>
-        <Pin aria-hidden />
-        Edit pins
+      <Button className="ml-auto" size="sm" variant="ghost" onClick={() => setPanel("pins")}>
+        <Pin className="size-3.5" aria-hidden />
+        {t("workspaceShell.tools.editPins")}
       </Button>
     </nav>
   )

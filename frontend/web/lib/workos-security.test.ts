@@ -62,6 +62,7 @@ test('tenant privacy settings require a matching organization writer before load
       companyReads++
       return denied ? { status: 'denied' } : { status: 'ready', rows: [{ id: '32', name: 'Kigali', extra: 'private' }] }
     } },
+    '@lumiere/ui/pages/dashboard-header': { DashboardHeader: 'dashboard-header' },
     '../../ai-harness/tenant-privacy-panel': { TenantPrivacyPanel: 'panel' },
   })
 
@@ -72,14 +73,14 @@ test('tenant privacy settings require a matching organization writer before load
   assert.equal(companyReads, 0)
   organizationId = 7
   const ready = await page.default()
-  const panel = ready.props.children[1]
+  const panel = ready.props.children[2]
   assert.equal(panel.type, 'panel')
   assert.equal(panel.key, 7)
   assert.deepEqual(JSON.parse(JSON.stringify(panel.props.companies)), [{ id: '32', name: 'Kigali' }])
   denied = true
   const restricted = await page.default()
-  assert.equal(restricted.props.children[0].props.role, 'status')
-  assert.equal(restricted.props.children[1].props.companies.length, 0)
+  assert.equal(restricted.props.children[1].props.role, 'status')
+  assert.equal(restricted.props.children[2].props.companies.length, 0)
 })
 
 test('existing members enter onboarding only with an authenticated unused approval', async () => {

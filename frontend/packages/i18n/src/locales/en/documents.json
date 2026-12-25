@@ -1080,6 +1080,12 @@
       "csvQuoteError": "Invalid CSV quoting at row {{row}}, column {{column}}. Check the delimiter or download the original file.",
       "ambiguousDelimiter": "More than one delimiter fits. Use CSV options to verify how the columns are separated.",
       "extendSelection": "Extend selection"
+    },
+    "relatedToolsAria": "Related document tools",
+    "agreements": {
+      "title": "Commercial Agreements",
+      "description": "Counterparties, numbered revisions, independent approval, verified signed-copy intake, amendments, commitments, and notice reminders.",
+      "backToFiles": "Back to Files"
     }
   }
 }

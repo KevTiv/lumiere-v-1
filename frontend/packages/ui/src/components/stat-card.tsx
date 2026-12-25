@@ -136,7 +136,7 @@ export function StatCardGrid({ children, className }: { children: ReactNode; cla
     <div
       data-slot="stat-strip"
       className={cn(
-        "group/strip ui-surface ui-no-scrollbar flex min-w-0 overflow-x-auto snap-x snap-proximity divide-x divide-divider rounded-lg border border-border bg-card",
+        "group/strip ui-surface ui-no-scrollbar flex min-w-0 overflow-x-auto snap-x snap-proximity divide-x divide-divider rounded-(--panel-radius) border border-border bg-card",
         className,
       )}
     >

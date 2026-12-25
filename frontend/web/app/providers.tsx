@@ -194,6 +194,33 @@ function ErpSessionBridge({
 
 // ─── Root providers ───────────────────────────────────────────────────────────
 
+function AuthorityUnavailableAlert() {
+  const { t } = useTranslation()
+  return (
+    <main
+      data-testid="authority-unavailable"
+      role="alert"
+      className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground"
+    >
+      <div className="w-full max-w-md space-y-4 rounded-(--panel-radius) border border-destructive/30 bg-card p-6 text-card-foreground shadow-sm">
+        <div className="space-y-1">
+          <h1 className="text-base font-semibold">{t("workspaceShell.sessionAuthority.title")}</h1>
+          <p className="text-sm text-muted-foreground">
+            {t("workspaceShell.sessionAuthority.description")}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="inline-flex h-8 items-center justify-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {t("common.reloadPage")}
+        </button>
+      </div>
+    </main>
+  )
+}
+
 export function Providers({
   children,
   serverIdentity,
@@ -230,9 +257,7 @@ export function Providers({
         <LumiereApiProvider client={webApi}>
           <QueryClientProvider client={queryClient}>
             {authorityUnavailable ? (
-              <main data-testid="authority-unavailable" role="alert">
-                Authorization state is unavailable. Reload to try again.
-              </main>
+              <AuthorityUnavailableAlert />
             ) : (
               <StdbSubscriptionProvider
                 fieldAccess={fieldAccess}

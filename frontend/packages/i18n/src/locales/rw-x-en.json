@@ -3371,7 +3371,12 @@
     }
   },
   "workspaceShell": {
-    "accountAndPreferences": "Account n’ibyifuzo"
+    "accountAndPreferences": "Account n’ibyifuzo",
+    "landing": {
+      "capabilities": {
+        "financeDescription": "Ibitabo by’amafaranga menshi, inyemezabuguzi, guhuza banki, ingengo y’imari na report z’imari ako kanya."
+      }
+    }
   },
   "operationalWorkspaces": {
     "availability": {

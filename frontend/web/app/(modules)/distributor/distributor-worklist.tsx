@@ -172,7 +172,7 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
       kind: "identity",
       render: (row) => (
         <Button
-          className="h-auto min-h-8 whitespace-normal break-words text-left"
+          className="h-auto min-h-8 px-0 whitespace-normal break-words text-left"
           variant="link"
           onKeyDown={(event) => {
             if (event.key === "Enter") event.stopPropagation()

@@ -9,6 +9,11 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Button } from "@lumiere/ui/components/button"
+import { Empty, EmptyHeader, EmptyTitle } from "@lumiere/ui/components/empty"
+import { Input } from "@lumiere/ui/components/input"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
+import { DashboardHeader } from "@lumiere/ui/pages/dashboard-header"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { FormalitySelect } from "./formality-select"
 import { useAuthorizedPeople } from "@/lib/use-authorized-people"
 import { personIdentity } from "@/lib/authorized-people"
@@ -27,27 +32,37 @@ import {
 } from "./register"
 import { read, useRegister, type Scope } from "./use-register"
 
-const field = "mt-1 block w-full rounded-md border bg-background px-3 py-2 text-sm"
 const card = "space-y-4 rounded-lg border bg-card p-5"
 const muted = "text-sm text-muted-foreground"
 const short = (actor: string) => actor.slice(0, 10) + "…"
 
 export default function FormalitiesPage() {
+  const { t } = useTranslation()
   const session = useErpSession()
   const actor = personIdentity(session.identity)
   const { currentUser, permissionsReady, roles, policies } = useRBAC()
   const org = session.organizationId
   const company = session.activeCompanyId
+  if (!session.activeCompanyReady || !permissionsReady) {
+    return <PageSkeleton kind="workspace" aria-label="Loading formalities…" />
+  }
   if (
     !actor ||
     !org ||
     !company ||
-    !session.activeCompanyReady ||
-    !permissionsReady ||
     personIdentity(currentUser?.id) !== actor ||
     !session.companyIds?.includes(company)
   ) {
-    return <p className="p-6">Select an active company to open the formalities register.</p>
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title={t("formalities.title")} />
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>Select an active company to open the formalities register.</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
+      </div>
+    )
   }
   return (
     <Register
@@ -141,16 +156,18 @@ function Register(scope: Scope) {
   })
   if (error)
     return (
-      <div className="p-6" role="alert">
-        Register unavailable. Check your company and access. <Button onClick={refresh}>Retry</Button>
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title={t("formalities.title")} />
+        <ModuleDataNotice
+          state={{
+            status: "error",
+            message: "Register unavailable. Check your company and access.",
+            onRetry: refresh,
+          }}
+        />
       </div>
     )
-  if (!page)
-    return (
-      <p className="p-6" role="status">
-        Loading formalities…
-      </p>
-    )
+  if (!page) return <PageSkeleton kind="workspace" aria-label="Loading formalities…" />
   const visible = page.data
     .filter(
       (row) => matches(row, view, actor, now) && row.title.toLowerCase().includes(term.trim().toLowerCase()),
@@ -223,25 +240,23 @@ function Register(scope: Scope) {
     }
   }
   return (
-    <main className="mx-auto max-w-7xl space-y-5 p-4 md:p-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">{t("formalities.title")}</h1>
-          <p className={muted}>
-            Company {company} · {page.actionableCount} ready for your action
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={refresh}>
-            Refresh
-          </Button>
-          {page.canCreate && (
-            <Button disabled={change.isPending} onClick={() => choose(null)}>
+    <div className="min-w-0 space-y-(--group-gap)">
+      <DashboardHeader
+        title={t("formalities.title")}
+        description={`Company ${company} · ${page.actionableCount} ready for your action`}
+        primaryAction={
+          page.canCreate ? (
+            <Button size="sm" disabled={change.isPending} onClick={() => choose(null)}>
               New duty
             </Button>
-          )}
-        </div>
-      </header>
+          ) : undefined
+        }
+        secondaryAction={
+          <Button variant="outline" size="sm" onClick={refresh}>
+            Refresh
+          </Button>
+        }
+      />
       {(page.canManage || page.canWrite) && <RuleEditor scope={scope} people={people.options} path={path} />}
       <div className="flex flex-wrap gap-1" aria-label="Register views">
         {views.map((v) => (
@@ -263,9 +278,8 @@ function Register(scope: Scope) {
       )}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <section className={card}>
-          <input
+          <Input
             aria-label="Search duties"
-            className={field}
             placeholder="Search duties"
             value={term}
             onChange={(e) => setTerm(e.target.value)}
@@ -341,12 +355,12 @@ function Register(scope: Scope) {
               )}
               <label className="block" key={source?.id ?? "new"}>
                 Title
-                <input className={field} required maxLength={240} name="title" defaultValue={source?.title} />
+                <Input className="mt-1" required maxLength={240} name="title" defaultValue={source?.title} />
               </label>
               {kind !== "Tax" ? (
                 <label className="block">
                   Local cutoff ({Intl.DateTimeFormat().resolvedOptions().timeZone})
-                  <input type="datetime-local" className={field} required name="cutoff" />
+                  <Input type="datetime-local" className="mt-1" required name="cutoff" />
                 </label>
               ) : (
                 source && (
@@ -477,13 +491,12 @@ function Register(scope: Scope) {
                           : [{ value: "Correct", label: "Reopen for correction and require fresh proof" }]
                       }
                     />
-                    <input
+                    <Input
                       name="reason"
                       placeholder="Reason"
                       aria-label="Decision reason"
                       maxLength={500}
                       required
-                      className={field}
                     />
                     <Button type="submit" variant="outline">
                       Record decision
@@ -505,6 +518,6 @@ function Register(scope: Scope) {
           )}
         </fieldset>
       </div>
-    </main>
+    </div>
   )
 }

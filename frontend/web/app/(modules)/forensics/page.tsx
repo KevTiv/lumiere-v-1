@@ -4,8 +4,10 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
 import { DashboardHeader } from "@lumiere/ui"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { ModuleBusinessHistory } from "@lumiere/ui/entity-views/record-business-history"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { useErpSession } from "@lumiere/erp-session"
 import { buttonVariants } from "@lumiere/ui/components/button"
 import { historyActivitySelection } from "@/lib/history-activity-navigation"
@@ -27,7 +29,7 @@ export default function ForensicsPage() {
   const area = requested ? authorized.find(({ id }) => id === requested) : authorized[0]
   const selection = historyActivitySelection(query)
   return (
-    <div className="min-w-0 space-y-4" data-testid="module-view-forensics">
+    <div className="min-w-0 space-y-(--group-gap)" data-testid="module-view-forensics">
       <DashboardHeader
         title={t("forensics.page.title")}
         description={t("forensics.page.activityDescription", { defaultValue: "Inspect recorded changes and open the affected business records." })}
@@ -73,11 +75,16 @@ export default function ForensicsPage() {
             }}
           />
         </div>
-      ) : <p role="status" className="text-sm text-muted-foreground">
-        {ready
-          ? t("common.recordsDenied", { defaultValue: "You do not have access to these records." })
-          : t("common.loading", { defaultValue: "Loading…" })}
-      </p>}
+      ) : !ready ? (
+        <PageSkeleton kind="workspace" aria-label={t("common.loading", { defaultValue: "Loading…" })} />
+      ) : (
+        <ModuleDataNotice
+          state={{
+            status: "denied",
+            message: t("common.recordsDenied", { defaultValue: "You do not have access to these records." }),
+          }}
+        />
+      )}
     </div>
   )
 }

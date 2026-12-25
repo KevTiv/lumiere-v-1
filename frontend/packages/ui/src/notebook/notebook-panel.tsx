@@ -279,7 +279,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
     >
       {navigationGuard}
       {/* Header */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-divider bg-muted/30 px-3 py-2">
+      <div className="flex min-h-(--workspace-header-height) shrink-0 flex-wrap items-center justify-between gap-2 border-b border-divider bg-muted/30 px-3 py-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-primary/10 text-primary">
             <BookOpen className="h-3.5 w-3.5" />

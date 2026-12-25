@@ -24,6 +24,7 @@ import { saleOrderListFieldAliases } from '@lumiere/ui/lib/sales-entity-configs'
 import { moduleWorkBoardTabId } from '@lumiere/ui/lib/module-types';
 import { resolveRuntimeFormRoleId } from '@lumiere/ui/lib/runtime-form-role';
 import { mergeModuleStates, moduleQueryState } from '@lumiere/ui/lib/module-data-state';
+import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { resolveModuleHistoryFilter } from '@lumiere/ui/lib/module-history-filter';
 import type { SaleOrderStateId } from '@lumiere/erp-shared/state-registry';
 import {
@@ -75,7 +76,7 @@ export function SalesClient(props: SalesClientProps) {
   if (!hasValidOrganizationId(props.organizationId)) {
     return <MissingOrganization />;
   }
-  if (switchingCompany) return <p role="status">{t('common.loading')}</p>;
+  if (switchingCompany) return <PageSkeleton kind="workspace" aria-label={t('common.loading')} />;
   return <SalesClientLoaded {...props} organizationId={props.organizationId} />;
 }
 
@@ -452,7 +453,7 @@ function SalesClientLoaded(props: SalesClientLoadedProps) {
       {savedQuotationNotice && (
         <p
           role="status"
-          className="mx-4 mb-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground"
+          className="mb-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground"
         >
           {t('sales.workspace.savedOpenQuotation', {
             defaultValue: 'Quotation saved. Open it from Quotations & orders to add products.',
@@ -460,7 +461,7 @@ function SalesClientLoaded(props: SalesClientLoadedProps) {
         </p>
       )}
       {activeTab === 'orders' && salesData.ordersRead.state.status === 'ready' ? (
-        <div className="mx-4 empty:hidden [&:not(:empty)]:mb-3">
+        <div className="empty:hidden [&:not(:empty)]:mb-3">
           <OrderSummaryNotices
             lines={salesData.orderLinesRead.state}
             transfers={salesData.stockPickingsRead.state}

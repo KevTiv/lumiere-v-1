@@ -20,6 +20,7 @@ import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useErpSession } from "@lumiere/erp-session"
 import { QuickCreateCompanyNotice } from "@lumiere/ui/pages/module-quick-create"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { OwnerQueueScope } from "../../../components/owner-queue-scope"
 import { useClearModuleUrlFilter, useModuleUrlFilters } from "@lumiere/ui/lib/module-url-filters"
 import { useCompanyHandoff } from "@/lib/use-company-handoff"
@@ -96,7 +97,9 @@ function AccountingClientLoaded(props: AccountingClientLoadedProps) {
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(props.organizationId)
   const retainedCompany = useRef(operatingCompanyId)
   if (operatingCompanyId != null) retainedCompany.current = operatingCompanyId
-  if (switchingCompany) return <p role="status">Switching operating company…</p>
+  if (switchingCompany) {
+    return <PageSkeleton kind="workspace" aria-label="Switching operating company…" />
+  }
   if (retainedCompany.current == null) {
     return (
       <div className="space-y-4 rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">

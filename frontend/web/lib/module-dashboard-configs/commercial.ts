@@ -142,8 +142,8 @@ export const salesDashboard: DashboardConfig = {
           data: {
             xAxisKey: "month",
             series: [
-              { name: "Revenue", color: "#6366f1" },
-              { name: "Target", color: "#94a3b8" },
+              { name: "Revenue", color: "hsl(var(--chart-1))" },
+              { name: "Target", color: "hsl(var(--muted-foreground))" },
             ],
             values: [],
           },
@@ -175,7 +175,7 @@ export const salesDashboard: DashboardConfig = {
           width: "full",
           data: {
             categoryKey: "product",
-            series: [{ name: "Revenue", color: "#6366f1" }],
+            series: [{ name: "Revenue", color: "hsl(var(--chart-1))" }],
             values: [],
           },
         },
@@ -384,7 +384,7 @@ export const crmDashboard: DashboardConfig = {
           data: {
             categoryKey: "stage",
             layout: "horizontal",
-            series: [{ name: "Count", color: "#6366f1" }],
+            series: [{ name: "Count", color: "hsl(var(--chart-1))" }],
             values: [],
           },
         },

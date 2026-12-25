@@ -2,7 +2,9 @@
 
 import { useTranslation } from "@lumiere/i18n"
 import { DashboardHeader } from "@lumiere/ui"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { ModulePageComposition, usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 
 export default function TrackersPage() {
@@ -13,8 +15,12 @@ export default function TrackersPage() {
   const canRead = permissionsReady && checkPermission("dashboard:analytics", "read").allowed
   const canReadWidgets = canRead && checkPermission("dashboard_widget", "read").allowed
   return (
-    <div className="min-w-0 space-y-4" data-testid="module-view-trackers">
-      <DashboardHeader title={title} secondaryAction={canReadWidgets ? slot : undefined} />
+    <div className="min-w-0 space-y-(--group-gap)" data-testid="module-view-trackers">
+      <DashboardHeader
+        title={title}
+        description="Track saved KPIs, charts, and tables for the active company."
+        secondaryAction={canReadWidgets ? slot : undefined}
+      />
       {canReadWidgets ? (
         <ModulePageComposition actionTarget={target} moduleId="trackers" pageId="dashboard" title={title}>
           <div className="rounded-lg border border-dashed p-6 text-sm" role="status">
@@ -24,11 +30,16 @@ export default function TrackersPage() {
             </p>
           </div>
         </ModulePageComposition>
-      ) : <p role="status" className="text-sm text-muted-foreground">
-        {permissionsReady
-          ? t("common.recordsDenied", { defaultValue: "You do not have access to these records." })
-          : t("common.loading", { defaultValue: "Loading…" })}
-      </p>}
+      ) : !permissionsReady ? (
+        <PageSkeleton kind="workspace" aria-label={t("common.loading", { defaultValue: "Loading…" })} />
+      ) : (
+        <ModuleDataNotice
+          state={{
+            status: "denied",
+            message: t("common.recordsDenied", { defaultValue: "You do not have access to these records." }),
+          }}
+        />
+      )}
     </div>
   )
 }

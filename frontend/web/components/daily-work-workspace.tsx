@@ -4,11 +4,57 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
 import { DashboardHeader, useRBAC } from "@lumiere/ui"
+import { cn } from "@lumiere/ui/lib/utils"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { usePageCompositionActionSlot } from "@lumiere/ui/pages/page-composition-host"
 import { OperationalPageComposition } from "./operational-page-composition"
 import { WorkBoardWorkspace } from "./work-board/work-board-workspace"
 import { dailyWorkHref } from "./daily-work-navigation"
 import { DailyWorkSources } from "./daily-work-sources"
+
+export function TasksModeTabs({
+  activeMode,
+  showProjectTasks = true,
+}: {
+  activeMode: "my-work" | "projects"
+  showProjectTasks?: boolean
+}) {
+  const { t } = useTranslation()
+  if (!showProjectTasks && activeMode === "my-work") return null
+  return (
+    <nav
+      aria-label={t("tasks.page.title")}
+      className={cn(workspaceStyles.workspaceNav, "border-b border-border pb-2")}
+      data-ui="workspace-nav"
+      data-testid="tasks-mode-tabs"
+    >
+      <Link
+        href="/tasks"
+        aria-current={activeMode === "my-work" ? "page" : undefined}
+        data-testid="tasks-mode-tab-my-work"
+        className={cn(
+          workspaceStyles.workspaceLink,
+          activeMode === "my-work" && workspaceStyles.workspaceLinkActive,
+        )}
+      >
+        {t("nav.tasks", { defaultValue: "My work" })}
+      </Link>
+      {showProjectTasks ? (
+        <Link
+          href="/tasks?source=projects"
+          aria-current={activeMode === "projects" ? "page" : undefined}
+          data-testid="tasks-mode-tab-projects"
+          className={cn(
+            workspaceStyles.workspaceLink,
+            activeMode === "projects" && workspaceStyles.workspaceLinkActive,
+          )}
+        >
+          {t("workBoard.projectTasks", { defaultValue: "Project tasks" })}
+        </Link>
+      ) : null}
+    </nav>
+  )
+}
 
 /** Both entry points render the same authorized work adapters and command review. */
 export function DailyWorkWorkspace({
@@ -67,13 +113,16 @@ export function DailyWorkWorkspace({
           )}
         </header>
       ) : (
-        <DashboardHeader
-          title={t("workBoard.title")}
-          secondaryAction={compositionSlot}
-          description={t("workspace.dailyWork.shortDescription", {
-            defaultValue: "Review your assignments and record follow-ups.",
-          })}
-        />
+        <>
+          <DashboardHeader
+            title={t("workBoard.title")}
+            secondaryAction={compositionSlot}
+            description={t("workspace.dailyWork.shortDescription", {
+              defaultValue: "Review your assignments and record follow-ups.",
+            })}
+          />
+          <TasksModeTabs activeMode="my-work" showProjectTasks={canReadProjects} />
+        </>
       )}
       <OperationalPageComposition
         moduleId="tasks"
@@ -124,7 +173,7 @@ export function DailyWorkWorkspace({
               </p>
             </div>
           </details>
-          {canReadProjects && (
+          {summary && canReadProjects && (
             <nav
               className="border-t border-divider pt-3 text-sm"
               aria-label={t("workspace.dailyWork.otherWork", {

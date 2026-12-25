@@ -13,13 +13,17 @@
   --muted-foreground: 295 13% 38%;
   --accent: 303 45% 91%;
   --accent-foreground: 307 45% 29%;
-  --border: 286 25% 86%;
-  --input: 279 6% 56%;
+  --border: 286 20% 86%;
+  --divider: 286 18% 90%;
+  --input: 284 14% 55%;
 
-  --header: 300 100% 99%;
-  --header-foreground: 308 47% 26%;
-  --sidebar: 280 40% 94%;
-  --sidebar-foreground: 279 22% 31%;
+  --header: 0 0% 100%;
+  --header-foreground: 300 32% 22%;
+  --header-muted-foreground: 292 14% 46%;
+  --header-muted: 286 16% 94%;
+  --sidebar: 284 22% 95%;
+  --sidebar-foreground: 282 24% 24%;
+  --sidebar-muted-foreground: 284 14% 46%;
   --sidebar-primary: 310 51% 34%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 279 23% 88%;
@@ -45,13 +49,17 @@
   --muted-foreground: 295 21% 76%;
   --accent: 321 42% 24%;
   --accent-foreground: 323 78% 84%;
-  --border: 286 20% 28%;
-  --input: 291 7% 60%;
+  --border: 286 18% 26%;
+  --divider: 286 16% 23%;
+  --input: 286 14% 43%;
 
-  --header: 286 32% 16%;
-  --header-foreground: 316 77% 91%;
-  --sidebar: 280 34% 14%;
-  --sidebar-foreground: 293 46% 85%;
+  --header: 286 24% 14%;
+  --header-foreground: 308 55% 92%;
+  --header-muted-foreground: 294 20% 68%;
+  --header-muted: 286 20% 21%;
+  --sidebar: 282 26% 13%;
+  --sidebar-foreground: 293 34% 88%;
+  --sidebar-muted-foreground: 288 16% 64%;
   --sidebar-primary: 321 74% 79%;
   --sidebar-primary-foreground: 316 55% 16%;
   --sidebar-accent: 281 23% 21%;

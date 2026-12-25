@@ -7,8 +7,8 @@ import { useMemo, useState } from "react"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { useTranslation, i18n } from "@lumiere/i18n"
 import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
-import { Building2, Plug, Wrench } from "lucide-react"
-import { DashboardHeader, FormModal, MissingOrganization, SettingsModule, type FormConfig, type SettingsExtraSection } from "@lumiere/ui"
+import { Building2, Plug, ShieldCheck, Wrench } from "lucide-react"
+import { DashboardHeader, FormModal, MissingOrganization, SettingsModule, useRBAC, type FormConfig, type SettingsExtraSection } from "@lumiere/ui"
 import {
   toCreateWhatsAppBusinessAccountParams,
 } from "@lumiere/erp-shared/settings-create-params"
@@ -46,6 +46,7 @@ import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { uploadDocumentBlob } from "@/lib/document-blob-upload"
+import { TenantPrivacyPanel } from "../ai-harness/tenant-privacy-panel"
 
 async function uploadInvoiceLogo(file: File, companyId: string | null): Promise<string> {
   if (companyId !== null && (!/^[1-9]\d*$/.test(companyId) || !Number.isSafeInteger(Number(companyId)))) {
@@ -480,6 +481,22 @@ function optionalTimestamp(value: unknown): { microsSinceUnixEpoch: bigint } | n
   return { microsSinceUnixEpoch: BigInt(millis) * 1000n }
 }
 
+function SettingsTenantPrivacyContent({ organizationId }: { organizationId: number }) {
+  const { data: companyRows = [] } = useCompanies(organizationId, true)
+  const companies = useMemo(
+    () => companyRows.map(({ id, name }) => ({ id, name })),
+    [companyRows],
+  )
+  return (
+    <TenantPrivacyPanel
+      key={organizationId}
+      organizationId={String(organizationId)}
+      companies={companies}
+      hideTitle
+    />
+  )
+}
+
 export function SettingsClient({
   organizationId,
   firstOrgProfile = false,
@@ -490,9 +507,24 @@ export function SettingsClient({
   financeSetup?: boolean
 }) {
   const { t } = useTranslation()
+  const { checkPermission, permissionsReady } = useRBAC()
   const vocabularySections = useVocabularySections(organizationId)
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
-  const dataSections = [dataImportSection(organizationId), ...vocabularySections]
+  const tenantPrivacySections: SettingsExtraSection[] =
+    permissionsReady && checkPermission("organization", "write").allowed
+      ? [
+          {
+            id: "tenant-privacy",
+            groupId: "platform",
+            title: t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" }),
+            description:
+              "Control AI processing modes, sensitive field disclosure, and protected calculation overrides for your organization.",
+            icon: ShieldCheck,
+            content: <SettingsTenantPrivacyContent organizationId={organizationId} />,
+          },
+        ]
+      : []
+  const dataSections = [dataImportSection(organizationId), ...vocabularySections, ...tenantPrivacySections]
   if (firstOrgProfile && financeSetup) {
     return (
       <FinanceAlphaSetup

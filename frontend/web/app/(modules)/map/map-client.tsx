@@ -12,12 +12,15 @@ import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
 import {
   Button,
+  DashboardHeader,
   FormModal,
   MapLayerLegend,
   MissingOrganization,
   mergeSelectOptionsForFields,
   type FormConfig,
 } from "@lumiere/ui"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import type { MapPinData } from "@lumiere/ui/lib/map-types"
 import { defaultMapLayers } from "@lumiere/ui/lib/map-pin-configs"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
@@ -120,17 +123,43 @@ export function MapClient({ organizationId }: MapClientProps) {
 
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
   if (!activeCompanyReady || !permissionsReady) {
-    return <p role="status">{t("map.loadingResources", { defaultValue: "Loading map resources…" })}</p>
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <PageSkeleton kind="workspace" aria-label={t("map.loadingResources", { defaultValue: "Loading map resources…" })} />
+      </div>
+    )
   }
   if (!checkPermission("module:map", "read").allowed) {
-    return <p role="status">{t("map.accessDenied", { defaultValue: "You do not have access to the map." })}</p>
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title={t("map.title")} />
+        <ModuleDataNotice
+          state={{
+            status: "denied",
+            message: t("map.accessDenied", { defaultValue: "You do not have access to the map." }),
+          }}
+        />
+      </div>
+    )
   }
   if (!identity || !activeCompanyId || activeCompanyId <= 0) {
-    return <p role="status">{t("map.fleet.companyRequired")}</p>
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title={t("map.title")} />
+        <ModuleDataNotice state={{ status: "denied", message: t("map.fleet.companyRequired") }} />
+      </div>
+    )
   }
   const scope = { identity, organizationId: BigInt(organizationId), companyId: BigInt(activeCompanyId) }
   const layer = selectedMapLayer(requestedLayer, (resource) => checkPermission(resource, "read").allowed)
-  if (requestedLayer && !layer) return <p role="status">{t("map.layersDenied")}</p>
+  if (requestedLayer && !layer) {
+    return (
+      <div className="min-w-0 space-y-(--group-gap)">
+        <DashboardHeader title={t("map.title")} />
+        <ModuleDataNotice state={{ status: "denied", message: t("map.layersDenied") }} />
+      </div>
+    )
+  }
   return <MapClientLoaded key={[identity, organizationId, activeCompanyId, layer].join(":")} scope={scope} layer={layer} />
 }
 
@@ -308,18 +337,19 @@ function MapClientLoaded({ scope, layer }: { scope: MapQueryScope; layer: MapRec
   )
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col">
+    <div className="min-w-0 space-y-(--group-gap)">
+      <DashboardHeader title={t("map.title")} secondaryAction={compositionSlot} />
       <OperationalPageComposition moduleId="map" title={t("map.title")} actionTarget={compositionTarget}>
         <CanvasWorkspace
-          className="h-[calc(100dvh-12rem)] min-h-96"
+          className="h-[calc(100dvh-14rem)] min-h-96"
           controlsLabel={t("map.controls", { defaultValue: "Map controls" })}
           controlsTitle={t("map.summary")}
           controls={controls}
           toolbar={
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
-                <MapPin className="size-4 shrink-0 text-muted-foreground" />
-                <h1 className="text-sm font-semibold [overflow-wrap:anywhere]">{t("map.title")}</h1>
+                <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{t("map.summary")}</span>
                 {isLiveData ? (
                   <span
                     className="inline-flex items-center gap-1.5 rounded-full border border-divider bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
@@ -331,7 +361,6 @@ function MapClientLoaded({ scope, layer }: { scope: MapQueryScope; layer: MapRec
                 ) : null}
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                {compositionSlot}
                 <MapLayerLegend
                   layers={layerOptions}
                   visibleLayers={visibleLayers}

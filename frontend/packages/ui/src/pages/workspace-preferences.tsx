@@ -48,9 +48,10 @@ function LayoutChoice<T extends string>({ label, options, value, onChange, testI
   onChange: (choice: T) => void
   testId?: string
 }) {
+  const labelId = useId()
   return (
-    <fieldset className="min-w-0">
-      <legend className="float-left flex min-h-9 w-[36%] items-center pe-2 text-xs font-medium [overflow-wrap:anywhere]">{label}</legend>
+    <div role="group" aria-labelledby={labelId} className="grid min-w-0 grid-cols-[minmax(0,36%)_minmax(0,1fr)] items-center gap-2">
+      <span id={labelId} className="text-xs font-medium [overflow-wrap:anywhere]">{label}</span>
       <div className="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
         {options.map(([id, name]) => (
           <Button key={id} size="sm" variant="ghost" aria-pressed={value === id} onClick={() => onChange(id)}
@@ -60,7 +61,7 @@ function LayoutChoice<T extends string>({ label, options, value, onChange, testI
           </Button>
         ))}
       </div>
-    </fieldset>
+    </div>
   )
 }
 

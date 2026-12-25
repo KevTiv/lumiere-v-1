@@ -1042,18 +1042,18 @@ function HrClientLoaded({
                 visibleLeaves,
                 (l) => leaveTypeNames.get(String(l.leaveTypeId ?? "")) || t("hr.dashboard.unspecifiedLeaveType"),
               )
-              const colors = ["#6366f1", "#f59e0b", "#22c55e", "#8b5cf6"]
+              const colors = ["hsl(var(--chart-1))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))"]
               const totalDays = visibleLeaves.reduce((s, l) => s + Number(l.numberOfDays ?? 0), 0)
               const metrics = Object.entries(byType)
                 .map(([label, typeLeaves]) => ({
                   label,
                   value: Math.round(typeLeaves.reduce((s, l) => s + Number(l.numberOfDays ?? 0), 0)),
                   max: Math.max(1, Math.round(totalDays)),
-                  color: "#6366f1",
+                  color: "hsl(var(--chart-1))",
                 }))
                 .sort((a, b) => b.value - a.value)
                 .slice(0, 4)
-                .map((m, i) => ({ ...m, color: colors[i] ?? "#6366f1" }))
+                .map((m, i) => ({ ...m, color: colors[i] ?? "hsl(var(--chart-1))" }))
               return { ...w, title: t("hr.dashboard.requestedLeaveDays"), data: { metrics } }
             }
             if (w.type === "line-chart" && w.id === "hr-headcount-trend") {
@@ -1120,7 +1120,6 @@ function HrClientLoaded({
     () =>
       ({
         ...moduleConfig,
-        tabNavigation: "areas",
         tabGroups: moduleConfig.tabGroups?.map((group) => group.tabIds.includes("leaves")
           ? { ...group, tabIds: [...group.tabIds, "leave-review"] }
           : group),
@@ -1404,11 +1403,11 @@ function HrClientLoaded({
                 {
                   id: "export-payslip",
                   permission: { resource: "hr_payroll", action: "confirm" },
-                  label: "Create export intent",
+                  label: "Create payroll export",
                   requiresSelection: true,
                   selection: "multiple",
                   isApplicable: (rows) => rows.some((row) => payslipState(row) === "Verify"),
-                  successMessage: t("common.actionCompleted", { action: "Create export intent" }),
+                  successMessage: t("common.actionCompleted", { action: "Create payroll export" }),
                   onClick: async (rows) => {
                     setToolbarError(null)
                     const verifyRows = rows.filter((row) => payslipState(row) === "Verify")
@@ -1548,6 +1547,7 @@ function HrClientLoaded({
           if (tab.id === "employees" && tab.entityConfig) {
             return {
               ...tab,
+              recordSheet: employeeRecordSheet,
               insightSections: canReadCapacity ? [...(tab.insightSections ?? []), createPageContentSection({
                 id: "team-capacity",
                 shortcut: t("operationalWorkspaces.p3.capacity", { defaultValue: "Team capacity" }),

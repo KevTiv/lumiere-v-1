@@ -230,7 +230,7 @@ export function GuidedImportPreviewStep({
       )}
       {duplicateStates.length > 0 ? (
         <div className="space-y-2" data-testid="guided-import-duplicates">
-          <p id={duplicateHeadingId} className="text-sm font-medium text-amber-700">
+          <p id={duplicateHeadingId} className="text-sm font-medium text-warning">
             {t("settings.import.duplicatesFound", "Possible duplicates ({{count}})", {
               count: duplicateStates.length,
             })}

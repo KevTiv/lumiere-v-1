@@ -260,7 +260,14 @@ export function useCrmDashboardSections({
         };
       }
       if (w.id === 'crm-opportunity-funnel') {
-        const funnelColors = ['#6366f1', '#8b5cf6', '#a78bfa', '#22c55e', '#f59e0b', '#ef4444'];
+        const funnelColors = [
+          'hsl(var(--chart-1))',
+          'hsl(var(--chart-2))',
+          'hsl(var(--chart-3))',
+          'hsl(var(--chart-4))',
+          'hsl(var(--chart-5))',
+          'hsl(var(--destructive))',
+        ];
         const orderedStages = [...opportunityStages]
           .filter((s) => {
             const row = s as EntityRow;
@@ -303,16 +310,16 @@ export function useCrmDashboardSections({
           label: row.label,
           value: Math.round(row.value),
           max: Math.max(attributionByCampaign[0]?.value ?? 1, 1),
-          color: ['#0ea5e9', '#0284c7', '#0369a1', '#075985'][i] ?? '#0ea5e9',
+          color: ['hsl(var(--chart-3))', 'hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--chart-4))'][i] ?? 'hsl(var(--chart-3))',
         }));
-        const colors = ['#6366f1', '#8b5cf6', '#a78bfa', '#22c55e'];
+        const colors = ['hsl(var(--chart-1))', 'hsl(var(--chart-2))', 'hsl(var(--chart-3))', 'hsl(var(--chart-4))'];
         const maxCount = stages[0]?.count ?? 1;
         const metrics = [
           ...stages.map((s, i) => ({
             label: s.label,
             value: s.count,
             max: maxCount,
-            color: colors[i] ?? '#6366f1',
+            color: colors[i] ?? 'hsl(var(--chart-1))',
           })),
           ...attributionMetrics,
         ];

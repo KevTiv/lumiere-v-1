@@ -205,7 +205,7 @@ export function FormModal({
         showCloseButton={!loadingBlocksDismissal}
         className={className}
       >
-        <ErpModalHeader className="border-s-2 border-s-primary/45 bg-card/95 py-3 backdrop-blur sm:py-(--panel-padding)">
+        <ErpModalHeader className="bg-card py-3 sm:py-(--panel-padding)">
           <div className="flex items-center gap-3">
             {HeaderIcon && (
               <div className={cn(
@@ -216,7 +216,7 @@ export function FormModal({
               </div>
             )}
             <div className="min-w-0">
-              <DialogTitle className={cn(workspaceStyles.sectionTitle, "[overflow-wrap:anywhere]")} data-testid="form-modal-title">
+              <DialogTitle className={cn(workspaceStyles.sectionTitle, "[overflow-wrap:anywhere] [@media(max-height:40rem)]:leading-tight")} data-testid="form-modal-title">
                 {config.title}
               </DialogTitle>
             </div>
@@ -225,20 +225,20 @@ export function FormModal({
 
         {initialState ? (
           <>
-            <ErpModalBody>
+            <ErpModalBody className="bg-card">
               {description}
               {initialState.status === "loading"
                 ? <DialogSkeleton label={initialState.label} />
                 : <p role="alert" className="text-destructive">{initialState.message}</p>}
             </ErpModalBody>
             {initialState.status === "error" ? (
-              <ErpModalFooter className="border-divider bg-background/95">
+              <ErpModalFooter className="border-divider bg-muted/35">
                 <Button type="button" variant="outline" size="sm" onClick={handleCancel}>{t("common.close")}</Button>
                 {initialState.onRetry ? <Button type="button" variant="outline" size="sm" onClick={initialState.onRetry}>{t("common.retry")}</Button> : null}
               </ErpModalFooter>
             ) : null}
           </>
-        ) : <ErpModalBody padding="none" scroll="contained">
+        ) : <ErpModalBody padding="none" scroll="contained" className="bg-card">
           <ModularForm
             key={formRevision}
             config={{ ...config, title: "", description: "", layout: "default" }}

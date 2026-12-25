@@ -18,7 +18,6 @@ import {
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
-  RecordNextStepCard,
   RecordPage,
   SmartButtons,
   StatusBar,
@@ -330,31 +329,11 @@ function SubscriptionPageLoaded({
   const subPartnerId = subscription.partnerId ?? subscription.partner_id;
   const partnerSummary = entityScalarText(subscription.partnerName ?? subscription.partner_name)
     ?? (subPartnerId != null ? `#${String(subPartnerId)}` : '—');
-  const pendingRenewal = subscriptionActions.hasPendingRenewal(BigInt(subscriptionId));
-  const primaryAction = primaryActions[0];
   handoffRef.current = {
     canGenerateInvoice: canAct('generate-invoice'),
     generateInvoiceLabel: actionLabels['generate-invoice'],
     runGenerateInvoice: () => runAction('generate-invoice'),
   };
-
-  const railNextStep = pendingRenewal
-    ? {
-        title: t('subscriptions.lifecycle.checkRenewal', { defaultValue: 'Review renewal' }),
-        description: t('subscriptions.page.nextStep.renewalDesc', { defaultValue: 'A renewal attempt is pending verification for this subscription.' }),
-        actionLabel: t('subscriptions.lifecycle.checkRenewal'),
-        onAction: () => runAction('renew'),
-      }
-    : primaryAction
-      ? {
-          title: actionLabels[primaryAction.id],
-          description: t(`subscriptions.workflow.next.${primaryAction.id}`, {
-            defaultValue: 'Run the next permitted workflow step for this subscription.',
-          }),
-          actionLabel: actionLabels[primaryAction.id],
-          onAction: () => runAction(primaryAction.id),
-        }
-      : null;
 
   return (
     <CurrencyFormatProvider currencies={currencies} rowCurrencyKey="currencyId">
@@ -393,28 +372,6 @@ function SubscriptionPageLoaded({
       }
       actions={
         <>
-          {subscriptionActions.dialogs}
-          <FormModal key={`${orgId}:${operatingCompanyId}:${subscriptionId}:${requestKey}`} open={requestOpen} onOpenChange={setRequestOpen} config={paymentRequestForm} draft={false}
-            isPending={createPaymentIntent.isPending} submissionDisabled={!billingReady || !canRequestPayment || unpaidInvoices.length === 0}
-            showSubmitSuccessToast={false}
-            onSubmit={async (values) => {
-              const invoice = unpaidInvoices.find((row) => String(row.id) === String(values.invoiceMoveId));
-              const amount = Number(values.amount);
-              if (!billingReady || !canRequestPayment || !invoice || !Number.isFinite(amount) || amount <= 0 || amount > (invoiceOutstanding(invoice) ?? 0)
-                || String(values.currencyId) !== String(subscription.currencyId ?? subscription.currency_id)) throw new Error(t('subscriptions.workflow.invalidPayment'));
-              const params = toPaymentIntentParams(values, requestKey);
-              if (!params) throw new Error(t('subscriptions.workflow.invalidPayment'));
-              await createPaymentIntent.mutateAsync({ subscriptionId: BigInt(subscriptionId), params });
-              showWorkflowToast({
-                kind: 'success',
-                title: t('subscriptions.workflow.requestCreated'),
-                description: t('subscriptions.workflow.requestExplanation'),
-                action: {
-                  label: t('subscriptions.page.viewInvoices', { defaultValue: 'View invoices' }),
-                  onClick: () => setActiveTab('billing'),
-                },
-              });
-            }} />
           <AskAboutRecordButton entityType="subscription" recordId={subscriptionId} label={label} activeTab={activeTab} />
           {subscriptionActions.hasPendingRenewal(BigInt(subscriptionId)) && <Button variant="outline" size="sm" disabled={busy} data-testid="subscription-review-renewal" onClick={() => runAction('renew')}>{t('subscriptions.lifecycle.checkRenewal')}</Button>}
           {state === 'active' && canRequestPayment && billingReady && unpaidInvoices.length > 0 ? (
@@ -467,16 +424,6 @@ function SubscriptionPageLoaded({
       }
       rail={
         <>
-          {railNextStep ? (
-            <RecordNextStepCard
-              testId="subscription-rail-next-step"
-              title={railNextStep.title}
-              description={railNextStep.description}
-              actionLabel={railNextStep.actionLabel}
-              onAction={railNextStep.onAction}
-              disabled={busy}
-            />
-          ) : null}
           <section
             className={workspaceStyles.surface}
             aria-label={t('subscriptions.page.summary', { defaultValue: 'Subscription summary' })}
@@ -673,6 +620,44 @@ function SubscriptionPageLoaded({
           content: <RecordAuditTab tableName="subscription" recordId={subscriptionId} />,
         },
       ]}
+    />
+    {subscriptionActions.dialogs}
+    <FormModal
+      key={`${orgId}:${operatingCompanyId}:${subscriptionId}:${requestKey}`}
+      open={requestOpen}
+      onOpenChange={setRequestOpen}
+      config={paymentRequestForm}
+      draft={false}
+      isPending={createPaymentIntent.isPending}
+      submissionDisabled={!billingReady || !canRequestPayment || unpaidInvoices.length === 0}
+      showSubmitSuccessToast={false}
+      onSubmit={async (values) => {
+        const invoice = unpaidInvoices.find((row) => String(row.id) === String(values.invoiceMoveId));
+        const amount = Number(values.amount);
+        if (
+          !billingReady ||
+          !canRequestPayment ||
+          !invoice ||
+          !Number.isFinite(amount) ||
+          amount <= 0 ||
+          amount > (invoiceOutstanding(invoice) ?? 0) ||
+          String(values.currencyId) !== String(subscription.currencyId ?? subscription.currency_id)
+        ) {
+          throw new Error(t('subscriptions.workflow.invalidPayment'));
+        }
+        const params = toPaymentIntentParams(values, requestKey);
+        if (!params) throw new Error(t('subscriptions.workflow.invalidPayment'));
+        await createPaymentIntent.mutateAsync({ subscriptionId: BigInt(subscriptionId), params });
+        showWorkflowToast({
+          kind: 'success',
+          title: t('subscriptions.workflow.requestCreated'),
+          description: t('subscriptions.workflow.requestExplanation'),
+          action: {
+            label: t('subscriptions.page.viewInvoices', { defaultValue: 'View invoices' }),
+            onClick: () => setActiveTab('billing'),
+          },
+        });
+      }}
     />
     </CurrencyFormatProvider>
   );

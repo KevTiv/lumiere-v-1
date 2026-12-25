@@ -972,6 +972,8 @@ function DocumentsClientLoaded({
           }
         }
         if (tab.id === "knowledge-base" && tab.entityConfig) {
+          const kbImportGroup = { id: "kb-import", label: t("common.importMenu", { defaultValue: "Import" }) }
+          const kbManageGroup = { id: "kb-manage", label: "Manage" }
           return {
             ...tab,
             recordSheet: {
@@ -991,17 +993,20 @@ function DocumentsClientLoaded({
               [
                 {
                   id: "csv-kb-category",
+                  toolbarGroup: kbImportGroup,
                   label: t("documents.toolbar.importCategoryCsv"),
                   onClick: (_rows) => setCsvKind("knowledge_category"),
                 },
                 {
                   id: "csv-kb-article",
+                  toolbarGroup: kbImportGroup,
                   label: t("documents.toolbar.importArticleCsv"),
                   onClick: (_rows) => setCsvKind("knowledge_article"),
                 },
                 {
                   id: "edit-article",
                   label: "Edit",
+                  variant: "default",
                   requiresSelection: true,
                   onClick: (rows) => {
                     if (rows.length !== 1) return
@@ -1014,6 +1019,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "publish-article",
+                  toolbarGroup: kbManageGroup,
                   label: "Publish",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1035,6 +1041,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "unpublish-article",
+                  toolbarGroup: kbManageGroup,
                   label: "Unpublish",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1056,6 +1063,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "lock-article",
+                  toolbarGroup: kbManageGroup,
                   label: "Lock",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1075,6 +1083,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "unlock-article",
+                  toolbarGroup: kbManageGroup,
                   label: "Unlock",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1093,6 +1102,7 @@ function DocumentsClientLoaded({
                 },
                 {
                   id: "add-article-member",
+                  toolbarGroup: kbManageGroup,
                   label: "Add member",
                   requiresSelection: true,
                   onClick: (rows) => {
@@ -1104,9 +1114,10 @@ function DocumentsClientLoaded({
                     })
                   },
                 },
-                removeMemberAction,
+                { ...removeMemberAction, toolbarGroup: kbManageGroup },
                 {
                   id: "delete-article",
+                  toolbarGroup: kbManageGroup,
                   label: "Delete",
                   requiresSelection: true,
                   selection: "multiple",
@@ -1621,20 +1632,46 @@ function DocumentsClientLoaded({
 
   return (
     <>
-      {operatingCompanyId ? <div className="mb-3 flex justify-end gap-4">
-        {templatePermissionsReady && checkPermission("formal_occurrence", "read").allowed && <Link href="/formalities" className="text-sm text-primary underline underline-offset-4">{t("formalities.title", { defaultValue: "Formalities register" })}</Link>}
-        {templatePermissionsReady && checkPermission("sale_order", "read").allowed && <Link href={`/documents/workbooks?companyId=${operatingCompanyId}`} className="text-sm text-primary underline underline-offset-4">{t("workbookActivity.title", { defaultValue: "Connected Sales workbooks" })}</Link>}
-        <Link href={guideLibraryHref(String(operatingCompanyId))} className="text-sm text-primary underline underline-offset-4">{t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}</Link></div> : null}
-      <DocumentUploadReceipts rows={uploadReceipts.rows} error={uploadReceipts.error} onResume={uploadReceipts.resume} />
-      {processingToolbarError ? (
-        <p className="text-sm text-destructive mb-2" role="alert">
-          {processingToolbarError}
-        </p>
+      {operatingCompanyId ? (
+        <nav
+          aria-label="Related document tools"
+          className="mb-(--section-gap) flex flex-wrap items-center justify-end gap-x-4 gap-y-1.5 border-b border-divider/60 pb-2 text-sm"
+        >
+          {templatePermissionsReady && checkPermission("formal_occurrence", "read").allowed ? (
+            <Link href="/formalities" className="text-primary underline-offset-4 hover:underline">
+              {t("formalities.title", { defaultValue: "Formalities register" })}
+            </Link>
+          ) : null}
+          {templatePermissionsReady && checkPermission("sale_order", "read").allowed ? (
+            <Link href={`/documents/workbooks?companyId=${operatingCompanyId}`} className="text-primary underline-offset-4 hover:underline">
+              {t("workbookActivity.title", { defaultValue: "Connected Sales workbooks" })}
+            </Link>
+          ) : null}
+          <Link href={guideLibraryHref(String(operatingCompanyId))} className="text-primary underline-offset-4 hover:underline">
+            {t("aiChat.guide.savedGuides", { defaultValue: "Saved guides" })}
+          </Link>
+        </nav>
       ) : null}
-      {documentToolbarError ? (
-        <p className="text-sm text-destructive mb-2" role="alert">
-          {documentToolbarError}
-        </p>
+      <DocumentUploadReceipts rows={uploadReceipts.rows} error={uploadReceipts.error} onResume={uploadReceipts.resume} />
+      {processingToolbarError || documentToolbarError ? (
+        <div className="mb-(--section-gap) space-y-2">
+          {processingToolbarError ? (
+            <div
+              className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-foreground"
+              role="alert"
+            >
+              {processingToolbarError}
+            </div>
+          ) : null}
+          {documentToolbarError ? (
+            <div
+              className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-foreground"
+              role="alert"
+            >
+              {documentToolbarError}
+            </div>
+          ) : null}
+        </div>
       ) : null}
       <FormModal
         key={locationDialog ? `${locationDialog.scopeKey}:${locationDialog.kind}:${locationDialog.id}` : "closed-location"}

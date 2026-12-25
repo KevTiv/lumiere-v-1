@@ -103,7 +103,11 @@ export default function SignUpPage() {
             />
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
 
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading ? t("auth.signUp.submitting") : t("auth.signUp.submit")}

@@ -31,7 +31,7 @@ interface Props {
 function statusBadgeStyle(status: CompanyWorkerProvisioningRow["status"]): string {
   switch (status) {
     case "enabled":
-      return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      return "border-success/30 bg-success/10 text-success"
     case "disabled":
       return "border-border bg-muted text-muted-foreground"
     case "revoked":
@@ -44,7 +44,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
   const showSetupChecklist = row.status !== "enabled"
   return (
     <article
-      className="flex flex-col justify-between gap-4 rounded-xl border bg-card p-4 text-card-foreground"
+      className="flex flex-col justify-between gap-4 rounded-(--panel-radius) border border-border bg-card p-4 text-card-foreground"
       aria-label={row.label}
     >
       <div className="space-y-3">
@@ -72,7 +72,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
         <p className="text-xs text-muted-foreground">{row.scopeNote}</p>
 
         {row.nonStatutoryOnly && (
-          <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-300">
+          <p className="rounded-md border border-warning/35 bg-warning/10 px-2.5 py-1.5 text-xs text-foreground">
             Non-statutory boundary enforced: internal payroll journal handoffs only.
             Statutory filings and tax submissions are refused.
           </p>
@@ -106,7 +106,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
                   className="flex items-start gap-2 text-xs text-muted-foreground"
                 >
                   {step.satisfied ? (
-                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" />
                   ) : (
                     <CircleDashed className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
                   )}

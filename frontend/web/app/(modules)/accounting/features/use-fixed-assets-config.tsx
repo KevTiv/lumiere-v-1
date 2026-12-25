@@ -288,6 +288,7 @@ export function useFixedAssetsConfig({
         updateAccountAsset.mutateAsync({ companyId, assetId: BigInt(String(row.id)), params: result.params }),
       )
     }
+    const lifecycleGroup = { id: "asset-lifecycle", label: "Lifecycle" }
     return {
       ...base,
       view: {
@@ -296,6 +297,7 @@ export function useFixedAssetsConfig({
           {
             id: "asset-new",
             label: lookupsReady ? newAssetLabel : unavailableLabel,
+            variant: "default",
             permission: { resource: "account_asset", action: "create" },
             onClick: () => promptNewAsset(),
           },
@@ -310,6 +312,7 @@ export function useFixedAssetsConfig({
           },
           {
             id: "asset-activate",
+            toolbarGroup: lifecycleGroup,
             label: t("accounting.entities.fixedAssets.actions.activateSelected"),
             requiresSelection: true,
             selection: "multiple",
@@ -329,6 +332,7 @@ export function useFixedAssetsConfig({
           },
           {
             id: "asset-deactivate",
+            toolbarGroup: lifecycleGroup,
             label: t("accounting.entities.fixedAssets.actions.deactivateSelected"),
             requiresSelection: true,
             selection: "multiple",
@@ -349,6 +353,7 @@ export function useFixedAssetsConfig({
           {
             id: "asset-confirm",
             label: t("accounting.entities.fixedAssets.actions.confirmSelected"),
+            variant: "default",
             requiresSelection: true,
             selection: "multiple",
             isApplicable: (rows) => rows.some((row) => accountAssetState.id(row.state) === "Draft"),
@@ -363,6 +368,7 @@ export function useFixedAssetsConfig({
           },
           {
             id: "asset-close",
+            toolbarGroup: lifecycleGroup,
             label: t("accounting.entities.fixedAssets.actions.closeSelected"),
             requiresSelection: true,
             selection: "multiple",
@@ -379,6 +385,7 @@ export function useFixedAssetsConfig({
           {
             id: "asset-compute-depreciation",
             label: t("accounting.entities.fixedAssets.actions.computeDepreciation"),
+            variant: "default",
             requiresSelection: true,
             selection: "multiple",
             isApplicable: (rows) =>
@@ -398,6 +405,7 @@ export function useFixedAssetsConfig({
           },
           {
             id: "asset-dispose",
+            toolbarGroup: lifecycleGroup,
             label: t("accounting.entities.fixedAssets.actions.disposeSelected"),
             requiresSelection: true,
             selection: "multiple",
@@ -423,6 +431,7 @@ export function useFixedAssetsConfig({
           },
           {
             id: "asset-delete",
+            toolbarGroup: lifecycleGroup,
             label: t("accounting.entities.fixedAssets.actions.deleteSelected"),
             requiresSelection: true,
             selection: "multiple",

@@ -498,6 +498,17 @@ export const workflowsModuleConfig = (t: TFunction): ModuleConfig => ({
   title: "Workflows",
   description: "Automated business processes and workflow orchestration",
   defaultTab: "dashboard",
+  workspaceNav: {
+    label: t("modules.workspaces.label"),
+    overflowLabel: t("modules.workspaces.advanced"),
+    workspaces: [
+      { id: "overview", label: t("modules.workspaces.overview"), tabIds: ["dashboard"] },
+      { id: "builder", label: t("workflows.builder.title"), tabIds: ["builder"] },
+      { id: "workflows", label: "Workflows", tabIds: ["workflows", "versions"] },
+      { id: "runs", label: "Runs & Schedules", tabIds: ["instances", "schedules"] },
+      { id: "operations", label: t("modules.workspaces.operations"), tabIds: ["operations", "deadLetters", "migrations", "migrationResults"] },
+    ],
+  },
   tabs: [
     {
       id: "dashboard",

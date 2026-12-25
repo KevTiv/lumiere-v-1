@@ -17,7 +17,7 @@ import { UnconfirmedPostedMessageError } from "@lumiere/query-hooks/hooks/mail-m
 import { useErpSession } from "@lumiere/erp-session"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Button } from "@lumiere/ui/components/button"
-import { Skeleton } from "@lumiere/ui/components/skeleton"
+import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import {
   ModuleView,
@@ -89,15 +89,12 @@ type MessagesClientLoadedProps = Omit<MessagesClientProps, "organizationId"> & {
 function MessageWorkspaceLoading() {
   const { t } = useTranslation()
   return (
-    <div role="status" className="space-y-4 p-4">
-      <p className="text-sm text-muted-foreground">
-        {t("messages.workspace.loading", {
-          defaultValue: "Loading conversations and current access…",
-        })}
-      </p>
-      <Skeleton className="h-10 w-full" />
-      <Skeleton className="h-72 w-full" />
-    </div>
+    <PageSkeleton
+      kind="workspace"
+      aria-label={t("messages.workspace.loading", {
+        defaultValue: "Loading conversations and current access…",
+      })}
+    />
   )
 }
 

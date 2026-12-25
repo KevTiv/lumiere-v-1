@@ -20,7 +20,7 @@ import { Button } from "../components/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 import { Label } from "../components/label"
 import { useTranslation } from "@lumiere/i18n"
-import { LayoutGrid, Plus, Table as TableIcon } from "lucide-react"
+import { AlertTriangle, CalendarRange, LayoutGrid, Plus, Table as TableIcon } from "lucide-react"
 import { useClearModuleUrlFilter, useModuleUrlFilters } from "../lib/module-url-filters"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { DashboardGrid } from "./dashboard-grid"
@@ -547,6 +547,11 @@ export function ModuleView({
     dashboardContent == null && activeTabConfig?.type === "dashboard" && onDashboardTimeRangeChange != null
   const showDashboardExport = dashboardContent == null && activeTabConfig?.type === "dashboard" && activeTabUsable
 
+  const headerDescription =
+    activeTabConfig?.description ??
+    (activeTabConfig?.type === "entity" ? activeTabConfig.entityConfig?.description : undefined) ??
+    config.description
+
   return (
     <WorkspaceViewContext.Provider value={tools.view}>
     <div
@@ -558,10 +563,8 @@ export function ModuleView({
       <QuickCreateNotice blocked={quickCreateBlock} />
       <DashboardHeader
         title={config.title}
-        description={
-          activeTabConfig?.description ??
-          (activeTabConfig?.type === "dashboard" || activeTabConfig == null ? config.description : undefined)
-        }
+        description={headerDescription}
+        inlineDescription={Boolean(showHeaderCreate)}
         primaryAction={showHeaderCreate ? (
           <Button size="sm" onClick={() => openCreateForm(activeTab)} data-testid={`module-create-${config.id}-${activeTab}`}>
             <Plus className="h-4 w-4" />
@@ -614,7 +617,7 @@ export function ModuleView({
                   {visibleTabs.map((tab) => (
                     <TabsTrigger
                       key={tab.id}
-                      className="-mb-px flex-none rounded-none border-0 border-b-2 border-transparent px-2.5 pb-2.5 pt-1.5 after:hidden data-active:border-foreground data-active:text-foreground"
+                      className="-mb-px flex-none rounded-none border-0 border-b-2 border-transparent px-2.5 pb-2 pt-1.5 text-muted-foreground hover:text-foreground after:hidden data-active:border-primary data-active:text-foreground"
                       data-navigation-group={currentArea.id}
                       value={tab.id}
                       data-testid={`module-tab-${config.id}-${tab.id}`}
@@ -684,7 +687,7 @@ export function ModuleView({
 
                   {tab.type === "entity" && tab.entityConfig && tab.entityAltView && (
                     <div
-                      className="flex w-fit items-center rounded-lg border border-border p-1"
+                      className="inline-flex h-8 w-fit min-w-0 max-w-full items-center gap-0.5 rounded-md bg-muted p-0.5"
                       role="group"
                       aria-label={`${tab.entityAltView.label} / ${tab.entityAltView.tableLabel}`}
                     >
@@ -696,15 +699,19 @@ export function ModuleView({
                         return (
                           <Button
                             key={choice}
-                            variant={pressed ? "secondary" : "ghost"}
+                            variant="ghost"
                             size="sm"
-                            className="h-7 gap-1.5 px-2"
+                            className={
+                              pressed
+                                ? "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm bg-card px-2.5 text-[13px] font-medium text-foreground shadow-xs ring-1 ring-border hover:bg-card"
+                                : "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+                            }
                             aria-pressed={pressed}
                             onClick={() => chooseAltView(tab.id, choice)}
                             data-testid={`module-view-${choice}-${tab.id}`}
                           >
-                            <Icon className="h-4 w-4" />
-                            {label}
+                            <Icon className="size-3.5 shrink-0" />
+                            <span className="whitespace-nowrap">{label}</span>
                           </Button>
                         )
                       })}
@@ -744,23 +751,44 @@ export function ModuleView({
                       )}
                       {activeTab === tab.id && historyFilter.status !== "inactive" && (
                         <div
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                          className={cn(
+                            "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3",
+                            historyFilter.status === "invalid"
+                              ? "border-destructive/30 bg-destructive/5 py-2 text-sm text-destructive"
+                              : "border-border bg-muted/40 py-1.5 text-xs text-muted-foreground",
+                          )}
                           role={historyFilter.status === "invalid" ? "alert" : "status"}
                           data-testid="module-history-filter"
                         >
-                          <p>
-                            {historyFilter.status === "invalid"
-                              ? historyFilter.reason === "invalid-time-zone"
-                                ? t("common.historyPeriod.invalidTimeZone", { defaultValue: "This link has an invalid time zone. Clear it to view the records." })
-                                : t("common.historyPeriod.invalidLink", { defaultValue: "This link has an invalid date range. Clear it to view the records." })
-                              : historyFilter.period === "all"
-                                ? t("common.historyPeriod.filteredAll", { defaultValue: "Table date range: all dated records ({{timeZone}}).", timeZone: historyFilter.timeZone })
-                                : t("common.historyPeriod.filteredRange", {
-                                    defaultValue: "Table date range: {{from}} through {{through}} ({{timeZone}}).",
-                                    from: historyFilter.dates.from, through: historyFilter.dates.through, timeZone: historyFilter.timeZone,
-                                  })}
-                          </p>
-                          <Button type="button" variant="ghost" size="sm" onClick={clearHistoryFilter}>
+                          <div className="flex min-w-0 items-center gap-2">
+                            {historyFilter.status === "invalid" ? (
+                              <AlertTriangle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+                            ) : (
+                              <CalendarRange className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                            )}
+                            <p className="min-w-0">
+                              {historyFilter.status === "invalid"
+                                ? historyFilter.reason === "invalid-time-zone"
+                                  ? t("common.historyPeriod.invalidTimeZone", { defaultValue: "This link has an invalid time zone. Clear it to view the records." })
+                                  : t("common.historyPeriod.invalidLink", { defaultValue: "This link has an invalid date range. Clear it to view the records." })
+                                : historyFilter.period === "all"
+                                  ? t("common.historyPeriod.filteredAll", { defaultValue: "Table date range: all dated records ({{timeZone}}).", timeZone: historyFilter.timeZone })
+                                  : t("common.historyPeriod.filteredRange", {
+                                      defaultValue: "Table date range: {{from}} through {{through}} ({{timeZone}}).",
+                                      from: historyFilter.dates.from, through: historyFilter.dates.through, timeZone: historyFilter.timeZone,
+                                    })}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className={cn(
+                              "h-7 shrink-0 px-2 text-xs",
+                              historyFilter.status === "invalid" && "text-destructive hover:bg-destructive/10 hover:text-destructive",
+                            )}
+                            onClick={clearHistoryFilter}
+                          >
                             {t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}
                           </Button>
                         </div>
@@ -812,7 +840,11 @@ export function ModuleView({
                         key={owner}
                         listLocation={activeTab === tab.id ? location : undefined}
                         useCard={false}
-                        moduleHeading={config}
+                        moduleHeading={{
+                          title: config.title,
+                          description: headerDescription,
+                          activeTabLabel: tab.label,
+                        }}
                         config={
                           tab.createForm
                             ? {

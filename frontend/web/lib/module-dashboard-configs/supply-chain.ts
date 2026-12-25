@@ -114,9 +114,9 @@ export const inventoryDashboard: DashboardConfig = {
           data: {
             categoryKey: "period",
             series: [
-              { name: "In", color: "#22c55e" },
-              { name: "Out", color: "#ef4444" },
-              { name: "Internal", color: "#6366f1" },
+              { name: "In", color: "hsl(var(--success))" },
+              { name: "Out", color: "hsl(var(--destructive))" },
+              { name: "Internal", color: "hsl(var(--chart-1))" },
             ],
             stacked: false,
             values: [],
@@ -129,7 +129,7 @@ export const inventoryDashboard: DashboardConfig = {
           width: "1/2",
           data: {
             categoryKey: "product",
-            series: [{ name: "Moves", color: "#6366f1" }],
+            series: [{ name: "Moves", color: "hsl(var(--chart-1))" }],
             values: [],
           },
         },
@@ -539,7 +539,7 @@ export const purchasingDashboard: DashboardConfig = {
           data: {
             categoryKey: "vendor",
             layout: "horizontal",
-            series: [{ name: "Spend", color: "#6366f1" }],
+            series: [{ name: "Spend", color: "hsl(var(--chart-1))" }],
             values: [],
           },
         },

@@ -45,6 +45,8 @@
       "expiredLots": "Expired lots",
       "openQc": "Open quality failures",
       "summary": "Summary",
+      "summaryColumn": "Exception",
+      "productColumn": "Product",
       "empty": "No open exceptions in this queue."
     },
     "warehouseSetup": {
@@ -86,7 +88,9 @@
       "referenceUnavailable": "Unavailable",
       "setupRequired": "Choose an available warehouse template. The first warehouse needs authorized setup before this form can be used.",
       "counted": "Counted",
-      "requiredValues": "Complete the required fields using available records. Your entries have been retained."
+      "requiredValues": "Complete the required fields using available records. Your entries have been retained.",
+      "fullInventoryPrompt": "Need routing, barcodes, quality alerts, or the 3D warehouse view?",
+      "fullInventoryAction": "Full inventory"
     },
     "csvImport": {
       "uomCategoriesTitle": "Import UOM categories (CSV)",

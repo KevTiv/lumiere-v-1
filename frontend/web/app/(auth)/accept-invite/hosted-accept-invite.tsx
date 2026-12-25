@@ -58,7 +58,7 @@ export default function HostedAcceptInvitePage({
       </CardHeader>
       <CardContent className="space-y-4">
         {!hasInvite ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             Invitation missing or expired. Ask your administrator for a new link.
           </p>
         ) : !signedIn ? (
@@ -72,7 +72,11 @@ export default function HostedAcceptInvitePage({
             {loading ? t('auth.acceptInvite.submitting') : t('auth.acceptInvite.submit')}
           </Button>
         )}
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
       </CardContent>
       <CardFooter className="justify-center">
         <Link href="/sign-in" className="text-sm font-medium hover:underline">

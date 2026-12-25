@@ -485,7 +485,8 @@
       "loaded": "Review proposals ({{total}})",
       "description": "Check the proposal before submitting or rejecting it.",
       "empty": "No proposals are awaiting review."
-    }
+    },
+    "dataLabel": "Proposal data"
   },
   "proposalWorkspace": {
     "status": {
