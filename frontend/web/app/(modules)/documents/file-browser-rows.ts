@@ -65,22 +65,35 @@ export function toBrowserFolders(
   files: readonly FileBrowserFile[],
 ): FileBrowserFolder[] {
   const visibleFolders = folders.filter((folder) => !folder.isHidden);
-  const visibleIds = new Set(visibleFolders.map((folder) => String(folder.id)));
+  const totals = new Map<string, { count: number; bytes: number | null; latest: number }>();
+  for (const folder of visibleFolders) {
+    totals.set(String(folder.id), { count: 0, bytes: 0, latest: 0 });
+  }
+
+  for (const file of files) {
+    const id = file.folderId;
+    if (id == null) continue;
+    const summary = totals.get(id);
+    if (!summary) continue;
+    summary.count++;
+    summary.bytes = summary.bytes == null || file.size == null ? null : summary.bytes + file.size;
+    summary.latest = Math.max(summary.latest, file.updatedAt ?? 0);
+  }
+
   return visibleFolders
-    .slice()
     .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0) || String(a.name ?? '').localeCompare(String(b.name ?? '')))
     .map((folder) => {
       const id = String(folder.id);
       const parentId = folder.parentId == null ? null : String(folder.parentId);
-      const own = files.filter((file) => file.folderId === id);
-      const latest = Math.max(epochMs(folder.writeDate) ?? 0, ...own.map((file) => file.updatedAt ?? 0));
+      const summary = totals.get(id)!;
+      const latest = Math.max(epochMs(folder.writeDate) ?? 0, summary.latest);
       return {
         id,
         name: folder.name || '—',
         // Never project an ancestor that this actor's folder collection does not expose.
-        parentId: parentId !== id && parentId !== null && visibleIds.has(parentId) ? parentId : null,
-        fileCount: own.length,
-        totalSize: own.every((file) => file.size != null) ? own.reduce((sum, file) => sum + (file.size ?? 0), 0) : null,
+        parentId: parentId !== id && parentId !== null && totals.has(parentId) ? parentId : null,
+        fileCount: summary.count,
+        totalSize: summary.bytes,
         updatedAt: latest > 0 ? latest : null,
         isFavorite: folder.isFavorite === true,
       };
