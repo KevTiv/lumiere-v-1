@@ -57,13 +57,8 @@ const productIdPattern = "^[1-9][0-9]{0,19}$"
 const importTaskId = new RegExp(taskIdPattern)
 
 function readIdentifier(input: unknown, key: string): string | undefined {
-  if (
-    !input ||
-    typeof input !== "object" ||
-    Reflect.ownKeys(input).length !== 1 ||
-    !Object.hasOwn(input, key)
-  ) return undefined
-  const value = (input as Record<string, unknown>)[key]
+  if (!input || typeof input !== "object" || Reflect.ownKeys(input).length !== 1) return undefined
+  const value: unknown = Object.getOwnPropertyDescriptor(input, key)?.value
   return typeof value === "string" ? value : undefined
 }
 

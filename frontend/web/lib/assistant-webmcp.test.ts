@@ -120,6 +120,8 @@ test("the two tools accept exact identifiers and preserve the dispatcher's reque
     { taskId: "../review" },
     { taskId: taskId.toUpperCase() },
     { taskId, companyId: "2" },
+    Object.create({ taskId }, { other: { value: taskId } }),
+    { get taskId() { throw new Error("identifier accessors must not run") } },
   ]) {
     assert.equal((await review.execute(input)).status, "invalid_input")
   }

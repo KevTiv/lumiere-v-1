@@ -44,6 +44,7 @@ export function useErpAiChatHistoryProps({
   onDiscardContext,
 }: UseErpAiChatHistoryPropsParams): ComponentProps<typeof AIChatPanel>["history"] {
   const updateChatSession = useUpdateAiChatSession(readScope)
+  const [undoArchiveScope, setUndoArchiveScope] = useState<string | null>(null)
   const [rename, setRename] = useState<{ scope: string; title: string } | null>(null)
   const [historyCommandError, setHistoryCommandError] = useState<{ scope: string; message: string } | null>(null)
 
@@ -55,11 +56,10 @@ export function useErpAiChatHistoryProps({
   const pendingConversation = useRef(false)
   const runUnsettled = () => inFlight.current.has(historyScope) || Boolean(storedRunnerReceipt(runnerReceiptKey))
 
-  const changeConversation = async (change: { archived: boolean } | { title: string }, undo = false) => {
+  const commandDisabled = !conversation || updateChatSession.isPending || runUnsettled()
+  const changeConversation = async (change: { archived: boolean } | { title: string }) => {
     if (!sessionKey || !conversation || runUnsettled() || pendingConversation.current
       || currentHistoryScope.current !== historyScope) return
-    // The Undo belongs to this exact actor/company/thread, not to whichever
-    // conversation is selected when the toast button is pressed.
     pendingConversation.current = true
     setHistoryCommandError(null)
     try {
@@ -67,20 +67,8 @@ export function useErpAiChatHistoryProps({
       if (currentHistoryScope.current !== historyScope) return
       setRename(null)
       if ("archived" in change) {
-        if (change.archived && !undo) {
-          toast.success(i18n.t("aiChat.history.archivedToast"), {
-            action: {
-              label: i18n.t("aiChat.history.undoArchive"),
-              onClick: () => {
-                if (currentHistoryScope.current !== historyScope) {
-                  toast.info(i18n.t("aiChat.history.restoreFromHistory"))
-                  return
-                }
-                void changeConversation({ archived: false }, true)
-              },
-            },
-          })
-        } else if (!change.archived) toast.success(i18n.t("aiChat.history.restoredToast"))
+        setUndoArchiveScope(change.archived ? historyScope : null)
+        toast.success(change.archived ? i18n.t("aiChat.history.archivedToast") : i18n.t("aiChat.history.restoredToast"))
       }
     } catch (error) {
       if (currentHistoryScope.current === historyScope) setHistoryCommandError({
@@ -93,9 +81,16 @@ export function useErpAiChatHistoryProps({
   }
 
   const historyActions = conversation ? (
-    <div className="min-w-0 space-y-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-1">
+      {/* Full-screen chat is modal. Keep Undo within the active conversation's focus boundary. */}
+      {!openRename && history.archived && undoArchiveScope === historyScope ? (
+        <Button type="button" size="sm" variant="outline" disabled={commandDisabled}
+          onClick={() => { void changeConversation({ archived: false }) }}>
+          {i18n.t("aiChat.history.undoArchive")}
+        </Button>
+      ) : null}
       {openRename ? (
-        <form className="flex flex-wrap items-center gap-1" onSubmit={event => {
+        <form className="flex min-w-0 flex-wrap items-center gap-1" onSubmit={event => {
           event.preventDefault()
           if (openRename.title.trim()) void changeConversation({ title: openRename.title.trim() })
         }}>
@@ -115,11 +110,11 @@ export function useErpAiChatHistoryProps({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={updateChatSession.isPending || runUnsettled()}
+            <DropdownMenuItem disabled={commandDisabled}
               onSelect={() => setRename({ scope: historyScope, title: conversationTitle })}>
               {i18n.t("aiChat.history.rename")}
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={updateChatSession.isPending || runUnsettled()}
+            <DropdownMenuItem disabled={commandDisabled}
               onSelect={() => { void changeConversation({ archived: !history.archived }) }}>
               {history.archived ? i18n.t("aiChat.history.restore") : i18n.t("aiChat.history.archive")}
             </DropdownMenuItem>
@@ -134,7 +129,7 @@ export function useErpAiChatHistoryProps({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {visibleHistoryError ? <p role="alert" className="max-w-full break-words text-xs text-destructive">{visibleHistoryError}</p> : null}
+      {visibleHistoryError ? <p role="alert" className="max-w-full basis-full break-words text-xs text-destructive">{visibleHistoryError}</p> : null}
     </div>
   ) : null
 
