@@ -76,7 +76,14 @@ impl<'a> LlmDecisionAdapter<'a> {
             transport,
             provider: profile.provider.clone(),
             model: profile.model.clone(),
-            max_tokens: profile.max_tokens.min(512),
+            // Mistral's total output allowance includes native thinking. Always-reasoning
+            // models (such as Mistral 5) can exhaust a 512-token cap before emitting
+            // `submit_decision`, so honor the admitted profile ceiling for Mistral.
+            max_tokens: if normalize_provider(&profile.provider) == "mistral" {
+                profile.max_tokens
+            } else {
+                profile.max_tokens.min(512)
+            },
             temperature: profile.temperature.or(Some(0.0)),
             top_p: profile.top_p,
         }
@@ -1391,6 +1398,58 @@ mod tests {
             .reason(reasoning_request(vec![PROPOSAL_KIND_DECISION]))
             .await;
         assert!(outcome.is_err());
+    }
+
+    #[tokio::test]
+    async fn decision_adapter_honors_mistral_profile_budget_for_always_reasoning_models() {
+        use super::super::model_configuration::{IntelligenceRole, ModelProfileRef};
+
+        for (provider, model, expected_ceiling) in [
+            ("mistral", "mistral-5-nano", 4096),
+            ("ollama", "gemma4:e2b-mlx", 512),
+        ] {
+            let profile = ModelProfile {
+                reference: ModelProfileRef {
+                    key: "decision".to_string(),
+                    version: 1,
+                },
+                provider: provider.to_string(),
+                model: model.to_string(),
+                allowed_roles: vec![IntelligenceRole::Decision],
+                temperature: Some(0.0),
+                top_p: None,
+                max_tokens: 4096,
+                context_window: 128_000,
+                timeout_ms: 30_000,
+                max_retries: 0,
+                max_concurrency: 1,
+                supports_tool_calling: true,
+                supports_structured_output: true,
+                supports_parallel_requests: false,
+                input_cost_per_1k_microunits: None,
+                output_cost_per_1k_microunits: None,
+                per_request_cost_ceiling_microunits: None,
+            };
+            let mut completed = base_response();
+            completed.provider = provider.to_string();
+            completed.model = model.to_string();
+            completed.tool_calls = vec![tool_call(
+                DECISION_TOOL,
+                json!({"choice": "flag", "confidence": 0.9, "rationale": "ok"}),
+            )];
+            let transport = ScriptedLlm::new(vec![completed]);
+
+            let response = LlmDecisionAdapter::from_profile(&transport, &profile)
+                .decide(choice_request())
+                .await
+                .unwrap();
+
+            assert_eq!(response.choice.as_deref(), Some("flag"));
+            let requests = transport.requests();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0].max_tokens, expected_ceiling);
+            assert_eq!(requests[0].thinking, ThinkingMode::Disabled);
+        }
     }
 
     #[tokio::test]
