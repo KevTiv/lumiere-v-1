@@ -64,7 +64,7 @@ import { ManufacturingRowDialog } from "./manufacturing-row-dialog"
 import { createBomComponentsField } from "./bom-components-field"
 import { ManufacturingActionResult } from "./manufacturing-action-result"
 import { ManufacturingCostSettings } from "./manufacturing-cost-settings"
-import { withManufacturingLiveCreateForm } from "./manufacturing-live-create-forms"
+import { bomComponentOptions, withManufacturingLiveCreateForm } from "./manufacturing-live-create-forms"
 import { useMrpWorkcenterCostRates } from "@lumiere/query-hooks/hooks/manufacturing-costs"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import {
@@ -281,11 +281,7 @@ function ManufacturingClientLoaded({
       const config = mergeSelectOptionsForFields(newBomForm(t), {
         productTmplId: productFieldOptions,
       })
-      const component = createBomComponentsField(products.flatMap((product) => {
-        const uomId = optionalBigIntU64(product.uomId)
-        if (!uomId || products.filter((candidate) => String(candidate.id) === String(product.id)).length !== 1) return []
-        return [{ id: String(product.id), label: String(product.name), uomId: String(uomId) }]
-      }))
+      const component = createBomComponentsField(bomComponentOptions(products))
       return { ...config, sections: [...config.sections, {
         id: "bom-components", title: t("manufacturing.forms.newBom.components.title"),
         fields: [{ type: "custom" as const, id: "bomLines", name: "bomLines", width: "full" as const, component }],
