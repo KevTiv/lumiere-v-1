@@ -43,7 +43,6 @@ import { useTasks, useProjects, type ProjectTask, type ProjectProject } from "@l
 import { useContacts, type Contact } from "@lumiere/query-hooks/hooks/crm"
 import { useAiActionDraftInboxCount } from "@lumiere/query-hooks/hooks/ai-action-drafts"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
-import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { resolveHistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { useExpenseSheetsToApprove } from "@lumiere/query-hooks/hooks/expenses"
 import { useMessageBatches } from "@lumiere/query-hooks/hooks/messages"
@@ -116,22 +115,13 @@ function orderTimestampMs(row: Record<string, unknown>): number {
 
 function OverviewDashboardSkeleton() {
   return (
-    <div className="space-y-10" data-testid="overview-dashboard-skeleton">
-      <section className="space-y-4">
-        <Skeleton className="h-4 w-28" />
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-24 rounded-xl" />
-          ))}
-        </div>
-      </section>
-      <section className="space-y-4">
-        <Skeleton className="h-[340px] w-full rounded-xl" />
-      </section>
-      <section className="space-y-4">
-        <Skeleton className="h-4 w-36" />
-        <Skeleton className="h-48 w-full rounded-xl" />
-      </section>
+    <div className="flex flex-col gap-(--group-gap)" data-testid="overview-dashboard-skeleton">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        <Skeleton className="h-52 w-full rounded-(--panel-radius) lg:col-span-2" />
+        <Skeleton className="h-52 w-full rounded-(--panel-radius)" />
+      </div>
+      <Skeleton className="h-24 w-full rounded-(--panel-radius)" />
+      <Skeleton className="h-[300px] w-full rounded-(--panel-radius)" />
     </div>
   )
 }
@@ -160,8 +150,6 @@ function OverviewClientLoaded({
   const { orgId } = orgBigInts(organizationId)
   const { activeCompanyReady, identity } = useErpSession()
   const operatingCompanyId = useOperatingCompanyId(organizationId)
-  const companies = useCompanies(organizationId, true)
-  const companyName = companies.data?.find((company) => String(company.id) === String(operatingCompanyId))?.name
 
   const ordersQuery = useSaleOrders(orgId, initialOrders)
   const movesQuery = useAccountMoves(orgId)
@@ -375,9 +363,9 @@ function OverviewClientLoaded({
         }] } : section),
     }
     return toDashboardSections(definition, data, (key) => key === "sales.dashboard.widgets.revenue"
-      ? t("overview.financial.confirmedOrderValue", { defaultValue: "Confirmed order value · by currency" })
+      ? t("overview.financial.confirmedOrderValue", { defaultValue: "Confirmed order value by currency" })
       : key === "overview.dashboard.widgets.salesTrend"
-        ? t("overview.financial.selectedOrderTrend", { defaultValue: "Confirmed orders · selected period" }) : t(key), overviewDashboardWebOptions)
+        ? t("overview.financial.selectedOrderTrend", { defaultValue: "Confirmed orders in selected period" }) : t(key), overviewDashboardWebOptions)
   }, [overdueInvoices, orderTotal, overdueTotal, taskMetrics, scopedContacts, pendingAiDrafts, salesTrendValues, periodMetrics, salesState, tasksState, contactsState, movesState, aiState, currencyState, ordersComplete, invoicesComplete, incompleteFinancialData, t])
 
   const ownerControlLoop = useMemo(() => {
@@ -494,7 +482,6 @@ function OverviewClientLoaded({
     <div className="space-y-(--group-gap)">
       <DashboardHeader
         title={t(overviewDashboardDefinition.titleKey)}
-        description={companyName ? t("overview.financial.companyContext", { defaultValue: "Overview for {{company}}", company: companyName }) : t(overviewDashboardDefinition.descriptionKey)}
         primaryAction={createPrimaryAction}
         secondaryAction={compositionSlot}
         timeZone="UTC"
@@ -567,8 +554,11 @@ function OverviewClientLoaded({
             <summary className="w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
               {t("overview.financial.dataNotes", { defaultValue: "How figures are calculated" })}
             </summary>
-            <div className="mt-2 max-w-prose space-y-2">
-              <p className="text-sm text-muted-foreground"><Link className="underline underline-offset-2" href="/settings?section=imports#available-history">{t("moduleInsights.availableHistory", { defaultValue: "Available history" })}</Link> · {t("overview.financial.historyLink", { defaultValue: "Inspect imported dates and source records awaiting review." })}</p>
+            <div className="mt-2 space-y-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                <Link className="underline underline-offset-2" href="/settings?section=imports#available-history">{t("moduleInsights.availableHistory", { defaultValue: "Available history" })}</Link>
+                <span>{t("overview.financial.historyLink", { defaultValue: "Inspect imported dates and source records awaiting review." })}</span>
+              </div>
               <p className="text-sm text-muted-foreground">{t("overview.financial.meaning", { defaultValue: "Confirmed order values are shown separately by transaction currency; they are not accounting revenue. Overdue invoices are posted customer invoices with an unpaid balance and a known due date before today." })}</p>
             </div>
           </details>
