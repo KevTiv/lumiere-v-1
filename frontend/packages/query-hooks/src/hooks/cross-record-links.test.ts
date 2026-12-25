@@ -216,3 +216,69 @@ test("expense journal links reject unauthorized readers, cross-scope rows, missi
     "invariant_failure",
   )
 })
+
+test("billing links follow first reference order and ignore unrelated or foreign duplicates", () => {
+  const runs = ["21", "20", "21"].map((invoiceMoveId, i) => row(String(i), { subscriptionId: "10", invoiceMoveId }))
+  const moves = [row("20"), row("90"), row("90"), row("21", { companyId: "9" }), row("21")]
+  const result = subscriptionRecordLinks(row("10"), scope, runs, moves, [
+    row("32", { reconciledInvoiceIds: ["20"] }),
+    row("31", { reconciledInvoiceIds: ["21", "20"] }),
+  ])
+  assert.equal(result.status, "ready")
+  assert.deepEqual(
+    result.links.map((link) => link.id),
+    ["21", "20", "32", "31"],
+  )
+})
+
+test("missing and duplicate targets fail in reference order even when received out of order", () => {
+  const moves = [row("20"), row("20"), row("21", { organizationId: "9" })]
+  for (const order of [
+    ["21", "20"],
+    ["20", "21"],
+  ]) {
+    const runs = order.map((invoiceMoveId, i) => row(String(i), { subscriptionId: "10", invoiceMoveId }))
+    const expected = order[0] === "21" ? "unavailable" : "invariant_failure"
+    assert.equal(subscriptionRecordLinks(row("10"), scope, runs, moves, []).status, expected)
+    assert.equal(purchaseOrderLinks(row("11", { invoiceIds: order }), scope, [], moves).status, expected)
+  }
+})
+
+test("a dropped payment feed or a changed invoice cannot reuse links from a previous read", () => {
+  const runs = [row("1", { subscriptionId: "10", invoiceMoveId: "20" })]
+  const moves = [row("20")]
+  const payments = [row("30", { reconciledInvoiceIds: ["20"] })]
+  const read = (available: boolean) =>
+    subscriptionRecordLinks(row("10"), scope, runs, moves, available ? payments : undefined)
+
+  assert.deepEqual(
+    read(true).links.map((link) => link.id),
+    ["20", "30"],
+  )
+  const missing = read(false)
+  assert.equal(missing.status, "ready")
+  assert.equal(missing.paymentNotice?.status, "unavailable")
+  assert.deepEqual(
+    missing.links.map((link) => link.id),
+    ["20"],
+  )
+  moves[0] = row("20", { state: "Cancelled" })
+  assert.deepEqual(read(true), { status: "ready", links: [] })
+})
+
+test("billing history reads each invoice ID once regardless of run count", () => {
+  let reads = 0
+  const runs = Array.from({ length: 60 }, (_, i) =>
+    row(String(i), { subscriptionId: "10", invoiceMoveId: String(i + 1) }),
+  )
+  const moves = Array.from({ length: 500 }, (_, i) => ({
+    ...row(String(i + 1)),
+    get id() {
+      reads++
+      return String(i + 1)
+    },
+  }))
+  const result = subscriptionRecordLinks(row("10"), scope, runs, moves, [])
+  assert.equal(result.links.length, runs.length)
+  assert.equal(reads, moves.length)
+})

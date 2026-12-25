@@ -82,19 +82,40 @@ function ids(value: unknown): bigint[] | undefined {
   return parsed.every((id): id is bigint => id != null) ? parsed : undefined
 }
 
+/** Keep only requested rows. Null marks ambiguity so callers can fail in reference order. */
+function scopedTargets<Row extends ScopedRow>(
+  requested: ReadonlySet<bigint>, rows: readonly Row[], scope: OrderToCashScope,
+): Map<bigint, Row | null> {
+  const matches = new Map<bigint, Row | null>()
+  if (!requested.size) return matches
+  for (const row of rows) {
+    const id = parseStrictU64(row.id)
+    if (id == null || !requested.has(id) || !scoped(row, scope)) continue
+    matches.set(id, matches.has(id) ? null : row)
+  }
+  return matches
+}
+
+function recordLink(
+  row: ScopedRow, id: bigint, kind: CrossRecordLink["kind"], href: (id: bigint) => string,
+): CrossRecordLink {
+  return { id: String(id), kind, href: href(id), label: String(row.name ?? row.reference ?? `${kind} #${id}`) }
+}
+
 /** Exact parent-owned IDs, never position, document name, partner or date correlation. */
 function targets(
   references: readonly bigint[], rows: readonly ScopedRow[], scope: OrderToCashScope,
   kind: CrossRecordLink["kind"], href: (id: bigint) => string,
 ): CrossRecordLinks {
-  if (new Set(references.map(String)).size !== references.length) return invariant("Duplicate canonical relation IDs")
+  const requested = new Set(references)
+  if (requested.size !== references.length) return invariant("Duplicate canonical relation IDs")
+  const matches = scopedTargets(requested, rows, scope)
   const links: CrossRecordLink[] = []
   for (const id of references) {
-    const matches = rows.filter((row) => parseStrictU64(row.id) === id && scoped(row, scope))
-    if (matches.length > 1) return invariant(`Multiple canonical records for ${kind} #${id}`)
-    if (matches.length === 0) return unavailable(`Canonical ${kind} #${id} is not available in this scope`)
-    const row = matches[0]!
-    links.push({ id: String(id), kind, href: href(id), label: String(row.name ?? row.reference ?? `${kind} #${id}`) })
+    const row = matches.get(id)
+    if (row === null) return invariant(`Multiple canonical records for ${kind} #${id}`)
+    if (!row) return unavailable(`Canonical ${kind} #${id} is not available in this scope`)
+    links.push(recordLink(row, id, kind, href))
   }
   return { status: "ready", links }
 }
@@ -149,31 +170,33 @@ export function subscriptionRecordLinks(parent: ScopedRow, scope: OrderToCashSco
   const invoiceIds = ids(relatedRuns.map((run) => run.invoiceMoveId ?? run.invoice_move_id))
   if (invoiceIds == null) return unavailable("Billing run invoice relation is unavailable")
   // Several exact billing runs may name the same invoice; target rows must still be unique.
-  const uniqueInvoiceIds = [...new Set(invoiceIds)]
-  const resolvedInvoiceIds: bigint[] = []
+  const uniqueInvoiceIds = new Set(invoiceIds)
+  const matches = scopedTargets(uniqueInvoiceIds, moves, scope)
+  const resolvedInvoiceIds = new Set<bigint>()
+  const invoices: CrossRecordLinks = { status: "ready", links: [] }
   for (const id of uniqueInvoiceIds) {
-    const matches = moves.filter((move) => scoped(move, scope) && parseStrictU64(move.id) === id)
-    if (matches.length > 1) return invariant(`Multiple canonical records for invoice #${id}`)
-    const move = matches[0]
+    const move = matches.get(id)
+    if (move === null) return invariant(`Multiple canonical records for invoice #${id}`)
     if (!move || stateName(move.moveType ?? move.move_type) !== "outinvoice") {
       return unavailable(`Canonical invoice #${id} is not available in this scope`)
     }
-    if (!["cancel", "cancelled"].includes(stateName(move.state))) resolvedInvoiceIds.push(id)
+    if (["cancel", "cancelled"].includes(stateName(move.state))) continue
+    resolvedInvoiceIds.add(id)
+    invoices.links.push(recordLink(move, id, "invoice", accountMoveHref))
   }
-  const invoices = targets(resolvedInvoiceIds, moves, scope, "invoice", accountMoveHref)
-  if (invoices.status !== "ready") return invoices
   const paymentUnavailable = (reason: string): CrossRecordLinks => ({
     ...invoices, paymentNotice: { status: "unavailable", reason },
   })
   if (payments == null) return paymentUnavailable("Payment records are unavailable")
   const relatedPayments: PaymentRow[] = []
-  for (const row of payments.filter((row) => scoped(row, scope))) {
+  for (const row of payments) {
+    if (!scoped(row, scope)) continue
     const reconciled = ids(row.reconciledInvoiceIds ?? row.reconciled_invoice_ids)
     if (reconciled == null) return paymentUnavailable("Payment invoice relation is unavailable")
-    if (new Set(reconciled.map(String)).size !== reconciled.length) {
+    if (new Set(reconciled).size !== reconciled.length) {
       return { ...invoices, paymentNotice: { status: "invariant_failure", reason: "Duplicate payment invoice relation IDs" } }
     }
-    if (stateName(row.state) === "paid" && reconciled.some((id) => resolvedInvoiceIds.includes(id))) relatedPayments.push(row)
+    if (stateName(row.state) === "paid" && reconciled.some((id) => resolvedInvoiceIds.has(id))) relatedPayments.push(row)
   }
   const paymentIds = ids(relatedPayments.map((row) => row.id))
   const paymentLinks = paymentIds == null
