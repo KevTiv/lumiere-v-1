@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { importTaskHref } from "../import-task-navigation"
+import { importTaskHref, type ImportChangesetFocus } from "../import-task-navigation"
 
 export const tabs = ["summary", "changes", "conflicts", "staged", "activity"] as const
 export const kinds = ["add", "update", "link", "conflict", "unchanged", "held"] as const
@@ -451,6 +451,12 @@ const checkpoint = z.object({
 })
 export type Checkpoint = z.infer<typeof checkpoint>
 
+/** An explicit link takes precedence over checkpoints, but never selects a different group. */
+export function resolveChangesetFocus(data: Changeset, focus: ImportChangesetFocus): Checkpoint | undefined {
+  if (data.revision === focus.revision && openChangesetQuestions(data.groups, data.review).some(({ id }) => id === focus.groupId))
+    return { revision: data.revision, tab: "changes", selected: focus.groupId, sourcesOpen: false }
+}
+
 export function restoreCheckpoint(data: Changeset, raw: string | null): Checkpoint {
   if (raw) {
     try {
@@ -471,8 +477,7 @@ export function restoreCheckpoint(data: Changeset, raw: string | null): Checkpoi
   const focused = data.groups.find(
     (g) => g.id === review?.focus || g.saleLines?.some((s) => s.id === review?.focus),
   )
-  const excluded = new Set(review && hasSelection(review) ? review.excluded : [])
-  const first = data.groups.find((g) => !excluded.has(g.id) && needsDecision(g))
+  const first = openChangesetQuestions(data.groups, review)[0]
   const tab =
     review?.status === "approved"
       ? "staged"
@@ -503,6 +508,11 @@ export function hasSelection(review: Review) {
   return review.status === "draft" || review.status === "approved"
 }
 
+export function openChangesetQuestions(groups: readonly Group[], review?: Review, decisions?: Decisions) {
+  const excluded = new Set(review && hasSelection(review) ? review.excluded : [])
+  return groups.filter((group) => needsDecision(group) && !excluded.has(group.id) && !decisions?.[group.id])
+}
+
 export function groupsForTab(
   groups: Group[],
   state: Checkpoint,
@@ -512,8 +522,7 @@ export function groupsForTab(
 ) {
   const query = search.trim().toLowerCase()
   if (state.tab === "conflicts") {
-    const excluded = new Set(review && hasSelection(review) ? review.excluded : [])
-    return groups.filter((g) => needsDecision(g) && !decisions[g.id] && !excluded.has(g.id))
+    return openChangesetQuestions(groups, review, decisions)
   }
   if (state.tab === "staged" && review) {
     const staged = new Set(hasSelection(review) ? review.staged : [])

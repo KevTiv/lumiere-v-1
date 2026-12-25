@@ -613,6 +613,11 @@ jobs:
       - name: Unit tests (web BFF helpers)
         run: pnpm --dir web test:unit
 
+      - name: Unit tests (assistant review brief and browser navigation)
+        run: >-
+          pnpm --dir web exec node --import tsx --test
+          lib/changeset-review/import-review-brief.test.ts lib/assistant-webmcp.test.ts
+
       - name: Unit tests (assistant guide references and persistence helpers)
         run: pnpm --dir web test:assistant-guides
 

@@ -3,6 +3,7 @@
 import { Fragment, type Dispatch, type ReactNode, type SetStateAction } from "react"
 import { Check, ChevronRight, Copy, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { isWithheldAnswerNotice } from "@lumiere/erp-shared/ai-withheld-notice"
 import { workspaceStyles } from "../../lib/workspace-styles"
 import { Button } from "@/components/ui/button"
 import type { AIChatConfig, ChatActionDraftPayload, ChatContext, ChatMessage, ChatMessageSourceRef } from "@/lib/ai-chat-types"
@@ -88,6 +89,7 @@ export interface ChatMessageItemProps {
   onRetryQuestion: (retry: { turnId: string; question: string }) => void
   onOpenSavedImports?: () => void
   renderImportTask?: (taskId: string) => ReactNode
+  renderImportReviewBrief?: (taskId: string) => ReactNode
   renderCitation?: (source: ChatMessageSourceRef) => ReactNode
   renderMessageActions?: (message: ChatMessage) => ReactNode
   onOpenGuide: (request: OpenGuideRequest) => Promise<void>
@@ -127,6 +129,7 @@ export function ChatMessageItem({
   onRetryQuestion,
   onOpenSavedImports,
   renderImportTask,
+  renderImportReviewBrief,
   renderCitation,
   renderMessageActions,
   onOpenGuide,
@@ -147,6 +150,7 @@ export function ChatMessageItem({
   const { t } = useTranslation()
   const streaming = message.role === "assistant" && inFlightId !== null && message.id === `${inFlightId}:assistant`
   const provisional = streaming || message.stopped === true
+  const withheld = message.role === "assistant" && isWithheldAnswerNotice(message.content)
   const output = config?.onOpenGuide ? chatOutputs(message, context, provisional) : undefined
   const turnId = message.metadata?.turnId
   const originalQuestion = message.contextRecovery && turnId
@@ -172,7 +176,7 @@ export function ChatMessageItem({
         )}>
           {message.content ? (
             message.role === "assistant" && !provisional
-              ? <ChatAnswerMarkdown content={output?.body ?? message.content} />
+              ? <ChatAnswerMarkdown content={withheld ? t("aiChat.turn.withheld") : output?.body ?? message.content} />
               : <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
           ) : null}
           {message.attachmentNames?.length ? <ChatFileNames names={message.attachmentNames} /> : null}
@@ -220,9 +224,11 @@ export function ChatMessageItem({
           )
         )}
         {message.role === "assistant" && !provisional ? (
-          message.importTaskIds?.length && renderImportTask
-            ? message.importTaskIds.map(taskId => <Fragment key={taskId}>{renderImportTask(taskId)}</Fragment>)
-            : message.importTasks?.map(status => <ImportTaskStatusCard key={status.taskId} status={status} companyId={context?.companyId} />)
+          message.reviewBriefTaskId && renderImportReviewBrief
+            ? renderImportReviewBrief(message.reviewBriefTaskId)
+            : message.importTaskIds?.length && renderImportTask
+              ? message.importTaskIds.map(taskId => <Fragment key={taskId}>{renderImportTask(taskId)}</Fragment>)
+              : message.importTasks?.map(status => <ImportTaskStatusCard key={status.taskId} status={status} companyId={context?.companyId} />)
         ) : null}
         {output && <OutputCards messageId={message.id} outputs={output.outputs} missing={output.missing} onOpen={onOpenGuide} />}
         {message.role === "assistant" && !provisional && (() => {
@@ -389,7 +395,7 @@ export function ChatMessageItem({
             <span className="text-[11px] text-muted-foreground">
               {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
             </span>
-            {message.role === "assistant" && message.content && (
+            {message.role === "assistant" && message.content && !withheld && (
               <button
                 type="button"
                 onClick={() => onCopy(message.content, message.id)}
@@ -400,7 +406,7 @@ export function ChatMessageItem({
                 {copiedId === message.id ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
               </button>
             )}
-            {message.role === "assistant" && message.content && !readOnly && (
+            {message.role === "assistant" && message.content && !readOnly && !withheld && !message.contextRecovery && !message.recoveryPath && !message.reviewBriefTaskId && (
               <button
                 type="button"
                 onClick={() => onUseAnswerInForm(message.content)}

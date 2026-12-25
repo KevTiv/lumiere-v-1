@@ -6,7 +6,7 @@ import type {
 } from "@lumiere/ui/lib/import-task-status"
 import type { ChatMessageSourceRef } from "@lumiere/ui/lib/ai-chat-types"
 import { importTaskHasResults, importTaskNextView, importTaskStatusIsCurrent } from "@lumiere/ui/lib/import-task-status"
-import { parseSavedImportTask, type ChatImportScope, type ChatImportTask } from "./chat-import-task"
+import { parseScopedSavedImportTask, type ChatImportScope, type ChatImportTask } from "./chat-import-task"
 import { importTaskHref, pendingImportReviewId } from "./import-task-navigation"
 import { importAmountUnits, readImportWorkflow, reviewedRecordsSchema, type WorkflowFetch } from "./import-workflow"
 
@@ -259,11 +259,7 @@ async function readScopedImportTask(
     { cache: "no-store" },
   )
   if (!response.ok) throw new Error("Saved import is unavailable")
-  const body = await response.json()
-  if (body?.organizationId !== String(scope.organizationId)) {
-    throw new Error("Saved import organization changed")
-  }
-  return parseSavedImportTask(body, scope.companyId, taskId)
+  return parseScopedSavedImportTask(await response.json(), scope, taskId)
 }
 
 async function readImportTaskProjection(

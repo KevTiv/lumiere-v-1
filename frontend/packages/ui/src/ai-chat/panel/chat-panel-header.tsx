@@ -57,7 +57,7 @@ export function ChatPanelHeader({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-0.5 @min-[28rem]/chat-workspace:gap-1.5">
-        {history?.onNewChat && !modal && !historyOpen ? (
+        {history?.onNewChat && !modal ? (
           <Button variant="ghost" size="sm" className="px-2 pointer-coarse:min-w-11"
             aria-label={t("aiChat.history.newChat")} title={t("aiChat.history.newChat")} onClick={history.onNewChat}>
             <SquarePen aria-hidden="true" />

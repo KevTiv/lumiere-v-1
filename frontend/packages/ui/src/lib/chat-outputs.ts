@@ -1,3 +1,4 @@
+import { isWithheldAnswerNotice } from "@lumiere/erp-shared/ai-withheld-notice"
 import type { ChatContext, ChatMessage } from "./ai-chat-types"
 import { extractGuideFence, type GuideDraft, type GuideReference } from "./assistant-guide-types"
 
@@ -64,6 +65,7 @@ export function chatOutputs(
     message.role !== "assistant" ||
     provisional ||
     message.stopped ||
+    isWithheldAnswerNotice(content) ||
     metadata?.historyTruncated ||
     metadata?.outputUnavailable ||
     message.recoveryPath ||
@@ -89,7 +91,7 @@ export function chatOutputs(
     // Keep an invalid or unfinished generation readable as text only.
     return { body: content, outputs, missing: true }
   }
-  if (!request && !html && content.trim().length < 240) return { body: content, outputs }
+  if (!request && !html) return { body: content, outputs }
   const markdown = document?.body ?? content
   const draft: GuideDraft = {
     draftKey: `message:${metadata?.turnId ?? message.id}`,

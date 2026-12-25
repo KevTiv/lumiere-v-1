@@ -7,7 +7,7 @@ import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/aler
 import { Badge } from "@lumiere/ui/components/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@lumiere/ui/components/card"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
-import { mapRunObservation, type RunObservationView } from "./run-observation"
+import { mapRunObservation, type RunEconomicsView, type RunObservationView } from "./run-observation"
 import { runStatusLabel } from "./enum-labels"
 import { HarnessInspector } from "./harness-inspector"
 
@@ -72,6 +72,20 @@ export function SavedRunObservation({ companyId, runId }: { companyId: number; r
   return <RunObservation observation={observation} />
 }
 
+export function RunUsageSummary({ economics }: { economics: RunEconomicsView | null }) {
+  const { t } = useTranslation()
+  if (!economics) return null
+  return <>
+    {economics.outcomeUnknown ? <p role="status" className="text-sm font-medium">{t("aiHarness.ux.observation.unknown", { defaultValue: "The result of a provider request is unknown. Inspect the history before starting another request." })}</p> : null}
+    {economics.settledUnits !== null ? <p className="text-sm">{t("aiHarness.ux.observation.settled", { defaultValue: "Settled usage: {{amount}} {{currency}}", amount: (economics.settledUnits / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 6 }), currency: economics.currency ?? "units" })}</p> : null}
+    {economics.meteredUsage ? (
+      <p className="text-sm">{economics.meteredUsage.complete
+        ? economics.meteredUsage.totals.map((total) => `${total.actualUnits?.toLocaleString()} ${total.unit}`).join(" · ")
+        : t("aiHarness.ux.observation.meteredUnavailable", { defaultValue: "Metered usage is pending or unavailable." })}</p>
+    ) : null}
+  </>
+}
+
 export function RunObservation({ observation }: { observation: ObservationState }) {
   const { t } = useTranslation()
   if (observation.status === "idle") return null
@@ -97,14 +111,8 @@ export function RunObservation({ observation }: { observation: ObservationState 
           </div>
         </div>
       </CardHeader>
-      <CardContent>
-        {run.economics?.outcomeUnknown ? <p role="status" className="mb-3 text-sm font-medium">{t("aiHarness.ux.observation.unknown", { defaultValue: "The result of a provider request is unknown. Inspect the history before starting another request." })}</p> : null}
-        {run.economics?.settledUnits != null ? <p className="mb-3 text-sm">{t("aiHarness.ux.observation.settled", { defaultValue: "Settled usage: {{amount}} {{currency}}", amount: (run.economics.settledUnits / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 6 }), currency: run.economics.currency ?? "units" })}</p> : null}
-        {run.economics?.meteredUsage ? (
-          <p className="mb-3 text-sm">{run.economics.meteredUsage.complete
-            ? run.economics.meteredUsage.totals.map((total) => `${total.actualUnits?.toLocaleString()} ${total.unit}`).join(" · ")
-            : t("aiHarness.ux.observation.meteredUnavailable", { defaultValue: "Metered usage is pending or unavailable." })}</p>
-        ) : null}
+      <CardContent className="flex flex-col gap-3">
+        <RunUsageSummary economics={run.economics} />
         {run.transcript.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("aiHarness.runLifecycle.noToolSteps")}</p>
         ) : (

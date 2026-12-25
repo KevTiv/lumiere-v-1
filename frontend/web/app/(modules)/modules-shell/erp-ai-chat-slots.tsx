@@ -53,6 +53,7 @@ export interface ErpAiComposerContextProps {
   onDismissDiscountComparison: (id: string) => void
   runnerDiscovery: Awaited<ReturnType<typeof discoverRunners>> | undefined
   onRefreshRunners: () => void
+  selectedAgent: string
   selectedRunner: RunnerOption | undefined
   currentRunnerView: RunnerView | undefined
   onReattachRunner: (receipt: RunnerReceipt) => void
@@ -90,6 +91,7 @@ export function ErpAiComposerContext({
   onDismissDiscountComparison,
   runnerDiscovery,
   onRefreshRunners,
+  selectedAgent,
   selectedRunner,
   currentRunnerView,
   onReattachRunner,
@@ -144,16 +146,16 @@ export function ErpAiComposerContext({
           onDismiss={() => onDismissDiscountComparison(discountComparison.id)}
         />
       ) : null}
-      {runnerDiscovery?.enabled && operatingCompanyId ? (
+      {operatingCompanyId && (runnerDiscovery?.enabled || currentRunnerView || selectedAgent.startsWith("local:")) ? (
         <LocalRunnerControls
           key={historyScope}
           companyId={operatingCompanyId}
-          devices={runnerDiscovery.devices}
+          devices={runnerDiscovery?.devices ?? []}
           refresh={onRefreshRunners}
-          selectedLabel={selectedRunner?.label}
-          selectedFunding={selectedRunner?.provider.funding}
+          selectedValue={selectedAgent}
+          discoveryEnabled={Boolean(runnerDiscovery?.enabled)}
           view={currentRunnerView}
-          reattach={!hasPendingTurn && currentRunnerView && !currentRunnerView.activity.terminal
+          reattach={runnerDiscovery?.enabled && !hasPendingTurn && currentRunnerView?.detached
             ? () => onReattachRunner(currentRunnerView.receipt) : undefined}
         />
       ) : null}
