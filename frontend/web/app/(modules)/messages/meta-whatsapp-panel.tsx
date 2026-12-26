@@ -9,7 +9,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/ui/components/dialog"
 import { ErpModalBody, ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
-import { ArrowLeft, ChevronRight, Copy, Users } from "lucide-react"
+import { ProviderLogo } from "@lumiere/ui/components/provider-logo"
+import { ArrowLeft, ChevronRight, Copy } from "lucide-react"
 import { authorizedAccounts, reportLink, reportTemplate, type GroupPage, type MetaAccount, type MetaScope } from "@/lib/meta-whatsapp"
 
 export function MetaWhatsAppPanel({ organizationId }: { organizationId: bigint }) {
@@ -20,12 +21,15 @@ export function MetaWhatsAppPanel({ organizationId }: { organizationId: bigint }
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" className="min-h-11 sm:min-h-8" />}>
-        <Users />
+        <ProviderLogo provider="whatsapp" />
         {t("messages.meta.trigger", { defaultValue: "Reporting links and API groups" })}
       </DialogTrigger>
       <ErpModalContent size="form">
         <ErpModalHeader>
-          <DialogTitle>{t("messages.meta.title", { defaultValue: "WhatsApp business numbers" })}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <ProviderLogo provider="whatsapp" size="md" />
+            {t("messages.meta.title", { defaultValue: "WhatsApp business numbers" })}
+          </DialogTitle>
           <DialogDescription>
             {t("messages.meta.scope", { defaultValue: "Choose a business number for private register reports or check its API groups. Groups created in the phone app stay private." })}
           </DialogDescription>

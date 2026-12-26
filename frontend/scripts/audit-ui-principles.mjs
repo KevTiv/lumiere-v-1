@@ -91,7 +91,7 @@ export function auditSource(source, file) {
     if (ts.isImportDeclaration(node) && node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings)) {
       for (const spec of node.importClause.namedBindings.elements) {
         const imported = spec.propertyName?.text ?? spec.name.text
-        if (imported === "Sparkles" || imported === "IconSparkles") {
+        if (imported === "Sparkles" || imported === "IconSparkles" || imported === "SparklesIcon") {
           hard.push(`${file}:${lineOf(ast, spec)}: [no-sparkles] do not use ${imported}; pick a semantic icon`)
         }
       }
@@ -105,7 +105,7 @@ export function auditSource(source, file) {
         hard.push(`${file}:${lineOf(ast, node)}: [no-nested-modals] never nest <${tag}> inside another modal`)
       }
 
-      if (tag === "Sparkles" || tag === "IconSparkles") {
+      if (tag === "Sparkles" || tag === "IconSparkles" || tag === "SparklesIcon") {
         hard.push(`${file}:${lineOf(ast, node)}: [no-sparkles] do not render <${tag}>`)
       }
 
@@ -150,7 +150,7 @@ export function auditSource(source, file) {
               )
             }
             if (/\buppercase\b/.test(text)) {
-              advisory.push(`${file}:${lineOf(ast, strNode)}: [advisory:uppercase] avoid all-caps/eyebrow labels`)
+              hard.push(`${file}:${lineOf(ast, strNode)}: [no-uppercase-eyebrow] avoid all-caps/eyebrow labels`)
             }
             if ((inMenuItem || MENU_ITEM_TAGS.has(tag)) && /\bfont-mono\b/.test(text)) {
               hard.push(
@@ -309,10 +309,14 @@ function runSelfTest() {
     1,
   )
   assert.equal(
+    auditSource('const x = <p className="text-xs uppercase tracking-wide">Eyebrow</p>', "a.tsx").hard.length,
+    1,
+  )
+  assert.equal(
     auditSource('const x = <span>One · Two</span>', "a.tsx").advisory.length,
     1,
   )
-  console.log("UI principles guard: 14 self-tests passed")
+  console.log("UI principles guard: 15 self-tests passed")
 }
 
 if (process.argv.includes("--self-test")) {

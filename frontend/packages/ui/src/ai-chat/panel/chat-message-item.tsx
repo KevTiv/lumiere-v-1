@@ -288,7 +288,7 @@ export function ChatMessageItem({
                   <li key={sourceKey} className="[overflow-wrap:anywhere]">
                     <span
                       className={cn(
-                        "mr-1 inline-flex rounded px-1 py-px text-[11px] font-medium uppercase tracking-wide",
+"mr-1 inline-flex rounded px-1 py-px text-[11px] font-medium",
                         isLive ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
                       )}
                       title={src.snapshot_at ? t("aiChat.sourceAsOf", { time: src.snapshot_at }) : undefined}

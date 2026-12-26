@@ -198,9 +198,9 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
                     <div className="p-2 rounded-lg bg-primary/10">
                       <Icon className="h-5 w-5 text-primary" />
                     </div>
-                    <Badge variant="secondary">
+                    <span className="text-xs tabular-nums text-muted-foreground">
                       {t("settings.formConfig.formsCount", { count: module.forms.length })}
-                    </Badge>
+                    </span>
                   </div>
                   <CardTitle className="text-base mt-3">{module.name}</CardTitle>
                   <CardDescription className="text-sm">{module.description}</CardDescription>

@@ -770,7 +770,7 @@ function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
                 key={row.source}
                 className="flex flex-col gap-1 rounded-lg border p-3"
               >
-                <span className="text-xs font-medium uppercase text-muted-foreground">
+ <span className="text-xs font-medium text-muted-foreground">
                   {row.source}
                 </span>
                 <span className="text-lg font-semibold">{row.rows}</span>

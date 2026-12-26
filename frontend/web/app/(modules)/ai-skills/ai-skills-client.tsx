@@ -482,7 +482,7 @@ function AiSkillsLoaded({
           >
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm font-semibold">{skill.name}</p>
-              <span className="rounded-sm bg-muted px-2 py-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+ <span className="rounded-sm bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
                 {skillSourceLabel(t, skill)}
               </span>
             </div>

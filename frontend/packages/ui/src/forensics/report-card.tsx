@@ -144,12 +144,7 @@ export function ReportCard({ report, onClick, compact = false }: ReportCardProps
           {report.summary}
         </p>
 
-        {/* Category Badge */}
-        <div className="mt-3">
-          <Badge variant="secondary" className="text-xs">
-            {category.label}
-          </Badge>
-        </div>
+        <p className="mt-3 text-xs text-muted-foreground">{category.label}</p>
 
         {/* Meta Info */}
         <div className="flex items-center gap-4 mt-4 pt-3 border-t border-border">

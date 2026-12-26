@@ -83,7 +83,7 @@ export function SectionSidebar({
     <aside aria-label={t("proposalWorkspace.sectionSidebar.sections")} className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain bg-muted/30">
       {/* Sections header */}
       <div className="px-3 pt-3 pb-1 flex items-center justify-between shrink-0">
-        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{t("proposalWorkspace.sectionSidebar.sections")}</span>
+ <span className="text-xs font-semibold text-muted-foreground">{t("proposalWorkspace.sectionSidebar.sections")}</span>
         <button
           onClick={() => setShowTemplates((v) => !v)}
           className="p-0.5 rounded hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
@@ -100,7 +100,7 @@ export function SectionSidebar({
           <div className="max-h-48 overflow-y-auto">
             {libraryTemplates.length > 0 && (
               <>
-                <p className="px-3 pt-1 pb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+ <p className="px-3 pt-1 pb-0.5 text-[11px] text-muted-foreground">
                   Library
                 </p>
                 {libraryTemplates.map((tmpl) => (
@@ -117,7 +117,7 @@ export function SectionSidebar({
                   </button>
                 ))}
                 <div className="border-t border-border my-1" />
-                <p className="px-3 pt-1 pb-0.5 text-[11px] uppercase tracking-wide text-muted-foreground">
+ <p className="px-3 pt-1 pb-0.5 text-[11px] text-muted-foreground">
                   Quick titles
                 </p>
               </>
@@ -229,7 +229,7 @@ export function SectionSidebar({
       <div className="border-t border-border shrink-0">
         <button
           onClick={() => setShowDocs((v) => !v)}
-          className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide hover:bg-muted transition-colors"
+ className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted transition-colors"
         >
           <span className="flex items-center gap-1.5">
             <FileText className="h-3 w-3" />

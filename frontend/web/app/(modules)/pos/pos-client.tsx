@@ -331,7 +331,7 @@ function PosClientLoaded({
               ) : null}
               {adminActions.some(canRun) ? (
                 <div className="rounded-lg border border-border p-4">
-                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+ <p className="mb-3 text-xs font-semibold text-muted-foreground">
                     {t("pos.admin.operations")}
                   </p>
                   <div className="flex flex-wrap gap-2">

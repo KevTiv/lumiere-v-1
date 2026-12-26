@@ -4,7 +4,6 @@ import { useState, useRef, useEffect } from "react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { Badge } from "@/components/ui/badge"
 import { MarkdownView } from "@/components/ui/markdown-view"
 import {
   Play,
@@ -183,10 +182,10 @@ export function NotebookCellComponent({
           )}
         </div>
 
-        <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px]">
-          {cell.type === "code" ? <Code className="h-2.5 w-2.5" /> : <FileText className="h-2.5 w-2.5" />}
+        <span className="inline-flex items-center gap-1 px-1.5 text-xs text-muted-foreground">
+          {cell.type === "code" ? <Code className="h-3 w-3" aria-hidden="true" /> : <FileText className="h-3 w-3" aria-hidden="true" />}
           {cell.type}
-        </Badge>
+        </span>
 
         <div className="flex-1" />
 
