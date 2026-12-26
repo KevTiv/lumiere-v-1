@@ -1,0 +1,66 @@
+---
+description: "UI design, copy, layout, behavior, and consistency principles for Lumiere web and shared UI packages."
+globs: frontend/**/*.{ts,tsx,css}
+alwaysApply: false
+---
+
+# Lumiere UI Design Principles
+
+Apply these rules across `@lumiere/ui` (`frontend/packages/ui`) and `frontend/web`. Enforce rules in shared primitives first and propagate every change to sibling pages.
+
+## Text
+
+- Delete all text the user can act without. Do not over-explain with subtitles or sublabels.
+- Use customer language with one term per concept on every surface. Never leak internal codebase, database, or technical jargon into the UI.
+- Put helpful secondary explanations in tooltips or popovers (`ExplainPopover` / `MetricInfoPopover`), not directly on the page as sublabels or walls of text.
+- Show each fact once per page.
+- HTML inputs get 1 label only. Do not render helper sublabels beneath inputs—reserve space beneath inputs for validation errors (or error codes).
+- Write plain, literal copy. No slogans, cute headings, or "X, not Y" phrasing.
+- Buttons name the exact action (`Create invoice`, not `Submit`).
+- No eyebrow labels, zero-padded numbering (`01`, `02`), or all-caps headings/labels (`uppercase`).
+- Never join words with separator characters (`word · word`, `a | b`). Use a layout that fits the content.
+
+## Less UI
+
+- Keep views as minimal as reasonably possible. Avoid busy chrome and text walls.
+- Delete low-value data—unnecessary counts, timestamps, KPI tiles, and share bars—unless the user can directly act on them.
+- Use the fewest borders possible, and never nest borders (e.g., card inside card).
+- Never use a colored left border (`border-l-*`) as an accent.
+- Use `<Badge>` only for exceptions the user must notice (`Overdue`, `Failed`, `Blocked`), never for default states or plain metadata.
+- Use color only for meaning.
+- No glows, gradients (`bg-gradient-*`, `bg-linear-*`, SVG `<linearGradient>`), pulsing dots (`animate-ping` / `animate-pulse` outside skeletons), or decorative icons.
+- Never use `Sparkles` or `IconSparkles`. Pick a semantic icon that matches the action or concept.
+- Hide sections that do not apply. Show an empty state with a CTA only when the user can add the missing data.
+
+## Layout
+
+- Apply the proximity principle: group related items tightly and separate distinct groups with larger gaps.
+- Place each control directly next to the thing it changes.
+- Keep main content above the fold on a 14-inch laptop (`1440×900` / `1280×800`) and verify narrow widths (`390px`).
+- Give each view one dominant element.
+- Use the shared page container. Inside it, use the full available width before wrapping or truncating, and do not add arbitrary `max-w-*` caps to text.
+- Align items accurately and size sibling controls identically.
+- Prevent layout shift: reserve space for loading, hover, and selected states, and never change font weight (`font-semibold` / `font-bold`) on selection or active tabs.
+
+## Behavior
+
+- Make the full row clickable, with a cue visible before hover.
+- Show a summary first, and cap long inline lists with "Show more".
+- Use one skeleton matching the final layout. Never chain skeletons or flash an empty state while loading.
+- Use at most one filled primary button per view.
+- Never nest modals. Use inline confirmations, in-sheet views, or routes instead.
+- Keep tabs and filters in URL search params so views are shareable and survive refresh.
+
+## Consistency
+
+- Reuse shared `@lumiere/ui` components and apply changes across all sibling pages.
+- Keep pages simple without feeling bland—anchor each screen with one strong visual focal point.
+- Show provider/brand logos instead of plain text whenever possible for brands, dependencies, and integrations.
+- Use `font-mono` only for literal machine text (code, commands, IDs, SKUs, account codes) and existing button/badge themes. Dropdown and menu options always use the body font.
+- Draw charts with straight lines (`type="linear"` or `type="step"`) and square marks, and always render isolated data points.
+
+## Process & Cleanup
+
+- For large structural redesigns, create ~3 structurally different interactive prototype options, critique and delete excess UI, and wait for selection before implementing in production.
+- Study real product patterns (e.g., Mobbin) before redesigning.
+- Whenever UI is removed, delete all obsolete plumbing, props, styles, hooks, i18n keys, and dead tests in the same change.

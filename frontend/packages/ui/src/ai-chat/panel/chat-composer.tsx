@@ -12,9 +12,9 @@ import {
   Loader2,
   Paperclip,
   Send,
-  Sparkles,
   Square,
   User,
+  Wrench,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -258,7 +258,7 @@ export function ChatComposer({
           {showSkills && (
             <ActionSkillList
               className="mb-3"
-              items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
+              items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Wrench className="size-4" /> }))}
               selectedIds={selectedSkills.map(skill => skill.id)}
               activeId={focusedSkillId}
               matchingIds={matchingSkillIds}
@@ -493,7 +493,7 @@ export function ChatComposer({
           <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
             aria-controls={skillsId} aria-expanded={showSkills}
             onClick={() => openTool(showSkills ? null : "skills")}>
-            <Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />
+            <Wrench className="size-4 text-muted-foreground" aria-hidden="true" />
             {t("aiChat.deck.cards")}
             {selectedSkills.length ? <span>{selectedSkills.length}</span> : null}
           </Button>

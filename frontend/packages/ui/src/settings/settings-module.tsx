@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
+  Bot,
   User,
   Palette,
   Users,
@@ -27,7 +28,6 @@ import {
   Settings2,
   BookMarked,
   Building,
-  Sparkles,
   KeyRound,
 } from "lucide-react"
 import { UserManagement } from "./user-management"
@@ -49,7 +49,7 @@ const iconMap: Record<string, ComponentType<{ className?: string }>> = {
   settings2: Settings2,
   bookmarked: BookMarked,
   building: Building,
-  sparkles: Sparkles,
+  sparkles: Bot,
   keyround: KeyRound,
 }
 

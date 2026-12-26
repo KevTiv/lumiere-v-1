@@ -144,8 +144,6 @@ function SingleTile({ tile }: { tile: IosTile }) {
           <p className={cn("text-xs mt-1", colors.ringText)}>{tile.subtitle}</p>
         )}
       </div>
-
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
     </div>
   )
 }

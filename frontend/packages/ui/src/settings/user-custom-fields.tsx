@@ -27,12 +27,12 @@ import {
   Plus,
   Trash2,
   BookMarked,
-  Sparkles,
   Target,
   TrendingUp,
   Clock,
   Hash,
   Star,
+  Type,
   Loader2,
 } from "lucide-react"
 import type { FieldType, CreateFormFieldParams } from "../forms/config/types"
@@ -44,7 +44,7 @@ const simpleFieldTypes: {
   label: string
   icon: React.ComponentType<{ className?: string }>
 }[] = [
-  { value: "Text", label: "Text", icon: Sparkles },
+  { value: "Text", label: "Text", icon: Type },
   { value: "Number", label: "Number", icon: Hash },
   { value: "Rating", label: "Rating (1-5)", icon: Star },
   { value: "Slider", label: "Scale (1-10)", icon: TrendingUp },
@@ -297,7 +297,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
             <div className="space-y-3">
               {customFields.map((field) => {
                 const FieldIcon =
-                  simpleFieldTypes.find((ft) => ft.value === field.type)?.icon ?? Sparkles
+                  simpleFieldTypes.find((ft) => ft.value === field.type)?.icon ?? Type
                 return (
                   <div
                     key={field.fieldId}
@@ -462,7 +462,6 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
 function EmptyState({ title, hint }: { title: string; hint: string }) {
   return (
     <div className="text-center py-8 text-muted-foreground">
-      <Sparkles className="h-8 w-8 mx-auto mb-3 opacity-50" />
       <p className="text-sm">{title}</p>
       <p className="text-xs mt-1">{hint}</p>
     </div>

@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { Sparkles } from "lucide-react"
+import { MessageSquare } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { Textarea } from "@/components/ui/textarea"
@@ -239,7 +239,7 @@ export function SectionEditor({
       {/* AI suggestion strip */}
       {section.aiSuggestion && (
         <div className="mb-3 flex items-start gap-2 rounded-md bg-primary/5 border border-primary/20 px-3 py-2">
-          <Sparkles className="h-3.5 w-3.5 text-primary mt-0.5 shrink-0" />
+          <MessageSquare className="h-3.5 w-3.5 text-primary mt-0.5 shrink-0" aria-hidden="true" />
           <p className="text-xs text-muted-foreground leading-relaxed">{section.aiSuggestion}</p>
         </div>
       )}

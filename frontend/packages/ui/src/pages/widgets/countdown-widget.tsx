@@ -2,7 +2,6 @@
 
 import { cn } from "@/lib/utils"
 import {
-  widgetCountdownGradientClass,
   widgetCountdownBarClass,
   widgetAccentTileClass,
   type WidgetAccentKey,
@@ -29,10 +28,7 @@ function CountdownCard({ item }: { item: CountdownItem }) {
   return (
     <div
       className={cn(
-        "relative flex flex-col items-center justify-center rounded-(--panel-radius) p-4",
-        "bg-linear-to-b border backdrop-blur-sm",
-        "transition-[transform,width] duration-300 hover:scale-105",
-        widgetCountdownGradientClass[color]
+        "relative flex flex-col items-center justify-center rounded-(--panel-radius) border border-border bg-card p-4",
       )}
     >
       {/* Value */}
@@ -40,11 +36,11 @@ function CountdownCard({ item }: { item: CountdownItem }) {
         "text-4xl font-bold tabular-nums tracking-tighter",
         widgetAccentTileClass[color].ringText
       )}>
-        {String(item.value).padStart(2, '0')}
+        {String(item.value)}
       </span>
 
       {/* Unit */}
-      <span className="text-xs uppercase tracking-wider text-muted-foreground mt-1">
+      <span className="mt-1 text-xs text-muted-foreground">
         {item.unit}
       </span>
 

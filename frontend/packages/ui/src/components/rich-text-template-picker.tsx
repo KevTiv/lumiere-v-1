@@ -25,6 +25,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@lumiere/ui/components/popover"
+import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { useRichTextTemplates } from "@lumiere/ui/components/rich-text-template-provider"
 import { sanitizeRichTextTemplateHtml } from "@lumiere/ui/lib/document-template-designer"
 
@@ -323,21 +324,18 @@ function ScopedTemplatePicker({
                 defaultValue: "Loading templates…",
               })}
             </p>
-            <div
-              aria-hidden="true"
-              className="space-y-2 motion-safe:animate-pulse"
-            >
+            <div aria-hidden="true" className="space-y-2">
               {[0, 1].map((item) => (
                 <div
                   key={item}
                   className="flex gap-3 rounded-xl border border-border/60 p-3"
                 >
-                  <span className="h-20 w-14 shrink-0 rounded-md bg-muted" />
+                  <Skeleton className="h-20 w-14 shrink-0 rounded-md" />
                   <span className="flex flex-1 flex-col gap-2.5 py-1">
-                    <span className="h-3 w-2/3 rounded bg-muted" />
-                    <span className="h-2.5 w-full rounded bg-muted/70" />
-                    <span className="h-2.5 w-4/5 rounded bg-muted/70" />
-                    <span className="mt-auto h-2.5 w-10 rounded bg-muted" />
+                    <Skeleton className="h-3 w-2/3" />
+                    <Skeleton className="h-2.5 w-full" />
+                    <Skeleton className="h-2.5 w-4/5" />
+                    <Skeleton className="mt-auto h-2.5 w-10" />
                   </span>
                 </div>
               ))}

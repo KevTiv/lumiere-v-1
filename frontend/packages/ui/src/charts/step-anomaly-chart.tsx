@@ -1,7 +1,6 @@
 "use client"
 
 import { useCurrencyFormat } from "../lib/currency-context"
-import { useId } from "react"
 import { Area, Bar, CartesianGrid, ComposedChart, ReferenceDot, ReferenceLine, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartTooltip } from "../components/chart"
 import { cn } from "../lib/utils"
@@ -14,7 +13,7 @@ import {
   type ChartSeriesSpec,
   type ChartValueFormat,
 } from "../lib/chart-format"
-import { seriesChartConfig, valueTooltip } from "./chart-kit"
+import { renderActiveSquareDot, renderSquareDot, seriesChartConfig, valueTooltip } from "./chart-kit"
 
 export interface StepAnomalyChartProps {
   values: ChartDatum[]
@@ -60,7 +59,6 @@ export function StepAnomalyChart({
   className,
 }: StepAnomalyChartProps) {
   const { locale } = useCurrencyFormat()
-  const gradientId = `step-fill-${useId().replace(/:/g, "")}`
   const config = seriesChartConfig([series])
   const color = series.color ?? chartColor(0)
   const flagged = anomalyPoints(values, xAxisKey, series.key, anomalies)
@@ -69,12 +67,6 @@ export function StepAnomalyChart({
     <div className={cn("w-full", className)}>
       <ChartContainer config={config} className="aspect-auto h-[260px] w-full">
         <ComposedChart data={values} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={color} stopOpacity={0.3} />
-              <stop offset="95%" stopColor={color} stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
           <CartesianGrid vertical={false} strokeDasharray="3 3" />
           <XAxis dataKey={xAxisKey} tickLine={false} axisLine={false} tickMargin={8} minTickGap={12} />
           <YAxis
@@ -100,9 +92,10 @@ export function StepAnomalyChart({
               type="step"
               stroke={color}
               strokeWidth={2}
-              fill={`url(#${gradientId})`}
-              dot={false}
-              activeDot={{ r: 4 }}
+              fill={color}
+              fillOpacity={0.12}
+              dot={renderSquareDot(color, 5)}
+              activeDot={renderActiveSquareDot(color, 7)}
             />
           )}
           {flagged.map((point) => (
@@ -123,7 +116,7 @@ export function StepAnomalyChart({
         <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Anomalies">
           {flagged.map((point) => (
             <li key={String(point[xAxisKey])} className="flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-destructive" />
+              <span className="h-2 w-2 bg-destructive" />
               <span>
                 Unusual {String(point[xAxisKey])}:{" "}
                 <span className="font-medium tabular-nums text-foreground">

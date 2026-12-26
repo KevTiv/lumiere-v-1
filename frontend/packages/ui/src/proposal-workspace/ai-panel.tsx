@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { ChevronDown, ChevronRight, CheckCircle2, Circle, Sparkles, AlertCircle, PanelRightClose, PanelRightOpen } from "lucide-react"
+import { ChevronDown, ChevronRight, CheckCircle2, Circle, FileSearch, ListPlus, Loader2, AlertCircle, PanelRightClose, PanelRightOpen } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { riskLevelBadgeClass } from "@/lib/theme-colors"
@@ -132,7 +132,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
             <span className="text-[11px] text-muted-foreground writing-vertical-lr rotate-180 tracking-wider" style={{ writingMode: "vertical-lr" }}>
               {t("proposalWorkspace.aiPanel.aiAnalysis")}
             </span>
-            <Sparkles className="h-3.5 w-3.5 text-primary" />
+            <FileSearch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           </div>
         )}
       </div>
@@ -144,7 +144,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
       {/* Panel header */}
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-border shrink-0">
         <div className="flex items-center gap-1.5">
-          <Sparkles className="h-3.5 w-3.5 text-primary" />
+          <FileSearch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           <span className="text-xs font-semibold text-foreground">{t("proposalWorkspace.aiPanel.aiAnalysis")}</span>
         </div>
         <button
@@ -160,7 +160,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
       <div className="flex-1 overflow-y-auto">
         {isAnalyzing && (
           <div className="flex flex-col items-center justify-center py-12 gap-3">
-            <Sparkles className="h-6 w-6 text-primary animate-pulse" />
+            <Loader2 className="h-5 w-5 text-muted-foreground animate-spin" aria-hidden="true" />
             <p className="text-xs text-muted-foreground text-center px-4">{t("proposalWorkspace.aiPanel.analysingContent")}</p>
           </div>
         )}
@@ -174,7 +174,6 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
 
         {!analysis && !isAnalyzing && !analyzeError && (
           <div className="flex flex-col items-center justify-center py-12 gap-3 px-4">
-            <Sparkles className="h-8 w-8 text-muted-foreground/40" />
             <p className="text-xs text-muted-foreground text-center">
               {t("proposalWorkspace.aiPanel.helpText")}
             </p>
@@ -194,7 +193,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
             {/* Apply structure */}
             {analysis.suggestedSections.length > 0 && (
               <Button size="sm" variant="outline" className="w-full gap-1.5 text-xs" onClick={onApplyStructure}>
-                <Sparkles className="h-3 w-3" />
+                <ListPlus className="h-3 w-3" aria-hidden="true" />
                 {t("proposalWorkspace.aiPanel.applySuggestedStructure", { count: analysis.suggestedSections.length })}
               </Button>
             )}

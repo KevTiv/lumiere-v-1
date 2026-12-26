@@ -15,9 +15,9 @@ import {
   Copy,
   Check,
   MoreHorizontal,
+  Bot,
   Code,
   FileText,
-  Sparkles,
   GripVertical,
   Eye,
   EyeOff,
@@ -215,7 +215,7 @@ export function NotebookCellComponent({
             onClick={(e) => { e.stopPropagation(); onAIAssist(cell.content) }}
             title="AI Assist"
           >
-            <Sparkles className="h-3 w-3" />
+            <Bot className="h-3 w-3" aria-hidden="true" />
           </Button>
 
           <Button

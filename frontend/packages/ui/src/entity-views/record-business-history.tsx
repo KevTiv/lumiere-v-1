@@ -131,7 +131,7 @@ export function RecordHistorySources({ state, entries, coverage, companyId, hasM
     {onRefresh && <Button variant="outline" disabled={pending} onClick={onRefresh}>{t("recordChanges.retry")}</Button>}
   </div>;
   return <div className="min-w-0 space-y-3" aria-busy={pending} data-testid="record-history-sources">
-    {coverage && <p className="max-w-prose text-sm text-muted-foreground">{coverage}</p>}
+    {coverage && <p className="text-sm text-muted-foreground">{coverage}</p>}
     {!entries.length ? <p role="status" className="text-sm text-muted-foreground">{hasMore ? t("businessHistory.sourcesEmptyPage") : t("businessHistory.sourcesEmpty")}</p> : <ol className="min-w-0 divide-y rounded-lg border">
       {entries.map((entry) => <li key={entry.id} className="min-w-0 space-y-2 p-(--panel-padding)">
         <p className="break-words font-medium">{entry.fileName ?? t("businessHistory.fileUnavailable")}</p>

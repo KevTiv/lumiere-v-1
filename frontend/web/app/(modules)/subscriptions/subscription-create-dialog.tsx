@@ -7,7 +7,6 @@ import { useTranslation } from '@lumiere/i18n';
 import { Button, ModularForm, newSubscriptionForm, mergeSelectOptionsForFields, type FormConfig, type FormField } from '@lumiere/ui';
 import { Dialog, DialogDescription, DialogTitle } from '@lumiere/ui/components/dialog';
 import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from '@lumiere/ui/components/erp-modal';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@lumiere/ui/components/alert-dialog';
 import { useUnsavedChangesGuard } from '@lumiere/ui/forms/use-unsaved-changes-guard';
 import type { ModuleDataState } from '@lumiere/ui/lib/module-data-state';
 import { eligibleSubscriptionOrders, eligibleSubscriptionPlans, type SubscriptionScope, type WorkflowRow } from './subscription-workflow';
@@ -83,9 +82,26 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
           <DialogTitle>{t('subscriptions.workflow.newSubscription')}</DialogTitle>
           <DialogDescription>{t('subscriptions.workflow.stepProgress', { current: step + 1, total: STEPS.length, step: t(`subscriptions.workflow.steps.${STEPS[step]}`) })}</DialogDescription>
           <ol className="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label={t('subscriptions.workflow.stepsLabel')}>
-            {STEPS.map((name, index) => <li key={name} aria-current={index === step ? 'step' : undefined} className={index === step ? 'font-semibold' : 'text-muted-foreground'}>{index + 1}. {t(`subscriptions.workflow.steps.${name}`)}</li>)}
+            {STEPS.map((name, index) => <li key={name} aria-current={index === step ? 'step' : undefined} className={index === step ? 'font-medium text-foreground' : 'font-medium text-muted-foreground'}>{index + 1}. {t(`subscriptions.workflow.steps.${name}`)}</li>)}
           </ol>
         </ErpModalHeader>
+        {discarding ? (
+          <div
+            role="alert"
+            aria-labelledby="subscription-discard-title"
+            aria-describedby="subscription-discard-desc"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <p id="subscription-discard-title" className="text-sm font-medium text-foreground">{t('common.discardChanges.title')}</p>
+              <p id="subscription-discard-desc" className="text-xs text-muted-foreground">{t('common.discardChanges.navigate')}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setDiscarding(false)}>{t('common.discardChanges.keep')}</Button>
+              <Button type="button" variant="destructive" size="sm" onClick={onClose}>{t('common.discardChanges.discard')}</Button>
+            </div>
+          </div>
+        ) : null}
         {needsSetup ? <>
           <ErpModalBody>
             {!verified ? <><SubscriptionSourceNotice state={sourceState} /><Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button></> : <>
@@ -135,10 +151,5 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
         )}
       </ErpModalContent>
     </Dialog>
-    <AlertDialog open={discarding} onOpenChange={setDiscarding}>
-      <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>{t('common.discardChanges.title')}</AlertDialogTitle><AlertDialogDescription>{t('common.discardChanges.navigate')}</AlertDialogDescription></AlertDialogHeader>
-        <AlertDialogFooter><AlertDialogCancel>{t('common.discardChanges.keep')}</AlertDialogCancel><AlertDialogAction onClick={onClose}>{t('common.discardChanges.discard')}</AlertDialogAction></AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   </>;
 }
