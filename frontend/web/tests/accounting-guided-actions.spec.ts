@@ -130,8 +130,12 @@ test("Farm editors validate localized dates and submit the ISO values", async ({
 })
 
 async function openUsabilityForms(page: Page) {
-  await page.goto("/usability-forms", { timeout: 60_000, waitUntil: "domcontentloaded" })
-  await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+  // The dev server can serve this page before its client chunks are ready and then
+  // never hydrate it, so load it again instead of waiting on the same document.
+  await expect(async () => {
+    await page.goto("/usability-forms", { timeout: 60_000, waitUntil: "domcontentloaded" })
+    await expect(page.getByTestId("usability-forms-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 20_000 })
+  }).toPass({ timeout: 75_000 })
   await page.evaluate(async () => { await document.fonts.ready })
 }
 
