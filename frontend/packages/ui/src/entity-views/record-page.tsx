@@ -102,7 +102,7 @@ export function RecordPage({
   const { t } = useTranslation()
   const fullWidth = tabs.find((tab) => tab.id === activeTab)?.fullWidth
   return (
-    <div className={cn("min-w-0 space-y-(--group-gap)", className)} data-testid={`${testIdPrefix}-page`}>
+    <div className={cn("min-w-0 space-y-4", className)} data-testid={`${testIdPrefix}-page`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Breadcrumb className="min-w-0 max-w-full [overflow-wrap:anywhere]" aria-label={t("workspaceShell.breadcrumb", { defaultValue: "Breadcrumb" })} data-slot="record-breadcrumbs">
           <BreadcrumbList>
@@ -174,7 +174,7 @@ export function RecordPage({
         ) : null}
       </div>
 
-      <header className="space-y-(--section-gap)">
+      <header className="space-y-2.5">
         <div className={workspaceStyles.pageHeader} data-ui="page-header">
           <div className="min-w-0 space-y-1" data-ui="page-header-copy">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -260,22 +260,17 @@ export function RecordNextStepCard({
       aria-label={title}
       data-testid={testId}
       className={cn(
-        "rounded-lg border border-primary/25 bg-primary/[0.04] p-4 space-y-3",
+        "rounded-(--panel-radius) border border-border bg-card p-4 space-y-3",
         className,
       )}
     >
-      <div className="flex items-start gap-2.5">
-        <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </div>
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
-            {title}
-          </h2>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {description}
-          </p>
-        </div>
+      <div className="min-w-0 space-y-1">
+        <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+          {title}
+        </h2>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {description}
+        </p>
       </div>
       <Button
         type="button"

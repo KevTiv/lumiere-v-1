@@ -657,7 +657,7 @@ export function ModuleView({
               <ModulePageComposition
                 moduleId={config.id}
                 pageId={tab.id}
-                title={`${config.title} · ${tab.label}`}
+                title={`${config.title} — ${tab.label}`}
                 active={activeTab === tab.id}
                 sections={dashboardContent == null ? tab.sections : undefined}
                 historyBounds={showDashboardTimeRange ? dashboardHistoryBounds : undefined}
@@ -722,22 +722,27 @@ export function ModuleView({
 
                   {tab.type === "entity" && tab.entityConfig && !showAltView(tab) && (
                     <div className="space-y-3">
-                      {kpiStrips?.[tab.id] ? (
-                        <KpiStrip
-                          loading={kpiStrips[tab.id]!.loading}
-                          tiles={kpiStrips[tab.id]!.tiles.map((kpi) => ({
-                            key: kpi.key,
-                            label: kpi.label,
-                            value: kpi.value,
-                            hint: kpi.hint,
-                            tone: kpi.tone,
-                            active: activeKpiTile(kpiStrips[tab.id]!.tiles, selectedKpiKey(tab.id))?.key === kpi.key,
-                            onSelect: kpi.matches
-                              ? () => selectKpi(tab.id, toggleKpiKey(selectedKpiKey(tab.id), kpi.key))
-                              : undefined,
-                          }))}
-                        />
-                      ) : null}
+                      {(() => {
+                        const strip = kpiStrips?.[tab.id]
+                        if (!strip) return null
+                        // Only render actionable filter tiles above lists; passive KPI tiles consume fold space.
+                        const actionableTiles = strip.tiles.filter((kpi) => kpi.matches != null)
+                        if (actionableTiles.length === 0) return null
+                        return (
+                          <KpiStrip
+                            loading={strip.loading}
+                            tiles={actionableTiles.map((kpi) => ({
+                              key: kpi.key,
+                              label: kpi.label,
+                              value: kpi.value,
+                              hint: kpi.hint,
+                              tone: kpi.tone,
+                              active: activeKpiTile(actionableTiles, selectedKpiKey(tab.id))?.key === kpi.key,
+                              onSelect: () => selectKpi(tab.id, toggleKpiKey(selectedKpiKey(tab.id), kpi.key)),
+                            }))}
+                          />
+                        )
+                      })()}
                       {activeTab === tab.id && historyField && (
                         <div className="flex flex-wrap items-center gap-2.5">
                           <HistoryPeriodSelect

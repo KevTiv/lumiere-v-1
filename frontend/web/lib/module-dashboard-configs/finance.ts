@@ -119,27 +119,10 @@ export const accountingDashboard: DashboardConfig = {
           data: { value: 0, max: 0, label: "Collected", stats: [] },
         },
         {
-          id: "acc-aging-share",
-          type: "share-bar",
-          title: "Open invoices and bills by due date",
-          width: "1/2",
-          data: {
-            segments: [
-              { key: "Current", label: "Current", color: "hsl(var(--chart-2))" },
-              { key: "1-30", label: "1–30 days", color: "hsl(var(--chart-1))" },
-              { key: "31-60", label: "31–60 days", color: "hsl(var(--chart-3))" },
-              { key: "61-90", label: "61–90 days", color: "hsl(var(--chart-4))" },
-              { key: "90+", label: "90+ days", color: "hsl(var(--destructive))" },
-            ],
-            rows: [],
-            emptyLabel: "No open invoices or bills in this company.",
-          },
-        },
-        {
           id: "acc-top-customers",
           type: "ranked-bars",
           title: "Top Customers",
-          width: "1/2",
+          width: "full",
           data: { items: [], emptyLabel: "No posted invoices in this period." },
         },
         {
