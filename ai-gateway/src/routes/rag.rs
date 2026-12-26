@@ -20,7 +20,9 @@ use crate::{
     error::{AppError, AppResult},
     harness::{
         fetch_authorized_live_snapshots, filter_entity_refs_by_allowed_types,
-        follow_up_reference::{anchors_apply, asks_to_open_anchor, NamedRecord},
+        follow_up_reference::{
+            anchors_apply, asks_to_open_anchor, has_reference_phrase, NamedRecord,
+        },
         format_live_context_block,
         record_lookup::{lookup_for_chat, recovery_record_kind, RecordKind, RecordLookup},
         resolve_snapshot_candidates, resolve_snapshot_candidates_with_anchors,
@@ -300,6 +302,8 @@ fn record_recovery(
     let answer = match reason {
         ContextRecovery::AmbiguousRecord =>
             "More than one record matches. Use the exact reference or select a record.",
+        ContextRecovery::MissingContext =>
+            "No record is selected for this question. Open a record and choose Ask Lumière, or include its exact reference.",
         _ => "No matching record is available in this company. Check the reference or select a record.",
     };
     let mut reply = ungenerated_reply(answer, false, Vec::new(), false);
@@ -1655,6 +1659,21 @@ pub async fn post_rag(
             recheck_related_guides(&state, &actor, org_id, req.company_id, &related_guides).await;
         related_guides = fresh_guides.references;
         guide_retrieval_degraded |= fresh_guides.degraded;
+        if !ui_record
+            && matches!(named_record, NamedRecord::None)
+            && related_guides.is_empty()
+            && !retrieval_degraded
+            && !guide_retrieval_degraded
+            && has_reference_phrase(&req.query)
+        {
+            let mut response = record_recovery(
+                ContextRecovery::MissingContext,
+                recovery_record_kind(&req.query, Some(module_label)),
+                &req.ui_action_offers,
+            );
+            response.earlier_context_unavailable = earlier_context_unavailable;
+            return Ok(Json(response));
+        }
         // A healthy search that found nothing reads differently when the
         // company has never been indexed. A failed count is a degraded index.
         let coverage = if related_guides.is_empty()

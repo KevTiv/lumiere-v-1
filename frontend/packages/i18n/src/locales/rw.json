@@ -3325,7 +3325,6 @@
         "inspectionLoadFailed": "Igenzura ry'ibimenyetso ntiryashoboye gufunguka.",
         "inspectionUnavailable": "Serivisi y'igenzura ry'ibimenyetso ntiboneka.",
         "lineageNotFound": "Nta nkomoko y'ibimenyetso yabonetse kuri iyi nyandiko.",
-        "noPersistedClaims": "Iki gikorwa nta ngingo z'ibisubizo bibitse gifite.",
         "nodeKeyRequired": "Andika urufunguzo rw'ipfundo ry'intambwe y'uruhererekane rw'akazi.",
         "reviewFailed": "Isuzuma ntiryashoboye kubikwa.",
         "reviewerRequired": "Uburenganzira bw'umusuzumi burakenewe.",
@@ -3363,6 +3362,14 @@
       "reviewRequired": "Isuzuma rirakenewe",
       "reviewedBy": "· byasuzumwe na {{reviewer}}",
       "reviewerOnly": "Umusuzumi gusa",
+      "run": {
+        "answerWithheld": "Nta gisubizo cyatangajwe.",
+        "noPublishedClaims": "Nta ngingo zatangajwe ziboneka kuri iki gikorwa.",
+        "reason": "Impamvu: {{reason}}",
+        "reasonUnavailable": "Nta mpamvu y’igenzura iboneka kuri iki gikorwa.",
+        "repairAttempts": "Inshuro zo kugerageza gukosora: {{count}}",
+        "verificationBlocked": "Igenzura ryahagaritswe"
+      },
       "saved": "Byabitswe",
       "scopeUnknown": "Urugero ntiruzwi",
       "sessionIdentity": "Ikigo n'umwirondoro w'umusuzumi biva muri sesiyo yawe.",

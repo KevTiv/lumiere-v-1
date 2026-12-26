@@ -22,18 +22,22 @@ import { evidenceInspectionMatchesTarget, mapEvidenceInspection, type EvidenceIn
 import { EvidenceReviewQueuePanel } from "./evidence-review-queue-panel"
 import { RagOutcomesPanel } from "./rag-outcomes-panel"
 import { HarnessInspector } from "./harness-inspector"
-import { availabilityLabel, claimKindLabel, evidenceMethodLabel, evidenceOutcomeLabel, evidenceStatusLabel, linkStateLabel, reviewTargetLabel } from "./enum-labels"
+import { availabilityLabel, claimKindLabel, evidenceMethodLabel, evidenceOutcomeLabel, evidenceStatusLabel, linkStateLabel, reviewTargetLabel, runStatusLabel } from "./enum-labels"
+import { mapRunObservation, type RunObservationView } from "./run-observation"
+import { RunUsageSummary } from "./run-observation-panel"
 
 interface EvidenceReviewerPanelProps {
   companies: JsonObject[]
 }
 
-type RequestState =
+type RequestState<T = EvidenceInspectionView> =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "denied"; message: string }
   | { status: "error"; message: string }
-  | { status: "success"; data: EvidenceInspectionView }
+  | { status: "success"; data: T }
+
+type LinkedRun = { run: RunObservationView; claimId: number | null }
 
 type MutationState = { status: "idle" } | { status: "loading" } | { status: "success"; message: string } | { status: "error"; message: string }
 
@@ -47,15 +51,32 @@ function parseIds(value: string): number[] | null {
 }
 
 export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps) {
-  const { t } = useTranslation()
   const searchParams = useSearchParams()
+  return <EvidenceReviewer
+    key={JSON.stringify([searchParams.get("companyId"), searchParams.get("runId")])}
+    companies={companies}
+    searchParams={searchParams}
+  />
+}
+
+function EvidenceReviewer({ companies, searchParams }: EvidenceReviewerPanelProps & { searchParams: ReturnType<typeof useSearchParams> }) {
+  const { t } = useTranslation()
   const companyOptions = useMemo(() => companyRowsToSelectOptions(companies), [companies])
-  const linkedRunId = Number(searchParams.get("runId"))
-  const [companyId, setCompanyId] = useState(() => companyOptions.find((option)=>option.value===searchParams.get("companyId"))?.value ?? companyOptions[0]?.value ?? "")
+  const linkedRunId = parsePositiveId(searchParams.get("runId"))
+  const [linkedCompanyId] = useState(() => {
+    const requested = parsePositiveId(searchParams.get("companyId"))
+    return requested !== null ? String(requested) : companyOptions[0]?.value ?? ""
+  })
+  const [companyId, setCompanyId] = useState(() =>
+    linkedRunId !== null ? linkedCompanyId
+      : companyOptions.find((option) => option.value === linkedCompanyId)?.value ?? companyOptions[0]?.value ?? "",
+  )
+  const showLinkedRun = linkedRunId !== null && parsePositiveId(linkedCompanyId) !== null && companyId === linkedCompanyId
   const [kind, setKind] = useState<EvidenceTargetKind>(()=>searchParams.get("kind")==="claim" ? "claim" : "decision")
   const [targetId, setTargetId] = useState(()=>{ const raw=searchParams.get("id"); return raw && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)) ? raw : "" })
   const [nodeKey, setNodeKey] = useState("")
   const [request, setRequest] = useState<RequestState>({ status: "idle" })
+  const [runRequest, setRunRequest] = useState<RequestState<LinkedRun>>({ status: "idle" })
   const [decisionTitle, setDecisionTitle] = useState("")
   const [captureOpen, setCaptureOpen] = useState(false)
   const decisionTitleInput = useRef<HTMLInputElement>(null)
@@ -143,70 +164,59 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
   }
 
   useEffect(() => {
-    const runId = Number(searchParams.get("runId"))
-    const requestedCompanyId = Number(searchParams.get("companyId"))
-    if (!Number.isSafeInteger(runId) || runId <= 0) return
-    const selectedCompanyId =
-      Number.isSafeInteger(requestedCompanyId) && requestedCompanyId > 0
-        ? requestedCompanyId
-        : Number(companyId)
-    if (!Number.isSafeInteger(selectedCompanyId) || selectedCompanyId <= 0) return
-
-    if (String(selectedCompanyId) !== companyId) {
-      setCompanyId(String(selectedCompanyId))
-    }
-    let cancelled = false
-    const linkedRequestId = ++inspectionRequest.current
+    const selectedCompanyId = parsePositiveId(linkedCompanyId)
+    if (!showLinkedRun || linkedRunId === null || selectedCompanyId === null) return
+    const controller = new AbortController()
+    const initialInspection = inspectionRequest.current
+    setRunRequest({ status: "loading" })
     void (async () => {
-      setRequest({ status: "loading" })
       try {
         const response = await fetch("/api/ai/evidence/runs/inspect", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ companyId: selectedCompanyId, runId }),
+          body: JSON.stringify({ companyId: selectedCompanyId, runId: linkedRunId, metadataOnly: true }),
+          signal: controller.signal,
         })
-        const payload = await response.json().catch(() => ({})) as JsonObject
-        if (cancelled || linkedRequestId !== inspectionRequest.current) return
         if (!response.ok) {
-          setRequest({
-            status: response.status === 401 || response.status === 403 ? "denied" : "error",
-            message:
-              typeof payload.error === "string"
-                ? payload.error
-                : t("aiHarness.evidenceReviewer.errors.runInspectionLoadFailed"),
-          })
+          if (controller.signal.aborted) return
+          if (response.status === 401 || response.status === 403) {
+            setRunRequest({ status: "denied", message: t("aiHarness.evidenceReviewer.errors.reviewerRequired") })
+          } else {
+            setRunRequest({ status: "error", message: response.status === 404
+              ? t("aiHarness.runLifecycle.errors.runNotFound")
+              : t("aiHarness.evidenceReviewer.errors.runInspectionLoadFailed") })
+          }
           return
         }
-        const claimIds = Array.isArray(payload.claimIds)
-          ? payload.claimIds.filter(
-              (value): value is number => Number.isSafeInteger(value) && Number(value) > 0,
-            )
-          : []
-        const claimId = claimIds[0]
-        if (!claimId) {
-          setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.noPersistedClaims") })
+        const payload = await response.json().catch(() => null) as JsonObject | null
+        if (controller.signal.aborted) return
+        const run = mapRunObservation(payload)
+        if (!run || run.runId !== linkedRunId || !Array.isArray(payload?.claimIds)) {
+          setRunRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.inspectionIncomplete") })
           return
         }
+        // A failed legacy run is not proof of a specific verdict or a released claim.
+        const claimId = run.status === "completed" && run.answerOutcome?.released !== false ? run.claimIds[0] ?? null : null
+        setRunRequest({ status: "success", data: { run, claimId } })
+        if (claimId === null || initialInspection !== inspectionRequest.current) return
         setKind("claim")
         setTargetId(String(claimId))
+        setReviewOutcome("supported")
         await loadInspection({ kind: "claim", id: claimId, companyId: selectedCompanyId })
       } catch {
-        if (!cancelled && linkedRequestId === inspectionRequest.current) {
-          setRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.runInspectionUnavailable") })
+        if (!controller.signal.aborted) {
+          setRunRequest({ status: "error", message: t("aiHarness.evidenceReviewer.errors.runInspectionUnavailable") })
         }
       }
     })()
-    return () => {
-      cancelled = true
-    }
-    // Run deep links are intentionally resolved once per URL/company selection.
+    return () => controller.abort()
+    // Resolve the exact link, not drafts or translation changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams])
+  }, [linkedCompanyId, linkedRunId, showLinkedRun])
 
   const exportLinkedRun = async () => {
-    const parsedCompanyId = Number(companyId)
-    if (!Number.isSafeInteger(linkedRunId) || linkedRunId <= 0
-      || !Number.isSafeInteger(parsedCompanyId) || parsedCompanyId <= 0) return
+    const parsedCompanyId = parsePositiveId(linkedCompanyId)
+    if (!showLinkedRun || linkedRunId === null || parsedCompanyId === null) return
     const response = await fetch("/api/ai/evidence/runs/export", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -308,12 +318,18 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
         <p className="text-sm text-muted-foreground">
           {t("aiHarness.ux.evidence.description", { defaultValue: "Choose a company, open an item from its review queue, and read the supporting evidence before recording your assessment." })}
         </p>
-        {Number.isSafeInteger(linkedRunId) && linkedRunId > 0 ? (
-          <Button type="button" variant="outline" className="mt-2 w-fit" onClick={() => void exportLinkedRun()}>
-            <Download data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.exportRun", { id: linkedRunId })}
-          </Button>
-        ) : null}
       </div>
+
+      {showLinkedRun && runRequest.status === "loading" ? <Skeleton className="h-36 w-full" /> : null}
+      {showLinkedRun && runRequest.status === "denied" ? (
+        <Alert variant="destructive"><ShieldX /><AlertTitle>{t("aiHarness.evidenceReviewer.accessDenied")}</AlertTitle><AlertDescription>{runRequest.message}</AlertDescription></Alert>
+      ) : null}
+      {showLinkedRun && runRequest.status === "error" ? (
+        <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("aiHarness.evidenceReviewer.inspectionUnavailable")}</AlertTitle><AlertDescription>{runRequest.message}</AlertDescription></Alert>
+      ) : null}
+      {showLinkedRun && runRequest.status === "success" ? (
+        <LinkedRunSummary data={runRequest.data} onExport={() => void exportLinkedRun()} />
+      ) : null}
 
       <Card>
         <CardHeader>
@@ -328,6 +344,8 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
                   onValueChange={(value) => changeTarget(() => {
                     captureEventRef.current = null
                     setCompanyId(value)
+                    setTargetId("")
+                    setRunRequest({ status: "idle" })
                     setAdoptedClaims("")
                     setMutation({ status: "idle" })
                   })}
@@ -446,7 +464,7 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
 
 
 
-      {request.status === "idle" ? <EmptyReviewerState /> : null}
+      {request.status === "idle" && !showLinkedRun ? <EmptyReviewerState /> : null}
       {request.status === "loading" ? <ReviewerSkeleton /> : null}
       {request.status === "denied" ? (
         <Alert variant="destructive"><ShieldX /><AlertTitle>{t("aiHarness.evidenceReviewer.accessDenied")}</AlertTitle><AlertDescription>{request.message}</AlertDescription></Alert>
@@ -479,6 +497,43 @@ export function EvidenceReviewerPanel({ companies }: EvidenceReviewerPanelProps)
         </Card>
       ) : null}
     </div>
+  )
+}
+
+function parsePositiveId(value: string | null): number | null {
+  if (!value || !/^[1-9]\d*$/.test(value)) return null
+  const id = Number(value)
+  return Number.isSafeInteger(id) ? id : null
+}
+
+function LinkedRunSummary({ data: { run, claimId }, onExport }: { data: LinkedRun; onExport: () => void }) {
+  const { t } = useTranslation()
+  const outcome = run.answerOutcome
+  const withheld = outcome?.released === false
+  const reason = outcome?.withholdReason
+  const repairs = outcome?.repairAttempts
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle className="text-base">{t("aiHarness.runLifecycle.runNumber", { id: run.runId })}</CardTitle>
+          <Badge variant="outline">{runStatusLabel(t, run.status)}</Badge>
+          {reason ? <Badge variant="outline">{t("aiHarness.evidenceReviewer.run.verificationBlocked")}</Badge> : null}
+        </div>
+        {withheld ? <CardDescription>{t("aiHarness.evidenceReviewer.run.answerWithheld")}</CardDescription> : null}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2 text-sm">
+        {reason ? <p>{t("aiHarness.evidenceReviewer.run.reason", { reason: t(`aiHarness.ragOutcomes.reasons.${reason}`) })}</p> : null}
+        {!reason && (withheld || (!outcome && run.status === "failed")) ? <p>{t("aiHarness.evidenceReviewer.run.reasonUnavailable")}</p> : null}
+        {!withheld && claimId === null ? <p>{t("aiHarness.evidenceReviewer.run.noPublishedClaims")}</p> : null}
+        {repairs != null && repairs > 0 ? <p>{t("aiHarness.evidenceReviewer.run.repairAttempts", { count: repairs })}</p> : null}
+        {run.tokensUsed !== null ? <p>{t("aiHarness.runLifecycle.tokenCount", { count: run.tokensUsed })}</p> : null}
+        <RunUsageSummary economics={run.economics} />
+        <Button type="button" variant="outline" className="mt-2 self-start" onClick={onExport}>
+          <Download data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.exportRun", { id: run.runId })}
+        </Button>
+      </CardContent>
+    </Card>
   )
 }
 

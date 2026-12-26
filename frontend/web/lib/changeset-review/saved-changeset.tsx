@@ -5,6 +5,7 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { apiFetch } from "../api-fetch"
+import type { ImportChangesetFocus } from "../import-task-navigation"
 import { ChangesetReview } from "./changeset-review"
 import {
   canWrite,
@@ -20,6 +21,7 @@ import {
   earlierActivity,
   previewScopeKey,
   readChangeset,
+  resolveChangesetFocus,
   sourceHref,
   type PreviewScope,
 } from "./model"
@@ -41,7 +43,9 @@ async function checkpointKey(key: string) {
 
 type Options = Pick<LiveActions, "onHandoff" | "renderSuggestion"> & { producer?: Producer }
 
-function LiveChangeset({ scope, producer = "erp", ...options }: Options & { scope: PreviewScope }) {
+function LiveChangeset({
+  scope, producer = "erp", focus, onClearFocus, ...options
+}: Options & { scope: PreviewScope; focus?: ImportChangesetFocus; onClearFocus?: () => void }) {
   const { i18n } = useTranslation()
   const label = reviewLabels(i18n?.language)
   const key = previewScopeKey(scope)
@@ -107,6 +111,7 @@ function LiveChangeset({ scope, producer = "erp", ...options }: Options & { scop
     query.isError || query.isPaused || !data || typeof data.preview === "string"
       ? undefined
       : data.preview
+  const initialFocus = preview && focus ? resolveChangesetFocus(preview, focus) : undefined
   const disabled = preview ? disabledWriteAdapters(preview, producer) : []
   return (
     <div className="space-y-2 py-2">
@@ -123,10 +128,18 @@ function LiveChangeset({ scope, producer = "erp", ...options }: Options & { scop
       )}
       {!preview ? (
         <p role="alert">{label(data?.preview === "denied" ? "denied" : "unavailable")}</p>
+      ) : focus && !initialFocus ? (
+        <div className="space-y-2" role="status">
+          <p>{label("staleFocus")}</p>
+          <Button type="button" variant="outline" onClick={onClearFocus}>
+            {label("openCurrentComparison")}
+          </Button>
+        </div>
       ) : (
         <ChangesetReview
           key={preview.revision}
           data={preview}
+          initialFocus={initialFocus}
           live={{
             ...options,
             busy,
@@ -159,26 +172,44 @@ export function SavedChangeset({
   taskId,
   grantRevision,
   reviewIds,
+  focus,
+  onClearFocus,
   ...options
 }: Options & {
   scope: Pick<PreviewScope, "identity" | "organizationId" | "companyId">
   taskId: string
   grantRevision?: number
   reviewIds: readonly string[]
+  focus?: ImportChangesetFocus
+  onClearFocus?: () => void
 }) {
   const { i18n } = useTranslation()
   const label = reviewLabels(i18n?.language)
-  const [open, setOpen] = useState(false)
+  const focusKey = focus ? `${focus.revision}:${focus.groupId}` : undefined
+  const [expanded, setExpanded] = useState<{ focusKey?: string; open: boolean }>()
+  const open = expanded && expanded.focusKey === focusKey ? expanded.open : !!focus
   const [sample, setSample] = useState(false)
   const selected = { ...scope, taskId, grantRevision, reviewIds }
   return (
     <div className="mb-3 min-w-0 space-y-2 text-sm">
       <details
+        open={open}
         className="rounded-md border px-3"
-        onToggle={(event) => setOpen(event.currentTarget.open)}
+        onToggle={(event) => setExpanded({ focusKey, open: event.currentTarget.open })}
       >
         <summary className="cursor-pointer py-3 font-medium">{label("title")}</summary>
-        {open && <LiveChangeset key={previewScopeKey(selected)} scope={selected} {...options} />}
+        {open && (
+          <LiveChangeset
+            key={JSON.stringify([previewScopeKey(selected), focus])}
+            scope={selected}
+            focus={focus}
+            onClearFocus={() => {
+              setExpanded({ open: true })
+              onClearFocus?.()
+            }}
+            {...options}
+          />
+        )}
       </details>
       {Sample && (
         <details
