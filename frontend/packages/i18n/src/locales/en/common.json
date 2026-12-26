@@ -1,5 +1,7 @@
 {
   "common": {
+    "showLess": "Show less",
+    "showMoreRemaining": "Show more ({{count}} remaining)",
     "submissionReview": {
       "rate_basis": "Rate source",
       "entry": "Timesheet entry",

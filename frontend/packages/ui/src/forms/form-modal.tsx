@@ -97,6 +97,7 @@ export function FormModal({
   const [formRevision, setFormRevision] = React.useState(0)
   const [confirmingDiscard, setConfirmingDiscard] = React.useState(false)
   const submittingRef = React.useRef(false)
+  const focusBeforeConfirmRef = React.useRef<HTMLElement | null>(null)
   const draftStorageKey = useFormDraftStorageKey(config.id, draftKey)
   const [submitting, setSubmitting] = React.useState(false)
   const loadingState = initialState?.status === "loading" ? initialState : undefined
@@ -121,6 +122,8 @@ export function FormModal({
     // Closing during a save loses the form and its eventual failure feedback.
     if (!next && (loadingBlocksDismissal || submittingRef.current || isPending)) return
     if (!next && dirty && !hasDurableRecovery) {
+      // The prompt takes focus; remember where to put it back on "Keep editing".
+      if (!confirmingDiscard) focusBeforeConfirmRef.current = document.activeElement as HTMLElement | null
       setConfirmingDiscard(true)
       return
     }
@@ -215,7 +218,7 @@ export function FormModal({
 
         {confirmingDiscard ? (
           <div
-            role="alert"
+            role="alertdialog"
             aria-labelledby={`discard-title-${config.id}`}
             aria-describedby={`discard-desc-${config.id}`}
             data-testid="discard-changes-dialog"
@@ -237,7 +240,11 @@ export function FormModal({
                 variant="outline"
                 size="sm"
                 data-testid="discard-changes-keep"
-                onClick={() => setConfirmingDiscard(false)}
+                autoFocus
+                onClick={() => {
+                  setConfirmingDiscard(false)
+                  focusBeforeConfirmRef.current?.focus()
+                }}
               >
                 {t("common.discardChanges.keep", { defaultValue: "Keep editing" })}
               </Button>

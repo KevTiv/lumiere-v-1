@@ -5114,6 +5114,8 @@
     }
   },
   "common": {
+    "showLess": "Erekana bike",
+    "showMoreRemaining": "Erekana ibindi ({{count}} bisigaye)",
     "submissionReview": {
       "rate_basis": "Inkomoko y’igiciro",
       "entry": "Ibyanditswe",
