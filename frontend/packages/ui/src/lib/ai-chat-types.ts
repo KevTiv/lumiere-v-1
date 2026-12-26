@@ -65,6 +65,8 @@ export interface ChatMessage {
   attachmentNames?: string[]
   /** Saved selectors whose current status must be checked by the import workspace. */
   importTaskIds?: string[]
+  /** Selector only; the import owner reauthorizes the brief when it is opened. */
+  reviewBriefTaskId?: string
   metadata?: {
     model?: string
     tokens?: number

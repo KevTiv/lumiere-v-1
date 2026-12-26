@@ -1,19 +1,22 @@
 "use client"
 
-import { useState, type ComponentProps, type MutableRefObject } from "react"
+import { useRef, useState, type ComponentProps, type MutableRefObject } from "react"
 import { Button } from "@lumiere/ui/components/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@lumiere/ui/components/dropdown-menu"
+import { Ellipsis } from "lucide-react"
 import { ChatHistoryPanel, type AIChatPanel } from "@lumiere/ui"
 import { useUpdateAiChatSession } from "@lumiere/query-hooks/hooks/ai-memory"
 import { toast } from "sonner"
 import { i18n } from "@lumiere/i18n"
 import { MAX_ASSISTANT_PINS, assistantSessionDate } from "@/lib/assistant-history"
 import { assistantHistoryLink, type useAssistantChatHistory } from "@/lib/use-assistant-chat-history"
-import { historyModuleLabel, type InFlightTurn } from "./chat-helpers"
+import { historyModuleLabel, storedRunnerReceipt, type InFlightTurn } from "./chat-helpers"
 
 export interface UseErpAiChatHistoryPropsParams {
   readScope: Parameters<typeof useUpdateAiChatSession>[0]
   actorHistoryScope: string | null
   historyScope: string
+  runnerReceiptKey: string
   sessionKey: string | null | undefined
   operatingCompanyId: number | null | undefined
   availableHistory: boolean
@@ -21,12 +24,15 @@ export interface UseErpAiChatHistoryPropsParams {
   allowedActionModules: readonly string[]
   inFlight: MutableRefObject<Map<string, InFlightTurn>>
   currentHistoryScope: MutableRefObject<string>
+  onNewChat: () => void
+  onDiscardContext: () => void
 }
 
 export function useErpAiChatHistoryProps({
   readScope,
   actorHistoryScope,
   historyScope,
+  runnerReceiptKey,
   sessionKey,
   operatingCompanyId,
   availableHistory,
@@ -34,8 +40,11 @@ export function useErpAiChatHistoryProps({
   allowedActionModules,
   inFlight,
   currentHistoryScope,
+  onNewChat,
+  onDiscardContext,
 }: UseErpAiChatHistoryPropsParams): ComponentProps<typeof AIChatPanel>["history"] {
   const updateChatSession = useUpdateAiChatSession(readScope)
+  const [undoArchiveScope, setUndoArchiveScope] = useState<string | null>(null)
   const [rename, setRename] = useState<{ scope: string; title: string } | null>(null)
   const [historyCommandError, setHistoryCommandError] = useState<{ scope: string; message: string } | null>(null)
 
@@ -44,25 +53,44 @@ export function useErpAiChatHistoryProps({
   const openRename = rename?.scope === historyScope ? rename : null
   const visibleHistoryError = historyCommandError?.scope === historyScope ? historyCommandError.message : null
   const setHistoryOpen = (open: boolean) => history.updateFilters({ open })
+  const pendingConversation = useRef(false)
+  const runUnsettled = () => inFlight.current.has(historyScope) || Boolean(storedRunnerReceipt(runnerReceiptKey))
 
+  const commandDisabled = !conversation || updateChatSession.isPending || runUnsettled()
   const changeConversation = async (change: { archived: boolean } | { title: string }) => {
-    if (!sessionKey || !conversation || inFlight.current.has(historyScope) || currentHistoryScope.current !== historyScope) return
+    if (!sessionKey || !conversation || runUnsettled() || pendingConversation.current
+      || currentHistoryScope.current !== historyScope) return
+    pendingConversation.current = true
     setHistoryCommandError(null)
     try {
       await updateChatSession.mutateAsync({ sessionKey, ...change })
-      if (currentHistoryScope.current === historyScope) setRename(null)
+      if (currentHistoryScope.current !== historyScope) return
+      setRename(null)
+      if ("archived" in change) {
+        setUndoArchiveScope(change.archived ? historyScope : null)
+        toast.success(change.archived ? i18n.t("aiChat.history.archivedToast") : i18n.t("aiChat.history.restoredToast"))
+      }
     } catch (error) {
       if (currentHistoryScope.current === historyScope) setHistoryCommandError({
         scope: historyScope,
         message: error instanceof Error ? error.message : i18n.t("aiChat.history.updateFailed", { defaultValue: "The conversation could not be updated." }),
       })
+    } finally {
+      pendingConversation.current = false
     }
   }
 
   const historyActions = conversation ? (
-    <div className="min-w-0 space-y-1">
+    <div className="flex min-w-0 flex-wrap items-center gap-1">
+      {/* Full-screen chat is modal. Keep Undo within the active conversation's focus boundary. */}
+      {!openRename && history.archived && undoArchiveScope === historyScope ? (
+        <Button type="button" size="sm" variant="outline" disabled={commandDisabled}
+          onClick={() => { void changeConversation({ archived: false }) }}>
+          {i18n.t("aiChat.history.undoArchive")}
+        </Button>
+      ) : null}
       {openRename ? (
-        <form className="flex flex-wrap items-center gap-1" onSubmit={event => {
+        <form className="flex min-w-0 flex-wrap items-center gap-1" onSubmit={event => {
           event.preventDefault()
           if (openRename.title.trim()) void changeConversation({ title: openRename.title.trim() })
         }}>
@@ -75,24 +103,33 @@ export function useErpAiChatHistoryProps({
           <Button size="sm" variant="ghost" type="button" onClick={() => setRename(null)}>{i18n.t("common.cancel")}</Button>
         </form>
       ) : (
-        <div className="flex flex-wrap items-center gap-1">
-          <Button size="sm" variant="ghost" disabled={updateChatSession.isPending || inFlight.current.has(historyScope)}
-            onClick={() => setRename({ scope: historyScope, title: conversationTitle })}>{i18n.t("aiChat.history.rename", { defaultValue: "Rename" })}</Button>
-          <Button size="sm" variant="ghost" disabled={updateChatSession.isPending || inFlight.current.has(historyScope)}
-            onClick={() => { void changeConversation({ archived: !history.archived }) }}>
-            {history.archived ? i18n.t("aiChat.history.restore", { defaultValue: "Restore" }) : i18n.t("aiChat.history.archive", { defaultValue: "Archive" })}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => {
-            if (!operatingCompanyId || !sessionKey) return
-            const href = assistantHistoryLink({ companyId: operatingCompanyId, sessionKey })
-            void navigator.clipboard.writeText(new URL(href, window.location.origin).href).then(
-              () => toast.success(i18n.t("aiChat.history.linkCopied", { defaultValue: "Conversation link copied." })),
-              () => toast.error(i18n.t("aiChat.history.linkFailed", { defaultValue: "The conversation link could not be copied." })),
-            )
-          }}>{i18n.t("aiChat.history.copyLink", { defaultValue: "Copy link" })}</Button>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon" variant="ghost" aria-label={i18n.t("aiChat.history.conversationActions")}>
+              <Ellipsis aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem disabled={commandDisabled}
+              onSelect={() => setRename({ scope: historyScope, title: conversationTitle })}>
+              {i18n.t("aiChat.history.rename")}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={commandDisabled}
+              onSelect={() => { void changeConversation({ archived: !history.archived }) }}>
+              {history.archived ? i18n.t("aiChat.history.restore") : i18n.t("aiChat.history.archive")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => {
+              if (!operatingCompanyId || !sessionKey) return
+              const href = assistantHistoryLink({ companyId: operatingCompanyId, sessionKey })
+              void navigator.clipboard.writeText(new URL(href, window.location.origin).href).then(
+                () => toast.success(i18n.t("aiChat.history.linkCopied")),
+                () => toast.error(i18n.t("aiChat.history.linkFailed")),
+              )
+            }}>{i18n.t("aiChat.history.copyLink")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
-      {visibleHistoryError ? <p role="alert" className="max-w-full break-words text-xs text-destructive">{visibleHistoryError}</p> : null}
+      {visibleHistoryError ? <p role="alert" className="max-w-full basis-full break-words text-xs text-destructive">{visibleHistoryError}</p> : null}
     </div>
   ) : null
 
@@ -117,7 +154,8 @@ export function useErpAiChatHistoryProps({
 
   return {
     open: history.filters.open,
-    onNewChat: history.newChat,
+    onNewChat,
+    onDiscardContext,
     onToggle: () => setHistoryOpen(!history.filters.open),
     title: conversation ? conversationTitle : undefined,
     actions: historyActions,
@@ -154,7 +192,6 @@ export function useErpAiChatHistoryProps({
         modules={historyModules}
         onModuleChange={module => history.updateFilters({ module })}
         onSelect={entry => history.selectThread(entry.key, entry.messageId)}
-        onNewChat={history.newChat}
         onBack={() => setHistoryOpen(false)}
         loading={history.list.isPending || history.list.isFetchingNextPage}
         error={history.list.isError}

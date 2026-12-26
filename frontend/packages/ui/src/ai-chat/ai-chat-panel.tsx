@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { defaultAtCommands, type ChatMessageSourceRef } from "@/lib/ai-chat-types"
 import { useTranslation } from "@lumiere/i18n"
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../components/alert-dialog"
 import { Dialog, DialogTitle } from "../components/dialog"
 import { ErpModalBody, ErpModalContent } from "../components/erp-modal"
 import type { ChatOutputFormat } from "../lib/chat-outputs"
@@ -88,6 +89,7 @@ function AIChatConversation({
   onOpenSavedImports,
   importTaskContent,
   renderImportTask,
+  renderImportReviewBrief,
   importCompanyLabel,
   importFileNames,
   importFocusedFileNames,
@@ -110,6 +112,7 @@ function AIChatConversation({
   const input = draft?.value ?? localInput
   const setInput = draft?.onChange ?? setLocalInput
   const readOnly = Boolean(history?.archived || history?.unavailable)
+  const [composerConfirmation, setComposerConfirmation] = useState<"new" | "discard" | null>(null)
 
   const messages: LocalChatMessage[] = []
   const knownTurns = new Set<string>()
@@ -291,6 +294,28 @@ function AIChatConversation({
     ? t("aiChat.workspace.openFull", { defaultValue: "Open full workspace" })
     : t("aiChat.workspace.dockBesideErp", { defaultValue: "Dock beside ERP" })
   const inFlightId = (turnProjection?.settled === false ? turnProjection.id : null)
+  const hasDraft = Boolean(input.trim() || fileState.attachmentFiles.length || skillState.selectedSkills.length || focusedFileNames?.length)
+  const canDiscard = hasDraft && !readOnly && !pending && !fileState.fileImportBusy
+  // Saved threads keep their text and skill choices; staged local files don't
+  // survive a thread switch and are never carried to the new conversation.
+  const startNewChat = () => {
+    if (fileState.fileImportBusy) return
+    if (fileState.attachmentFiles.length || (!history?.title && canDiscard))
+      setComposerConfirmation("new")
+    else history?.onNewChat?.()
+  }
+  const discardComposer = () => {
+    setInput("")
+    fileState.setAttachmentDraft({ scope: fileScope, files: [] })
+    fileState.setAttachmentError(null)
+    skillDraft.replace([])
+    skillState.openTool(null)
+    setOutputFormat("answer")
+    setSendError(null)
+    onClearImportFocus?.()
+    history?.onDiscardContext?.()
+  }
+  const startingFromSaved = composerConfirmation === "new" && Boolean(history?.title)
   const contextDetails = (
     <ChatContextDetails
       moduleLabel={moduleLabel}
@@ -320,7 +345,7 @@ function AIChatConversation({
         title={panelTitle}
         docked={docked}
         modal={modal}
-        history={history}
+        history={history?.onNewChat ? { ...history, onNewChat: startNewChat } : history}
         historyOpen={historyOpen}
         historyId={historyId}
         historyToggleRef={historyToggleRef}
@@ -407,6 +432,7 @@ function AIChatConversation({
                       onRetryQuestion={(retry) => { void handleSend(retry) }}
                       onOpenSavedImports={onOpenSavedImports}
                       renderImportTask={renderImportTask}
+                      renderImportReviewBrief={renderImportReviewBrief}
                       renderCitation={renderCitation}
                       renderMessageActions={renderMessageActions}
                       onOpenGuide={handleOpenGuide}
@@ -488,7 +514,14 @@ function AIChatConversation({
             fileImportBusy={fileState.fileImportBusy}
             fileImportError={fileState.fileImportError}
             onImportFiles={(files) => { void fileState.handleImportFiles(files) }}
-            composerContext={composerContext}
+            composerContext={<>
+              {composerContext}
+              {history?.onNewChat && canDiscard ? (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setComposerConfirmation("discard")}>
+                  {t("aiChat.history.discardDraft")}
+                </Button>
+              ) : null}
+            </>}
             moduleLabel={moduleLabel}
             activeViewLabel={activeViewLabel}
             importCompanyLabel={importCompanyLabel}
@@ -530,6 +563,24 @@ function AIChatConversation({
           </aside>
         ) : null}
       </div>
+      <AlertDialog open={composerConfirmation !== null} onOpenChange={next => { if (!next) setComposerConfirmation(null) }}>
+        <AlertDialogContent finalFocus={() => inputRef.current}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{startingFromSaved ? t("aiChat.history.confirmNewChat") : t("aiChat.history.confirmDiscardDraft")}</AlertDialogTitle>
+            <AlertDialogDescription>{startingFromSaved ? t("aiChat.history.newChatDraftDescription") : t("aiChat.history.discardDraftDescription")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <Button type="button" variant="destructive" disabled={fileState.fileImportBusy || (!startingFromSaved && pending)}
+              onClick={() => {
+                if (!composerConfirmation) return
+                if (!startingFromSaved) discardComposer()
+                setComposerConfirmation(null)
+                if (composerConfirmation === "new") history?.onNewChat?.()
+              }}>{startingFromSaved ? t("aiChat.history.newChat") : t("aiChat.history.discardDraft")}</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {overlayContent}
     </section>
   )

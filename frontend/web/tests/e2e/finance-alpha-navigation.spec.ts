@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test"
 import { activeTabEntityTable, gotoModule, scalarQueryId } from "./helpers"
 
 const EXPANDED = ["workflows", "manufacturing", "distributor", "farm-batches", "pos", "proposals", "projects", "hr"]
-const VISIBLE = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "products", "warehouse", "inventory", "fleet", "reports", "subscriptions", "expenses", "documents", "calendar", "settings", "ai-harness", "ai-skills", ...EXPANDED]
+// Full inventory remains accessible from Warehouse and command search.
+const SIDEBAR_LINKS = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "products", "warehouse", "fleet", "reports", "subscriptions", "expenses", "documents", "calendar", "settings", "ai-harness", "ai-skills", ...EXPANDED]
 const HIDDEN = ["messages", "map", "helpdesk", "forensics", "trackers", "ai-action-drafts", "iot"]
 const sidebar = (page: Page) => page.locator('[data-testid="dashboard-sidebar"]:visible')
 
@@ -20,11 +21,11 @@ async function expectFinanceNavigation(page: Page) {
   await expect(sidebar(page)).toHaveCount(1)
   await expect.poll(() => sidebar(page).locator("nav a").evaluateAll((links) =>
     links.map((link) => link.getAttribute("href")?.slice(1)).sort(),
-  )).toEqual([...VISIBLE].sort())
+  )).toEqual([...SIDEBAR_LINKS].sort())
   for (const id of HIDDEN) await expect(sidebar(page).getByTestId(`sidebar-link-${id}`)).toHaveCount(0)
   await expect(sidebar(page).getByRole("button", { name: "Open Journal", exact: true })).toHaveCount(0)
   await expect(sidebar(page).getByRole("button", { name: "Open Notebook", exact: true })).toHaveCount(0)
-  await expect(page.getByTestId("notification-bell")).toHaveCount(0)
+  await expect(page.getByTestId("notification-bell")).toBeVisible()
 }
 
 async function expectVisibleReceipt(page: Page, receiptId: number) {
@@ -71,7 +72,7 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
       await page.keyboard.press("Control+k")
       const palette = page.getByRole("dialog", { name: "Command Palette", exact: true })
       await expect(palette).toBeVisible()
-      for (const name of ["Accounting", "Sales", "Purchasing", "Products", "Warehouse", "Inventory", "Fleet", "Reports", "Expenses", "Settings", "Workflows", "Manufacturing", "Projects", "Proposals", "AI Harness", "AI Skills"]) {
+      for (const name of ["Accounting", "Sales", "Purchasing", "Products", "Warehouse", "Inventory", "Fleet", "Reports", "Expenses", "Settings", "Workflows", "Manufacturing", "Projects", "Proposals", "AI Operations", "AI Skills"]) {
         await expect(palette.getByRole("option", { name, exact: true })).toBeVisible()
       }
       for (const name of ["Messages", "Journal", "Notebook", "Helpdesk", "IoT"]) {
@@ -112,6 +113,9 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
       && url.searchParams.get("tab") === "stock"
       && url.searchParams.get("ownerQueue") === "low-stock")
     await expect(page.getByTestId("owner-queue-scope")).toContainText("Low-stock alerts")
+    const inventory = page.getByTestId("warehouse-open-full-inventory")
+    await expect(inventory).toBeVisible()
+    await expect(inventory).toHaveAttribute("href", "/inventory")
     await page.goBack()
     await expect(page.getByTestId("module-view-reports")).toBeVisible()
     expect(writes).toEqual([])

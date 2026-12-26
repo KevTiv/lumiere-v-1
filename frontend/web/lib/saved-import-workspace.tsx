@@ -36,6 +36,7 @@ import {
   isImportTaskView,
   pendingImportReviewId,
   pendingImportReviews,
+  type ImportChangesetFocus,
   type ImportTaskView,
 } from "./import-task-navigation"
 import {
@@ -55,6 +56,7 @@ import type { ImportPreparationSection } from "./import-preparation"
 import { SavedImportTrace } from "./saved-import-trace"
 import { SavedChangeset } from "./changeset-review/saved-changeset"
 import { ImportDestinationGuide } from "./import-destination-guide"
+import { ImportReviewBriefCard } from "./import-review-brief-card"
 
 export function SavedImportWorkspace({
   scope,
@@ -62,6 +64,7 @@ export function SavedImportWorkspace({
   view,
   initialReviewId,
   reviewFilter,
+  changesetFocus,
   resumeAtNextStep = false,
   preparationTarget,
   inspectionOnly = false,
@@ -75,6 +78,7 @@ export function SavedImportWorkspace({
   view: ImportTaskView
   initialReviewId?: string
   reviewFilter?: "needs_review"
+  changesetFocus?: ImportChangesetFocus
   resumeAtNextStep?: boolean
   preparationTarget?: ImportPreparationSection["targetEntity"]
   inspectionOnly?: boolean
@@ -119,6 +123,7 @@ export function SavedImportWorkspace({
     if (task) onTaskFocus?.(task)
   }, [task, onTaskFocus])
   const [reviewId, setReviewId] = useState(initialReviewId)
+  const [briefOpen, setBriefOpen] = useState(false)
   const [heldRunId, setHeldRunId] = useState<string>()
   useEffect(() => setReviewId(initialReviewId), [initialReviewId])
   const [executionView, setExecutionView] = useState<"preview" | "results">(
@@ -170,9 +175,12 @@ export function SavedImportWorkspace({
     [reviews],
   )
   const eligibleCheckpointReview = checkpointReview && allowedReviewIds.includes(checkpointReview) ? checkpointReview : undefined
+  const linkedQueueUnavailable = reviewFilter === "needs_review" &&
+    !!initialReviewId && !allowedReviewIds.includes(initialReviewId)
   const selectedReviewId = reviewId && allowedReviewIds.includes(reviewId)
     ? reviewId
-    : ((!initialReviewId && view !== "preview" ? eligibleCheckpointReview : undefined) ??
+    : linkedQueueUnavailable ? undefined :
+    ((!initialReviewId && view !== "preview" ? eligibleCheckpointReview : undefined) ??
       (view === "preview" ? reviews?.find(review => review.confirmed > 0)?.id : pendingImportReviewId(reviews)) ??
       allowedReviewIds[0])
   const selectedReview = reviews?.find(item => item.id === selectedReviewId)
@@ -429,6 +437,14 @@ export function SavedImportWorkspace({
           </Button>}
         </div>
       </header>
+      {canReview && task.status === "needs_review" && preparationApproved && (
+        <details onToggle={(event) => setBriefOpen(event.currentTarget.open)}>
+          <summary className="cursor-pointer py-2 text-sm font-medium">
+            {t("settings.importReview.brief.reviewNext", { defaultValue: "Review next" })}
+          </summary>
+          {briefOpen && <ImportReviewBriefCard scope={scope} taskId={taskId} />}
+        </details>
+      )}
       {task.handoff && (
         <div ref={handoffPanel} tabIndex={-1} className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ImportTaskHandoff
@@ -738,6 +754,7 @@ export function SavedImportWorkspace({
         </TabsContent>
         <TabsContent value="decisions" keepMounted>
           {view === "decisions" && allowImport && !saved.busy && !saved.pointer &&
+            !changesetFocus &&
             task.requestId === taskId && task.companyId === String(scope.companyId) &&
             task.handoff?.canManage !== false && selectedReview && (
               <ImportDestinationGuide
@@ -749,16 +766,40 @@ export function SavedImportWorkspace({
                 onPreview={() => navigate("preview", selectedReview.id, true)}
               />
             )}
-          {view === "decisions" && canReview && !saved.busy && selectedReviewId && (
+          {view === "decisions" && canReview && !saved.busy && (changesetFocus || linkedQueueUnavailable) && (
+            <Button type="button" variant="outline" onClick={() => onNavigate("decisions")}>
+              {t("settings.importReview.brief.openAllDecisions", { defaultValue: "Open all decisions" })}
+            </Button>
+          )}
+          {view === "decisions" && canReview && !saved.busy &&
+            (changesetFocus ? allowedReviewIds.length > 0 : selectedReviewId) && (
             <SavedChangeset
               scope={scope}
               taskId={taskId}
               grantRevision={task.handoff?.revision}
               reviewIds={allowedReviewIds}
+              focus={changesetFocus}
+              onClearFocus={() => onNavigate("decisions")}
               onHandoff={task.handoff?.canManage ? () => handoffPanel.current?.focus() : undefined}
             />
           )}
-          {canReview && selectedReviewId ? (
+          {view === "decisions" && canReview && !saved.busy &&
+            (linkedQueueUnavailable || (changesetFocus && !selectedReviewId)) && (
+              <p role="status" className="py-2 text-sm">
+                {t("settings.importTask.reviewLinkUnavailable", {
+                  defaultValue: "This linked review is no longer available for the saved import.",
+                })}
+              </p>
+            )}
+          {view === "decisions" && canReview && !saved.busy &&
+            reviewFilter === "needs_review" && selectedReview?.pending === 0 && (
+              <p role="status" className="py-2 text-sm">
+                {t("settings.importTask.reviewLinkResolved", {
+                  defaultValue: "This linked source review no longer has pending rows.",
+                })}
+              </p>
+            )}
+          {!changesetFocus && canReview && selectedReviewId ? (
             <ImportReviewWorkspace
               key={`${selectedReviewId}:${reviewFilter ?? ""}`}
               organizationId={scope.organizationId}
@@ -791,14 +832,14 @@ export function SavedImportWorkspace({
                 refreshTask()
               }}
             />
-          ) : (
+          ) : !changesetFocus && !linkedQueueUnavailable ? (
             <p className="py-3 text-sm text-muted-foreground">
               {t("settings.importTask.noReviews", {
                 defaultValue:
                   "Choose how to use the saved files in Sources. Prepared review groups will appear here.",
               })}
             </p>
-          )}
+          ) : null}
         </TabsContent>
         {canTrace && view === "trace" && (
           <TabsContent value="trace">

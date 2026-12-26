@@ -32,6 +32,7 @@ import { assistantPresentationReply } from "@/lib/assistant-native-actions"
 import type { useModulePageComposition } from "@/lib/module-page-composition"
 import type { buildAiUiContext } from "@lumiere/query-hooks/ai-ui-context"
 import { mapRagSourceToChatSource, storedRunnerReceipt, type TurnProgress } from "./chat-helpers"
+import type { ScopedRunnerView } from "./chat-local-runner"
 
 export type PersistExchangeArgs = {
   userText: string
@@ -50,6 +51,7 @@ export type PersistExchangeArgs = {
   requestId?: string
   guides?: GuideReference[]
   importTaskIds?: string[]
+  reviewBriefTaskId?: string
   recoveryPath?: ChatMessage["recoveryPath"]
   contextRecovery?: ChatMessage["contextRecovery"]
   retryOfTurnId?: string
@@ -85,7 +87,7 @@ export async function runLocalRunnerTurn(params: {
   ensureSession: (question?: string) => Promise<void>
   setProgress: (progress: TurnProgress, canStop?: boolean) => void
   setReattachedAttempt: Dispatch<SetStateAction<string | undefined>>
-  setRunnerView: Dispatch<SetStateAction<{ scope: string; view: RunnerView } | undefined>>
+  setRunnerView: (update: ScopedRunnerView) => void
   saveReply: SaveReplyFn
 }) {
   const {
@@ -119,12 +121,15 @@ export async function runLocalRunnerTurn(params: {
   const activeReceipt = receipt
   if (currentHistoryScope.current === historyScope) setReattachedAttempt(receipt.attemptId)
   try { window.sessionStorage.setItem(runnerReceiptKey, JSON.stringify(receipt)) } catch { /* Browser storage may be unavailable. */ }
-  const showActivity = (activity: RunnerView["activity"], reconnecting: boolean) => {
-    if (!signal.aborted && currentHistoryScope.current === historyScope) {
-      setRunnerView({ scope: historyScope, view: { receipt: activeReceipt, activity, reconnecting } })
+  let latestActivity = initialRunnerActivity()
+  const showActivity = (activity: RunnerView["activity"], reconnecting: boolean, detached = false) => {
+    latestActivity = activity
+    // Keep background thread activity, but never project it after the actor or grants change.
+    if (isCurrent()) {
+      setRunnerView({ scope: historyScope, view: { receipt: activeReceipt, activity, reconnecting, detached } })
     }
   }
-  showActivity(initialRunnerActivity(), false)
+  showActivity(latestActivity, false)
   const clearReceipt = () => {
     try {
       if (storedRunnerReceipt(runnerReceiptKey)?.attemptId === activeReceipt.attemptId) {
@@ -136,6 +141,9 @@ export async function runLocalRunnerTurn(params: {
   const final = await followRunnerTurn(operatingCompanyId, receipt, signal, (activity, reconnecting) => {
     if (activity.terminal?.type === "verified") verifiedActivity = activity
     else showActivity(activity, reconnecting)
+  }).catch((error: unknown) => {
+    showActivity(latestActivity, false, true)
+    throw error
   })
   if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
   if (final?.type === "cancelled") {
@@ -146,7 +154,10 @@ export async function runLocalRunnerTurn(params: {
     clearReceipt()
     throw new Error(final.message)
   }
-  if (final?.type !== "verified") throw new Error("The local runner result is unconfirmed.")
+  if (final?.type !== "verified") {
+    showActivity(latestActivity, false, true)
+    throw new Error("The local runner result is unconfirmed.")
+  }
   const answer = assistantAnswer({
     answer: final.answer, sources: final.sources ?? [], run_id: final.run_id,
     verification: { outcome: "admitted", methods: ["runner_evidence"], limitations: [] },

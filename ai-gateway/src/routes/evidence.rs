@@ -29,6 +29,8 @@ use crate::{
         Inspection, KnowledgeRetrieval, Viewer,
     },
     orchestrator::review_queue::{build_queue, DEFAULT_QUEUE_LIMIT},
+    orchestrator::text_answer_gate::WithholdReason,
+    routes::rag_outcome::{self, OUTCOME_STEP_TOOL},
     state::AppState,
     wire_decode::{row_string_with_alias as row_text, row_u64},
 };
@@ -130,6 +132,15 @@ pub struct RunTranscriptStep {
     pub error: bool,
 }
 
+/// Closed-vocabulary metadata only; never includes the persisted step payload.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RunAnswerOutcome {
+    released: bool,
+    withhold_reason: Option<WithholdReason>,
+    repair_attempts: u32,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunEvidenceInspection {
@@ -145,12 +156,14 @@ pub struct RunEvidenceInspection {
     pub claims: Vec<Inspection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub economics: Option<RunEconomicsSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answer_outcome: Option<RunAnswerOutcome>,
 }
 
 impl RunEvidenceInspection {
     /// The run review only needs identifiers, bounded tool metadata and usage.
     fn metadata(&self) -> Value {
-        json!({
+        let mut metadata = json!({
             "runId": self.run_id,
             "status": self.status,
             "stepCount": self.step_count,
@@ -159,7 +172,11 @@ impl RunEvidenceInspection {
             "contributionIds": self.contribution_ids,
             "claimIds": self.claim_ids,
             "economics": self.economics,
-        })
+        });
+        if let Some(outcome) = &self.answer_outcome {
+            metadata["answerOutcome"] = json!(outcome);
+        }
+        metadata
     }
 }
 
@@ -236,6 +253,9 @@ fn enforce_run_byte_bound(
     if !fits(inspection)? {
         inspection.answer = None;
         inspection.error_message = None;
+    }
+    if !fits(inspection)? {
+        inspection.answer_outcome = None;
     }
     if !fits(inspection)? {
         return Err(AppError::Forbidden(
@@ -741,53 +761,55 @@ fn redacted_step(row: &Value, metadata_only: bool) -> Option<RunTranscriptStep> 
     })
 }
 
-async fn inspect_run(
-    state: &AppState,
+fn run_answer_outcome(rows: &[Value], company_id: u64) -> Option<(u64, RunAnswerOutcome)> {
+    // The query is scoped to the exact run and tool. Refuse an ambiguous outcome
+    // before decoding it, even if only one of the returned rows is valid.
+    let [row] = rows else { return None };
+    let step_id = row_u64(row, "id", "id")?;
+    let outcome = rag_outcome::parse_row(row)?;
+    if outcome.company_id != company_id {
+        return None;
+    }
+    Some((
+        step_id,
+        RunAnswerOutcome {
+            released: outcome.released,
+            withhold_reason: outcome.withhold_reason.filter(|_| !outcome.released),
+            repair_attempts: outcome.repair_attempts,
+        },
+    ))
+}
+
+fn suppress_chat_lineage(run: &Value, status: &str, outcome: Option<&RunAnswerOutcome>) -> bool {
+    #[derive(Deserialize)]
+    struct RunSurface<'a> {
+        surface: &'a str,
+    }
+    // Claims may have been stored before the final access check. The writer
+    // marks RAG runs at creation so an unfinished/failed run without outcome
+    // telemetry still cannot expose unpublished claims through this route.
+    outcome.is_some_and(|outcome| !outcome.released)
+        || (status != "completed"
+            && row_text(run, "inputsJson", "inputs_json").is_some_and(|inputs| {
+                serde_json::from_str::<RunSurface<'_>>(&inputs)
+                    .is_ok_and(|inputs| inputs.surface == "rag_generation")
+            }))
+}
+
+#[derive(Default)]
+struct RunClaimLineage {
+    contribution_ids: Vec<u64>,
+    claim_ids: Vec<u64>,
+    claims: Vec<Inspection>,
+}
+
+async fn load_run_claim_lineage(
+    reader: &stdb_client::StdbClient,
     actor: &ActorCredentials,
     run_id: u64,
-    shape: RunResponseShape,
-) -> AppResult<RunEvidenceInspection> {
-    if run_id == 0 {
-        return Err(AppError::BadRequest("runId is required".into()));
-    }
-    let grant = require_actor_grant_bounds(state, actor, INSPECT_CAPABILITY).await?;
-    let metadata_only = matches!(shape, RunResponseShape::Metadata);
-    let run_columns = if metadata_only {
-        "status, skill_id, step_count, tokens_used"
-    } else {
-        "status, skill_id, step_count, tokens_used, summary, error_message"
-    };
-    let runs = state
-        .stdb
-        .query_sql(&format!(
-            "SELECT {run_columns} FROM ai_agent_run WHERE organization_id = {} AND company_id = {} AND id = {} LIMIT 1",
-            actor.organization_id, actor.company_id, run_id
-        ))
-        .await
-        .map_err(|error| AppError::Internal(error.to_string()))?;
-    let run = runs
-        .into_iter()
-        .next()
-        .ok_or_else(|| AppError::NotFound("run not found".into()))?;
-
-    let mut transcript = state
-        .stdb
-        .query_sql(&format!(
-            "SELECT id, step_no, tool_name, input_hash, output_row_count, duration_ms, error_message FROM ai_agent_run_step WHERE organization_id = {} AND run_id = {}",
-            actor.organization_id, run_id
-        ))
-        .await
-        .map_err(|error| AppError::Internal(error.to_string()))?
-        .iter()
-        .filter_map(|row| redacted_step(row, metadata_only))
-        .collect::<Vec<_>>();
-    transcript.sort_by_key(|step| (step.step_no, step.id));
-    let mut remaining_rows =
-        usize::try_from(grant.max_rows.saturating_sub(1)).unwrap_or(usize::MAX);
-    transcript.truncate(MAX_RUN_TRANSCRIPT_STEPS.min(remaining_rows));
-    remaining_rows = remaining_rows.saturating_sub(transcript.len());
-
-    let reader = evidence_reader(state)?;
+    mut remaining_rows: usize,
+    metadata_only: bool,
+) -> AppResult<RunClaimLineage> {
     let contributions = reader
         .query_sql(&format!(
             "SELECT id, agent_run_id FROM ai_evidence_contribution_read WHERE organization_id = {} AND company_id = {}",
@@ -843,19 +865,111 @@ async fn inspect_run(
             claims.push(inspection);
         }
     }
-
-    let mut inspection = RunEvidenceInspection {
-        run_id,
-        status: row_text(&run, "status", "status").unwrap_or_else(|| "unknown".into()),
-        answer: row_text(&run, "summary", "summary"),
-        step_count: row_u64(&run, "stepCount", "step_count").unwrap_or_default(),
-        tokens_used: Some(row_u64(&run, "tokensUsed", "tokens_used").unwrap_or_default()),
-        error_message: row_text(&run, "errorMessage", "error_message"),
-        transcript,
+    Ok(RunClaimLineage {
         contribution_ids,
         claim_ids,
         claims,
+    })
+}
+
+async fn inspect_run(
+    state: &AppState,
+    actor: &ActorCredentials,
+    run_id: u64,
+    shape: RunResponseShape,
+) -> AppResult<RunEvidenceInspection> {
+    if run_id == 0 {
+        return Err(AppError::BadRequest("runId is required".into()));
+    }
+    let grant = require_actor_grant_bounds(state, actor, INSPECT_CAPABILITY).await?;
+    let metadata_only = matches!(shape, RunResponseShape::Metadata);
+    let run_columns = if metadata_only {
+        "status, skill_id, step_count, tokens_used, inputs_json"
+    } else {
+        "status, skill_id, step_count, tokens_used, inputs_json, summary, error_message"
+    };
+    let runs = state
+        .stdb
+        .query_sql(&format!(
+            "SELECT {run_columns} FROM ai_agent_run WHERE organization_id = {} AND company_id = {} AND id = {} LIMIT 1",
+            actor.organization_id, actor.company_id, run_id
+        ))
+        .await
+        .map_err(|error| AppError::Internal(error.to_string()))?;
+    let run = runs
+        .into_iter()
+        .next()
+        .ok_or_else(|| AppError::NotFound("run not found".into()))?;
+    let status = row_text(&run, "status", "status").unwrap_or_else(|| "unknown".into());
+    // Fetch only the outcome output, never the other tools' output summaries.
+    let transcript_sql = format!(
+        "SELECT id, step_no, tool_name, input_hash, output_row_count, duration_ms, error_message FROM ai_agent_run_step WHERE organization_id = {} AND run_id = {run_id}",
+        actor.organization_id,
+    );
+    let outcome_sql = format!(
+        "SELECT id, output_summary FROM ai_agent_run_step WHERE organization_id = {} AND run_id = {run_id} AND tool_name = '{OUTCOME_STEP_TOOL}' LIMIT 2",
+        actor.organization_id,
+    );
+    let (steps, outcome_rows) = tokio::try_join!(
+        state.stdb.query_sql(&transcript_sql),
+        state.stdb.query_sql(&outcome_sql),
+    )
+    .map_err(|error| AppError::Internal(error.to_string()))?;
+    let outcome_step = run_answer_outcome(&outcome_rows, actor.company_id);
+    let suppress_lineage = suppress_chat_lineage(
+        &run,
+        &status,
+        outcome_step.as_ref().map(|(_, outcome)| outcome),
+    );
+
+    let mut transcript = steps
+        .iter()
+        .filter_map(|row| redacted_step(row, metadata_only))
+        .collect::<Vec<_>>();
+    transcript.sort_by_key(|step| (step.step_no, step.id));
+    let mut remaining_rows =
+        usize::try_from(grant.max_rows.saturating_sub(1)).unwrap_or(usize::MAX);
+    transcript.truncate(MAX_RUN_TRANSCRIPT_STEPS.min(remaining_rows));
+    let answer_outcome = outcome_step
+        .filter(|_| remaining_rows > 0)
+        .map(|(step_id, outcome)| {
+            // Count the outcome as one row even if it is outside the visible transcript.
+            if !transcript.iter().any(|step| step.id == step_id) {
+                remaining_rows -= 1;
+                transcript.truncate(remaining_rows);
+            }
+            outcome
+        });
+    remaining_rows = remaining_rows.saturating_sub(transcript.len());
+    let lineage = if suppress_lineage || remaining_rows == 0 {
+        RunClaimLineage::default()
+    } else {
+        load_run_claim_lineage(
+            evidence_reader(state)?,
+            actor,
+            run_id,
+            remaining_rows,
+            metadata_only,
+        )
+        .await?
+    };
+    let mut inspection = RunEvidenceInspection {
+        run_id,
+        status,
+        answer: (!suppress_lineage)
+            .then(|| row_text(&run, "summary", "summary"))
+            .flatten(),
+        step_count: row_u64(&run, "stepCount", "step_count").unwrap_or_default(),
+        tokens_used: Some(row_u64(&run, "tokensUsed", "tokens_used").unwrap_or_default()),
+        error_message: (!suppress_lineage)
+            .then(|| row_text(&run, "errorMessage", "error_message"))
+            .flatten(),
+        transcript,
+        contribution_ids: lineage.contribution_ids,
+        claim_ids: lineage.claim_ids,
+        claims: lineage.claims,
         economics: load_run_economics(state, actor.organization_id, actor.company_id, run_id).await,
+        answer_outcome,
     };
     if row_u64(&run, "skillId", "skill_id") == Some(0)
         || inspection
@@ -1135,6 +1249,56 @@ mod route_tests {
     }
 
     #[test]
+    fn run_answer_outcome_projects_a_single_versioned_company_record() {
+        let summary = json!({
+            "v": 1,
+            "companyId": 9,
+            "recordedAtMicros": 1,
+            "released": false,
+            "withholdReason": "coverage_gap",
+            "provider": "fixture",
+            "model": "fixture",
+            "inputTokens": 30,
+            "outputTokens": 20,
+            "repairAttempts": 1,
+            "repairInputTokens": 40,
+            "repairOutputTokens": 10,
+            "candidate": "unreleased answer",
+        });
+        let row = |summary: &Value| json!({"id": 8, "output_summary": summary.to_string()});
+        let (step_id, outcome) = run_answer_outcome(&[row(&summary)], 9).expect("exact outcome");
+        assert_eq!(step_id, 8);
+        assert_eq!(
+            serde_json::to_value(&outcome).expect("serialize"),
+            json!({ "released": false, "withholdReason": "coverage_gap", "repairAttempts": 1 })
+        );
+        assert!(run_answer_outcome(&[], 9).is_none());
+        assert!(run_answer_outcome(&[row(&summary)], 10).is_none());
+        assert!(run_answer_outcome(&[row(&summary), json!({})], 9).is_none());
+        for (field, invalid) in [("v", json!(2)), ("withholdReason", json!("private reason"))] {
+            let mut malformed = summary.clone();
+            malformed[field] = invalid;
+            assert!(run_answer_outcome(&[row(&malformed)], 9).is_none());
+        }
+    }
+
+    #[test]
+    fn unpublished_chat_lineage_is_not_available_from_the_run() {
+        let chat = json!({ "inputs_json": r#"{"surface":"rag_generation","query":"private"}"# });
+        let withheld = RunAnswerOutcome {
+            released: false,
+            withhold_reason: Some(WithholdReason::AccessChanged),
+            repair_attempts: 0,
+        };
+        assert!(suppress_chat_lineage(&chat, "failed", Some(&withheld)));
+        assert!(suppress_chat_lineage(&chat, "completed", Some(&withheld)));
+        assert!(suppress_chat_lineage(&chat, "failed", None));
+        assert!(suppress_chat_lineage(&chat, "running", None));
+        assert!(!suppress_chat_lineage(&chat, "completed", None));
+        assert!(!suppress_chat_lineage(&json!({}), "failed", None));
+    }
+
+    #[test]
     fn run_metadata_omits_authored_content_and_bounds_visible_claim_references() {
         let mut inspection = RunEvidenceInspection {
             run_id: 7,
@@ -1148,12 +1312,18 @@ mod route_tests {
             claim_ids: vec![],
             claims: vec![],
             economics: None,
+            answer_outcome: Some(RunAnswerOutcome {
+                released: true,
+                withhold_reason: None,
+                repair_attempts: 0,
+            }),
         };
         let bound = serialized_run_size(&inspection, RunResponseShape::Metadata).unwrap() as u64;
         inspection.claim_ids = vec![1, 2, 3];
         let metadata = inspection.metadata();
         assert_eq!(metadata["claimIds"], json!([1, 2, 3]));
         assert_eq!(metadata["contributionIds"], json!([9]));
+        assert_eq!(metadata["answerOutcome"]["released"], json!(true));
         for field in ["answer", "errorMessage", "claims"] {
             assert!(metadata.get(field).is_none());
         }
@@ -1206,6 +1376,11 @@ mod route_tests {
                 truncated: false,
                 metered_usage: None,
             }),
+            answer_outcome: Some(RunAnswerOutcome {
+                released: true,
+                withhold_reason: None,
+                repair_attempts: 1,
+            }),
         };
         let minimal = RunEvidenceInspection {
             run_id: 11,
@@ -1219,6 +1394,7 @@ mod route_tests {
             claim_ids: vec![],
             claims: vec![],
             economics: None,
+            answer_outcome: None,
         };
         let max_bytes = serialized_run_size(&minimal, RunResponseShape::Export)
             .expect("serialize minimal export") as u64;
@@ -1228,6 +1404,7 @@ mod route_tests {
 
         assert!(inspection.answer.is_none());
         assert!(inspection.economics.is_none());
+        assert!(inspection.answer_outcome.is_none());
         assert!(inspection.transcript.is_empty());
         assert!(inspection.contribution_ids.is_empty());
         assert!(

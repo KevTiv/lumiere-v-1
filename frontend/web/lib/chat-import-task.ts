@@ -153,6 +153,17 @@ export function parseSavedImportTask(value: unknown, companyId: number, expected
   return task
 }
 
+export function parseScopedSavedImportTask(
+  value: unknown,
+  scope: Pick<ChatImportScope, "organizationId" | "companyId">,
+  expectedRequest: string,
+): ChatImportTask {
+  if (!value || typeof value !== "object" || !("organizationId" in value) ||
+      value.organizationId !== positiveId.parse(String(scope.organizationId)))
+    throw new Error("Saved import organization changed")
+  return parseSavedImportTask(value, scope.companyId, expectedRequest)
+}
+
 export function parseChatImportTask(value: unknown, scope: ChatImportScope, expectedRequest?: string): ChatImportTask {
   const task = parseSavedImportTask(value, scope.companyId, expectedRequest)
   if (task.conversationKey !== scope.conversationKey) throw new Error("The saved import does not match this company or conversation.")

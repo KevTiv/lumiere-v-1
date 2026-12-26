@@ -357,6 +357,18 @@ const labels = {
     "Kugereranya ntibishoboka kuri uyu murimo.",
     "Ulinganisho haupatikani kwa kazi hii.",
   ],
+  staleFocus: [
+    "This review link is out of date. Open the current comparison to check what changed.",
+    "Ce lien de vérification n’est plus à jour. Ouvrez la comparaison actuelle pour voir les changements.",
+    "Uyu muyoboro wo gusuzuma warashaje. Fungura igereranya rigezweho urebe ibyahindutse.",
+    "Kiungo hiki cha ukaguzi kimepitwa na wakati. Fungua ulinganisho wa sasa ili kuona kilichobadilika.",
+  ],
+  openCurrentComparison: [
+    "Open current comparison",
+    "Ouvrir la comparaison actuelle",
+    "Fungura igereranya rigezweho",
+    "Fungua ulinganisho wa sasa",
+  ],
   refresh: [
     "Refresh comparison",
     "Actualiser la comparaison",

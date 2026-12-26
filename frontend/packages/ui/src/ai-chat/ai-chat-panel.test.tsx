@@ -479,11 +479,11 @@ describe("AI chat workspace", () => {
   })
 
 
-  it("opens substantial contextual answers as unsaved guides with their ERP sources", async () => {
+  it("opens a requested document as an unsaved guide with its ERP sources", async () => {
     const onOpenGuide = vi.fn()
     const content = "## Review this vendor bill\n\n" + "Check the supplier, lines, and linked records before posting. ".repeat(6)
     const source = { kind: "live" as const, trust: "authoritative" as const, entity_type: "account_move", entity_id: "52", href: "/accounting/52" }
-    render(<AIChatPanel open docked onClose={vi.fn()} context={{ module: "accounting", companyId: 7 }} config={{ onOpenGuide }} initialMessages={[{ id: "42", role: "assistant", content, timestamp: new Date(), sources: [source], metadata: { runId: 11 } }]} />)
+    render(<AIChatPanel open docked onClose={vi.fn()} context={{ module: "accounting", companyId: 7 }} config={{ onOpenGuide }} initialMessages={[{ id: "42", role: "assistant", content, timestamp: new Date(), sources: [source], metadata: { runId: 11, outputRequest: { format: "document", module: "accounting" } } }]} />)
     fireEvent.click(await screen.findByTestId("assistant-guide-card"))
     expect(onOpenGuide).toHaveBeenCalledWith({ messageId: "42", draft: expect.objectContaining({ title: "Review this vendor bill", markdown: content, module: "accounting", companyId: "7", runId: "11", sources: [source], draftKey: "message:42" }) })
   })
@@ -502,7 +502,7 @@ describe("AI chat workspace", () => {
     const content = "## Current vendor bill checks\n\n" + "Review this bill using the current supplier and linked ERP records. ".repeat(6)
     const reference = { guideId: "9007199254740993", revision: 2, title: "Saved posting procedure", module: "accounting" }
     const source = { kind: "live" as const, trust: "authoritative" as const, entity_type: "account_move", entity_id: "52", href: "/accounting/52" }
-    render(<AIChatPanel open docked onClose={vi.fn()} context={{ module: "accounting", companyId: 7 }} config={{ onOpenGuide }} initialMessages={[{ id: "44", role: "assistant", content, timestamp: new Date(), guides: [reference], sources: [source] }]} />)
+    render(<AIChatPanel open docked onClose={vi.fn()} context={{ module: "accounting", companyId: 7 }} config={{ onOpenGuide }} initialMessages={[{ id: "44", role: "assistant", content, timestamp: new Date(), guides: [reference], sources: [source], metadata: { outputRequest: { format: "document", module: "accounting" } } }]} />)
     const cards = await screen.findAllByTestId("assistant-guide-card")
     expect(cards).toHaveLength(2)
     fireEvent.click(screen.getByRole("button", { name: /Saved posting procedure/ }))
@@ -518,6 +518,29 @@ describe("AI chat workspace", () => {
     render(<AIChatPanel open onClose={vi.fn()} context={{ module: "accounting", companyId: 7 }} config={{ onOpenGuide }} initialMessages={[{ id: "43", role: "assistant", content, timestamp: new Date() }]} />)
     fireEvent.click(await screen.findByTestId("assistant-guide-card"))
     expect(onOpenGuide).toHaveBeenCalledWith({ messageId: "43", draft: expect.objectContaining({ markdown: content, html }) })
+  })
+
+  it("does not turn a long answer or a withheld diagnostic into a guide", () => {
+    render(<AIChatPanel open onClose={vi.fn()} context={{ companyId: 7 }} config={{ onOpenGuide: vi.fn() }} initialMessages={[
+      { id: "1", role: "assistant", content: "No authorized evidence was found. ".repeat(20), timestamp: new Date() },
+      { id: "2", role: "assistant", content: "This answer could not be verified and was withheld: structured claims must cover the complete answer content in order", timestamp: new Date(), metadata: { outputRequest: { format: "document", module: "accounting" } } },
+    ]} />)
+    expect(screen.queryByTestId("assistant-guide-card")).toBeNull()
+    expect(screen.queryByText(/structured claims must cover/)).toBeNull()
+    expect(screen.getByText("aiChat.turn.withheld")).toBeTruthy()
+  })
+
+  it("confirms before replacing a draft from an unsaved conversation", async () => {
+    const newChat = vi.fn()
+    render(<AIChatPanel open onClose={vi.fn()} history={{ open: false, onToggle: vi.fn(), content: null, onNewChat: newChat }} />)
+    const input = screen.getByTestId("erp-ai-chat-input") as HTMLTextAreaElement
+    fireEvent.change(input, { target: { value: "Keep until I confirm" } })
+    fireEvent.click(screen.getByRole("button", { name: "aiChat.history.newChat", exact: true }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(newChat).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole("button", { name: "aiChat.history.discardDraft", exact: true }))
+    expect(input.value).toBe("")
+    expect(newChat).toHaveBeenCalledOnce()
   })
 
   it("does not publish an old scope's late answer into a new scoped panel", async () => {

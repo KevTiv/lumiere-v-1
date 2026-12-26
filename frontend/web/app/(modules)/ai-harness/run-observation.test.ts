@@ -30,6 +30,25 @@ test('maps and orders the bounded redacted run transcript', () => {
   assert.equal('rawResult' in (view.transcript[1] ?? {}), false)
 })
 
+test('retains the typed answer outcome without raw diagnostics or inferred reasons', () => {
+  const run = { runId: 8204, status: 'failed', stepCount: 1, tokensUsed: 300 }
+  const view = mapRunObservation({
+    ...run,
+    answerOutcome: { released: false, withholdReason: 'coverage_gap', repairAttempts: 1, candidate: 'private candidate' },
+  })
+  assert.deepEqual(view?.answerOutcome, { released: false, withholdReason: 'coverage_gap', repairAttempts: 1 })
+  assert.equal(view?.tokensUsed, 300)
+  assert.equal(mapRunObservation({ ...run, errorMessage: 'coverage_gap' })?.answerOutcome, null)
+  assert.deepEqual(
+    mapRunObservation({ ...run, answerOutcome: { released: false, withholdReason: 'private error', repairAttempts: -1 } })?.answerOutcome,
+    { released: false, withholdReason: null, repairAttempts: null },
+  )
+  assert.equal(
+    mapRunObservation({ ...run, answerOutcome: { released: true, withholdReason: 'coverage_gap' } })?.answerOutcome?.withholdReason,
+    null,
+  )
+})
+
 test('fails closed on malformed run counters and drops malformed steps', () => {
   assert.equal(mapRunObservation({ runId: 0, stepCount: 0, tokensUsed: 0 }), null)
   assert.equal(mapRunObservation({ runId: 1, stepCount: -1, tokensUsed: 0 }), null)

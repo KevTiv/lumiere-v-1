@@ -3325,7 +3325,6 @@
         "inspectionLoadFailed": "Impossible de charger l'inspection des preuves.",
         "inspectionUnavailable": "Le service d'inspection des preuves est indisponible.",
         "lineageNotFound": "Aucune traçabilité des preuves n'a été trouvée pour cet enregistrement.",
-        "noPersistedClaims": "Cette exécution ne contient aucune assertion de réponse persistée.",
         "nodeKeyRequired": "Saisissez la clé de nœud de l'étape du flux de travail.",
         "reviewFailed": "Impossible d'enregistrer la révision.",
         "reviewerRequired": "Un accès réviseur est requis.",
@@ -3363,6 +3362,14 @@
       "reviewRequired": "Révision requise",
       "reviewedBy": "· révisé par {{reviewer}}",
       "reviewerOnly": "Réviseur uniquement",
+      "run": {
+        "answerWithheld": "Aucune réponse n’a été publiée.",
+        "noPublishedClaims": "Aucune affirmation publiée n’est disponible pour cette exécution.",
+        "reason": "Motif : {{reason}}",
+        "reasonUnavailable": "Aucun motif de vérification n’est disponible pour cette exécution.",
+        "repairAttempts": "Tentatives de correction : {{count}}",
+        "verificationBlocked": "Vérification bloquée"
+      },
       "saved": "Enregistré",
       "scopeUnknown": "Périmètre inconnu",
       "sessionIdentity": "L'organisation et l'identité du réviseur proviennent de votre session.",
