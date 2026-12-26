@@ -5114,6 +5114,8 @@
     }
   },
   "common": {
+    "showLess": "Afficher moins",
+    "showMoreRemaining": "Afficher plus ({{count}} restants)",
     "submissionReview": {
       "rate_basis": "Source du tarif",
       "entry": "Saisie manuelle",
