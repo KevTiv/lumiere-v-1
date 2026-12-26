@@ -330,7 +330,8 @@ const automationJobsTest = productionJobsFixture(async (page, writes) => {
 
 automationJobsTest("Production & Jobs saves automated steps and recovers an uncertain posting on mobile", async ({ page, writes }) => {
   await page.getByRole("button", { name: "Manufacturing", exact: true }).click()
-  const dialog = page.getByRole("dialog")
+  // Picker popovers are dialogs too and linger while closing, so name the form modal.
+  const dialog = page.locator('[role="dialog"][data-erp-modal]')
   for (const [i, name] of ["Consume materials", "Create draft invoice", "Post approved payslip"].entries()) {
     await dialog.getByLabel("Automatic action on completion").nth(i).click()
     await page.getByRole("option", { name }).click()
