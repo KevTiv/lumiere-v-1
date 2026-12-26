@@ -153,6 +153,26 @@ for (const width of [320, 390, 768, 1024, 1040, 1440]) {
   })
 }
 
+test("discard clears only the composer after confirmation", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/chat-workspace")
+  const reference = page.getByRole("textbox", { name: "Invoice reference" })
+  await reference.fill("Keep this ERP draft")
+  await page.getByRole("button", { name: "Ask Lumière", exact: true }).last().click()
+  const panel = page.getByTestId("erp-ai-chat-panel")
+  const input = panel.getByTestId("erp-ai-chat-input")
+  await input.fill("Unsent chat draft")
+  await panel.getByRole("button", { name: "Discard draft", exact: true }).click()
+  const confirm = page.getByRole("alertdialog", { name: "Discard this draft?" })
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click()
+  await expect(input).toHaveValue("Unsent chat draft")
+  await panel.getByRole("button", { name: "Discard draft", exact: true }).click()
+  await confirm.getByRole("button", { name: "Discard draft", exact: true }).click()
+  await expect(input).toHaveValue("")
+  await expect(reference).toHaveValue("Keep this ERP draft")
+  await expect(panel.getByTestId("erp-ai-chat-message-user")).toHaveCount(0)
+})
+
 test("switches to a modal when the workspace shrinks and preserves the chat draft", { tag: "@aside-fit" }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto("/chat-workspace")
@@ -393,6 +413,8 @@ for (const width of [320, 1280]) {
     await expect(input).toHaveValue("")
     await input.fill("Unrelated question")
     await start.click()
+    await page.getByRole("alertdialog", { name: "Discard this draft?" })
+      .getByRole("button", { name: "Discard draft", exact: true }).click()
     await expect(input).toHaveValue("")
     await panel.getByRole("button", { name: "History", exact: true }).click()
     await panel.getByRole("button", { name: "Products catalog import" }).click()

@@ -281,16 +281,12 @@ pub(crate) fn aggregate(
     }
 }
 
-fn parse_rows(rows: &[Value]) -> Vec<RagOutcome> {
-    rows.iter()
-        .filter_map(|row| {
-            row.get("output_summary")
-                .or_else(|| row.get("outputSummary"))
-        })
-        .filter_map(Value::as_str)
-        .filter_map(|summary| serde_json::from_str::<RagOutcome>(summary).ok())
+pub(crate) fn parse_row(row: &Value) -> Option<RagOutcome> {
+    row.get("output_summary")
+        .or_else(|| row.get("outputSummary"))
+        .and_then(Value::as_str)
+        .and_then(|summary| serde_json::from_str::<RagOutcome>(summary).ok())
         .filter(|outcome| outcome.v == OUTCOME_VERSION)
-        .collect()
 }
 
 async fn read_outcomes(
@@ -305,7 +301,7 @@ async fn read_outcomes(
         .await
         .map_err(|error| AppError::Internal(format!("read RAG outcomes: {error}")))?;
     let truncated = rows.len() > MAX_OUTCOME_ROWS;
-    Ok((parse_rows(&rows), truncated))
+    Ok((rows.iter().filter_map(parse_row).collect(), truncated))
 }
 
 /// Withhold rate by reason and model for the last seven days, for the acting
@@ -406,7 +402,7 @@ mod tests {
             serde_json::json!({ "output_summary": "not json" }),
             serde_json::json!({ "output_summary": "{\"v\":2}" }),
         ];
-        assert_eq!(parse_rows(&rows).len(), 1);
+        assert_eq!(rows.iter().filter_map(parse_row).count(), 1);
     }
 
     #[test]

@@ -1,10 +1,16 @@
 import { record } from "./harness-values"
+import { WITHHOLD_REASONS, type WithholdReasonKey } from "./rag-outcomes"
 
 export interface RunObservationView {
   runId: number
   status: string
   stepCount: number
   tokensUsed: number | null
+  answerOutcome: {
+    released: boolean
+    withholdReason: WithholdReasonKey | null
+    repairAttempts: number | null
+  } | null
   contributionIds: number[]
   claimIds: number[]
   transcript: Array<{
@@ -156,6 +162,16 @@ function observedTokens(status: string, recorded: number | null, economics: RunE
   return status === 'completed' || status === 'failed' ? recorded : null
 }
 
+function mapAnswerOutcome(value: unknown): RunObservationView['answerOutcome'] {
+  const item = record(value)
+  if (!item || typeof item.released !== 'boolean') return null
+  return {
+    released: item.released,
+    withholdReason: item.released ? null : WITHHOLD_REASONS.find((reason) => reason === item.withholdReason) ?? null,
+    repairAttempts: nonnegativeInteger(item.repairAttempts),
+  }
+}
+
 /**
  * Maps the exact-run evidence response into a deliberately narrow operator view.
  * Answer text, error messages, claim statements, raw arguments, and raw results are never
@@ -210,6 +226,7 @@ export function mapRunObservation(payload: unknown): RunObservationView | null {
     contributionIds: visibleIds(root.contributionIds),
     claimIds: visibleIds(root.claimIds),
     tokensUsed: root.economics != null && !economics ? null : observedTokens(status, tokensUsed, economics),
+    answerOutcome: mapAnswerOutcome(root.answerOutcome),
     transcript,
     economics,
   }

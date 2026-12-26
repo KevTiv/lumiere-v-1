@@ -70,15 +70,21 @@ for (const [width, height, hasTouch] of [[1280, 720, false], [390, 844, true], [
       }
       const facet = products.getByTestId("entity-facet-active");
       await facet.click();
-      await page.getByRole("listbox").getByRole("checkbox").first().check();
+      const options = page.getByRole("listbox");
+      await options.getByRole("checkbox").first().check();
       await page.keyboard.press("Escape");
+      await expect(options).toBeHidden();
       if (hasTouch) {
         await expect(filters).toContainText("1");
         await filters.tap();
         await expect(facet).toBeHidden();
         await more.tap();
+        await expect(more).toHaveAttribute("aria-expanded", "true");
       }
-      await products.getByTestId("entity-clear-filters").click();
+      const clearFilters = products.getByTestId("entity-clear-filters");
+      await expect(clearFilters).toBeVisible();
+      await clearFilters.click();
+      await expect(clearFilters).toHaveCount(0);
       await products.getByTestId("entity-action-group-imports").click();
       await expect(page.getByTestId("entity-action-csv-product")).toBeVisible();
       await page.keyboard.press("Escape");

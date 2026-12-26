@@ -75,7 +75,7 @@ export type ChatHistoryPanelProps = {
   modules: readonly { value: string; label: string }[]
   onModuleChange: (module: string) => void
   onSelect: (entry: ChatHistoryEntry) => void
-  onNewChat: () => void
+  onNewChat?: () => void
   onBack: () => void
   loading?: boolean
   error?: boolean
@@ -119,10 +119,10 @@ export function ChatHistoryPanel({
             <ArrowLeft aria-hidden="true" />
             {t("aiChat.history.back", { defaultValue: "Back to chat" })}
           </Button>
-          <Button size="sm" onClick={onNewChat}>
+          {onNewChat ? <Button size="sm" onClick={onNewChat}>
             <Plus aria-hidden="true" />
             {t("aiChat.history.newChat", { defaultValue: "New chat" })}
-          </Button>
+          </Button> : null}
         </div>
         <div className="relative">
           <label htmlFor={searchId} className="sr-only">

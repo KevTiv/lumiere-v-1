@@ -30,6 +30,7 @@ export interface ChatReply {
   guides?: GuideReference[]
   importTasks?: ChatImportTaskStatus[]
   importTaskIds?: string[]
+  reviewBriefTaskId?: string
   earlierContextUnavailable?: boolean
 }
 
@@ -62,6 +63,7 @@ export function projectedMessages(turn: ChatTurnProjection, companyId?: number):
       contextRecovery: final?.contextRecovery,
       importTasks: final?.importTasks,
       importTaskIds: final?.importTaskIds,
+      reviewBriefTaskId: final?.reviewBriefTaskId,
       stopped: reply?.stopped,
       metadata: { companyId, turnId: id, duration: turn.duration, runId: final?.runId, outputRequest: final?.outputRequest, outputUnavailable: !final || final.outputUnavailable || final.attachmentsConsumed === false },
     },
@@ -72,6 +74,7 @@ export type AIChatHistory = {
   open: boolean
   onToggle: () => void
   onNewChat?: () => void
+  onDiscardContext?: () => void
   content: ReactNode
   title?: string
   actions?: ReactNode
@@ -142,6 +145,7 @@ export interface AIChatPanelProps {
   /** Server-backed task cards are owned by the host, separately from text replies. */
   importTaskContent?: ReactNode
   renderImportTask?: (taskId: string) => ReactNode
+  renderImportReviewBrief?: (taskId: string) => ReactNode
   importCompanyLabel?: string
   importFileNames?: readonly string[]
   importFocusedFileNames?: readonly string[]

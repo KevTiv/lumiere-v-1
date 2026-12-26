@@ -4,6 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Com
 import { useRouter } from "next/navigation"
 import dynamic from "next/dynamic"
 import { useQuery } from "@tanstack/react-query"
+import { Button } from "@lumiere/ui/components/button"
 import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { NavigationEditorContext } from "@lumiere/ui/forms/navigation-guard-context"
@@ -26,6 +27,7 @@ import { ChatAlphaAnalytics } from "@/lib/chat-alpha-analytics"
 import { useAssistantGuideConversation } from "@/lib/assistant-guide-context"
 import { guideLibraryHref } from "@/lib/assistant-guides"
 import { chatAgentOptions } from "@/lib/chat-agent-options"
+import { apiFetch } from "@/lib/api-fetch"
 import { useAssistantDiscountComparison, useErpAiErrorQuestion, useErpAiRouteContext } from "@/lib/erp-ai-context"
 import { assistantThreadTopic, resolveAiWorkspaceScope } from "@/lib/ai-workspace-scope"
 import { reviewedActionsFor } from "../../../lib/reviewed-module-actions"
@@ -37,8 +39,11 @@ import { localRunnerOptions } from "@/lib/local-runner-controls"
 import { useAssistantChatHistory } from "@/lib/use-assistant-chat-history"
 import { useAssistantHistoryReferences } from "@/lib/use-assistant-history-references"
 import type { useChatImportTasks } from "@/lib/chat-import-tasks"
+import { ImportReviewBriefCard } from "@/lib/import-review-brief-card"
 import type { DocumentSelectionDraft } from "@/lib/document-selection-actions"
-import { canDisplayAssistantAction, dispatchAssistantPresentation } from "@/lib/assistant-presentation-dispatcher"
+import { canDisplayAssistantAction, canPresentDestination, dispatchAssistantPresentation, dispatchPresentationDestination } from "@/lib/assistant-presentation-dispatcher"
+import { useAssistantWebMcp } from "@/lib/assistant-webmcp"
+import { readChatImportTaskReviewHref } from "@/lib/import-task-status"
 import {
   historyModuleLabel,
   mapStoredHistoryMessages,
@@ -182,6 +187,25 @@ export function ErpAiChatPanel({
   }), [access, actionScope, actorHistoryScope, reviewedActions])
   const currentActionContext = useRef({ ...actionContext, pageComposition })
   currentActionContext.current = { ...actionContext, pageComposition }
+  useAssistantWebMcp({
+    enabled: process.env.NEXT_PUBLIC_LUMIERE_WEBMCP_PILOT === "true",
+    scopeKey: actorHistoryScope,
+    canOpenImportReview: canPresentDestination(actionContext, "open_import_review"),
+    canOpenInventoryRecord: canPresentDestination(actionContext, "open_inventory_record"),
+    dispatch: (destination, options) => {
+      if (currentActionContext.current.actionScope !== actionScope
+        || currentActionContext.current.authorizationKey !== access.authorizationKey) return Promise.resolve("scope_changed")
+      return dispatchPresentationDestination(destination, {
+        current: () => currentActionContext.current,
+        navigationGuard,
+        push: (href) => router.push(href),
+        reveal: () => revealWorkspace.current(),
+        readImportHref: (scope, taskId, signal) => readChatImportTaskReviewHref(apiFetch, {
+          organizationId: Number(scope.organizationId), companyId: Number(scope.companyId),
+        }, taskId, signal),
+      }, options?.signal)
+    },
+  })
   const activeScopeOption = contextOptions.some(option => option.value === selectedScope) ? selectedScope : "current"
   const workspaceScope = useMemo(
     () => resolveAiWorkspaceScope(activeScopeOption, route, selection, contextOptions),
@@ -218,6 +242,34 @@ export function ErpAiChatPanel({
   const pendingComposerRequest = composerRequest && sessionKey && !appliedComposerRequests.current.ids.has(composerRequest.id)
     ? composerRequest
     : null
+  const [reviewBriefOpen, setReviewBriefOpen] = useState<{ scope: string; taskId: string } | null>(null)
+  const focusedImportId = importTasks.focusedTask?.requestId
+  const showingReviewBrief = reviewBriefOpen?.scope === historyScope && reviewBriefOpen.taskId === focusedImportId
+  const renderReviewBrief = (taskId: string) => {
+    if (!identity || !operatingCompanyId || !actionScope || !availableHistory) return null
+    return <ImportReviewBriefCard key={`${historyScope}:${taskId}`}
+      scope={{ identity, organizationId: orgId, companyId: operatingCompanyId }}
+      taskId={taskId}
+      onNavigate={href => {
+        const target = new URL(href, window.location.origin)
+        if (target.origin !== window.location.origin || target.pathname !== "/settings"
+          || target.searchParams.get("section") !== "imports"
+          || target.searchParams.get("importTask") !== taskId
+          || target.searchParams.get("importCompany") !== String(operatingCompanyId)) return
+        const navigate = () => {
+          if (currentHistoryScope.current !== historyScope || currentActionContext.current.actionScope !== actionScope) return
+          const current = new URLSearchParams(window.location.search)
+          for (const key of ["assistantThread", "assistantCompany"]) {
+            const value = current.get(key)
+            if (value) target.searchParams.set(key, value)
+          }
+          revealWorkspace.current()
+          router.push(`${target.pathname}${target.search}${target.hash}`)
+        }
+        if (navigationGuard) navigationGuard.proceed(navigate)
+        else navigate()
+      }} />
+  }
 
   const chatContext = useMemo(
     (): ChatContext => ({
@@ -357,6 +409,7 @@ export function ErpAiChatPanel({
     readScope,
     actorHistoryScope,
     historyScope,
+    runnerReceiptKey,
     sessionKey,
     operatingCompanyId,
     availableHistory,
@@ -364,6 +417,12 @@ export function ErpAiChatPanel({
     allowedActionModules,
     inFlight: turn.inFlight,
     currentHistoryScope,
+    onNewChat: () => {
+      if (!history.newChat()) return
+      setSelectedScope("current")
+      setSelectedAgent("default")
+    },
+    onDiscardContext: () => { if (sessionKey) clearReferences(sessionKey) },
   })
 
   return (
@@ -384,6 +443,7 @@ export function ErpAiChatPanel({
       onStopReply={turn.canStop ? turn.stopReply : undefined}
       renderMessageActions={renderMessageActions}
       renderImportTask={importTasks.renderReceipt}
+      renderImportReviewBrief={renderReviewBrief}
       renderCitation={renderCitation}
       composerContext={
         <ErpAiComposerContext
@@ -422,6 +482,7 @@ export function ErpAiChatPanel({
           onDismissDiscountComparison={id => clearDiscountComparison?.(id)}
           runnerDiscovery={runnerDiscovery}
           onRefreshRunners={() => { void runnerQuery.refetch() }}
+          selectedAgent={selectedAgent}
           selectedRunner={selectedRunner}
           currentRunnerView={turn.currentRunnerView}
           onReattachRunner={turn.reattachRunner}
@@ -471,6 +532,13 @@ export function ErpAiChatPanel({
             companyId={operatingCompanyId} companyName={importCompany?.name} />
         ) : null}
         {importTasks.content}
+        {focusedImportId ? <div className="flex flex-col items-start gap-2">
+          <Button type="button" size="sm" variant="outline" aria-expanded={showingReviewBrief}
+            onClick={() => setReviewBriefOpen(showingReviewBrief ? null : { scope: historyScope, taskId: focusedImportId })}>
+            {i18n.t("aiChat.turn.reviewNext")}
+          </Button>
+          {showingReviewBrief ? renderReviewBrief(focusedImportId) : null}
+        </div> : null}
       </>}
       importCompanyLabel={importCompany?.name ?? (operatingCompanyId ? `Company ${operatingCompanyId}` : undefined)}
       importScopeKey={JSON.stringify([identity, organizationId, operatingCompanyId, sessionKey])}
