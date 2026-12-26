@@ -84,7 +84,7 @@ export function InvoiceDocument({ title, company, reference, partnerLabel, partn
   const logo = profile?.logoUrl && isManagedInvoiceLogoUrl(profile.logoUrl) ? profile.logoUrl : undefined
   const documentNotes = personalization?.notes ?? notes
   const contentSection = (label: string, content: string | undefined) => content ? <section className="mt-6 min-w-0 border-t border-slate-200 pt-4" aria-label={label}>
-    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">{label}</h3>
+ <h3 className="text-xs font-semibold text-slate-600">{label}</h3>
     <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{content}</p>
   </section> : null
   return <article aria-label="Document preview" data-testid="invoice-document" className={cn(workspaceStyles.document, "min-w-0 p-4 [overflow-wrap:anywhere] sm:p-8", className)} style={{ backgroundColor: "#ffffff", color: "#1e293b", borderColor: "#cbd5e1", borderTopColor: accent, colorScheme: "light", "--destructive": "0 72% 39%" } as CSSProperties}>
@@ -92,7 +92,7 @@ export function InvoiceDocument({ title, company, reference, partnerLabel, partn
     <header className="flex min-w-0 flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-6">
       <div className="min-w-0 grow basis-64">
         {logo ? <img src={logo} alt={seller?.name ? `${seller.name} logo` : "Company logo"} className="mb-4 max-h-20 max-w-full object-contain object-left" /> : null}
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-600">{draft ? "Draft document" : "Accounting document"}</p>
+ <p className="text-xs font-medium tracking-[0.18em] text-slate-600">{draft ?"Draft document":"Accounting document"}</p>
         <h2 className="mt-2 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]" style={{ color: accent }}>{title}</h2>
         {seller?.name || company ? <p className="mt-3 font-semibold">{seller?.name || company}</p> : null}
         {seller ? <div className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600" aria-label="Seller details">
@@ -107,7 +107,7 @@ export function InvoiceDocument({ title, company, reference, partnerLabel, partn
       <p className="max-w-full font-mono text-sm text-slate-600 [overflow-wrap:anywhere]">{reference || "Reference pending"}</p>
     </header>
     <div className="grid gap-5 py-6 sm:grid-cols-2">
-      <div className="min-w-0"><p className="text-xs font-medium uppercase tracking-wide text-slate-600">{partnerLabel}</p><p className="mt-2 font-medium [overflow-wrap:anywhere]">{buyer?.name || partner || "Select a partner"}</p>
+ <div className="min-w-0"><p className="text-xs font-medium text-slate-600">{partnerLabel}</p><p className="mt-2 font-medium [overflow-wrap:anywhere]">{buyer?.name || partner ||"Select a partner"}</p>
         {buyer ? <div className="mt-2 space-y-1 text-xs leading-relaxed text-slate-600" aria-label="Captured customer billing details">
           {buyer.address.map((line, index) => <p key={index}>{line}</p>)}
           {buyer.taxId ? <p>Tax ID: {buyer.taxId}</p> : null}
@@ -119,7 +119,7 @@ export function InvoiceDocument({ title, company, reference, partnerLabel, partn
       </div>
       <dl className="min-w-0 space-y-2 text-sm"><div className="flex flex-wrap justify-between gap-x-4 gap-y-1"><dt className="text-slate-600">Issue date</dt><dd>{date || "—"}</dd></div><div className="flex flex-wrap justify-between gap-x-4 gap-y-1"><dt className="text-slate-600">Due date</dt><dd>{dueDate || "—"}</dd></div></dl>
     </div>
-    {profile?.notice ? <section aria-label="Notice" className="mb-6 rounded-md border p-3" style={{ borderColor: accent }}><h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: accent }}>Notice</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{profile.notice}</p></section> : null}
+ {profile?.notice ? <section aria-label="Notice"className="mb-6 rounded-md border p-3"style={{ borderColor: accent }}><h3 className="text-xs font-semibold"style={{ color: accent }}>Notice</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{profile.notice}</p></section> : null}
     {lines ? <div className="min-w-0 overflow-x-auto"><table className="w-full table-fixed text-sm"><thead><tr className="border-y border-slate-200 bg-slate-50 text-left text-xs text-slate-600"><th className="w-[43%] p-2 font-medium">Description</th><th className="w-[16%] p-2 text-right font-medium">Qty</th><th className="p-2 text-right font-medium">Amount</th></tr></thead><tbody>{lines.map((line) => <tr key={line.id} className="border-b border-slate-200"><td className="p-2 align-top [overflow-wrap:anywhere]">{line.description || "Item description"}{line.discount != null && line.discount > 0 ? <span className="block text-xs text-slate-600">{line.discount}% discount</span> : null}</td><td className="p-2 text-right align-top tabular-nums [overflow-wrap:anywhere]">{line.quantity ?? "—"}</td><td className="p-2 text-right align-top tabular-nums [overflow-wrap:anywhere]">{money(lineAmount(line))}</td></tr>)}</tbody></table></div> : null}
     <dl className="ml-auto mt-6 max-w-sm space-y-3 text-sm"><div className="flex justify-between gap-4"><dt className="text-slate-600">Subtotal</dt><dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{money(subtotal)}</dd></div><div className="flex justify-between gap-4"><dt className="text-slate-600">Tax</dt><dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{money(tax)}</dd></div><div className="flex justify-between gap-4 border-t border-slate-200 pt-4 text-base font-semibold"><dt>Total</dt><dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{money(total)}</dd></div></dl>
     {contentSection("Notes", documentNotes)}

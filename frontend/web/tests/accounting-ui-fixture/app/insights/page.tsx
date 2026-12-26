@@ -41,7 +41,7 @@ function InsightsFixture() {
       <Button variant="outline" onClick={() => setTheme("dark")}>Synthetic dark theme</Button>
     </div>
     <p role="status" data-testid="insights-fixture-action">{message}</p>
-    <AccountantOverview data={data} now={fixtureNow} companyName={`Synthetic Company ${companyId}`}
+    <AccountantOverview data={data} now={fixtureNow}
       onNavigate={(tab) => setMessage(`Synthetic navigation: ${tab}`)}
       onCreateInvoice={() => setMessage("Synthetic draft review requested")}
       onOpenBankLine={(line) => setMessage(`Synthetic bank line: ${String(line.id)}`)} />

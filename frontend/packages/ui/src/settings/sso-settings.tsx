@@ -4,7 +4,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { ExternalLink, ShieldCheck } from "lucide-react"
+import { ProviderLogo } from "../components/provider-logo"
+import { ExternalLink } from "lucide-react"
 
 const workOsEnabled = Boolean(
   typeof process !== "undefined" && process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI,
@@ -24,16 +25,18 @@ export function SsoSettings() {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-muted-foreground" />
+            <ProviderLogo provider="workos" size="md" />
             <CardTitle className="text-base">{t("settings.sso.statusTitle")}</CardTitle>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">{t("settings.sso.provider")}</span>
-            <Badge variant={workOsEnabled ? "default" : "secondary"}>
-              {workOsEnabled ? t("settings.sso.enabled") : t("settings.sso.disabled")}
-            </Badge>
+            {workOsEnabled ? (
+              <span className="text-sm font-medium text-foreground">{t("settings.sso.enabled")}</span>
+            ) : (
+              <Badge variant="warning">{t("settings.sso.disabled")}</Badge>
+            )}
           </div>
           {workOsEnabled ? (
             <p className="text-sm text-muted-foreground">{t("settings.sso.enabledHint")}</p>

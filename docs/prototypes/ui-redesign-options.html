@@ -1,0 +1,908 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lumiere UI Redesign — 3-Option Interactive Prototypes</title>
+  <style>
+    :root {
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --muted: #f4f4f5;
+      --border: #e4e4e7;
+      --text: #09090b;
+      --text-muted: #71717a;
+      --primary: #18181b;
+      --primary-fg: #ffffff;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+      --ok: #15803d;
+      --radius: 6px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--text);
+      background: #ececef;
+    }
+    button { font-family: inherit; font-size: inherit; cursor: pointer; }
+    .mono { font-family: var(--font-mono); font-size: 12px; }
+    .num { font-variant-numeric: tabular-nums; }
+
+    /* Prototype Studio Chrome */
+    .studio-bar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .studio-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .studio-label { font-size: 12px; color: var(--text-muted); margin-right: 4px; }
+    .tab-btn {
+      padding: 6px 11px;
+      border-radius: var(--radius);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 13px;
+    }
+    .tab-btn:hover { background: var(--muted); color: var(--text); }
+    .tab-btn[aria-selected="true"] {
+      background: var(--muted);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .studio-main {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      gap: 16px;
+    }
+    .critique-bar {
+      width: 100%;
+      max-width: 1440px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 16px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .critique-bar h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+    .critique-bar p { margin: 0; font-size: 13px; color: var(--text-muted); }
+    .critique-list { margin: 4px 0 0; padding-left: 16px; font-size: 13px; color: var(--text-muted); }
+    .critique-list li { margin-bottom: 2px; }
+
+    /* Viewport Frame */
+    .viewport-shell {
+      position: relative;
+      background: var(--bg);
+      border: 1px solid #d4d4d8;
+      border-radius: 8px;
+      overflow: hidden;
+      transition: width 150ms ease;
+    }
+    .viewport-shell[data-vp="1440"] { width: min(100%, 1440px); min-height: 760px; }
+    .viewport-shell[data-vp="1280"] { width: min(100%, 1280px); min-height: 720px; }
+    .viewport-shell[data-vp="390"] { width: 390px; min-height: 760px; }
+
+    .fold-marker {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 720px;
+      border-top: 1px dashed #a1a1aa;
+      pointer-events: none;
+      display: flex;
+      justify-content: flex-end;
+      padding-right: 10px;
+    }
+    .fold-marker span {
+      transform: translateY(-50%);
+      background: var(--bg);
+      padding: 0 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* App Shell inside Viewport */
+    .app-frame { display: flex; min-height: 760px; }
+    .sidebar {
+      width: 212px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .viewport-shell[data-vp="390"] .sidebar { display: none; }
+    .brand { padding: 4px 10px; font-weight: 600; font-size: 14px; }
+    .nav-group { display: flex; flex-direction: column; gap: 2px; }
+    .nav-group-title { padding: 4px 10px; font-size: 12px; font-weight: 500; color: var(--text-muted); }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: var(--radius);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .nav-item[data-active="true"] { background: var(--primary); color: var(--primary-fg); }
+
+    .page-container {
+      flex: 1;
+      min-width: 0;
+      padding: 20px 24px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .viewport-shell[data-vp="390"] .page-container { padding: 14px; gap: 16px; }
+
+    /* Shared Minimal UI Primitives */
+    .page-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .page-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.015em; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--radius);
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn:hover { background: var(--muted); }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+    .btn-primary:hover { background: #27272a; }
+    .btn-ghost { border-color: transparent; background: transparent; color: var(--text-muted); }
+    .btn-ghost:hover { background: var(--muted); color: var(--text); }
+
+    /* Exception-only Badges */
+    .badge-danger {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .badge-warn {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+
+    /* Flat Surfaces — Never Nested Borders */
+    .surface {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .surface-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .surface-title { margin: 0; font-size: 14px; font-weight: 600; }
+
+    /* Clickable Full Rows with Pre-Hover Cue */
+    .row-table { width: 100%; border-collapse: collapse; }
+    .row-table th {
+      text-align: left;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #fafafa;
+    }
+    .row-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      vertical-align: middle;
+    }
+    .row-table tr:last-child td { border-bottom: 0; }
+    .row-table tbody tr { cursor: pointer; }
+    .row-table tbody tr:hover { background: #f8f8f9; }
+    .row-table tbody tr[data-selected="true"] { background: var(--muted); }
+    .num-col { text-align: right; font-variant-numeric: tabular-nums; }
+    .cue-cell { width: 28px; text-align: right; color: #a1a1aa; }
+    .row-table tbody tr:hover .cue-cell { color: var(--text); }
+
+    /* Inline Filter Tabs */
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .filter-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+    .pill {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .pill[aria-pressed="true"] { background: var(--surface); border-color: var(--border); color: var(--text); }
+    .search-input {
+      height: 30px;
+      width: 220px;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      font-size: 13px;
+    }
+    .viewport-shell[data-vp="390"] .search-input { width: 100%; }
+
+    /* Inline Summary Figures (No Tile Boxes) */
+    .inline-figures {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 28px;
+      padding: 2px 0;
+    }
+    .figure-label { font-size: 12px; color: var(--text-muted); }
+    .figure-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* Grids */
+    .split-2 { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 20px; align-items: start; }
+    .split-master { display: grid; grid-template-columns: minmax(260px, 0.9fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+    .viewport-shell[data-vp="390"] .split-2,
+    .viewport-shell[data-vp="390"] .split-master,
+    .viewport-shell[data-vp="390"] .critique-bar { grid-template-columns: 1fr; }
+
+    .kv-list { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 12px; font-size: 13px; }
+    .kv-label { color: var(--text-muted); }
+    .row-list { list-style: none; margin: 0; padding: 0; }
+    .row-list li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .row-list li:last-child { border-bottom: 0; }
+    .row-list li:hover { background: #f8f8f9; }
+    .row-meta { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <header class="studio-bar">
+    <div class="studio-group" role="tablist" aria-label="Surface">
+      <span class="studio-label">Surface</span>
+      <button class="tab-btn" data-surface="overview" aria-selected="true">Overview</button>
+      <button class="tab-btn" data-surface="module-list" aria-selected="false">Module List</button>
+      <button class="tab-btn" data-surface="record-detail" aria-selected="false">Record Detail</button>
+      <button class="tab-btn" data-surface="accounting" aria-selected="false">Accounting</button>
+    </div>
+    <div class="studio-group" role="tablist" aria-label="Structural Option">
+      <span class="studio-label">Option</span>
+      <button class="tab-btn" data-option="a" aria-selected="true">Option A</button>
+      <button class="tab-btn" data-option="b" aria-selected="false">Option B</button>
+      <button class="tab-btn" data-option="c" aria-selected="false">Option C</button>
+    </div>
+    <div class="studio-group" role="group" aria-label="Viewport">
+      <span class="studio-label">Viewport</span>
+      <button class="tab-btn" data-vp-btn="1280" aria-selected="true">14&quot; Laptop (1280)</button>
+      <button class="tab-btn" data-vp-btn="1440" aria-selected="false">Wide (1440)</button>
+      <button class="tab-btn" data-vp-btn="390" aria-selected="false">Narrow (390)</button>
+    </div>
+  </header>
+
+  <main class="studio-main">
+    <section class="critique-bar" aria-live="polite">
+      <div>
+        <h2 id="opt-title"></h2>
+        <p id="opt-summary"></p>
+      </div>
+      <div>
+        <h2>Self-critique &amp; deleted chrome</h2>
+        <ul class="critique-list" id="opt-deleted"></ul>
+      </div>
+    </section>
+
+    <div class="viewport-shell" id="viewport" data-vp="1280">
+      <div class="fold-marker"><span>14&quot; laptop fold (~720px)</span></div>
+      <div class="app-frame">
+        <aside class="sidebar">
+          <div class="brand">Kigali Fresh Co.</div>
+          <nav class="nav-group">
+            <a class="nav-item" href="#overview" data-nav="overview">Overview</a>
+            <a class="nav-item" href="#approvals" data-nav="approvals">Approvals</a>
+          </nav>
+          <nav class="nav-group">
+            <div class="nav-group-title">Finance</div>
+            <a class="nav-item" href="#accounting" data-nav="accounting">Accounting</a>
+            <a class="nav-item" href="#module-list" data-nav="module-list">Invoices</a>
+            <a class="nav-item" href="#record-detail" data-nav="record-detail">INV-2026-0412</a>
+          </nav>
+        </aside>
+        <div class="page-container" id="canvas"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const linearChartSvg = (title) => `
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;">
+          <span style="font-size:13px;font-weight:600;">${title}</span>
+          <span class="num" style="font-size:12px;color:var(--text-muted);">RWF 14.8M net</span>
+        </div>
+        <svg viewBox="0 0 420 150" width="100%" height="150" role="img" aria-label="${title}">
+          <line x1="36" y1="20" x2="404" y2="20" stroke="#e4e4e7" stroke-dasharray="3 3" />
+          <line x1="36" y1="70" x2="404" y2="70" stroke="#e4e4e7" stroke-dasharray="3 3" />
+          <line x1="36" y1="120" x2="404" y2="120" stroke="#e4e4e7" />
+          <polyline fill="none" stroke="#18181b" stroke-width="2" points="48,98 118,76 188,82 258,44 328,36" />
+          <!-- Straight-line square marks + isolated point at Apr (392,58) separated by a gap -->
+          <rect x="45" y="95" width="6" height="6" fill="#18181b" />
+          <rect x="115" y="73" width="6" height="6" fill="#18181b" />
+          <rect x="185" y="79" width="6" height="6" fill="#18181b" />
+          <rect x="255" y="41" width="6" height="6" fill="#18181b" />
+          <rect x="325" y="33" width="6" height="6" fill="#18181b" />
+          <rect x="389" y="55" width="6" height="6" fill="#18181b" />
+          <text x="48" y="140" text-anchor="middle" font-size="11" fill="#71717a">Oct</text>
+          <text x="118" y="140" text-anchor="middle" font-size="11" fill="#71717a">Nov</text>
+          <text x="188" y="140" text-anchor="middle" font-size="11" fill="#71717a">Dec</text>
+          <text x="258" y="140" text-anchor="middle" font-size="11" fill="#71717a">Jan</text>
+          <text x="328" y="140" text-anchor="middle" font-size="11" fill="#71717a">Feb</text>
+          <text x="392" y="140" text-anchor="middle" font-size="11" fill="#71717a">Mar</text>
+        </svg>
+      </div>
+    `;
+
+    const chev = `<span aria-hidden="true">&#8250;</span>`;
+    const momoLogo = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4" fill="#FFCC00"/><ellipse cx="12" cy="12" rx="7" ry="4.4" fill="none" stroke="#003D5B" stroke-width="1.8"/><circle cx="12" cy="12" r="2" fill="#003D5B"/></svg>`;
+    const waLogo = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#25D366"/><path d="M16.5 14.5c-.3.6-1.2 1-1.7 1-.9.1-2.5-.5-4-1.8-1.4-1.2-2.3-2.9-2.4-3.8 0-.5.4-1.4 1-1.7h.7l.7 1.8-.5.6c.4.8 1.2 1.6 2 2l.6-.5 1.8.7v.7z" fill="#fff"/></svg>`;
+
+    const SPECS = {
+      overview: {
+        a: {
+          title: "Overview — Option A: Action Queue First",
+          summary: "Dominant element: single prioritized Needs-Action table above the fold. Financial position sits as one borderless inline figure row above it.",
+          deleted: [
+            "Deleted 4 decorative KPI cards and percentage share bars",
+            "Deleted welcome subtitle, eyebrow heading, and duplicate pending counts",
+            "Removed badges from normal/ready items; kept badges only on overdue/blocked exceptions"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Overview</h1>
+              <div class="actions">
+                <button class="btn">Import statement</button>
+                <button class="btn btn-primary">Create invoice</button>
+              </div>
+            </div>
+            <div class="inline-figures">
+              <div><div class="figure-label">Cash balance</div><div class="figure-value">RWF 42,600,000</div></div>
+              <div><div class="figure-label">Overdue receivables</div><div class="figure-value" style="color:var(--danger)">RWF 3,180,000</div></div>
+              <div><div class="figure-label">Unreconciled lines</div><div class="figure-value">7</div></div>
+            </div>
+            <section class="surface">
+              <div class="surface-head">
+                <h2 class="surface-title">Needs attention</h2>
+                <div class="filter-pills">
+                  <button class="pill" aria-pressed="true">All (6)</button>
+                  <button class="pill" aria-pressed="false">Approvals</button>
+                  <button class="pill" aria-pressed="false">Overdue</button>
+                </div>
+              </div>
+              <table class="row-table">
+                <thead><tr><th>Item</th><th>Counterparty</th><th>Status</th><th class="num-col">Amount</th><th></th></tr></thead>
+                <tbody>
+                  <tr><td><span class="mono">INV-2026-0412</span></td><td>Nyamirambo Distributors</td><td><span class="badge-danger">14 days overdue</span></td><td class="num-col">RWF 1,850,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td><span class="mono">PAY-2026-0198</span></td><td>Kigali Cold Storage</td><td><span class="badge-warn">Needs approval</span></td><td class="num-col">RWF 2,400,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td><span class="mono">BILL-2026-0309</span></td><td>Rwamagana Feeds Ltd</td><td>Due tomorrow</td><td class="num-col">RWF 940,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td><span class="mono">BNK-0326-04</span></td><td>Bank of Kigali statement</td><td><span class="badge-warn">Unmatched</span></td><td class="num-col">RWF 1,330,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td><span class="mono">EXP-2026-0084</span></td><td>Jean-Paul Habimana</td><td><span class="badge-warn">Missing receipt</span></td><td class="num-col">RWF 185,000</td><td class="cue-cell">${chev}</td></tr>
+                </tbody>
+              </table>
+              <div style="padding:8px 14px;border-top:1px solid var(--border);"><button class="btn btn-ghost">Show more (1 remaining)</button></div>
+            </section>
+          `
+        },
+        b: {
+          title: "Overview — Option B: Split Worklist + Cash Rail",
+          summary: "Dominant element: Needs-Action worklist on the left (62%); right rail anchors the screen with a straight-line square-mark Cash Flow chart.",
+          deleted: [
+            "Removed gradient fills and curved splines from the cash trend chart",
+            "Collapsed quick-action card grid into 1 header CTA",
+            "Hid empty integration modules instead of showing zero-data placeholders"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Overview</h1>
+              <div class="actions"><button class="btn btn-primary">Create invoice</button></div>
+            </div>
+            <div class="split-2">
+              <section class="surface">
+                <div class="surface-head"><h2 class="surface-title">Waiting on you</h2></div>
+                <ul class="row-list">
+                  <li><div><div style="font-weight:500;">Approve payment to Kigali Cold Storage</div><div class="row-meta"><span class="mono">PAY-2026-0198</span><span>RWF 2,400,000</span></div></div><span class="cue-cell">${chev}</span></li>
+                  <li><div><div style="font-weight:500;">Follow up overdue invoice INV-2026-0412</div><div class="row-meta"><span class="badge-danger">14 days overdue</span><span>Nyamirambo Distributors</span></div></div><span class="cue-cell">${chev}</span></li>
+                  <li><div><div style="font-weight:500;">Match 7 bank statement lines</div><div class="row-meta"><span>Bank of Kigali</span><span>RWF 4,120,000</span></div></div><span class="cue-cell">${chev}</span></li>
+                  <li><div><div style="font-weight:500;">Review expense receipt</div><div class="row-meta"><span class="badge-warn">Missing receipt</span><span>Jean-Paul Habimana</span></div></div><span class="cue-cell">${chev}</span></li>
+                </ul>
+              </section>
+              <aside style="display:flex;flex-direction:column;gap:16px;">
+                <section class="surface" style="padding:14px 16px;">${linearChartSvg("Net cash flow (6 months)")}</section>
+                <section class="surface" style="padding:14px 16px;">
+                  <h2 class="surface-title" style="margin-bottom:10px;">Connected channels</h2>
+                  <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;"><span style="display:inline-flex;align-items:center;gap:8px;">${momoLogo} MTN MoMo</span><span style="color:var(--text-muted)">Connected</span></div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;"><span style="display:inline-flex;align-items:center;gap:8px;">${waLogo} WhatsApp</span><span style="color:var(--text-muted)">Connected</span></div>
+                  </div>
+                </section>
+              </aside>
+            </div>
+          `
+        },
+        c: {
+          title: "Overview — Option C: Visual Cash Anchor + Unified Ledger Feed",
+          summary: "Dominant element: wide straight-line Cash Flow chart as the single visual anchor, with a compact recent-exceptions list directly underneath.",
+          deleted: [
+            "Removed redundant per-module mini-widgets and count badges",
+            "Removed separate summary cards in favor of chart header figures",
+            "Eliminated middot metadata separators across feed rows"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Overview</h1>
+              <div class="actions">
+                <button class="btn">Last 6 months</button>
+                <button class="btn btn-primary">Record payment</button>
+              </div>
+            </div>
+            <section class="surface" style="padding:16px;">${linearChartSvg("Cash position")}</section>
+            <section class="surface">
+              <div class="surface-head"><h2 class="surface-title">Open exceptions</h2></div>
+              <table class="row-table">
+                <thead><tr><th>Record</th><th>Exception</th><th class="num-col">Amount</th><th></th></tr></thead>
+                <tbody>
+                  <tr><td><span class="mono">INV-2026-0412</span> Nyamirambo Distributors</td><td><span class="badge-danger">14 days overdue</span></td><td class="num-col">RWF 1,850,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td><span class="mono">BNK-0326-04</span> Bank of Kigali</td><td><span class="badge-warn">Unmatched line</span></td><td class="num-col">RWF 1,330,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td><span class="mono">PAY-2026-0198</span> Kigali Cold Storage</td><td><span class="badge-warn">Awaiting approval</span></td><td class="num-col">RWF 2,400,000</td><td class="cue-cell">${chev}</td></tr>
+                </tbody>
+              </table>
+            </section>
+          `
+        }
+      },
+
+      "module-list": {
+        a: {
+          title: "Module List — Option A: Compact Header + Direct Full-Width Table",
+          summary: "Dominant element: the table itself. Removes the KPI strip above lists so 10+ records sit above the fold on a 14-inch laptop.",
+          deleted: [
+            "Deleted non-actionable KPI strip above the table (~96px vertical reclaimed)",
+            "Deleted subtitle description under module title",
+            "Stripped neutral 'Posted'/'Draft' badges so only 'Overdue' stands out"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Invoices</h1>
+              <div class="actions">
+                <button class="btn">Export</button>
+                <button class="btn btn-primary">Create invoice</button>
+              </div>
+            </div>
+            <div class="filter-bar">
+              <div class="filter-pills">
+                <button class="pill" aria-pressed="true">All</button>
+                <button class="pill" aria-pressed="false">Unpaid</button>
+                <button class="pill" aria-pressed="false">Overdue (2)</button>
+                <button class="pill" aria-pressed="false">Draft</button>
+              </div>
+              <input class="search-input" type="search" placeholder="Search invoices" aria-label="Search invoices" />
+            </div>
+            <section class="surface">
+              <table class="row-table">
+                <thead><tr><th>Number</th><th>Customer</th><th>Due date</th><th>Status</th><th class="num-col">Balance</th><th></th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">INV-2026-0412</td><td>Nyamirambo Distributors</td><td>Mar 12, 2026</td><td><span class="badge-danger">Overdue</span></td><td class="num-col">RWF 1,850,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">INV-2026-0411</td><td>Remera Mart</td><td>Mar 29, 2026</td><td>Open</td><td class="num-col">RWF 920,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">INV-2026-0410</td><td>Kimironko Hotel</td><td>Mar 22, 2026</td><td><span class="badge-danger">Overdue</span></td><td class="num-col">RWF 1,330,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">INV-2026-0409</td><td>Gisenyi Grocers</td><td>Apr 04, 2026</td><td>Draft</td><td class="num-col">RWF 640,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">INV-2026-0408</td><td>Kicukiro Bakery</td><td>Mar 18, 2026</td><td>Paid</td><td class="num-col">RWF 0</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">INV-2026-0407</td><td>Musanze Foods</td><td>Mar 15, 2026</td><td>Paid</td><td class="num-col">RWF 0</td><td class="cue-cell">${chev}</td></tr>
+                </tbody>
+              </table>
+            </section>
+          `
+        },
+        b: {
+          title: "Module List — Option B: Actionable Filter Totals + Borderless Table",
+          summary: "Keeps only 3 directly clickable filter totals right next to the table they filter, removing nested card framing.",
+          deleted: [
+            "Removed scroll-gradient KPI strip and passive non-filterable tiles",
+            "Removed outer card wrapper around toolbar to eliminate nested borders",
+            "Moved secondary toolbar actions (Customize, Density) into one overflow button"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Invoices</h1>
+              <div class="actions">
+                <input class="search-input" type="search" placeholder="Search invoices" aria-label="Search invoices" />
+                <button class="btn btn-primary">Create invoice</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:12px;">
+              <button class="btn" style="height:auto;padding:8px 14px;flex-direction:column;align-items:flex-start;gap:2px;">
+                <span style="font-size:12px;color:var(--text-muted)">Open</span><span class="num" style="font-size:16px;font-weight:600">RWF 4,100,000</span>
+              </button>
+              <button class="btn" style="height:auto;padding:8px 14px;flex-direction:column;align-items:flex-start;gap:2px;border-color:var(--danger);background:var(--danger-soft);">
+                <span style="font-size:12px;color:var(--danger)">Overdue (2)</span><span class="num" style="font-size:16px;font-weight:600;color:var(--danger)">RWF 3,180,000</span>
+              </button>
+              <button class="btn" style="height:auto;padding:8px 14px;flex-direction:column;align-items:flex-start;gap:2px;">
+                <span style="font-size:12px;color:var(--text-muted)">Drafts</span><span class="num" style="font-size:16px;font-weight:600">1</span>
+              </button>
+            </div>
+            <div class="surface">
+              <table class="row-table">
+                <thead><tr><th>Number</th><th>Customer</th><th>Due date</th><th class="num-col">Balance</th><th></th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">INV-2026-0412</td><td>Nyamirambo Distributors</td><td><span class="badge-danger">14 days overdue</span></td><td class="num-col">RWF 1,850,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">INV-2026-0410</td><td>Kimironko Hotel</td><td><span class="badge-danger">4 days overdue</span></td><td class="num-col">RWF 1,330,000</td><td class="cue-cell">${chev}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          `
+        },
+        c: {
+          title: "Module List — Option C: Master-Detail Persistent Split",
+          summary: "Eliminates modal sheets for routine triage: clicking any row updates the right detail pane inline without losing list context.",
+          deleted: [
+            "Eliminated slide-over modal sheet and nested confirmation dialogs",
+            "Removed duplicate status column in favor of detail header + overdue cue",
+            "Kept font weight identical between active and inactive rows (zero shift)"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Invoices</h1>
+              <div class="actions"><button class="btn btn-primary">Create invoice</button></div>
+            </div>
+            <div class="split-master">
+              <section class="surface">
+                <ul class="row-list">
+                  <li style="background:var(--muted);"><div><div style="font-weight:500;">Nyamirambo Distributors</div><div class="row-meta"><span class="mono">INV-2026-0412</span><span class="badge-danger">Overdue</span></div></div><span class="num">1.85M</span></li>
+                  <li><div><div style="font-weight:500;">Remera Mart</div><div class="row-meta"><span class="mono">INV-2026-0411</span><span>Due Mar 29</span></div></div><span class="num">920K</span></li>
+                  <li><div><div style="font-weight:500;">Kimironko Hotel</div><div class="row-meta"><span class="mono">INV-2026-0410</span><span class="badge-danger">Overdue</span></div></div><span class="num">1.33M</span></li>
+                  <li><div><div style="font-weight:500;">Gisenyi Grocers</div><div class="row-meta"><span class="mono">INV-2026-0409</span><span>Draft</span></div></div><span class="num">640K</span></li>
+                </ul>
+              </section>
+              <section class="surface" style="padding:16px;display:flex;flex-direction:column;gap:16px;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+                  <div><div class="mono" style="color:var(--text-muted)">INV-2026-0412</div><h2 style="margin:2px 0 0;font-size:16px;">Nyamirambo Distributors</h2></div>
+                  <button class="btn">Register payment</button>
+                </div>
+                <div class="kv-list">
+                  <span class="kv-label">Balance due</span><span class="num" style="font-weight:600;color:var(--danger)">RWF 1,850,000</span>
+                  <span class="kv-label">Due date</span><span>Mar 12, 2026 (14 days overdue)</span>
+                  <span class="kv-label">Channel</span><span style="display:inline-flex;align-items:center;gap:6px;">${momoLogo} MTN MoMo</span>
+                </div>
+              </section>
+            </div>
+          `
+        }
+      },
+
+      "record-detail": {
+        a: {
+          title: "Record Detail — Option A: Document-First Single Column",
+          summary: "Dominant element: the invoice line table. Clean top summary, 1 primary action, and a capped 'Show more' history section below.",
+          deleted: [
+            "Deleted smart-button tile row when zero linked records exist",
+            "Removed duplicate total readout (shown once in table footer)",
+            "Removed card-inside-card nesting around line items"
+          ],
+          render: () => `
+            <div class="page-header">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <h1 class="page-title mono" style="font-size:18px;">INV-2026-0412</h1>
+                <span class="badge-danger">14 days overdue</span>
+              </div>
+              <div class="actions">
+                <button class="btn">Download PDF</button>
+                <button class="btn btn-primary">Register payment</button>
+              </div>
+            </div>
+            <div class="inline-figures">
+              <div><div class="figure-label">Customer</div><div style="font-weight:500;">Nyamirambo Distributors</div></div>
+              <div><div class="figure-label">Issued</div><div>Feb 26, 2026</div></div>
+              <div><div class="figure-label">Due</div><div>Mar 12, 2026</div></div>
+              <div><div class="figure-label">Payment</div><div style="display:inline-flex;align-items:center;gap:6px;">${momoLogo} MTN MoMo</div></div>
+            </div>
+            <section class="surface">
+              <table class="row-table">
+                <thead><tr><th>Item</th><th class="num-col">Qty</th><th class="num-col">Unit price</th><th class="num-col">Amount</th></tr></thead>
+                <tbody>
+                  <tr><td>Whole chicken (fresh)</td><td class="num-col">250 kg</td><td class="num-col">RWF 5,200</td><td class="num-col">RWF 1,300,000</td></tr>
+                  <tr><td>Cold-chain delivery</td><td class="num-col">1</td><td class="num-col">RWF 267,797</td><td class="num-col">RWF 267,797</td></tr>
+                  <tr><td colspan="3" class="num-col" style="color:var(--text-muted)">VAT (18%)</td><td class="num-col">RWF 282,203</td></tr>
+                  <tr><td colspan="3" class="num-col" style="font-weight:600">Balance due</td><td class="num-col" style="font-weight:600">RWF 1,850,000</td></tr>
+                </tbody>
+              </table>
+            </section>
+            <div>
+              <h2 class="surface-title" style="margin-bottom:8px;">Activity</h2>
+              <div style="font-size:13px;color:var(--text-muted);display:flex;flex-direction:column;gap:6px;">
+                <div>Mar 13 — Payment reminder sent via WhatsApp</div>
+                <div>Feb 26 — Invoice posted by Alice Mukamana</div>
+              </div>
+              <button class="btn btn-ghost" style="margin-top:6px;padding-left:0;">Show more (4 remaining)</button>
+            </div>
+          `
+        },
+        b: {
+          title: "Record Detail — Option B: Document Canvas + Sticky Action Rail",
+          summary: "Dominant element: invoice document on the left (68%); right rail keeps balance due, primary payment action, and linked orders visible while scrolling.",
+          deleted: [
+            "Removed redundant header actions when the sticky rail owns the primary CTA",
+            "Moved secondary tax/account explanations into label tooltips",
+            "Replaced plain text integration names with brand logos"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Invoice <span class="mono" style="font-size:16px;font-weight:500;">INV-2026-0412</span></h1>
+              <div class="actions"><button class="btn">Download PDF</button></div>
+            </div>
+            <div class="split-2">
+              <section class="surface">
+                <div class="surface-head"><h2 class="surface-title">Line items</h2></div>
+                <table class="row-table">
+                  <thead><tr><th>Item</th><th class="num-col">Qty</th><th class="num-col">Amount</th></tr></thead>
+                  <tbody>
+                    <tr><td>Whole chicken (fresh)</td><td class="num-col">250 kg</td><td class="num-col">RWF 1,300,000</td></tr>
+                    <tr><td>Cold-chain delivery</td><td class="num-col">1</td><td class="num-col">RWF 267,797</td></tr>
+                    <tr><td>VAT (18%)</td><td class="num-col"></td><td class="num-col">RWF 282,203</td></tr>
+                  </tbody>
+                </table>
+              </section>
+              <aside class="surface" style="padding:16px;display:flex;flex-direction:column;gap:14px;">
+                <div>
+                  <div class="figure-label">Balance due</div>
+                  <div class="figure-value" style="color:var(--danger)">RWF 1,850,000</div>
+                  <div style="margin-top:4px;"><span class="badge-danger">14 days overdue</span></div>
+                </div>
+                <button class="btn btn-primary" style="justify-content:center;">Register payment</button>
+                <div class="kv-list" style="border-top:1px solid var(--border);padding-top:12px;">
+                  <span class="kv-label">Customer</span><span>Nyamirambo Distributors</span>
+                  <span class="kv-label">Sales order</span><span class="mono">SO-2026-0194</span>
+                  <span class="kv-label">Notify</span><span style="display:inline-flex;align-items:center;gap:6px;">${waLogo} WhatsApp</span>
+                </div>
+              </aside>
+            </div>
+          `
+        },
+        c: {
+          title: "Record Detail — Option C: Compact Header + URL-Backed Tabs",
+          summary: "Keeps the page height ultra-short on 14-inch screens by placing Details, Journal entries, and History in shareable URL tabs.",
+          deleted: [
+            "Eliminated stacked accordions and nested audit boxes",
+            "Removed empty attachment section (hidden until files exist)",
+            "Standardized tab weight across active and inactive states"
+          ],
+          render: () => `
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">Nyamirambo Distributors</h1>
+                <div class="row-meta"><span class="mono">INV-2026-0412</span><span>RWF 1,850,000</span><span class="badge-danger">14 days overdue</span></div>
+              </div>
+              <div class="actions"><button class="btn btn-primary">Register payment</button></div>
+            </div>
+            <div class="filter-pills" style="border-bottom:1px solid var(--border);padding-bottom:8px;">
+              <button class="pill" aria-pressed="true">Lines</button>
+              <button class="pill" aria-pressed="false">Journal entries</button>
+              <button class="pill" aria-pressed="false">History (6)</button>
+            </div>
+            <section class="surface">
+              <table class="row-table">
+                <thead><tr><th>Item</th><th class="num-col">Qty</th><th class="num-col">Unit price</th><th class="num-col">Amount</th></tr></thead>
+                <tbody>
+                  <tr><td>Whole chicken (fresh)</td><td class="num-col">250 kg</td><td class="num-col">RWF 5,200</td><td class="num-col">RWF 1,300,000</td></tr>
+                  <tr><td>Cold-chain delivery</td><td class="num-col">1</td><td class="num-col">RWF 267,797</td><td class="num-col">RWF 267,797</td></tr>
+                </tbody>
+              </table>
+            </section>
+          `
+        }
+      },
+
+      accounting: {
+        a: {
+          title: "Accounting — Option A: Accountant Worklist First",
+          summary: "Dominant element: Open Receivables & Payables table with overdue exceptions highlighted, paired with a compact straight-line Cash Flow summary.",
+          deleted: [
+            "Deleted non-actionable Aging SegmentedShareBar widget",
+            "Removed multi-row KPI tile strip and uppercase eyebrow headings",
+            "Replaced '1 · Step' middot titles with plain sentence labels"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Accounting</h1>
+              <div class="actions">
+                <button class="btn">Reconcile bank</button>
+                <button class="btn btn-primary">Create invoice</button>
+              </div>
+            </div>
+            <div class="filter-pills">
+              <button class="pill" aria-pressed="true">Worklist</button>
+              <button class="pill" aria-pressed="false">Invoices</button>
+              <button class="pill" aria-pressed="false">Bills</button>
+              <button class="pill" aria-pressed="false">Bank matching</button>
+              <button class="pill" aria-pressed="false">Reports</button>
+            </div>
+            <section class="surface">
+              <div class="surface-head"><h2 class="surface-title">Open receivables &amp; payables</h2><span class="num" style="font-size:12px;color:var(--text-muted)">RWF 6,950,000 open</span></div>
+              <table class="row-table">
+                <thead><tr><th>Document</th><th>Party</th><th>Status</th><th class="num-col">Open balance</th><th></th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">INV-2026-0412</td><td>Nyamirambo Distributors</td><td><span class="badge-danger">14 days overdue</span></td><td class="num-col">RWF 1,850,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">INV-2026-0410</td><td>Kimironko Hotel</td><td><span class="badge-danger">4 days overdue</span></td><td class="num-col">RWF 1,330,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">BILL-2026-0309</td><td>Rwamagana Feeds Ltd</td><td>Due tomorrow</td><td class="num-col">RWF 940,000</td><td class="cue-cell">${chev}</td></tr>
+                  <tr><td class="mono">INV-2026-0411</td><td>Remera Mart</td><td>Due in 4 days</td><td class="num-col">RWF 920,000</td><td class="cue-cell">${chev}</td></tr>
+                </tbody>
+              </table>
+            </section>
+          `
+        },
+        b: {
+          title: "Accounting — Option B: Bank Reconciliation Workbench Focus",
+          summary: "Dominant element: direct 2-pane Bank Line → Matching Invoices workbench above the fold, putting controls right beside the lines they reconcile.",
+          deleted: [
+            "Removed decorative step numbering ('01', '02') and middot separators",
+            "Removed explanatory sublabel walls; placed matching rules in info popover",
+            "Kept only 1 primary action ('Match selected') directly on the selected line"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Bank matching</h1>
+              <div class="actions"><button class="btn">Import statement</button></div>
+            </div>
+            <div class="split-master">
+              <section class="surface">
+                <div class="surface-head"><h2 class="surface-title">Unmatched bank lines (3)</h2></div>
+                <ul class="row-list">
+                  <li style="background:var(--muted);"><div><div style="font-weight:500;">MTN MoMo settlement</div><div class="row-meta"><span>Mar 24</span><span>Bank of Kigali</span></div></div><span class="num" style="color:var(--ok)">+1,850,000</span></li>
+                  <li><div><div style="font-weight:500;">Kimironko Hotel transfer</div><div class="row-meta"><span>Mar 23</span><span>Bank of Kigali</span></div></div><span class="num" style="color:var(--ok)">+1,330,000</span></li>
+                  <li><div><div style="font-weight:500;">Rwamagana Feeds payout</div><div class="row-meta"><span>Mar 22</span><span>Bank of Kigali</span></div></div><span class="num">-940,000</span></li>
+                </ul>
+              </section>
+              <section class="surface" style="padding:16px;display:flex;flex-direction:column;gap:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <h2 class="surface-title">Matching invoice</h2>
+                  <button class="btn btn-primary">Match selected</button>
+                </div>
+                <table class="row-table">
+                  <thead><tr><th>Document</th><th>Customer</th><th class="num-col">Open</th></tr></thead>
+                  <tbody>
+                    <tr data-selected="true"><td class="mono">INV-2026-0412</td><td>Nyamirambo Distributors</td><td class="num-col">RWF 1,850,000</td></tr>
+                  </tbody>
+                </table>
+              </section>
+            </div>
+          `
+        },
+        c: {
+          title: "Accounting — Option C: Cash Trend Anchor + Period Close",
+          summary: "Dominant element: straight-line square-mark Cash Flow chart anchored above a clickable Period Close readiness list.",
+          deleted: [
+            "Deleted RadialGauge and SegmentedShareBar widgets",
+            "Removed status badges from completed close steps (only blockers badged)",
+            "Unified all close steps into clickable rows with pre-hover chevrons"
+          ],
+          render: () => `
+            <div class="page-header">
+              <h1 class="page-title">Accounting</h1>
+              <div class="actions"><button class="btn btn-primary">Close March 2026</button></div>
+            </div>
+            <section class="surface" style="padding:16px;">${linearChartSvg("Net cash flow")}</section>
+            <section class="surface">
+              <div class="surface-head"><h2 class="surface-title">March 2026 close checklist</h2></div>
+              <ul class="row-list">
+                <li><div><div style="font-weight:500;">Reconcile bank statements</div><div class="row-meta"><span class="badge-warn">3 unmatched lines</span></div></div><span class="cue-cell">${chev}</span></li>
+                <li><div><div style="font-weight:500;">Review draft vendor bills</div><div class="row-meta"><span class="badge-warn">2 drafts pending</span></div></div><span class="cue-cell">${chev}</span></li>
+                <li><div><div style="font-weight:500;">Post monthly depreciation</div><div class="row-meta"><span>Complete</span></div></div><span class="cue-cell">${chev}</span></li>
+              </ul>
+            </section>
+          `
+        }
+      }
+    };
+
+    const state = { surface: "overview", option: "a", vp: "1280" };
+
+    function readHash() {
+      const params = new URLSearchParams(location.hash.slice(1));
+      if (SPECS[params.get("surface")]) state.surface = params.get("surface");
+      if (["a", "b", "c"].includes(params.get("option"))) state.option = params.get("option");
+      if (["1280", "1440", "390"].includes(params.get("vp"))) state.vp = params.get("vp");
+    }
+
+    function writeHash() {
+      const params = new URLSearchParams({ surface: state.surface, option: state.option, vp: state.vp });
+      history.replaceState(null, "", "#" + params.toString());
+    }
+
+    function render() {
+      const spec = SPECS[state.surface][state.option];
+      document.getElementById("opt-title").textContent = spec.title;
+      document.getElementById("opt-summary").textContent = spec.summary;
+      document.getElementById("opt-deleted").innerHTML = spec.deleted.map((d) => `<li>${d}</li>`).join("");
+      document.getElementById("canvas").innerHTML = spec.render();
+      document.getElementById("viewport").dataset.vp = state.vp;
+
+      document.querySelectorAll("[data-surface]").forEach((el) => el.setAttribute("aria-selected", String(el.dataset.surface === state.surface)));
+      document.querySelectorAll("[data-option]").forEach((el) => el.setAttribute("aria-selected", String(el.dataset.option === state.option)));
+      document.querySelectorAll("[data-vp-btn]").forEach((el) => el.setAttribute("aria-selected", String(el.dataset.vpBtn === state.vp)));
+      document.querySelectorAll("[data-nav]").forEach((el) => el.dataset.active = String(el.dataset.nav === state.surface));
+      writeHash();
+    }
+
+    document.querySelectorAll("[data-surface]").forEach((el) => el.addEventListener("click", () => { state.surface = el.dataset.surface; render(); }));
+    document.querySelectorAll("[data-option]").forEach((el) => el.addEventListener("click", () => { state.option = el.dataset.option; render(); }));
+    document.querySelectorAll("[data-vp-btn]").forEach((el) => el.addEventListener("click", () => { state.vp = el.dataset.vpBtn; render(); }));
+    document.querySelectorAll("[data-nav]").forEach((el) => el.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (SPECS[el.dataset.nav]) { state.surface = el.dataset.nav; render(); }
+    }));
+
+    readHash();
+    render();
+  </script>
+</body>
+</html>

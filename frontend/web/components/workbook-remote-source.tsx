@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@lumiere/ui/components/select"
+import { ProviderLogo } from "@lumiere/ui/components/provider-logo"
 import { apiFetch } from "../lib/api-fetch"
 import { WorkbookAutomation } from "./workbook-automation"
 import { WorkbookRemoteWatch } from "./workbook-remote-watch"
@@ -156,7 +157,10 @@ function DriveControls({ companyId, workbookId, onPulled }: Props) {
       className="space-y-3 rounded-md border p-3 text-sm"
       disabled={busy}
     >
-      <legend className="px-1 font-medium">{t("workbookDrive.title")}</legend>
+      <legend className="inline-flex items-center gap-1.5 px-1 font-medium">
+        <ProviderLogo provider="google-drive" />
+        {t("workbookDrive.title")}
+      </legend>
       {bound === null && (
         <button type="button" className="underline" onClick={readStatus}>
           {t("workbookDrive.check")}

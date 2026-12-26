@@ -513,7 +513,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
 
             {canCreate ? <details className="space-y-2 border-t border-divider pt-3">
               <summary className="cursor-pointer text-sm text-muted-foreground">{t("aiSkills.registry.validation.advanced", { defaultValue: "Advanced manifest" })}</summary>
-              <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+ <h4 className="text-xs font-medium text-muted-foreground">
                 {t("aiSkills.registry.sections.createVersion")}
               </h4>
               {selectedSkill?.is_system === false ? (

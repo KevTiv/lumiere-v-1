@@ -479,7 +479,7 @@ export function CrmRecordChatter({
 
       {canScheduleActivities ? (
       <div className="space-y-3 rounded-md border p-3 bg-muted/20">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+ <p className="text-xs font-medium text-muted-foreground">
           {t("crm.chatter.logActivity")}
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -543,7 +543,7 @@ export function CrmRecordChatter({
       ) : null}
 
       <div className="border-t pt-3 space-y-2 max-h-72 overflow-y-auto">
-        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+ <p className="text-xs font-medium text-muted-foreground">
           {t("crm.chatter.timeline")}
         </p>
         {timeline.length === 0 ? (
@@ -581,7 +581,7 @@ function TimelineItem({
     return (
       <li className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
-          <span className="uppercase">{messageTypeLabel(entry.messageType)}</span>
+ <span>{messageTypeLabel(entry.messageType)}</span>
         </div>
         <MarkdownView value={entry.body} />
       </li>
@@ -595,7 +595,7 @@ function TimelineItem({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
         <div className="flex items-center gap-2">
-          <Badge variant="outline" className="uppercase text-[11px]">
+ <Badge variant="outline"className="text-[11px]">
             {t(`crm.chatter.activityTypes.${entry.activityType}`) || entry.activityType}
           </Badge>
           {entry.isDone ? (
