@@ -182,3 +182,25 @@ describe("EntityTable rows per page", () => {
     expect(screen.queryByTestId("entity-rows-per-page")).toBeNull()
   })
 })
+
+describe("filters across config rebuilds", () => {
+  const build = (): EntityTableConfig => ({
+    mode: "table",
+    rowKey: "id",
+    columns: [{ key: "name", label: "Name" }],
+    filters: [{ key: "state", label: "Status", type: "select", faceted: true, options: [{ value: "Done", label: "Done" }] }],
+  })
+
+  it("keeps a picked filter when the same config is rebuilt", () => {
+    const view = (config: EntityTableConfig) => (
+      <RBACProvider>
+        <EntityTable config={config} data={rows} />
+      </RBACProvider>
+    )
+    const { rerender } = render(view(build()))
+    fireEvent.click(screen.getByTestId("entity-facet-option-state-Done"))
+    expect(visibleNames().sort()).toEqual(["Alpha", "Gamma"])
+    rerender(view(build()))
+    expect(visibleNames().sort()).toEqual(["Alpha", "Gamma"])
+  })
+})
