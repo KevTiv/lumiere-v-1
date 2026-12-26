@@ -182,12 +182,13 @@ function ScopedWorkspace({
           resumeAtNextStep={resumeSavedTask}
           initialReviewId={location.reviewId}
           reviewFilter={location.reviewFilter}
+          changesetFocus={location.changesetFocus}
           inspectionOnly={
             location.taskId === taskId ? inspectionOnly : undefined
           }
           onNavigate={(view, reviewId, reviewFilter) => {
             setResumeSavedTask(false)
-            navigate({ ...location, view, reviewId, reviewFilter })
+            navigate({ ...location, view, reviewId, reviewFilter, changesetFocus: undefined })
           }}
           onTaskChange={(task) => {
             if (task.companyId !== String(companyId)) return
@@ -208,6 +209,8 @@ function ScopedWorkspace({
                 "sourceReviewItem",
                 "sourceReviewRevision",
                 "sourceReviewFilter",
+                "changesetGroup",
+                "changesetRevision",
               ])
                 url.searchParams.delete(name)
               if (url.hash === "#import-task") url.hash = ""

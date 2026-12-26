@@ -92,3 +92,20 @@ test("held rows link only to a task-bound, unresolved review and keep its author
   url.searchParams.set("sourceReviewCompany", "4")
   assert.equal(readImportTaskLocation(url.search, 3)?.reviewFilter, undefined)
 })
+
+test("a change-set link pins one comparison revision and group, and clears both on normal task navigation", () => {
+  const focus = { groupId: "b".repeat(64), revision: "c".repeat(64) }
+  const target = { taskId: location.taskId, companyId: 3, view: "decisions" as const, changesetFocus: focus }
+  const url = new URL(importTaskHref(target), "https://example.com")
+  assert.deepEqual(readImportTaskLocation(url.search, 3), target)
+  assert.equal(readImportTaskLocation(url.search, 4), null)
+  const next = withImportTaskLocation(url, location)
+  assert.equal(next.searchParams.has("changesetGroup"), false)
+  assert.equal(next.searchParams.has("changesetRevision"), false)
+  url.searchParams.delete("changesetRevision")
+  assert.equal(readImportTaskLocation(url.search, 3), null)
+  url.searchParams.set("changesetRevision", focus.revision)
+  url.searchParams.set("importView", "preview")
+  assert.equal(readImportTaskLocation(url.search, 3), null)
+  assert.throws(() => importTaskHref({ ...location, changesetFocus: focus }), /valid saved import/)
+})

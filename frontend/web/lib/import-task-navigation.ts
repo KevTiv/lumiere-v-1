@@ -7,12 +7,17 @@ export const IMPORT_TASK_VIEWS = [
 ] as const
 export type ImportTaskView = (typeof IMPORT_TASK_VIEWS)[number]
 
+export type ImportChangesetFocus = { groupId: string; revision: string }
+
+const changesetHash = /^[a-f0-9]{64}$/
+
 export type ImportTaskLocation = {
   taskId: string
   companyId: number
   view: ImportTaskView
   reviewId?: string
   reviewFilter?: "needs_review"
+  changesetFocus?: ImportChangesetFocus
 }
 
 /** Match the first unresolved source group shown by the native review workspace. */
@@ -39,7 +44,10 @@ function validLocation(location: ImportTaskLocation): boolean {
     isImportTaskView(location.view) &&
     (location.reviewId === undefined || /^[1-9]\d*$/.test(location.reviewId)) &&
     (location.reviewFilter === undefined ||
-      (location.reviewFilter === "needs_review" && location.view === "decisions" && location.reviewId != null))
+      (location.reviewFilter === "needs_review" && location.view === "decisions" && location.reviewId != null)) &&
+    (location.changesetFocus === undefined ||
+      (location.view === "decisions" && location.reviewId === undefined &&
+        changesetHash.test(location.changesetFocus.groupId) && changesetHash.test(location.changesetFocus.revision)))
   )
 }
 
@@ -62,6 +70,11 @@ export function readImportTaskLocation(
   }
   if (location.view === "decisions" && location.reviewId && params.get("sourceReviewFilter") === "needs_review")
     location.reviewFilter = "needs_review"
+  if (params.has("changesetGroup") || params.has("changesetRevision"))
+    location.changesetFocus = {
+      groupId: params.get("changesetGroup") ?? "",
+      revision: params.get("changesetRevision") ?? "",
+    }
   return validLocation(location) ? location : null
 }
 
@@ -78,6 +91,13 @@ export function withImportTaskLocation(
   next.searchParams.set("importView", location.view)
   next.searchParams.delete("sourceReviewItem")
   next.searchParams.delete("sourceReviewRevision")
+  if (location.changesetFocus) {
+    next.searchParams.set("changesetGroup", location.changesetFocus.groupId)
+    next.searchParams.set("changesetRevision", location.changesetFocus.revision)
+  } else {
+    next.searchParams.delete("changesetGroup")
+    next.searchParams.delete("changesetRevision")
+  }
   if (location.reviewFilter) next.searchParams.set("sourceReviewFilter", location.reviewFilter)
   else next.searchParams.delete("sourceReviewFilter")
   if (location.reviewId) {

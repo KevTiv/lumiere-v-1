@@ -103,15 +103,27 @@ fn fold_tokens(text: &str) -> Vec<String> {
 
 /// True when the question contains a back-reference word or phrase.
 pub fn has_reference_word(question: &str) -> bool {
+    matches_reference(question, 1)
+}
+
+/// A specific back-reference is stronger than an isolated pronoun for recovery.
+pub fn has_reference_phrase(question: &str) -> bool {
+    matches_reference(question, 2)
+}
+
+fn matches_reference(question: &str, min_words: usize) -> bool {
     let tokens = fold_tokens(question);
-    REFERENCE_PHRASES.iter().any(|phrase| {
-        tokens.windows(phrase.len()).any(|window| {
-            window
-                .iter()
-                .zip(phrase.iter())
-                .all(|(token, word)| token == word)
+    REFERENCE_PHRASES
+        .iter()
+        .filter(|phrase| phrase.len() >= min_words)
+        .any(|phrase| {
+            tokens.windows(phrase.len()).any(|window| {
+                window
+                    .iter()
+                    .zip(phrase.iter())
+                    .all(|(token, word)| token == word)
+            })
         })
-    })
 }
 
 /// Only a standalone navigation request may skip model-based follow-up.
@@ -249,6 +261,14 @@ mod tests {
         ] {
             assert!(!has_reference_word(question), "{question}");
         }
+    }
+
+    #[test]
+    fn a_missing_record_hint_requires_a_specific_reference() {
+        assert!(has_reference_phrase("What is the total on this record?"));
+        assert!(has_reference_phrase("Quel est le total de cette facture ?"));
+        assert!(!has_reference_phrase("Can you explain it?"));
+        assert!(!has_reference_phrase("Total sales this month"));
     }
 
     #[test]

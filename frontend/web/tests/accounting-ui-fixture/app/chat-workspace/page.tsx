@@ -79,7 +79,6 @@ function Workspace() {
           modules={historyModules}
           onModuleChange={setModule}
           onSelect={entry => { setThread(entry.key); setHistoryOpen(false) }}
-          onNewChat={newChat}
           onBack={() => setHistoryOpen(false)}
         />,
       }}
