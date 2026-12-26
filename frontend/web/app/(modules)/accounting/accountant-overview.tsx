@@ -129,7 +129,7 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
   return <div className="space-y-(--group-gap)" data-testid="accountant-overview">
     <div className="flex flex-col gap-(--section-gap) sm:flex-row sm:items-center sm:justify-between">
       <div className="space-y-1">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{companyName || tr("workspace", "Company workspace")}</p>
+ <p className="text-xs font-medium text-muted-foreground">{companyName || tr("workspace","Company workspace")}</p>
         <h2 className={`${workspaceStyles.sectionTitle} text-xl`}>{tr("deskTitle", "Your accounting desk")}</h2>
         <p className={workspaceStyles.pageDescription}>{tr("description", "Keep balances in view and the next task within reach.")}</p>
       </div>

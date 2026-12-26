@@ -57,7 +57,7 @@ export function ComplianceChecklist({
   return (
     <div className="border-t border-border">
       <div className="px-3 pt-3 pb-1 flex items-center justify-between">
-        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+ <span className="text-xs font-semibold text-muted-foreground">
           {t("proposalWorkspace.compliance.title", { defaultValue: "Compliance" })}
         </span>
         {incompleteCount > 0 && (

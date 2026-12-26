@@ -462,7 +462,7 @@ export function PurchasingOpsSod({
           ) : null}
           <div className="grid gap-3 md:grid-cols-2">
             <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
-              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+ <h4 className="text-xs font-semibold text-muted-foreground">
                 Sourcing &amp; RFQs
               </h4>
               <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
@@ -503,7 +503,7 @@ export function PurchasingOpsSod({
             </div>
 
             <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
-              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+ <h4 className="text-xs font-semibold text-muted-foreground">
                 Returns &amp; Vendor Credits
               </h4>
               <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
@@ -544,7 +544,7 @@ export function PurchasingOpsSod({
             </div>
 
             <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
-              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+ <h4 className="text-xs font-semibold text-muted-foreground">
                 Contracts &amp; Vendor Governance
               </h4>
               <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
@@ -618,7 +618,7 @@ export function PurchasingOpsSod({
             </div>
 
             <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
-              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+ <h4 className="text-xs font-semibold text-muted-foreground">
                 Integrations &amp; Delegates
               </h4>
               <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
