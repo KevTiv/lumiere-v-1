@@ -22,7 +22,7 @@ import { modalBodyClass, modalRegionClass } from "../components/erp-modal-styles
 import { Kbd } from "../components/kbd"
 import { Separator } from "../components/separator"
 import { Textarea } from "../components/textarea"
-import { Check, Loader2, Sparkles } from "lucide-react"
+import { Bot, Check, Loader2 } from "lucide-react"
 import * as Icons from "lucide-react"
 import { toast } from "sonner"
 
@@ -555,7 +555,7 @@ export function ModularForm({
               disabled={busy}
               aria-expanded={aiPanelOpen}
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              <Bot className="h-3.5 w-3.5" aria-hidden="true" />
               {aiPanelOpen ? t("forms.aiAssist.hide", { defaultValue: "Hide AI" }) : t("forms.aiAssist.title", { defaultValue: "Fill with AI" })}
             </Button>
           </div>

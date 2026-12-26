@@ -75,10 +75,31 @@ export function FormFieldRenderer({
 }: FormFieldRendererProps) {
   const { t } = useTranslation()
   const width = field.width || "full"
-  const descriptionId = field.description ? `${field.id}-description` : undefined
   const recoveryId = field.recoveryHelp ? `${field.id}-recovery` : undefined
   const errorId = error ? `${field.id}-error` : undefined
-  const describedBy = [descriptionId, recoveryId, errorId].filter(Boolean).join(" ") || undefined
+  const describedBy = [recoveryId, errorId].filter(Boolean).join(" ") || undefined
+
+  const baseHelp =
+    typeof field.help === "string"
+      ? { title: field.label || field.name, description: field.help }
+      : field.help
+        ? { title: field.help.title || field.label || field.name, ...field.help }
+        : null
+  const helpConfig = baseHelp
+    ? field.description && field.description !== baseHelp.description
+      ? {
+          ...baseHelp,
+          description: (
+            <>
+              <span>{baseHelp.description}</span>
+              <span className="mt-1.5 block">{field.description}</span>
+            </>
+          ),
+        }
+      : baseHelp
+    : field.description
+      ? { title: field.label || field.name, description: field.description }
+      : null
 
   const renderField = () => {
     switch (field.type) {
@@ -261,12 +282,23 @@ export function FormFieldRenderer({
               aria-describedby={describedBy}
             />
             {field.label && (
-              <Label
-                htmlFor={field.id}
-                className="text-sm text-muted-foreground cursor-pointer"
-              >
-                {field.label}
-              </Label>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Label
+                  htmlFor={field.id}
+                  className="text-sm text-muted-foreground cursor-pointer"
+                >
+                  {field.label}
+                </Label>
+                {helpConfig ? (
+                  <ExplainPopover
+                    title={helpConfig.title}
+                    description={helpConfig.description}
+                    formula={helpConfig.formula}
+                    learnMoreHref={helpConfig.learnMoreHref}
+                    learnMoreLabel={helpConfig.learnMoreLabel}
+                  />
+                ) : null}
+              </div>
             )}
           </div>
         )
@@ -274,7 +306,7 @@ export function FormFieldRenderer({
       case "switch":
         return (
           <div className="flex items-center justify-between gap-(--section-gap) rounded-(--control-radius) border border-border bg-card px-3 py-2.5 shadow-xs">
-            <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-1.5">
               {field.label && (
                 <Label
                   htmlFor={field.id}
@@ -283,8 +315,14 @@ export function FormFieldRenderer({
                   {field.label}
                 </Label>
               )}
-              {field.description ? (
-                <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{field.description}</p>
+              {helpConfig ? (
+                <ExplainPopover
+                  title={helpConfig.title}
+                  description={helpConfig.description}
+                  formula={helpConfig.formula}
+                  learnMoreHref={helpConfig.learnMoreHref}
+                  learnMoreLabel={helpConfig.learnMoreLabel}
+                />
               ) : null}
             </div>
             <Switch
@@ -440,13 +478,6 @@ export function FormFieldRenderer({
   // Checkbox and switch handle their own labels
   const showLabel = field.type !== "checkbox" && field.type !== "switch"
 
-  const helpConfig =
-    typeof field.help === "string"
-      ? { title: field.label || field.name, description: field.help }
-      : field.help
-        ? { title: field.help.title || field.label || field.name, ...field.help }
-        : null
-
   return (
     <div
       data-form-field={field.name}
@@ -485,9 +516,6 @@ export function FormFieldRenderer({
       )}
       <div className={cn("min-w-0 space-y-1.5", alignControl && "row-start-2")}>
         {renderField()}
-        {field.description && field.type !== "switch" && (
-          <p id={descriptionId} className="text-xs leading-5 text-muted-foreground">{field.description}</p>
-        )}
         {field.recoveryHelp && (
           <div id={recoveryId} className="space-y-1 text-xs leading-5 text-muted-foreground">
             <p>{field.recoveryHelp.message}</p>

@@ -5121,6 +5121,8 @@
     }
   },
   "common": {
+    "showLess": "Onyesha kidogo",
+    "showMoreRemaining": "Onyesha zaidi ({{count}} zimebaki)",
     "submissionReview": {
       "rate_basis": "Chanzo cha bei",
       "entry": "Ingizo la saa",

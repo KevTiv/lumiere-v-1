@@ -177,7 +177,6 @@ export const widgetAccentTileClass: Record<
     bar: string
     ringText: string
     stroke: string
-    shadowGlow: string
   }
 > = {
   blue: {
@@ -187,7 +186,6 @@ export const widgetAccentTileClass: Record<
     bar: "bg-info",
     ringText: "text-info",
     stroke: "stroke-info",
-    shadowGlow: "group-hover:shadow-info/20",
   },
   green: {
     bgHover: "bg-success/10 hover:bg-success/20",
@@ -196,7 +194,6 @@ export const widgetAccentTileClass: Record<
     bar: "bg-success",
     ringText: "text-success",
     stroke: "stroke-success",
-    shadowGlow: "group-hover:shadow-success/20",
   },
   orange: {
     bgHover: "bg-warning/10 hover:bg-warning/20",
@@ -205,7 +202,6 @@ export const widgetAccentTileClass: Record<
     bar: "bg-warning",
     ringText: "text-warning",
     stroke: "stroke-warning",
-    shadowGlow: "group-hover:shadow-warning/20",
   },
   red: {
     bgHover: "bg-destructive/10 hover:bg-destructive/20",
@@ -214,7 +210,6 @@ export const widgetAccentTileClass: Record<
     bar: "bg-destructive",
     ringText: "text-destructive",
     stroke: "stroke-destructive",
-    shadowGlow: "group-hover:shadow-destructive/20",
   },
   purple: {
     bgHover: "bg-category-3/10 hover:bg-category-3/20",
@@ -223,7 +218,6 @@ export const widgetAccentTileClass: Record<
     bar: "bg-category-3",
     ringText: "text-category-3",
     stroke: "stroke-category-3",
-    shadowGlow: "group-hover:shadow-category-3/20",
   },
   teal: {
     bgHover: "bg-category-7/10 hover:bg-category-7/20",
@@ -232,17 +226,7 @@ export const widgetAccentTileClass: Record<
     bar: "bg-category-7",
     ringText: "text-category-7",
     stroke: "stroke-category-7",
-    shadowGlow: "group-hover:shadow-category-7/20",
   },
-}
-
-export const widgetCountdownGradientClass: Record<WidgetAccentKey, string> = {
-  blue: "from-info/20 to-info/5 border-info/30",
-  green: "from-success/20 to-success/5 border-success/30",
-  orange: "from-warning/20 to-warning/5 border-warning/30",
-  red: "from-destructive/20 to-destructive/5 border-destructive/30",
-  purple: "from-category-3/20 to-category-3/5 border-category-3/30",
-  teal: "from-category-7/20 to-category-7/5 border-category-7/30",
 }
 
 /** Countdown card bottom progress bar */
@@ -253,16 +237,6 @@ export const widgetCountdownBarClass: Record<WidgetAccentKey, string> = {
   red: "bg-destructive",
   purple: "bg-category-3",
   teal: "bg-category-7",
-}
-
-/** Activity ring arc glow (inline filter) */
-export const widgetRingGlowFilter: Record<WidgetAccentKey, string> = {
-  blue: "drop-shadow(0 0 6px hsl(var(--info) / 0.25))",
-  green: "drop-shadow(0 0 6px hsl(var(--success) / 0.25))",
-  orange: "drop-shadow(0 0 6px hsl(var(--warning) / 0.25))",
-  red: "drop-shadow(0 0 6px hsl(var(--destructive) / 0.25))",
-  purple: "drop-shadow(0 0 6px hsl(var(--category-3) / 0.25))",
-  teal: "drop-shadow(0 0 6px hsl(var(--category-7) / 0.25))",
 }
 
 /** Proposal product line kind tags */

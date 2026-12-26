@@ -159,7 +159,7 @@ import {
   Grid3X3,
   Eye,
   Download,
-  Sparkles,
+  MessageSquare,
 } from "lucide-react"
 import { buildEntitySelection } from "@lumiere/query-hooks/ai-ui-context"
 import { useOpenErpAiChat } from "@/lib/erp-ai-context"
@@ -834,7 +834,7 @@ function ReportsClientLoaded({
           {
             id: "ask-ai",
             label: "Ask AI",
-            icon: Sparkles,
+            icon: MessageSquare,
             requiresSelection: true,
             onClick: (rows) => {
               const first = rows[0]

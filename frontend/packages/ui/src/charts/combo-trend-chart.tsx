@@ -5,7 +5,7 @@ import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip } from "../components/chart"
 import { cn } from "../lib/utils"
 import { chartColor, formatChartTick, type ChartDatum, type ChartSeriesSpec, type ChartValueFormat } from "../lib/chart-format"
-import { seriesChartConfig, seriesColor, valueTooltip } from "./chart-kit"
+import { renderActiveSquareDot, renderSquareDot, seriesChartConfig, seriesColor, valueTooltip } from "./chart-kit"
 
 export interface ComboTrendChartProps {
   values: ChartDatum[]
@@ -78,11 +78,11 @@ export function ComboTrendChart({
         <Line
           yAxisId={ownAxis ? "right" : "left"}
           dataKey={line.key}
-          type="monotone"
+          type="linear"
           stroke={lineColor}
           strokeWidth={2}
-          dot={{ r: 3, fill: lineColor, strokeWidth: 0 }}
-          activeDot={{ r: 5 }}
+          dot={renderSquareDot(lineColor)}
+          activeDot={renderActiveSquareDot(lineColor)}
         />
       </ComposedChart>
     </ChartContainer>

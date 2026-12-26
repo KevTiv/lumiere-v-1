@@ -10,7 +10,7 @@ export const workspaceStyles = {
   /** Modal/card form header using vertical flex layout without container-grid overrides. */
   formHeader: "ui-page-header flex flex-col justify-between gap-(--section-gap) border-b border-border pb-(--form-row-gap)",
   pageTitle: "ui-page-title text-foreground",
-  pageDescription: "max-w-3xl text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]",
+  pageDescription: "text-sm leading-5 text-muted-foreground [overflow-wrap:anywhere]",
   sectionTitle: "text-sm font-semibold leading-6 tracking-[-0.01em] text-foreground [overflow-wrap:anywhere]",
   sectionDescription: "text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]",
   fieldSize: "h-(--control-height) w-full min-w-0 pointer-coarse:min-h-11",

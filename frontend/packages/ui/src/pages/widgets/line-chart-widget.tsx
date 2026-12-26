@@ -5,7 +5,7 @@ import { useCurrencyFormat } from "../../lib/currency-context"
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent } from "../../components/chart"
 import { formatChartTick } from "../../lib/chart-format"
-import { categoryClickProps } from "../../charts/chart-kit"
+import { categoryClickProps, renderActiveSquareDot, renderSquareDot } from "../../charts/chart-kit"
 import type { LineChartWidget as LineChartWidgetType } from "../../lib/dashboard-types"
 
 export function LineChartWidget({ data }: { data: LineChartWidgetType["data"] }) {
@@ -22,13 +22,13 @@ export function LineChartWidget({ data }: { data: LineChartWidgetType["data"] })
         {data.series.map((s, index) => (
           <Line
             key={s.name}
-            type="monotone"
+            type="linear"
             dataKey={s.name}
             stroke={s.color}
             strokeWidth={2}
             strokeDasharray={marks[index]!.dash}
-            dot={false}
-            activeDot={{ r: 4 }}
+            dot={renderSquareDot(s.color)}
+            activeDot={renderActiveSquareDot(s.color)}
           />
         ))}
       </LineChart>

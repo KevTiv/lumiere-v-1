@@ -111,9 +111,17 @@ export function DashboardHeader({
     ...action,
     resolvedVariant: action.variant ?? "outline",
   }))
-  // Keep secondary/supporting actions before the primary CTA, and overflow (`⋯`) always last.
-  const secondaryActionItems = resolvedActions.filter((action) => action.resolvedVariant !== "default")
-  const primaryActionItems = resolvedActions.filter((action) => action.resolvedVariant === "default")
+  // Keep at most one filled primary button per header: if primaryAction is provided,
+  // demote any "default" action items to outline; otherwise promote only the first one.
+  const firstPrimaryIdx = hasPrimaryAction ? -1 : resolvedActions.findIndex((a) => a.resolvedVariant === "default")
+  const secondaryActionItems = resolvedActions
+    .map((action, idx) =>
+      action.resolvedVariant === "default" && idx !== firstPrimaryIdx
+        ? { ...action, resolvedVariant: "outline" as const }
+        : action,
+    )
+    .filter((_, idx) => idx !== firstPrimaryIdx)
+  const primaryActionItems = firstPrimaryIdx >= 0 ? [resolvedActions[firstPrimaryIdx]!] : []
 
   const builtOverflow: HeaderOverflowItem[] = [
     ...(overflowActions ?? []),

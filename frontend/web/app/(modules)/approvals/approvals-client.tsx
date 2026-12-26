@@ -42,7 +42,7 @@ import { apiFetch } from "@lumiere/query-hooks/http"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryKey, workBoardQueryPath, type WorkBoardScope, type WorkTaskRow } from "@lumiere/query-hooks/hooks/work-board-model"
 import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
 import { canReadWorkflowWork } from "../../../components/work-board/work-board-permissions"
-import { CheckCircle2, ExternalLink, Hand, Loader2, Sparkles, XCircle } from "lucide-react"
+import { CheckCircle2, ExternalLink, FilePenLine, Hand, Loader2, XCircle } from "lucide-react"
 import { approvalInboxTarget, approvalRequestTarget, approvalTaskMatchesTarget, approvalSubjectKind } from "./approval-inbox-view"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { PaymentReviewButton } from "../../../components/payment-review-button"
@@ -222,7 +222,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
       />
       {drafts.read && (
         <Link href="/approvals?view=ai-drafts" className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
-          <Sparkles className="size-4" aria-hidden /> Review AI drafts
+          <FilePenLine className="size-4" aria-hidden /> Review AI drafts
         </Link>
       )}
       <OperationalPageComposition
@@ -261,7 +261,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
             ) : null}
             {!read.isError && !loading && aiDraftCount > 0 ? (
               <Badge variant="secondary">
-                <Sparkles className="h-3.5 w-3.5" />
+                <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
                 {aiDraftCount} AI draft{aiDraftCount === 1 ? "" : "s"}
               </Badge>
             ) : null}
@@ -359,7 +359,7 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
                             <Badge variant="secondary" className="gap-1 font-normal">
-                              <Sparkles className="h-3 w-3" />
+                              <FilePenLine className="h-3 w-3" aria-hidden="true" />
                               AI draft
                             </Badge>
                           ) : null}
