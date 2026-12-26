@@ -20,7 +20,7 @@ class RunnerRequestError extends Error {
 
 export class RunnerDisconnected extends Error {
   constructor() {
-    super('Runner disconnected. Reconnect to the existing run to check its outcome.')
+    super('Disconnected from run activity. Reconnect to the existing run to check its outcome.')
   }
 }
 

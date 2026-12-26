@@ -114,6 +114,7 @@ export function withStoredTurnMetadata(
   importTaskIds?: string[],
   retryOfTurnId?: string,
   outputRequest?: ChatOutputRequest,
+  reviewBriefTaskId?: string,
 ) {
   return JSON.stringify({
     ...(raw ? JSON.parse(raw) : {}),
@@ -122,7 +123,18 @@ export function withStoredTurnMetadata(
     ...(importTaskIds?.length && { importTaskIds }),
     ...(retryOfTurnId && { retryOfTurnId }),
     ...(outputRequest && { outputRequest }),
+    ...(reviewBriefTaskId && { reviewBriefTaskId }),
   })
+}
+
+function storedReviewBriefTaskId(metadata?: string | null) {
+  if (!metadata) return
+  try {
+    const taskId: unknown = JSON.parse(metadata)?.reviewBriefTaskId
+    return typeof taskId === "string" && /^[a-f0-9]{32}$/.test(taskId) ? taskId : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export function mapStoredHistoryMessages(params: {
@@ -154,6 +166,7 @@ export function mapStoredHistoryMessages(params: {
         ] as ChatAction[],
         guides: parseStoredGuideReferences(row.metadata),
         importTaskIds: row.role === "assistant" ? parseStoredImportTaskIds(row.metadata, sources) : undefined,
+        reviewBriefTaskId: row.role === "assistant" ? storedReviewBriefTaskId(row.metadata) : undefined,
         recoveryPath: parseStoredAssistantRecovery(row.metadata),
         contextRecovery: row.role === "assistant" ? parseStoredContextRecovery(row.metadata) : undefined,
         metadata: {

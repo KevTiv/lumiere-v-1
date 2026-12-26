@@ -783,6 +783,63 @@ test("saved import stages sit above their panels in the narrow Settings workspac
   expect(requests.businessWrites).toBe(0)
 })
 
+test("review next reads the saved task and links to the exact pending source queue", async ({ page }) => {
+  const taskId = "a".repeat(32)
+  let taskReads = 0
+  let comparisonReads = 0
+  let writes = 0
+  const task = {
+    requestId: taskId, organizationId: "8001", companyId: "9001",
+    conversationKey: "fixture-import-conversation", status: "needs_review",
+    createdAt: "2026-11-01T10:00:00Z", warnings: [], error: null,
+    handoff: { creator: "ab".repeat(32), recipient: null, revision: 1, canManage: true, canReview: true },
+    decision: {
+      id: `${taskId}:purpose`, revision: 2, status: "approved", question: "How will you use these files?",
+      options: [{ id: "prepare_import", label: "Prepare" }], allowOther: true,
+      selectedOptionId: "prepare_import", otherText: null, decisionId: "b".repeat(32),
+    },
+    decisionReceipt: null, decisionHistory: [],
+    files: [{ fileName: "synthetic-sales.csv", sha256: "c".repeat(64), size: 14, ordinal: 0 }],
+    reviews: [{ id: "71", title: "Synthetic historical sales", targetEntity: "source_observation", total: 4, pending: 2, confirmed: 1, excluded: 1 }],
+  }
+  await page.route("**/api/import-tasks**", async route => {
+    if (route.request().method() !== "GET") {
+      writes += 1
+      return route.fulfill({ status: 500 })
+    }
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith("/changeset")) {
+      comparisonReads += 1
+      expect(url.searchParams.get("company_id")).toBe("9001")
+      return route.fulfill({ json: { version: 1, taskId, revision: "d".repeat(64), organizationId: "8001", companyId: "9001", groups: [] } })
+    }
+    if (url.pathname.endsWith(taskId)) {
+      taskReads += 1
+      expect(url.searchParams.get("companyId")).toBe("9001")
+      return route.fulfill({ json: task })
+    }
+    if (url.pathname.endsWith("/import-tasks")) return route.fulfill({ json: { tasks: [task], nextCursor: null } })
+    return route.fulfill({ status: 404 })
+  })
+  await page.goto(`/chat-import?surface=settings&importCompany=9001&importTask=${taskId}&importView=sources`)
+  const workspace = page.getByTestId("saved-import-workspace")
+  await expect(workspace).toBeVisible()
+  await workspace.locator("summary").filter({ hasText: /^Review next$/ }).click()
+  const brief = workspace.getByTestId("import-review-brief")
+  await expect(brief.getByText("4 saved source rows · 2 still need source review")).toBeVisible()
+  await expect(brief.getByText("Unresolved source rows: 2")).toBeVisible()
+  const link = brief.getByRole("link", { name: "Review source rows", exact: true })
+  const target = new URL((await link.getAttribute("href"))!, "https://fixture.invalid")
+  expect(target.searchParams.get("importTask")).toBe(taskId)
+  expect(target.searchParams.get("importCompany")).toBe("9001")
+  expect(target.searchParams.get("importView")).toBe("decisions")
+  expect(target.searchParams.get("sourceReview")).toBe("71")
+  expect(target.searchParams.get("sourceReviewFilter")).toBe("needs_review")
+  expect(taskReads).toBeGreaterThanOrEqual(2)
+  expect(comparisonReads).toBe(1)
+  expect(writes).toBe(0)
+})
+
 test("a clerk hands the same saved import to a named owner and can revoke it", async ({ page, context }) => {
   const clerk = "ab".repeat(32)
   const owner = "cd".repeat(32)

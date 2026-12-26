@@ -4,6 +4,7 @@ const checkpointHash = "a".repeat(64)
 const run = { runId: 42, status: "parked", skillId: 3, agentId: 4, stepCount: 2, tokensUsed: 120, startedAt: "2026-11-03T10:00:00Z" }
 const reviewQueuePath = "/api/ai/evidence/review-queue"
 const inspectPath = "/api/ai/evidence/inspect"
+const inspectRunPath = "/api/ai/evidence/runs/inspect"
 const outcomesPath = "/api/ai/evidence/rag-outcomes"
 const reviewerBackgroundReads = [reviewQueuePath, outcomesPath]
 
@@ -28,6 +29,113 @@ async function noPageOverflow(page: Page) {
 async function waitForInspector(page: Page) {
   await expect(page.getByTestId("harness-inspector-fixture")).toHaveAttribute("data-ready", "true", { timeout: 30_000 })
 }
+
+test.describe("AI evidence run deep links", () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+  test.describe.configure({ timeout: 60_000 })
+  const runId = 742
+  const runTitle = `Run #${runId}`
+  const linkedRun = { runId, status: "failed", stepCount: 0, tokensUsed: 300, claimIds: [], errorMessage: "Private coverage_gap diagnostic" }
+  const cases = [
+    {
+      name: "shows the blocked answer, repair and usage without opening unpublished claims",
+      status: 200,
+      json: {
+        ...linkedRun,
+        claimIds: [8],
+        answer: "Private rejected candidate",
+        answerOutcome: { released: false, withholdReason: "coverage_gap", repairAttempts: 1 },
+        economics: {
+          attemptCount: 2, attemptStatuses: ["succeeded"], reservationStatuses: ["settled"],
+          inputTokens: 250, outputTokens: 50, settledUnits: 42, currency: "USD",
+        },
+      },
+      visible: [runTitle, "Failed", "Verification blocked", "Reason: Claims do not cover answer", "No answer released.", "Repair attempts: 1", "300 tokens", "Settled usage: 0.000042 USD"],
+      hidden: ["Inspection unavailable", "No published claims are available for this run."],
+    },
+    {
+      name: "does not infer a legacy run’s reason from the aggregate or raw error",
+      status: 200,
+      json: linkedRun,
+      visible: [runTitle, "Failed", "No verification reason is available for this run.", "No published claims are available for this run.", "300 tokens"],
+      hidden: ["Inspection unavailable", "Verification blocked", "Reason: Claims do not cover answer", "No answer released."],
+    },
+    {
+      name: "preserves the run summary and released claim lineage",
+      status: 200,
+      json: { ...linkedRun, status: "completed", answerOutcome: { released: true, repairAttempts: 0 }, claimIds: [8] },
+      claimId: 8,
+      visible: [runTitle, "Completed", "Released claim statement"],
+      hidden: ["Inspection unavailable", "No answer released.", "No published claims are available for this run."],
+    },
+    {
+      name: "keeps the run outcome when the released claim read is unavailable",
+      status: 200,
+      json: { ...linkedRun, status: "completed", answerOutcome: { released: true, repairAttempts: 0 }, claimIds: [8] },
+      claimId: 8,
+      claimStatus: 503,
+      visible: [runTitle, "Completed", "Inspection unavailable"],
+      hidden: ["Released claim statement", "No answer released.", "No published claims are available for this run."],
+    },
+    {
+      name: "rejects a successful response for a different run",
+      status: 200,
+      json: { ...linkedRun, runId: runId + 1, answerOutcome: { released: false, withholdReason: "coverage_gap", repairAttempts: 1 } },
+      visible: ["Inspection unavailable"],
+      hidden: [runTitle, `Run #${runId + 1}`, "No answer released.", "Reason: Claims do not cover answer"],
+    },
+    {
+      name: "reports denied run access without inferring an answer outcome",
+      status: 403,
+      json: { error: "Private coverage_gap diagnostic" },
+      visible: ["Access denied"],
+      hidden: [runTitle, "Inspection unavailable", "No answer released.", "No published claims are available for this run."],
+    },
+    {
+      name: "reports an unavailable run read without inferring an answer outcome",
+      status: 503,
+      json: { error: "Private coverage_gap diagnostic" },
+      visible: ["Inspection unavailable"],
+      hidden: [runTitle, "Access denied", "No answer released.", "No published claims are available for this run."],
+    },
+  ]
+
+  for (const scenario of cases) {
+    test(scenario.name, async ({ page }) => {
+      const inspections: string[] = []
+      await page.route("**/api/ai/**", async (route) => {
+        const path = new URL(route.request().url()).pathname
+        if (path === outcomesPath) return fulfillOutcomes(route)
+        if (path === reviewQueuePath) return route.fulfill({ json: { claims: [], decisions: [], components: [] } })
+        if (path.startsWith("/api/ai/evidence/")) inspections.push(path)
+        if (path === inspectRunPath) {
+          expect(route.request().method()).toBe("POST")
+          expect(route.request().postDataJSON()).toEqual({ companyId: 7, runId, metadataOnly: true })
+          return route.fulfill({ status: scenario.status, json: scenario.json })
+        }
+        if (path === inspectPath && scenario.claimId) {
+          expect(route.request().postDataJSON()).toEqual({ companyId: 7, kind: "claim", id: scenario.claimId })
+          if (scenario.claimStatus) return route.fulfill({ status: scenario.claimStatus })
+          return route.fulfill({ json: { targetKind: "claim", targetId: scenario.claimId, lineagePasses: true, claims: [{ id: scenario.claimId, statement: "Released claim statement", status: "current" }] } })
+        }
+        return route.fulfill({ status: 403 })
+      })
+
+      await page.goto(`/harness-inspector?companyId=7&runId=${runId}`, { waitUntil: "domcontentloaded" })
+      await waitForInspector(page)
+      await page.getByRole("button", { name: "Review evidence", exact: true }).click()
+      await expect(page.getByText("1 of 4 answers withheld (25.0%)", { exact: true })).toBeVisible()
+      for (const text of scenario.visible) await expect(page.getByText(text, { exact: true })).toBeVisible()
+      for (const text of [...scenario.hidden, "Private rejected candidate", "Private coverage_gap diagnostic"]) {
+        await expect(page.getByText(text, { exact: true })).toHaveCount(0)
+      }
+      // Next dev's Strict Mode can replay and abort the mount-time run read.
+      expect(inspections).toContain(inspectRunPath)
+      expect(inspections.filter((path) => path !== inspectRunPath)).toEqual(scenario.claimId ? [inspectPath] : [])
+      await noPageOverflow(page)
+    })
+  }
+})
 
 test("reopens the scoped lifecycle record from its URL and denies a company outside the list", async ({ page }) => {
   // Routing disables the HTTP cache for all three navigations, including the reload.

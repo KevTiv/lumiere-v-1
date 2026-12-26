@@ -27,9 +27,9 @@ import {
   turnFailure,
   withAssistantRecoveryMetadata,
 } from "@/lib/assistant-turn"
-import type { RunnerView } from "@/lib/local-runner-controls"
 import type { RunnerReceipt } from "@/lib/local-runner-state"
 import { readChatAttachments } from "@/lib/ai-chat-attachments"
+import { isImportReviewBriefQuestion } from "@/lib/import-review-brief"
 import { useAssistantChat } from "@/lib/use-assistant-chat"
 import { hasSavedChatMessage, saveAssistantHistory } from "@/lib/assistant-history"
 import type { useAssistantChatHistory } from "@/lib/use-assistant-chat-history"
@@ -52,6 +52,7 @@ import {
   type PersistExchangeArgs,
   type RunnerOption,
 } from "./chat-direct-reads"
+import { useRunnerViews } from "./chat-local-runner"
 import { runRagAndDraftTurn } from "./chat-rag-turn"
 
 type ActionContextRefValue = ReturnType<typeof assistantAccess> & {
@@ -127,9 +128,8 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
   const appendMessage = useAppendAiChatMessage(orgId, operatingCompanyId ?? null)
   const { mutateAsync: reviewCash } = useAiFinanceReview("finance_report_review")
 
-  const [runnerView, setRunnerView] = useState<{ scope: string; view: RunnerView }>()
+  const { currentRunnerView, setRunnerView } = useRunnerViews(owner, historyScope)
   const [reattachedAttempt, setReattachedAttempt] = useState<string>()
-  const currentRunnerView = runnerView?.scope === historyScope ? runnerView.view : undefined
   const [failedHistoryScope, setFailedHistoryScope] = useState<string | null>(null)
   const [, refreshSending] = useState(0)
   const inFlight = useRef(new Map<string, InFlightTurn>())
@@ -179,7 +179,7 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
       const actions = withNativeActionsMetadata(drafts?.length ? JSON.stringify({ actions: drafts }) : null, args.actions)
       const references = withGuideReferencesMetadata(actions, args.guides)
       const recovery = withAssistantRecoveryMetadata(references, args.recoveryPath, args.contextRecovery)
-      const turn = withStoredTurnMetadata(args.turnId, args.earlierContextUnavailable, recovery, args.importTaskIds, args.retryOfTurnId, args.outputRequest)
+      const turn = withStoredTurnMetadata(args.turnId, args.earlierContextUnavailable, recovery, args.importTaskIds, args.retryOfTurnId, args.outputRequest, args.reviewBriefTaskId)
       const messages = {
         user: {
           content: args.userText,
@@ -369,6 +369,16 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
         await saveReply({ userText, assistantText: reply.content, sources: reply.sources, uiContext: null })
         return reply
       }
+      if (!restoredRunner && !retryOfTurnId && !questionGuide && !outputRequest && !files.length
+        && !selectedReferences?.length && isImportReviewBriefQuestion(userText, Boolean(focusedImportTask))) {
+        await ensureSession(userText)
+        if (!isCurrent()) return { content: "", sources: [] as ChatMessageSourceRef[] }
+        const reviewBriefTaskId = focusedImportTask?.companyId === String(operatingCompanyId) ? focusedImportTask.requestId : undefined
+        const contextRecovery = reviewBriefTaskId ? undefined : "saved_import" as const
+        const content = reviewBriefTaskId ? i18n.t("aiChat.turn.importReviewBrief") : i18n.t("aiChat.turn.chooseImportReview")
+        await saveReply({ userText, assistantText: content, sources: [], uiContext: null, reviewBriefTaskId, contextRecovery })
+        return { content, sources: [] as ChatMessageSourceRef[], reviewBriefTaskId, contextRecovery }
+      }
       const localProviderSelected = selectedAgent.startsWith("local:")
       if (!localProviderSelected && !selectedRunner && !restoredRunner && !retryOfTurnId &&
           !files.length && !questionGuide && !guideRefs?.length && !outputRequest && !selectedReferences?.length &&
@@ -452,7 +462,7 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
       ensureSession, buildRequestContext, resolveActionDrafts, persistExchange, actionScope,
       workspaceScope, module, allowedActionModules, pageComposition?.page, focusedImportTask,
       scopedSelectionDraft, farmOperationsEnabled, runnerEnabled, selectedRunner, runnerReceiptKey,
-      historyScope, activeReviewScope, currentActionContext, currentHistoryScope, setPendingReview, setReviewRequest,
+      historyScope, activeReviewScope, currentActionContext, currentHistoryScope, setPendingReview, setReviewRequest, setRunnerView,
     ],
   )
 
@@ -509,8 +519,10 @@ export function useErpAiChatTurn(params: UseErpAiChatTurnParams) {
   useEffect(() => {
     if (!open || !sessionKey || !availableHistory || history.archived || !runnerEnabled || inFlight.current.has(historyScope)) return
     const receipt = storedRunnerReceipt(runnerReceiptKey)
-    if (receipt && receipt.attemptId !== reattachedAttempt) reattachRunner(receipt)
-  }, [open, sessionKey, availableHistory, history.archived, runnerEnabled, historyScope, runnerReceiptKey, reattachedAttempt, reattachRunner])
+    if (receipt && receipt.attemptId !== reattachedAttempt && receipt.attemptId !== currentRunnerView?.receipt.attemptId) {
+      reattachRunner(receipt)
+    }
+  }, [open, sessionKey, availableHistory, history.archived, runnerEnabled, historyScope, runnerReceiptKey, reattachedAttempt, currentRunnerView?.receipt.attemptId, reattachRunner])
   const pendingTurn = inFlight.current.get(historyScope)
   const activeChat = pendingTurn?.slot === 1 ? secondary : primary
   const projection = pendingTurn?.projection

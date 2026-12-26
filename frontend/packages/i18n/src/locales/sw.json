@@ -3325,7 +3325,6 @@
         "inspectionLoadFailed": "Ukaguzi wa ushahidi haukuweza kupakiwa.",
         "inspectionUnavailable": "Huduma ya ukaguzi wa ushahidi haipatikani.",
         "lineageNotFound": "Hakuna mtiririko wa asili ya ushahidi uliopatikana kwa rekodi hiyo.",
-        "noPersistedClaims": "Mwendesho huu hauna madai ya majibu yaliyohifadhiwa.",
         "nodeKeyRequired": "Weka ufunguo wa nodi ya hatua ya mtiririko wa kazi.",
         "reviewFailed": "Ukaguzi haukuweza kurekodiwa.",
         "reviewerRequired": "Ufikiaji wa mkaguzi unahitajika.",
@@ -3363,6 +3362,14 @@
       "reviewRequired": "Ukaguzi unahitajika",
       "reviewedBy": "· imekaguliwa na {{reviewer}}",
       "reviewerOnly": "Mkaguzi pekee",
+      "run": {
+        "answerWithheld": "Hakuna jibu lililotolewa.",
+        "noPublishedClaims": "Hakuna madai yaliyochapishwa yanayopatikana kwa mwendesho huu.",
+        "reason": "Sababu: {{reason}}",
+        "reasonUnavailable": "Hakuna sababu ya uthibitishaji inayopatikana kwa mwendesho huu.",
+        "repairAttempts": "Majaribio ya kurekebisha: {{count}}",
+        "verificationBlocked": "Uthibitishaji umezuiwa"
+      },
       "saved": "Imehifadhiwa",
       "scopeUnknown": "Wigo haujulikani",
       "sessionIdentity": "Shirika na utambulisho wa mkaguzi vinatoka kwenye kipindi chako.",

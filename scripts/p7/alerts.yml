@@ -1,0 +1,50 @@
+groups:
+  - name: lumiere-storage
+    rules:
+      - alert: LumiereStorageTelemetryMissing
+        expr: absent(up{job="lumiere-p7"}) or up{job="lumiere-p7"} == 0 or time() - lumiere_p7_last_success_timestamp_seconds > 45
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          summary: Check exporter connectivity and private worker status before trusting lag.
+      - alert: LumiereProjectionUnavailable
+        expr: lumiere_p7_worker_ready == 0 or lumiere_p7_worker_up == 0
+        for: 45s
+        labels: {severity: critical}
+        annotations:
+          summary: Check PostgreSQL reachability, projector and finalizer readiness.
+      - alert: LumiereProjectionIntegrity
+        expr: lumiere_p7_quarantined_organizations > 0 or lumiere_p7_cursor_regression_organizations > 0
+        labels: {severity: critical}
+        annotations:
+          summary: Pause rollout and inspect quarantine and placement changes. Never skip commits.
+      - alert: LumiereProjectionLag
+        expr: lumiere_p7_oldest_pending_seconds > 10 or lumiere_p7_unknown_age_organizations > 0 or lumiere_p7_stalled_organizations > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: Compare source head with the durable cursor and check database saturation.
+      - alert: LumiereProjectionLagCritical
+        expr: lumiere_p7_oldest_pending_seconds > 60
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Inspect blocked sequences and stop expanding archive scope.
+      - alert: LumiereMemoryProbeFailed
+        expr: lumiere_p7_memory_up == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: Verify read-only STDB cgroup mount.
+      - alert: LumiereMemoryPressure
+        expr: lumiere_p7_memory_current_bytes / lumiere_p7_memory_limit_bytes > 0.8
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Inspect memory growth and throttle bulk imports.
+      - alert: LumiereMemoryCritical
+        expr: lumiere_p7_memory_current_bytes / lumiere_p7_memory_limit_bytes > 0.9
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: Stop bulk work. Never evict unconfirmed data.

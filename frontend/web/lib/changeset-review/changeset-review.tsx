@@ -299,16 +299,18 @@ export function ChangesetReview({
   sourceHref,
   example,
   live,
+  initialFocus,
 }: {
   data: Changeset
   storageKey?: string
   sourceHref?: (batchId: string) => string | undefined
   example?: Simulation
   live?: LiveActions
+  initialFocus?: Checkpoint
 }) {
   const { i18n } = useTranslation()
   const label = reviewLabels(i18n?.language)
-  const [state, setState] = useState(() => initialState(data, storageKey))
+  const [state, setState] = useState(() => initialFocus ?? initialState(data, storageKey))
   const [decisions, setDecisions] = useState<Decisions>({})
   const [search, setSearch] = useState("")
   const panel = useRef<HTMLDivElement>(null)
