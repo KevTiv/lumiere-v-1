@@ -4,7 +4,7 @@
  */
 import { variantTag } from "@lumiere/erp-workflows"
 import type { AccountMoveQueryRow, ResourceQueryRowMap } from "@lumiere/stdb/resource-reads"
-import type { RankedBarItem, ShareBarRow, TabbedTableRow } from "@lumiere/ui"
+import type { RankedBarItem, TabbedTableRow } from "@lumiere/ui"
 import { detectAnomalies, monthBuckets, type ChartDatum } from "@lumiere/ui/lib/chart-format"
 import { percentChange } from "@lumiere/ui/lib/dashboard-time-range"
 import { invoiceStatus } from "./invoice-status"
@@ -120,15 +120,6 @@ export function agingTotals(
     AR: Math.round(totals.get(bucket)!.AR),
     AP: Math.round(totals.get(bucket)!.AP),
   }))
-}
-
-/** The aging totals as share-bar rows (one bar for AR, one for AP). */
-export function agingShareRows(aging: ReturnType<typeof agingTotals>, labels: { ar: string; ap: string }): ShareBarRow[] {
-  const row = (side: "AR" | "AP", label: string): ShareBarRow => ({
-    label,
-    values: Object.fromEntries(aging.map((entry) => [entry.bucket, entry[side]])),
-  })
-  return [row("AR", labels.ar), row("AP", labels.ap)]
 }
 
 // ─── Collection rate ─────────────────────────────────────────────────────────
