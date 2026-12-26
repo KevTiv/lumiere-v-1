@@ -167,7 +167,7 @@ test.describe("Import rollback", { tag: ["@phase-4", "@import"] }, () => {
     })
     await jobLink.click()
     await expect(page).toHaveURL((url) => url.pathname === `/settings/import-jobs/${jobId}`)
-    await expect(page.getByText(`#${jobId}`, { exact: true })).toBeVisible()
+    await expect(page.locator("main").getByText(`#${jobId}`, { exact: true }).first()).toBeVisible()
     await expect(page.getByText("This import was rolled back.", { exact: true })).toBeVisible()
     await expectNoAppError(page)
   })
