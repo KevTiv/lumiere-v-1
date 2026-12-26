@@ -49,7 +49,7 @@ function AccountingFixture() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-col flex">
         <WorkspaceNav moduleId="accounting" tabs={tabs} config={navigation} activeTab={activeTab} onTabChange={setActiveTab} hrefForTab={(id) => `/?tab=${id}`} />
         {tabs.map((tab) => <TabsContent key={tab.id} value={tab.id}>{tab.id === "dashboard"
-          ? <AccountantOverview data={overviewFixture} companyName="Lumière Alpha Ltd" now={fixtureNow} onNavigate={setActiveTab} onOpenBankLine={(line, statement) => setBankSelection(`Synthetic bank selection: statement ${String(statement.id)}, line ${String(line.id)}`)} />
+          ? <AccountantOverview data={overviewFixture} now={fixtureNow} onNavigate={setActiveTab} onOpenBankLine={(line, statement) => setBankSelection(`Synthetic bank selection: statement ${String(statement.id)}, line ${String(line.id)}`)} />
           : tab.id === "journal-entries"
           ? <CurrencyFormatProvider currencies={[{ id: 3n, code: "RWF" }]}>
             <GeneralLedgerView
