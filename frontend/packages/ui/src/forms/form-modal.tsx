@@ -218,7 +218,7 @@ export function FormModal({
 
         {confirmingDiscard ? (
           <div
-            role="alertdialog"
+            role="alert"
             aria-labelledby={`discard-title-${config.id}`}
             aria-describedby={`discard-desc-${config.id}`}
             data-testid="discard-changes-dialog"
