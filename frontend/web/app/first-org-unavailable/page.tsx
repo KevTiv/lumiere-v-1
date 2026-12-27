@@ -11,7 +11,7 @@ export default function FirstOrgUnavailablePage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-6 py-16">
       <section className="w-full space-y-4 rounded-(--panel-radius) border border-border bg-card p-8 text-card-foreground shadow-sm">
-        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+ <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <Lock className="size-3.5 text-primary" aria-hidden="true" />
           {t("workspaceShell.firstOrgUnavailable.eyebrow")}
         </div>

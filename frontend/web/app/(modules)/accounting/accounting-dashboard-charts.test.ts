@@ -5,7 +5,6 @@ import type { AccountMoveQueryRow } from '@lumiere/stdb/resource-reads';
 
 import {
   type AccountPaymentQueryRow,
-  agingShareRows,
   agingTotals,
   collectionRate,
   dominantCurrencyCode,
@@ -83,9 +82,6 @@ test('aging buckets open residuals by days past due', () => {
     { bucket: '61-90', AR: 0, AP: 25 },
     { bucket: '90+', AR: 10, AP: 0 },
   ]);
-  const [ar, ap] = agingShareRows(aging, { ar: 'AR', ap: 'AP' });
-  assert.equal(ar!.values['1-30'], 60);
-  assert.equal(ap!.values['61-90'], 25);
 });
 
 test('collection rate is the paid share of the period invoicing', () => {

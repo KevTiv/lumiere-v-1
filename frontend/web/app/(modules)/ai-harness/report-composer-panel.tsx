@@ -327,7 +327,7 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
                     key={`${citation.source}-${citation.label}-${index}`}
                     className="flex flex-col gap-1 rounded-lg border p-3"
                   >
-                    <span className="text-xs font-medium uppercase text-muted-foreground">
+ <span className="text-xs font-medium text-muted-foreground">
                       {citation.source}
                     </span>
                     <span className="font-medium">{citation.label}</span>

@@ -95,8 +95,9 @@ export function SegmentedShareBar({
                         style={{ backgroundColor: typeof item.color === "string" ? item.color : undefined }}
                       />
                       <span className="text-muted-foreground">{config[key]?.label ?? key}</span>
-                      <span className="ml-auto pl-3 font-mono font-medium tabular-nums text-foreground">
-                        {formatChartValue(Number(value), { kind: "percent" }, locale)} · {formatChartValue(amount, valueFormat, locale)}
+                      <span className="ml-auto flex items-center gap-2 pl-3 font-mono font-medium tabular-nums text-foreground">
+                        <span>{formatChartValue(Number(value), { kind: "percent" }, locale)}</span>
+                        <span className="text-muted-foreground">{formatChartValue(amount, valueFormat, locale)}</span>
                       </span>
                     </div>
                   )

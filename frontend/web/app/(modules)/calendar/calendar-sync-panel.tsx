@@ -9,6 +9,7 @@ import { Checkbox } from "@lumiere/ui/components/checkbox"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Input } from "@lumiere/ui/components/input"
+import { ProviderLogo, type ProviderId } from "@lumiere/ui/components/provider-logo"
 import { HistoryFieldDiff } from "@lumiere/ui/entity-views/history-field-diff"
 import { blockActivityId } from "./activity-block"
 import { calendarEventHref, eventMicros, eventStateTag } from "./calendar-event"
@@ -224,11 +225,23 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
     }
   }
 
+  const activeProviderLogo: ProviderId | null =
+    status?.provider === "google"
+      ? "google-calendar"
+      : status?.provider === "microsoft"
+        ? "microsoft"
+        : status?.provider === "icloud"
+          ? "icloud"
+          : null
+
   if (!status && !failed) return null
   return (
     <section className="mb-3 space-y-2 rounded-lg border px-3 py-2 text-sm" aria-label={title}>
       <div className="flex flex-wrap items-center gap-2">
-        <strong>{provider || title}</strong>
+        <strong className="inline-flex items-center gap-1.5">
+          {activeProviderLogo ? <ProviderLogo provider={activeProviderLogo} /> : null}
+          {provider || title}
+        </strong>
         <span className="mr-auto text-muted-foreground" role="status">
           {status?.connected === false
             ? t("calendar.sync.unconfigured", { defaultValue: "Connect Google Calendar, Microsoft 365 or Apple iCloud to enable two-way sync." })
@@ -265,12 +278,15 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
         ) : status?.connected === false && canWrite && (
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" disabled={connectorBusy} onClick={() => void beginOAuthConnect("google")}>
+              <ProviderLogo provider="google-calendar" />
               {t("calendar.sync.connectGoogle", { defaultValue: "Connect Google Calendar" })}
             </Button>
             <Button variant="outline" size="sm" disabled={connectorBusy} onClick={() => void beginOAuthConnect("microsoft")}>
+              <ProviderLogo provider="microsoft" />
               {t("calendar.sync.connectMicrosoft", { defaultValue: "Connect Microsoft 365" })}
             </Button>
             <Button variant="outline" size="sm" disabled={connectorBusy} onClick={() => setIcloudOpen(true)}>
+              <ProviderLogo provider="icloud" />
               {t("calendar.sync.connectIcloud", { defaultValue: "Connect Apple iCloud" })}
             </Button>
           </div>

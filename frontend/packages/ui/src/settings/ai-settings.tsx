@@ -52,6 +52,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { ProviderLogo, type ProviderId } from "../components/provider-logo"
 import { Bot, Database, Loader2, Plus, RefreshCw, Search, Shield, Trash2, Coins } from "lucide-react"
 import { hasCompleteAiAgentConfiguration } from "./ai-agent-configuration"
 
@@ -746,13 +747,31 @@ export function AiSettings() {
                     className="flex flex-col gap-3 rounded-lg border border-border p-4 md:flex-row md:items-center md:justify-between"
                   >
                     <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                         <span className="font-medium truncate">{str(a.name)}</span>
-                        {bool(a.isDefault) && <Badge variant="secondary">{t("settings.ai.default")}</Badge>}
+                        {bool(a.isDefault) && (
+                          <span className="text-xs text-muted-foreground">{t("settings.ai.default")}</span>
+                        )}
                       </div>
-                      <p className="text-sm text-muted-foreground">
-                        {str(a.provider)} · {str(a.model)}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5">
+                          {((): React.ReactNode => {
+                            const key = str(a.provider).toLowerCase()
+                            const logo: ProviderId | null = key.includes("mistral")
+                              ? "mistral"
+                              : key.includes("openai")
+                                ? "openai"
+                                : key.includes("anthropic") || key.includes("claude")
+                                  ? "anthropic"
+                                  : key.includes("google") || key.includes("gemini")
+                                    ? "google"
+                                    : null
+                            return logo ? <ProviderLogo provider={logo} /> : null
+                          })()}
+                          {str(a.provider)}
+                        </span>
+                        <span className="font-mono text-xs">{str(a.model)}</span>
+                      </div>
                       <p className="text-xs text-muted-foreground">
                         {t("settings.ai.monthlySpend")}: {Number(a.monthlySpend ?? 0).toFixed(4)}
                         {a.monthlyBudget != null ? ` / ${t("settings.ai.budget")} ${Number(a.monthlyBudget).toFixed(2)}` : ""}
@@ -893,18 +912,15 @@ export function AiSettings() {
                 return (
                   <li key={mid} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                     <span className="font-medium">{str(m.name)}</span>
-                    <span className="text-muted-foreground">
-                      {str(m.role)} · {agentName}
+                    <span className="flex flex-wrap items-center gap-x-2.5 text-muted-foreground">
+                      <span>{str(m.role)}</span>
+                      <span>{agentName}</span>
                     </span>
-                    {bool(m.isActive) ? (
-                      <Badge variant="outline" className="text-xs">
-                        {t("settings.ai.active")}
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary" className="text-xs">
+                    {!bool(m.isActive) ? (
+                      <Badge variant="warning" className="text-xs">
                         {t("settings.ai.inactive")}
                       </Badge>
-                    )}
+                    ) : null}
                   </li>
                 )
               })}

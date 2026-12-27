@@ -14,8 +14,6 @@ import {
 import { AssetDepreciationSchedule } from "@lumiere/ui/accounting-components/asset-depreciation-schedule"
 import { mapDashboardWidgets } from "@lumiere/ui/lib/dashboard-sections"
 import {
-  agingShareRows,
-  agingTotals,
   collectionRate,
   singleCurrencyId,
   revenueVsExpensesByMonth,
@@ -117,7 +115,7 @@ export function useAccountingOverviewPanels({
     const currencyCode = currencyId ? currencyCodeMap(currencies).get(currencyId) : undefined
     const money: ChartValueFormat = currencyCode ? { kind: "currency", currency: currencyCode } : { kind: "number" }
     const sourceState = mergeModuleStates([allMovesRead.state, accountPaymentsRead.state, currenciesRead.state])
-    const ids = ["acc-revenue-expenses", "acc-collection-rate", "acc-aging-share", "acc-top-customers", "acc-cash-movements"]
+    const ids = ["acc-revenue-expenses", "acc-collection-rate", "acc-top-customers", "acc-cash-movements"]
     return mapDashboardWidgets(moduleConfigBase, (w) => {
       if (!ids.includes(w.id)) return w
       if (sourceState.status !== "ready" || !currencyCode) return { ...w, type: "diagnostic", data: { code: "missing-measure", message: sourceState.status !== "ready" ? "Financial source data is not ready. Refresh this overview before interpreting totals." : "This aggregate requires one known currency. Mixed currencies need verified conversion." } }
@@ -126,7 +124,6 @@ export function useAccountingOverviewPanels({
         const rate = collectionRate(chartInvoices, currentRange)
         return { ...w, data: { ...w.data, value: rate.collected, max: rate.invoiced, stats: [{ label: "Invoiced", value: formatChartValue(rate.invoiced, money) }, { label: "Collected", value: formatChartValue(rate.collected, money) }, { label: "Outstanding", value: formatChartValue(rate.outstanding, money) }] } }
       }
-      if (w.type === "share-bar" && w.id === "acc-aging-share") return { ...w, data: { ...w.data, rows: agingShareRows(agingTotals(chartInvoices, chartBills, now.getTime()), { ar: "Invoices", ap: "Bills" }), valueFormat: money } }
       if (w.type === "ranked-bars" && w.id === "acc-top-customers") return { ...w, data: { ...w.data, items: topCustomers(chartInvoices, partnerLabelMap, currentRange, previousRange), valueFormat: money } }
       if (w.type === "step-chart" && w.id === "acc-cash-movements") {
         const cash = weeklyCashMovements(chartPayments, now)
@@ -137,7 +134,6 @@ export function useAccountingOverviewPanels({
   }, [companies, invoices, bills, accountPayments, operatingCompanyId, currencies, allMovesRead.state, accountPaymentsRead.state, currenciesRead.state, moduleConfigBase, partnerLabelMap, locale])
   const accountantOverview = (
     <AccountantOverview
-      companyName={companyLabelMap.get(String(operatingCompanyId))}
       data={{
         organizationId,
         companyId: operatingCompanyId,

@@ -88,7 +88,7 @@ export function InvoicePreview({
 
       <section className="mt-6 grid gap-4 sm:grid-cols-2">
         <div>
-          <p className="text-xs uppercase tracking-wide text-[#52525b]">
+ <p className="text-xs text-[#52525b]">
             {model.kind === "bill" ? "Vendor" : "Bill to"}
           </p>
           <p className="mt-1 font-medium">{model.partnerName || "—"}</p>
@@ -116,7 +116,7 @@ export function InvoicePreview({
       <div className="mt-6 overflow-x-auto">
         <table className="w-full min-w-[420px] border-collapse">
           <thead>
-            <tr className="border-b border-[#d4d4d8] text-left text-xs uppercase tracking-wide text-[#52525b]">
+ <tr className="border-b border-[#d4d4d8] text-left text-xs text-[#52525b]">
               <th className="py-2 pr-2 font-medium">Description</th>
               <th className="px-2 py-2 text-right font-medium">Qty</th>
               <th className="px-2 py-2 text-right font-medium">Price</th>
@@ -181,7 +181,7 @@ export function InvoicePreview({
 
       {model.notes?.trim() ? (
         <section className="mt-6 border-t border-[#e4e4e7] pt-4">
-          <p className="text-xs uppercase tracking-wide text-[#52525b]">Notes</p>
+ <p className="text-xs text-[#52525b]">Notes</p>
           <p className="mt-1 whitespace-pre-wrap text-sm">{model.notes}</p>
         </section>
       ) : null}

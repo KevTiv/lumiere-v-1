@@ -52,7 +52,7 @@ export function NotificationBell({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80" data-testid="notification-bell-popover">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+ <p className="text-xs font-medium text-muted-foreground">
             {t("notifications.bell.unread", { defaultValue: "Unread notifications" })}
           </p>
           {count > 0 && onMarkAllRead ? (
