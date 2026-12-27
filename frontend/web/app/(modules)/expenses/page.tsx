@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { ExpensesClient } from "./expenses-client"
+
+export const metadata: Metadata = {
+  title: "Expenses",
+}
 
 const SSR_RESOURCES = ["expenses", "expense-sheets", "pricelists", "employees"] as const
 

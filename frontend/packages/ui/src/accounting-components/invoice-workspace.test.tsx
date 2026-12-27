@@ -446,6 +446,48 @@ describe("invoice workspace", () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
+  it("previews due date from payment term rules and allows manual override", async () => {
+    const onSave = vi.fn().mockResolvedValue({ kind: "converged", ref: { resource: "account_move", id: "202" }, dispatch: "acknowledged" })
+    render(
+      <CreateInvoiceModal
+        {...options}
+        paymentTermOptions={[
+          {
+            value: "50",
+            label: "Net 30",
+            lines: [{ days: 30, months: 0, daysAfterEndOfMonth: false, sequence: 1 }],
+          },
+        ]}
+        open
+        onClose={vi.fn()}
+        onSave={onSave}
+        onCheckStatus={vi.fn()}
+      />,
+    )
+    fillInvoice()
+    fireEvent.change(screen.getByLabelText("Invoice Date"), { target: { value: "2026-04-01" } })
+    fireEvent.change(screen.getByTestId("create-invoice-payment-term"), { target: { value: "50" } })
+
+    const dueDateInput = screen.getByLabelText("accounting.forms.newInvoice.fields.dueDate") as HTMLInputElement
+    expect(dueDateInput.value).toBe("May 1, 2026")
+    expect(screen.getByTestId("create-invoice-computed-due-date")).toBeTruthy()
+    expect(within(screen.getByRole("article", { name: "Document preview" })).getByText("2026-05-01")).toBeTruthy()
+
+    // Manual override updates both input and live preview, and can be reset back to payment term
+    fireEvent.change(dueDateInput, { target: { value: "2026-05-15" } })
+    expect(dueDateInput.value).toBe("May 15, 2026")
+    expect(screen.queryByTestId("create-invoice-computed-due-date")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Use payment term date" }))
+    expect(dueDateInput.value).toBe("May 1, 2026")
+
+    // Saving without manual override delegates canonical due-date calculation to the server
+    fireEvent.click(screen.getByTestId("create-invoice-save-draft"))
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    const params = onSave.mock.calls[0]![0]
+    expect(params.invoicePaymentTermId).toBe(50n)
+    expect(params.invoiceDateDue).toBeUndefined()
+  })
+
   it("uses currency metadata and canonical line amounts without assuming dollars", () => {
     expect(formatInvoiceMoney(12, { id: "7" })).toBe("12.00 · Currency #7")
     expect(formatInvoiceMoney(12, { code: "EUR" })).toContain("EUR")

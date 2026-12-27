@@ -1334,8 +1334,22 @@ fn build_aging_report_data(
     let partners: Vec<_> = buckets
         .into_iter()
         .map(|(partner_id, b)| {
+            let partner_name = ctx
+                .db
+                .contact()
+                .id()
+                .find(&partner_id)
+                .filter(|c| c.organization_id == report.organization_id)
+                .map(|c| {
+                    if c.display_name.trim().is_empty() {
+                        c.name
+                    } else {
+                        c.display_name
+                    }
+                });
             serde_json::json!({
                 "partner_id": partner_id,
+                "partner_name": partner_name,
                 "current": b[0],
                 "d1_30": b[1],
                 "d31_60": b[2],
@@ -1533,7 +1547,7 @@ pub fn archive_financial_report(
     Ok(())
 }
 
-/// Create a trial balance entry
+/// Create a trial balance entry (disabled for direct manual creation — trial balance rows must be generated from journal entries).
 #[spacetimedb::reducer]
 pub fn create_trial_balance_entry(
     ctx: &ReducerContext,
@@ -1543,127 +1557,11 @@ pub fn create_trial_balance_entry(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "financial_report", "create")?;
     require_company_in_organization(ctx, organization_id, company_id)?;
-
-    if params.level > 9 {
-        return Err("Level must be between 0 and 9".to_string());
-    }
-
-    let parent_report = ctx
-        .db
-        .financial_report()
-        .id()
-        .find(&params.report_id)
-        .ok_or("Financial report not found")?;
-
-    if parent_report.organization_id != organization_id {
-        return Err("Report does not belong to this organization".to_string());
-    }
-
-    if parent_report.company_id != company_id {
-        return Err("Report does not belong to this company".to_string());
-    }
-
-    let account = ctx
-        .db
-        .account_account()
-        .id()
-        .find(&params.account_id)
-        .ok_or("account not found")?;
-    if account.organization_id != parent_report.organization_id
-        || account.company_id != parent_report.company_id
-    {
-        return Err("account does not belong to the report organization and company".to_string());
-    }
-    validate_report_currency_id(ctx, params.currency_id)?;
-    if params.currency_id != parent_report.result_currency_id {
-        return Err("trial balance currency must match the report currency".to_string());
-    }
-    if let Some(parent_id) = params.parent_id {
-        let parent = ctx
-            .db
-            .trial_balance()
-            .id()
-            .find(&parent_id)
-            .ok_or("parent trial balance entry not found")?;
-        if parent.report_id != parent_report.id
-            || parent.organization_id != parent_report.organization_id
-            || parent.company_id != parent_report.company_id
-        {
-            return Err("parent trial balance entry does not belong to the report".to_string());
-        }
-    }
-
-    let closing_debit = if params.opening_debit + params.period_debit
-        > params.opening_credit + params.period_credit
-    {
-        params.opening_debit + params.period_debit - params.opening_credit - params.period_credit
-    } else {
-        0.0
-    };
-
-    let closing_credit = if params.opening_credit + params.period_credit
-        > params.opening_debit + params.period_debit
-    {
-        params.opening_credit + params.period_credit - params.opening_debit - params.period_debit
-    } else {
-        0.0
-    };
-
-    let entry = ctx.db.trial_balance().insert(TrialBalance {
-        id: 0,
-        organization_id: parent_report.organization_id,
-        report_id: params.report_id,
-        account_id: params.account_id,
-        account_code: account.code.clone(),
-        account_name: account.name,
-        opening_debit: params.opening_debit,
-        opening_credit: params.opening_credit,
-        period_debit: params.period_debit,
-        period_credit: params.period_credit,
-        closing_debit,
-        closing_credit,
-        currency_id: parent_report.result_currency_id,
-        parent_id: params.parent_id,
-        level: params.level,
-        is_leaf: params.is_leaf,
-        company_id: parent_report.company_id,
-        create_uid: Some(ctx.sender()),
-        create_date: Some(ctx.timestamp),
-        write_uid: Some(ctx.sender()),
-        write_date: Some(ctx.timestamp),
-        metadata: None,
-    });
-
-    write_business_audit(
-        ctx,
-        organization_id,
-        "create_trial_balance_entry",
-        AuditLogParams {
-            company_id: Some(company_id),
-            table_name: "trial_balance",
-            record_id: entry.id,
-            action: "CREATE",
-            old_values: None,
-            new_values: Some(
-                serde_json::json!({
-                    "report_id": params.report_id,
-                    "account_code": account.code,
-                    "period_debit": params.period_debit,
-                    "period_credit": params.period_credit
-                })
-                .to_string(),
-            ),
-            changed_fields: vec![
-                "report_id".to_string(),
-                "account_code".to_string(),
-                "period_debit".to_string(),
-                "period_credit".to_string(),
-            ],
-            metadata: None,
-        },
-    )?;
-
-    Ok(())
+    let _ = params;
+    Err(
+        "trial balance entries cannot be created manually; generate the financial report from journal entries instead"
+            .to_string(),
+    )
 }
 
 /// Delete a financial report

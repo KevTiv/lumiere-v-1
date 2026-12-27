@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import type { InvoiceFormPayload } from "./create-invoice-modal"
 import { CreateInvoiceModal } from "./create-invoice-modal"
+import { calendarDayKey } from "../lib/calendar-dates"
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -138,5 +139,21 @@ describe("CreateInvoiceModal", () => {
       journalId: 45n,
       counterpartAccountId: 2100n,
     })
+  })
+
+  it("defaults invoice date to today's local calendar date", async () => {
+    const onSave = vi.fn<(payload: InvoiceFormPayload) => void>()
+    render(<CreateInvoiceModal open onClose={() => {}} onSave={onSave} {...configuredProps} />)
+    await selectPartner()
+    fireEvent.change(screen.getByTestId("create-invoice-line-description"), {
+      target: { value: "Advisory" },
+    })
+    fireEvent.change(screen.getByTestId("create-invoice-line-unit-price"), {
+      target: { value: "50" },
+    })
+    fireEvent.click(screen.getByTestId("create-invoice-save-draft"))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0].invoiceDate).toBe(calendarDayKey(new Date()))
+    expect(onSave.mock.calls[0][0].date).toBe(calendarDayKey(new Date()))
   })
 })

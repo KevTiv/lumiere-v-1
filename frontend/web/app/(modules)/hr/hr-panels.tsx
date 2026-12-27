@@ -291,18 +291,56 @@ export function HrOpsQueuePanel({
   leavesToApprove,
   payslipsToExport,
   hrIntegrationIntentsPending,
+  onOpenLeavesToApprove,
+  onOpenPayslipsToExport,
 }: {
   leavesToApprove: number | null
   payslipsToExport: number
   hrIntegrationIntentsPending?: number
+  onOpenLeavesToApprove?: () => void
+  onOpenPayslipsToExport?: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <section className="space-y-3" data-testid="hr-ops-queue-panel">
-      <h3 className="text-sm font-semibold text-foreground">Work queues</h3>
+      <h3 className="text-sm font-semibold text-foreground">
+        {t("hr.operations.workQueues", { defaultValue: "Work queues" })}
+      </h3>
       <StatCardGrid className="flex-col divide-x-0 divide-y sm:flex-row sm:divide-x sm:divide-y-0">
-        {leavesToApprove !== null && <StatCard label="Leave requests to approve" value={leavesToApprove} icon={CalendarClock} tone="warning" />}
-        <StatCard label="Payslips to export" value={payslipsToExport} icon={FileOutput} tone="info" />
-        <StatCard label="Pending payroll integrations" value={hrIntegrationIntentsPending ?? 0} icon={Plug} />
+        {leavesToApprove !== null && (
+          <StatCard
+            label={t("hr.operations.leavesToApprove", { defaultValue: "Leave requests to approve" })}
+            value={leavesToApprove}
+            icon={CalendarClock}
+            tone="warning"
+            onClick={onOpenLeavesToApprove}
+            footer={
+              onOpenLeavesToApprove
+                ? t("hr.operations.openLeavesToApprove", { defaultValue: "Open approval queue" })
+                : undefined
+            }
+            testId="hr-ops-leaves-to-approve"
+          />
+        )}
+        <StatCard
+          label={t("hr.operations.payslipsToExport", { defaultValue: "Payslips to export" })}
+          value={payslipsToExport}
+          icon={FileOutput}
+          tone="info"
+          onClick={onOpenPayslipsToExport}
+          footer={
+            onOpenPayslipsToExport
+              ? t("hr.operations.openPayslipsToExport", { defaultValue: "View waiting payslips" })
+              : undefined
+          }
+          testId="hr-ops-payslips-to-export"
+        />
+        <StatCard
+          label={t("hr.operations.pendingIntegrations", { defaultValue: "Pending payroll integrations" })}
+          value={hrIntegrationIntentsPending ?? 0}
+          icon={Plug}
+          testId="hr-ops-pending-integrations"
+        />
       </StatCardGrid>
     </section>
   )
@@ -319,14 +357,17 @@ export function HrAdvancedWfmPanel({
   globalAssignments: number
   capacityForecast: number
 }) {
+  const { t } = useTranslation()
   return (
     <section className="space-y-3" data-testid="hr-advanced-wfm-panel">
-      <h3 className="text-sm font-semibold text-foreground">Workforce planning</h3>
+      <h3 className="text-sm font-semibold text-foreground">
+        {t("hr.operations.workforcePlanning", { defaultValue: "Workforce planning" })}
+      </h3>
       <StatCardGrid>
-        <StatCard label="Labor cost snapshots" value={laborCostSnapshots} icon={Coins} />
-        <StatCard label="Shift optimization jobs" value={shiftOptJobs} icon={CalendarRange} />
-        <StatCard label="Global assignments" value={globalAssignments} icon={Globe2} />
-        <StatCard label="Capacity forecast entries" value={capacityForecast} icon={TrendingUp} />
+        <StatCard label={t("hr.operations.laborCostSnapshots", { defaultValue: "Labor cost snapshots" })} value={laborCostSnapshots} icon={Coins} />
+        <StatCard label={t("hr.operations.shiftOptJobs", { defaultValue: "Shift optimization jobs" })} value={shiftOptJobs} icon={CalendarRange} />
+        <StatCard label={t("hr.operations.globalAssignments", { defaultValue: "Global assignments" })} value={globalAssignments} icon={Globe2} />
+        <StatCard label={t("hr.operations.capacityForecast", { defaultValue: "Capacity forecast entries" })} value={capacityForecast} icon={TrendingUp} />
       </StatCardGrid>
     </section>
   )

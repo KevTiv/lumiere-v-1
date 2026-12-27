@@ -2,8 +2,8 @@
   "schema_version": 1,
   "summary": {
     "total_operations": 1588,
-    "client_facing_operations": 982,
-    "non_client_operations": 606,
+    "client_facing_operations": 983,
+    "non_client_operations": 605,
     "unowned_client_facing": 0,
     "review_required": 0,
     "reconciled_reducer_rows": 1319,
@@ -34,10 +34,10 @@
       "INTERNAL": 143
     },
     "by_disposition": {
-      "future-disabled": 72,
+      "future-disabled": 76,
       "horizontal": 164,
-      "internal-support": 611,
-      "primary-workflow": 741
+      "internal-support": 610,
+      "primary-workflow": 738
     }
   },
   "operations": [
@@ -1077,13 +1077,13 @@
       "operation": "apply_project_change_order",
       "contract_file": "operations.json",
       "semantic_kind": "operator",
-      "client_facing": false,
+      "client_facing": true,
       "owner": "COV-10",
-      "disposition": "internal-support",
-      "coverage_status": "command-only",
+      "disposition": "primary-workflow",
+      "coverage_status": "reachable-ui",
       "reducer": "apply_project_change_order",
       "source": "projects/psa_advanced.rs",
-      "basis": "canonical source domain projects; contract client_facing=false"
+      "basis": "canonical source domain projects; detected UI caller"
     },
     {
       "operation": "apply_project_integration_intent",
@@ -3431,11 +3431,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "GOV/CAP",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_ai_insight",
       "source": "ai/intelligence.rs",
-      "basis": "canonical source domain ai; detected UI caller"
+      "basis": "canonical source domain ai; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_ai_knowledge_entry",
@@ -6179,11 +6179,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-08",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_trial_balance_entry",
       "source": "accounting/financial_statements.rs",
-      "basis": "canonical source domain accounting; detected UI caller"
+      "basis": "canonical source domain accounting; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_uom",
@@ -6227,11 +6227,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "COV-23",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "create_user_invite",
       "source": "core/auth.rs",
-      "basis": "canonical source core/auth.rs; detected UI caller"
+      "basis": "canonical source core/auth.rs; no detected UI caller (hook-only)"
     },
     {
       "operation": "create_user_session",
@@ -10571,11 +10571,11 @@
       "semantic_kind": "command",
       "client_facing": true,
       "owner": "GOV/CAP",
-      "disposition": "primary-workflow",
-      "coverage_status": "reachable-ui",
+      "disposition": "future-disabled",
+      "coverage_status": "hook-only",
       "reducer": "record_ai_spend",
       "source": "ai/agents.rs",
-      "basis": "canonical source domain ai; detected UI caller"
+      "basis": "canonical source domain ai; no detected UI caller (hook-only)"
     },
     {
       "operation": "record_barcode_scan",

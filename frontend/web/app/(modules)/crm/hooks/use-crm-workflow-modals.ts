@@ -24,6 +24,8 @@ import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { phCapture } from '@/lib/posthog-browser';
 import { timestampToDateInputValue } from '@/lib/crm-update-params';
 import {
+  crmOpportunityBoardMoveParams,
+  crmOpportunityVisibleOnBoard,
   crmWorkflowActions,
   type CrmActionContext,
   type CrmActionId,
@@ -378,14 +380,20 @@ export function useCrmWorkflowModals({
     async ({
       opportunityId,
       companyId,
-      stageId,
+      params,
     }: {
       opportunityId: bigint;
       companyId: bigint;
-      stageId: bigint;
+      params: { stageId: bigint; desiredState?: { tag: 'Open' | 'Won' } };
     }) => {
-      await updateOpportunity.mutateAsync({ opportunityId, companyId, params: { stageId } });
-      showWorkflowToast({ kind: 'success', title: t('crm.workflow.feedback.stageChanged') });
+      await updateOpportunity.mutateAsync({ opportunityId, companyId, params });
+      showWorkflowToast({
+        kind: 'success',
+        title:
+          params.desiredState?.tag === 'Won'
+            ? t('crm.workflow.feedback.won')
+            : t('crm.workflow.feedback.stageChanged'),
+      });
     },
     [t, updateOpportunity],
   );
@@ -403,14 +411,29 @@ export function useCrmWorkflowModals({
         )
         .map((s, index) => {
           const row = s as EntityRow;
+          const isWonStage = row.isWon === true || row.is_won === true;
           return {
             id: String(recordIdFromRow(row)),
             title: String(row.name ?? row.id ?? '—'),
-            colorClass:
-              DEFAULT_KANBAN_COLUMN_COLORS[index % DEFAULT_KANBAN_COLUMN_COLORS.length] ??
-              'bg-primary',
+            colorClass: isWonStage
+              ? 'bg-success'
+              : (DEFAULT_KANBAN_COLUMN_COLORS[index % DEFAULT_KANBAN_COLUMN_COLORS.length] ??
+                'bg-primary'),
           };
         }),
+    [opportunityStages],
+  );
+
+  const wonStageIdSet = useMemo(
+    () =>
+      new Set(
+        opportunityStages
+          .filter((s) => {
+            const row = s as EntityRow;
+            return (row.isWon === true || row.is_won === true) && recordIdFromRow(row) != null;
+          })
+          .map((s) => String(recordIdFromRow(s as EntityRow))),
+      ),
     [opportunityStages],
   );
 
@@ -418,20 +441,25 @@ export function useCrmWorkflowModals({
     () => ({
       opportunities: {
         columns: opportunityBoardColumns,
-        filterItem: (row: EntityRow) => !oppIsClosed(row),
+        filterItem: (row: EntityRow) => crmOpportunityVisibleOnBoard(row),
         onMove: async ({ item, toColumnId }: { item: EntityRow; toColumnId: string }) => {
           const opportunityId = recordIdFromRow(item);
           const stageId = parseRecordId(toColumnId);
           if (!opportunityId || !stageId) throw new RangeError('Invalid opportunity or stage ID');
+          const params = crmOpportunityBoardMoveParams(
+            item,
+            stageId,
+            wonStageIdSet.has(toColumnId),
+          );
           await handleOpportunityStageMove({
             opportunityId,
             companyId: rowCompanyId(item, operatingCompanyId),
-            stageId,
+            params,
           });
         },
       },
     }),
-    [handleOpportunityStageMove, opportunityBoardColumns, operatingCompanyId],
+    [handleOpportunityStageMove, opportunityBoardColumns, operatingCompanyId, wonStageIdSet],
   );
 
   const recordActionContext = useCallback(

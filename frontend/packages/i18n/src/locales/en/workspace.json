@@ -42,7 +42,7 @@
     },
     "dailyWork": {
       "description": "Review workflow assignments and record follow-ups. Business approvals are completed separately from follow-ups.",
-      "viewsHint": "Mine shows your assignments. Eligible includes work available to your role; Available shows unclaimed workflow work or unassigned follow-ups. Counts describe only loaded records.",
+      "viewsHint": "Mine shows your assignments. Eligible includes work available to your role; Available shows unclaimed workflow work or unassigned follow-ups. Counts reflect visible records.",
       "otherWork": "Other workspaces",
       "crmWork": "My CRM follow-ups",
       "overdue": "Overdue",
@@ -58,16 +58,16 @@
       "shortDescription": "Review your assignments and record follow-ups.",
       "help": "How this inbox works",
       "sourceTitle": "Other work queues",
-      "loadedPreview": "Showing {{shown}} of {{loaded}} matching loaded records",
+      "loadedPreview": "Showing {{shown}} of {{loaded}} matching records",
       "openSource": {
         "crm": "Open CRM daily work",
         "billing": "Open billing queue",
         "schedules": "Open report schedules"
       },
       "sourceEmpty": {
-        "crm": "No matching CRM follow-ups in the loaded records.",
-        "billing": "No subscriptions due to bill in the loaded records.",
-        "schedules": "No company report schedules due in the loaded records."
+        "crm": "No matching CRM follow-ups found.",
+        "billing": "No subscriptions due to bill.",
+        "schedules": "No company report schedules due."
       },
       "recordNumber": "Record #{{id}}",
       "sourceReason": {
@@ -390,7 +390,7 @@
       }
     },
     "p3": {
-      "empty": "No verified matches in the loaded records.",
+      "empty": "No verified matches in visible records.",
       "contact": "Contact follow-up",
       "overdue": "Overdue",
       "planned": "Scheduled",
@@ -415,7 +415,7 @@
       "approval": "Awaiting approval",
       "deadlines": "Overdue or due within 14 days",
       "orderCohort": "{{linked}} of {{awards}} visible awards created {{from}} – {{to}} have an order link.",
-      "visible": "Based on loaded records with verified fields.",
+      "visible": "Based on visible records with verified fields.",
       "calendar": "Billing calendar",
       "past": "Past billing date",
       "upcoming": "Next 30 days",
@@ -1023,6 +1023,10 @@
     "moreInsights": "More insights"
   },
   "activation": {
+    "progressLabel": "Getting started progress",
+    "progressSummary": "{{completed}} of {{total}} steps complete",
+    "stepNext": "Next",
+    "stepDone": "Done",
     "tasks": {
       "contact": "Add a contact",
       "quotation": "Prepare a quotation",
@@ -1241,7 +1245,7 @@
     "ai-action-drafts": "Review AI drafts",
     "map": "Show on map",
     "trackers": "Open trackers",
-    "forensics": "Trace activity",
+    "forensics": "Activity log",
     "presentation-preview": "Preview accounting entries",
     "return": "Back to previous view",
     "requester": "Requested by {{actor}}",
@@ -1298,5 +1302,10 @@
     "revision": "Revision {{revision}}",
     "loading": "Loading formalities…",
     "registerUnavailable": "Register unavailable. Check your company and access."
+  },
+  "activityLog": {
+    "title": "Activity log",
+    "description": "Inspect recorded changes and open the affected business records.",
+    "sources": "Audit sources"
   }
 }

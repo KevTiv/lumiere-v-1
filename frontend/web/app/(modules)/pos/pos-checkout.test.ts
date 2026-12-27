@@ -9,7 +9,13 @@ import {
   saveCheckpoint,
   recoverCart,
 } from './pos-recovery';
-import { canPostPosProduct, posCheckoutParams, posCheckoutTotals, resolvePosReceipt } from './pos-checkout';
+import {
+  canPostPosProduct,
+  posCheckoutParams,
+  posCheckoutTotals,
+  posProductCategoryLabel,
+  resolvePosReceipt,
+} from './pos-checkout';
 
 const actor = '0123456789abcdef'.repeat(4);
 const checkoutKey = 'pos:12c8d6a5-7825-447c-935c-db3d5059f522';
@@ -240,4 +246,16 @@ test('a posting-aware key survives reload with its explicit mode intact', () => 
     length: 1,
   };
   assert.equal(readCheckpoint(storage, 'key')?.key, key);
+});
+
+test('POS product category labels resolve category names and fall back instead of showing raw IDs', () => {
+  const names = new Map<string, string>([
+    ['4', 'Beverages'],
+    ['9', 'Bakery'],
+  ]);
+  assert.equal(posProductCategoryLabel(4n, names), 'Beverages');
+  assert.equal(posProductCategoryLabel('9', names), 'Bakery');
+  assert.equal(posProductCategoryLabel(99n, names), 'Uncategorized');
+  assert.equal(posProductCategoryLabel(null, names), 'Uncategorized');
+  assert.equal(posProductCategoryLabel(99n, names, 'Other'), 'Other');
 });

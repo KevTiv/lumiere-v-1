@@ -6,8 +6,8 @@ import { Button } from '@lumiere/ui';
 import type { SaleOrderNextStep } from './sale-order-next-step';
 
 const guidance: Record<SaleOrderNextStep, [string, string, string?]> = {
-  'add-products': ['Add products to this quotation', 'Choose products and quantities, then review prices and totals before sending.', 'Add products'],
-  send: ['Review and send the quotation', 'Check products, prices and delivery details before marking the quotation as sent.'],
+  'add-products': ['Add products to this quotation', 'Choose products and quantities, then review prices and totals before marking as sent.', 'Add products'],
+  send: ['Mark the quotation as sent', 'Check products, prices and delivery details, then mark the quotation as sent. This updates the status only and does not email the customer.'],
   accept: ['Record the customer’s acceptance', 'Record who accepted the quotation, then confirm the order.'],
   confirm: ['Confirm the sales order', 'Confirmation checks availability and credit rules. An approval may be required.'],
   approval: ['Awaiting approval', 'Review the approval request before continuing with this order.', 'View approvals'],

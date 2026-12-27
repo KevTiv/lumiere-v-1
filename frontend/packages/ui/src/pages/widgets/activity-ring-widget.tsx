@@ -23,6 +23,13 @@ export interface ActivityRing {
 }
 
 export function ActivityRingWidget({ data }: { data: ActivityRingData }) {
+  if (data.rings.length === 0) {
+    return (
+      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+        No activity data yet.
+      </div>
+    )
+  }
   const size = data.size || "md"
   const baseSize = size === "sm" ? 150 : size === "md" ? 180 : 220
   const strokeWidth = size === "sm" ? 10 : size === "md" ? 12 : 14

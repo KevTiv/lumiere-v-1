@@ -15,6 +15,7 @@ import {
   mergeSelectOptionsByFieldName,
   mergeSelectOptionsForFields,
   newActivityForm,
+  newOpportunityForm,
   type EntityRow,
 } from '@lumiere/ui';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
@@ -95,6 +96,11 @@ export function useCrmForms({ crmData, csvKind }: UseCrmFormsParams) {
         return { value: String(row.id ?? ''), label };
       }),
     [contacts],
+  );
+
+  const newOpportunityFormConfig = useMemo(
+    () => newOpportunityForm(t, opportunityStageOptions, partnerSelectOptions),
+    [t, opportunityStageOptions, partnerSelectOptions],
   );
 
   const contactTagSelectOptions = useMemo(() => {
@@ -257,6 +263,7 @@ export function useCrmForms({ crmData, csvKind }: UseCrmFormsParams) {
     activityForm,
     opportunityStageOptions,
     partnerSelectOptions,
+    newOpportunityFormConfig,
     contactTagSelectOptions,
     contactCategorySelectOptions,
     contactSegmentSelectOptions,

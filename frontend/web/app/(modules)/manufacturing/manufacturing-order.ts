@@ -2,6 +2,7 @@ import { manufacturingOrderLabels } from '@lumiere/i18n/state-labels';
 import type { TFunction } from 'i18next';
 import { manufacturingOrderState } from '@lumiere/erp-shared/state-registry';
 import { compatNumberToDate, isoToDate, stdbTimestampToDate } from '@lumiere/erp-shared/timestamp-values';
+import { recordHrefWithListRoute } from '../../../lib/record-list-route';
 
 type Row = Record<string, unknown>;
 
@@ -25,6 +26,33 @@ export function productionPlanningState(value: unknown) {
 /** Where a manufacturing order's page lives. */
 export function manufacturingOrderHref(order: Row): string | undefined {
   return order.id == null ? undefined : `/manufacturing/orders/${String(order.id)}`;
+}
+
+/** Manufacturing order page href preserving the originating list route when present. */
+export function manufacturingOrderRecordHref(order: Row, returnHref?: string): string | undefined {
+  const href = manufacturingOrderHref(order);
+  return href ? recordHrefWithListRoute(href, returnHref) : undefined;
+}
+
+export type ManufacturingRowClickTarget =
+  | { kind: 'navigate'; href: string }
+  | { kind: 'dialog' }
+  | undefined;
+
+/** Orders open their detail page on row click; BOMs, work orders and work centers open the action dialog. */
+export function manufacturingRowClickTarget(
+  tabId: string,
+  row: Row,
+  returnHref?: string,
+): ManufacturingRowClickTarget {
+  if (tabId === 'orders') {
+    const href = manufacturingOrderRecordHref(row, returnHref);
+    return href ? { kind: 'navigate', href } : undefined;
+  }
+  if (tabId === 'boms' || tabId === 'workorders' || tabId === 'workcenters') {
+    return { kind: 'dialog' };
+  }
+  return undefined;
 }
 
 /**

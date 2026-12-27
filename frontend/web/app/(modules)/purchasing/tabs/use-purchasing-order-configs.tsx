@@ -25,7 +25,10 @@ import { purchaseOrderHandoffs } from '@lumiere/query-hooks/hooks/purchase-order
 import { OrderHandoffLinks } from '../../../../components/order-handoff-links';
 import { RecordDocumentAttachments } from '../../../../components/record-document-attachments';
 import { purchaseMatchRecovery, type PoLineMatchStatus } from '../purchase-match-recovery';
-import { purchaseOrderLineCanBeRemoved } from '../purchasing-action-gates';
+import {
+  purchaseOrderLineCanBeReceived,
+  purchaseOrderLineCanBeRemoved,
+} from '../purchasing-action-gates';
 import { purchaseOrderRecordHref } from '../purchase-order-record';
 import {
   canEditPurchaseOrder,
@@ -390,6 +393,9 @@ export function usePurchasingOrderConfigs({
     const base = purchaseOrderLinesTableConfig(t);
     const view = base.view as EntityTableConfig;
     const matchBadges = poLineMatchBadges(t);
+    const hasReceivableLines = (lines as EntityRow[]).some((line) =>
+      purchaseOrderLineCanBeReceived(line, orders as EntityRow[]),
+    );
     return {
       ...base,
       view: {
@@ -546,15 +552,19 @@ export function usePurchasingOrderConfigs({
                 action: 'updatePurchaseOrderLine',
               }),
           },
-          {
-            id: 'pol-receive-form',
-            label: t('purchasing.actions.receiveGoodsForm'),
-            onClick: () =>
-              setQuickActionForm({
-                form: receiveLineFormConfig,
-                action: 'receivePurchaseOrderLine',
-              }),
-          },
+          ...(hasReceivableLines
+            ? [
+                {
+                  id: 'pol-receive-form',
+                  label: t('purchasing.actions.receiveGoodsForm'),
+                  onClick: () =>
+                    setQuickActionForm({
+                      form: receiveLineFormConfig,
+                      action: 'receivePurchaseOrderLine',
+                    }),
+                },
+              ]
+            : []),
           {
             id: 'pol-invoice-form',
             toolbarGroup: {
@@ -590,6 +600,7 @@ export function usePurchasingOrderConfigs({
             selection: 'single',
             isApplicable: (rows) =>
               rows.length === 1 &&
+              purchaseOrderLineCanBeReceived(rows[0] as EntityRow, orders as EntityRow[]) &&
               purchasingWorkflow.receiveLine.canPresent(rows[0] as EntityRow) &&
               purchaseMatchRecovery(
                 rows[0],
@@ -602,7 +613,13 @@ export function usePurchasingOrderConfigs({
               // Re-read the current query row rather than the selection's older snapshot.
               const line =
                 selected && (lines as EntityRow[]).find((l) => String(l.id) === String(selected.id));
-              if (!line || !purchasingWorkflow.receiveLine.canPresent(line as EntityRow)) return;
+              if (
+                !line ||
+                !purchaseOrderLineCanBeReceived(line as EntityRow, orders as EntityRow[]) ||
+                !purchasingWorkflow.receiveLine.canPresent(line as EntityRow)
+              ) {
+                return;
+              }
               const order = (orders as EntityRow[]).find(
                 (o) => String(o.id) === String(line.orderId ?? line.order_id),
               );
@@ -625,11 +642,20 @@ export function usePurchasingOrderConfigs({
             label: t('purchasing.actions.receiveFullOpenQty'),
             requiresSelection: true,
             isApplicable: (rows) =>
-              rows.length === 1 && purchasingWorkflow.receiveLine.canPresent(rows[0] as EntityRow),
+              rows.length === 1 &&
+              purchaseOrderLineCanBeReceived(rows[0] as EntityRow, orders as EntityRow[]) &&
+              purchasingWorkflow.receiveLine.canPresent(rows[0] as EntityRow),
             onClick: async (rows) => {
               const first = rows[0] as EntityRow | undefined;
               const receiveLine = purchasingWorkflow.receiveLine;
-              if (!first || !receiveLine.canPresent(first) || !receiveLine.prepare) return;
+              if (
+                !first ||
+                !purchaseOrderLineCanBeReceived(first, orders as EntityRow[]) ||
+                !receiveLine.canPresent(first) ||
+                !receiveLine.prepare
+              ) {
+                return;
+              }
               await receiveLine
                 .execute(receiveLine.prepare(first), { navigateToNext: true })
                 .catch(() => undefined);

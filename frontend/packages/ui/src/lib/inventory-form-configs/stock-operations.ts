@@ -68,6 +68,55 @@ export const newTransferForm = (t: TFunction): FormConfig => ({
   ],
 })
 
+export const addTransferLineForm = (t: TFunction): FormConfig => ({
+  id: "add-transfer-line",
+  submitLabel: t("inventory.forms.addTransferLine.submitLabel", { defaultValue: "Add product" }),
+  title: t("inventory.forms.addTransferLine.title", { defaultValue: "Add product to transfer" }),
+  description: t("inventory.forms.addTransferLine.description", {
+    defaultValue: "Add a product and quantity to this draft transfer before confirming.",
+  }),
+  sections: [
+    {
+      id: "transfer-line-main",
+      title: t("inventory.forms.addTransferLine.sections.main", { defaultValue: "Product line" }),
+      fields: [
+        {
+          id: "productId",
+          name: "productId",
+          type: "select",
+          label: t("inventory.forms.addTransferLine.fields.productId", { defaultValue: "Product" }),
+          placeholder: t("inventory.forms.addTransferLine.fields.productPlaceholder", { defaultValue: "Select product…" }),
+          required: true,
+          width: "full",
+          options: emptySelect,
+        },
+        {
+          id: "quantity",
+          name: "quantity",
+          type: "quantity",
+          label: t("inventory.forms.addTransferLine.fields.quantity", { defaultValue: "Quantity" }),
+          required: true,
+          defaultValue: 1,
+          validation: { min: 0.0001 },
+          width: "1/2",
+        },
+        {
+          id: "productUom",
+          name: "productUom",
+          type: "select",
+          label: t("inventory.forms.addTransferLine.fields.productUom", { defaultValue: "Unit of measure" }),
+          placeholder: t("inventory.forms.addTransferLine.fields.productUomPlaceholder", {
+            defaultValue: "Use product default unit",
+          }),
+          required: false,
+          width: "1/2",
+          options: emptySelect,
+        },
+      ],
+    },
+  ],
+})
+
 export const newInventoryAdjustmentForm = (t: TFunction): FormConfig => ({
   id: "new-inventory-adjustment",
   submitLabel: t("inventory.forms.actions.newInventoryAdjustment", { defaultValue: "Create inventory adjustment" }),

@@ -115,7 +115,7 @@ export function configureProductsTab(
         ...v,
         onSingleSelectionChange: productSelection,
         actions: [
-          ...(workspace === 'products'
+          ...(workspace === 'products' || workspace === 'inventory'
             ? [
                 {
                   id: 'review-catalog-quality',

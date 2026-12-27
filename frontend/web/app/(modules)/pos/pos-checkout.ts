@@ -21,6 +21,19 @@ export function posSessionOwner(row: PosActor, identity: string | null | undefin
   return actor !== '' && actor === posActorHex(row.userId ?? row.user_id);
 }
 
+/** Resolve a product's category ID to its human-readable name for POS filter buttons. */
+export function posProductCategoryLabel(
+  categId: unknown,
+  categoryNameById: ReadonlyMap<string, string>,
+  fallback = 'Uncategorized',
+): string {
+  if (categId == null) return fallback;
+  const key = String(categId).trim();
+  if (!key) return fallback;
+  const resolved = categoryNameById.get(key)?.trim();
+  return resolved ? resolved : fallback;
+}
+
 /** Hide unsupported products before the cashier takes an external payment.
  * The database still rechecks the price, tax rules and inventory on submit. */
 export function canPostPosProduct(product: Pick<Product, 'type' | 'tracking' | 'taxesId' | 'listPrice'>) {

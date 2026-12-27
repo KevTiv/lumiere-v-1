@@ -14,7 +14,7 @@ import type { ModuleDataState } from '@lumiere/ui/lib/module-data-state';
 import type { EntityPermissionChecker, EntityRow } from '@lumiere/ui/lib/entity-view-types';
 import { requiredFormId, scalarToU64 } from '@lumiere/erp-shared/u64';
 import { planPartialDelivery } from '@lumiere/erp-workflows';
-import type { StockPicking, StockQuant } from '@lumiere/stdb/types';
+import type { StockPicking, StockQuant, UpdateProductParams } from '@lumiere/stdb/types';
 import { categoryRenamePreview } from '../category-rename-preview';
 import { CatalogQualityReviewDialog } from '../catalog-quality-review-dialog';
 import { adjustmentReportParams } from '../whatsapp-adjustment';
@@ -419,10 +419,14 @@ export function InventoryModals({
               saleOk: fd.saleOk != null ? Boolean(fd.saleOk) : undefined,
               purchaseOk:
                 fd.purchaseOk != null ? Boolean(fd.purchaseOk) : undefined,
+              availableInPos:
+                fd.availableInPos != null
+                  ? Boolean(fd.availableInPos)
+                  : undefined,
               active: fd.active != null ? Boolean(fd.active) : undefined,
               isPublished:
                 fd.isPublished != null ? Boolean(fd.isPublished) : undefined,
-            },
+            } as Partial<UpdateProductParams>,
           });
         }}
       />

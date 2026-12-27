@@ -106,6 +106,8 @@ async fn sales_by_product_filters_native_sale_state_without_sql_enum_literals() 
         assert_valid_stdb_sql(sql);
         if sql.contains("FROM company") {
             vec![company_row()]
+        } else if sql.contains("FROM currency") {
+            vec![json!({"code": "EUR"})]
         } else if sql.contains("FROM sale_order ") {
             vec![
                 json!({"id": 101, "state": "Sale"}),
@@ -134,6 +136,7 @@ async fn sales_by_product_filters_native_sale_state_without_sql_enum_literals() 
     let ReportPreview::SalesByProductV1(envelope) = preview else {
         panic!("expected SalesByProductV1");
     };
+    assert_eq!(envelope.currency.currency_code.as_deref(), Some("EUR"));
     assert_eq!(envelope.report.gross_sales.minor_units, 14_160);
     assert_eq!(envelope.report.net_sales.minor_units, 12_000);
     assert_eq!(envelope.report.lines.len(), 1);
@@ -145,6 +148,8 @@ async fn purchase_spend_filters_purchase_and_landed_cost_enums_in_rust() {
         assert_valid_stdb_sql(sql);
         if sql.contains("FROM company") {
             vec![company_row()]
+        } else if sql.contains("FROM currency") {
+            vec![json!({"code": "EUR"})]
         } else if sql.contains("FROM purchase_order ") {
             vec![
                 json!({"id": 201, "state": "Purchase"}),
@@ -194,6 +199,8 @@ async fn payment_fee_summary_filters_posted_transactions_in_rust() {
         assert_valid_stdb_sql(sql);
         if sql.contains("FROM company") {
             vec![company_row()]
+        } else if sql.contains("FROM currency") {
+            vec![json!({"code": "EUR"})]
         } else if sql.contains("FROM payment_fee") {
             vec![
                 json!({"payment_transaction_id": 301, "bearer": "Company", "amount": 2.5, "tax_amount": 0.5, "currency_id": 1}),
@@ -236,6 +243,8 @@ async fn monthly_owner_and_margin_supply_avoid_sql_sum_type_literals_and_match_t
         assert_valid_stdb_sql(sql);
         if sql.contains("FROM company") {
             vec![company_row()]
+        } else if sql.contains("FROM currency") {
+            vec![json!({"code": "EUR"})]
         } else if sql.contains("FROM sale_order ") && sql.contains("amount_total") {
             vec![
                 json!({"amount_total": 3600.0, "currency_id": 1, "state": "Sale"}),
@@ -308,6 +317,8 @@ async fn commercial_reports_fail_closed_on_unknown_enum_variant() {
     let server = crate::company_read_test_support::serve(|sql| {
         if sql.contains("FROM company") {
             vec![company_row()]
+        } else if sql.contains("FROM currency") {
+            vec![json!({"code": "EUR"})]
         } else if sql.contains("FROM sale_order ") {
             vec![json!({"id": 101, "state": "UnknownState"})]
         } else {

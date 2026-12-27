@@ -128,9 +128,45 @@ export function isOpenPurchaseLineState(value: unknown): boolean {
   return state === "Draft" || state === "Confirmed"
 }
 
+/**
+ * Whether a purchase order line can be received.
+ *
+ * Receiving requires open quantity, a non-terminal line state, and — whenever `orderState` /
+ * `order_state` is present on the row — a confirmed parent purchase order (`Purchase` or `Done`,
+ * never `Draft`, `Sent`, `ToApprove`, or `Cancelled`). Prefer `isPurchaseLineReceivableForOrder`
+ * whenever the parent order record is available.
+ */
 export function isPurchaseLineReceivable(row: RowValueMap): boolean {
+  if (purchaseLineOpenQty(row) <= 0) return false
   // Older quantity projections omit state. Reject any invalid or terminal projected state.
-  return (!("state" in row) || isOpenPurchaseLineState(row.state)) && purchaseLineOpenQty(row) > 0
+  if ("state" in row && !isOpenPurchaseLineState(row.state)) return false
+  if ("orderState" in row || "order_state" in row) {
+    return isPurchaseOrderConfirmed({ state: firstNonNullKey(row, "orderState", "order_state") })
+  }
+  return true
+}
+
+/**
+ * Whether a purchase order line of `order` can be received.
+ * Requires the parent order to be confirmed (`Purchase` or `Done` — never `Draft`, `Sent`,
+ * `ToApprove`, or `Cancelled`), a non-terminal line state, and remaining open quantity.
+ */
+export function isPurchaseLineReceivableForOrder(
+  line: RowValueMap,
+  order: RowValueMap,
+): boolean {
+  return isPurchaseOrderConfirmed(order) && isPurchaseLineReceivable({ ...line, orderState: order.state })
+}
+
+/** Whether a purchase order is confirmed and has at least one line with remaining receivable quantity. */
+export function isPurchaseOrderReceivable(
+  order: RowValueMap,
+  lines: readonly RowValueMap[],
+): boolean {
+  return (
+    isPurchaseOrderConfirmed(order) &&
+    lines.some((line) => isPurchaseLineReceivableForOrder(line, order))
+  )
 }
 
 /** RFQ bids are awarded only while `submitted`; the RFQ itself must not be awarded/cancelled. */

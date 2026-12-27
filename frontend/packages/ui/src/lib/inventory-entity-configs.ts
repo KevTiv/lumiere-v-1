@@ -159,6 +159,11 @@ export const productDetailConfig = (t: TFunction): EntityDetailConfig => ({
           label: t("inventory.products.columns.purchaseOk"),
           type: "boolean",
         },
+        {
+          key: "availableInPos",
+          label: t("inventory.products.detail.availableInPos", { defaultValue: "Available in POS" }),
+          type: "boolean",
+        },
         { key: "active", label: t("inventory.products.detail.active"), type: "boolean" },
       ],
     },
@@ -304,6 +309,14 @@ export const productsTableConfig = (
         {
           key: "standardPrice",
           label: t("inventory.products.columns.standardPrice"),
+          layout: layout.amount,
+          type: "currency",
+          align: "right",
+          sortable: true,
+        },
+        {
+          key: "listPrice",
+          label: t("inventory.products.columns.listPrice", { defaultValue: "Sales price" }),
           layout: layout.amount,
           type: "currency",
           align: "right",

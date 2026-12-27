@@ -457,6 +457,8 @@ describe("ErpCommandPalette Quick Create", () => {
     ["New vendor bill", "/accounting?tab=bills&create=1"],
     ["New expense", "/expenses?tab=expenses&create=1"],
     ["New sales order", "/sales?tab=orders&create=1"],
+    ["New journal entry", "/accounting?tab=journal-entries&create=journal-entry"],
+    ["New blanket order", "/purchasing?tab=blanket-orders&create=blanket-order"],
   ])("routes %s without remembering it as navigation", (label, href) => {
     openPalette()
     fireEvent.click(screen.getByRole("option", { name: label }))
@@ -467,6 +469,7 @@ describe("ErpCommandPalette Quick Create", () => {
   it("filters record-level denials and stale create recents", () => {
     rbac.denied.add("account_move:create")
     rbac.denied.add("sale_order:read")
+    rbac.denied.add("purchase_order:create")
     window.localStorage.setItem(recentCommandsStorageKey(organizationId), JSON.stringify([
       { label: "Old invoice action", href: "/accounting?create=1&tab=invoices" },
       { label: "Old order action", href: "/sales?tab=orders&create=1" },
@@ -475,6 +478,8 @@ describe("ErpCommandPalette Quick Create", () => {
     openPalette()
     expect(screen.queryByRole("option", { name: "New customer invoice" })).toBeNull()
     expect(screen.queryByRole("option", { name: "New vendor bill" })).toBeNull()
+    expect(screen.queryByRole("option", { name: "New journal entry" })).toBeNull()
+    expect(screen.queryByRole("option", { name: "New blanket order" })).toBeNull()
     expect(screen.queryByRole("option", { name: "New sales order" })).toBeNull()
     expect(screen.queryByRole("option", { name: "Old invoice action" })).toBeNull()
     expect(screen.queryByRole("option", { name: "Old order action" })).toBeNull()

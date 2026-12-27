@@ -3,6 +3,7 @@ import { resolveRuntimeFormRoleId } from "@lumiere/ui/lib/runtime-form-role"
 
 import { useMemo, useState } from 'react';
 import { purchaseOrderLineState } from '@lumiere/erp-shared/state-registry';
+import { isPurchaseLineReceivableForOrder, type RowValueMap } from '@lumiere/erp-workflows';
 import { useTranslation } from '@lumiere/i18n';
 import {
   RuntimeFormModal,
@@ -305,7 +306,10 @@ export function PurchaseOrderFormDialog({
     }
     return mergeFieldDefaultValues(
       purchaseOrderFormConfigs.receive(t, {
-        lineOptions: purchaseOrderLineRowsToReceiveOptions(lines, label),
+        lineOptions: purchaseOrderLineRowsToReceiveOptions(
+          lines.filter((candidate) => isPurchaseLineReceivableForOrder(candidate as RowValueMap, order as RowValueMap)),
+          label,
+        ),
       }),
       line ? { lineId: String(line.id) } : {},
     );

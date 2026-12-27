@@ -1,6 +1,7 @@
+import { calendarDayKey } from "./calendar-dates"
 import { taskStateOptions } from "./project-task-state"
 import type { TFunction } from "i18next"
-import type { FormConfig } from "./form-types"
+import type { FormConfig, FormField } from "./form-types"
 
 const emptySelect: Array<{ value: string; label: string; disabled?: boolean }> = []
 
@@ -488,6 +489,8 @@ export const logTimesheetForm = (t: TFunction): FormConfig => ({
           name: "date",
           type: "date",
           label: t("projects.forms.logTimesheet.fields.date"),
+          required: true,
+          defaultValue: calendarDayKey(new Date()),
           width: "1/2",
         },
         {
@@ -496,9 +499,21 @@ export const logTimesheetForm = (t: TFunction): FormConfig => ({
           type: "number",
           label: t("projects.forms.logTimesheet.fields.hours"),
           placeholder: t("projects.forms.logTimesheet.fields.hoursPlaceholder"),
+          required: true,
           width: "1/2",
           step: 0.25,
-          min: 0,
+          min: 0.25,
+          validation: {
+            custom: (value) => {
+              const n = typeof value === "number" ? value : Number(value)
+              if (!Number.isFinite(n) || n <= 0) {
+                return t("projects.forms.logTimesheet.validation.hoursPositive", {
+                  defaultValue: "Hours must be greater than 0.",
+                })
+              }
+              return null
+            },
+          },
         },
         {
           id: "employeeCost",
@@ -916,73 +931,102 @@ export const projectExpenseRebillForm = (_t: TFunction): FormConfig => ({
 })
 
 /** Wave E — change order (scope / budget / rate deltas; dual baselines on apply). */
-export const newProjectChangeOrderForm = (_t: TFunction): FormConfig => ({
+function changeOrderCoreFields(t: TFunction): FormField[] {
+  return [
+    {
+      id: "name",
+      name: "name",
+      type: "text",
+      label: t("projects.changeOrders.form.name", { defaultValue: "Name" }),
+      placeholder: t("projects.changeOrders.form.namePlaceholder", { defaultValue: "e.g. CO-1 Scope expansion" }),
+      required: true,
+      width: "full",
+    },
+    {
+      id: "scopeDelta",
+      name: "scopeDelta",
+      type: "textarea",
+      label: t("projects.changeOrders.form.scopeDelta", { defaultValue: "Scope change" }),
+      placeholder: t("projects.changeOrders.form.scopeDeltaPlaceholder", { defaultValue: "Describe added or removed deliverables…" }),
+      required: false,
+      width: "full",
+    },
+    {
+      id: "budgetDelta",
+      name: "budgetDelta",
+      type: "money",
+      label: t("projects.changeOrders.form.budgetDelta", { defaultValue: "Budget change" }),
+      defaultValue: 0,
+      required: true,
+      width: "1/2",
+    },
+    {
+      id: "plannedHoursDelta",
+      name: "plannedHoursDelta",
+      type: "number",
+      label: t("projects.changeOrders.form.plannedHoursDelta", { defaultValue: "Planned hours change" }),
+      defaultValue: 0,
+      required: true,
+      width: "1/2",
+    },
+    {
+      id: "rateDeltaPercent",
+      name: "rateDeltaPercent",
+      type: "number",
+      label: t("projects.changeOrders.form.rateDeltaPercent", { defaultValue: "Rate change (%)" }),
+      defaultValue: 0,
+      required: true,
+      width: "1/2",
+    },
+    {
+      id: "description",
+      name: "description",
+      type: "textarea",
+      label: t("projects.changeOrders.form.description", { defaultValue: "Notes" }),
+      required: false,
+      width: "full",
+    },
+  ]
+}
+
+export const newProjectChangeOrderForm = (t: TFunction): FormConfig => ({
   id: "new-project-change-order",
-  title: "New change order",
-  description: "Capture scope, budget, and rate deltas; apply to rebaseline",
+  title: t("projects.changeOrders.form.title", { defaultValue: "New change order" }),
+  description: t("projects.changeOrders.form.descriptionHelp", {
+    defaultValue: "Capture scope, budget, and planned-hour adjustments. Review and apply to update the project baseline.",
+  }),
   sections: [
     {
       id: "change-order",
-      title: "Change order",
+      title: t("projects.changeOrders.form.section", { defaultValue: "Change order details" }),
       fields: [
         {
           id: "projectId",
           name: "projectId",
           type: "select",
-          label: "Project",
+          label: t("projects.changeOrders.form.project", { defaultValue: "Project" }),
           required: true,
           width: "full",
           options: emptySelect,
         },
-        {
-          id: "name",
-          name: "name",
-          type: "text",
-          label: "Name",
-          required: true,
-          width: "full",
-        },
-        {
-          id: "scopeDelta",
-          name: "scopeDelta",
-          type: "textarea",
-          label: "Scope delta",
-          required: false,
-          width: "full",
-        },
-        {
-          id: "budgetDelta",
-          name: "budgetDelta",
-          type: "money",
-          label: "Budget delta",
-          required: true,
-          width: "1/2",
-        },
-        {
-          id: "plannedHoursDelta",
-          name: "plannedHoursDelta",
-          type: "number",
-          label: "Planned hours delta",
-          required: true,
-          width: "1/2",
-        },
-        {
-          id: "rateDeltaPercent",
-          name: "rateDeltaPercent",
-          type: "number",
-          label: "Rate delta %",
-          required: true,
-          width: "1/2",
-        },
-        {
-          id: "description",
-          name: "description",
-          type: "textarea",
-          label: "Description",
-          required: false,
-          width: "full",
-        },
+        ...changeOrderCoreFields(t),
       ],
+    },
+  ],
+})
+
+/** Change order creation form already scoped to a specific project detail page. */
+export const projectScopedChangeOrderForm = (t: TFunction): FormConfig => ({
+  id: "project-scoped-change-order",
+  title: t("projects.changeOrders.form.title", { defaultValue: "New change order" }),
+  description: t("projects.changeOrders.form.descriptionHelp", {
+    defaultValue: "Capture scope, budget, and planned-hour adjustments. Review and apply to update the project baseline.",
+  }),
+  sections: [
+    {
+      id: "change-order",
+      title: t("projects.changeOrders.form.section", { defaultValue: "Change order details" }),
+      fields: changeOrderCoreFields(t),
     },
   ],
 })

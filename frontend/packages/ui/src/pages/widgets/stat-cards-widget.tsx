@@ -1,45 +1,17 @@
 "use client"
 
-import type { ComponentType } from "react"
-import {
-  DollarSign,
-  Users,
-  ShoppingCart,
-  Package,
-  BarChart2,
-  CheckCircle,
-  Download,
-  Scale,
-  FileText,
-  Calendar,
-  LayoutTemplate,
-  Activity,
-  AlertCircle,
-  TrendingUp,
-} from "lucide-react"
 import type { StatCardsWidget as StatCardsWidgetType } from "../../lib/dashboard-types"
 import { StatCard, StatCardGrid } from "../../components/stat-card"
 
-const iconMap: Record<string, ComponentType<{ className?: string }>> = {
-  dollar: DollarSign,
-  users: Users,
-  cart: ShoppingCart,
-  package: Package,
-  BarChart2,
-  CheckCircle,
-  Download,
-  Scale,
-  FileText,
-  Calendar,
-  template: LayoutTemplate,
-  gauge: Activity,
-  AlertCircle,
-  TrendingUp,
-  ShoppingCart,
-  DollarSign,
-}
-
 export function StatCardsWidget({ data }: { data: StatCardsWidgetType["data"] }) {
+  if (data.stats.length === 0) {
+    return (
+      <div className="flex min-h-24 items-center justify-center rounded-(--panel-radius) border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+        No metrics to display yet.
+      </div>
+    )
+  }
+
   return (
     <StatCardGrid>
       {data.stats.map((stat, index) => (
@@ -48,7 +20,6 @@ export function StatCardsWidget({ data }: { data: StatCardsWidgetType["data"] })
           testId={stat.testId ?? `stat-${index}`}
           label={stat.label}
           value={stat.value}
-          icon={stat.icon ? iconMap[stat.icon] : undefined}
           onClick={stat.onClick}
           change={stat.change ?? undefined}
           changeLabel={stat.changeLabel}

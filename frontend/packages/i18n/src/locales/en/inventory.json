@@ -147,7 +147,7 @@
         "pricelistUnavailable": "The selected price list is no longer available. Choose another price list.",
         "currencyRequired": "The selected price list needs a valid currency before it can be used.",
         "referencesRequired": "Select a valid category, unit of measure and price list.",
-        "valuesRequired": "Enter a product name and a cost of zero or more."
+        "valuesRequired": "Enter a product name and prices of zero or more."
       },
       "searchPlaceholder": "Name or SKU",
       "unitLabel": "Unit",
@@ -162,6 +162,7 @@
         "barcode": "Barcode",
         "listPrice": "Sales price",
         "qtyAvailable": "Qty on hand",
+        "availableInPos": "Available in POS",
         "active": "Active"
       },
       "columns": {
@@ -169,6 +170,7 @@
         "name": "Name",
         "type": "Type",
         "standardPrice": "Cost",
+        "listPrice": "Sales price",
         "saleOk": "Can Sell",
         "purchaseOk": "Can Buy"
       },
@@ -283,6 +285,9 @@
       "assignedToast": "Availability checked",
       "confirmedToast": "Transfer confirmed",
       "nextStep": {
+        "addLineTitle": "Add products to transfer",
+        "addLineDesc": "Add at least one product line before confirming this draft transfer.",
+        "addLineAction": "Add product",
         "assignDesc": "Reserve available on-hand inventory for the moves in this transfer.",
         "assignTitle": "Check availability",
         "confirmDesc": "Confirm this draft transfer so inventory can be checked and reserved.",
@@ -778,6 +783,8 @@
       "quantityPrompt": "Quantity"
     },
     "transferActions": {
+      "addProduct": "Add product",
+      "addProductSuccess": "Product added to transfer",
       "confirm": "Confirm",
       "assign": "Assign",
       "assignUser": "Assign user",
@@ -946,8 +953,11 @@
           "type": "Product Type",
           "standardPrice": "Cost",
           "standardPricePlaceholder": "0.00",
+          "listPrice": "Sales price",
+          "listPricePlaceholder": "0.00",
           "saleOk": "Can be Sold",
           "purchaseOk": "Can be Purchased",
+          "availableInPos": "Available in POS",
           "options": {
             "product": "Storable Product",
             "consu": "Consumable",
@@ -977,11 +987,27 @@
           "pickingTypeId": "Operation type",
           "locationId": "Source location",
           "locationDestId": "Destination location",
+          "noLocations": "No locations yet — create a location first",
           "scheduledDate": "Scheduled Date",
           "origin": "Source Document",
           "originPlaceholder": "SO-001",
           "note": "Notes",
           "notePlaceholder": "Additional details about this transfer…"
+        }
+      },
+      "addTransferLine": {
+        "title": "Add product to transfer",
+        "description": "Add a product and quantity to this draft transfer before confirming.",
+        "submitLabel": "Add product",
+        "sections": {
+          "main": "Product line"
+        },
+        "fields": {
+          "productId": "Product",
+          "productPlaceholder": "Select product…",
+          "quantity": "Quantity",
+          "productUom": "Unit of measure",
+          "productUomPlaceholder": "Use product default unit"
         }
       },
       "newInventoryAdjustment": {
@@ -1075,6 +1101,7 @@
           "description": "Description",
           "saleOk": "Can be sold",
           "purchaseOk": "Can be purchased",
+          "availableInPos": "Available in POS",
           "active": "Active",
           "isPublished": "Published"
         }

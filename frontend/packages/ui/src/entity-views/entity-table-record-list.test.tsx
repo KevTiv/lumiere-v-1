@@ -116,7 +116,7 @@ describe("returning to a scoped queue", () => {
     const restored = screen.getByTestId("entity-row-40").closest<HTMLElement>('[data-slot="table-container"]')!
     expect(restored.scrollLeft).toBe(87)
     expect(restored.scrollTop).toBe(243)
-    expect(screen.getByText("26-50 of 60 loaded records")).toBeTruthy()
+    expect(screen.getByText("26-50 of 60 visible records")).toBeTruthy()
   })
 
   it("changes the URL sort through the list owner and follows subsequent route state", () => {

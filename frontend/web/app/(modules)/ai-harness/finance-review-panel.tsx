@@ -38,16 +38,25 @@ export function FinanceReviewPanel({
   organizationId,
   companies,
   savedRun,
+  defaultCompanyId,
+  runHrefBase = "/ai-harness",
 }: {
   organizationId: bigint
   companies: readonly CompanyLookupRow[]
   savedRun?: { companyId: number; runId: number }
+  defaultCompanyId?: number
+  runHrefBase?: string
 }) {
   const { t } = useTranslation()
   const options = companyRowsToSelectOptions(companies)
-  const [company, setCompany] = useState(
-    savedRun ? String(savedRun.companyId) : (options[0]?.value ?? ""),
+  const [chosenCompany, setCompany] = useState<string | null>(() =>
+    savedRun ? String(savedRun.companyId) : null,
   )
+  const company =
+    options.find((option) => option.value === chosenCompany)?.value ??
+    options.find((option) => defaultCompanyId != null && defaultCompanyId > 0 && option.value === String(defaultCompanyId))?.value ??
+    options[0]?.value ??
+    ""
   const [agent, setAgent] = useState("")
   const [skill, setSkill] = useState<FinanceReviewSkill>(
     "finance_report_review",
@@ -297,7 +306,7 @@ export function FinanceReviewPanel({
             {review.data.run && review.data.run.run_id > 0 && (
               <a
                 className="underline"
-                href={`/ai-harness?tab=finance-reviews&companyId=${company}&runId=${review.data.run.run_id}`}
+                href={`${runHrefBase}?tab=finance-reviews&companyId=${company}&runId=${review.data.run.run_id}`}
               >
                 {t("aiHarness.reportAnalysis.inspect")}
               </a>

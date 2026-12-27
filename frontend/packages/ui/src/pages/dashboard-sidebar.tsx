@@ -108,7 +108,7 @@ function DashboardSidebarContent({
 
   return (
     <Sidebar collapsible="icon" variant={inWorkspace ? "workspace" : "sidebar"}>
-    <aside id="dashboard-navigation" data-testid="dashboard-sidebar" className="ui-workspace-sidebar flex h-full min-h-0 min-w-0 flex-col bg-sidebar text-sidebar-foreground">
+    <aside id="dashboard-navigation" data-testid="dashboard-sidebar" className="ui-workspace-sidebar flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground">
       <div className={cn("ui-sidebar-brand flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-1 border-b border-sidebar-border px-3", isCollapsed && "justify-center px-0")}>
         <CompanySwitcher
           variant="sidebar-header"
@@ -285,9 +285,8 @@ function DashboardSidebarContent({
           />
         ) : null}
       </div>
-
-      <SidebarResizeHandle aria-controls="dashboard-navigation" aria-label={t("workspaceShell.resizeNavigation", { defaultValue: "Resize navigation" })} />
     </aside>
+    <SidebarResizeHandle aria-controls="dashboard-navigation" aria-label={t("workspaceShell.resizeNavigation", { defaultValue: "Resize navigation" })} />
     </Sidebar>
   )
 }

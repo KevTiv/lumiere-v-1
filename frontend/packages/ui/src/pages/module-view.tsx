@@ -88,6 +88,8 @@ interface ModuleViewProps {
   /** Called when a table row is clicked: tabId, row record */
   /** Fallback record opener for tabs without a configured record sheet. */
   onRowClick?: (tabId: string, row: Record<string, unknown>) => void
+  /** Optional subset of tab IDs that handle `onRowClick`; tabs outside this set keep non-clickable rows unless they define a `recordSheet`. */
+  rowClickTabs?: readonly string[] | ReadonlySet<string>
   /** Controlled tab (use with `onActiveTabChange`, e.g. dashboard quick action → vendors tab) */
   activeTab?: string
   onActiveTabChange?: (tab: string) => void
@@ -167,6 +169,7 @@ export function ModuleView({
   data = {},
   onFormSubmit,
   onRowClick,
+  rowClickTabs,
   activeTab: activeTabProp,
   onActiveTabChange,
   onOpenFormChange,
@@ -233,6 +236,7 @@ export function ModuleView({
     : activeEntityView?.mode === "table-or-board" ? activeEntityView.table.columns : []
   const historyField = configuredModuleHistoryField(config.id, activeTab, historyColumns)
   const historyFieldKey = historyField?.dateField
+  const historyPeriodStorageKey = `lumiere:workspace-period:${config.id}`
   const [sessionHistoryPeriod, setSessionHistoryPeriod] = useState<string | null>(null)
   useEffect(() => {
     if (!historyFieldKey || rawHistoryPeriod != null) {
@@ -240,7 +244,7 @@ export function ModuleView({
       return
     }
     try {
-      const stored = window.sessionStorage.getItem("lumiere:workspace-period")
+      const stored = window.sessionStorage.getItem(historyPeriodStorageKey)
       if (stored && stored !== "all" && parseHistoryPeriod(stored)) {
         setSessionHistoryPeriod(stored)
         return
@@ -249,7 +253,7 @@ export function ModuleView({
       /* Session storage may be unavailable. */
     }
     setSessionHistoryPeriod(null)
-  }, [historyFieldKey, rawHistoryPeriod])
+  }, [historyPeriodStorageKey, historyFieldKey, rawHistoryPeriod])
   const effectiveRawHistoryPeriod = rawHistoryPeriod ?? sessionHistoryPeriod
   const historyFilter = useMemo(
     () => resolveModuleHistoryFilter(config.id, activeTab, effectiveRawHistoryPeriod, { timeZone: periodTimeZone, field: historyFieldKey ? { tabId: activeTab, dateField: historyFieldKey } : null }),
@@ -273,7 +277,7 @@ export function ModuleView({
   const updateHistoryPeriod = (period: HistoryPeriod) => {
     const serialized = serializeHistoryPeriod(period)
     try {
-      window.sessionStorage.setItem("lumiere:workspace-period", serialized)
+      window.sessionStorage.setItem(historyPeriodStorageKey, serialized)
     } catch { /* Session storage may be unavailable. */ }
     setSessionHistoryPeriod(period === "all" ? null : serialized)
     const params = new URLSearchParams(searchParams?.toString())
@@ -284,7 +288,7 @@ export function ModuleView({
   const clearHistoryFilter = () => {
     setSessionHistoryPeriod(null)
     try {
-      window.sessionStorage.removeItem("lumiere:workspace-period")
+      window.sessionStorage.removeItem(historyPeriodStorageKey)
     } catch { /* Session storage may be unavailable. */ }
     if (rawHistoryPeriod != null || searchParams?.has("periodTimeZone")) {
       const query = removeModuleHistoryFilter(searchParams?.toString() ?? "")
@@ -894,26 +898,35 @@ export function ModuleView({
                             ? aiSelection.selection.entityId
                             : undefined
                         }
-                        onRowClick={(row) => {
-                          const entityType = resolveAiEntityType(tab.entityConfig!)
-                          if (entityType) {
-                            aiReporter?.setSelection(
-                              buildEntitySelection({
-                                activeTab: tab.id,
-                                entityType,
-                                row,
-                                rowKey: getEntityRowKey(tab.entityConfig!),
-                              }),
-                            )
-                          }
-                          if (tab.recordSheet) {
-                            setSheet({ owner, tab: tab.id, row })
-                          } else {
-                            // A row has one record presentation owner. Opening the
-                            // legacy dialog as well creates competing modal roots.
-                            onRowClick?.(tab.id, row)
-                          }
-                        }}
+                        onRowClick={
+                          tab.recordSheet ||
+                          (onRowClick &&
+                            (rowClickTabs == null ||
+                              ("has" in rowClickTabs
+                                ? rowClickTabs.has(tab.id)
+                                : rowClickTabs.includes(tab.id))))
+                            ? (row) => {
+                                const entityType = resolveAiEntityType(tab.entityConfig!)
+                                if (entityType) {
+                                  aiReporter?.setSelection(
+                                    buildEntitySelection({
+                                      activeTab: tab.id,
+                                      entityType,
+                                      row,
+                                      rowKey: getEntityRowKey(tab.entityConfig!),
+                                    }),
+                                  )
+                                }
+                                if (tab.recordSheet) {
+                                  setSheet({ owner, tab: tab.id, row })
+                                } else {
+                                  // A row has one record presentation owner. Opening the
+                                  // legacy dialog as well creates competing modal roots.
+                                  onRowClick?.(tab.id, row)
+                                }
+                              }
+                            : undefined
+                        }
                       />
 
                       {tab.recordSheet && (

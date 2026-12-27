@@ -1,4 +1,5 @@
 import { workflowDelegationMetadata } from "@lumiere/erp-shared/workflow-delegation"
+import { calendarDayKey } from "@lumiere/ui/lib/calendar-dates"
 
 export const PURCHASING_CONFIGURATION_KINDS = [
   "contract",
@@ -145,7 +146,7 @@ export function initialPurchasingConfigurationValues(
   if (kind === "riskFlag") return { isFlagged: true, riskLevel: "medium" }
   if (kind === "approvalDelegate") return { isActive: true }
   if (kind === "commodityIndex") {
-    return { asOf: new Date().toISOString().slice(0, 10), rate: "1" }
+    return { asOf: calendarDayKey(new Date()), rate: "1" }
   }
   return {}
 }

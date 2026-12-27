@@ -344,7 +344,15 @@ export function useInventoryFormConfigs({
               options:
                 targetOptions.length > 0
                   ? targetOptions
-                  : [{ value: '', label: t('common.lookup.noStockMoves'), disabled: true }],
+                  : [
+                      {
+                        value: '',
+                        label: t('inventory.forms.newTransfer.fields.noLocations', {
+                          defaultValue: 'No locations yet — create a location first',
+                        }),
+                        disabled: true,
+                      },
+                    ],
             },
             {
               id: 'quantity',

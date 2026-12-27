@@ -55,7 +55,9 @@ import { usePricelists } from '@lumiere/query-hooks/hooks/sales';
 import { useProducts, useUoms } from '@lumiere/query-hooks/hooks/inventory';
 import { useAccountTaxes } from '@lumiere/query-hooks/hooks/accounting';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
+import { contactPrimaryLabel } from '@lumiere/stdb/read-models';
 import { useWarehouseChoice } from '@/lib/use-warehouse-choice';
+import { crmOpportunityListRow } from '@/lib/crm-list-rows';
 import {
   customFieldEntriesFromMetadata,
   persistCustomFieldsToEav,
@@ -118,7 +120,14 @@ export function useCrmData({
   const contactsRead = moduleCollection(useContacts(orgId, props.initialContacts));
   const contacts = contactsRead.rows;
   const contactNamesForLists = useMemo(
-    () => new Map(contacts.map((row) => [String(row.id), row.name])),
+    () =>
+      new Map(
+        contacts.map((row) => {
+          const entity = row as EntityRow;
+          const label = contactPrimaryLabel(entity).trim() || String(row.name ?? '');
+          return [String(row.id), label];
+        }),
+      ),
     [contacts],
   );
   const contactsLoading = contactsRead.state.status === 'loading';
@@ -200,13 +209,13 @@ export function useCrmData({
     () =>
       opportunities.map((o) => {
         const row = o as EntityRow;
-        const stageId = String(row.stageId ?? row.stage_id ?? '');
+        const display = crmOpportunityListRow(row, stageById, contactNamesForLists);
         return {
           ...o,
-          stageName: stageById.get(stageId) ?? '—',
+          stageName: display.stageName,
+          partnerName: display.partnerName,
+          contactName: display.contactName,
           workflowStatus: crmOpportunityStatus(row),
-          partnerName: contactNamesForLists.get(String(row.partnerId ?? row.partner_id ?? '')),
-          contactName: contactNamesForLists.get(String(row.contactId ?? row.contact_id ?? '')),
         };
       }),
     [opportunities, stageById, contactNamesForLists],

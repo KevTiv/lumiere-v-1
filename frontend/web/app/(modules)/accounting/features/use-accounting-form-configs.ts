@@ -61,6 +61,7 @@ export function useAccountingFormConfigs({
     accountSelectOptionsForMoveLine,
     postedPaymentMoveSelectOptions,
     openInvoiceMoveSelectOptions,
+    registerPaymentInvoiceOptions,
     fixedAssetSelectOptions,
     intercompanyOriginDocumentOptions,
     analyticAccountFieldOptions,
@@ -158,9 +159,9 @@ export function useAccountingFormConfigs({
   const registerPaymentInvoicesFormConfig = useMemo(
     () =>
       mergeSelectOptionsForFields(registerPaymentInvoicesForm(t), {
-        invoiceIds: openInvoiceMoveSelectOptions,
+        invoiceIds: registerPaymentInvoiceOptions,
       }),
-    [t, openInvoiceMoveSelectOptions],
+    [t, registerPaymentInvoiceOptions],
   )
 
   const newAnalyticAccountFormConfig = useMemo(

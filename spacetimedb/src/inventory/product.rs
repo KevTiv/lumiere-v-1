@@ -396,6 +396,7 @@ pub struct UpdateProductParams {
     pub description: Option<String>,
     pub sale_ok: Option<bool>,
     pub purchase_ok: Option<bool>,
+    pub available_in_pos: Option<bool>,
     pub active: Option<bool>,
     pub is_published: Option<bool>,
 }
@@ -965,6 +966,7 @@ pub fn update_product(
         description: params.description.or(product.description),
         sale_ok: params.sale_ok.unwrap_or(product.sale_ok),
         purchase_ok: params.purchase_ok.unwrap_or(product.purchase_ok),
+        available_in_pos: params.available_in_pos.unwrap_or(product.available_in_pos),
         active: params.active.unwrap_or(product.active),
         is_published: params.is_published.unwrap_or(product.is_published),
         write_uid: ctx.sender(),

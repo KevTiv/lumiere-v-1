@@ -11,7 +11,11 @@ import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dash
 import { canUseModuleData, mergeModuleStates, moduleCollection, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { manufacturingResultLinks, type ManufacturingResultLink } from "@/lib/manufacturing-result-links"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { moduleTabHref } from "@lumiere/erp-shared/record-links"
+import { commitRecordListFor } from "@lumiere/ui/lib/record-list-context"
+import { listRouteFromQuery } from "@/lib/record-list-route"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useModuleTab } from "@/hooks/use-module-tab"
 import { formattingLocale, useTranslation } from "@lumiere/i18n"
@@ -30,7 +34,7 @@ import {
   manufacturingOrdersWithBoard,
 } from "@lumiere/ui"
 import type { ManufacturingCsvImportKind } from "@lumiere/ui"
-import type { EntitySurfacePermission, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
+import type { EntityRow, EntitySurfacePermission, EntityViewConfig, FormConfig, ModuleConfig } from "@lumiere/ui"
 import type { Product, StockPicking, StockQuant } from "@lumiere/stdb/types"
 import { manufacturingModuleConfig } from "@/lib/module-dashboard-configs"
 import { useManufacturingModuleSubscription } from "@/lib/module-subscription-hooks"
@@ -56,7 +60,15 @@ import type {
 import Link from "next/link"
 import { manufacturingOrderState, manufacturingWorkorderState } from "@lumiere/erp-shared/state-registry"
 import { manufacturingOrderLabels } from "@lumiere/i18n/state-labels"
-import { productionPlanningState, manufacturingCompletionTrend, manufacturingOrderDate, manufacturingOrderHref, producedPercent } from "./manufacturing-order"
+import {
+  productionPlanningState,
+  manufacturingCompletionTrend,
+  manufacturingOrderDate,
+  manufacturingOrderHref,
+  manufacturingOrderRecordHref,
+  manufacturingRowClickTarget,
+  producedPercent,
+} from "./manufacturing-order"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { availabilitySourceState, useAvailabilitySource } from "../inventory/use-availability-source"
 import { canPreviewBomQuantity } from "./bom-quantity-preview"
@@ -128,6 +140,15 @@ function ManufacturingClientLoaded({
 }: ManufacturingClientLoadedProps) {
   useManufacturingModuleSubscription()
   const { t, i18n } = useTranslation()
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const ordersListHref = moduleTabHref("manufacturing", "orders")
+  const ordersReturnHref = listRouteFromQuery(ordersListHref, searchParams.toString())
+  const ordersListReturn = ordersReturnHref === ordersListHref ? undefined : ordersReturnHref
+  const orderPageHref = useCallback(
+    (order: EntityRow) => manufacturingOrderRecordHref(order, ordersListReturn),
+    [ordersListReturn],
+  )
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
   const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
@@ -139,7 +160,7 @@ function ManufacturingClientLoaded({
   const canCheckDemand = canPlan("mrp_bom", "mrp_bom_line", "stock_quant", "product", "uom")
   const canCheckBacklog = canPlan("mrp_workorder", "mrp_workcenter")
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
-  const [rowPick, setRowPick] = useState<{ tabId: string; row: Record<string, unknown> } | null>(null)
+  const [rowPick, setRowPick] = useState<{ tabId: string; row: EntityRow } | null>(null)
   const [resultLinks, setResultLinks] = useState<ManufacturingResultLink[]>([])
   const [csvKind, setCsvKind] = useState<ManufacturingCsvImportKind | null>(null)
   useEffect(() => {
@@ -495,7 +516,7 @@ function ManufacturingClientLoaded({
           }
           if (tab.id === "cost-settings") return { ...tab, customContent: <ManufacturingCostSettings organizationId={orgId} companyId={operatingCompanyId} /> }
           if (tab.id === "orders" && tab.entityConfig && tab.entityConfig.view.mode === "table") {
-            // The row opens the action form; the order's name opens its page.
+            // Clicking an order row or its name opens the order page; workflow actions stay in the toolbar and on the page.
             const view = tab.entityConfig.view
             return {
               ...tab,
@@ -516,6 +537,19 @@ function ManufacturingClientLoaded({
                   ],
                   actions: [
                     {
+                      id: "order-actions",
+                      label: t("manufacturing.rowActions.open", { defaultValue: "Order actions" }),
+                      permission: { resource: "mrp_production", action: "write" },
+                      requiresSelection: true,
+                      selection: "single",
+                      onClick: (rows) => {
+                        const row = rows[0]
+                        if (!row) return
+                        setRowPick({ tabId: "orders", row })
+                        setResultLinks([])
+                      },
+                    },
+                    {
                       id: "csv-mo",
                       label: t("manufacturing.toolbar.importMoCsv"),
                       permission: { resource: CSV_IMPORT_CONTRACTS.manufacturingOrder.resource, action: "create" },
@@ -527,8 +561,8 @@ function ManufacturingClientLoaded({
                     column.key === "name"
                       ? {
                           ...column,
-                          render: (_value: unknown, row: Record<string, unknown>) => {
-                            const href = manufacturingOrderHref(row)
+                          render: (_value: unknown, row: EntityRow) => {
+                            const href = orderPageHref(row)
                             const shown = String(row.name ?? "").trim()
                             if (!href || !shown) return shown || "—"
                             return (
@@ -612,6 +646,7 @@ function ManufacturingClientLoaded({
       moduleConfig, liveSections, moFormConfig, bomFormConfig, workcenterFormConfig, t, orgId, operatingCompanyId,
       canCheckDemand, canCheckBacklog, productions, workorders, workcenters,
       productionsRead.state, workordersRead.state, workcentersRead.state,
+      orderPageHref,
     ],
   )
 
@@ -720,7 +755,9 @@ function ManufacturingClientLoaded({
         formData,
         operatingCompanyId > 0n ? operatingCompanyId : undefined,
       )
-      if (!params) return
+      if (!params) {
+        throw new Error("Enter a workcenter name and valid settings before saving. Your entries are retained.")
+      }
       await m.createWorkcenter.mutateAsync(params)
     }
   }
@@ -749,8 +786,15 @@ function ManufacturingClientLoaded({
         activeTab={activeTab}
         onActiveTabChange={setActiveTab}
         isPending={isFormMutationPending}
+        rowClickTabs={["orders", "boms", "workorders", "workcenters"]}
         onRowClick={(tabId, row) => {
-          if (["orders", "boms", "workorders", "workcenters"].includes(tabId)) {
+          const target = manufacturingRowClickTarget(tabId, row, ordersListReturn)
+          if (target?.kind === "navigate") {
+            commitRecordListFor(target.href)
+            router.push(target.href)
+            return
+          }
+          if (target?.kind === "dialog") {
             setRowPick({ tabId, row })
             setResultLinks([])
           }

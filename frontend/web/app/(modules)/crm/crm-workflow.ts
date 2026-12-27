@@ -48,6 +48,26 @@ export function crmOpportunityStatus(row: Row): "won" | "lost" | "open" {
   return "open"
 }
 
+/** Active pipeline board keeps open and won deals visible; only lost deals are hidden. */
+export function crmOpportunityVisibleOnBoard(row: Row): boolean {
+  return crmOpportunityStatus(row) !== "lost"
+}
+
+/** Build stage-move params that stay consistent with Won/Open server lifecycle rules. */
+export function crmOpportunityBoardMoveParams(
+  row: Row,
+  targetStageId: bigint,
+  targetStageIsWon: boolean,
+): { stageId: bigint; desiredState?: { tag: "Open" | "Won" } } {
+  if (targetStageIsWon) {
+    return { stageId: targetStageId, desiredState: { tag: "Won" } }
+  }
+  if (crmOpportunityStatus(row) === "won") {
+    return { stageId: targetStageId, desiredState: { tag: "Open" } }
+  }
+  return { stageId: targetStageId }
+}
+
 export function crmActivityTarget(row: Row): { kind: CrmRecordKind; id: string } | undefined {
   const kind = crmValue(row.resModel ?? row.res_model).toLowerCase()
   const id = crmValue(row.resId ?? row.res_id)

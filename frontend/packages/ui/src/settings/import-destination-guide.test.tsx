@@ -74,7 +74,7 @@ it("requires the selected approved source context and matching runtime support f
   }
   const view = render(<ImportDestinationPicker {...props} />)
   expect(screen.getByRole("link").getAttribute("href")).toBe(
-    "/warehouse?tab=recorded-counts&companyId=7",
+    "/inventory?tab=recorded-counts&companyId=7",
   )
   fireEvent.click(screen.getByRole("button", { name: /task preview/ }))
   expect(props.onPreview).toHaveBeenCalledOnce()

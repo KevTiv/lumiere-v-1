@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { activationChecklist, activationForm, activationRecordHref, activationPricelistSetupHref, activationPricelistState, decodeActivationPricelists, activationTaskHref, activationWarehouseState, availableActivationTasks, decodeActivationWarehouses, matchesActivationRecord, parseActivationReceipt, selectedActivationTask } from "./activation-checklist"
+import { activationChecklist, activationForm, activationProgress, activationRecordHref, activationPricelistSetupHref, activationPricelistState, decodeActivationPricelists, activationTaskHref, activationWarehouseState, availableActivationTasks, decodeActivationWarehouses, matchesActivationRecord, parseActivationReceipt, selectedActivationTask } from "./activation-checklist"
 
 const company = { id: 2n, organizationId: 1n, currencyId: 4n, fiscalYearEndMonth: 12, fiscalYearEndDay: 31 }
 const customer = { id: 9n, organizationId: 1n, companyId: 2n, isCustomer: true }
@@ -157,4 +157,48 @@ test("price setup appears only on verified emptiness and with native setup permi
   for (const denied of ["product_pricelist", "pricelist", "module:sales"]) {
     assert.equal(activationPricelistSetupHref("missing", "2", resource => resource !== denied), null)
   }
+})
+
+test("getting started progress numbers steps in order and highlights the next incomplete step", () => {
+  const allTasks = ["contact", "quotation", "expense", "accounting", "reports"] as const
+
+  const fresh = activationProgress({ tasks: allTasks, contactState: "missing" })
+  assert.equal(fresh.completedCount, 0)
+  assert.equal(fresh.totalCount, 5)
+  assert.equal(fresh.percent, 0)
+  assert.equal(fresh.nextTask, "contact")
+  assert.deepEqual(fresh.steps, [
+    { task: "contact", number: 1, status: "next" },
+    { task: "quotation", number: 2, status: "upcoming" },
+    { task: "expense", number: 3, status: "upcoming" },
+    { task: "accounting", number: 4, status: "upcoming" },
+    { task: "reports", number: 5, status: "upcoming" },
+  ])
+
+  const contactReady = activationProgress({ tasks: allTasks, contactState: "ready" })
+  assert.equal(contactReady.completedCount, 1)
+  assert.equal(contactReady.totalCount, 5)
+  assert.equal(contactReady.percent, 20)
+  assert.equal(contactReady.nextTask, "quotation")
+  assert.equal(contactReady.steps[0]?.status, "complete")
+  assert.equal(contactReady.steps[1]?.status, "next")
+  assert.equal(contactReady.steps[2]?.status, "upcoming")
+
+  const quotationSaved = activationProgress({
+    tasks: allTasks,
+    contactState: "ready",
+    confirmedReceiptTask: "quotation",
+  })
+  assert.equal(quotationSaved.completedCount, 2)
+  assert.equal(quotationSaved.totalCount, 5)
+  assert.equal(quotationSaved.percent, 40)
+  assert.equal(quotationSaved.nextTask, "expense")
+
+  // Unverified/unavailable contact state must not be counted as complete.
+  const unavailable = activationProgress({ tasks: allTasks, contactState: "unavailable" })
+  assert.equal(unavailable.completedCount, 0)
+  assert.equal(unavailable.nextTask, "contact")
+
+  const empty = activationProgress({ tasks: [], contactState: "ready" })
+  assert.deepEqual(empty, { steps: [], completedCount: 0, totalCount: 0, percent: 0, nextTask: null })
 })

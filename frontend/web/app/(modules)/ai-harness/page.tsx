@@ -1,8 +1,13 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState } from "@/lib/server-query"
 import { AiHarnessClient, CompanyDataError } from "./ai-harness-client"
 import { canManagePlatformAiProfile } from "@/lib/platform-ai-authority"
 import { sessionAllowsPermission } from "@/lib/session-permissions"
+
+export const metadata: Metadata = {
+  title: "AI Operations",
+}
 
 export default async function AiHarnessPage() {
   const session = await getStdbSession()

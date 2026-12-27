@@ -19,7 +19,10 @@ import {
 } from '@/lib/session-company-scope'
 
 export const metadata: Metadata = {
-  title: 'Lumiere ERP',
+  title: {
+    default: 'Lumiere',
+    template: '%s · Lumiere',
+  },
   description: 'Lumiere ERP',
   icons: {
     icon: [

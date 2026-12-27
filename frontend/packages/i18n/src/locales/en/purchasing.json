@@ -143,6 +143,13 @@
       "title": "Order Lines",
       "description": "Individual line items across all purchase orders",
       "emptyMessage": "No order lines found.",
+      "empty": "No lines yet",
+      "tax": "Tax",
+      "searchTaxes": "Search taxes…",
+      "priceHelp": "Edit quantity, unit price or unit of measure inline while the order is a draft. Taxes are calculated when the line is saved.",
+      "validation": {
+        "priceRequired": "Enter a unit price"
+      },
       "columns": {
         "orderId": "PO",
         "productId": "Product",
@@ -848,7 +855,7 @@
         "currencyId": "Currency ID",
         "delegateIdentity": "Delegate identity",
         "externalRef": "External reference",
-        "idempotencyKey": "Idempotency key",
+        "idempotencyKey": "Request reference",
         "intentId": "Request ID",
         "intentPoId": "Purchase order ID",
         "intentProvider": "Provider",
@@ -965,6 +972,64 @@
       "sentToast": "RFQ sent to vendor",
       "summary": "Order summary"
     },
+    "workspace": {
+      "nextStep": "Next step",
+      "products": "Products",
+      "linkedRecords": "Receipts and vendor bills",
+      "orderDetails": "Order details",
+      "linesReadFailed": "Order lines are unavailable. Wait for loading to finish or refresh to try again.",
+      "productsRequired": "Add at least one product before continuing.",
+      "unlockRequired": "Unlock this purchase order before continuing.",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "total": "Total",
+      "fulfillmentLines": "Receipt and billing actions",
+      "steps": {
+        "add-products": {
+          "title": "Add products to this purchase order",
+          "description": "Choose products, quantities and unit prices below before confirming the order.",
+          "action": "Add products"
+        },
+        "confirm": {
+          "title": "Confirm the purchase order",
+          "description": "Confirm this order to lock pricing, create the incoming receipt, and enable goods receipt.",
+          "action": "Confirm"
+        },
+        "approval": {
+          "title": "Awaiting approval",
+          "description": "Review the approval request before continuing with this purchase order.",
+          "action": "View approvals"
+        },
+        "receive": {
+          "title": "Receive goods",
+          "description": "Record received quantities as items arrive from the vendor.",
+          "action": "Receive goods"
+        },
+        "bill": {
+          "title": "Create vendor bill",
+          "description": "Generate a vendor bill from the confirmed and received quantities on this order.",
+          "action": "Create bill"
+        },
+        "done": {
+          "title": "Order complete",
+          "description": "Goods have been received and billed. Review linked receipts and vendor bills for payment status.",
+          "action": "View linked records"
+        },
+        "cancelled": {
+          "title": "This purchase order is cancelled",
+          "description": "Review its history and linked records for earlier activity."
+        },
+        "locked": {
+          "title": "This purchase order is locked",
+          "description": "Unlock the order before making changes, if your role permits it.",
+          "action": "Unlock"
+        },
+        "unavailable": {
+          "title": "Order lines are unavailable",
+          "description": "Wait for loading to finish or refresh before continuing."
+        }
+      }
+    },
     "requisition": {
       "addLine": {
         "description": "Description (optional)",
@@ -1062,7 +1127,7 @@
         "historyEntry": "PO #{{id}} · {{date}}",
         "lineLabel": "{{product}} ({{remaining}} remaining)",
         "option": "{{name}} · {{vendor}} · ends {{endDate}} · {{remaining}} remaining",
-        "retryHelp": "Retries use the same secure idempotency key until this attempt succeeds or is cancelled.",
+        "retryHelp": "Retries use the same duplicate-protection key until this attempt succeeds or is cancelled.",
         "selectedQuantities": "Release selected quantities",
         "title": "Release blanket to purchase order",
         "windowClosed": "This blanket is not currently within its release window."
@@ -1096,7 +1161,7 @@
         "delegationReason": "Reason",
         "delegationStarts": "Starts",
         "endDate": "End date",
-        "idempotencyKey": "Idempotency key",
+        "idempotencyKey": "Request reference",
         "intentType": "Request type",
         "otifScore": "OTIF score",
         "principalIdentity": "Principal identity",

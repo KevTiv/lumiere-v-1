@@ -5,7 +5,7 @@ use stdb_client::StdbClient;
 use crate::error::ApiError;
 
 use crate::reports::{
-    common::{ReportCurrency, ReportEnvelope, ReportKey, SourceRowCount},
+    common::{ReportEnvelope, ReportKey, SourceRowCount},
     financial_position::{
         aggregate_cash_mobile_money, ledger_opening_by_journal, JournalDefaultAccountRow,
         LiquidityMoveLineRow, PaymentAccountSourceRow, PaymentFeeSourceRow,
@@ -20,8 +20,8 @@ use crate::reports::{
 
 /// Financial report preview source loading.
 use super::{
-    query_company, query_typed, scope_for, source_watermark, ReportPreview, StdbTimestamp,
-    ValidatedPreviewRequest, PREVIEW_WATERMARK, QUERY_LIMIT,
+    query_company, query_report_currency, query_typed, scope_for, source_watermark, ReportPreview,
+    StdbTimestamp, ValidatedPreviewRequest, PREVIEW_WATERMARK, QUERY_LIMIT,
 };
 
 #[derive(Debug, Deserialize)]
@@ -291,16 +291,14 @@ pub(super) async fn preview_cash_mobile_money(
             rows: reconciliation_count,
         },
     ];
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     Ok(ReportPreview::CashMobileMoneyV1(ReportEnvelope {
         report_key: ReportKey::CashMobileMoneyV1,
         schema_version: 1,
         scope: scope_for(&company, &window),
         generated_at: generated_at.clone(),
         generated_by: identity_hex.to_string(),
-        currency: ReportCurrency {
-            currency_id: company.currency_id,
-            minor_unit_scale: 2,
-        },
+        currency,
         source_watermark: source_watermark(&window, generated_at, source_rows),
         caveats: vec![
             format!("Operational window: {}.", window.cutoff_label),
@@ -414,10 +412,7 @@ pub(super) async fn preview_open_balances(
     ];
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
     let scope = scope_for(&company, &window);
-    let currency = ReportCurrency {
-        currency_id: company.currency_id,
-        minor_unit_scale: 2,
-    };
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     let source_watermark = source_watermark(&window, generated_at.clone(), source_rows);
     let caveats = vec![
         format!("Posted-ledger as-of cutoff: {}.", window.cutoff_label),

@@ -14,6 +14,7 @@ import type { StockPicking } from '@lumiere/stdb/types';
 import { moduleBackfillTabs } from '@/lib/module-backfill-navigation';
 import type { useOpenErpAiChat } from '@/lib/erp-ai-context';
 import { ModuleBackfillRecords } from '../../../../components/module-backfill-records';
+import { AiLowStockPanel } from '../ai-low-stock-panel';
 import { InventoryOpsPanel } from '../inventory-ops-panel';
 import { useStockMoveTabActions } from '../stock-move-tab-actions';
 import { useInventoryCountTabActions } from '../inventory-count-tab-actions';
@@ -271,7 +272,7 @@ export function useInventoryModuleConfig({
         queries,
         formConfigs,
         setQuickActionForm,
-        navigateToWarehouses: () => pushRoute('/warehouse?tab=warehouses'),
+        navigateToWarehouses: () => setActiveTab('warehouses'),
       }),
     [
       t,
@@ -281,7 +282,7 @@ export function useInventoryModuleConfig({
       queries,
       formConfigs,
       setQuickActionForm,
-      pushRoute,
+      setActiveTab,
     ],
   );
 
@@ -436,7 +437,7 @@ export function useInventoryModuleConfig({
           }
           return tab;
         }),
-        ...(workspace === 'warehouse' && canReadBackfill
+        ...((workspace === 'warehouse' || workspace === 'inventory') && canReadBackfill
           ? [
               {
                 id: moduleBackfillTabs.warehouse,
@@ -446,6 +447,17 @@ export function useInventoryModuleConfig({
               },
             ]
           : []),
+        {
+          id: 'ai-low-stock',
+          label: t('aiHarness.tabs.lowStock'),
+          type: 'custom' as const,
+          customContent: (
+            <AiLowStockPanel
+              organizationId={orgId}
+              operatingCompanyId={operatingCompanyId}
+            />
+          ),
+        },
         cycleCountWizardTab,
         locationHierarchyTab,
         qualityAlertsTab,

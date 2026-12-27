@@ -64,6 +64,8 @@ struct CurrencyRow {
     organization_id: u64,
     active: bool,
     decimal_places: u8,
+    #[serde(default)]
+    code: Option<String>,
 }
 
 pub(super) async fn preview_expense_posting_review(
@@ -85,13 +87,13 @@ pub(super) async fn preview_expense_posting_review(
         client,
         "currency",
         format!(
-            "SELECT id, organization_id, active, decimal_places FROM currency
+            "SELECT id, organization_id, active, decimal_places, code FROM currency
                  WHERE organization_id = {organization} AND id = {} LIMIT 2",
             company.currency_id
         ),
     )
     .await?;
-    let scale = currency_scale(&currencies, organization, company.currency_id)?;
+    let (scale, currency_code) = currency_details(&currencies, organization, company.currency_id)?;
     let expenses: Vec<ExpenseRow> = query_typed(
         client,
         "hr_expense",
@@ -217,6 +219,7 @@ pub(super) async fn preview_expense_posting_review(
         currency: ReportCurrency {
             currency_id: company.currency_id,
             minor_unit_scale: scale,
+            currency_code,
         },
         source_watermark: source_watermark(
             &window,
@@ -242,18 +245,23 @@ pub(super) async fn preview_expense_posting_review(
     }))
 }
 
-fn currency_scale(
+fn currency_details(
     rows: &[CurrencyRow],
     organization: u64,
     currency_id: u64,
-) -> Result<u8, ApiError> {
+) -> Result<(u8, Option<String>), ApiError> {
     if let [currency] = rows {
         if currency.id == currency_id
             && currency.organization_id == organization
             && currency.active
             && currency.decimal_places <= MAX_CURRENCY_SCALE
         {
-            return Ok(currency.decimal_places);
+            let code = currency
+                .code
+                .as_deref()
+                .map(|raw| raw.trim().to_ascii_uppercase())
+                .filter(|c| c.len() == 3 && c.chars().all(|ch| ch.is_ascii_alphabetic()));
+            return Ok((currency.decimal_places, code));
         }
     }
     Err(ApiError::Unavailable(
@@ -321,12 +329,19 @@ mod tests {
             organization_id: org,
             active: true,
             decimal_places: scale,
+            code: Some("eur".into()),
         };
-        assert_eq!(currency_scale(&[currency(2, 0)], 2, 8).unwrap(), 0);
-        assert_eq!(currency_scale(&[currency(2, 3)], 2, 8).unwrap(), 3);
-        assert!(currency_scale(&[currency(2, 7)], 2, 8).is_err());
-        assert!(currency_scale(&[currency(1, 3)], 2, 8).is_err());
-        assert!(currency_scale(&[currency(2, 3)], 2, 9).is_err());
-        assert!(currency_scale(&[], 2, 8).is_err());
+        assert_eq!(
+            currency_details(&[currency(2, 0)], 2, 8).unwrap(),
+            (0, Some("EUR".into()))
+        );
+        assert_eq!(
+            currency_details(&[currency(2, 3)], 2, 8).unwrap(),
+            (3, Some("EUR".into()))
+        );
+        assert!(currency_details(&[currency(2, 7)], 2, 8).is_err());
+        assert!(currency_details(&[currency(1, 3)], 2, 8).is_err());
+        assert!(currency_details(&[currency(2, 3)], 2, 9).is_err());
+        assert!(currency_details(&[], 2, 8).is_err());
     }
 }

@@ -10,15 +10,16 @@ use crate::reports::{
         monthly_owner, payment_fee_summary, purchase_spend, sales_by_product, AmountRow,
         ContactRow, LandedCostRow, MovementRow, PaymentTransactionRow, ProductRow,
     },
-    common::{ReportCurrency, ReportEnvelope, ReportKey, SourceRowCount},
+    common::{ReportEnvelope, ReportKey, SourceRowCount},
     daily_business_summary::{PaymentStatus, PurchaseState, SaleState},
     timezone::{day_window, month_window},
 };
 
 /// Commercial report preview source loading.
 use super::{
-    query_company, query_company_rows_by_id_column, query_typed, scope_for, source_watermark,
-    ReportPreview, StdbTimestamp, ValidatedPreviewRequest, PREVIEW_WATERMARK, QUERY_LIMIT,
+    query_company, query_company_rows_by_id_column, query_report_currency, query_typed, scope_for,
+    source_watermark, ReportPreview, StdbTimestamp, ValidatedPreviewRequest, PREVIEW_WATERMARK,
+    QUERY_LIMIT,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -170,8 +171,9 @@ pub(super) async fn preview_sales_by_product(
         .await?
     };
     let products = commercial_products(client, organization_id).await?;
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-    Ok(ReportPreview::SalesByProductV1(ReportEnvelope { report_key: ReportKey::SalesByProductV1, schema_version: 1, scope: scope_for(&company, &window), generated_at: generated_at.clone(), generated_by: identity_hex.into(), currency: ReportCurrency { currency_id: company.currency_id, minor_unit_scale: 2 }, source_watermark: source_watermark(&window, generated_at, vec![SourceRowCount { source: "sale_order_line", rows: lines.len() }, SourceRowCount { source: "product_variant", rows: products.len() }]), caveats: vec!["Only confirmed and completed sales-order lines in the selected local-day window are included.".into(), "Returns are represented only by negative order-line amounts; dedicated return orders are not yet joined.".into(), "Margin is the operational line margin, not a posted accounting margin.".into()], watermark: PREVIEW_WATERMARK.into(), report: sales_by_product(lines, products, company.currency_id) }))
+    Ok(ReportPreview::SalesByProductV1(ReportEnvelope { report_key: ReportKey::SalesByProductV1, schema_version: 1, scope: scope_for(&company, &window), generated_at: generated_at.clone(), generated_by: identity_hex.into(), currency, source_watermark: source_watermark(&window, generated_at, vec![SourceRowCount { source: "sale_order_line", rows: lines.len() }, SourceRowCount { source: "product_variant", rows: products.len() }]), caveats: vec!["Only confirmed and completed sales-order lines in the selected local-day window are included.".into(), "Returns are represented only by negative order-line amounts; dedicated return orders are not yet joined.".into(), "Margin is the operational line margin, not a posted accounting margin.".into()], watermark: PREVIEW_WATERMARK.into(), report: sales_by_product(lines, products, company.currency_id) }))
 }
 
 pub(super) async fn preview_purchase_spend(
@@ -230,8 +232,9 @@ pub(super) async fn preview_purchase_spend(
             currency_id: row.currency_id,
         })
         .collect();
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-    Ok(ReportPreview::PurchaseSpendV1(ReportEnvelope { report_key: ReportKey::PurchaseSpendV1, schema_version: 1, scope: scope_for(&company, &window), generated_at: generated_at.clone(), generated_by: identity_hex.into(), currency: ReportCurrency { currency_id: company.currency_id, minor_unit_scale: 2 }, source_watermark: source_watermark(&window, generated_at, vec![SourceRowCount { source: "purchase_order_line", rows: lines.len() }, SourceRowCount { source: "product_variant", rows: products.len() }, SourceRowCount { source: "contact", rows: contacts.len() }, SourceRowCount { source: "stock_landed_cost", rows: landed_costs.len() }]), caveats: vec!["Only confirmed and completed purchase-order lines in the selected local-day window are included.".into(), "Posted landed costs in the same window are included as a company total; allocation to individual purchase lines is not yet available.".into()], watermark: PREVIEW_WATERMARK.into(), report: purchase_spend(lines, products, contacts, landed_costs, company.currency_id) }))
+    Ok(ReportPreview::PurchaseSpendV1(ReportEnvelope { report_key: ReportKey::PurchaseSpendV1, schema_version: 1, scope: scope_for(&company, &window), generated_at: generated_at.clone(), generated_by: identity_hex.into(), currency, source_watermark: source_watermark(&window, generated_at, vec![SourceRowCount { source: "purchase_order_line", rows: lines.len() }, SourceRowCount { source: "product_variant", rows: products.len() }, SourceRowCount { source: "contact", rows: contacts.len() }, SourceRowCount { source: "stock_landed_cost", rows: landed_costs.len() }]), caveats: vec!["Only confirmed and completed purchase-order lines in the selected local-day window are included.".into(), "Posted landed costs in the same window are included as a company total; allocation to individual purchase lines is not yet available.".into()], watermark: PREVIEW_WATERMARK.into(), report: purchase_spend(lines, products, contacts, landed_costs, company.currency_id) }))
 }
 
 pub(super) async fn preview_payment_fee_summary(
@@ -262,8 +265,9 @@ pub(super) async fn preview_payment_fee_summary(
             currency_id: row.currency_id,
         })
         .collect();
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-    Ok(ReportPreview::PaymentFeeSummaryV1(ReportEnvelope { report_key: ReportKey::PaymentFeeSummaryV1, schema_version: 1, scope: scope_for(&company, &window), generated_at: generated_at.clone(), generated_by: identity_hex.into(), currency: ReportCurrency { currency_id: company.currency_id, minor_unit_scale: 2 }, source_watermark: source_watermark(&window, generated_at, vec![SourceRowCount { source: "payment_fee", rows: fees.len() }, SourceRowCount { source: "payment_transaction", rows: transactions.len() }, SourceRowCount { source: "payment_account", rows: accounts.len() }]), caveats: vec!["Fees are linked only to posted payment transactions.".into(), "Fee rates and accounting-posting status require provider and journal extensions not yet modelled.".into()], watermark: PREVIEW_WATERMARK.into(), report: payment_fee_summary(fees, transactions, accounts, company.currency_id) }))
+    Ok(ReportPreview::PaymentFeeSummaryV1(ReportEnvelope { report_key: ReportKey::PaymentFeeSummaryV1, schema_version: 1, scope: scope_for(&company, &window), generated_at: generated_at.clone(), generated_by: identity_hex.into(), currency, source_watermark: source_watermark(&window, generated_at, vec![SourceRowCount { source: "payment_fee", rows: fees.len() }, SourceRowCount { source: "payment_transaction", rows: transactions.len() }, SourceRowCount { source: "payment_account", rows: accounts.len() }]), caveats: vec!["Fees are linked only to posted payment transactions.".into(), "Fee rates and accounting-posting status require provider and journal extensions not yet modelled.".into()], watermark: PREVIEW_WATERMARK.into(), report: payment_fee_summary(fees, transactions, accounts, company.currency_id) }))
 }
 
 pub(super) async fn preview_monthly_owner(
@@ -330,6 +334,7 @@ pub(super) async fn preview_monthly_owner(
             price_unit: row.price_unit,
         })
         .collect();
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-    Ok(ReportPreview::MonthlyOwnerReportV1(ReportEnvelope { report_key: ReportKey::MonthlyOwnerReportV1, schema_version: 1, scope: scope_for(&company, &window), generated_at: generated_at.clone(), generated_by: identity_hex.into(), currency: ReportCurrency { currency_id: company.currency_id, minor_unit_scale: 2 }, source_watermark: source_watermark(&window, generated_at, vec![SourceRowCount { source: "sale_order", rows: sales.len() }, SourceRowCount { source: "purchase_order", rows: purchases.len() }, SourceRowCount { source: "payment_fee", rows: fees.len() }, SourceRowCount { source: "stock_move", rows: moves.len() }]), caveats: vec!["This is a month-to-date operational roll-up for the requested calendar month.".into(), "It composes authoritative operational sources directly; report-section approval and stored monthly schedules are still pending.".into(), "Sales and purchases are order totals, not posted ledger totals.".into()], watermark: PREVIEW_WATERMARK.into(), report: monthly_owner(sales, purchases, fees, moves, company.currency_id) }))
+    Ok(ReportPreview::MonthlyOwnerReportV1(ReportEnvelope { report_key: ReportKey::MonthlyOwnerReportV1, schema_version: 1, scope: scope_for(&company, &window), generated_at: generated_at.clone(), generated_by: identity_hex.into(), currency, source_watermark: source_watermark(&window, generated_at, vec![SourceRowCount { source: "sale_order", rows: sales.len() }, SourceRowCount { source: "purchase_order", rows: purchases.len() }, SourceRowCount { source: "payment_fee", rows: fees.len() }, SourceRowCount { source: "stock_move", rows: moves.len() }]), caveats: vec!["This is a month-to-date operational roll-up for the requested calendar month.".into(), "It composes authoritative operational sources directly; report-section approval and stored monthly schedules are still pending.".into(), "Sales and purchases are order totals, not posted ledger totals.".into()], watermark: PREVIEW_WATERMARK.into(), report: monthly_owner(sales, purchases, fees, moves, company.currency_id) }))
 }

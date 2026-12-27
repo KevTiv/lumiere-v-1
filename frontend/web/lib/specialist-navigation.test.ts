@@ -23,6 +23,7 @@ const journeys = [
   ["/approvals", "task=82", "/ai-action-drafts", "ai_action_draft"],
   ["/ai-harness", "tab=red-action-drafts&runId=21", "/ai-action-drafts", "dashboard:analytics"],
   ["/fleet", "", "/map?layer=vehicle", "fleet_vehicle"],
+  ["/inventory", "tab=warehouses&filter=id%3A15", "/map?layer=warehouse", "warehouse"],
   ["/warehouse", "tab=warehouses&filter=id%3A15", "/map?layer=warehouse", "warehouse"],
   ["/pos", "tab=admin&terminal=83", "/map?layer=pos", "pos_terminal"],
   [
@@ -56,9 +57,10 @@ test("each contextual action carries only destination filters and restores the o
 test("first-org policy, admission, read grants and company membership also apply on return", () => {
   for (const [pathname, search, href, permission] of journeys) {
     const next = specialistHandoff(pathname, search, access)!
+    const isActivityLog = href.startsWith("/forensics")
     const denied = [
       { ...access, ready: false },
-      { ...access, firstOrg: true },
+      ...(isActivityLog ? [{ ...access, firstOrg: true, admin: false }] : [{ ...access, firstOrg: true }]),
       { ...access, companyIds: [8] },
       { ...access, identity: null },
       { ...access, canRead: (resource: string) => resource !== permission },
@@ -74,14 +76,19 @@ test("first-org policy, admission, read grants and company membership also apply
     ]) {
       assert.equal(specialistReturnHref(next.origin, href.split("?")[0]!, subject), null, pathname)
     }
+    if (isActivityLog) {
+      assert.equal(specialistHandoff(pathname, search, { ...access, firstOrg: true, admin: true })?.href, href)
+    }
   }
 })
 
 test("activity retains exact authorized events only from an audited area", () => {
-  for (const area of ["accounting", "sales", "purchasing", "warehouse"]) {
+  for (const area of ["accounting", "sales", "purchasing", "inventory"]) {
     assert.equal(specialistHandoff("/" + area, "history=activity", access)?.href, "/forensics?area=" + area)
     assert.equal(specialistHandoff("/" + area, "history=activity", { ...access, admin: false }), null)
   }
+  assert.equal(specialistHandoff("/warehouse", "history=activity", access)?.href, "/forensics?area=inventory")
+  assert.equal(specialistHandoff("/products", "history=activity", access)?.href, "/forensics?area=inventory")
   for (const query of [
     "historyCompany=8&historyEvent=3",
     "historyCompany=7",

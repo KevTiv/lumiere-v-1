@@ -5,9 +5,11 @@ import { WorkflowError } from "../core/errors"
 import {
   awardRfqBidAction,
   isPurchaseLineReceivable,
+  isPurchaseLineReceivableForOrder,
   isPurchaseOrderBillable,
   isPurchaseOrderCancellable,
   isPurchaseOrderConfirmable,
+  isPurchaseOrderReceivable,
   isPurchaseOrderSendable,
   isRequisitionApprovable,
   isRequisitionClosable,
@@ -150,6 +152,28 @@ test("receiving needs open quantity and defaults the row dispatch to all of it",
   assert.ok(!isPurchaseLineReceivable({ productQty: 10, qtyReceived: 10 }))
   const action = receivePurchaseLineAction({ label: "Receive", execute: async () => ({ outcome: "applied", affectedResources: [] }) })
   assert.deepEqual(action.prepare?.({ id: 8, productQty: 10, qtyReceived: 4 }), { lineId: "8", qty: 6 })
+})
+
+test("receiving is only offered on confirmed purchase orders (never draft, sent, to_approve or cancel)", () => {
+  const openLine = { id: 8, state: "Draft", productQty: 10, qtyReceived: 4 }
+  const fullLine = { id: 9, state: "Draft", productQty: 10, qtyReceived: 10 }
+
+  for (const state of ["Draft", "Sent", "ToApprove", "Cancelled", { tag: "Draft" }, { sent: [] }, { to_approve: [] }, { cancel: [] }, null]) {
+    const order = { id: 1, state }
+    assert.equal(isPurchaseLineReceivableForOrder(openLine, order), false, `order state ${JSON.stringify(state)}`)
+    assert.equal(isPurchaseLineReceivable({ ...openLine, orderState: state }), false, `orderState ${JSON.stringify(state)}`)
+    assert.equal(isPurchaseLineReceivable({ ...openLine, order_state: state }), false, `order_state ${JSON.stringify(state)}`)
+    assert.equal(isPurchaseOrderReceivable(order, [openLine]), false, `order receivable ${JSON.stringify(state)}`)
+  }
+
+  for (const state of ["Purchase", "Done", { tag: "Purchase" }, { purchase: [] }, { done: [] }]) {
+    const order = { id: 1, state }
+    assert.equal(isPurchaseLineReceivableForOrder(openLine, order), true, `confirmed state ${JSON.stringify(state)}`)
+    assert.equal(isPurchaseLineReceivable({ ...openLine, orderState: state }), true, `confirmed orderState ${JSON.stringify(state)}`)
+    assert.equal(isPurchaseLineReceivableForOrder(fullLine, order), false, `fully received ${JSON.stringify(state)}`)
+    assert.equal(isPurchaseOrderReceivable(order, [openLine]), true, `confirmed order receivable ${JSON.stringify(state)}`)
+    assert.equal(isPurchaseOrderReceivable(order, [fullLine]), false, `fully received order ${JSON.stringify(state)}`)
+  }
 })
 
 test("receipt correlation captures one open move before dispatch and never chooses newest", () => {

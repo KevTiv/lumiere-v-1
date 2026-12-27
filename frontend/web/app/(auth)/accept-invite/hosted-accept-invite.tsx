@@ -34,7 +34,7 @@ export default function HostedAcceptInvitePage({
       })
       if (!response.ok) {
         setError(response.status === 403
-          ? 'This invitation is not approved for your WorkOS identity and organization.'
+          ? 'This invitation is not approved for your sign-in account and organization.'
           : response.status === 400
             ? 'This invitation is invalid, expired, or already used. Request another invitation.'
             : 'Could not accept the invitation. Try again or contact your administrator.')
@@ -54,7 +54,7 @@ export default function HostedAcceptInvitePage({
     <Card>
       <CardHeader>
         <CardTitle>{t('auth.acceptInvite.title')}</CardTitle>
-        <CardDescription>Only your administrator-approved WorkOS identity can accept this organization invitation.</CardDescription>
+        <CardDescription>Only your administrator-approved sign-in account can accept this organization invitation.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {!hasInvite ? (

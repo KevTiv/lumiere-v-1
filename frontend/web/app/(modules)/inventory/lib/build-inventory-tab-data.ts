@@ -84,7 +84,7 @@ export function buildInventoryTabData(args: {
     replenishment: replenishmentRulesList as unknown as EntityRow[],
     'barcode-rules': barcodeRules as unknown as EntityRow[],
     'product-categories':
-      workspace === 'products'
+      workspace === 'products' || workspace === 'inventory'
         ? productCatalogCategoryRows(productCategories)
         : (productCategories as unknown as EntityRow[]),
     'adjustment-reasons': adjustmentReasons as unknown as EntityRow[],

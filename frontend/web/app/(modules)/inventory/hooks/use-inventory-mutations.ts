@@ -10,6 +10,7 @@ import {
   useUpdateProduct,
   useDeleteProduct,
   useCreateProductVariant,
+  useCreateStockMove,
   useCreateStockPicking,
   useCreateInventoryAdjustment,
   useCreateStockLocation,
@@ -107,6 +108,7 @@ export function useInventoryMutations({
 
   const renameCategory = useRenameProductCategory(orgId);
   const createProduct = useCreateProduct(orgId);
+  const createStockMove = useCreateStockMove(orgId, operatingCompanyId);
   const createStockPicking = useCreateStockPicking(orgId, {
     companyId: operatingCompanyId ?? undefined,
   });
@@ -227,6 +229,7 @@ export function useInventoryMutations({
   const isCoreMutationPending =
     [
       createProduct,
+      createStockMove,
       createStockPicking,
       createInventoryAdjustment,
       createStockLocation,
@@ -295,6 +298,7 @@ export function useInventoryMutations({
     csvImports,
     renameCategory,
     createProduct,
+    createStockMove,
     createStockPicking,
     createInventoryAdjustment,
     createStockLocation,

@@ -38,6 +38,7 @@ pub(super) fn test_native_audit_capture(ctx: &ReducerContext) -> Result<(), Stri
             description: None,
             sale_ok: None,
             purchase_ok: None,
+            available_in_pos: None,
             active: None,
             is_published: None,
         },

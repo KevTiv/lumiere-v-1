@@ -4,6 +4,7 @@ import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 export const ACCOUNTING_SHARED_READS = [
   "account-accounts", "account-moves", "account-taxes", "tax-groups", "account-account-types",
   "account-journals", "account-periods", "fiscal-years", "account-payment-terms",
+  "account-payment-term-lines",
   "companies", "currencies", "sale-orders", "contacts", "products",
 ] as const
 

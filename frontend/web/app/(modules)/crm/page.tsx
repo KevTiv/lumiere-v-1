@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { CrmClient } from "./crm-client"
+
+export const metadata: Metadata = {
+  title: "CRM",
+}
 
 const SSR_RESOURCES = ["leads", "opportunities", "contacts"] as const
 

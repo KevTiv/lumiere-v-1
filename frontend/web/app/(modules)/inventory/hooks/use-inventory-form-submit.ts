@@ -75,6 +75,13 @@ export function useInventoryFormSubmit({
     createWarehouse3dZone,
   } = mutations;
 
+  const requiredValuesError = () =>
+    new Error(
+      t('inventory.warehouseWorkspace.requiredValues', {
+        defaultValue: 'Complete the required fields using available records. Your entries have been retained.',
+      }),
+    );
+
   return async (_tabId: string, action: string, formData: EntityRow) => {
     const actionTab =
       INVENTORY_ACTION_TABS[action as keyof typeof INVENTORY_ACTION_TABS];
@@ -174,7 +181,7 @@ export function useInventoryFormSubmit({
       }
     } else if (action === 'createQualityCheck') {
       const productRaw = formData.productId;
-      if (productRaw === '' || productRaw == null) return;
+      if (productRaw === '' || productRaw == null) throw requiredValuesError();
       const qtyTested = Number(formData.qtyTested ?? 0);
       await createQualityCheck.mutateAsync({
         name: String(formData.name ?? 'Quality Check'),
@@ -196,7 +203,7 @@ export function useInventoryFormSubmit({
     } else if (action === 'createQualityAlert') {
       const name = String(formData.name ?? '').trim();
       const teamRaw = formData.teamId;
-      if (!name || teamRaw === '' || teamRaw == null) return;
+      if (!name || teamRaw === '' || teamRaw == null) throw requiredValuesError();
       const priorityKey = String(formData.priority ?? '2');
       const priorityByValue: Record<string, string> = {
         '0': 'normal',
@@ -255,53 +262,44 @@ export function useInventoryFormSubmit({
       });
     } else if (action === 'createPickingWave') {
       const name = String(formData.name ?? '').trim();
-      if (!name) return;
+      if (!name) throw requiredValuesError();
       await createPickingWave.mutateAsync(
         pickingWaveCreateParamsFromForm(formData) as unknown as CreatePickingWaveParams,
       );
     } else if (action === 'createProductCategory') {
       const productCategoryParams = toCreateProductCategoryParamsFromForm(formData);
-      if (productCategoryParams) {
-        await createProductCategory.mutateAsync(
-          productCategoryParams as unknown as CreateProductCategoryParams,
-        );
-      }
+      if (!productCategoryParams) throw requiredValuesError();
+      await createProductCategory.mutateAsync(
+        productCategoryParams as unknown as CreateProductCategoryParams,
+      );
     } else if (action === 'createBarcodeRule') {
       const barcodeRuleParams = toCreateBarcodeRuleParamsFromForm(formData);
-      if (barcodeRuleParams) {
-        await createBarcodeRule.mutateAsync(
-          barcodeRuleParams as unknown as CreateBarcodeRuleParams,
-        );
-      }
+      if (!barcodeRuleParams) throw requiredValuesError();
+      await createBarcodeRule.mutateAsync(
+        barcodeRuleParams as unknown as CreateBarcodeRuleParams,
+      );
     } else if (action === 'createAdjustmentReason') {
       const adjustmentReasonParams = toCreateAdjustmentReasonParamsFromForm(formData);
-      if (adjustmentReasonParams) {
-        await createAdjustmentReason.mutateAsync(
-          adjustmentReasonParams as unknown as CreateAdjustmentReasonParams,
-        );
-      }
+      if (!adjustmentReasonParams) throw requiredValuesError();
+      await createAdjustmentReason.mutateAsync(
+        adjustmentReasonParams as unknown as CreateAdjustmentReasonParams,
+      );
     } else if (action === 'createTraceabilityRecord') {
       const traceRecordParams = toCreateTraceabilityRecordParamsFromForm(formData);
-      if (traceRecordParams) {
-        await createTraceabilityRecord.mutateAsync(
-          traceRecordParams as unknown as CreateTraceabilityRecordParams,
-        );
-      }
+      if (!traceRecordParams) throw requiredValuesError();
+      await createTraceabilityRecord.mutateAsync(
+        traceRecordParams as unknown as CreateTraceabilityRecordParams,
+      );
     } else if (action === 'createTraceabilityReport') {
       const traceReportParams = toCreateStockTraceabilityReportParamsFromForm(formData);
-      if (traceReportParams) {
-        await createTraceabilityReport.mutateAsync(
-          traceReportParams as unknown as CreateStockTraceabilityReportParams,
-        );
-      }
+      if (!traceReportParams) throw requiredValuesError();
+      await createTraceabilityReport.mutateAsync(
+        traceReportParams as unknown as CreateStockTraceabilityReportParams,
+      );
     } else if (action === 'createStockQuant') {
       const stockQuantParams = toCreateStockQuantParamsFromForm(formData);
       if (!stockQuantParams) {
-        throw new Error(
-          t('inventory.warehouseWorkspace.requiredValues', {
-            defaultValue: 'Complete the required fields using available records. Your entries have been retained.',
-          }),
-        );
+        throw requiredValuesError();
       }
       await createStockQuant.mutateAsync(
         stockQuantParams as unknown as CreateStockQuantParams,
@@ -309,7 +307,7 @@ export function useInventoryFormSubmit({
     } else if (action === 'createWarehouse3dZone') {
       const wid = formData.warehouseId;
       const lid = formData.locationId;
-      if (wid === '' || wid == null || lid === '' || lid == null) return;
+      if (wid === '' || wid == null || lid === '' || lid == null) throw requiredValuesError();
       await createWarehouse3dZone.mutateAsync({
         warehouseId: BigInt(String(wid)),
         locationId: BigInt(String(lid)),

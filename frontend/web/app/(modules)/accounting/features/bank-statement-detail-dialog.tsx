@@ -1,5 +1,7 @@
 "use client"
 
+import { useMemo, useRef } from "react"
+import { buildPartnerLabelMap } from "@lumiere/stdb/read-models"
 import { ReconciliationWorkbench } from "../../../../../packages/ui/src/accounting-components/reconciliation-workbench"
 import { ReconciliationExceptionQueue } from "../../../../../packages/ui/src/accounting-components/reconciliation-exception-queue"
 import { projectBankExceptionQueue } from "../../../../../packages/ui/src/accounting-components/reconciliation-workbench-model"
@@ -20,6 +22,12 @@ import {
   ErpModalHeader,
 } from "@lumiere/ui/components/erp-modal"
 import { bankStatementTimestampToDateInput, bankReconcileParamsToJson } from "@/lib/accounting-create-params"
+import {
+  bankStatementLineCurrency,
+  bankStatementLineDescription,
+  bankStatementLineFormattedAmount,
+  bankStatementLinePartner,
+} from "../bank-statement-line-display"
 import { enumTag } from "@/lib/accounting-post-draft"
 import { Button } from "@lumiere/ui/components/button"
 import { cn } from "@lumiere/ui/lib/utils"
@@ -57,7 +65,7 @@ export function BankStatementDetailDialog({
 }: BankStatementDetailDialogProps) {
   const { t } = useTranslation()
   const currentUser = currentUserId != null ? { id: currentUserId } : undefined
-  const { currentBankStatement } = data
+  const { currentBankStatement, contacts, currencies } = data
   const {
     postBankStatement, deleteBankStatement, unreconcileBankLine, deleteBankStatementLine,
   } = mutations
@@ -78,7 +86,28 @@ export function BankStatementDetailDialog({
     bankLinkLocked, bankLinkLockRef, handleBankLinkLock,
   } = ui
 
+  const workbenchRef = useRef<HTMLDivElement>(null)
+  const partnerLabelMap = useMemo(
+    () => buildPartnerLabelMap(contacts as EntityRow[]),
+    [contacts],
+  )
+  const currencyCodeMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const currency of currencies as EntityRow[]) {
+      if (currency.id == null) continue
+      const code = String(currency.code ?? currency.name ?? "").trim().toUpperCase()
+      if (code) map.set(String(currency.id), code)
+    }
+    return map
+  }, [currencies])
+  const statementRow = currentBankStatement as unknown as EntityRow | null
   const exceptionQueueItems = projectBankExceptionQueue(bankLinkSource)
+  const focusLineForMatching = (lineRow: EntityRow) => {
+    setBankLineMatchFocus(lineRow)
+    requestAnimationFrame(() => {
+      workbenchRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+    })
+  }
 
   return (
     <>
@@ -188,6 +217,9 @@ export function BankStatementDetailDialog({
                         <thead className="border-b bg-muted/50">
                           <tr>
                             <th className="p-2">{t("accounting.forms.bankStatementLine.fields.date")}</th>
+                            <th className="p-2">{t("accounting.bankStatementDetail.columnDescription", { defaultValue: "Description" })}</th>
+                            <th className="p-2">{t("accounting.bankStatementDetail.columnPartner", { defaultValue: "Partner" })}</th>
+                            <th className="p-2">{t("accounting.bankStatementDetail.columnCurrency", { defaultValue: "Currency" })}</th>
                             <th className="p-2 text-right">{t("accounting.forms.bankStatementLine.fields.amount")}</th>
                             <th className="p-2">{t("accounting.bankStatementDetail.columnReconciled")}</th>
                             <th className="p-2 min-w-[9rem]">{t("accounting.reconciliation.title")}</th>
@@ -202,9 +234,12 @@ export function BankStatementDetailDialog({
                             const focused =
                               bankLineMatchFocus?.id != null &&
                               String(bankLineMatchFocus.id) === String(line.id)
-                            const exceptionQueueItems = projectBankExceptionQueue(bankLinkSource)
+                            const description = bankStatementLineDescription(lineRow)
+                            const partnerLabel = bankStatementLinePartner(lineRow, partnerLabelMap)
+                            const currencyInfo = bankStatementLineCurrency(lineRow, statementRow, currencyCodeMap)
+                            const formattedAmount = bankStatementLineFormattedAmount(lineRow, statementRow, currencyCodeMap)
 
-  return (
+                            return (
                               <tr
                                 key={String(line.id)}
                                 className={cn(
@@ -215,27 +250,50 @@ export function BankStatementDetailDialog({
                                 <td className="p-2 whitespace-nowrap">
                                   {bankStatementTimestampToDateInput(line.date)}
                                 </td>
-                                <td className="p-2 text-right font-mono">
-                                  {Number(line.amount ?? 0).toLocaleString()}
+                                <td className="p-2 max-w-[14rem] truncate" title={description}>
+                                  {description}
+                                </td>
+                                <td className="p-2 max-w-[12rem] truncate" title={partnerLabel}>
+                                  {partnerLabel}
+                                </td>
+                                <td className="p-2 whitespace-nowrap">
+                                  {currencyInfo.display}
+                                </td>
+                                <td className="p-2 text-right font-mono whitespace-nowrap tabular-nums">
+                                  {formattedAmount}
                                 </td>
                                 <td className="p-2">
                                   {line.isReconciled ? t("common.yes") : t("common.no")}
                                 </td>
                                 <td className="p-2">
                                   <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant={focused ? "secondary" : "outline"}
-                                      className="h-7 px-2"
-                                      onClick={() =>
-                                        setBankLineMatchFocus((prev) =>
-                                          prev?.id != null && String(prev.id) === String(line.id) ? null : lineRow,
-                                        )
-                                      }
-                                    >
-                                      {t("accounting.bankStatementDetail.focusLineButton")}
-                                    </Button>
+                                    {!line.isReconciled ? (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant={focused ? "secondary" : "default"}
+                                        className="h-7 px-2"
+                                        onClick={() => focusLineForMatching(lineRow)}
+                                      >
+                                        {focused
+                                          ? t("accounting.bankStatementDetail.matchingLineButton", { defaultValue: "Matching" })
+                                          : t("accounting.bankStatementDetail.matchLineButton", { defaultValue: "Match" })}
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant={focused ? "secondary" : "outline"}
+                                        className="h-7 px-2"
+                                        onClick={() =>
+                                          setBankLineMatchFocus((prev) =>
+                                            prev?.id != null && String(prev.id) === String(line.id) ? null : lineRow,
+                                          )
+                                        }
+                                      >
+                                        {t("accounting.bankStatementDetail.focusLineButton")}
+                                      </Button>
+                                    )}
                                     {line.isReconciled && !settlementLinked ? (
                                       <Button
                                         type="button"
@@ -320,18 +378,20 @@ export function BankStatementDetailDialog({
                 if (match) setBankLineMatchFocus(match as EntityRow)
               }}
             />
-            <ReconciliationWorkbench
-              actorKey={currentUser?.id ?? null}
-              source={bankLinkSource}
-              canReconcile={canLinkBankRecords}
-              canApplyExistingPayment={companyAvailable && checkPermission("account_move", "write").allowed
-                && checkPermission("account_payment", "write").allowed && checkPermission("payment", "reconcile").allowed}
-              canRecover={(action: BankSettlementRecoveryAction) => bankRecoveryPermissions[action]}
-              onConfirm={confirmBankLink}
-              onRecover={recoverReviewedBankSettlement}
-              onCheckStatus={checkBankLink}
-              onOperationLockChange={handleBankLinkLock}
-            />
+            <div ref={workbenchRef}>
+              <ReconciliationWorkbench
+                actorKey={currentUser?.id ?? null}
+                source={bankLinkSource}
+                canReconcile={canLinkBankRecords}
+                canApplyExistingPayment={companyAvailable && checkPermission("account_move", "write").allowed
+                  && checkPermission("account_payment", "write").allowed && checkPermission("payment", "reconcile").allowed}
+                canRecover={(action: BankSettlementRecoveryAction) => bankRecoveryPermissions[action]}
+                onConfirm={confirmBankLink}
+                onRecover={recoverReviewedBankSettlement}
+                onCheckStatus={checkBankLink}
+                onOperationLockChange={handleBankLinkLock}
+              />
+            </div>
           </ErpModalBody>
           <ErpModalFooter>
             <Button type="button" variant="outline" disabled={bankLinkLocked} onClick={() => { if (!bankLinkLockRef.current) setBankStatementDetail(null) }}>

@@ -1,8 +1,13 @@
+import type { Metadata } from "next"
 import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { FormalWork } from "../formalities/work-list"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { AccountingClient } from "./accounting-client"
+
+export const metadata: Metadata = {
+  title: "Accounting",
+}
 
 const SSR_RESOURCES = [
   // Generated company-scoped reads load after active-company resolution in the browser.

@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { InventoryClient } from "./inventory-client"
+
+export const metadata: Metadata = {
+  title: "Inventory",
+}
 
 export default async function InventoryPage() {
   const session = await getStdbSession()

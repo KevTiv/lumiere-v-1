@@ -87,6 +87,7 @@ export function productCatalogRows(
       defaultCode: getRowField(row, "defaultCode"),
       saleOk: getRowField(row, "saleOk"),
       purchaseOk: getRowField(row, "purchaseOk"),
+      availableInPos: getRowField(row, "availableInPos"),
       catalogCategoryId: categoryId,
       categoryName:
         categoryId == null ? null : (categoryNames.get(categoryId) ?? null),

@@ -4,9 +4,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { Check } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { Badge } from "@lumiere/ui/components/badge"
 import { Button, buttonVariants } from "@lumiere/ui/components/button"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useContacts } from "@lumiere/query-hooks/hooks/crm"
@@ -15,7 +17,7 @@ import { fetchCurrencies } from "@lumiere/query-hooks/hooks/settings-currencies"
 import { warehouseSetupAccess, warehouseSetupHref } from "@/lib/warehouse-choice"
 import { useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
 import {
-  activationChecklist, activationCreateTask, activationForm, activationReceiptKey, activationRecordHref,
+  activationChecklist, activationCreateTask, activationForm, activationProgress, activationReceiptKey, activationRecordHref,
   activationTaskHref, activationWarehouseState, availableActivationTasks, decodeActivationWarehouses,
   activationPricelistSetupHref, activationPricelistState, decodeActivationPricelists,
   matchesActivationRecord, parseActivationReceipt, selectedActivationTask,
@@ -195,9 +197,43 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
           ? t("activation.outcome.busy", { defaultValue: "Another form or retained request is open. Review it in the workspace before trying again." })
           : status === "unavailable" ? t("activation.outcome.unavailable", { defaultValue: "The form could not open. Review the workspace and try again." }) : null
   const completed = collapseWhenReady && confirmed && !searchParams.has("activation")
+  const progress = activationProgress({
+    tasks,
+    contactState: checks.contactState,
+    confirmedReceiptTask: confirmed ? receipt?.task ?? null : null,
+  })
+  const progressSummary = t("activation.progressSummary", {
+    defaultValue: "{{completed}} of {{total}} steps complete",
+    completed: progress.completedCount,
+    total: progress.totalCount,
+  })
   const content = <section aria-labelledby="activation-title" data-testid="activation-checklist" className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding) sm:p-(--group-gap)">
-    {!completed && <h2 id="activation-title" className="text-lg font-semibold">{t("activation.title", { defaultValue: "Getting started" })}</h2>}
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      {!completed && <h2 id="activation-title" className="text-lg font-semibold">{t("activation.title", { defaultValue: "Getting started" })}</h2>}
+      {permissionsCurrent && progress.totalCount > 0 && (
+        <span data-testid="activation-progress-summary" className="text-xs font-medium tabular-nums text-muted-foreground">
+          {progressSummary}
+        </span>
+      )}
+    </div>
     <p className="mt-1 text-sm text-muted-foreground">{t("activation.description", { defaultValue: "Choose a first task and check your company setup before starting." })}</p>
+    {permissionsCurrent && progress.totalCount > 0 && (
+      <div
+        role="progressbar"
+        aria-label={t("activation.progressLabel", { defaultValue: "Getting started progress" })}
+        aria-valuemin={0}
+        aria-valuemax={progress.totalCount}
+        aria-valuenow={progress.completedCount}
+        aria-valuetext={progressSummary}
+        data-testid="activation-progress-bar"
+        className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
+      >
+        <div
+          className="h-full rounded-full bg-primary transition-[width] duration-300"
+          style={{ width: `${progress.percent}%` }}
+        />
+      </div>
+    )}
     {!permissionsCurrent ? <p role="status" className="mt-3 text-sm">{t("activation.permissionsUnavailable", { defaultValue: "Current permissions are unavailable. Refresh your session before choosing a task." })}</p> : <>
       <ul className="my-4 space-y-2 text-sm" aria-live="polite">
         {rows.map(row => <li key={row.id} data-check={row.id} data-state={row.state} className="flex min-w-0 flex-wrap justify-between gap-x-4 gap-y-1"><span>{row.label}</span><span className="font-medium">{stateLabel(row.state)}</span></li>)}
@@ -216,17 +252,55 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
         </> : <p>{readback.isFetching ? t("activation.outcome.checking", { defaultValue: "Checking the saved record…" })
           : t("activation.outcome.unverified", { defaultValue: "The saved record could not be verified in this company. Refresh checks to try again." })}</p>}
       </div>}
-      {tasks.length ? <fieldset className="mt-4 space-y-2">
+      {progress.steps.length ? <fieldset className="mt-4 space-y-2">
         <legend className="text-sm font-medium">{t("activation.chooseTask", { defaultValue: "What would you like to do first?" })}</legend>
-        <div className="flex flex-wrap gap-x-4 gap-y-2">
-          {tasks.map(task => <label key={task} className="flex items-center gap-2 text-sm"><input type="radio" name="activation-task" value={task} checked={selected === task} onChange={() => {
-            const next = new URLSearchParams(searchParams.toString())
-            next.set("activation", task)
-            next.delete("activationStatus")
-            setStartErrorScope(null)
-            router.replace(`${pathname}?${next}`, { scroll: false })
-          }} />{taskLabels[task]}</label>)}
-        </div>
+        <ol className="space-y-1.5" data-testid="activation-steps">
+          {progress.steps.map((step) => {
+            const isSelected = selected === step.task
+            const isNext = step.status === "next"
+            const isDone = step.status === "complete"
+            return (
+              <li key={step.task} data-step={step.task} data-step-number={step.number} data-step-status={step.status}>
+                <label className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 text-sm transition-colors focus-within:ring-2 focus-within:ring-ring ${isSelected ? "border-primary bg-accent/40" : isNext ? "border-primary/40 bg-primary/5 hover:bg-primary/10" : "border-border hover:bg-muted/40"}`}>
+                  <input
+                    type="radio"
+                    name="activation-task"
+                    value={step.task}
+                    aria-label={taskLabels[step.task]}
+                    checked={isSelected}
+                    onChange={() => {
+                      const next = new URLSearchParams(searchParams.toString())
+                      next.set("activation", step.task)
+                      next.delete("activationStatus")
+                      setStartErrorScope(null)
+                      router.replace(`${pathname}?${next}`, { scroll: false })
+                    }}
+                    className="shrink-0 accent-primary"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${isDone ? "bg-primary text-primary-foreground" : isNext ? "border border-primary text-primary" : "border border-border text-muted-foreground"}`}
+                  >
+                    {isDone ? <Check className="size-3" /> : step.number}
+                  </span>
+                  <span className={`min-w-0 flex-1 ${isDone ? "text-muted-foreground" : "font-medium"}`}>
+                    {taskLabels[step.task]}
+                  </span>
+                  {isNext && (
+                    <Badge variant="secondary" aria-hidden="true" className="shrink-0 text-[11px]">
+                      {t("activation.stepNext", { defaultValue: "Next" })}
+                    </Badge>
+                  )}
+                  {isDone && (
+                    <span aria-hidden="true" className="shrink-0 text-xs font-medium text-primary">
+                      {t("activation.stepDone", { defaultValue: "Done" })}
+                    </span>
+                  )}
+                </label>
+              </li>
+            )
+          })}
+        </ol>
       </fieldset> : <p className="mt-4 text-sm">{t("activation.noTasks", { defaultValue: "No supported first task is available for your current permissions. Ask your organization administrator for the access needed for your work." })}</p>}
       {selected && <div className="mt-4 space-y-3">
         <p className="max-w-3xl text-sm">{taskGuidance[selected]}</p>

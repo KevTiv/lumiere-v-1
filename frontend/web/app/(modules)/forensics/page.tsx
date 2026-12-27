@@ -14,28 +14,29 @@ import { historyActivitySelection } from "@/lib/history-activity-navigation"
 import { historyRecordHref } from "@/lib/history-record-href"
 import { FORENSICS_SOURCES } from "@/lib/specialist-navigation"
 
-export default function ForensicsPage() {
+export default function ActivityLogPage() {
   const { t } = useTranslation()
   const query = useSearchParams()
   const { organizationId, activeCompanyId, activeCompanyReady, identity } = useErpSession()
-  const { permissionsReady, checkPermission } = useRBAC()
+  const { permissionsReady, checkPermission, isAdmin } = useRBAC()
   const ready = permissionsReady && activeCompanyReady
   const canAudit = ready
-    && checkPermission("dashboard:analytics", "read").allowed
+    && isAdmin()
     && checkPermission("admin:audit-log", "read").allowed
     && checkPermission("business_history", "read").allowed
   const authorized = canAudit ? FORENSICS_SOURCES.filter(({ permission }) => checkPermission(permission, "read").allowed) : []
-  const requested = query.get("area")
+  const rawArea = query.get("area")
+  const requested = rawArea === "warehouse" || rawArea === "products" ? "inventory" : rawArea
   const area = requested ? authorized.find(({ id }) => id === requested) : authorized[0]
   const selection = historyActivitySelection(query)
   return (
     <div className="min-w-0 space-y-(--group-gap)" data-testid="module-view-forensics">
       <DashboardHeader
-        title={t("forensics.page.title")}
-        description={t("forensics.page.activityDescription", { defaultValue: "Inspect recorded changes and open the affected business records." })}
+        title={t("activityLog.title", { defaultValue: "Activity log" })}
+        description={t("activityLog.description", { defaultValue: "Inspect recorded changes and open the affected business records." })}
       />
       {authorized.length > 0 && (
-        <nav className="flex flex-wrap gap-2" aria-label={t("forensics.page.sources", { defaultValue: "Audit sources" })}>
+        <nav className="flex flex-wrap gap-2" aria-label={t("activityLog.sources", { defaultValue: "Audit sources" })}>
           {authorized.map(({ id, label }) => (
             <Link
               key={id}

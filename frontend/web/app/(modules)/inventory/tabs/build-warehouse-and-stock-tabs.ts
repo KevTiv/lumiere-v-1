@@ -6,6 +6,7 @@ import {
   Package,
   Pencil,
   Play,
+  Plus,
   Route,
   Trash2,
   UserCircle2,
@@ -25,6 +26,7 @@ import type { EntityRow } from '@lumiere/ui/lib/entity-view-types';
 import type { StockPicking } from '@lumiere/stdb/types';
 import { savedImportIntakeHref } from '@/lib/saved-import-intake-navigation';
 import { rowState, type ScalarId } from '../inventory-tab-actions';
+import { buildTransferLineMoveParams } from '../transfer-move-lines';
 import {
   runPickingWorkflowActionForRows,
   type InventoryCsvImportKind,
@@ -76,8 +78,9 @@ export function configureWarehouseAndStockTab(
     setWizardCycleCountId,
     setActiveTab,
   } = deps;
-  const { transfers } = queries;
+  const { transfers, products, stockScope } = queries;
   const {
+    createStockMove,
     pickingWorkflow,
     deleteWarehouse,
     upsertWarehouseGeo,
@@ -90,6 +93,8 @@ export function configureWarehouseAndStockTab(
   } = mutations;
   const {
     transferFormConfig,
+    productSelectOptions,
+    uomFieldOptions,
     warehouseFormConfig,
     stockQuantFormConfig,
     stockLocationFormConfig,
@@ -105,41 +110,118 @@ export function configureWarehouseAndStockTab(
         ...tab.entityConfig!,
         view: {
           ...v,
-          actions: pickingRowActions(
-            t,
+          actions: [
             {
-              // Every selected transfer qualifies (the toolbar requires it), so each one is run.
-              confirm: (rows) =>
-                runPickingWorkflowActionForRows(pickingWorkflow.confirm, rows),
-              assign: (rows) =>
-                runPickingWorkflowActionForRows(pickingWorkflow.assign, rows),
-              'partial-validate': (rows) => {
-                const selectedId = rows[0]?.id;
-                const picking = transfers.find(
-                  (row) => String(row.id) === String(selectedId),
-                );
-                if (!picking) return;
-                setPartialTransferError(null);
-                setPartialTransferPicking(picking);
+              id: 'add-transfer-product',
+              label: t('inventory.transferActions.addProduct', { defaultValue: 'Add product' }),
+              icon: Plus,
+              requiresSelection: true,
+              selection: 'single' as const,
+              permission: { resource: 'stock_move', action: 'create' as const },
+              isApplicable: (rows) =>
+                rows.length === 1 && rowState(rows[0]!, 'state') === 'draft',
+              successMessage: t('inventory.transferActions.addProductSuccess', {
+                defaultValue: 'Product added to transfer',
+              }),
+              onClick: async (rows) => {
+                const row = rows[0] as EntityRow | undefined;
+                if (!row) return;
+                const values = await askForm({
+                  title: t('inventory.forms.addTransferLine.title', {
+                    defaultValue: 'Add product to transfer',
+                  }),
+                  fields: [
+                    {
+                      id: 'productId',
+                      name: 'productId',
+                      label: t('inventory.forms.addTransferLine.fields.productId', {
+                        defaultValue: 'Product',
+                      }),
+                      type: 'select',
+                      required: true,
+                      options: productSelectOptions,
+                    },
+                    {
+                      id: 'quantity',
+                      name: 'quantity',
+                      label: t('inventory.forms.addTransferLine.fields.quantity', {
+                        defaultValue: 'Quantity',
+                      }),
+                      type: 'number',
+                      required: true,
+                      defaultValue: 1,
+                      min: 0.0001,
+                      width: '1/2',
+                    },
+                    {
+                      id: 'productUom',
+                      name: 'productUom',
+                      label: t('inventory.forms.addTransferLine.fields.productUom', {
+                        defaultValue: 'Unit of measure',
+                      }),
+                      type: 'select',
+                      required: false,
+                      width: '1/2',
+                      options: [
+                        {
+                          value: '',
+                          label: t('inventory.forms.addTransferLine.fields.productUomPlaceholder', {
+                            defaultValue: 'Use product default unit',
+                          }),
+                        },
+                        ...uomFieldOptions.filter((option) => option.value !== ''),
+                      ],
+                    },
+                  ],
+                });
+                if (!values) return;
+                const params = buildTransferLineMoveParams({
+                  companyId: stockScope.companyId,
+                  transfer: row,
+                  productId: values.productId,
+                  quantity: values.quantity,
+                  productUom: values.productUom,
+                  products: products as unknown as EntityRow[],
+                });
+                await createStockMove.mutateAsync(params);
               },
-              'assign-user': (rows) => {
-                const id = rows[0]?.id as ScalarId | undefined;
-                if (id != null) setAssignPickingId(id);
+            },
+            ...pickingRowActions(
+              t,
+              {
+                // Every selected transfer qualifies (the toolbar requires it), so each one is run.
+                confirm: (rows) =>
+                  runPickingWorkflowActionForRows(pickingWorkflow.confirm, rows),
+                assign: (rows) =>
+                  runPickingWorkflowActionForRows(pickingWorkflow.assign, rows),
+                'partial-validate': (rows) => {
+                  const selectedId = rows[0]?.id;
+                  const picking = transfers.find(
+                    (row) => String(row.id) === String(selectedId),
+                  );
+                  if (!picking) return;
+                  setPartialTransferError(null);
+                  setPartialTransferPicking(picking);
+                },
+                'assign-user': (rows) => {
+                  const id = rows[0]?.id as ScalarId | undefined;
+                  if (id != null) setAssignPickingId(id);
+                },
+                pack: (rows) => runRecordActionForRows(pickingWorkflow.pack, rows),
+                validate: (rows) =>
+                  runPickingWorkflowActionForRows(pickingWorkflow.validate, rows),
+                cancel: (rows) => runRecordActionForRows(pickingWorkflow.cancel, rows),
               },
-              pack: (rows) => runRecordActionForRows(pickingWorkflow.pack, rows),
-              validate: (rows) =>
-                runPickingWorkflowActionForRows(pickingWorkflow.validate, rows),
-              cancel: (rows) => runRecordActionForRows(pickingWorkflow.cancel, rows),
-            },
-            {
-              confirm: CheckCircle,
-              assign: UserCircle2,
-              'assign-user': UserPlus,
-              pack: Package,
-              validate: ListChecks,
-              cancel: XCircle,
-            },
-          ),
+              {
+                confirm: CheckCircle,
+                assign: UserCircle2,
+                'assign-user': UserPlus,
+                pack: Package,
+                validate: ListChecks,
+                cancel: XCircle,
+              },
+            ),
+          ],
         },
       },
     };

@@ -1,8 +1,13 @@
+import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { DashboardHeader } from "@lumiere/ui/pages/dashboard-header"
 import { resolveApiServerBaseUrl } from "@/lib/api-server-forward"
 import { getBrowserStdbSession } from "@/lib/browser-session"
 import { PreviewComposer } from "./preview-composer"
+
+export const metadata: Metadata = {
+  title: "Page Preview",
+}
 
 export default async function PresentationPreviewPage() {
   const session = await getBrowserStdbSession()

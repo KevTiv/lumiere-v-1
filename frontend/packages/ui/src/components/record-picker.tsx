@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Check, ChevronsUpDown } from "lucide-react"
+import { Check, ChevronsUpDown, Plus } from "lucide-react"
 
 import { cn } from "../lib/utils"
 import { Button } from "./button"
@@ -32,6 +32,14 @@ export interface RecordPickerProps {
   loadingText?: string
   errorText?: string
   unavailableLabel?: (value: string) => string
+  /** Optional inline quick-create callback invoked with the current trimmed search query. */
+  onCreateNew?: (query: string) => void | Promise<void>
+  /** Optional fallback navigation href when no inline `onCreateNew` callback is supplied. */
+  createHref?: string
+  /** Label for the quick-create footer action (e.g. "Create customer"). */
+  createLabel?: string
+  /** Disable the quick-create footer action (e.g. while a save is pending). */
+  createDisabled?: boolean
   disabled?: boolean
   invalid?: boolean
   id?: string
@@ -54,6 +62,10 @@ export function RecordPicker({
   loadingText,
   errorText,
   unavailableLabel = (missing) => `Unavailable selection: ${missing}`,
+  onCreateNew,
+  createHref,
+  createLabel = "Create new",
+  createDisabled,
   disabled,
   invalid,
   id,
@@ -62,11 +74,20 @@ export function RecordPicker({
   "aria-describedby": describedBy,
 }: RecordPickerProps) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
   const selected = options.find((option) => option.value === value)
   const label = selected?.label ?? (value ? unavailableLabel(value) : placeholder)
+  const trimmedQuery = query.trim()
+  const createTestId = testId ? `${testId}-create` : "record-picker-create"
+  const createActionText = trimmedQuery ? `${createLabel} "${trimmedQuery}"` : createLabel
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (!next) setQuery("")
+  }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
         id={id}
         disabled={disabled}
@@ -92,7 +113,11 @@ export function RecordPicker({
       </PopoverTrigger>
       <PopoverContent align="start" className={recordPickerPopupClass}>
         <Command className="min-h-0">
-          <CommandInput placeholder={searchPlaceholder} />
+          <CommandInput
+            placeholder={searchPlaceholder}
+            value={query}
+            onValueChange={setQuery}
+          />
           <CommandList>
             {errorText ? (
                 <p role="alert" className="px-3 py-2 text-sm text-destructive">{errorText}</p>
@@ -108,7 +133,7 @@ export function RecordPicker({
                 disabled={option.disabled}
                 onSelect={() => {
                   onChange(option.value)
-                  setOpen(false)
+                  handleOpenChange(false)
                 }}
               >
                 <Check
@@ -119,6 +144,38 @@ export function RecordPicker({
               </CommandItem>
             ))}
           </CommandList>
+          {onCreateNew ? (
+            <div className="border-t border-border p-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={disabled || createDisabled}
+                data-testid={createTestId}
+                className="h-auto min-h-8 w-full justify-start gap-2 px-2 py-1.5 text-left font-medium text-primary hover:text-primary pointer-coarse:min-h-11"
+                onClick={() => {
+                  const currentQuery = trimmedQuery
+                  handleOpenChange(false)
+                  void onCreateNew(currentQuery)
+                }}
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{createActionText}</span>
+              </Button>
+            </div>
+          ) : createHref && !disabled && !createDisabled ? (
+            <div className="border-t border-border p-1">
+              <a
+                href={createHref}
+                data-testid={createTestId}
+                onClick={() => handleOpenChange(false)}
+                className="flex min-h-8 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{createLabel}</span>
+              </a>
+            </div>
+          ) : null}
         </Command>
       </PopoverContent>
     </Popover>

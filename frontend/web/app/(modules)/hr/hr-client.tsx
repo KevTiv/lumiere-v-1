@@ -17,6 +17,7 @@ import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dash
 import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 import { canUseModuleData, mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import type { KpiTileDef } from "@lumiere/ui/lib/kpi-tiles"
+import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
 import { withDetailInlineEdits, withInlineEdits } from "@lumiere/ui/lib/with-inline-edits"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
@@ -25,6 +26,8 @@ import { hrLeaveLabels } from "@lumiere/i18n/state-labels"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRouter } from "next/navigation"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
+import { Badge } from "@lumiere/ui/components/badge"
+import { Button } from "@lumiere/ui/components/button"
 import {
   ModuleView,
   FormModal,
@@ -44,6 +47,7 @@ import {
   editJobPositionForm,
   editContractForm,
   editLeaveTypeForm,
+  postPayslipForm,
   MissingOrganization,
   mergeFieldDefaultValues,
   mergeSelectOptionsForFields,
@@ -61,7 +65,17 @@ import {
 import { useHistoryPeriod } from "@/lib/use-history-period"
 import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
 import { cancellableLeaveId, cancellationReason } from "@lumiere/query-hooks/hooks/hr-leave-approval"
+import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { canCancelContract, canCancelPayslip, contractState, isPendingLeave, leaveRowState, payslipState } from "./hr-states"
+import {
+  buildArchiveEmployeeExecutionPlan,
+  buildArchiveEmployeeForm,
+  canArchiveEmployeeRow,
+  isEmployeeActiveRow,
+} from "./employee-archive"
+import { buildApprovePayslipForm, buildConfirmPayslipPayloads } from "./payslip-approval"
+import { buildPostPayslipFormConfig, buildPostPayslipPayloads } from "./payroll-posting"
+import { hrOperationsQueueHref } from "./hr-operations-nav"
 import { headcountHistory, leaveInHistory } from "./hr-history"
 import { allocationOptionalColumns, mapAllocationRows } from "@lumiere/query-hooks/hooks/hr-allocations"
 import { HrOffboardingPanel } from "./hr-offboarding-panel"
@@ -138,6 +152,7 @@ import { HrBenefitsPanel } from "./hr-benefits-panel"
 import { HrRecruitmentPanel } from "./hr-recruitment-panel"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
+import { useAccountAccounts, useAccountJournals } from "@lumiere/query-hooks/hooks/accounting"
 import { usePricelists, type ProductPricelist } from "@lumiere/query-hooks/hooks/sales"
 import {
   toCreateContractParams,
@@ -182,13 +197,13 @@ type HrUpdateAction =
 
 type HrRowAction =
   | { action: "cancelApprovedLeave"; leaveId: bigint; form: FormConfig }
-  | { action: "archiveEmployee"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { action: "confirmPayslip"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { action: "postPayslip"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { action: HrUpdateAction; row: Record<string, unknown>; form: FormConfig }
+  | { action: "archiveEmployee"; rows: EntityRow[]; form: FormConfig }
+  | { action: "confirmPayslip"; rows: EntityRow[]; form: FormConfig }
+  | { action: "postPayslip"; rows: EntityRow[] }
+  | { action: HrUpdateAction; row: EntityRow; form: FormConfig }
   | null
 
-function employeeRowId(row: Record<string, unknown>): number {
+function employeeRowId(row: EntityRow): number {
   return Number(row.id ?? row.Id ?? 0)
 }
 
@@ -212,133 +227,6 @@ const newOnboardingTemplateForm: FormConfig = {
           type: "text",
           name: "description",
           label: "Description",
-        },
-      ],
-    },
-  ],
-}
-
-const archiveEmployeeForm: FormConfig = {
-  id: "archive-employee",
-  title: "Archive Employee",
-  submitLabel: "Archive employee",
-  sections: [
-    {
-      id: "offboarding",
-      title: "Offboarding checklist",
-      description:
-        "Complete assets, access, and docs before archive. Unchecked items require an override reason.",
-      fields: [
-        {
-          id: "assets-returned",
-          type: "switch",
-          name: "assetsReturned",
-          label: "Assets returned",
-          defaultValue: true,
-          width: "1/2",
-        },
-        {
-          id: "access-revoked",
-          type: "switch",
-          name: "accessRevoked",
-          label: "Access revoked",
-          defaultValue: true,
-          width: "1/2",
-        },
-        {
-          id: "docs-collected",
-          type: "switch",
-          name: "docsCollected",
-          label: "Docs collected",
-          defaultValue: true,
-          width: "1/2",
-        },
-        {
-          id: "override-reason",
-          type: "text",
-          name: "overrideReason",
-          label: "Override reason (if checklist incomplete)",
-        },
-        {
-          id: "termination-date",
-          type: "date",
-          name: "terminationDate",
-          label: "Termination date",
-        },
-      ],
-    },
-  ],
-}
-
-const approvePayslipForm: FormConfig = {
-  id: "approve-payslip",
-  title: "Approve Payslip for Export",
-  submitLabel: "Approve for export",
-  sections: [
-    {
-      id: "wages",
-      fields: [
-        {
-          id: "gross-wage",
-          type: "number",
-          name: "grossWage",
-          label: "Proposed gross wage",
-          width: "1/2",
-        },
-        {
-          id: "net-wage",
-          type: "number",
-          name: "netWage",
-          label: "Proposed net wage",
-          width: "1/2",
-        },
-      ],
-    },
-  ],
-}
-
-const postPayslipForm: FormConfig = {
-  id: "post-payslip",
-  title: "Post Payslip to GL",
-  submitLabel: "Post to GL",
-  sections: [
-    {
-      id: "accounts",
-      fields: [
-        {
-          id: "journal-id",
-          type: "number",
-          name: "journalId",
-          label: "Journal ID",
-          width: "1/2",
-        },
-        {
-          id: "accounting-date",
-          type: "date",
-          name: "accountingDate",
-          label: "Accounting date",
-          width: "1/2",
-        },
-        {
-          id: "expense-account-id",
-          type: "number",
-          name: "expenseAccountId",
-          label: "Payroll expense account ID",
-          width: "1/2",
-        },
-        {
-          id: "payable-account-id",
-          type: "number",
-          name: "payableAccountId",
-          label: "Salaries payable account ID",
-          width: "1/2",
-        },
-        {
-          id: "tax-account-id",
-          type: "number",
-          name: "taxWithholdingAccountId",
-          label: "Tax withholding account ID (if gross ≠ net)",
-          width: "1/2",
         },
       ],
     },
@@ -396,6 +284,8 @@ function HrClientLoaded({
   const { checkPermission, permissionsReady, currentUser, roles, policies } = useRBAC()
   const router = useRouter()
   const canApproveLeave = permissionsReady !== false && checkPermission("hr_leave", "approve").allowed
+  const canConfirmPayroll = permissionsReady !== false && checkPermission("hr_payroll", "confirm").allowed
+  const canUpdateEmployee = permissionsReady !== false && checkPermission("hr_employee", "update").allowed
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
   const savedImport = useSavedImportActions(organizationId, operatingCompanyId)
@@ -468,6 +358,12 @@ function HrClientLoaded({
   const { data: globalAssignments = [] } = useGlobalAssignments(orgId)
   const { data: hrCapacityForecast = [] } = useHrCapacityForecast(orgId)
   const { data: pricelists = [] } = usePricelists(orgId, initialPricelists)
+  const accountJournalsQuery = useAccountJournals(orgId, { enabled: canConfirmPayroll })
+  const accountAccountsQuery = useAccountAccounts(orgId, { enabled: canConfirmPayroll })
+  const accountJournalsRead = moduleCollection(accountJournalsQuery)
+  const accountAccountsRead = moduleCollection(accountAccountsQuery)
+  const accountJournals = accountJournalsRead.rows
+  const accountAccounts = accountAccountsRead.rows
 
   const createEmployee = useCreateEmployee(orgId, operatingCompanyId)
   const createLeaveRequest = useCreateLeaveRequest(orgId, operatingCompanyId)
@@ -762,6 +658,28 @@ function HrClientLoaded({
     [t, updateEmployeeAsync],
   )
 
+  const openArchiveEmployee = useCallback(
+    (rows: Record<string, unknown>[]) => {
+      const eligible = rows.filter(canArchiveEmployeeRow)
+      if (eligible.length === 0) {
+        setToolbarError(
+          t("hr.employees.archive.alreadyArchived", {
+            defaultValue: "Only active employees can be archived. Refresh the employee list and try again.",
+          }),
+        )
+        return
+      }
+      setToolbarError(null)
+      setRowActionError(null)
+      setRowAction({
+        action: "archiveEmployee",
+        rows: eligible,
+        form: buildArchiveEmployeeForm(eligible, t),
+      })
+    },
+    [t],
+  )
+
   const employeeRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = employeeStatusBadges(t)
     return {
@@ -772,6 +690,30 @@ function HrClientLoaded({
       detailConfig: withDetailInlineEdits(employeeDetailConfig(t), employeeInlineEdits),
       auditTableName: "hr_employee",
       discussion: {},
+      actions: (record, close) => {
+        if (!isEmployeeActiveRow(record)) {
+          return (
+            <Badge variant="secondary" data-testid="employee-sheet-archived-badge">
+              {t("hr.employees.archive.archivedBadge", { defaultValue: "Archived" })}
+            </Badge>
+          )
+        }
+        if (!canUpdateEmployee || !canArchiveEmployeeRow(record)) return null
+        return (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            data-testid="employee-sheet-archive"
+            onClick={() => {
+              close()
+              openArchiveEmployee([record])
+            }}
+          >
+            {t("hr.employees.archive.action", { defaultValue: "Archive employee" })}
+          </Button>
+        )
+      },
       customTabs: [
         {
           id: "onboarding",
@@ -834,6 +776,8 @@ function HrClientLoaded({
     t,
     orgId,
     operatingCompanyId,
+    canUpdateEmployee,
+    openArchiveEmployee,
     employeeInlineEdits,
     offboardingQuery.data,
     offboardingQuery.isLoading,
@@ -992,6 +936,7 @@ function HrClientLoaded({
                       label: t("hr.dashboard.payslipsToExport", { defaultValue: "Payslips to export" }),
                       value: payslipExportQueue.toString(),
                       icon: "Banknote",
+                      onClick: () => router.push(hrOperationsQueueHref("payslipsToExport")),
                     },
                     {
                       label: t("hr.dashboard.runningContracts"),
@@ -1397,7 +1342,11 @@ function HrClientLoaded({
                       return
                     }
                     setRowActionError(null)
-                    setRowAction({ action: "confirmPayslip", rows: draftRows, form: approvePayslipForm })
+                    setRowAction({
+                      action: "confirmPayslip",
+                      rows: draftRows,
+                      form: buildApprovePayslipForm(draftRows),
+                    })
                   },
                 },
                 {
@@ -1449,7 +1398,7 @@ function HrClientLoaded({
                       return
                     }
                     setRowActionError(null)
-                    setRowAction({ action: "postPayslip", rows: verifyRows, form: postPayslipForm })
+                    setRowAction({ action: "postPayslip", rows: verifyRows })
                   },
                 },
                 {
@@ -1545,8 +1494,62 @@ function HrClientLoaded({
             }
           }
           if (tab.id === "employees" && tab.entityConfig) {
+            const employeeEntityConfig: EntityViewConfig =
+              tab.entityConfig.view.mode === "table"
+                ? {
+                    ...tab.entityConfig,
+                    view: {
+                      ...tab.entityConfig.view,
+                      rowSelectionToggleOnClick: false,
+                      filters: [
+                        ...(tab.entityConfig.view.filters ?? []),
+                        ...((tab.entityConfig.view.filters ?? []).some((f) => f.key === "isActive")
+                          ? []
+                          : [
+                              {
+                                key: "isActive",
+                                label: t("hr.employees.filters.status.label", { defaultValue: "Status" }),
+                                type: "select" as const,
+                                options: [
+                                  {
+                                    value: "true",
+                                    label: t("hr.employees.filters.status.active", { defaultValue: "Active" }),
+                                  },
+                                  {
+                                    value: "false",
+                                    label: t("hr.employees.filters.status.archived", { defaultValue: "Archived" }),
+                                  },
+                                ],
+                              },
+                            ]),
+                      ],
+                      actions: [
+                        ...(tab.entityConfig.view.actions ?? []),
+                        {
+                          id: "edit-employee",
+                          permission: { resource: "hr_employee", action: "update" },
+                          label: t("common.edit", { defaultValue: "Edit" }),
+                          requiresSelection: true,
+                          selection: "single",
+                          onClick: (rows) => openEditRow(rows, "updateEmployee", buildEditEmployeeForm),
+                        },
+                        {
+                          id: "archive-employee",
+                          permission: { resource: "hr_employee", action: "update" },
+                          label: t("hr.employees.archive.action", { defaultValue: "Archive employee" }),
+                          variant: "destructive",
+                          requiresSelection: true,
+                          selection: "single",
+                          isApplicable: (rows) => rows.length === 1 && canArchiveEmployeeRow(rows[0]!),
+                          onClick: openArchiveEmployee,
+                        },
+                      ],
+                    },
+                  }
+                : tab.entityConfig
             return {
               ...tab,
+              createForm: employeeFormConfig,
               recordSheet: employeeRecordSheet,
               insightSections: canReadCapacity ? [...(tab.insightSections ?? []), createPageContentSection({
                 id: "team-capacity",
@@ -1555,7 +1558,10 @@ function HrClientLoaded({
                 content: <HrCapacityPanel key={workspaceScopeKey} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
                   employees={employees} />,
               })] : tab.insightSections,
-              entityConfig: withInlineEdits(tab.entityConfig, employeeInlineEdits),
+              entityConfig: attachEmptyStateAction(
+                withInlineEdits(employeeEntityConfig, employeeInlineEdits),
+                openCreateEmployee,
+              ),
             }
           }
           return tab
@@ -1578,6 +1584,8 @@ function HrClientLoaded({
                   leavesToApprove={pendingLeaves}
                   payslipsToExport={payslipsToExport.length}
                   hrIntegrationIntentsPending={hrIntegrationIntentsPending.length}
+                  onOpenLeavesToApprove={() => router.push(hrOperationsQueueHref("leavesToApprove", { canApproveLeave }))}
+                  onOpenPayslipsToExport={() => router.push(hrOperationsQueueHref("payslipsToExport"))}
                 />
                 <HrAdvancedWfmPanel
                   laborCostSnapshots={laborCostSnapshots.length}
@@ -1639,6 +1647,7 @@ function HrClientLoaded({
       cancelContract,
       cancelPayslip,
       openEditRow,
+      openArchiveEmployee,
       buildEditEmployeeForm,
       buildEditDepartmentForm,
       buildEditJobPositionForm,
@@ -1755,25 +1764,49 @@ function HrClientLoaded({
     } else if (action === "createLeaveRequest") {
       const empRaw = formData.employeeId
       const ltRaw = formData.leaveTypeId
-      if (empRaw === "" || empRaw == null || ltRaw === "" || ltRaw == null) return
+      if (empRaw === "" || empRaw == null || ltRaw === "" || ltRaw == null) {
+        throw new Error(t("hr.forms.errors.leaveRequestIncomplete", {
+          defaultValue: "Select an employee, leave type, and valid dates before saving. Your entries are retained.",
+        }))
+      }
       const params = toCreateLeaveRequestParams(formData)
-      if (params === null) return
+      if (params === null) {
+        throw new Error(t("hr.forms.errors.leaveRequestIncomplete", {
+          defaultValue: "Select an employee, leave type, and valid dates before saving. Your entries are retained.",
+        }))
+      }
       await createLeaveRequest.mutateAsync(params)
     } else if (action === "createContract") {
       const plRaw = formData.pricelistId
       const empRaw = formData.employeeId
-      if (plRaw === "" || plRaw == null || empRaw === "" || empRaw == null) return
+      if (plRaw === "" || plRaw == null || empRaw === "" || empRaw == null) {
+        throw new Error(t("hr.forms.errors.contractIncomplete", {
+          defaultValue: "Select an employee, a price list with a currency, and a valid start date before saving. Your entries are retained.",
+        }))
+      }
       const pl = pricelists.find((p) => String(p.id) === String(plRaw))
-      if (pl == null || pl.currencyId === undefined || pl.currencyId === null) return
+      if (pl == null || pl.currencyId === undefined || pl.currencyId === null) {
+        throw new Error(t("hr.forms.errors.contractIncomplete", {
+          defaultValue: "Select an employee, a price list with a currency, and a valid start date before saving. Your entries are retained.",
+        }))
+      }
       const params = toCreateContractParams(formData, {
         currencyId: pl.currencyId,
         pricelistId: plRaw,
       })
-      if (params === null) return
+      if (params === null) {
+        throw new Error(t("hr.forms.errors.contractIncomplete", {
+          defaultValue: "Select an employee, a price list with a currency, and a valid start date before saving. Your entries are retained.",
+        }))
+      }
       await createContract.mutateAsync(params)
     } else if (action === "createPayslip") {
       const params = toCreatePayslipParams(formData)
-      if (params === null) return
+      if (params === null) {
+        throw new Error(t("hr.forms.errors.payslipIncomplete", {
+          defaultValue: "Select an employee, payroll structure, and valid period dates before saving. Your entries are retained.",
+        }))
+      }
       await createPayslip.mutateAsync(params)
     } else if (action === "createJobPosition") {
       await createJobPosition.mutateAsync(toCreateJobPositionParams(formData))
@@ -1786,7 +1819,11 @@ function HrClientLoaded({
       await createPayrollStructure.mutateAsync(toCreatePayrollStructureParams(formData))
     } else if (action === "createSalaryRule") {
       const params = toCreateSalaryRuleParams(formData)
-      if (!params) return
+      if (!params) {
+        throw new Error(t("hr.forms.errors.salaryRuleIncomplete", {
+          defaultValue: "Select a payroll structure and complete the salary rule fields before saving. Your entries are retained.",
+        }))
+      }
       await createSalaryRule.mutateAsync(params)
     } else if (action === "createAttendancePunch") {
       const params = toCreateAttendancePunchParams(formData)
@@ -1807,7 +1844,11 @@ function HrClientLoaded({
       })
     } else if (action === "createOnboardingTemplate") {
       const name = String(formData.name ?? "").trim()
-      if (!name) return
+      if (!name) {
+        throw new Error(t("hr.forms.errors.onboardingTemplateIncomplete", {
+          defaultValue: "Enter a template name before saving. Your entries are retained.",
+        }))
+      }
       await createOnboardingTemplate.mutateAsync({
         name,
         description: formData.description ? String(formData.description) : undefined,
@@ -1848,7 +1889,68 @@ function HrClientLoaded({
     cancelContract.isPending ||
     confirmPayslip.isPending ||
     cancelPayslip.isPending ||
+    postPayslip.isPending ||
     Object.values(csvImports).some((m) => m.isPending)
+
+  const postPayslipRows = rowAction?.action === "postPayslip" ? rowAction.rows : null
+  const postPayslipFormConfig = useMemo(
+    () =>
+      postPayslipRows
+        ? buildPostPayslipFormConfig(postPayslipForm(t), {
+            journals: accountJournals,
+            accounts: accountAccounts,
+            operatingCompanyId,
+            rows: postPayslipRows,
+            noJournalsLabel: t("common.lookup.noJournals", { defaultValue: "No journals available" }),
+            noAccountsLabel: t("common.lookup.noAccounts", { defaultValue: "No accounts available" }),
+            noTaxWithholdingLabel: t("hr.forms.postPayslip.fields.noTaxWithholding", {
+              defaultValue: "None (gross equals net)",
+            }),
+          })
+        : null,
+    [t, postPayslipRows, accountJournals, accountAccounts, operatingCompanyId],
+  )
+  const postPayslipLookupsReady =
+    accountJournalsRead.state.status === "ready" && accountAccountsRead.state.status === "ready"
+  const postPayslipInitialState = useMemo(() => {
+    if (rowAction?.action !== "postPayslip") return undefined
+    if (accountJournalsRead.state.status === "denied" || accountAccountsRead.state.status === "denied") {
+      return {
+        status: "error" as const,
+        message: t("hr.forms.postPayslip.lookupsDenied", {
+          defaultValue: "You do not have access to the journals or accounts needed to post payslips.",
+        }),
+      }
+    }
+    if (accountJournalsRead.state.status === "loading" || accountAccountsRead.state.status === "loading") {
+      return {
+        status: "loading" as const,
+        label: t("hr.forms.postPayslip.loadingLookups", {
+          defaultValue: "Loading journals and accounts…",
+        }),
+      }
+    }
+    if (accountJournalsRead.state.status === "error" || accountAccountsRead.state.status === "error") {
+      return {
+        status: "error" as const,
+        message: t("hr.forms.postPayslip.lookupsFailed", {
+          defaultValue: "Journals or accounts could not be loaded.",
+        }),
+        onRetry: () => {
+          void accountJournalsQuery.refetch()
+          void accountAccountsQuery.refetch()
+        },
+      }
+    }
+    return undefined
+  }, [
+    rowAction?.action,
+    accountJournalsRead.state.status,
+    accountAccountsRead.state.status,
+    accountJournalsQuery,
+    accountAccountsQuery,
+    t,
+  ])
 
   const dataLoading = useMemo(
     () => ({ "leave-allocations": leaveAllocationsLoading }),
@@ -1918,7 +2020,15 @@ function HrClientLoaded({
               setRowActionError(null)
             }
           }}
-          config={rowAction.form}
+          config={rowAction.action === "postPayslip" ? (postPayslipFormConfig ?? postPayslipForm(t)) : rowAction.form}
+          initialState={postPayslipInitialState}
+          draft={
+            rowAction.action === "postPayslip" ||
+            rowAction.action === "archiveEmployee" ||
+            (rowAction.action === "confirmPayslip" && rowAction.rows.length > 1)
+              ? false
+              : undefined
+          }
           isPending={isFormMutationPending}
           closeOnSubmit={false}
           submitError={rowActionError}
@@ -1941,74 +2051,67 @@ function HrClientLoaded({
                 }
                 await cancelApprovedLeave.mutateAsync({ leaveId, reason })
               } else if (rowAction.action === "archiveEmployee") {
-                for (const row of rowAction.rows) {
-                  const employeeId = Number(row.id)
-                  const assetsReturned = formData.assetsReturned !== false
-                  const accessRevoked = formData.accessRevoked !== false
-                  const docsCollected = formData.docsCollected !== false
-                  const allComplete = assetsReturned && accessRevoked && docsCollected
-                  const overrideReason =
-                    formData.overrideReason != null && String(formData.overrideReason).trim() !== ""
-                      ? String(formData.overrideReason).trim()
-                      : undefined
-
-                  await startOffboarding.mutateAsync(employeeId)
-                  if (assetsReturned) {
+                const plan = buildArchiveEmployeeExecutionPlan(rowAction.rows, formData, {
+                  alreadyArchived: t("hr.employees.archive.alreadyArchived", {
+                    defaultValue: "Only active employees can be archived. Refresh the employee list and try again.",
+                  }),
+                  overrideRequired: t("hr.employees.archive.overrideRequired", {
+                    defaultValue: "Enter an override reason when any offboarding checklist item is unchecked.",
+                  }),
+                  invalidDate: t("hr.employees.archive.invalidDate", {
+                    defaultValue: "Enter a valid termination date before archiving.",
+                  }),
+                })
+                for (const entry of plan) {
+                  await startOffboarding.mutateAsync(entry.employeeId)
+                  for (const item of entry.completedItems) {
                     await completeOffboardingItem.mutateAsync({
-                      employeeId,
-                      item: "assets_returned",
+                      employeeId: entry.employeeId,
+                      item,
                     })
                   }
-                  if (accessRevoked) {
-                    await completeOffboardingItem.mutateAsync({
-                      employeeId,
-                      item: "access_revoked",
-                    })
-                  }
-                  if (docsCollected) {
-                    await completeOffboardingItem.mutateAsync({
-                      employeeId,
-                      item: "docs_collected",
-                    })
-                  }
-
                   await archiveEmployee.mutateAsync({
-                    employeeId,
-                    terminationDate:
-                      formData.terminationDate != null && formData.terminationDate !== ""
-                        ? new Date(String(formData.terminationDate))
-                        : undefined,
-                    overrideIncompleteChecklist: !allComplete,
-                    overrideReason: !allComplete ? overrideReason : undefined,
+                    employeeId: entry.employeeId,
+                    terminationDate: entry.terminationDate,
+                    overrideIncompleteChecklist: entry.overrideIncompleteChecklist,
+                    overrideReason: entry.overrideReason,
+                  })
+                  showWorkflowToast({
+                    kind: "success",
+                    title: t("hr.employees.archive.success", {
+                      name: entry.employeeName,
+                      defaultValue: "{{name}} archived",
+                    }),
                   })
                 }
               } else if (rowAction.action === "confirmPayslip") {
-                for (const row of rowAction.rows) {
-                  await confirmPayslip.mutateAsync({
-                    payslipId: Number(row.id),
-                    grossWage: Number(formData.grossWage) || Number(row.grossWage ?? row.gross_wage) || 0,
-                    netWage: Number(formData.netWage) || Number(row.netWage ?? row.net_wage) || 0,
-                    calculationSource: "manual",
-                  })
+                for (const payload of buildConfirmPayslipPayloads(rowAction.rows, formData)) {
+                  await confirmPayslip.mutateAsync(payload)
                 }
               } else if (rowAction.action === "postPayslip") {
-                const accountingDate =
-                  formData.accountingDate != null && formData.accountingDate !== ""
-                    ? new Date(String(formData.accountingDate))
-                    : new Date()
-                for (const row of rowAction.rows) {
-                  await postPayslip.mutateAsync({
-                    payslipId: Number(row.id),
-                    journalId: Number(formData.journalId),
-                    expenseAccountId: Number(formData.expenseAccountId),
-                    payableAccountId: Number(formData.payableAccountId),
-                    taxWithholdingAccountId:
-                      formData.taxWithholdingAccountId != null &&
-                      String(formData.taxWithholdingAccountId) !== ""
-                        ? Number(formData.taxWithholdingAccountId)
-                        : undefined,
-                    accountingDate,
-                  })
+                if (!postPayslipLookupsReady) {
+                  throw new Error(
+                    t("hr.forms.postPayslip.lookupsFailed", {
+                      defaultValue: "Journals or accounts could not be loaded.",
+                    }),
+                  )
+                }
+                const payloads = buildPostPayslipPayloads(rowAction.rows, formData, {
+                  requiredFields: t("hr.forms.postPayslip.errors.requiredFields", {
+                    defaultValue:
+                      "Select a journal, payroll expense account, salaries payable account, and accounting date before posting.",
+                  }),
+                  taxWithholdingRequired: t("hr.forms.postPayslip.errors.taxWithholdingRequired", {
+                    defaultValue:
+                      "Select a tax withholding account when gross wage differs from net wage.",
+                  }),
+                  invalidTaxWithholding: t("hr.forms.postPayslip.errors.invalidTaxWithholding", {
+                    defaultValue:
+                      "Select a valid tax withholding account or leave it blank when gross equals net.",
+                  }),
+                })
+                for (const payload of payloads) {
+                  await postPayslip.mutateAsync(payload)
                 }
               } else if (rowAction.action === "updateEmployee") {
                 await updateEmployee.mutateAsync({

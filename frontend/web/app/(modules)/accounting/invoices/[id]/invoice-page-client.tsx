@@ -122,6 +122,7 @@ import {
   canRecomputeInvoiceTotals,
   canReconcilePayment,
   canRegisterPayment,
+  paymentOptionLabel,
   reconcilablePaymentMoves,
   linkedPaymentsForInvoice,
 } from '../../invoice-actions';
@@ -182,7 +183,7 @@ function InvoicePageLoaded({
   operatingCompanyId,
   companyAvailable,
 }: InvoicePageClientProps & { organizationId: number; operatingCompanyId: bigint; companyAvailable: boolean }) {
-  useModuleSubscription(['account-payments', 'account-moves', 'account-move-lines', 'account-accounts', 'sale-orders', 'purchase-orders', 'purchase-order-lines', 'companies', 'currencies']);
+  useModuleSubscription(['account-payments', 'account-journals', 'account-moves', 'account-move-lines', 'account-accounts', 'sale-orders', 'purchase-orders', 'purchase-order-lines', 'companies', 'currencies']);
   const { t } = useTranslation();
   const router = useRouter();
   const pathname = usePathname();
@@ -608,6 +609,15 @@ function InvoicePageLoaded({
 
   const reconcilePayment = async () => {
     const candidates = reconcilablePaymentMoves(moves as unknown as Row[], move);
+    const partnerLabelMap = new Map<string, string>();
+    const movePartnerId = move.commercialPartnerId ?? move.commercial_partner_id ?? move.partnerId ?? move.partner_id;
+    if (movePartnerId != null && partner) partnerLabelMap.set(String(movePartnerId), partner);
+    const currencyLabelMap = new Map<string, string>();
+    for (const row of currenciesRead.rows as unknown as Row[]) {
+      if (row.id == null) continue;
+      const code = String(row.code ?? row.name ?? '').trim().toUpperCase();
+      if (code) currencyLabelMap.set(String(row.id), code);
+    }
     const title = t('accounting.invoices.invoiceActions.reconcilePayment', { defaultValue: 'Reconcile payment' });
     const values = await askForm({
       title,
@@ -622,7 +632,7 @@ function InvoicePageLoaded({
           type: 'select',
           required: true,
           options: candidates.length > 0
-            ? recordOptions(candidates, (row) => String(row.name || `#${row.id}`))
+            ? recordOptions(candidates, (row) => paymentOptionLabel(row, { partnerLabelMap, currencyLabelMap }))
             : [{ value: '', disabled: true, label: t('accounting.invoices.noReconcilablePayments', { defaultValue: 'No posted payments available' }) }],
         },
       ],

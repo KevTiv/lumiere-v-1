@@ -4,6 +4,7 @@ import type { TFunction } from "i18next"
 import type { FormConfig, FormField } from "./form-types"
 
 export type OpportunityStageOption = { value: string; label: string }
+export type OpportunityPartnerOption = { value: string; label: string; disabled?: boolean }
 
 export const newLeadForm = (t: TFunction): FormConfig => ({
   id: "new-lead",
@@ -110,6 +111,7 @@ export const newLeadForm = (t: TFunction): FormConfig => ({
 export const newOpportunityForm = (
   t: TFunction,
   stageOptions: OpportunityStageOption[] = [],
+  partnerOptions: OpportunityPartnerOption[] = [],
 ): FormConfig => ({
   id: "new-opportunity",
   customFieldCreateCapability: "atomic-configured-v1",
@@ -155,6 +157,24 @@ export const newOpportunityForm = (
                 description: t("crm.forms.stageSetupHint", { defaultValue: "If the list is empty, open Pipeline setup to create a stage. If stages could not load, refresh and try again." }),
               },
             ] as const satisfies readonly FormField[])),
+      ],
+    },
+    {
+      id: "opp-customer",
+      title: t("crm.forms.newOpportunity.sections.customer", { defaultValue: "Customer" }),
+      fields: [
+        {
+          id: "partnerId",
+          name: "partnerId",
+          type: "select",
+          searchable: true,
+          label: t("crm.forms.newOpportunity.fields.partner", { defaultValue: "Customer" }),
+          placeholder: t("crm.forms.newOpportunity.fields.partnerPlaceholder", {
+            defaultValue: "Select a customer (optional)",
+          }),
+          width: "full",
+          options: partnerOptions,
+        },
       ],
     },
     {
@@ -313,6 +333,7 @@ export const editOpportunityForm = (t: TFunction): FormConfig => ({
           id: "partnerId",
           name: "partnerId",
           type: "select",
+          searchable: true,
           label: t("crm.forms.editOpportunity.fields.partner"),
           width: "full",
           options: [],

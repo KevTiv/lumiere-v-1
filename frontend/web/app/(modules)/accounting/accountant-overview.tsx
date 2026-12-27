@@ -115,13 +115,6 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     }
     return undefined
   }
-  const summaryCards = [
-    { label: tr("receivables", "Accounts receivable"), collection: model.receivables, icon: <ArrowDownLeft />, key: "draft-invoices" as OverviewQueueKey, tab: "invoices", empty: tr("noReceivables", "No open receivables"), hint: tr("receivablesHint", "Outstanding on posted customer invoices") },
-    { label: tr("payables", "Accounts payable"), collection: model.payables, icon: <ArrowUpRight />, key: "draft-bills" as OverviewQueueKey, tab: "bills", empty: tr("noPayables", "No open payables"), hint: tr("payablesHint", "Outstanding on posted vendor bills") },
-    { label: tr("overdue", "Overdue receivables"), collection: model.overdue, icon: <CircleAlert />, key: "overdue" as OverviewQueueKey, empty: tr("noOverdue", "No overdue invoices"), hint: tr("overdueSummaryHint", "Follow up on unpaid balances") },
-    { label: tr("bankLines", "Unreconciled bank lines"), collection: model.unmatched, icon: <Landmark />, key: "bank-lines" as OverviewQueueKey, hint: tr("bankSummaryHint", "Review statement matches") },
-  ]
-
   const queueHref = selectedQueue === "overdue" ? "/accounting?tab=invoices&filter=queue%3Aoverdue"
     : selectedQueue === "draft-invoices" ? "/accounting?tab=invoices&filter=status%3ADraft"
     : selectedQueue === "draft-bills" ? "/accounting?tab=bills&filter=status%3ADraft" : undefined
@@ -149,30 +142,12 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     </nav>
 
     <h2 id="accountant-action-queues" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
-    <div className={`${workspaceStyles.surface} grid grid-cols-1 overflow-hidden min-[360px]:grid-cols-2`}>
-      {summaryCards.slice(2).map((card, index) => {
-        const className = `flex min-w-0 flex-col gap-(--item-padding) p-(--panel-padding) text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring ${index > 0 ? "border-t min-[360px]:border-t-0" : ""} ${index > 1 ? "min-[360px]:border-t xl:border-t-0" : ""} ${index % 2 === 1 ? "min-[360px]:border-l" : ""} ${index === 2 ? "xl:border-l" : ""}`
-        const content = <>
-        <div className="flex items-center justify-between gap-2 text-sm font-medium">
-          <span>{card.label}</span>
-          <span aria-hidden="true" className={card.key === "overdue" && card.collection.rows.length ? "text-destructive [&>svg]:size-4" : "text-muted-foreground [&>svg]:size-4"}>{card.icon}</span>
-        </div>
-        <div className="flex-1">{card.key === "bank-lines"
-          ? <p className="text-(length:--metric-size) font-semibold tracking-tight tabular-nums">{card.collection.state.status === "ready" ? card.collection.rows.length : <span className="text-sm font-normal text-muted-foreground">{stateText(card.collection)}</span>}</p>
-          : money(card.collection, card.empty!, true)}</div>
-        <p className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{card.hint}</span><ArrowRight className="size-3.5 shrink-0" /></p>
-        </>
-        return card.tab
-          ? <Link key={card.key} href={`/accounting?tab=${card.tab}&filter=queue%3Aopen`} className={className}>{content}</Link>
-          : <button key={card.key} type="button" className={className} onClick={() => selectQueue(card.key)}>{content}</button>
-      })}
-    </div>
 
     <div className="grid gap-(--section-gap) xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
       <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-attention-title">
-        <div className="space-y-3 px-4 py-3 xl:space-y-0 xl:border-b xl:px-(--panel-padding) xl:py-(--item-padding)">
+        <div className="space-y-3 px-4 py-3 xl:space-y-0 xl:border-b xl:px-5 xl:py-4">
           <div className="flex items-center justify-between gap-3">
-            <h3 id="accountant-attention-title" className="font-semibold">{tr("attention", "Needs attention")}</h3>
+            <h3 id="accountant-attention-title" className="font-semibold leading-6">{tr("attention", "Needs attention")}</h3>
             <span id="accountant-selected-queue-status" className="flex xl:hidden">{queueStatus(selectedQueue)}</span>
           </div>
           <div className="xl:hidden">
@@ -193,12 +168,12 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
               </SelectContent>
             </Select>
           </div>
-          <p className="hidden text-xs text-muted-foreground xl:mt-1 xl:block">{tr("attentionHint", "Choose a queue to review its records.")}</p>
+          <p className="hidden text-xs leading-4 text-muted-foreground xl:mt-1 xl:block">{tr("attentionHint", "Choose a queue to review its records.")}</p>
         </div>
         <div className="hidden divide-y xl:block">{queueDefs.map((definition) => (
           <button key={definition.key} type="button" aria-pressed={selectedQueue === definition.key} data-testid={`accountant-queue-${definition.key}`}
             onClick={() => selectQueue(definition.key)}
-            className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-muted/40 aria-pressed:bg-accent/60 focus-visible:outline-2 focus-visible:outline-ring">
+            className="flex w-full items-center gap-3 px-5 py-3.5 text-left transition-colors hover:bg-muted/40 aria-pressed:bg-accent/60 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             <span className="shrink-0 text-muted-foreground [&>svg]:size-4">{definition.icon}</span>
             <span className="min-w-0 flex-1 text-sm font-medium">{definition.label}</span>
             {queueStatus(definition.key)}
@@ -209,23 +184,26 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
         ))}</div>
       </section>
 
-      <section id="accountant-queue-records" className="flex min-w-0 flex-col rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-queue-title" aria-live="polite">
-        <div className="border-b px-5 py-4"><h3 id="accountant-queue-title" className="font-semibold">{activeDef.label}</h3><p className="mt-1 text-xs text-muted-foreground">{activeDef.hint}</p></div>
-        <div className="flex-1 p-(--panel-padding)">
-          {stateNotice(activeQueue)}
+      <section id="accountant-queue-records" className="flex min-w-0 flex-col overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-queue-title" aria-live="polite">
+        <div className="border-b px-4 py-3 xl:px-5 xl:py-4">
+          <h3 id="accountant-queue-title" className="font-semibold leading-6">{activeDef.label}</h3>
+          <p className="mt-1 text-xs leading-4 text-muted-foreground">{activeDef.hint}</p>
+        </div>
+        <div className="flex-1">
+          {activeQueue.state.status !== "ready" && <div className="p-(--panel-padding)">{stateNotice(activeQueue)}</div>}
           {activeQueue.state.status === "ready" && (activeRows.length === 0
-            ? <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 rounded-(--panel-radius) bg-muted/30 p-(--group-gap) text-center"><CheckCheck className="size-7 text-muted-foreground" /><p className="text-sm font-medium">{tr("queueClear", "Nothing waiting in this queue")}</p><p className="max-w-xs text-xs text-muted-foreground">{tr("queueClearHint", "New items appear here as your accounting work progresses.")}</p></div>
+            ? <div className="p-(--panel-padding)"><div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 rounded-(--panel-radius) bg-muted/30 p-(--group-gap) text-center"><CheckCheck className="size-7 text-muted-foreground" /><p className="text-sm font-medium">{tr("queueClear", "Nothing waiting in this queue")}</p><p className="max-w-xs text-xs text-muted-foreground">{tr("queueClearHint", "New items appear here as your accounting work progresses.")}</p></div></div>
             : <div className="divide-y">{(showAll ? activeRows : activeRows.slice(0, 6)).map((row) => {
               const href = recordLink(row, selectedQueue)
               const due = overviewDueDate(row)
               const statement = model.statementsById.get(String(row.statementId ?? row.statement_id))
               const body = <><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{overviewLabel(row)}</span><span className="mt-1 block text-xs text-muted-foreground">{due ? `${tr("due", "Due")} ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(due)}` : overviewTag(row.state) || tr("reviewRecord", "Review record")}</span></span><span className="max-w-[45%] break-words text-right text-xs tabular-nums">{recordAmount(row, selectedQueue === "overdue" || selectedQueue === "bills-due")}</span><ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground" /></>
-              const className = "flex w-full items-center gap-3 rounded-md py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring"
+              const className = "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring xl:px-5"
               return href ? <Link href={href} key={String(row.id)} className={className}>{body}</Link> : <button type="button" key={String(row.id)} className={className} onClick={() => selectedQueue === "bank-lines" && statement ? onOpenBankLine(row, statement) : onNavigate(activeDef.tab)}>{body}</button>
             })}</div>)}
-          {!showAll && activeRows.length > 6 && <Button variant="ghost" size="sm" className="mt-3 w-full" onClick={() => setShowAll(true)}>{tr("showAll", "Show all records")} ({activeRows.length})</Button>}
+          {!showAll && activeRows.length > 6 && <div className="border-t p-2"><Button variant="ghost" size="sm" className="w-full" onClick={() => setShowAll(true)}>{tr("showAll", "Show all records")} ({activeRows.length})</Button></div>}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 xl:px-5">
           {selectedQueue === "overdue" && activeQueue.state.status === "ready" ? money(activeQueue, tr("noOutstanding", "No outstanding balance")) : <span className="text-xs text-muted-foreground">{tr("liveWorkspace", "Current company workspace")}</span>}
           {queueHref ? <Link href={queueHref} className="inline-flex min-h-8 items-center gap-2 text-sm font-medium text-primary hover:underline pointer-coarse:min-h-11">{tr("openQueue", "Open filtered list")}<ArrowRight className="size-4" /></Link>
             : <Button variant="ghost" size="sm" onClick={() => onNavigate(activeDef.tab)}>{selectedQueue === "bills-due" ? tr("allBills", "All vendor bills") : tr("openWorkspace", "Open workspace")}<ArrowRight /></Button>}
@@ -237,8 +215,8 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     <AccountantInsights key={`${data.organizationId}:${data.companyId}`} data={data} now={now} historyPeriod={historyPeriod} onHistoryPeriodChange={setHistoryPeriod} />
 
     <section className={`${workspaceStyles.surface} min-w-0 overflow-hidden`} aria-labelledby="accountant-activity-title">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4">
-        <div><h3 id="accountant-activity-title" className={workspaceStyles.sectionTitle}>{tr("activityTitle", "Document activity")}</h3><p className={`${workspaceStyles.sectionDescription} mt-1`}>{tr("activityHint", "Posted invoices and vendor bills in the selected analysis period")}</p></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 xl:px-5 xl:py-4">
+        <div><h3 id="accountant-activity-title" className="font-semibold leading-6">{tr("activityTitle", "Document activity")}</h3><p className="mt-1 text-xs leading-4 text-muted-foreground">{tr("activityHint", "Posted invoices and vendor bills in the selected analysis period")}</p></div>
         {model.activity.state.status === "ready" && <Badge variant="secondary" className="gap-2 tabular-nums">{tr("activityPosted", "Posted documents")}<span>{activityTotal}</span></Badge>}
       </div>
       <div className="space-y-(--section-gap) p-(--panel-padding)">
@@ -273,10 +251,10 @@ export function AccountantOverview({ data, companyName, onNavigate, onCreateInvo
     </>}
 
     <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-recent-title">
-      <div className="flex items-center justify-between gap-3 border-b px-5 py-4"><div><h3 id="accountant-recent-title" className="font-semibold">{tr("recent", "Recent invoices and bills")}</h3><p className="mt-1 text-xs text-muted-foreground">{tr("recentHint", "Open a document to review its details and next action.")}</p></div><FileText className="size-4 shrink-0 text-muted-foreground" /></div>
-      <div className="px-5">{stateNotice(model.recent)}{model.recent.state.status === "ready" && (model.recent.rows.length === 0
-        ? <p className="py-8 text-center text-sm text-muted-foreground">{tr("noRecent", "Your invoices and bills will appear here.")}</p>
-        : <div className="divide-y">{model.recent.rows.map((row) => <Link key={String(row.id)} href={invoiceRecordHref({ id: row.id, moveType: row.moveType ?? row.move_type })!} className="flex items-center gap-3 py-4 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring">
+      <div className="flex items-center justify-between gap-3 border-b px-4 py-3 xl:px-5 xl:py-4"><div><h3 id="accountant-recent-title" className="font-semibold leading-6">{tr("recent", "Recent invoices and bills")}</h3><p className="mt-1 text-xs leading-4 text-muted-foreground">{tr("recentHint", "Open a document to review its details and next action.")}</p></div><FileText className="size-4 shrink-0 text-muted-foreground" /></div>
+      <div>{model.recent.state.status !== "ready" && <div className="p-(--panel-padding)">{stateNotice(model.recent)}</div>}{model.recent.state.status === "ready" && (model.recent.rows.length === 0
+        ? <p className="px-5 py-8 text-center text-sm text-muted-foreground">{tr("noRecent", "Your invoices and bills will appear here.")}</p>
+        : <div className="divide-y">{model.recent.rows.map((row) => <Link key={String(row.id)} href={invoiceRecordHref({ id: row.id, moveType: row.moveType ?? row.move_type })!} className="flex items-center gap-3 px-4 py-4 transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring xl:px-5">
           <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg border sm:flex"><FileText className="size-4 text-muted-foreground" /></span>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{overviewLabel(row)}</span><span className="mt-1 block text-xs text-muted-foreground">{overviewDate(row) ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(overviewDate(row)!) : "—"}</span></span>
           <span className="max-w-[40%] break-words text-right text-sm tabular-nums">{recordAmount(row)}</span>

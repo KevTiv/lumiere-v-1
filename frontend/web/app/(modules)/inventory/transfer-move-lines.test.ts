@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { detailedOperationRows, moveLinesForTransfer } from './transfer-move-lines';
+import {
+  buildTransferLineMoveParams,
+  detailedOperationRows,
+  moveLinesForTransfer,
+} from './transfer-move-lines';
 
 test('move lines belong to a transfer by picking or by one of its moves', () => {
   const lines = [
@@ -46,4 +50,82 @@ test('operation rows resolve names and never fall back to raw ids', () => {
     quantityDone: 1,
     quantityReserved: 2,
   });
+});
+
+test('buildTransferLineMoveParams links product move to draft transfer and defaults UoM from product', () => {
+  const transfer = {
+    id: 42n,
+    name: 'WH/INT/0001',
+    origin: 'Manual move',
+    state: 'draft',
+    pickingTypeId: 3n,
+    locationId: 10n,
+    locationDestId: 11n,
+  };
+  const products = [
+    { id: 7n, name: 'Coffee Beans', uomId: 5n },
+    { id: 8n, name: 'No UoM Item' },
+  ];
+
+  const params = buildTransferLineMoveParams({
+    companyId: 2n,
+    transfer,
+    productId: '7',
+    quantity: '4.5',
+    products,
+  });
+  assert.equal(params.companyId, 2n);
+  assert.equal(params.pickingId, 42n);
+  assert.equal(params.pickingTypeId, 3n);
+  assert.equal(params.locationId, 10n);
+  assert.equal(params.locationDestId, 11n);
+  assert.equal(params.productId, 7n);
+  assert.equal(params.productUom, 5n);
+  assert.equal(params.productUomQty, 4.5);
+  assert.equal(params.name, 'Coffee Beans');
+  assert.equal(params.origin, 'Manual move');
+
+  const explicitUom = buildTransferLineMoveParams({
+    companyId: 2n,
+    transfer,
+    productId: '7',
+    quantity: 2,
+    productUom: '9',
+    products,
+  });
+  assert.equal(explicitUom.productUom, 9n);
+
+  assert.throws(
+    () =>
+      buildTransferLineMoveParams({
+        companyId: 2n,
+        transfer: { ...transfer, state: 'confirmed' },
+        productId: '7',
+        quantity: 1,
+        products,
+      }),
+    /draft/i,
+  );
+  assert.throws(
+    () =>
+      buildTransferLineMoveParams({
+        companyId: 2n,
+        transfer,
+        productId: '7',
+        quantity: 0,
+        products,
+      }),
+    /greater than zero/i,
+  );
+  assert.throws(
+    () =>
+      buildTransferLineMoveParams({
+        companyId: 2n,
+        transfer,
+        productId: '8',
+        quantity: 1,
+        products,
+      }),
+    /unit of measure/i,
+  );
 });

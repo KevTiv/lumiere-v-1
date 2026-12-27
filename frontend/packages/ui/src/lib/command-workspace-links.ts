@@ -44,12 +44,16 @@ const destinations: readonly WorkspaceDestination[] = [
   { surfaceId: "purchasing", tab: "vendors", key: "vendors", label: "Vendors", aliases: "vendor supplier directory procurement" },
   { surfaceId: "purchasing", tab: "requisitions", key: "purchaseAgreements", label: "Purchase agreements", aliases: "requisition blanket agreement rfq tender" },
 
-  // Inventory & Warehouse
-  { surfaceId: "warehouse", tab: "transfers", key: "stockTransfers", label: "Stock transfers", aliases: "stock transfer delivery movement picking" },
-  { surfaceId: "warehouse", tab: "stock", key: "stockOnHand", label: "Stock on hand", aliases: "stock quant inventory balance availability" },
-  { surfaceId: "warehouse", tab: "cycle-counts", key: "cycleCounts", label: "Cycle counts", aliases: "cycle counts stocktake inventory audit variance" },
-  { surfaceId: "warehouse", tab: "replenishment", key: "replenishmentRules", label: "Replenishment rules", aliases: "replenishment reorder point min max" },
-  { surfaceId: "products", tab: "product-categories", key: "productCategories", label: "Product categories", aliases: "product category catalog taxonomy" },
+  // Inventory
+  { surfaceId: "inventory", tab: "products", key: "productCatalog", label: "Products", aliases: "product catalog sku item" },
+  { surfaceId: "inventory", tab: "transfers", key: "stockTransfers", label: "Stock transfers", aliases: "stock transfer delivery movement picking" },
+  { surfaceId: "inventory", tab: "stock", key: "stockOnHand", label: "Stock on hand", aliases: "stock quant inventory balance availability" },
+  { surfaceId: "inventory", tab: "cycle-counts", key: "cycleCounts", label: "Cycle counts", aliases: "cycle counts stocktake inventory audit variance" },
+  { surfaceId: "inventory", tab: "replenishment", key: "replenishmentRules", label: "Replenishment rules", aliases: "replenishment reorder point min max" },
+  { surfaceId: "inventory", tab: "product-categories", key: "productCategories", label: "Product categories", aliases: "product category catalog taxonomy" },
+
+  // Helpdesk
+  { surfaceId: "helpdesk", tab: "tickets", key: "helpdeskTickets", label: "Support tickets", aliases: "helpdesk ticket support issue sla" },
 
   // HR
   { surfaceId: "hr", tab: "employees", key: "employees", label: "Employees", aliases: "employee staff directory team hr" },

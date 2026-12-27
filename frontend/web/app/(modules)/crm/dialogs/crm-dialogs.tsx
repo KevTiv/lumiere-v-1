@@ -9,7 +9,6 @@ import {
   RuntimeFormModal,
   mergeSelectOptionsByFieldName,
   newLeadForm,
-  newOpportunityForm,
   type EntityRow,
   type FormConfig,
 } from '@lumiere/ui';
@@ -100,6 +99,7 @@ export function CrmDialogs({
   const {
     activityForm,
     opportunityStageOptions,
+    newOpportunityFormConfig,
     lostReasonSelectOptions,
     csvImportTitle,
     buildConvertLeadForm,
@@ -169,7 +169,7 @@ export function CrmDialogs({
         onOpenChange={(open) => !open && setQuickActionForm(null)}
         staticConfig={
           quickActionForm?.action === 'createOpportunity'
-            ? newOpportunityForm(t, opportunityStageOptions)
+            ? newOpportunityFormConfig
             : quickActionForm?.action === 'createActivity'
               ? activityForm
               : (quickActionForm?.form ?? newLeadForm(t))

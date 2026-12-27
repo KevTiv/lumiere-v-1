@@ -128,11 +128,13 @@
         "viewTable": "Table",
         "viewKanban": "Kanban",
         "emptyColumn": "Drop opportunities here",
+        "noCustomer": "No customer",
         "moveFailed": "Failed to move opportunity",
         "newOpportunity": "New Opportunity"
       },
       "columns": {
         "name": "Opportunity",
+        "partnerName": "Customer",
         "stageName": "Stage",
         "priority": "Priority",
         "expectedRevenue": "Expected Revenue",
@@ -335,12 +337,15 @@
         "description": "Create a new sales opportunity",
         "sections": {
           "opportunity": "Opportunity",
+          "customer": "Customer",
           "value": "Value and expected close",
           "followUp": "Follow-up and notes"
         },
         "fields": {
           "name": "Opportunity Name",
           "namePlaceholder": "Enterprise deal — Acme Corp",
+          "partner": "Customer",
+          "partnerPlaceholder": "Select a customer (optional)",
           "stage": "Pipeline stage",
           "stageId": "Stage ID",
           "stageIdPlaceholder": "e.g. 1",

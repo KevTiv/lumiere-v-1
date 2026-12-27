@@ -5,11 +5,12 @@ import { AskAboutWorkspaceRecord } from '../../../../components/ask-about-record
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Clock, ListTodo, MoreHorizontal } from 'lucide-react';
+import { Clock, FileDiff, ListTodo, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from '@lumiere/i18n';
 import {
   Button,
   EntityDetail,
+  EntityLabelsProvider,
   EntityView,
   Empty,
   EmptyContent,
@@ -25,8 +26,10 @@ import {
   SmartButtons,
   buildModuleTabHref,
   editProjectForm,
+  labelsFromRows,
   mergeSelectOptionsForFields,
   newProjectForm,
+  projectScopedChangeOrderForm,
   projectsTableConfig,
   tasksTableConfig,
   timesheetsTableConfig,
@@ -56,8 +59,14 @@ import { formatTimestampLike, humanizeEnumValue } from '@lumiere/ui/lib/entity-r
 import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { useContacts } from '@lumiere/query-hooks/hooks/crm';
 import { usePricelists } from '@lumiere/query-hooks/hooks/sales';
+import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
 import {
+  useApplyProjectChangeOrder,
   useCreateProject,
+  useCreateProjectChangeOrder,
+  useEmployees,
+  useProjectBaselines,
+  useProjectChangeOrders,
   useProjects,
   useSetProjectActive,
   useTasks,
@@ -65,9 +74,11 @@ import {
   useUpdateProject,
   useUpdateTaskState,
 } from '@lumiere/query-hooks/hooks/projects';
+import { useRBAC } from '@lumiere/ui/lib/rbac-context';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { contactRowsToPartnerSelectOptions, pricelistRowsToSelectOptions } from '@/lib/form-lookup';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
+import { recordListRoute } from '@/lib/record-list-route';
 import { useProjectsModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { projectsParamsToJson, toCreateProjectParams, toUpdateProjectParams } from '@/lib/projects-create-params';
@@ -83,6 +94,7 @@ import {
   rowsOfProject,
   taskBoardState,
 } from '../project-record';
+import { ProjectChangeOrdersPanel } from '../project-change-orders-panel';
 
 interface ProjectPageClientProps {
   projectId: string;
@@ -95,7 +107,7 @@ interface ProjectPageClientProps {
 
 type Row = Record<string, unknown>;
 
-const TAB_IDS = ['overview', 'tasks', 'board', 'timesheets', 'discussion', 'audit'] as const;
+const TAB_IDS = ['overview', 'tasks', 'board', 'timesheets', 'change-orders', 'discussion', 'audit'] as const;
 type TabId = (typeof TAB_IDS)[number];
 
 export function ProjectPageClient(props: ProjectPageClientProps) {
@@ -129,16 +141,25 @@ function ProjectPageLoaded({
   const { data: timesheets = [] } = useTimesheets(orgId, initialTimesheets as never);
   const { data: pricelists = [] } = usePricelists(orgId, initialPricelists as never);
   const { data: contacts = [] } = useContacts(orgId);
+  const { data: employees = [] } = useEmployees(orgId);
+  const { data: currencies = [] } = useCurrencies();
+  const { data: changeOrders = [] } = useProjectChangeOrders(orgId);
+  const { data: projectBaselines = [] } = useProjectBaselines(orgId);
+  const { checkPermission, permissionsReady } = useRBAC();
   const updateProject = useUpdateProject(orgId, operatingCompanyId);
   const updateTaskState = useUpdateTaskState(orgId);
   const setProjectActive = useSetProjectActive(orgId);
   const createProject = useCreateProject(orgId, operatingCompanyId);
+  const createChangeOrder = useCreateProjectChangeOrder(orgId, operatingCompanyId);
+  const applyChangeOrder = useApplyProjectChangeOrder(orgId, operatingCompanyId);
 
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [creatingChangeOrder, setCreatingChangeOrder] = useState(false);
+  const [createChangeOrderError, setCreateChangeOrderError] = useState<string | null>(null);
 
   const project = useMemo(
     () => (projects as unknown as Row[]).find((row) => String(row.id) === projectId),
@@ -151,11 +172,50 @@ function ProjectPageLoaded({
     [tasks, projectId],
   );
   const ownTimesheets = useMemo(() => rowsOfProject(timesheets as unknown as Row[], projectId), [timesheets, projectId]);
+  const ownChangeOrders = useMemo(
+    () => rowsOfProject(changeOrders as unknown as Row[], projectId),
+    [changeOrders, projectId],
+  );
+  const ownBaseline = useMemo(
+    () =>
+      (projectBaselines as unknown as Row[]).find(
+        (row) => String(row.projectId ?? row.project_id ?? '') === projectId,
+      ) ?? null,
+    [projectBaselines, projectId],
+  );
+  const entityLabels = useMemo(
+    () => ({
+      projectId: labelsFromRows(projects as unknown as Row[]),
+      partnerId: labelsFromRows(contacts as unknown as Row[]),
+      taskId: labelsFromRows(tasks as unknown as Row[]),
+      employeeId: labelsFromRows(employees as unknown as Row[]),
+      currencyId: labelsFromRows(currencies as unknown as Row[]),
+    }),
+    [projects, contacts, tasks, employees, currencies],
+  );
+  const projectCurrencyCode = useMemo(() => {
+    const cid = project?.currencyId ?? project?.currency_id;
+    if (cid == null) return undefined;
+    const match = (currencies as unknown as Row[]).find((c) => String(c.id) === String(cid));
+    const code = String(match?.code ?? match?.name ?? '').trim();
+    return code || undefined;
+  }, [project, currencies]);
+  const canCreateChangeOrder =
+    permissionsReady !== false &&
+    operatingCompanyId > 0n &&
+    checkPermission('project_change_order', 'create').allowed;
+  const canApplyChangeOrder =
+    permissionsReady !== false &&
+    operatingCompanyId > 0n &&
+    checkPermission('project_change_order', 'write').allowed;
 
+  const projectsFallbackHref = buildModuleTabHref('projects', 'projects');
+  const projectsReturnHref = recordListRoute(searchParams.get('returnTo'), projectsFallbackHref);
   const navigation = useRecordNavigation<Row>({
     rows: projects as unknown as Row[],
     currentId: projectId,
     basePath: '/projects',
+    returnHref: projectsReturnHref === projectsFallbackHref ? undefined : projectsReturnHref,
     labelOf: (row) => String(row.name || row.id),
   });
 
@@ -200,7 +260,7 @@ function ProjectPageLoaded({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" size="sm" render={<Link href={buildModuleTabHref('projects', 'projects')} />} nativeButton={false}>
+          <Button variant="outline" size="sm" render={<Link href={projectsReturnHref} />} nativeButton={false}>
             {t('projects.page.backToProjects', { defaultValue: 'Back to projects' })}
           </Button>
         </EmptyContent>
@@ -298,21 +358,21 @@ function ProjectPageLoaded({
       {
         onSuccess: () => {
           showWorkflowToast({ kind: 'success', title: action === 'archive' ? t('projects.page.archived', { defaultValue: 'Project archived' }) : t('projects.page.unarchived', { defaultValue: 'Project unarchived' }), description: label });
-          if (action === 'archive') router.push(buildModuleTabHref('projects', 'projects'));
+          if (action === 'archive') router.push(projectsReturnHref);
         },
         onError: (error) => showWorkflowToast({ kind: 'error', title: t('common.error.title'), description: error.message }),
       },
     );
 
   return (
-    <>
+    <EntityLabelsProvider value={entityLabels}>
       <div className="min-w-0 space-y-(--section-gap)">
       <RelatedProductionJobs source="project" recordId={String(projectId)} companyId={operatingCompanyId} />
       <RecordPage
         testIdPrefix="project"
         breadcrumbs={[
           { label: t('nav.projects', { defaultValue: 'Projects' }), href: '/projects' },
-          { label: t('projects.projects.title'), href: buildModuleTabHref('projects', 'projects') },
+          { label: t('projects.projects.title'), href: projectsReturnHref },
           { label },
         ]}
         title={label}
@@ -336,6 +396,13 @@ function ProjectPageLoaded({
                 count: ownTimesheets.length,
                 icon: <Clock className="h-4 w-4" />,
                 onClick: () => setActiveTab('timesheets'),
+              },
+              {
+                id: 'change-orders',
+                label: t('projects.changeOrders.title', { defaultValue: 'Change orders' }),
+                count: ownChangeOrders.length,
+                icon: <FileDiff className="h-4 w-4" />,
+                onClick: () => setActiveTab('change-orders'),
               },
             ]}
           />
@@ -469,6 +536,14 @@ function ProjectPageLoaded({
                   <span className="truncate text-muted-foreground">{t('projects.timesheets.title', { defaultValue: 'Timesheets' })}</span>
                   <span className="shrink-0 font-medium tabular-nums text-foreground">{ownTimesheets.length}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('change-orders')}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40"
+                >
+                  <span className="truncate text-muted-foreground">{t('projects.changeOrders.title', { defaultValue: 'Change orders' })}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-foreground">{ownChangeOrders.length}</span>
+                </button>
                 <Link
                   href="/tasks"
                   className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
@@ -477,7 +552,7 @@ function ProjectPageLoaded({
                   <span className="shrink-0 font-medium text-primary">→</span>
                 </Link>
                 <Link
-                  href={buildModuleTabHref('projects', 'projects')}
+                  href={projectsReturnHref}
                   className="flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted/40"
                 >
                   <span className="truncate text-muted-foreground">{t('projects.page.allProjects', { defaultValue: 'All projects' })}</span>
@@ -547,6 +622,31 @@ function ProjectPageLoaded({
             label: t('projects.timesheets.title', { defaultValue: 'Timesheets' }),
             content: (
               <EntityView config={{ ...timesheetsTableConfig(t), title: '', description: undefined }} data={ownTimesheets} useCard={false} />
+            ),
+          },
+          {
+            id: 'change-orders',
+            label: t('projects.changeOrders.title', { defaultValue: 'Change orders' }),
+            content: (
+              <ProjectChangeOrdersPanel
+                projectId={projectId}
+                projectName={label}
+                currencyCode={projectCurrencyCode}
+                changeOrders={ownChangeOrders}
+                tasks={ownTasks}
+                baseline={ownBaseline}
+                projectLabels={entityLabels.projectId}
+                canCreate={canCreateChangeOrder}
+                canApply={canApplyChangeOrder}
+                isApplying={applyChangeOrder.isPending}
+                onNewChangeOrder={() => {
+                  setCreateChangeOrderError(null);
+                  setCreatingChangeOrder(true);
+                }}
+                onApplyChangeOrder={async ({ changeOrderId, metadata }) => {
+                  await applyChangeOrder.mutateAsync({ changeOrderId, metadata });
+                }}
+              />
             ),
           },
           {
@@ -632,6 +732,64 @@ function ProjectPageLoaded({
         />
       ) : null}
 
+      {creatingChangeOrder ? (
+        <FormModal
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setCreatingChangeOrder(false);
+              setCreateChangeOrderError(null);
+            }
+          }}
+          config={projectScopedChangeOrderForm(t)}
+          isPending={createChangeOrder.isPending}
+          closeOnSubmit={false}
+          submitError={createChangeOrderError}
+          onSubmit={async (formData) => {
+            setCreateChangeOrderError(null);
+            const name = String(formData.name ?? '').trim();
+            if (!name) {
+              const message = t('projects.changeOrders.nameRequired', {
+                defaultValue: 'Enter a name for the change order before saving.',
+              });
+              setCreateChangeOrderError(message);
+              throw new Error(message);
+            }
+            const budgetDelta = Number(formData.budgetDelta ?? 0);
+            const plannedHoursDelta = Number(formData.plannedHoursDelta ?? 0);
+            const rateDeltaPercent = Number(formData.rateDeltaPercent ?? 0);
+            try {
+              await createChangeOrder.mutateAsync({
+                projectId: id,
+                name,
+                description:
+                  formData.description != null && String(formData.description).trim() !== ''
+                    ? String(formData.description).trim()
+                    : null,
+                scopeDelta:
+                  formData.scopeDelta != null && String(formData.scopeDelta).trim() !== ''
+                    ? String(formData.scopeDelta).trim()
+                    : null,
+                budgetDelta: Number.isFinite(budgetDelta) ? budgetDelta : 0,
+                plannedHoursDelta: Number.isFinite(plannedHoursDelta) ? plannedHoursDelta : 0,
+                rateDeltaPercent: Number.isFinite(rateDeltaPercent) ? rateDeltaPercent : 0,
+                metadata: null,
+              });
+              setCreatingChangeOrder(false);
+              showWorkflowToast({
+                kind: 'success',
+                title: t('projects.changeOrders.created', { defaultValue: 'Change order created' }),
+                description: name,
+              });
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error);
+              setCreateChangeOrderError(message);
+              throw error;
+            }
+          }}
+        />
+      ) : null}
+
       <AlertDialog open={confirmArchive} onOpenChange={setConfirmArchive}>
         <AlertDialogContent data-testid="project-archive-confirm">
           <AlertDialogHeader>
@@ -651,6 +809,6 @@ function ProjectPageLoaded({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </EntityLabelsProvider>
   );
 }

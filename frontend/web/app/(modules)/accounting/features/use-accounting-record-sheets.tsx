@@ -25,6 +25,12 @@ import {
 import { invoiceRecordHref } from "../invoice-record"
 import type { AccountMove } from "@lumiere/query-hooks/hooks/accounting"
 import { BankStatementImportLinesSection } from "../read-sections"
+import {
+  bankStatementLineCurrency,
+  bankStatementLineDescription,
+  bankStatementLineFormattedAmount,
+  bankStatementLinePartner,
+} from "../bank-statement-line-display"
 import { Button } from "@lumiere/ui/components/button"
 import type { AccountingDataBundle } from "./use-accounting-data"
 import type { AccountingDialogState } from "./use-accounting-dialog-state"
@@ -53,7 +59,7 @@ export function useAccountingRecordSheets({
 }: UseAccountingRecordSheetsParams) {
   const { t } = useTranslation()
   const {
-    accountMoveLines, bankStatementLines, products, productsRead,
+    accountMoveLines, bankStatementLines, currencies, products, productsRead,
   } = data
   const {
     partnerLabelMap, journalLabelMap, accountLabelMap, currencyLabelMap, sourceDocumentLabelMap,
@@ -106,6 +112,12 @@ export function useAccountingRecordSheets({
 
   const bankStatementRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const status = bankStatementStateBadges(t)
+    const currencyCodeMap = new Map<string, string>()
+    for (const currency of currencies as EntityRow[]) {
+      if (currency.id == null) continue
+      const code = String(currency.code ?? currency.name ?? "").trim().toUpperCase()
+      if (code) currencyCodeMap.set(String(currency.id), code)
+    }
     return {
       titleKey: "name",
       statusKey: "state",
@@ -120,9 +132,15 @@ export function useAccountingRecordSheets({
           label: t("accounting.bankStatementDetail.linesHeading"),
           content: (record) => {
             const statementId = String(record.id ?? "")
-            const lines = (bankStatementLines as EntityRow[]).filter(
-              (line) => String(line.statementId ?? line.statement_id) === statementId,
-            )
+            const lines = (bankStatementLines as EntityRow[])
+              .filter((line) => String(line.statementId ?? line.statement_id) === statementId)
+              .map((line) => ({
+                ...line,
+                descriptionLabel: bankStatementLineDescription(line),
+                partnerLabel: bankStatementLinePartner(line, partnerLabelMap),
+                currencyLabel: bankStatementLineCurrency(line, record, currencyCodeMap).display,
+                formattedAmount: bankStatementLineFormattedAmount(line, record, currencyCodeMap),
+              }))
             return (
               <EntityView
                 config={{
@@ -138,14 +156,21 @@ export function useAccountingRecordSheets({
                         type: "relative-date",
                       },
                       {
-                        key: "amount",
-                        label: t("accounting.bankStatementDetail.candidateAmount"),
-                        type: "currency",
-                        align: "right",
+                        key: "descriptionLabel",
+                        label: t("accounting.bankStatementDetail.columnDescription", { defaultValue: "Description" }),
                       },
                       {
-                        key: "partnerId",
-                        label: t("accounting.journalEntries.partner"),
+                        key: "partnerLabel",
+                        label: t("accounting.bankStatementDetail.columnPartner", { defaultValue: "Partner" }),
+                      },
+                      {
+                        key: "currencyLabel",
+                        label: t("accounting.bankStatementDetail.columnCurrency", { defaultValue: "Currency" }),
+                      },
+                      {
+                        key: "formattedAmount",
+                        label: t("accounting.bankStatementDetail.candidateAmount"),
+                        align: "right",
                       },
                       {
                         key: "isReconciled",
@@ -185,7 +210,7 @@ export function useAccountingRecordSheets({
         },
       ],
     }
-  }, [t, bankStatementLines, orgId, operatingCompanyId, journalLabelMap])
+  }, [t, bankStatementLines, currencies, orgId, operatingCompanyId, journalLabelMap, partnerLabelMap])
 
   const accountMoveRecordSheet = useMemo((): EntityRecordSheetConfig => {
     const moveStatus = {

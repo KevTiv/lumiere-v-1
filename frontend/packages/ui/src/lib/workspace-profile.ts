@@ -9,7 +9,7 @@ const FINANCE_MODULES = new Set([
 const ALPHA_MODULES = new Set(["products", "warehouse", "inventory", "fleet", "farm-batches"])
 const FINANCE_SUPPORT = new Set([
   "overview", "tasks", "approvals", "documents", "calendar", "settings",
-  "ai-assistant",
+  "forensics", "ai-assistant",
 ])
 const ALPHA_IMPORT_TARGETS = new Set([
   "contact", "vendor", "lead", "product", "stock_location", "sale_order", "purchase_order", "opportunity",

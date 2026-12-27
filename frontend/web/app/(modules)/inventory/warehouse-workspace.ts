@@ -61,6 +61,7 @@ const ACTION_PERMISSIONS: Readonly<Record<string, EntitySurfacePermission>> = {
   "open-cycle-wizard": { resource: "stock_cycle_count", action: "read" },
   "schedule-replenishment-run": { resource: "replenishment_rule", action: "write" },
   "cancel-replenishment-run": { resource: "replenishment_rule", action: "write" },
+  "add-transfer-product": { resource: "stock_move", action: "create" },
   "confirm-picking": { resource: "stock_picking", action: "write" },
   "assign-picking": { resource: "stock_picking", action: "write" },
   "assign-user-picking": { resource: "stock_picking", action: "write" },

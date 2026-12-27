@@ -14,10 +14,12 @@ const ids = (options: Parameters<typeof buildNavGroups>[1]) =>
 describe("Finance Alpha global discovery", () => {
   it("includes the expanded workspaces and removes empty groups", () => {
     expect(ids({ workspaceProfile: "finance-alpha" }).sort()).toEqual([
-      "accounting", "approvals", "calendar", "crm", "documents", "expenses", "fleet", "inventory",
-      "overview", "products", "purchasing", "reports", "sales", "settings", "subscriptions", "tasks", "warehouse",
+      "accounting", "approvals", "calendar", "crm", "documents", "expenses", "fleet", "forensics", "helpdesk", "inventory",
+      "overview", "purchasing", "reports", "sales", "settings", "subscriptions", "tasks",
       "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "ai-harness", "ai-skills",
     ].sort())
+    expect(ids({ workspaceProfile: "finance-alpha", isAdmin: false })).not.toContain("forensics")
+    expect(ids({ workspaceProfile: "finance-alpha", isAdmin: true })).toContain("forensics")
     expect(buildNavGroups((key) => key, { workspaceProfile: "finance-alpha" })
       .every((group) => group.items.length > 0)).toBe(true)
     expect(isWorkspaceSurfaceVisible("finance-alpha", "unknown-module")).toBe(false)
@@ -32,7 +34,7 @@ describe("Finance Alpha global discovery", () => {
 
   it("hides deferred Alpha features across discovery and Settings while keeping the full profile available", () => {
     const finance = ids({ workspaceProfile: "finance-alpha" })
-    for (const id of ["messages", "helpdesk", "iot", "journal", "notebook"]) {
+    for (const id of ["messages", "iot", "journal", "notebook"]) {
       expect(finance).not.toContain(id)
       expect(isWorkspaceSurfaceVisible("finance-alpha", id)).toBe(false)
       expect(isWorkspaceSurfaceVisible("full", id)).toBe(true)
@@ -53,10 +55,10 @@ describe("Finance Alpha global discovery", () => {
     expect(isWorkspaceFormModuleVisible("finance-alpha", "products")).toBe(true)
     expect(isWorkspaceFormModuleVisible("finance-alpha", "warehouse")).toBe(true)
     expect(visible.map((module) => module.id)).toContain("inventory")
-    for (const id of ["hr", "projects", "manufacturing", "proposals"]) {
+    for (const id of ["hr", "projects", "manufacturing", "proposals", "helpdesk"]) {
       expect(visible.map((module) => module.id)).toContain(id)
     }
-    for (const id of ["helpdesk", "forensic"]) {
+    for (const id of ["forensic"]) {
       expect(visible.map((module) => module.id)).not.toContain(id)
       expect(formRegistry.getByModule(id).length).toBeGreaterThan(0)
     }
@@ -83,16 +85,26 @@ describe("Finance Alpha global discovery", () => {
     expect(isWorkspaceHrefVisible("finance-alpha", "/fleet/vehicles/1?tab=service")).toBe(true)
   })
 
-  it("keeps the bounded catalog and warehouse distinct from the full Inventory workspace", () => {
+  it("consolidates Inventory into one navigation entry while keeping Activity log labeled cleanly", () => {
     const full = ids({ workspaceProfile: "full" })
     const alpha = ids({ workspaceProfile: "finance-alpha" })
-    expect(full.filter((id) => id === "products")).toHaveLength(1)
+    expect(full.filter((id) => id === "products")).toHaveLength(0)
+    expect(full.filter((id) => id === "warehouse")).toHaveLength(0)
     expect(full.filter((id) => id === "inventory")).toHaveLength(1)
-    expect(full.filter((id) => id === "warehouse")).toHaveLength(1)
-    expect(alpha.filter((id) => id === "products")).toHaveLength(1)
-    expect(alpha).toContain("fleet")
-    expect(alpha.filter((id) => id === "warehouse")).toHaveLength(1)
+    expect(alpha.filter((id) => id === "products")).toHaveLength(0)
+    expect(alpha.filter((id) => id === "warehouse")).toHaveLength(0)
     expect(alpha.filter((id) => id === "inventory")).toHaveLength(1)
+    expect(alpha).toContain("fleet")
+    expect(alpha).toContain("helpdesk")
     expect(alpha).not.toContain("map")
+    const forensicsItem = buildNavGroups(
+      (key, opts) => opts?.defaultValue ?? key,
+      { workspaceProfile: "finance-alpha", isAdmin: true },
+    ).flatMap((g) => g.items).find((i) => i.surfaceId === "forensics")
+    expect(forensicsItem).toMatchObject({
+      label: "Activity log",
+      href: "/forensics",
+      resource: "admin:audit-log",
+    })
   })
 })

@@ -321,6 +321,11 @@
       "reason": "trusted registered reconstruction service only; never exposed through the session BFF"
     },
     {
+      "name": "apply_project_change_order",
+      "exposure": "session",
+      "reason": "invoked by project detail page change order apply dialog; enforces project permission and company/organization scope"
+    },
+    {
       "name": "apply_proposal_analysis",
       "exposure": "session",
       "reason": "reviewed proposal reducer: requires proposal write permission and validates organization/company scope before every write"

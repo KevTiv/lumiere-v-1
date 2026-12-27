@@ -1,7 +1,12 @@
+import type { Metadata } from "next"
 import { Suspense } from "react"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState, serverPrefetchQueryLists } from "@/lib/server-query"
 import { PurchasingClient } from "./purchasing-client"
+
+export const metadata: Metadata = {
+  title: "Purchasing",
+}
 
 const SSR_RESOURCES = [
   "purchase-orders",

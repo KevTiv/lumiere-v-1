@@ -4,8 +4,10 @@ import { describe, it } from "node:test"
 import {
   toUpdateContactParams,
   toUpdateLeadDetailsParams,
+  toUpdateOpportunityParams,
   toUpdateOpportunityStageParams,
 } from "./crm-update-params"
+import { toCreateOpportunityParams } from "./crm-create-params"
 
 describe("toUpdateContactParams", () => {
   it("returns null for an empty form", () => {
@@ -92,5 +94,43 @@ describe("toUpdateOpportunityStageParams", () => {
     assert.deepEqual(toUpdateOpportunityStageParams({ stageId: 7 }), {
       stageId: 7n,
     })
+  })
+})
+
+describe("opportunity customer partnerId wiring", () => {
+  it("carries optional partnerId when creating an opportunity and rejects invalid IDs", () => {
+    const withPartner = toCreateOpportunityParams({
+      name: "Enterprise deal",
+      stageId: "2",
+      partnerId: "14",
+      expectedRevenue: 5000,
+    })
+    assert.equal(withPartner?.name, "Enterprise deal")
+    assert.equal(withPartner?.stageId, 2n)
+    assert.equal(withPartner?.partnerId, 14n)
+
+    const withoutPartner = toCreateOpportunityParams({
+      name: "Walk-in deal",
+      stageId: "2",
+      partnerId: "",
+    })
+    assert.equal(withoutPartner?.stageId, 2n)
+    assert.equal(withoutPartner?.partnerId, undefined)
+
+    assert.equal(
+      toCreateOpportunityParams({
+        name: "Invalid customer",
+        stageId: "2",
+        partnerId: "not-a-number",
+      }),
+      null,
+    )
+  })
+
+  it("carries partnerId in opportunity updates", () => {
+    assert.deepEqual(toUpdateOpportunityParams({ partnerId: "14" }), {
+      partnerId: 14n,
+    })
+    assert.equal(toUpdateOpportunityParams({ partnerId: "bad-id" }), null)
   })
 })

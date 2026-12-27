@@ -17,16 +17,31 @@ import { SavedRunObservation } from "./run-observation-panel"
 import { parseReportReadiness, type ReportReadiness } from "../../../lib/report-readiness"
 import { isAgentAvailableForCompany } from "./agent-company-scope"
 
-export function ReportAnalysisPanel({ organizationId, companies, savedRun }: {
+export function ReportAnalysisPanel({
+  organizationId,
+  companies,
+  savedRun,
+  defaultCompanyId,
+  runHrefBase = "/ai-harness",
+  historyHref = "/ai-harness?tab=run-lifecycle",
+}: {
   organizationId: bigint
   companies: readonly CompanyLookupRow[]
   savedRun?: { companyId: number; runId: number }
+  defaultCompanyId?: number
+  runHrefBase?: string
+  historyHref?: string
 }) {
   const { t } = useTranslation()
   const companyOptions = companyRowsToSelectOptions(companies)
-  const [companyId, setCompanyId] = useState(() =>
-    companyOptions.find((company) => company.value === String(savedRun?.companyId))?.value ?? companyOptions[0]?.value ?? "",
+  const [chosenCompanyId, setCompanyId] = useState<string | null>(() =>
+    savedRun ? String(savedRun.companyId) : null,
   )
+  const companyId =
+    companyOptions.find((company) => company.value === chosenCompanyId)?.value ??
+    companyOptions.find((company) => defaultCompanyId != null && defaultCompanyId > 0 && company.value === String(defaultCompanyId))?.value ??
+    companyOptions[0]?.value ??
+    ""
   const [agentId, setAgentId] = useState("")
   const [query, setQuery] = useState("")
   const agents = useAiAgents(Number(organizationId), organizationId > 0n)
@@ -131,7 +146,7 @@ export function ReportAnalysisPanel({ organizationId, companies, savedRun }: {
     </Card>
     {analysis.isError && <Alert variant="destructive"><AlertDescription>
       <p>{blockedBeforeDispatch?.status === "blocked" ? t(`aiHarness.reportReadiness.${blockedBeforeDispatch.code}`) : t("aiHarness.reportAnalysis.failed")}</p>
-      {!blockedBeforeDispatch && <a className="underline" href="/ai-harness?tab=run-lifecycle">{t("aiHarness.reportAnalysis.history")}</a>}
+      {!blockedBeforeDispatch && <a className="underline" href={historyHref}>{t("aiHarness.reportAnalysis.history")}</a>}
     </AlertDescription></Alert>}
     {analysis.data && <Card>
       <CardHeader>
@@ -140,7 +155,7 @@ export function ReportAnalysisPanel({ organizationId, companies, savedRun }: {
       </CardHeader>
       <CardContent className="flex flex-col gap-(--section-gap)">
         <p className="whitespace-pre-wrap">{analysis.data.summary}</p>
-        {run && run.run_id > 0 && <a className="underline" href={`/ai-harness?tab=report-analysis&companyId=${companyId}&runId=${run.run_id}`}>{t("aiHarness.reportAnalysis.inspect")}</a>}
+        {run && run.run_id > 0 && <a className="underline" href={`${runHrefBase}?tab=report-analysis&companyId=${companyId}&runId=${run.run_id}`}>{t("aiHarness.reportAnalysis.inspect")}</a>}
       </CardContent>
     </Card>}
     {savedRun && String(savedRun.companyId) === companyId

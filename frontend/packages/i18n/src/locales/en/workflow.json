@@ -609,7 +609,7 @@
     "denied": "You do not have permission to read workflow assignments.",
     "team": "Team",
     "allTeams": "All eligible teams",
-    "loaded": "{{count}} assignments loaded",
+    "loaded": "{{count}} assignments",
     "refresh": "Refresh",
     "offline": "You are offline. Reconnect to refresh or update assignments.",
     "readFailed": "Assignments could not be loaded. Refresh to try again.",

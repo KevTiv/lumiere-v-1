@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { HrClient } from "./hr-client"
+
+export const metadata: Metadata = {
+  title: "HR & Payroll",
+}
 
 const SSR_RESOURCES = [
   "employees",

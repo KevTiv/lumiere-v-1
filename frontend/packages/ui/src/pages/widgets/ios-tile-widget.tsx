@@ -151,6 +151,13 @@ function SingleTile({ tile }: { tile: IosTile }) {
 }
 
 export function IosTileWidget({ data }: { data: IosTileData }) {
+  if (data.tiles.length === 0) {
+    return (
+      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+        No items to display yet.
+      </div>
+    )
+  }
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 auto-rows-fr">
       {data.tiles.map((tile) => (

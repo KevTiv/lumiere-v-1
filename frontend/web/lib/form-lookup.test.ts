@@ -6,7 +6,9 @@ import {
   accountJournalRowsToSelectOptions,
   contactRowsToAccountingPartnerSelectOptions,
   expenseSheetRowsToDraftSelectOptions,
+  locationOptionsFromQuantsAndTransfers,
   paymentJournalRowsToSelectOptions,
+  pickingTypeOptionsFromTransfers,
   purchaseOrderLineRowsToEditOptions,
   purchaseOrderLineRowsToReceiveOptions,
   purchaseOrderRowsToSelectOptions,
@@ -121,4 +123,56 @@ test("purchase and expense lookups admit only canonical drafts and open purchase
   assert.deepEqual(ids(purchaseOrderRowsToSelectOptions(rows, { draftOnly: true })), ["1"])
   assert.deepEqual(ids(purchaseOrderLineRowsToEditOptions(rows)), ["1"])
   assert.deepEqual(ids(purchaseOrderLineRowsToReceiveOptions(rows)), ["1", "4"])
+})
+
+test("picking type options offer fixed standard operations for new companies and never raw Type N labels", () => {
+  assert.deepEqual(pickingTypeOptionsFromTransfers([]), [
+    { value: "1", label: "Receipt" },
+    { value: "2", label: "Delivery" },
+    { value: "3", label: "Internal Transfer" },
+  ])
+
+  const fromSingleStepWarehouse = pickingTypeOptionsFromTransfers([], [
+    { id: 1n, name: "Main", active: true, inTypeId: 1n, outTypeId: 1n, intTypeId: 1n },
+  ])
+  assert.deepEqual(fromSingleStepWarehouse, [
+    { value: "1", label: "Receipt" },
+    { value: "2", label: "Delivery" },
+    { value: "3", label: "Internal Transfer" },
+  ])
+
+  const fromDistinctWarehouse = pickingTypeOptionsFromTransfers([], [
+    { id: 1n, name: "Main", active: true, inTypeId: 10n, outTypeId: 11n, intTypeId: 12n },
+  ])
+  assert.deepEqual(fromDistinctWarehouse, [
+    { value: "10", label: "Receipt" },
+    { value: "11", label: "Delivery" },
+    { value: "12", label: "Internal Transfer" },
+  ])
+
+  const fromTransfers = pickingTypeOptionsFromTransfers([
+    { pickingTypeId: 3n },
+    { pickingTypeId: 25n, pickingCode: "outgoing" },
+  ])
+  assert.ok(fromTransfers.every((option) => !/^Type \d+$/i.test(option.label)))
+  assert.equal(fromTransfers.find((o) => o.value === "3")?.label, "Internal Transfer")
+  assert.equal(fromTransfers.find((o) => o.value === "25")?.label, "Delivery")
+})
+
+test("location options resolve real location names instead of Location N fallbacks", () => {
+  const options = locationOptionsFromQuantsAndTransfers(
+    [{ locationId: 12n }],
+    [{ locationId: 12n, locationDestId: 14n, locationDestIdName: "Customers" }],
+    [
+      { id: 12n, name: "Stock", completeName: "WH/Stock", active: true },
+      { id: 13n, name: "Input", completeName: "WH/Input", active: true },
+      { id: 15n, name: "Archived", active: false },
+    ],
+  )
+  assert.deepEqual(options, [
+    { value: "12", label: "WH/Stock" },
+    { value: "13", label: "WH/Input" },
+    { value: "14", label: "Customers" },
+  ])
+  assert.ok(options.every((option) => !/^Loc(ation)?\s+\d+/i.test(option.label)))
 })

@@ -194,7 +194,8 @@ pub(super) fn confirm_stock_picking_impl(
         return Err("Picking must be in draft state to confirm".to_string());
     }
 
-    // Pre-flight: validate every child move belongs to the same company before mutating any
+    // Pre-flight: require at least one active product move and validate every child move belongs to this company before mutating any
+    let mut active_move_count = 0usize;
     for move_record in ctx.db.stock_move().move_by_picking().filter(&picking_id) {
         if move_record.organization_id != organization_id || move_record.company_id != company_id {
             return Err(format!(
@@ -202,6 +203,13 @@ pub(super) fn confirm_stock_picking_impl(
                 move_record.id
             ));
         }
+        if move_record.state != "cancel" {
+            active_move_count += 1;
+        }
+    }
+
+    if active_move_count == 0 {
+        return Err("Add at least one product line before confirming this transfer".to_string());
     }
 
     ctx.db.stock_picking().id().update(StockPicking {

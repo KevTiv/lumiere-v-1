@@ -23,16 +23,24 @@ export type CatalogFinding = {
   products: readonly CatalogProduct[];
 };
 
-export function catalogQualityReviewHref(search: string, open: boolean): string {
+export function catalogQualityReviewHref(
+  search: string,
+  open: boolean,
+  basePath = '/products',
+): string {
   const params = new URLSearchParams(search);
   if (open) {
-    params.delete('tab');
+    if (basePath === '/products') {
+      params.delete('tab');
+    } else {
+      params.set('tab', 'products');
+    }
     params.set(CATALOG_QUALITY_REVIEW_PARAM, '1');
   } else {
     params.delete(CATALOG_QUALITY_REVIEW_PARAM);
   }
   const query = params.toString();
-  return query ? `/products?${query}` : '/products';
+  return query ? `${basePath}?${query}` : basePath;
 }
 
 export function catalogQualityProductId(value: unknown): string | undefined {

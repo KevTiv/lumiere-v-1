@@ -17,6 +17,53 @@ pub(crate) fn is_receivable_or_payable_line_type(account_internal_type: Option<&
         .is_some_and(|t| t.eq_ignore_ascii_case("receivable") || t.eq_ignore_ascii_case("payable"))
 }
 
+/// Reject cross-partner reconciliation between a payment move and an invoice/bill move.
+///
+/// Cross-partner reconciliation is disallowed: if either side identifies a partner,
+/// both sides must reference the same partner.
+pub(crate) fn validate_reconciliation_partners(
+    payment_partner_id: Option<u64>,
+    invoice_partner_id: Option<u64>,
+) -> Result<(), String> {
+    match (payment_partner_id, invoice_partner_id) {
+        (Some(payment_partner), Some(invoice_partner)) if payment_partner == invoice_partner => {
+            Ok(())
+        }
+        (Some(_), Some(_)) => Err(
+            "Payment and invoice belong to different partners; cross-partner reconciliation is not allowed"
+                .to_string(),
+        ),
+        (Some(_), None) | (None, Some(_)) => Err(
+            "Payment and invoice must specify the same partner to reconcile".to_string(),
+        ),
+        (None, None) => Ok(()),
+    }
+}
+
+fn resolve_move_partner_id(
+    move_record: &AccountMove,
+    lines: &[AccountMoveLine],
+    role: &str,
+) -> Result<Option<u64>, String> {
+    let header_partner = move_record.commercial_partner_id.or(move_record.partner_id);
+    let mut resolved = header_partner;
+    for line in lines {
+        if let Some(line_partner) = line.partner_id {
+            match resolved {
+                Some(existing) if existing != line_partner => {
+                    return Err(format!(
+                        "{role} move {} has conflicting partners across receivable/payable lines",
+                        move_record.id
+                    ));
+                }
+                None => resolved = Some(line_partner),
+                Some(_) => {}
+            }
+        }
+    }
+    Ok(resolved)
+}
+
 /// Reconcile a payment AccountMove against an invoice AccountMove.
 ///
 /// Marks the receivable/payable lines as matched and updates the invoice's
@@ -151,6 +198,17 @@ pub(in crate::accounting) fn reconcile_payment_with_invoice_impl(
     }
     if payment_lines.is_empty() {
         return Err("Payment has no receivable/payable lines to reconcile".to_string());
+    }
+
+    let invoice_partner = resolve_move_partner_id(&invoice_move, &invoice_lines, "Invoice")?;
+    let payment_partner = resolve_move_partner_id(&payment_move, &payment_lines, "Payment")?;
+    if let Some(payment) = registered_payment {
+        if payment_partner.is_some_and(|partner_id| partner_id != payment.partner_id) {
+            return Err("Payment move partner does not match payment partner".to_string());
+        }
+        validate_reconciliation_partners(Some(payment.partner_id), invoice_partner)?;
+    } else {
+        validate_reconciliation_partners(payment_partner, invoice_partner)?;
     }
 
     let currency =
@@ -374,4 +432,27 @@ pub(in crate::accounting) fn reconcile_payment_with_invoice_impl(
         invoice_move_id
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_reconciliation_partners;
+
+    #[test]
+    fn reconciliation_allows_matching_partners() {
+        assert!(validate_reconciliation_partners(Some(42), Some(42)).is_ok());
+        assert!(validate_reconciliation_partners(None, None).is_ok());
+    }
+
+    #[test]
+    fn reconciliation_rejects_mismatched_or_missing_partners() {
+        let mismatch = validate_reconciliation_partners(Some(10), Some(20));
+        assert!(mismatch.is_err());
+        assert!(mismatch
+            .unwrap_err()
+            .contains("different partners"));
+
+        assert!(validate_reconciliation_partners(Some(10), None).is_err());
+        assert!(validate_reconciliation_partners(None, Some(20)).is_err());
+    }
 }

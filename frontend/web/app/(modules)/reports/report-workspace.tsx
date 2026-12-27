@@ -8,9 +8,28 @@ import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import { reportState } from "@lumiere/erp-shared/state-registry"
 import { reportLabels } from "@lumiere/i18n/state-labels"
-import { reportBasisKey, reportPeriod, reportTag, reportDisplayName, type ReportRow } from "./report-workspace-model"
+import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  REPORT_CHOICES,
+  parseAgingReportData,
+  reportBasisKey,
+  reportPeriod,
+  reportTag,
+  reportDisplayName,
+  type ReportRow,
+} from "./report-workspace-model"
+import { formatStatementAmount } from "./statement-tree"
 
-export const REPORT_CHOICES = ["trialBalance", "profitAndLoss", "balanceSheet", "cashFlow", "generalLedger"] as const
+export { REPORT_CHOICES }
 
 export function ReportStart({ onGenerate, canGenerate, sourceState, reportTypes = REPORT_CHOICES, children }: {
   onGenerate: (type: string) => void
@@ -84,4 +103,96 @@ export function ReportResult({ report, sourceState, companyLabel, currencyLabel,
       {state === "Draft" ? <p role="status" className="text-sm text-muted-foreground">{t("reports.workspace.draft")}</p> : children}
     </> : null}
   </section>
+}
+
+export function AgingReportView({
+  report,
+  currencyCode,
+}: {
+  report: ReportRow
+  currencyCode?: string
+}) {
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language
+  const aging = parseAgingReportData(report)
+
+  if (!aging || aging.partners.length === 0) {
+    return (
+      <div className={workspaceStyles.emptyNotice} role="status" data-testid="aging-report-empty">
+        {t("reports.workspace.aging.empty", {
+          defaultValue: "No open balances found for this aging period.",
+        })}
+      </div>
+    )
+  }
+
+  const formatAmount = (value: number) => {
+    const formatted = formatStatementAmount(value, locale, currencyCode)
+    return currencyCode ? `${formatted} ${currencyCode}` : `${formatted} (${t("reports.workspace.aging.currencyUnavailable", { defaultValue: "currency unavailable" })})`
+  }
+
+  const caption =
+    aging.kind === "receivable"
+      ? t("reports.workspace.aging.captionReceivable", { defaultValue: "Aged receivable balances" })
+      : t("reports.workspace.aging.captionPayable", { defaultValue: "Aged payable balances" })
+
+  return (
+    <div className="min-w-0 rounded-lg border" data-testid="aging-report-table">
+      <Table pagination={false} bounded={aging.partners.length >= 10} viewportLabel={caption}>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="min-w-44 whitespace-normal">
+              {t("reports.workspace.aging.partner", { defaultValue: "Partner" })}
+            </TableHead>
+            <TableHead className="min-w-28 whitespace-normal text-right">
+              {t("reports.workspace.aging.current", { defaultValue: "Current" })}
+            </TableHead>
+            <TableHead className="min-w-28 whitespace-normal text-right">
+              {t("reports.workspace.aging.d1_30", { defaultValue: "1–30 days" })}
+            </TableHead>
+            <TableHead className="min-w-28 whitespace-normal text-right">
+              {t("reports.workspace.aging.d31_60", { defaultValue: "31–60 days" })}
+            </TableHead>
+            <TableHead className="min-w-28 whitespace-normal text-right">
+              {t("reports.workspace.aging.d61_90", { defaultValue: "61–90 days" })}
+            </TableHead>
+            <TableHead className="min-w-28 whitespace-normal text-right">
+              {t("reports.workspace.aging.d90Plus", { defaultValue: "90+ days" })}
+            </TableHead>
+            <TableHead className="min-w-32 whitespace-normal text-right">
+              {t("reports.workspace.aging.total", { defaultValue: "Total" })}
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {aging.partners.map((row) => (
+            <TableRow key={row.partnerId}>
+              <TableCell className="min-w-44 max-w-sm whitespace-normal font-medium [overflow-wrap:anywhere]">
+                {row.partnerName ?? `#${row.partnerId}`}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{formatAmount(row.current)}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatAmount(row.d1_30)}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatAmount(row.d31_60)}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatAmount(row.d61_90)}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatAmount(row.d90Plus)}</TableCell>
+              <TableCell className="text-right font-semibold tabular-nums">{formatAmount(row.total)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+        <TableFooter>
+          <TableRow>
+            <TableCell className="font-semibold">
+              {t("reports.workspace.aging.total", { defaultValue: "Total" })}
+            </TableCell>
+            <TableCell className="text-right font-semibold tabular-nums">{formatAmount(aging.totals.current)}</TableCell>
+            <TableCell className="text-right font-semibold tabular-nums">{formatAmount(aging.totals.d1_30)}</TableCell>
+            <TableCell className="text-right font-semibold tabular-nums">{formatAmount(aging.totals.d31_60)}</TableCell>
+            <TableCell className="text-right font-semibold tabular-nums">{formatAmount(aging.totals.d61_90)}</TableCell>
+            <TableCell className="text-right font-semibold tabular-nums">{formatAmount(aging.totals.d90Plus)}</TableCell>
+            <TableCell className="text-right font-semibold tabular-nums">{formatAmount(aging.totals.total)}</TableCell>
+          </TableRow>
+        </TableFooter>
+      </Table>
+    </div>
+  )
 }

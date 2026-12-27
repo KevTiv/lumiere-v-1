@@ -12,6 +12,7 @@ import {
 } from '@lumiere/ui';
 import type { FormConfig } from '@lumiere/ui';
 import type { FormValues } from '@lumiere/ui/lib/form-types';
+import { calendarDayKey } from '@lumiere/ui/lib/calendar-dates';
 import { moduleQueryState } from '@lumiere/ui/lib/module-data-state';
 import { useTranslation } from '@lumiere/i18n';
 import {
@@ -72,7 +73,7 @@ export function useExpenseReportFinance(orgId: bigint, operatingCompanyId: bigin
 
   const config: FormConfig | null = useMemo(() => {
     if (!active) return null;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = calendarDayKey(new Date());
     if (active.kind === 'postReport') {
       return mergeFieldDefaultValues(
         mergeSelectOptionsForFields(postExpenseReportForm(t), {

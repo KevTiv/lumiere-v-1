@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useErpSession } from '@lumiere/erp-session'
 import { OperationRequestError } from '@lumiere/api-client'
 import { useTranslation } from "@lumiere/i18n"
+import { calendarDayKey } from "@lumiere/ui/lib/calendar-dates"
 import {
   FormModal,
   closeSubscriptionForm,
@@ -186,7 +187,7 @@ export function useSubscriptionActions(orgId: bigint, operatingCompanyId: bigint
     sections: base.sections.map((section) => ({ ...section, fields: section.fields.filter((field) => action !== 'pay-invoice' || availableInvoices.some((invoice) => workflowTag(invoice.state) === 'draft') || !['cogsAccountId', 'inventoryAccountId'].includes(field.name)).map((field) => {
       if (action === 'renew' && renewalAttempt && (field.name === 'intervals' || field.name === 'notes')) return { ...field, defaultValue: renewalAttempt[field.name], disabled: renewalAttempt.phase !== 'rejected' }
       if (field.name === 'invoiceMoveId') return { ...field, required: action === 'pay-invoice', defaultValue: availableInvoices.length === 1 ? String(availableInvoices[0]!.id) : '' }
-      if (field.name === 'invoiceDate') return { ...field, defaultValue: new Date().toISOString().slice(0, 10) }
+      if (field.name === 'invoiceDate') return { ...field, defaultValue: calendarDayKey(new Date()) }
       if (field.name === 'journalId' && action === 'generate-invoice' && configuredJournal) return { ...field, defaultValue: String(configuredJournal.id) }
       if (field.name === 'createCreditNote') return { ...field, defaultValue: false }
       return field

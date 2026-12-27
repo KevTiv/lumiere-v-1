@@ -59,6 +59,8 @@ function chartIsEmpty(widget: DashboardWidget): boolean {
         names.some((name) => Number(point[name] ?? 0) !== 0),
       )
     }
+    case "donut-chart":
+      return !widget.data.segments.some((segment) => segment.value > 0)
     case "funnel-chart":
       return !widget.data.stages.some((stage) => stage.value !== 0)
     case "combo-chart": {
@@ -73,6 +75,26 @@ function chartIsEmpty(widget: DashboardWidget): boolean {
       return !widget.data.rows.some((row) => Object.values(row.values).some((value) => value > 0))
     case "radial-gauge":
       return !(widget.data.max > 0)
+    default:
+      return false
+  }
+}
+
+/** Non-chart collection widgets with zero items should show an empty notice rather than a blank card or header-only table. */
+function collectionWidgetIsEmpty(widget: DashboardWidget): boolean {
+  switch (widget.type) {
+    case "table":
+      return widget.data.rows.length === 0
+    case "metrics":
+      return widget.data.metrics.length === 0
+    case "stat-cards":
+      return widget.data.stats.length === 0
+    case "activity-rings":
+      return widget.data.rings.length === 0
+    case "ios-tiles":
+      return widget.data.tiles.length === 0
+    case "countdown":
+      return widget.data.items.length === 0
     default:
       return false
   }
@@ -142,8 +164,21 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
     }
     if (isChart && chartIsEmpty(widget)) {
       return (
-        <div className="flex h-56 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
+        <div
+          className="flex h-56 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground"
+          data-testid={testId ? `${testId}-empty` : undefined}
+        >
           {emptyMessage ?? emptyLabelOf(widget) ?? "No data for this period yet."}
+        </div>
+      )
+    }
+    if (collectionWidgetIsEmpty(widget)) {
+      return (
+        <div
+          className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
+          data-testid={testId ? `${testId}-empty` : undefined}
+        >
+          {emptyMessage ?? "No data to display yet."}
         </div>
       )
     }

@@ -9,18 +9,21 @@
 import {
   Activity,
   BarChart2,
-  BookOpen,
+  Bot,
   Calendar,
   ClipboardCheck,
   ClipboardList,
   Cpu,
+  CreditCard,
   Factory,
+  FilePenLine,
   FileSearch,
   FileText,
   FolderKanban,
   GitBranch,
   HelpCircle,
   KanbanSquare,
+  Landmark,
   LayoutDashboard,
   Map as MapIcon,
   MessageSquare,
@@ -30,13 +33,12 @@ import {
   Sprout,
   Settings,
   ShoppingCart,
-  Sparkles,
   Store,
   TrendingUp,
   Truck,
   UserCheck,
   Users,
-  Warehouse,
+  Wand2,
 } from "lucide-react"
 
 import { isWorkspaceSurfaceVisible, type WorkspaceProfile } from "./workspace-profile"
@@ -69,7 +71,7 @@ export interface NavigationCatalogOptions {
  * Both sidebar and command palette call this with their `t` from `useTranslation`.
  */
 export function buildNavGroups(
-  t: (key: string) => string,
+  t: (key: string, options?: { defaultValue?: string }) => string,
   options: NavigationCatalogOptions = {},
 ): NavGroup[] {
   const groups: NavGroup[] = [
@@ -90,7 +92,7 @@ export function buildNavGroups(
         { surfaceId: "proposals", label: t("nav.proposals"), href: "/proposals", icon: ClipboardList, resource: "module:proposals" },
         { surfaceId: "sales", label: t("nav.sales"), href: "/sales", icon: TrendingUp, resource: "module:sales" },
         { surfaceId: "subscriptions", label: t("nav.subscriptions"), href: "/subscriptions", icon: RefreshCw, resource: "module:subscriptions" },
-        { surfaceId: "pos", label: t("nav.pos"), href: "/pos", icon: ShoppingCart, resource: "module:pos" },
+        { surfaceId: "pos", label: t("nav.pos"), href: "/pos", icon: CreditCard, resource: "module:pos" },
         { surfaceId: "distributor", label: t("nav.distributor"), href: "/distributor", icon: Store, resource: "module:inventory" },
       ],
     },
@@ -98,7 +100,7 @@ export function buildNavGroups(
       id: "finance",
       label: t("nav.groups.finance"),
       items: [
-        { surfaceId: "accounting", label: t("nav.accounting"), href: "/accounting", icon: BookOpen, resource: "module:accounting" },
+        { surfaceId: "accounting", label: t("nav.accounting"), href: "/accounting", icon: Landmark, resource: "module:accounting" },
         { surfaceId: "expenses", label: t("nav.expenses"), href: "/expenses", icon: Receipt, resource: "module:expenses" },
         { surfaceId: "reports", label: t("nav.reports"), href: "/reports", icon: BarChart2, resource: "module:reports" },
       ],
@@ -107,10 +109,8 @@ export function buildNavGroups(
       id: "operations",
       label: t("nav.groups.operations"),
       items: [
-        { surfaceId: "products", label: t("inventory.products.title"), href: "/products", icon: Package, resource: "module:inventory" },
-        { surfaceId: "warehouse", label: t("modules.tabGroups.warehouse"), href: "/warehouse", icon: Warehouse, resource: "module:inventory" },
-        ...(options.farmOperationsEnabled ? [{ surfaceId: "farm-batches", label: t("nav.farmBatches"), href: "/farm-batches", icon: Sprout, resource: "farm_batch" }] : []),
         { surfaceId: "inventory", label: t("nav.inventory"), href: "/inventory", icon: Package, resource: "module:inventory" },
+        ...(options.farmOperationsEnabled ? [{ surfaceId: "farm-batches", label: t("nav.farmBatches"), href: "/farm-batches", icon: Sprout, resource: "farm_batch" }] : []),
         { surfaceId: "purchasing", label: t("nav.purchasing"), href: "/purchasing", icon: ShoppingCart, resource: "module:purchasing" },
         { surfaceId: "manufacturing", label: t("nav.manufacturing"), href: "/manufacturing", icon: Factory, resource: "module:manufacturing" },
         { surfaceId: "fleet", label: t("nav.fleet"), href: "/fleet", icon: Truck, resource: "module:fleet" },
@@ -134,10 +134,10 @@ export function buildNavGroups(
       label: t("nav.groups.system"),
       items: [
         { surfaceId: "workflows", label: t("nav.workflows"), href: "/workflows", icon: GitBranch, resource: "module:workflows" },
-        { surfaceId: "ai-harness", label: t("nav.aiHarness"), href: "/ai-harness", icon: Activity, resource: "dashboard:analytics" },
-        { surfaceId: "ai-skills", label: t("nav.aiSkills"), href: "/ai-skills", icon: Sparkles, resource: "ai_skill" },
-        { surfaceId: "ai-action-drafts", label: t("nav.aiActionDrafts"), href: "/ai-action-drafts", icon: Sparkles, resource: "ai_action_draft" },
-        { surfaceId: "forensics", label: t("nav.forensics"), href: "/forensics", icon: FileSearch, resource: "dashboard:analytics" },
+        { surfaceId: "ai-harness", label: t("nav.aiHarness"), href: "/ai-harness", icon: Bot, resource: "dashboard:analytics" },
+        { surfaceId: "ai-skills", label: t("nav.aiSkills"), href: "/ai-skills", icon: Wand2, resource: "ai_skill" },
+        { surfaceId: "ai-action-drafts", label: t("nav.aiActionDrafts"), href: "/ai-action-drafts", icon: FilePenLine, resource: "ai_action_draft" },
+        { surfaceId: "forensics", label: t("activityLog.title", { defaultValue: "Activity log" }), href: "/forensics", icon: FileSearch, resource: "admin:audit-log" },
         { surfaceId: "trackers", label: t("nav.trackers"), href: "/trackers", icon: Activity, resource: "dashboard:analytics" },
         { surfaceId: "iot", label: t("nav.iot"), href: "/iot", icon: Cpu, resource: "module:iot" },
         { surfaceId: "settings", label: t("nav.settings"), href: "/settings", icon: Settings, resource: "dashboard:settings" },
@@ -145,12 +145,22 @@ export function buildNavGroups(
     },
   ]
 
-  if (!options.firstOrgProfile && (!options.workspaceProfile || options.workspaceProfile === "full")) return groups
+  const adminRestrictedHidden = (surfaceId: string) =>
+    surfaceId === "forensics" && options.isAdmin === false
+
+  if (
+    !options.firstOrgProfile &&
+    (!options.workspaceProfile || options.workspaceProfile === "full") &&
+    options.isAdmin !== false
+  ) {
+    return groups
+  }
 
   return groups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
+        !adminRestrictedHidden(item.surfaceId) &&
         isWorkspaceSurfaceVisible(options.workspaceProfile ?? "full", item.surfaceId) &&
         (!options.firstOrgProfile || isFirstOrgNavigationAdmitted(item.surfaceId, options.isAdmin ?? false)),
       ),

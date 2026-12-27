@@ -68,20 +68,30 @@ export function ReportAuthoringPreview({ values, config, organizationId, company
 function FinancialReportSheet({ values, config, title }: { values: FormValues; config: FormConfig; title: string }) {
   const { t } = useTranslation()
   const type = String(values.reportType ?? "trialBalance")
+  const isAging = type === "agedReceivable" || type === "agedPayable"
   const rows = type === "profitAndLoss"
     ? [t("reports.authoring.income", { defaultValue: "Income" }), t("reports.authoring.expenses", { defaultValue: "Expenses" })]
     : type === "balanceSheet"
       ? [t("reports.authoring.assets", { defaultValue: "Assets" }), t("reports.authoring.liabilities", { defaultValue: "Liabilities" }), t("reports.authoring.equity", { defaultValue: "Equity" })]
-      : [t("reports.authoring.accountRows", { defaultValue: "Account rows" })]
+      : isAging
+        ? [t("reports.workspace.aging.partner", { defaultValue: "Partner" })]
+        : [t("reports.authoring.accountRows", { defaultValue: "Account rows" })]
   const comparison = values.comparisonMode && values.comparisonMode !== "none"
   return (
     <div className="flex flex-col gap-4 rounded-md border bg-background p-4" data-testid="report-sheet-preview">
       <div className="flex flex-col gap-1"><h3>{title}</h3><p className="text-sm text-muted-foreground">{authoringOptionLabel(config, "reportType", type)}</p><p className="text-sm">{String(values.dateFrom || "—")} — {String(values.dateTo || "—")}</p></div>
       <Separator />
-      <Table>
-        <TableHeader><TableRow><TableHead>{t("reports.authoring.account", { defaultValue: "Account" })}</TableHead>{values.showDebitCredit ? <><TableHead>{t("reports.authoring.debit", { defaultValue: "Debit" })}</TableHead><TableHead>{t("reports.authoring.credit", { defaultValue: "Credit" })}</TableHead></> : <TableHead>{t("reports.authoring.balance", { defaultValue: "Balance" })}</TableHead>}{comparison ? <TableHead>{authoringOptionLabel(config, "comparisonMode", values.comparisonMode)}</TableHead> : null}{values.showPercentage ? <TableHead>%</TableHead> : null}</TableRow></TableHeader>
-        <TableBody>{rows.map((row) => <TableRow key={row}><TableCell>{row}</TableCell><TableCell>—</TableCell>{values.showDebitCredit ? <TableCell>—</TableCell> : null}{comparison ? <TableCell>—</TableCell> : null}{values.showPercentage ? <TableCell>—</TableCell> : null}</TableRow>)}</TableBody>
-      </Table>
+      {isAging ? (
+        <Table>
+          <TableHeader><TableRow><TableHead>{t("reports.workspace.aging.partner", { defaultValue: "Partner" })}</TableHead><TableHead>{t("reports.workspace.aging.current", { defaultValue: "Current" })}</TableHead><TableHead>{t("reports.workspace.aging.d1_30", { defaultValue: "1–30 days" })}</TableHead><TableHead>{t("reports.workspace.aging.d31_60", { defaultValue: "31–60 days" })}</TableHead><TableHead>{t("reports.workspace.aging.d61_90", { defaultValue: "61–90 days" })}</TableHead><TableHead>{t("reports.workspace.aging.d90Plus", { defaultValue: "90+ days" })}</TableHead><TableHead>{t("reports.workspace.aging.total", { defaultValue: "Total" })}</TableHead></TableRow></TableHeader>
+          <TableBody>{rows.map((row) => <TableRow key={row}><TableCell>{row}</TableCell><TableCell>—</TableCell><TableCell>—</TableCell><TableCell>—</TableCell><TableCell>—</TableCell><TableCell>—</TableCell><TableCell>—</TableCell></TableRow>)}</TableBody>
+        </Table>
+      ) : (
+        <Table>
+          <TableHeader><TableRow><TableHead>{t("reports.authoring.account", { defaultValue: "Account" })}</TableHead>{values.showDebitCredit ? <><TableHead>{t("reports.authoring.debit", { defaultValue: "Debit" })}</TableHead><TableHead>{t("reports.authoring.credit", { defaultValue: "Credit" })}</TableHead></> : <TableHead>{t("reports.authoring.balance", { defaultValue: "Balance" })}</TableHead>}{comparison ? <TableHead>{authoringOptionLabel(config, "comparisonMode", values.comparisonMode)}</TableHead> : null}{values.showPercentage ? <TableHead>%</TableHead> : null}</TableRow></TableHeader>
+          <TableBody>{rows.map((row) => <TableRow key={row}><TableCell>{row}</TableCell><TableCell>—</TableCell>{values.showDebitCredit ? <TableCell>—</TableCell> : null}{comparison ? <TableCell>—</TableCell> : null}{values.showPercentage ? <TableCell>—</TableCell> : null}</TableRow>)}</TableBody>
+        </Table>
+      )}
       <p className="text-xs text-muted-foreground">{t("reports.authoring.structureOnly", { defaultValue: "Layout preview only. Financial amounts are calculated by the report service after generation." })}</p>
       <Badge variant="secondary">{authoringOptionLabel(config, "targetMove", values.targetMove)}</Badge>
     </div>

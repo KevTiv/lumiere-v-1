@@ -67,7 +67,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   const money = (value: number) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: model.currency?.decimals ?? 2, maximumFractionDigits: model.currency?.decimals ?? 2 }).format(value)} ${model.currency?.label ?? ""}`
   const formatValue = (value: number) => model.monetary ? money(value) : new Intl.NumberFormat().format(value)
   const date = (value: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: model.timeZone }).format(value)
-  const unit = model.monetary ? `${model.currency?.label ?? t("moduleInsights.unknownCurrency")} (#${model.selectedId || "—"})` : t("moduleInsights.records")
+  const unit = model.monetary ? (model.currency?.label ?? t("moduleInsights.unknownCurrency")) : t("moduleInsights.records")
   const sectionId = (key: string) => `${input.module}-insights-${key}`
   const quickSections = sections
     .map((section) => ({
@@ -249,7 +249,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
             )}
             {model.currencies.map((currency) => (
               <SelectItem key={currency.id} value={String(currency.id)}>
-                {currency.label} (#{currency.id})
+                {currency.label}
               </SelectItem>
             ))}
           </SelectContent>

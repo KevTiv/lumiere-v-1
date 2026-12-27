@@ -62,6 +62,7 @@ import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use
 import type { Product } from '@lumiere/stdb/types';
 import { productRowsToSelectOptions } from '@/lib/form-lookup';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
+import { recordListRoute } from '@/lib/record-list-route';
 import { useManufacturingModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { processingReturnHref } from '../../../farm-batches/farm-processing-navigation';
@@ -172,10 +173,13 @@ function ManufacturingOrderPageLoaded({
   const ownWorkorders = useMemo(() => workordersOfOrder(workorders as unknown as Row[], orderId), [workorders, orderId]);
   const productOptions = useMemo(() => productRowsToSelectOptions(products as unknown as Row[]), [products]);
 
+  const ordersFallbackHref = buildModuleTabHref('manufacturing', 'orders');
+  const ordersReturnHref = recordListRoute(searchParams.get('returnTo'), ordersFallbackHref);
   const navigation = useRecordNavigation<Row>({
     rows: companyProductions as unknown as Row[],
     currentId: orderId,
     basePath: '/manufacturing/orders',
+    returnHref: ordersReturnHref === ordersFallbackHref ? undefined : ordersReturnHref,
     labelOf: (row) => String(row.name || row.id),
   });
 
@@ -216,7 +220,7 @@ function ManufacturingOrderPageLoaded({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" size="sm" render={<Link href={buildModuleTabHref('manufacturing', 'orders')} />} nativeButton={false}>
+          <Button variant="outline" size="sm" render={<Link href={ordersReturnHref} />} nativeButton={false}>
             {t('manufacturing.page.backToOrders', { defaultValue: 'Back to manufacturing orders' })}
           </Button>
         </EmptyContent>
@@ -383,7 +387,7 @@ function ManufacturingOrderPageLoaded({
         testIdPrefix="manufacturing-order"
         breadcrumbs={[
           { label: t('nav.manufacturing', { defaultValue: 'Manufacturing' }), href: '/manufacturing' },
-          { label: t('manufacturing.manufacturingOrders.title'), href: buildModuleTabHref('manufacturing', 'orders') },
+          { label: t('manufacturing.manufacturingOrders.title'), href: ordersReturnHref },
           { label },
         ]}
         title={label}

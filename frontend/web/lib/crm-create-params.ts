@@ -57,6 +57,9 @@ export function toCreateOpportunityParams(formData: Record<string, unknown>): Pa
   const stageId = recordIdFromForm(formData.stageId)
   if (stageId == null) return null
 
+  const partnerId = recordIdFromForm(formData.partnerId)
+  if (partnerId === null) return null
+
   const priority = optionalTrimmedString(formData.priority) ?? "Medium"
 
   const rawDeadline = formData.dateDeadline
@@ -67,6 +70,7 @@ export function toCreateOpportunityParams(formData: Record<string, unknown>): Pa
     expectedRevenue: finiteNumberFromForm(formData.expectedRevenue, 0),
     probability: finiteNumberFromForm(formData.probability, 0),
     stageId,
+    partnerId,
     priority,
     dateDeadline,
     color: optionalTrimmedString(formData.color),

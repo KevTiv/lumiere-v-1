@@ -6761,6 +6761,7 @@
     "description": "string",
     "sale_ok": "bool",
     "purchase_ok": "bool",
+    "available_in_pos": "bool",
     "active": "bool",
     "is_published": "bool"
   },

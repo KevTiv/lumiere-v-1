@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { IotClient } from "./iot-client"
+
+export const metadata: Metadata = {
+  title: "IoT",
+}
 
 const SSR_RESOURCES = [
   "iot-devices",

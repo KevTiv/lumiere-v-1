@@ -3,6 +3,13 @@
 import type { MetricsWidget as MetricsWidgetType } from "../../lib/dashboard-types"
 
 export function MetricsWidget({ data }: { data: MetricsWidgetType["data"] }) {
+  if (data.metrics.length === 0) {
+    return (
+      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+        No metrics to display yet.
+      </div>
+    )
+  }
   return (
     <div className="space-y-(--section-gap)">
       {data.metrics.map((metric, index) => {

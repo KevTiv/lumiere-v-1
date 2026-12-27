@@ -2,6 +2,7 @@
 
 use spacetimedb::{ReducerContext, Table};
 
+use crate::accounting::payment_terms::resolve_order_invoice_due_date;
 use crate::core::business_changes::{capture_business_audit, merge_business_audit_changes};
 use crate::core::organization::company;
 use crate::core::persistence::{record_organization_commit, OrganizationCommitInput, RowChange};
@@ -150,6 +151,14 @@ pub fn create_invoice_from_sale_order(
         .find(&order.partner_invoice_id)
         .map(|c| c.display_name.clone());
 
+    let invoice_date = ctx.timestamp;
+    let invoice_date_due = resolve_order_invoice_due_date(
+        ctx,
+        organization_id,
+        invoice_date,
+        order.payment_term_id,
+    )?;
+
     let move_record = ctx.db.account_move().insert(AccountMove {
         id: 0,
         organization_id,
@@ -158,9 +167,9 @@ pub fn create_invoice_from_sale_order(
         move_type: MoveType::OutInvoice,
         auto_post: false,
         state: AccountMoveState::Draft,
-        date: ctx.timestamp,
-        invoice_date: None,
-        invoice_date_due: None,
+        date: invoice_date,
+        invoice_date: Some(invoice_date),
+        invoice_date_due: Some(invoice_date_due),
         invoice_payment_term_id: order.payment_term_id,
         invoice_origin: Some(format!("SO{}", sale_order_id)),
         invoice_partner_display_name: partner_display_name.clone(),
@@ -293,6 +302,9 @@ pub fn create_invoice_from_sale_order(
     }
     if receivable_params.partner_id.is_none() {
         receivable_params.partner_id = Some(order.partner_invoice_id);
+    }
+    if receivable_params.expected_pay_date.is_none() {
+        receivable_params.expected_pay_date = Some(invoice_date_due);
     }
     insert_draft_account_move_line(ctx, &move_record, receivable_params)?;
 

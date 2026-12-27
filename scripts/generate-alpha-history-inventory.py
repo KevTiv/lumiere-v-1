@@ -61,6 +61,9 @@ MODULES = {
     "proposals": {"owner": "COV-17", "domains": ["proposals"]},
     "projects": {"owner": "COV-10", "domains": ["projects"]},
     "hr": {"owner": "COV-09", "domains": ["hr"]},
+    "helpdesk": {"owner": "COV-14", "domains": ["helpdesk"]},
+    # Activity log ("forensics") only reads authorized audit/business history; it does not own business writes.
+    "forensics": {"owner": "COV-25/26", "domains": []},
     "ai-harness": {"owner": "GOV/CAP", "files": [
         "ai/run_lifecycle.rs", "ai/run_followup_queue.rs", "ai/run_review.rs",
     ]},

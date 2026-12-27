@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select"
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
+import { useConfirmDialog } from "../hooks/use-confirm-dialog"
 import {
   Plus,
   Trash2,
@@ -86,6 +87,7 @@ interface UserCustomFieldsProps {
 
 export function UserCustomFields({ className }: UserCustomFieldsProps) {
   const { t } = useTranslation()
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const workspaceProfile = useWorkspaceProfile()
   const { organizationId } = useErpSession()
   const [formOptions, setFormOptions] = useState<FormConfigOption[]>([])
@@ -207,10 +209,20 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
     }
   }
 
-  async function handleDeleteField(fieldId: string) {
+  async function handleDeleteField(field: { fieldId: string; label: string }) {
+    const confirmed = await confirmDialog({
+      title: t("settings.customFields.deleteConfirmTitle", { defaultValue: "Delete custom field?" }),
+      description: t("settings.customFields.deleteConfirm", {
+        label: field.label,
+        defaultValue: "Remove the custom field \"{{label}}\"? This cannot be undone.",
+      }),
+      confirmLabel: t("common.delete", { defaultValue: "Delete" }),
+    })
+    if (!confirmed) return
+
     try {
       setIsSaving(true)
-      await removeCustomField(fieldId)
+      await removeCustomField(field.fieldId)
       toast.success(t("settings.customFields.deleted"))
     } catch (e) {
       toast.error(errorMessage(e, t("settings.customFields.deleteError")))
@@ -335,8 +347,12 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 text-destructive hover:text-destructive/90"
+                      aria-label={t("settings.customFields.deleteField", {
+                        label: field.label,
+                        defaultValue: "Delete {{label}}",
+                      })}
                       disabled={isSaving}
-                      onClick={() => void handleDeleteField(field.fieldId)}
+                      onClick={() => void handleDeleteField(field)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -455,6 +471,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
           </ErpModalFooter>
         </ErpModalContent>
       </Dialog>
+      {confirmDialogNode}
     </div>
   )
 }

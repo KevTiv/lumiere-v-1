@@ -55,6 +55,7 @@ pub(super) fn envelope(lines: Vec<ExpenseReviewLine>, excluded: usize, scale: u8
         currency: ReportCurrency {
             currency_id: 978,
             minor_unit_scale: scale,
+            currency_code: Some("EUR".into()),
         },
         source_watermark: SourceWatermark {
             accounting_cutoff: window.end_sql.clone(),

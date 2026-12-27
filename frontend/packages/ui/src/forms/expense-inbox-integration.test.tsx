@@ -8,6 +8,9 @@ vi.mock("@lumiere/query-hooks/hooks/expenses", () => {
   return { useExpenses: query, useExpenseSheetsToApprove: query, useExpensesMissingReceipt: query, useExpenseCardStatementUnmatched: query,
     useMatchExpenseCardStatementLine: () => ({ mutateAsync: vi.fn() }) }
 })
+vi.mock("@lumiere/query-hooks/hooks/hr", () => ({ useEmployees: () => ({ data: [], isLoading: false, isError: false }) }))
+vi.mock("@lumiere/query-hooks/hooks/settings", () => ({ useCurrencies: () => ({ data: [], isLoading: false, isError: false }) }))
+vi.mock("@lumiere/query-hooks/hooks/organization-company", () => ({ useCompanies: () => ({ data: [], isLoading: false, isError: false }) }))
 vi.mock("../../../../web/app/(modules)/expenses/expense-report-decision", () => ({ useExpenseReportDecision: () => ({ open: vi.fn(), modal: null, isPending: false, error: null, can: () => true }) }))
 vi.mock("../../../../web/app/(modules)/expenses/expense-record-picker", () => ({ ExpenseRecordPicker: () => null }))
 vi.mock("@lumiere/i18n", () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key }) }))

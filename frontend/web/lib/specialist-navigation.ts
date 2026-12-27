@@ -12,7 +12,7 @@ export const FORENSICS_SOURCES = [
   { id: "accounting", label: "nav.accounting", permission: "module:accounting" },
   { id: "sales", label: "nav.sales", permission: "module:sales" },
   { id: "purchasing", label: "nav.purchasing", permission: "module:purchasing" },
-  { id: "warehouse", label: "modules.tabGroups.warehouse", permission: "module:inventory" },
+  { id: "inventory", label: "nav.inventory", permission: "module:inventory" },
 ] as const
 
 export const MAP_SOURCES = {
@@ -48,8 +48,9 @@ export interface SpecialistAccess {
 function destination(source: string, search: URLSearchParams, companyId: number): Destination | null {
   const tab = search.get("tab")
   if (search.get("history") === "activity") {
-    if (!FORENSICS_SOURCES.some(({ id }) => id === source)) return null
-    const params = new URLSearchParams({ area: source })
+    const area = source === "warehouse" || source === "products" ? "inventory" : source
+    if (!FORENSICS_SOURCES.some(({ id }) => id === area)) return null
+    const params = new URLSearchParams({ area })
     const selection = historyActivitySelection(search)
     if (selection) {
       if (selection.companyId !== String(companyId) || !validBusinessHistoryEventId(selection.eventId))
@@ -64,10 +65,10 @@ function destination(source: string, search: URLSearchParams, companyId: number)
   }
   if (
     (source === "fleet" && (!tab || tab === "fleet-vehicles")) ||
-    (source === "warehouse" && tab === "warehouses") ||
+    ((source === "inventory" || source === "warehouse") && tab === "warehouses") ||
     (source === "pos" && tab === "admin")
   ) {
-    const { layer, resource } = MAP_SOURCES[source]
+    const { layer, resource } = source === "inventory" ? MAP_SOURCES.warehouse : MAP_SOURCES[source]
     return { tool: "map", reads: [resource], params: new URLSearchParams({ layer }) }
   }
   if (source === "reports" && (!tab || tab === "dashboard" || tab === "reports")) {

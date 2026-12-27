@@ -3970,6 +3970,72 @@ pub fn test_cross_dock_creates_outbound(ctx: &ReducerContext) -> Result<(), Stri
         .find(|p| p.organization_id == org_id && p.name == "IN-XDOCK")
         .map(|p| p.id)
         .ok_or("inbound")?;
+    let product = ctx
+        .db
+        .product()
+        .id()
+        .find(&fixture.product_id)
+        .ok_or("fixture product")?;
+
+    create_stock_move(
+        ctx,
+        org_id,
+        CreateStockMoveParams {
+            company_id: Some(company_id),
+            name: "IN-XDOCK-MOVE".to_string(),
+            product_id: fixture.product_id,
+            product_tmpl_id: fixture.product_id,
+            product_uom: product.uom_id,
+            product_uom_qty: 3.0,
+            location_id: fixture.supplier_location_id,
+            location_dest_id: fixture.location_id,
+            date_expected: ctx.timestamp,
+            move_type: "direct".to_string(),
+            priority: "1".to_string(),
+            reference: Some("IN-XDOCK".to_string()),
+            sequence: 10,
+            origin: Some("xdock-in".to_string()),
+            note: None,
+            date: None,
+            date_deadline: None,
+            picking_id: Some(inbound_id),
+            picking_type_id: Some(0),
+            partner_id: Some(fixture.partner_id),
+            product_variant_id: None,
+            group_id: None,
+            rule_id: None,
+            procure_method: "make_to_stock".to_string(),
+            price_unit: 0.0,
+            scrapped: false,
+            to_refund: false,
+            propagate_cancel: true,
+            delay_alert: false,
+            product_packaging_id: None,
+            product_packaging_qty: 0.0,
+            warehouse_id: Some(fixture.warehouse_id),
+            production_id: None,
+            raw_material_production_id: None,
+            unbuild_id: None,
+            consume_unbuild_id: None,
+            cost_share: 0.0,
+            is_subcontract: false,
+            purchase_line_id: None,
+            need_release: false,
+            release_ready: false,
+            propagation_cancel: true,
+            has_tracking: false,
+            inventory_id: None,
+            sale_line_id: None,
+            lot_id: None,
+            serial_id: None,
+            package_id: None,
+            result_package_id: None,
+            owner_id: None,
+            package_level_id: None,
+            product_type: Some("product".to_string()),
+            metadata: None,
+        },
+    )?;
 
     let scope = CompanyScopeParams {
         company_id: Some(company_id),

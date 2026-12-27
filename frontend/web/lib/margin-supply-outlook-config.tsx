@@ -60,11 +60,26 @@ export function marginSupplyScenarioFromDraft(
 
 type MarginSupplyPreview = Extract<ReportPreview, { reportKey: "margin_supply_outlook_v1" }>
 
-function formatMoney(amount: MoneyAmount): string {
-  return (amount.minorUnits / 10 ** amount.scale).toLocaleString(undefined, {
+function formatMoney(amount: MoneyAmount, currencyCode?: string): string {
+  const code = (amount.currencyCode ?? currencyCode)?.trim().toUpperCase()
+  const numeric = amount.minorUnits / 10 ** amount.scale
+  if (code) {
+    try {
+      return new Intl.NumberFormat(undefined, {
+        style: "currency",
+        currency: code,
+        minimumFractionDigits: amount.scale,
+        maximumFractionDigits: amount.scale,
+      }).format(numeric)
+    } catch {
+      // Invalid or unsupported currency code: fall through to neutral formatting.
+    }
+  }
+  const plain = numeric.toLocaleString(undefined, {
     minimumFractionDigits: amount.scale,
     maximumFractionDigits: amount.scale,
   })
+  return `${plain} (currency unavailable)`
 }
 
 function formatPercent(value?: number): string {
@@ -90,18 +105,19 @@ function ManagementFollowUp({ data }: { data: unknown }) {
 
 export function createMarginSupplyDashboard(preview: MarginSupplyPreview): DashboardConfig {
   const report = preview.report
+  const currencyCode = preview.currency.currencyCode
   return {
     id: "margin-supply-outlook",
     title: "Margin & Supply Outlook",
-    description: `Scenario decision support · ${preview.scope.dateFrom} to ${preview.scope.dateToExclusive}`,
+    description: `Scenario decision support · ${preview.scope.dateFrom} to ${preview.scope.dateToExclusive}${currencyCode ? ` · ${currencyCode}` : ""}`,
     sections: [
       {
         id: "financial-impact",
         title: "Financial impact",
         widgets: [
-          { id: "baseline-gross-profit", type: "kpi", title: "Baseline gross profit", width: "1/2", data: { label: "Baseline gross profit", value: formatMoney(report.baselineGrossProfit), trend: "neutral" } },
-          { id: "stressed-gross-profit", type: "kpi", title: "Stressed gross profit", width: "1/2", data: { label: "Stressed gross profit", value: formatMoney(report.stressedGrossProfit), trend: report.profitAtRisk.minorUnits > 0 ? "down" : "neutral" } },
-          { id: "profit-at-risk", type: "kpi", title: "Gross profit at risk", width: "1/2", data: { label: "Gross profit at risk", value: formatMoney(report.profitAtRisk), trend: report.profitAtRisk.minorUnits > 0 ? "down" : "neutral" } },
+          { id: "baseline-gross-profit", type: "kpi", title: "Baseline gross profit", width: "1/2", data: { label: "Baseline gross profit", value: formatMoney(report.baselineGrossProfit, currencyCode), trend: "neutral" } },
+          { id: "stressed-gross-profit", type: "kpi", title: "Stressed gross profit", width: "1/2", data: { label: "Stressed gross profit", value: formatMoney(report.stressedGrossProfit, currencyCode), trend: report.profitAtRisk.minorUnits > 0 ? "down" : "neutral" } },
+          { id: "profit-at-risk", type: "kpi", title: "Gross profit at risk", width: "1/2", data: { label: "Gross profit at risk", value: formatMoney(report.profitAtRisk, currencyCode), trend: report.profitAtRisk.minorUnits > 0 ? "down" : "neutral" } },
           { id: "stock-shortfall", type: "kpi", title: "Projected stock shortfall", width: "1/2", data: { label: "Projected stock shortfall", value: report.projectedStockShortfall.toLocaleString(undefined, { maximumFractionDigits: 2 }), trend: report.projectedStockShortfall > 0 ? "down" : "neutral" } },
         ],
       },
@@ -155,10 +171,10 @@ export function createMarginSupplyDashboard(preview: MarginSupplyPreview): Dashb
                 product: `${line.productName}${line.sku ? ` · ${line.sku}` : ""}`,
                 severity: line.severity,
                 margin: `${formatPercent(line.baselineMarginPct)} → ${formatPercent(line.stressedMarginPct)}`,
-                profitAtRisk: formatMoney(line.profitAtRisk),
+                profitAtRisk: formatMoney(line.profitAtRisk, currencyCode),
                 cover: line.daysOfCover == null ? "n/a" : `${line.daysOfCover.toFixed(1)} days`,
                 shortfall: line.projectedStockShortfall.toFixed(2),
-                targetPrice: line.targetUnitPrice ? formatMoney(line.targetUnitPrice) : "n/a",
+                targetPrice: line.targetUnitPrice ? formatMoney(line.targetUnitPrice, currencyCode) : "n/a",
                 warnings: line.warningCodes.map((code) => code.replaceAll("_", " ").toLowerCase()).join(", ") || "none",
               })),
             },

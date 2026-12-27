@@ -53,7 +53,11 @@ export interface UsePurchasingModuleTabsParams {
   rfqBidsEntityConfig: EntityViewConfig;
   purchaseReturnsEntityConfig: EntityViewConfig;
   supplierIntakesEntityConfig: EntityViewConfig;
-  blanketActionRequest: { kind: 'create' | 'release'; token: number } | null;
+  blanketActionRequest: {
+    kind: 'create' | 'release';
+    token: number;
+    targetTab?: 'blanket-orders' | 'operations';
+  } | null;
   configurationActionRequest: { kind: PurchasingConfigurationKind; token: number } | null;
   onImportSupplierInfoCsv: () => void;
   setQuickActionForm: (value: PurchasingQuickActionState | null) => void;
@@ -295,6 +299,9 @@ export function usePurchasingModuleTabs({
             type: 'custom' as const,
             customContent: (
               <PurchasingBlanketWorkspace
+                actionRequest={
+                  blanketActionRequest?.targetTab === 'blanket-orders' ? blanketActionRequest : null
+                }
                 blanketOrders={blanketOrders as EntityRow[]}
                 blanketLines={blanketOrderLines as EntityRow[]}
                 blanketReleases={blanketReleases as EntityRow[]}
@@ -402,6 +409,7 @@ export function usePurchasingModuleTabs({
       landedCostFormConfig,
       supplierIntakeFormConfig,
       partnerBankFormConfig,
+      blanketActionRequest,
       blanketOrders,
       blanketOrderLines,
       blanketReleases,
@@ -445,6 +453,7 @@ export function usePurchasingModuleTabs({
         return {
           ...line,
           state: purchaseOrderLineState.id(line.state) ?? '',
+          orderState: order?.state,
           matchStatus: match.status,
           matchTooltip: `purchasing.orderLines.matchStatus.tooltips.${match.status}${match.variance !== 0 ? `:var=${match.variance.toFixed(4)}` : ''}`,
         };
@@ -569,7 +578,11 @@ export function usePurchasingModuleTabs({
             <>
               <PurchasingBlanketWorkspace
                 embedded
-                actionRequest={blanketActionRequest}
+                actionRequest={
+                  blanketActionRequest && blanketActionRequest.targetTab !== 'blanket-orders'
+                    ? blanketActionRequest
+                    : null
+                }
                 blanketOrders={blanketOrders as EntityRow[]}
                 blanketLines={blanketOrderLines as EntityRow[]}
                 blanketReleases={blanketReleases as EntityRow[]}

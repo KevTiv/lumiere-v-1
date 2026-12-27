@@ -5,7 +5,7 @@ use stdb_client::StdbClient;
 use crate::error::ApiError;
 
 use crate::reports::{
-    common::{ReportCurrency, ReportEnvelope, ReportKey, SourceRowCount},
+    common::{ReportEnvelope, ReportKey, SourceRowCount},
     low_stock::{aggregate_low_stock, ProductSourceRow, StockQuantSourceRow},
     stock_movement::{
         aggregate_stock_movement, StockLocationSourceRow, StockMovementProductSourceRow,
@@ -16,8 +16,8 @@ use crate::reports::{
 
 /// Inventory report preview source loading.
 use super::{
-    query_company, query_typed, scope_for, source_watermark, ReportPreview, StdbTimestamp,
-    ValidatedPreviewRequest, PREVIEW_WATERMARK, QUERY_LIMIT,
+    query_company, query_report_currency, query_typed, scope_for, source_watermark, ReportPreview,
+    StdbTimestamp, ValidatedPreviewRequest, PREVIEW_WATERMARK, QUERY_LIMIT,
 };
 
 #[derive(Debug, Deserialize)]
@@ -101,6 +101,7 @@ pub(super) async fn preview_stock_movement(
             complete_name: row.complete_name,
         })
         .collect::<Vec<_>>();
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
     Ok(ReportPreview::StockMovementV1(ReportEnvelope {
         report_key: ReportKey::StockMovementV1,
@@ -108,7 +109,7 @@ pub(super) async fn preview_stock_movement(
         scope: scope_for(&company, &window),
         generated_at: generated_at.clone(),
         generated_by: identity_hex.to_string(),
-        currency: ReportCurrency { currency_id: company.currency_id, minor_unit_scale: 2 },
+        currency,
         source_watermark: source_watermark(&window, generated_at, vec![
             SourceRowCount { source: "stock_move", rows: moves.len() },
             SourceRowCount { source: "product_variant", rows: products.len() },
@@ -144,6 +145,7 @@ pub(super) async fn preview_low_stock(
         query_typed::<StockQuantSourceRow>(client, "stock_quant", quants_sql),
         query_typed::<ProductSourceRow>(client, "product_variant", products_sql),
     )?;
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
     Ok(ReportPreview::LowStockV1(ReportEnvelope {
         report_key: ReportKey::LowStockV1,
@@ -151,7 +153,7 @@ pub(super) async fn preview_low_stock(
         scope: scope_for(&company, &window),
         generated_at: generated_at.clone(),
         generated_by: identity_hex.to_string(),
-        currency: ReportCurrency { currency_id: company.currency_id, minor_unit_scale: 2 },
+        currency,
         source_watermark: source_watermark(&window, generated_at, vec![
             SourceRowCount { source: "stock_quant", rows: quants.len() },
             SourceRowCount { source: "product_variant", rows: products.len() },
