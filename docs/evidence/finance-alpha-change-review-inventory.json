@@ -38,7 +38,7 @@
     },
     {
       "path": "docs/evidence/cov-00a-operation-census.json",
-      "sha256": "bb4838800ccb34a61978467a2b376a170bde0b4e8eaaf569a5ff5ebeffd9ba6e"
+      "sha256": "9b72d251b3e4c52bbeff1e18e498f4015a4e081f2551808836d0ac2f5956decc"
     },
     {
       "path": "lumiere-codegen/operation-contracts/finance-commercial.json",
@@ -4744,7 +4744,7 @@
     {"operation":"create_tax_deadline","operation_id":"erp.create_tax_deadline","modules":["Accounting"],"source":"spacetimedb/src/accounting/tax_management.rs","line":1282,"exposure":"session","audit_signal":"after-only","params":["CreateTaxDeadlineParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"create_tax_jurisdiction","operation_id":"erp.create_tax_jurisdiction","modules":["Accounting"],"source":"spacetimedb/src/accounting/tax_management.rs","line":833,"exposure":"session","audit_signal":"after-only","params":["CreateTaxJurisdictionParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"create_tax_schedule","operation_id":"erp.create_tax_schedule","modules":["Accounting"],"source":"spacetimedb/src/accounting/tax_management.rs","line":964,"exposure":"session","audit_signal":"after-only","params":["CreateTaxScheduleParams"],"capture_signal":"partial-control-flow-owner-review-required"},
-    {"operation":"create_trial_balance_entry","operation_id":"erp.create_trial_balance_entry","modules":["Accounting"],"source":"spacetimedb/src/accounting/financial_statements.rs","line":1552,"exposure":"session","audit_signal":"not-observed","params":["CreateTrialBalanceEntryParams"]},
+    {"operation":"create_trial_balance_entry","operation_id":"erp.create_trial_balance_entry","modules":["Accounting"],"source":"spacetimedb/src/accounting/financial_statements.rs","line":1552,"exposure":"session","audit_signal":"not-observed","params":["CreateTrialBalanceEntryParams"],"legacy_reachability":"hook-only"},
     {"operation":"create_utm_campaign","operation_id":"erp.create_utm_campaign","modules":["CRM"],"source":"spacetimedb/src/core/utm.rs","line":95,"exposure":"session","audit_signal":"call-only","params":["CreateUtmCampaignParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"create_utm_medium","operation_id":"erp.create_utm_medium","modules":["CRM"],"source":"spacetimedb/src/core/utm.rs","line":172,"exposure":"session","audit_signal":"call-only","params":["CreateUtmMediumParams"],"capture_signal":"partial-control-flow-owner-review-required"},
     {"operation":"create_utm_source","operation_id":"erp.create_utm_source","modules":["CRM"],"source":"spacetimedb/src/core/utm.rs","line":249,"exposure":"session","audit_signal":"call-only","params":["CreateUtmSourceParams"],"capture_signal":"partial-control-flow-owner-review-required"},

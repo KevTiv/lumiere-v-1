@@ -352,7 +352,7 @@
     },
     "erp.apply_project_change_order": {
       "name": "apply_project_change_order",
-      "shape_fingerprint": "sha256:acafb4bfd3517fa0e987a6ac0240fd212853014c2f799c7e875fc609035fdc44"
+      "shape_fingerprint": "sha256:8abd072e5872f49474b38558ee3f21c326260e103b6b5d7aedd4f74841ff9127"
     },
     "erp.apply_project_integration_intent": {
       "name": "apply_project_integration_intent",
@@ -6896,6 +6896,14 @@
       "current_operations_fingerprint": "sha256:105c50c1b05ba43db5f8cad17eedcf9397352912923881b4161cd3e8328aecfd",
       "operation_count": 1588,
       "reason": "release on top of v0.3.210: add amend_reviewed_import_draft, assign_import_sku; change the shape of none"
+    },
+    {
+      "previous_release": "v0.3.211",
+      "previous_ir_sha256": "sha256:0709447718bfb01b35b45577fc06de70e25ee2d920518d9eeb5c96c31fbe5db8",
+      "previous_operations_fingerprint": "sha256:105c50c1b05ba43db5f8cad17eedcf9397352912923881b4161cd3e8328aecfd",
+      "current_operations_fingerprint": "sha256:b9a0b19afa58274d67d4bca49ebfafac015b2e56d0a4a78f959225fc80ba4457",
+      "operation_count": 1588,
+      "reason": "Alpha UI defects Waves 1-4: add available_in_pos to UpdateProductParams and session-expose apply_project_change_order"
     }
   ]
 }
