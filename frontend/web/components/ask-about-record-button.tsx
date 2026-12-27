@@ -1,6 +1,6 @@
 "use client"
 
-import { Sparkles } from "lucide-react"
+import { MessageSquare } from "lucide-react"
 import { parseRecordId } from "@lumiere/erp-shared/u64"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
@@ -92,7 +92,7 @@ function RecordQuestionButton({
         })
       }}
     >
-      <Sparkles className="size-4" aria-hidden="true" />
+      <MessageSquare className="size-4" aria-hidden="true" />
       {t("aiChat.workspace.askAboutRecord", { defaultValue: "Ask Lumière" })}
     </Button>
   )

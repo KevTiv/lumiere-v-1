@@ -22,6 +22,8 @@
     "submit-returns:check": "node scripts/check-silent-submit-returns.mjs --self-test && node scripts/check-silent-submit-returns.mjs",
     "vocabulary:check": "node scripts/check-customer-vocabulary.mjs --self-test && node scripts/check-customer-vocabulary.mjs",
     "id-columns:check": "node scripts/check-unlabeled-id-columns.mjs --self-test && node scripts/check-unlabeled-id-columns.mjs",
+    "ui-principles:check": "node scripts/audit-ui-principles.mjs --self-test && node scripts/audit-ui-principles.mjs",
+    "ui-principles:report": "node scripts/audit-ui-principles.mjs --report",
     "operation-transport:check": "node scripts/check-browser-operation-transport.mjs",
     "operation-transport:self-test": "node scripts/check-browser-operation-transport.mjs --self-test",
     "cov-correctness:check": "python3 ../scripts/validate-cov00c-correctness-census.py",

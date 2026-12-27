@@ -19,7 +19,7 @@ export function ProcurementScoresPanel({ scores, canEdit, disabled, onAdd, onEdi
   return (
     <div className="border-t border-border" data-testid="procurement-scores-panel">
       <div className="px-3 pt-3 pb-1 flex items-center justify-between">
-        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+ <span className="text-xs font-semibold text-muted-foreground">
           {t("proposalWorkspace.procurementScores.title", { defaultValue: "Procurement scores" })}
         </span>
         {canEdit ? (

@@ -22,7 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
-import { Search, Plus, Calculator, Sparkles, X } from "lucide-react"
+import { Search, Plus, Calculator, MessageSquare, X } from "lucide-react"
 import { ErpDataGrid, type ErpGridColumn } from "../entity-views/erp-data-grid"
 import type { AccountMove } from "../lib/accounting-types"
 import {
@@ -619,7 +619,7 @@ export function GeneralLedgerView({
                         onAskAboutMove(selectedMove)
                       }}
                     >
-                      <Sparkles className="size-4" aria-hidden="true" />
+                      <MessageSquare className="size-4" aria-hidden="true" />
                       {t("aiChat.workspace.askAboutRecord", {
                         defaultValue: "Ask Lumière",
                       })}

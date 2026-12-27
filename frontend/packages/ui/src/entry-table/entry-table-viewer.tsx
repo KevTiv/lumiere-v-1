@@ -234,7 +234,7 @@ export function EntryTableViewer({
                   <th
                     key={col.id}
                     className={cn(
-                      "px-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider",
+"px-3 text-left text-xs font-medium text-muted-foreground",
                       col.align === "center" && "text-center",
                       col.align === "right" && "text-right",
                       col.sortable && features.sort && "cursor-pointer hover:text-foreground transition-colors"
@@ -252,7 +252,7 @@ export function EntryTableViewer({
                   </th>
                 ))}
                 {(actions.view || actions.edit || actions.delete) && (
-                  <th className="px-3 w-24 text-right text-xs font-medium text-muted-foreground uppercase tracking-wider">
+ <th className="px-3 w-24 text-right text-xs font-medium text-muted-foreground">
                     Actions
                   </th>
                 )}

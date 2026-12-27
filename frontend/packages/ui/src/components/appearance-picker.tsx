@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode, useId } from "react"
-import { Check, LayoutTemplate, Monitor, Moon, Sparkles, Sun } from "lucide-react"
+import { Check, LayoutTemplate, Monitor, Moon, Palette, Sun } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { cn } from "../lib/utils"
 import { paletteIds, type PaletteId } from "../lib/theme-storage"
@@ -154,7 +154,7 @@ export function LayoutSurfacePicker({ compact = false }: { compact?: boolean }) 
       <div className={cn("grid gap-2", compact ? "grid-cols-2" : "grid-cols-1 @sm:grid-cols-2")}>
         {([
           ["default", LayoutTemplate, t("settings.profile.shells.default")],
-          ["css-art", Sparkles, t("settings.profile.shells.cssArt")],
+          ["css-art", Palette, t("settings.profile.shells.cssArt")],
         ] as const).map(([id, Icon, label]) => (
           <button type="button" key={id} aria-pressed={shell === id} onClick={() => setShell(id)}
             className={cn(choice, "min-h-11 flex-row justify-start text-left", compact ? "px-2" : "px-3 text-sm")}>

@@ -62,16 +62,14 @@ export function ReviewedPlanCard({
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-0.5">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-medium uppercase tracking-wide">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">
               {vm.flowLabel}
             </span>
-            <span>·</span>
             <span>
               Step {Math.min(vm.completedCount + 1, vm.totalCount)} of{" "}
               {vm.totalCount}
             </span>
-            <span>·</span>
             <span>Checkpoint #{plan.checkpointSequence}</span>
           </div>
           <h3 className="text-sm font-semibold">{plan.title}</h3>

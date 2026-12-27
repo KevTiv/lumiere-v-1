@@ -3,7 +3,6 @@
 import { cn } from "@/lib/utils"
 import {
   widgetAccentTileClass,
-  widgetRingGlowFilter,
   type WidgetAccentKey,
 } from "@/lib/theme-colors"
 
@@ -72,9 +71,6 @@ export function ActivityRingWidget({ data }: { data: ActivityRingData }) {
                     "transition-[stroke-dashoffset,width] duration-700 ease-out",
                     widgetAccentTileClass[ring.color].stroke
                   )}
-                  style={{
-                    filter: widgetRingGlowFilter[ring.color],
-                  }}
                 />
               </g>
             )

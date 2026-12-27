@@ -9,16 +9,15 @@
 import {
   Activity,
   BarChart2,
-  Bot,
   Calendar,
   ClipboardCheck,
   ClipboardList,
   Cpu,
   CreditCard,
   Factory,
-  FilePenLine,
   FileSearch,
   FileText,
+  FilePenLine,
   FolderKanban,
   GitBranch,
   HelpCircle,
@@ -38,7 +37,7 @@ import {
   Truck,
   UserCheck,
   Users,
-  Wand2,
+  Wrench,
 } from "lucide-react"
 
 import { isWorkspaceSurfaceVisible, type WorkspaceProfile } from "./workspace-profile"
@@ -134,8 +133,7 @@ export function buildNavGroups(
       label: t("nav.groups.system"),
       items: [
         { surfaceId: "workflows", label: t("nav.workflows"), href: "/workflows", icon: GitBranch, resource: "module:workflows" },
-        { surfaceId: "ai-harness", label: t("nav.aiHarness"), href: "/ai-harness", icon: Bot, resource: "dashboard:analytics" },
-        { surfaceId: "ai-skills", label: t("nav.aiSkills"), href: "/ai-skills", icon: Wand2, resource: "ai_skill" },
+        { surfaceId: "ai-skills", label: t("nav.aiSkills"), href: "/ai-skills", icon: Wrench, resource: "ai_skill" },
         { surfaceId: "ai-action-drafts", label: t("nav.aiActionDrafts"), href: "/ai-action-drafts", icon: FilePenLine, resource: "ai_action_draft" },
         { surfaceId: "forensics", label: t("activityLog.title", { defaultValue: "Activity log" }), href: "/forensics", icon: FileSearch, resource: "admin:audit-log" },
         { surfaceId: "trackers", label: t("nav.trackers"), href: "/trackers", icon: Activity, resource: "dashboard:analytics" },

@@ -4,11 +4,11 @@ import { useMemo, useRef, useState } from "react"
 import {
   CheckCircle2Icon,
   CopyIcon,
+  KeyRoundIcon,
   PlusIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
   Smartphone,
-  SparklesIcon,
   Trash2Icon,
 } from "lucide-react"
 
@@ -23,7 +23,7 @@ import {
   useTestMobileMoneyConnection,
   type MobileMoneyConnectionView,
 } from "@lumiere/query-hooks/hooks/accounting"
-import { FormModal, type SettingsExtraSection } from "@lumiere/ui"
+import { FormModal, InlineMeta, ProviderLogo, type SettingsExtraSection } from "@lumiere/ui"
 import { momoRwandaSetupForm } from "@lumiere/ui/lib/accounting-form-configs"
 import { mergeFieldDefaultValues } from "@lumiere/ui/lib/form-config-merge"
 import { mergeModuleStates, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
@@ -270,11 +270,11 @@ function MobileMoneySection() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Smartphone className="size-4" />
+              <ProviderLogo provider="mtn-momo" size="md" />
               MTN MoMo Rwanda wallets
             </CardTitle>
             <CardDescription>
-              Authoritative connection records live in SpacetimeDB. API keys are encrypted at rest in private storage and never returned to the browser. Airtel Money and M-Pesa follow the same contract.
+              API keys are stored encrypted and never returned to the browser.
             </CardDescription>
           </div>
           <CardAction>
@@ -294,7 +294,7 @@ function MobileMoneySection() {
           ) : connections.length === 0 ? (
             <Empty>
               <EmptyHeader>
-                <EmptyMedia variant="icon"><Smartphone /></EmptyMedia>
+                <EmptyMedia variant="icon"><ProviderLogo provider="mtn-momo" size="lg" /></EmptyMedia>
                 <EmptyTitle>No mobile-money wallets</EmptyTitle>
                 <EmptyDescription>
                   Add your MTN MoMo phone number or MoMoPay code in Manual mode today, or connect Direct API keys for Request-to-Pay prompts.
@@ -315,21 +315,26 @@ function MobileMoneySection() {
                 <div key={conn.id} className="space-y-2 rounded-lg border p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <InlineMeta className="gap-x-2.5">
                         <p className="font-medium">{conn.displayName}</p>
-                        <Badge variant={conn.isActive ? "default" : "secondary"}>{conn.status || "Active"}</Badge>
-                        <Badge variant="outline">{isDirect ? `Direct API · ${conn.environment}` : "Manual"}</Badge>
-                        <Badge variant="outline">{conn.currencyCode}</Badge>
-                      </div>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {conn.identifierKind === "merchant_code" ? "MoMoPay" : "Number"}: {conn.displayNumber}
-                        {conn.accountHolderName ? ` · ${conn.accountHolderName}` : ""}
-                        {conn.showOnInvoices ? " · Shown on invoices" : ""}
-                      </p>
+                        {!conn.isActive ? (
+                          <Badge variant="warning">{conn.status || "Inactive"}</Badge>
+                        ) : null}
+                        <span className="text-xs text-muted-foreground">
+                          {isDirect ? `Direct API (${conn.environment})` : "Manual"}
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground">{conn.currencyCode}</span>
+                      </InlineMeta>
+                      <InlineMeta className="mt-1 text-sm text-muted-foreground">
+                        <span>{conn.identifierKind === "merchant_code" ? "MoMoPay" : "Number"}: {conn.displayNumber}</span>
+                        {conn.accountHolderName ? <span>{conn.accountHolderName}</span> : null}
+                        {conn.showOnInvoices ? <span>Shown on invoices</span> : null}
+                      </InlineMeta>
                       {conn.credentialsConfigured ? (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          API User: {conn.apiUserMasked ?? "configured"} · Subscription Key: {conn.subscriptionKeyHint ?? "configured"}
-                        </p>
+                        <InlineMeta className="mt-1 text-xs text-muted-foreground">
+                          <span>API User: {conn.apiUserMasked ?? "configured"}</span>
+                          <span>Subscription Key: {conn.subscriptionKeyHint ?? "configured"}</span>
+                        </InlineMeta>
                       ) : null}
                       {conn.lastError ? (
                         <p className="mt-1 text-xs text-destructive">Last error: {conn.lastError}</p>
@@ -417,7 +422,7 @@ function MobileMoneySection() {
               disabled={provisionSandbox.isPending || setupMutation.isPending}
               onClick={() => void handleGenerateSandbox()}
             >
-              <SparklesIcon data-icon="inline-start" />
+              <KeyRoundIcon data-icon="inline-start" />
               {provisionSandbox.isPending ? "Generating…" : "Generate Sandbox API User & Key"}
             </Button>
           ) : undefined

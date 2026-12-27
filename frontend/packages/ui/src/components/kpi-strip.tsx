@@ -78,20 +78,14 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
   return (
     <div className={cn("relative min-w-0", className)}>
       {fadeLeft ? (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-px left-px z-10 w-9 rounded-l-md bg-linear-to-r from-card to-transparent"
-          />
-          <button
-            type="button"
-            onClick={() => scrollByStep(-1)}
-            aria-label="Scroll metrics left"
-            className="absolute top-1/2 -left-3 z-20 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-ctl-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ChevronLeft className="size-3.5" aria-hidden="true" />
-          </button>
-        </>
+        <button
+          type="button"
+          onClick={() => scrollByStep(-1)}
+          aria-label="Scroll metrics left"
+          className="absolute top-1/2 -left-3 z-20 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-ctl-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronLeft className="size-3.5" aria-hidden="true" />
+        </button>
       ) : null}
 
       <div
@@ -170,20 +164,14 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
       </div>
 
       {fadeRight ? (
-        <>
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-px right-px z-10 w-9 rounded-r-md bg-linear-to-l from-card to-transparent"
-          />
-          <button
-            type="button"
-            onClick={() => scrollByStep(1)}
-            aria-label="Scroll metrics right"
-            className="absolute top-1/2 -right-3 z-20 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-ctl-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ChevronRight className="size-3.5" aria-hidden="true" />
-          </button>
-        </>
+        <button
+          type="button"
+          onClick={() => scrollByStep(1)}
+          aria-label="Scroll metrics right"
+          className="absolute top-1/2 -right-3 z-20 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full border border-ctl-border bg-card text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ChevronRight className="size-3.5" aria-hidden="true" />
+        </button>
       ) : null}
     </div>
   )

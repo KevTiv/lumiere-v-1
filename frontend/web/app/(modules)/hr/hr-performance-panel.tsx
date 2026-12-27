@@ -318,7 +318,7 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
               })
             }
           >
-            {t("hr.performance.reviews.submit", { defaultValue: "Submit" })}
+            {t("hr.performance.reviews.submit", { defaultValue: "Submit review" })}
           </Button>
         </div>
       </section>

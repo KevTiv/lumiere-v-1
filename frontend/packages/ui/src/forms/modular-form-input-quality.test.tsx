@@ -98,4 +98,22 @@ describe("ModularForm input quality", () => {
     fireEvent.click(screen.getByRole("button", { name: "common.submit" }))
     await waitFor(() => expect(submit).toHaveBeenCalledWith({ email: "legacy-import", notes: "Updated" }))
   })
+
+  it("moves field descriptions into the label popover instead of rendering inline input sublabels", () => {
+    render(
+      <ModularForm
+        config={config({
+          id: "sku",
+          name: "sku",
+          label: "SKU",
+          type: "text",
+          description: "Unique warehouse product code.",
+        })}
+        onSubmit={vi.fn()}
+      />,
+    )
+    expect(screen.queryByText("Unique warehouse product code.")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Explain SKU" }))
+    expect(screen.getByText("Unique warehouse product code.")).toBeTruthy()
+  })
 })

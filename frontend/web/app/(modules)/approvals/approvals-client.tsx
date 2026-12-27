@@ -45,7 +45,7 @@ import { apiFetch } from "@lumiere/query-hooks/http"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryKey, workBoardQueryPath, type WorkBoardScope, type WorkTaskRow } from "@lumiere/query-hooks/hooks/work-board-model"
 import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
 import { canReadWorkflowWork } from "../../../components/work-board/work-board-permissions"
-import { CheckCircle2, ExternalLink, Hand, Loader2, Sparkles, XCircle } from "lucide-react"
+import { CheckCircle2, ExternalLink, FilePenLine, Hand, Loader2, XCircle } from "lucide-react"
 import { approvalInboxTarget, approvalRequestTarget, approvalTaskMatchesTarget, approvalSubjectKind } from "./approval-inbox-view"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { PaymentReviewButton } from "../../../components/payment-review-button"
@@ -298,7 +298,7 @@ function ApprovalsLoaded({
             ) : null}
             {!read.isError && !loading && aiDraftCount > 0 ? (
               <Badge variant="secondary">
-                <Sparkles className="h-3.5 w-3.5" />
+                <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
                 {aiDraftCount} AI draft{aiDraftCount === 1 ? "" : "s"}
               </Badge>
             ) : null}
@@ -396,7 +396,7 @@ function ApprovalsLoaded({
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
                             <Badge variant="secondary" className="gap-1 font-normal">
-                              <Sparkles className="h-3 w-3" />
+                              <FilePenLine className="h-3 w-3" aria-hidden="true" />
                               AI draft
                             </Badge>
                           ) : null}
@@ -645,7 +645,7 @@ function ApprovalsLoaded({
               ) : null}
             </TabsTrigger>
             <TabsTrigger value="ai-drafts" data-testid="approvals-tab-ai-drafts">
-              <Sparkles className="mr-1.5 size-3.5" aria-hidden />
+              <FilePenLine className="mr-1.5 size-3.5" aria-hidden />
               {t("aiHarness.decomposed.approvals.tab", { defaultValue: "AI drafts" })}
               {pendingAiDraftsCount > 0 ? (
                 <Badge variant="secondary" className="ml-1.5 px-1.5 py-0 text-xs">

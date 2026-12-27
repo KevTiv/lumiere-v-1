@@ -102,12 +102,8 @@ for (const width of [320, 390, 768, 1440]) {
         await page.getByRole("button", { name: "Synthetic dark theme", exact: true }).click()
         await page.getByRole("button", { name: "Synthetic Ocean palette", exact: true }).click()
         await expect(page.locator("html")).toHaveClass(/dark/)
-        const gradient = await trend.locator(".recharts-area-area").first().evaluate((element) => {
-          const fill = element.getAttribute("fill") ?? ""
-          const id = fill.match(/^url\(#([a-zA-Z0-9_-]+)\)$/)?.[1]
-          return { fill, valid: Boolean(id && document.getElementById(id)?.tagName.toLowerCase() === "lineargradient") }
-        })
-        expect(gradient.valid, `Area fill must resolve to its own gradient: ${gradient.fill}`).toBe(true)
+        const areaFill = await trend.locator(".recharts-area-area").first().getAttribute("fill")
+        expect(areaFill, "Area fill is the flat series colour, not a gradient").toBe("hsl(var(--chart-1))")
         const ticks = await page.getByTestId(`${module}-insights-states`).locator(".recharts-xAxis .recharts-cartesian-axis-tick-value tspan").allTextContents()
         expect(ticks.length).toBeGreaterThan(0)
         expect(ticks.every((tick) => Number.isInteger(Number(tick)))).toBe(true)

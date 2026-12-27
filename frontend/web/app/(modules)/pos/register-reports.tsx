@@ -33,7 +33,7 @@ function ImportPreview({ history, attach }: { history: RegisterHistory; attach?:
     <section className="space-y-3 rounded-lg border p-4">
       <h3 className="font-medium">{t('pos.cash.unverified', { defaultValue: 'User-supplied WhatsApp history · Unverified sender' })}</h3>
       <p className="break-words">{[source.imported.source, timestamp, source.contact].filter(Boolean).join(' · ')}</p>
-      <blockquote className="max-h-40 overflow-auto whitespace-pre-wrap break-words border-l-2 pl-3">{source.body}</blockquote>
+      <blockquote className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 px-3 py-2 text-muted-foreground">{source.body}</blockquote>
       <div className="space-y-1">
         <p className="font-medium">{t('pos.cash.reviewedProposal', { defaultValue: 'Reviewed count' })} · {proposal.amount} {proposal.currency}</p>
         <p className="break-words">{[proposal.date, proposal.store, proposal.reference].filter(Boolean).join(' · ')}</p>

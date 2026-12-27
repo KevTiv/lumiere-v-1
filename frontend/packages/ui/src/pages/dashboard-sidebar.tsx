@@ -13,7 +13,7 @@ import {
   X,
   Lock,
   BookOpen,
-  Sparkles,
+  MessageSquare,
   BookMarked,
 } from "lucide-react"
 import { buildNavGroups, type NavGroup } from "../lib/navigation-catalog"
@@ -69,8 +69,8 @@ function DashboardSidebarContent({
     isCollapsed ? "min-h-9 justify-center" : "min-h-(--control-height) px-2.5 py-1.5",
   )
   const itemInteraction = "transition-colors focus-visible:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-  const inactiveItem = "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
-  const activeItem = "ui-sidebar-current bg-sidebar-primary font-semibold text-sidebar-primary-foreground"
+  const inactiveItem = "font-medium text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+  const activeItem = "ui-sidebar-current bg-sidebar-primary font-medium text-sidebar-primary-foreground"
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([])
   useEffect(() => {
     try {
@@ -131,12 +131,6 @@ function DashboardSidebarContent({
       <nav aria-label={t("workspaceShell.navigation", { defaultValue: "Navigation" })}
         className={cn("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-2.5", isCollapsed && "gap-1 px-2 [scrollbar-width:none]")}>
         {navGroups.map((group, groupIndex) => {
-          const hasProductsAndWarehouse =
-            group.items.some((item) => item.surfaceId === "products") &&
-            group.items.some((item) => item.surfaceId === "warehouse")
-          const visibleItems = hasProductsAndWarehouse
-            ? group.items.filter((item) => item.surfaceId !== "inventory")
-            : group.items
           const groupKey = group.id || group.items[0]?.surfaceId || ""
           const expanded = !group.label || isCollapsed || !collapsedGroups.includes(groupKey)
           const groupId = `sidebar-category-${groupIndex}`
@@ -145,13 +139,13 @@ function DashboardSidebarContent({
             {!isCollapsed && group.label && (
               <button type="button" aria-expanded={expanded} aria-controls={groupId}
                 onClick={() => toggleGroup(groupKey)}
-                className={cn("mb-1 flex min-h-7 w-full items-center justify-between gap-2 rounded-(--control-radius) px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground pointer-coarse:min-h-11", itemInteraction)}>
+                className={cn("mb-1 flex min-h-7 w-full items-center justify-between gap-2 rounded-(--control-radius) px-2.5 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground pointer-coarse:min-h-11", itemInteraction)}>
                 <span className="truncate">{group.label}</span>
                 <ChevronDown aria-hidden="true" className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")} />
               </button>
             )}
             <div id={groupId} hidden={!expanded} className="flex flex-col gap-0.5">
-              {visibleItems.map((item) => {
+              {group.items.map((item) => {
                 const Icon = item.icon
                 const active = isActive(item.href)
                 const hasAccess = checkPermission(item.resource, "read").allowed
@@ -268,7 +262,7 @@ function DashboardSidebarContent({
             data-testid="sidebar-open-ai-chat"
             className={cn(itemLayout, itemInteraction, aiChatOpen ? activeItem : inactiveItem)}
           >
-            <Sparkles className="h-4 w-4 shrink-0" />
+            <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
             {!isCollapsed && (
               <span className="font-medium">{t("nav.aiAssistant")}</span>
             )}

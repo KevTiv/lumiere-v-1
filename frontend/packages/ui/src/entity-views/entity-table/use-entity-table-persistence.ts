@@ -78,9 +78,12 @@ export function useEntityTablePersistence({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [config.searchable, searchInputRef])
 
+  // Keyed by the filter names, not the array: callers rebuild `config` on any
+  // render, and a new set would reload saved filters over the current choice.
+  const filterKeySignature = JSON.stringify(config.filters?.map((filter) => filter.key) ?? [])
   const persistedFilterKeys = useMemo(
-    () => new Set(config.filters?.map((filter) => filter.key) ?? []),
-    [config.filters],
+    () => new Set(JSON.parse(filterKeySignature) as string[]),
+    [filterKeySignature],
   )
 
   useEffect(() => {

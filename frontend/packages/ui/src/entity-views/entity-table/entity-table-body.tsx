@@ -3,7 +3,7 @@
 import Link from "next/link"
 import type { MouseEvent } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { Inbox, Loader2, MoreHorizontal, SearchX } from "lucide-react"
+import { ChevronRight, Inbox, Loader2, MoreHorizontal, SearchX } from "lucide-react"
 import type { Row } from "@tanstack/react-table"
 import type { entityTableFeatures } from "../../lib/entity-table-engine"
 import { cn } from "../../lib/utils"
@@ -208,7 +208,7 @@ export function EntityTableBody({
                 {groupLabel(group.value)}
                 <span className="ml-2 font-normal text-muted-foreground">
                   {groupCounts?.get(group.value) ?? group.rows.length}
-                  {group.value === continuedGroup ? " · continued" : ""}
+                  {group.value === continuedGroup ? " (continued)" : ""}
                 </span>
               </TableCell>
               {columns.slice(1).map((col) => {
@@ -305,9 +305,14 @@ export function EntityTableBody({
                     />
                   </TableCell>
                 )}
-                {columns.map((col) => {
+                {columns.map((col, colIndex) => {
                   const value = getRowField(row, col.key)
                   const effectiveAlign = resolveColumnAlign(col)
+                  const showInlineOpenCue =
+                    rowsAreInteractive &&
+                    !selectionToggleOnRowClick &&
+                    rowActionColumnCount === 0 &&
+                    colIndex === columns.length - 1
                   return (
                     <TableCell
                       key={col.key}
@@ -343,7 +348,7 @@ export function EntityTableBody({
                         const preview = typeof text === "string" && lines
                           ? <EntityCellText label={col.label} text={text} lines={lines} editable={Boolean(col.inlineEdit)} link={link} />
                           : content
-                        return col.inlineEdit ? (
+                        const cellNode = col.inlineEdit ? (
                           <InlineEditCell
                             edit={col.inlineEdit}
                             row={row}
@@ -354,6 +359,22 @@ export function EntityTableBody({
                             {preview}
                           </InlineEditCell>
                         ) : preview
+                        if (!showInlineOpenCue) return cellNode
+                        return (
+                          <div
+                            className={cn(
+                              "flex min-w-0 items-center gap-2",
+                              effectiveAlign === "right" ? "justify-end" : "justify-between",
+                            )}
+                          >
+                            <span className="min-w-0">{cellNode}</span>
+                            <ChevronRight
+                              data-slot="row-open-cue"
+                              aria-hidden="true"
+                              className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-foreground"
+                            />
+                          </div>
+                        )
                       })()}
                     </TableCell>
                   )
@@ -425,6 +446,13 @@ export function EntityTableBody({
                           })}
                         </DropdownMenuContent>
                       </DropdownMenu>
+                      {rowsAreInteractive && !selectionToggleOnRowClick ? (
+                        <ChevronRight
+                          data-slot="row-open-cue"
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-foreground"
+                        />
+                      ) : null}
                     </div>
                   </TableCell>
                 )}

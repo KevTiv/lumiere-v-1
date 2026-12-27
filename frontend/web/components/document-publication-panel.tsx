@@ -654,7 +654,7 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
               ) : null}
             </div>
             {row.comments?.length || row.reviewNote ? (
-              <div className="space-y-2 rounded-md border-l-2 bg-muted/40 p-3">
+              <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
                 <h4 className="font-medium">
                   {t("documents.publications.discussion", {
                     defaultValue: "Private review",

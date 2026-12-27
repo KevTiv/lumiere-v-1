@@ -12,7 +12,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import {
   Select,
@@ -28,12 +27,12 @@ import {
   Plus,
   Trash2,
   BookMarked,
-  Sparkles,
   Target,
   TrendingUp,
   Clock,
   Hash,
   Star,
+  Type,
   Loader2,
 } from "lucide-react"
 import type { FieldType, CreateFormFieldParams } from "../forms/config/types"
@@ -45,7 +44,7 @@ const simpleFieldTypes: {
   label: string
   icon: React.ComponentType<{ className?: string }>
 }[] = [
-  { value: "Text", label: "Text", icon: Sparkles },
+  { value: "Text", label: "Text", icon: Type },
   { value: "Number", label: "Number", icon: Hash },
   { value: "Rating", label: "Rating (1-5)", icon: Star },
   { value: "Slider", label: "Scale (1-10)", icon: TrendingUp },
@@ -309,7 +308,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
             <div className="space-y-3">
               {customFields.map((field) => {
                 const FieldIcon =
-                  simpleFieldTypes.find((ft) => ft.value === field.type)?.icon ?? Sparkles
+                  simpleFieldTypes.find((ft) => ft.value === field.type)?.icon ?? Type
                 return (
                   <div
                     key={field.fieldId}
@@ -325,14 +324,14 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                         <span className="font-medium text-sm">{field.label}</span>
-                        <Badge variant="secondary" className="text-xs capitalize">
+                        <span className="text-xs text-muted-foreground capitalize">
                           {field.type}
-                        </Badge>
-                        <Badge variant="outline" className="text-[11px]">
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground">
                           {field.fieldId}
-                        </Badge>
+                        </span>
                       </div>
                       {field.description ? (
                         <p className="text-xs text-muted-foreground mt-0.5 truncate">
@@ -479,7 +478,6 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
 function EmptyState({ title, hint }: { title: string; hint: string }) {
   return (
     <div className="text-center py-8 text-muted-foreground">
-      <Sparkles className="h-8 w-8 mx-auto mb-3 opacity-50" />
       <p className="text-sm">{title}</p>
       <p className="text-xs mt-1">{hint}</p>
     </div>

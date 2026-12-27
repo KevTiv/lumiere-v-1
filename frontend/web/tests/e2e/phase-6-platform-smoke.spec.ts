@@ -48,10 +48,15 @@ async function assertDocumentsTab(page: Page, tabId: string) {
       await expect(page.getByTestId("module-create-documents-documents")).toBeVisible()
       await expect(activeTabEntityTable(page)).toBeVisible()
       break
-    case "knowledge-base":
+    case "knowledge-base": {
       await expect(page.getByTestId("module-create-documents-knowledge-base")).toBeVisible()
+      const importMenu = page.getByTestId("entity-action-group-kb-import")
+      await expect(importMenu).toBeVisible()
+      await importMenu.click()
       await expect(page.getByTestId("entity-action-csv-kb-category")).toBeVisible()
+      await page.keyboard.press("Escape")
       break
+    }
     case "knowledge-categories":
       await expect(page.getByTestId("module-create-documents-knowledge-categories")).toBeVisible()
       await expect(page.getByTestId("entity-action-csv-kb-category-tab")).toBeVisible()

@@ -12,9 +12,9 @@ import {
   Loader2,
   Paperclip,
   Send,
-  Sparkles,
   Square,
   User,
+  Wrench,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -222,7 +222,7 @@ export function ChatComposer({
           <div className="p-1">
             {Object.entries(groupedCommands).map(([category, cmds]) => (
               <div key={category} className="mb-1.5 last:mb-0">
-                <div className="px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
+ <div className="px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                   {category}
                 </div>
                 {cmds.map((cmd) => {
@@ -258,7 +258,7 @@ export function ChatComposer({
           {showSkills && (
             <ActionSkillList
               className="mb-3"
-              items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Sparkles className="size-4" /> }))}
+              items={skills.map(skill => ({ ...skill, icon: iconMap[skill.icon ?? ""] ?? <Wrench className="size-4" /> }))}
               selectedIds={selectedSkills.map(skill => skill.id)}
               activeId={focusedSkillId}
               matchingIds={matchingSkillIds}
@@ -411,8 +411,9 @@ export function ChatComposer({
             {canRequestOutput ? (
               <OutputSelector format={outputFormat} onChange={setOutputFormat} disabled={pending || Boolean(historyLoading)} />
             ) : (
-              <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-                <kbd className="rounded bg-muted px-1 py-0.5">/</kbd> {t("aiChat.deck.skills")} · <kbd className="rounded bg-muted px-1 py-0.5">@</kbd> {t("aiChat.hints.cmds")}
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <span><kbd className="rounded bg-muted px-1 py-0.5">/</kbd> {t("aiChat.deck.skills")}</span>
+                <span><kbd className="rounded bg-muted px-1 py-0.5">@</kbd> {t("aiChat.hints.cmds")}</span>
               </span>
             )}
             {canStopReply || stopping ? (
@@ -493,7 +494,7 @@ export function ChatComposer({
           <Button variant="ghost" size="sm" className="h-(--control-height) gap-1.5 px-2 text-xs"
             aria-controls={skillsId} aria-expanded={showSkills}
             onClick={() => openTool(showSkills ? null : "skills")}>
-            <Sparkles className="size-4 text-muted-foreground" aria-hidden="true" />
+            <Wrench className="size-4 text-muted-foreground" aria-hidden="true" />
             {t("aiChat.deck.cards")}
             {selectedSkills.length ? <span>{selectedSkills.length}</span> : null}
           </Button>

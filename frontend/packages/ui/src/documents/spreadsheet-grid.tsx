@@ -15,11 +15,11 @@ import {
   ChevronUp,
   Clipboard,
   Expand,
+  HelpCircle,
   ListChecks,
   Maximize2,
   Minimize2,
   Search,
-  Sparkles,
 } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
@@ -608,7 +608,7 @@ function WorksheetGrid({
     {
       id: "explain",
       label: t("documents.spreadsheet.explain", { defaultValue: "Explain" }),
-      Icon: Sparkles,
+      Icon: HelpCircle,
     },
     {
       id: "check",
