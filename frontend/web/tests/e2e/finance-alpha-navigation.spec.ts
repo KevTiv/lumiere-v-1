@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test"
 import { activeTabEntityTable, gotoModule, scalarQueryId } from "./helpers"
 
-const EXPANDED = ["workflows", "manufacturing", "distributor", "farm-batches", "pos", "proposals", "projects", "hr"]
-// Inventory holds tools that Products and Warehouse do not, so it stays in the sidebar.
-const SIDEBAR_LINKS = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "products", "warehouse", "inventory", "fleet", "reports", "subscriptions", "expenses", "documents", "calendar", "settings", "ai-harness", "ai-skills", ...EXPANDED]
-const HIDDEN = ["messages", "map", "helpdesk", "forensics", "trackers", "ai-action-drafts", "iot"]
+const EXPANDED = ["workflows", "manufacturing", "distributor", "farm-batches", "pos", "proposals", "projects", "hr", "helpdesk"]
+// Products and Warehouse are part of Inventory; the AI tools live in the workspaces that use them.
+const SIDEBAR_LINKS = ["overview", "tasks", "approvals", "accounting", "sales", "crm", "purchasing", "inventory", "fleet", "reports", "subscriptions", "expenses", "documents", "calendar", "settings", "forensics", "ai-skills", ...EXPANDED]
+const HIDDEN = ["messages", "map", "products", "warehouse", "ai-harness", "trackers", "ai-action-drafts", "iot"]
 const sidebar = (page: Page) => page.locator('[data-testid="dashboard-sidebar"]:visible')
 
 async function expectFinanceNavigation(page: Page) {
@@ -72,10 +72,10 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
       await page.keyboard.press("Control+k")
       const palette = page.getByRole("dialog", { name: "Command Palette", exact: true })
       await expect(palette).toBeVisible()
-      for (const name of ["Accounting", "Sales", "Purchasing", "Products", "Warehouse", "Inventory", "Fleet", "Reports", "Expenses", "Settings", "Workflows", "Manufacturing", "Projects", "Proposals", "AI Operations", "AI Skills"]) {
+      for (const name of ["Accounting", "Sales", "Purchasing", "Inventory", "Fleet", "Reports", "Expenses", "Settings", "Workflows", "Manufacturing", "Projects", "Proposals", "Helpdesk", "Activity log", "AI Skills"]) {
         await expect(palette.getByRole("option", { name, exact: true })).toBeVisible()
       }
-      for (const name of ["Messages", "Journal", "Notebook", "Helpdesk", "IoT"]) {
+      for (const name of ["Messages", "Journal", "Notebook", "Products", "Warehouse", "AI Operations", "IoT"]) {
         await expect(palette.getByRole("option", { name, exact: true })).toHaveCount(0)
       }
       const box = await palette.boundingBox()
@@ -109,13 +109,10 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await search.fill("low stock")
     await expect(palette.getByRole("option", { name: "Low stock" })).toHaveAttribute("aria-selected", "true")
     await search.press("Enter")
-    await expect(page).toHaveURL((url) => url.pathname === "/warehouse"
+    await expect(page).toHaveURL((url) => url.pathname === "/inventory"
       && url.searchParams.get("tab") === "stock"
       && url.searchParams.get("ownerQueue") === "low-stock")
     await expect(page.getByTestId("owner-queue-scope")).toContainText("Low-stock alerts")
-    const inventory = page.getByTestId("warehouse-open-full-inventory")
-    await expect(inventory).toBeVisible()
-    await expect(inventory).toHaveAttribute("href", "/inventory")
     await page.goBack()
     await expect(page.getByTestId("module-view-reports")).toBeVisible()
     expect(writes).toEqual([])
@@ -139,14 +136,12 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await page.keyboard.press("Escape")
     await page.getByTestId("settings-section-form-config").click()
     const cards = page.locator('[data-testid^="form-config-module-"]:visible')
-    await expect(cards).toHaveCount(14)
-    for (const id of ["accounting", "sales", "crm", "purchasing", "reports", "subscriptions", "expenses", "documents", "calendar", "inventory", "hr", "projects", "manufacturing", "proposals"]) {
+    await expect(cards).toHaveCount(15)
+    for (const id of ["accounting", "sales", "crm", "purchasing", "reports", "subscriptions", "expenses", "documents", "calendar", "inventory", "hr", "projects", "manufacturing", "proposals", "helpdesk"]) {
       await expect(page.getByTestId(`form-config-module-${id}`)).toBeVisible()
     }
     await expect(page.getByTestId("form-config-module-journal")).toHaveCount(0)
-    for (const id of ["helpdesk", "forensic"]) {
-      await expect(page.getByTestId(`form-config-module-${id}`)).toHaveCount(0)
-    }
+    await expect(page.getByTestId("form-config-module-forensic")).toHaveCount(0)
     await page.reload()
     await page.getByTestId("settings-section-organization").click()
     await expect(page.getByRole("button", { name: /Import AI agents/i })).toHaveCount(0)
@@ -209,7 +204,7 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     expect(writes).toEqual([])
   })
 
-  test("keeps direct transfer records and reload return links inside Warehouse", async ({ page }) => {
+  test("keeps direct transfer records and reload return links inside Inventory", async ({ page }) => {
     const writes = observeWrites(page)
     const response = await page.request.get("/api/query/stock-pickings")
     expect(response.ok()).toBe(true)
@@ -224,17 +219,16 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await expect(record).toBeVisible()
     await page.reload()
     await expect(record).toBeVisible()
-    await expect(record.getByRole("link", { name: "Warehouse", exact: true })).toHaveAttribute("href", "/warehouse")
+    await expect(record.getByRole("link", { name: "Inventory", exact: true })).toHaveAttribute("href", "/inventory")
     const transfers = record.getByRole("link", { name: "Transfers", exact: true })
-    await expect(transfers).toHaveAttribute("href", "/warehouse?tab=transfers")
-    await expect(record.locator('a[href="/inventory"], a[href^="/inventory?"]')).toHaveCount(0)
+    await expect(transfers).toHaveAttribute("href", "/inventory?tab=transfers")
     await transfers.click()
-    await expect(page).toHaveURL((url) => url.pathname === "/warehouse" && url.searchParams.get("tab") === "transfers")
-    await expect(page.locator('[data-testid="module-view-warehouse"]:visible')).toHaveCount(1)
+    await expect(page).toHaveURL((url) => url.pathname === "/inventory" && url.searchParams.get("tab") === "transfers")
+    await expect(page.locator('[data-testid="module-view-inventory"]:visible')).toHaveCount(1)
     await expectFinanceNavigation(page)
     await page.goBack()
     await expect(page).toHaveURL((url) => url.pathname === recordPath)
-    await expect(record.getByRole("link", { name: "Transfers", exact: true })).toHaveAttribute("href", "/warehouse?tab=transfers")
+    await expect(record.getByRole("link", { name: "Transfers", exact: true })).toHaveAttribute("href", "/inventory?tab=transfers")
 
     // A nonnumeric ID cannot identify a native u64 record and exercises the missing-record return.
     await page.goto("/inventory/transfers/missing-transfer")
@@ -242,10 +236,10 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     await expect(missingRecord).toBeVisible()
     // The shared Button renders this navigation anchor with button semantics.
     const backToTransfers = missingRecord.getByRole("button", { name: "Back to transfers", exact: true })
-    await expect(backToTransfers).toHaveAttribute("href", "/warehouse?tab=transfers")
+    await expect(backToTransfers).toHaveAttribute("href", "/inventory?tab=transfers")
     await backToTransfers.click()
-    await expect(page).toHaveURL((url) => url.pathname === "/warehouse" && url.searchParams.get("tab") === "transfers")
-    await expect(page.locator('[data-testid="module-view-warehouse"]:visible')).toHaveCount(1)
+    await expect(page).toHaveURL((url) => url.pathname === "/inventory" && url.searchParams.get("tab") === "transfers")
+    await expect(page.locator('[data-testid="module-view-inventory"]:visible')).toHaveCount(1)
     await expectFinanceNavigation(page)
     expect(writes).toEqual([])
   })

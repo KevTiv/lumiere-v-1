@@ -2438,38 +2438,37 @@ export async function fetchAdminRoleId(page: Page): Promise<number> {
   return id
 }
 
-async function openTechnicalAdminActions(page: Page) {
-  await gotoModule(page, "/settings?section=advanced")
-  const actions = page.getByTestId("settings-admin-actions")
-  await expect(actions).toBeVisible()
-  if ((await actions.getAttribute("open")) === null) {
-    await actions.locator(":scope > summary").click()
-  }
-  await expect(actions).toHaveJSProperty("open", true)
-  return actions
+async function openPermissionGrants(page: Page) {
+  await gotoModule(page, "/settings?section=org-permissions")
+  const panel = page.getByTestId("settings-org-permissions-panel")
+  await expect(panel).toBeVisible()
+  return panel
 }
 
 export async function grantPermissionViaSettings(
   page: Page,
   options: { roleId: number; resource: string; action?: string },
 ) {
-  const actions = await openTechnicalAdminActions(page)
-  await actions.getByTestId("settings-admin-action-grantPermission").click()
-  await expect(page.getByTestId("form-modal-settings-grant-permission")).toBeVisible()
-  // subjectType defaults to Role in settings form config
-  await fillField(page, "subjectValue", String(options.roleId))
-  await fillField(page, "resource", options.resource)
+  const panel = await openPermissionGrants(page)
+  await panel.getByTestId("settings-permissions-grant").click()
+  const form = page.getByRole("dialog", { name: "Grant permission", exact: true })
+  await expect(form).toBeVisible()
+  // The subject type defaults to Role.
+  await chooseSelectOptionByTriggerValue(page, form.locator("#perm-subject-picker"), options.roleId)
+  await form.locator("#perm-resource").fill(options.resource)
   if (options.action) {
-    await chooseSelectOptionByLabel(page, "action", new RegExp(options.action, "i"))
+    const action = options.action.charAt(0).toUpperCase() + options.action.slice(1).toLowerCase()
+    await chooseSelectOptionByTriggerValue(page, form.locator("#perm-action"), action)
   }
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => matchesOperationResponse(r, "grant_permission") && r.ok(),
       { timeout: 30_000 },
     ),
-    submitForm(page, "settings-grant-permission"),
+    form.getByTestId("settings-permissions-grant-submit").click(),
   ])
   expect(res.ok()).toBe(true)
+  await expect(form).toBeHidden()
 }
 
 export async function fetchOrgPermissionId(
@@ -2533,25 +2532,18 @@ export async function waitForOrgPermissionAbsent(
 }
 
 export async function revokePermissionViaSettings(page: Page, permissionId: number) {
-  const actions = await openTechnicalAdminActions(page)
-  await actions.getByTestId("settings-admin-action-revokePermission").click()
-  await expect(page.getByTestId("form-modal-settings-revoke-permission")).toBeVisible()
-  await fillField(page, "permissionId", String(permissionId))
+  const panel = await openPermissionGrants(page)
+  await panel.getByTestId(`permission-revoke-${permissionId}`).click()
   const [res] = await Promise.all([
     page.waitForResponse(
       (r) => matchesOperationResponse(r, "revoke_permission") && r.ok(),
       { timeout: 30_000 },
     ),
-    (async () => {
-      // The form stays open while the in-app confirmation is showing, so click through it
-      // before waiting for the form to close (submitForm would time out first).
-      await page.getByTestId("form-submit-settings-revoke-permission").click()
-      await page.getByTestId("confirm-dialog-confirm").click()
-      await expect(page.getByTestId("form-modal-settings-revoke-permission")).toBeHidden({ timeout: 15_000 })
-      await expectNoAppError(page)
-    })(),
+    page.getByTestId("confirm-dialog-confirm").click(),
   ])
   expect(res.ok()).toBe(true)
+  await expect(panel.getByTestId(`permission-row-${permissionId}`)).toHaveCount(0)
+  await expectNoAppError(page)
 }
 
 export async function openFormConfigLeadForm(page: Page) {

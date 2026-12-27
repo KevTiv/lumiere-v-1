@@ -16,8 +16,10 @@ describe("Finance Alpha global discovery", () => {
     expect(ids({ workspaceProfile: "finance-alpha" }).sort()).toEqual([
       "accounting", "approvals", "calendar", "crm", "documents", "expenses", "fleet", "forensics", "helpdesk", "inventory",
       "overview", "purchasing", "reports", "sales", "settings", "subscriptions", "tasks",
-      "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "ai-harness", "ai-skills",
+      "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "ai-skills",
     ].sort())
+    // Its tools live in Reports, Inventory, Approvals and Settings; old links still open.
+    expect(isWorkspaceSurfaceVisible("finance-alpha", "ai-harness")).toBe(true)
     expect(ids({ workspaceProfile: "finance-alpha", isAdmin: false })).not.toContain("forensics")
     expect(ids({ workspaceProfile: "finance-alpha", isAdmin: true })).toContain("forensics")
     expect(buildNavGroups((key) => key, { workspaceProfile: "finance-alpha" })

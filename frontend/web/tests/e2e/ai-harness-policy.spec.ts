@@ -35,10 +35,7 @@ test.describe("AI harness policy", { tag: "@p0" }, () => {
   }) => {
     test.setTimeout(120_000)
 
-    await gotoModule(page, "/ai-harness")
-
-    // Open the report composer tab.
-    await page.getByRole("tab", { name: /report composer/i }).click()
+    await gotoModule(page, "/reports?tab=report-composer")
     await expect(page.getByText("Report Composer").first()).toBeVisible()
 
     // The panel requires a company and the daily business summary report.

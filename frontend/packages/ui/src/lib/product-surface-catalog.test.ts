@@ -56,7 +56,7 @@ describe("first-org product surface census", () => {
 
     for (const id of [
       "overview", "tasks", "approvals", "documents", "calendar",
-      "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "helpdesk", "ai-harness", "ai-skills",
+      "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "helpdesk", "ai-skills",
     ]) {
       expect(discover(false)).toContain(id)
       expect(isFirstOrgPathAdmitted(`/${id}`, false, false)).toBe(true)
@@ -120,7 +120,7 @@ describe("first-org product surface census", () => {
         surface.firstOrgExposure === "hidden"
       ) {
         expect(isFirstOrgSurfaceAdmitted(surface.id, true)).toBe(false)
-        if (isFirstOrgNavigationAdmitted(surface.id, true) && surface.id !== "farm-batches") {
+        if (isFirstOrgNavigationAdmitted(surface.id, true) && !["farm-batches", "ai-harness"].includes(surface.id)) {
           expect(visibleSurfaceIds).toContain(surface.id)
         } else {
           expect(visibleSurfaceIds).not.toContain(surface.id)

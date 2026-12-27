@@ -91,7 +91,7 @@ describe("owner work queues", () => {
     const queues = [
       ["overdueInvoices", "/accounting", "invoices", "overdue-invoices"],
       ["draftBills", "/accounting", "bills", "draft-bills"],
-      ["lowStockProducts", "/warehouse", "stock", "low-stock"],
+      ["lowStockProducts", "/inventory", "stock", "low-stock"],
     ] as const
     for (const [queue, path, tab, value] of queues) {
       assert.equal(ownerQueueHref(queue), `${path}?tab=${tab}&ownerQueue=${value}`)

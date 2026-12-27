@@ -202,7 +202,7 @@ describe("Workflow discovery", () => {
     toggle()
     type("low stock")
     fireEvent.click(screen.getByRole("option", { name: "Low stock" }))
-    expect(push).toHaveBeenCalledWith("/warehouse?tab=stock&ownerQueue=low-stock")
+    expect(push).toHaveBeenCalledWith("/inventory?tab=stock&ownerQueue=low-stock")
     expect(localStorage.getItem(localStorage.key(0)!)).toBe(JSON.stringify(["lowStock"]))
     toggle()
     expect(screen.getByRole("option", { name: "Low stock" })).toBeTruthy()

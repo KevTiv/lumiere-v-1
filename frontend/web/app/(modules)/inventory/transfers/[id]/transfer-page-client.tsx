@@ -74,7 +74,7 @@ import { useInventoryModuleSubscription } from '@/lib/module-subscription-hooks'
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { RecordDocumentAttachments } from '../../../../../components/record-document-attachments';
 import { ReadOnlyRows } from '../../../../../components/read-only-rows';
-import { transferBackorders, transferWorkspaceNavigation } from '../../transfer-record';
+import { transferBackorders, transferListHref } from '../../transfer-record';
 import {
   buildTransferLineMoveParams,
   detailedOperationRows,
@@ -140,7 +140,7 @@ function TransferPageLoaded({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const returnTo = searchParams.get('returnTo');
-  const workspaceNavigation = transferWorkspaceNavigation(workspaceProfile, returnTo);
+  const transfersHref = transferListHref(returnTo);
   const { orgId } = orgBigInts(organizationId);
 
   const { rows: pickings, state: pickingState } = moduleCollection(useStockPickings(orgId, undefined, true, operatingCompanyId));
@@ -320,7 +320,7 @@ function TransferPageLoaded({
     rows: pickings as unknown as Row[],
     currentId: transferId,
     basePath: '/inventory/transfers',
-    returnHref: returnTo ? workspaceNavigation.transfersHref : undefined,
+    returnHref: returnTo ? transfersHref : undefined,
     labelOf: (row) => String(row.name || row.id),
   });
   const pager = useMemo(
@@ -390,7 +390,7 @@ function TransferPageLoaded({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" render={<Link href={workspaceNavigation.transfersHref} />} nativeButton={false}>
+          <Button variant="outline" render={<Link href={transfersHref} />} nativeButton={false}>
             {t('inventory.transfers.backToTransfers', { defaultValue: 'Back to transfers' })}
           </Button>
         </EmptyContent>
@@ -508,12 +508,10 @@ function TransferPageLoaded({
         testIdPrefix="transfer"
         breadcrumbs={[
           {
-            label: workspaceNavigation.moduleId === 'warehouse'
-              ? t('modules.tabGroups.warehouse', { defaultValue: 'Warehouse' })
-              : t('nav.inventory', { defaultValue: 'Inventory' }),
-            href: workspaceNavigation.rootHref,
+            label: t('nav.inventory', { defaultValue: 'Inventory' }),
+            href: '/inventory',
           },
-          { label: t('inventory.transfers.title'), href: workspaceNavigation.transfersHref },
+          { label: t('inventory.transfers.title'), href: transfersHref },
           { label },
         ]}
         title={label}

@@ -177,7 +177,7 @@ export type WorkspaceQueue = keyof typeof workspaceQueueRoutes
 export const ownerQueueRoutes = {
   overdueInvoices: { pathname: "/accounting", tab: "invoices", value: "overdue-invoices" },
   draftBills: { pathname: "/accounting", tab: "bills", value: "draft-bills" },
-  lowStockProducts: { pathname: "/warehouse", tab: "stock", value: "low-stock" },
+  lowStockProducts: { pathname: "/inventory", tab: "stock", value: "low-stock" },
 } as const
 
 export type OwnerQueue = keyof typeof ownerQueueRoutes

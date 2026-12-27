@@ -134,7 +134,7 @@ describe("workflow destinations", () => {
     rerender()
     expect(result.current.find(({ key }) => key === "lowStock")).toMatchObject({
       label: "Stock faible", aliases: ["stock faible", "alertes de stock"],
-      href: "/warehouse?tab=stock&ownerQueue=low-stock",
+      href: "/inventory?tab=stock&ownerQueue=low-stock",
     })
   })
 })

@@ -13,7 +13,7 @@ export default function NotFound() {
         aria-labelledby="not-found-title"
         className="w-full max-w-md space-y-5 rounded-xl border bg-card p-8 text-center shadow-xs"
       >
-        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">404</p>
+        <p className="text-sm font-medium text-muted-foreground">404</p>
         <div className="space-y-2">
           <h1 id="not-found-title" className="text-2xl font-semibold tracking-tight">
             Page not found

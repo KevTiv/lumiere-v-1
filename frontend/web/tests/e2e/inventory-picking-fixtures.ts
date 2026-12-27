@@ -82,8 +82,8 @@ export async function runPickingActionViaInventoryUi(
     validate: "validate_stock_picking",
   } as const
 
-  await gotoModule(page, "/warehouse", "warehouse")
-  await selectModuleTab(page, "warehouse", "transfers")
+  await gotoModule(page, "/inventory", "inventory")
+  await selectModuleTab(page, "inventory", "transfers")
   await selectEntityRowById(page, pickingId)
   await clickEntityActionAndWaitForReducer(
     page,
@@ -163,8 +163,8 @@ export async function partialValidatePickingViaInventoryUi(
   moveId: number,
   quantityDone: number,
 ): Promise<void> {
-  await gotoModule(page, "/warehouse", "warehouse")
-  await selectModuleTab(page, "warehouse", "transfers")
+  await gotoModule(page, "/inventory", "inventory")
+  await selectModuleTab(page, "inventory", "transfers")
   await selectEntityRowById(page, pickingId)
   const action = page.getByTestId("entity-action-partial-validate-picking")
   await expect(action).toBeEnabled()
