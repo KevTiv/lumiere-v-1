@@ -31,6 +31,7 @@ import {
   useFormDialog,
   useCurrencyFormat,
 } from '@lumiere/ui';
+import { quickCreateHref } from '@lumiere/ui/lib/quick-create';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -862,6 +863,7 @@ function SaleOrderPageLoaded({
     setup={destinationSetup} blockedReason={blockedReason} error={transitionError} pending={saleOrderWorkflow.isPending} onContinue={continueStep} />;
   const lineGrid = !linesReady ? <p role="status" className="text-sm text-muted-foreground">{linesUnavailable}</p> : (
     <SaleOrderLineGrid
+      createProductHref={permissionsReady === true && checkPermission('product', 'create').allowed ? quickCreateHref('product') : undefined}
       lines={lines}
       products={gridProducts}
       editable={editable}

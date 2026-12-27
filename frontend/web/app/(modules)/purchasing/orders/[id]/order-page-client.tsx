@@ -13,6 +13,7 @@ import { FileText, ListOrdered, MoreHorizontal, PackageCheck } from 'lucide-reac
 import { purchaseOrderLineState, purchaseOrderState } from '@lumiere/erp-shared/state-registry';
 import { useTranslation } from '@lumiere/i18n';
 import type { EntityAction, EntityRow, EntityTableConfig, LineGridProduct, OrderLineGridTaxOption } from '@lumiere/ui';
+import { quickCreateHref } from '@lumiere/ui/lib/quick-create';
 import {
   Button,
   EntityDetail,
@@ -756,6 +757,7 @@ function PurchaseOrderPageLoaded({
       <ModuleDataNotice state={linesState} />
     ) : (
       <OrderLineGrid
+        createProductHref={permissionsReady === true && checkPermission('product', 'create').allowed ? quickCreateHref('product') : undefined}
         variant="purchasing"
         testIdPrefix="purchase-order-lines"
         lines={lines}

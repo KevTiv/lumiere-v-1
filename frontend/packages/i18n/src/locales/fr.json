@@ -5121,6 +5121,10 @@
     }
   },
   "common": {
+    "quickCreate": {
+      "customer": "Créer un client",
+      "vendor": "Créer un fournisseur"
+    },
     "showLess": "Afficher moins",
     "showMoreRemaining": "Afficher plus ({{count}} restants)",
     "submissionReview": {

@@ -648,6 +648,7 @@ function InventoryClientLoaded({
           packagingProductId !== null
         }
         config={config}
+        quickCreate={{ companyId: operatingCompanyId }}
         data={data}
         dataLoading={{
           products: queries.productsLoading,

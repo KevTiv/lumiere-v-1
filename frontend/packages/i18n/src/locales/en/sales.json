@@ -252,6 +252,7 @@
       "keep": "Keep",
       "listPrice": "List {{price}}",
       "noProductMatches": "No products match",
+      "createProduct": "Create product",
       "priceHelp": "Leave the price empty to use the order's pricelist. Taxes are applied when the line is saved.",
       "product": "Product",
       "productFallback": "Product {{id}}",

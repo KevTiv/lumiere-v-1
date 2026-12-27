@@ -208,6 +208,8 @@ function PurchasingClientLoaded(props: PurchasingClientLoadedProps) {
   )
 
   const purchasingForms = usePurchasingForms({
+    orgId,
+    companyId: operatingCompanyId,
     purchasingData,
     csvKind,
     receiveLineOptions,

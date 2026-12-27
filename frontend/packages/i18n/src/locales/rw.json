@@ -5121,6 +5121,10 @@
     }
   },
   "common": {
+    "quickCreate": {
+      "customer": "Ongeraho umukiriya",
+      "vendor": "Ongeraho utanga ibicuruzwa"
+    },
     "showLess": "Erekana bike",
     "showMoreRemaining": "Erekana ibindi ({{count}} bisigaye)",
     "submissionReview": {

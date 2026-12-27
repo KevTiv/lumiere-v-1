@@ -23,6 +23,7 @@ export interface SaleOrderLineGridProps {
   onUpdateLine: (lineId: string, patch: LineEdit) => Promise<void>
   onCreateLine: (line: NewLine) => Promise<void>
   onDeleteLine: (lineId: string) => Promise<void>
+  createProductHref?: string
   testIdPrefix?: string
 }
 

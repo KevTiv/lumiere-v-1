@@ -25,6 +25,8 @@ import type { ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
 import { useConfirmDialog } from "../hooks/use-confirm-dialog"
 import { DatePicker } from "@/components/ui/date-picker"
+import { RecordPicker } from "../components/record-picker"
+import type { SelectField } from "../lib/form-types"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/collapsible"
 import { InvoiceCustomFieldInput } from "./invoice-custom-field-input"
 import { runtimeCustomFieldCreateIssues } from "../forms/custom-field-create-admission"
@@ -133,6 +135,7 @@ interface ReleasedCreateInvoiceModalProps {
   onExplainError?: (message: string) => void
   journalOptions: ManualInvoiceJournalOption[]
   partnerOptions: ManualInvoiceOption[]
+  partnerQuickCreate?: SelectField["quickCreate"]
   counterpartAccountOptions: ManualInvoiceAccountOption[]
   lineAccountOptions: ManualInvoiceAccountOption[]
   taxOptions?: ManualInvoiceTaxOption[]
@@ -150,7 +153,7 @@ interface ReleasedCreateInvoiceModalProps {
 
 function ReleasedCreateInvoiceModal({
   open, kind = "invoice", companyId, onClose, onSave, onCheckStatus, onResolved, onExplainError,
-  journalOptions, partnerOptions, counterpartAccountOptions, lineAccountOptions,
+  journalOptions, partnerOptions, partnerQuickCreate, counterpartAccountOptions, lineAccountOptions,
   taxOptions = [], productOptions = [], paymentTermOptions = [], currencyOptions = [], organizationId,
   formId = kind === "bill" ? "new-bill" : "new-invoice",
   profile, profileVersionIds, seller, personalizationState, assistantRequest,
@@ -422,7 +425,25 @@ function ReleasedCreateInvoiceModal({
       <fieldset disabled={locked || saving || companyMismatch || !personalizationReady} className="min-w-0 space-y-(--group-gap)" onChangeCapture={() => setFormEdited(true)}>
         <section className="space-y-(--section-gap)" aria-label={t("accounting.authoring.documentDetails", { defaultValue: "Document details" })}><div><h3 className="font-semibold">{t("accounting.authoring.documentDetails", { defaultValue: "Document details" })}</h3><p className="mt-1 text-xs text-muted-foreground">{t("accounting.authoring.documentDetailsHint", { defaultValue: "Start with the customer or vendor, dates and reference." })}</p></div>
         <div className="grid gap-(--section-gap) sm:grid-cols-2">
-          <FieldSelect label={kind === "bill" ? t("accounting.workflowGuide.vendor", { defaultValue: "Vendor" }) : t("accounting.workflowGuide.customer", { defaultValue: "Customer" })} testId="create-invoice-partner" value={partnerId} onChange={setPartnerId} options={partnerOptions} />
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="create-invoice-partner">{kind === "bill" ? t("accounting.workflowGuide.vendor", { defaultValue: "Vendor" }) : t("accounting.workflowGuide.customer", { defaultValue: "Customer" })}</Label>
+            <RecordPicker
+              id="create-invoice-partner"
+              data-testid="create-invoice-partner"
+              value={partnerId}
+              onChange={(value) => { setPartnerId(value); setFormEdited(true) }}
+              options={partnerOptions}
+              disabled={locked || saving || companyMismatch || !personalizationReady}
+              createLabel={partnerQuickCreate?.label}
+              onCreateNew={partnerQuickCreate
+                ? async (name) => {
+                    const created = await partnerQuickCreate.create(name)
+                    setPartnerId(created)
+                    setFormEdited(true)
+                  }
+                : undefined}
+            />
+          </div>
           <div className="space-y-2"><Label htmlFor="create-invoice-date">{kind === "bill" ? "Bill date" : "Invoice Date"}</Label><DatePicker id="create-invoice-date" value={invoiceDate} onChange={(value) => setInvoiceDate(value)} /></div>
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">

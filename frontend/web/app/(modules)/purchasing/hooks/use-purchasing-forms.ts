@@ -18,6 +18,7 @@ import {
   newSupplierIntakeForm,
   removeLandedCostLineForm,
   reviewSupplierIntakeForm,
+  withSelectQuickCreate,
 } from '@lumiere/ui';
 import type { EntityRow } from '@lumiere/ui';
 import { currencyCodeMap } from '@lumiere/ui/lib/kpi-tiles';
@@ -35,6 +36,7 @@ import {
   uomRowsToSelectOptions,
   warehouseRowsToSelectOptions,
 } from '@/lib/form-lookup';
+import { usePartnerQuickCreate } from '@/lib/use-partner-quick-create';
 import { requisitionCanCreateRfq } from '../purchasing-action-gates';
 import { billLookupOptions, purchaseOrderFormConfigs } from '../purchase-order-dialogs';
 import {
@@ -55,17 +57,22 @@ import type {
 import type { PurchasingDataState } from './use-purchasing-data';
 
 export interface UsePurchasingFormsParams {
+  orgId: bigint;
+  companyId: bigint | undefined;
   purchasingData: PurchasingDataState;
   csvKind: PurchasingCsvImportKind | null;
   receiveLineOptions: Array<{ value: string; label: string }>;
 }
 
 export function usePurchasingForms({
+  orgId,
+  companyId,
   purchasingData,
   csvKind,
   receiveLineOptions,
 }: UsePurchasingFormsParams) {
   const { t } = useTranslation();
+  const vendorQuickCreate = usePartnerQuickCreate(orgId, companyId, 'vendor');
   const {
     orders,
     lines,
@@ -236,12 +243,16 @@ export function usePurchasingForms({
 
   const purchaseOrderFormConfig = useMemo(
     () =>
-      mergeSelectOptionsForFields(newPurchaseOrderForm(t), {
-        partnerId: vendorFieldOptions,
-        pricelistId: pricelistFieldOptions,
-        paymentTermId: paymentTermFieldOptions,
-      }),
-    [t, vendorFieldOptions, pricelistFieldOptions, paymentTermFieldOptions],
+      withSelectQuickCreate(
+        mergeSelectOptionsForFields(newPurchaseOrderForm(t), {
+          partnerId: vendorFieldOptions,
+          pricelistId: pricelistFieldOptions,
+          paymentTermId: paymentTermFieldOptions,
+        }),
+        'partnerId',
+        vendorQuickCreate,
+      ),
+    [t, vendorQuickCreate, vendorFieldOptions, pricelistFieldOptions, paymentTermFieldOptions],
   );
 
   const purchaseRequisitionFormConfig = useMemo(

@@ -1,4 +1,4 @@
-import type { FormConfig } from "./form-types"
+import type { FormConfig, SelectField } from "./form-types"
 
 /**
  * Replace `select` or `multiselect` field options for the field with the given `name` (react-hook / modular form name).
@@ -34,6 +34,22 @@ export function mergeSelectOptionsForFields(
     (acc, [fieldName, options]) => mergeSelectOptionsByFieldName(acc, fieldName, options),
     config,
   )
+}
+
+/** Let a searchable select create its linked record from the typed name. `undefined` leaves it pick-only. */
+export function withSelectQuickCreate(
+  config: FormConfig,
+  fieldName: string,
+  quickCreate: SelectField["quickCreate"],
+): FormConfig {
+  return {
+    ...config,
+    sections: config.sections.map((section) => ({
+      ...section,
+      fields: section.fields.map((field) =>
+        field.type === "select" && field.name === fieldName ? { ...field, quickCreate } : field),
+    })),
+  }
 }
 
 /**

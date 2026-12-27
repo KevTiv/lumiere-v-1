@@ -96,6 +96,8 @@ export interface OrderLineGridProps {
   onUpdateLine: (lineId: string, patch: OrderLineEdit) => Promise<void>
   onCreateLine: (line: NewOrderLine) => Promise<void>
   onDeleteLine: (lineId: string) => Promise<void>
+  /** Product form opened from the product picker; leave out when the user cannot create products. */
+  createProductHref?: string
   testIdPrefix?: string
 }
 
@@ -192,6 +194,7 @@ export function OrderLineGrid({
   onUpdateLine,
   onCreateLine,
   onDeleteLine,
+  createProductHref,
   testIdPrefix = variant === "purchasing" ? "purchase-order-lines" : "sale-order-lines",
 }: OrderLineGridProps) {
   const { t } = useTranslation()
@@ -468,6 +471,7 @@ export function OrderLineGrid({
           priceStep={priceStep}
           formatAmount={formatMoney}
           onCreate={onCreateLine}
+          createProductHref={createProductHref}
           testIdPrefix={testIdPrefix}
         />
       ) : null}
@@ -561,6 +565,7 @@ function AddLineRow({
   priceStep,
   formatAmount,
   onCreate,
+  createProductHref,
   testIdPrefix,
 }: {
   variant: "sales" | "purchasing"
@@ -568,6 +573,7 @@ function AddLineRow({
   uoms?: ReadonlyArray<OrderLineGridOption>
   taxes?: ReadonlyArray<OrderLineGridTaxOption>
   priceStep: number
+  createProductHref?: string
   formatAmount: (value: number) => string
   onCreate: (line: NewOrderLine) => Promise<void>
   testIdPrefix: string
@@ -656,6 +662,8 @@ function AddLineRow({
             placeholder={t("sales.orderLines.addProductPlaceholder")}
             searchPlaceholder={t("sales.orderLines.searchProductsPlaceholder")}
             emptyText={t("sales.orderLines.noProductMatches")}
+            createHref={createProductHref}
+            createLabel={t("sales.orderLines.createProduct", { defaultValue: "Create product" })}
             disabled={saving}
             data-testid={`${testIdPrefix}-add-product`}
           />

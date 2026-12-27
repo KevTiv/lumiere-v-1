@@ -28,6 +28,10 @@ vi.mock("@/components/ui/select", () => ({
   SelectContent: () => null,
   SelectItem: () => null,
 }))
+vi.mock("../components/record-picker", () => ({
+  RecordPicker: ({ id, value, onChange, "data-testid": testId }: { id: string; value: string; onChange: (value: string) => void; "data-testid": string }) =>
+    <input id={id} data-testid={testId} value={value} onChange={(event) => onChange(event.target.value)} />,
+}))
 
 afterEach(cleanup)
 beforeAll(() => { globalThis.PointerEvent ??= MouseEvent as typeof PointerEvent })

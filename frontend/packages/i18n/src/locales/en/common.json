@@ -1,5 +1,9 @@
 {
   "common": {
+    "quickCreate": {
+      "customer": "Create customer",
+      "vendor": "Create vendor"
+    },
     "showLess": "Show less",
     "showMoreRemaining": "Show more ({{count}} remaining)",
     "submissionReview": {

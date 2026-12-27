@@ -212,6 +212,10 @@ export function FormFieldRenderer({
               invalid={!!error}
               data-testid={`form-field-${field.name}`}
               aria-describedby={describedBy}
+              createLabel={field.quickCreate?.label}
+              onCreateNew={field.quickCreate
+                ? async (name) => onChange(await field.quickCreate!.create(name))
+                : undefined}
             />
           )
         }

@@ -17,6 +17,7 @@ import {
   editSaleOrderLineForm,
   mergeSelectOptionsForFields,
   mergeFieldDefaultValues,
+  withSelectQuickCreate,
   csvImportForm,
   buildModuleTabHref,
   labelsFromOptions,
@@ -48,6 +49,7 @@ import {
   currencyOptionsFromRows,
   taxRowsToSelectOptions,
 } from '@/lib/form-lookup';
+import { usePartnerQuickCreate } from '@/lib/use-partner-quick-create';
 import type { SalesCsvImportKind } from '../lib/sales-row-helpers';
 import type { SalesDataState } from './use-sales-data';
 
@@ -66,6 +68,7 @@ export function useSalesForms({
 }: UseSalesFormsParams) {
   const { t } = useTranslation();
   const { permissionsReady, checkPermission } = useRBAC();
+  const customerQuickCreate = usePartnerQuickCreate(orgId, operatingCompanyId, 'customer');
   const {
     orders,
     orderLines,
@@ -435,12 +438,16 @@ export function useSalesForms({
           )
         : null;
     return withFormChoiceSetup(
-      mergeSelectOptionsForFields(newSaleOrderForm(t), {
-        partnerId: partnerFieldOptions,
-        pricelistId: quotationPriceOptions,
-        warehouseId: warehouseFieldOptions,
-        paymentTermId: paymentTermFieldOptions,
-      }),
+      withSelectQuickCreate(
+        mergeSelectOptionsForFields(newSaleOrderForm(t), {
+          partnerId: partnerFieldOptions,
+          pricelistId: quotationPriceOptions,
+          warehouseId: warehouseFieldOptions,
+          paymentTermId: paymentTermFieldOptions,
+        }),
+        'partnerId',
+        customerQuickCreate,
+      ),
       {
         partnerId: {
           ready: contactsRead.state.status === 'ready',
@@ -492,6 +499,7 @@ export function useSalesForms({
     );
   }, [
     t,
+    customerQuickCreate,
     partnerFieldOptions,
     quotationPriceOptions,
     warehouseFieldOptions,

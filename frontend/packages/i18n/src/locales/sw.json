@@ -5121,6 +5121,10 @@
     }
   },
   "common": {
+    "quickCreate": {
+      "customer": "Unda mteja",
+      "vendor": "Unda msambazaji"
+    },
     "showLess": "Onyesha kidogo",
     "showMoreRemaining": "Onyesha zaidi ({{count}} zimebaki)",
     "submissionReview": {

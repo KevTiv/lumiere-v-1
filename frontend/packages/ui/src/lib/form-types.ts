@@ -143,6 +143,8 @@ export interface SelectField extends BaseField {
   defaultValue?: string
   /** Type to narrow the options: for a list of linked records too long to scroll. */
   searchable?: boolean
+  /** Create a linked record from the typed name. `create` resolves to the new option's value. Needs `searchable`. */
+  quickCreate?: { label: string; create: (name: string) => Promise<string> }
   options: ReadonlyArray<{
     value: string
     label: string

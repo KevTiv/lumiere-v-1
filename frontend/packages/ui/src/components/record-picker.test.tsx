@@ -177,6 +177,27 @@ describe("RecordPicker", () => {
     fireEvent.click(screen.getByTestId("customer"))
     const reopenedCreate = await screen.findByTestId("customer-create")
     expect(reopenedCreate.textContent).toBe("Create customer")
+    // Nothing to create until a name is typed.
+    expect(reopenedCreate).toHaveProperty("disabled", true)
+  })
+
+  it("stays open and shows why a create failed", async () => {
+    render(
+      <RecordPicker
+        value=""
+        onChange={vi.fn()}
+        options={options}
+        createLabel="Create customer"
+        onCreateNew={vi.fn().mockRejectedValue(new Error("You cannot create contacts"))}
+        data-testid="customer"
+      />,
+    )
+    fireEvent.click(screen.getByTestId("customer"))
+    fireEvent.change(await screen.findByPlaceholderText("Search..."), { target: { value: "New Horizon" } })
+    fireEvent.click(screen.getByTestId("customer-create"))
+
+    expect((await screen.findByRole("alert")).textContent).toBe("You cannot create contacts")
+    expect(screen.getByTestId("customer-create")).toBeTruthy()
   })
 
   it("falls back to a createHref link when onCreateNew is omitted", async () => {
@@ -197,5 +218,7 @@ describe("RecordPicker", () => {
     expect(await screen.findByText("No matches")).toBeTruthy()
     const createLink = screen.getByRole("link", { name: "Create product" })
     expect(createLink.getAttribute("href")).toBe("/inventory?tab=products&create=1")
+    // The order being edited must survive.
+    expect(createLink.getAttribute("target")).toBe("_blank")
   })
 })
