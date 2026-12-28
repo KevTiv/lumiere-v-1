@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useTranslation } from "@lumiere/i18n"
 import { Button, buttonVariants } from "@lumiere/ui/components/button"
 
 export default function RootError({
@@ -9,6 +10,7 @@ export default function RootError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  const { t } = useTranslation()
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-6 py-16 text-foreground">
       <section
@@ -18,18 +20,18 @@ export default function RootError({
       >
         <div className="space-y-2">
           <h1 id="root-error-title" className="text-2xl font-semibold tracking-tight">
-            Something went wrong
+            {t("common.errorPage.title")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            We couldn&apos;t load this page. Try again, or return to Overview to continue your work.
+            {t("common.errorPage.description")}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
           <Button type="button" onClick={() => reset()}>
-            Try again
+            {t("common.tryAgain")}
           </Button>
           <Link href="/overview" className={buttonVariants({ variant: "outline" })}>
-            Back to Overview
+            {t("common.backToOverview")}
           </Link>
         </div>
       </section>

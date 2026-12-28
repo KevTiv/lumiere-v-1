@@ -43,10 +43,10 @@ it("creates a role with read access to Settings without granting manage access",
   const dialog = within(await screen.findByRole("dialog"))
   fireEvent.change(dialog.getByLabelText("settings.roles.roleName"), { target: { value: "Viewer" } })
   fireEvent.click(dialog.getByRole("button", { name: "Dashboards" }))
-  const read = await dialog.findByRole("button", { name: "Settings read" })
+  const read = await dialog.findByRole("button", { name: "Settings settings.roles.actions.read" })
   fireEvent.click(read)
   expect(read.getAttribute("aria-pressed")).toBe("true")
-  expect(dialog.getByRole("button", { name: "Settings manage" }).getAttribute("aria-pressed")).toBe("false")
+  expect(dialog.getByRole("button", { name: "Settings settings.roles.actions.manage" }).getAttribute("aria-pressed")).toBe("false")
   expect(createRole).not.toHaveBeenCalled()
   fireEvent.click(dialog.getByRole("button", { name: "settings.roles.createRole" }))
   await waitFor(() => expect(createRole).toHaveBeenCalledExactlyOnceWith(

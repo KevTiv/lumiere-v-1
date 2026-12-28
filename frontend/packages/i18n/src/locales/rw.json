@@ -5122,6 +5122,15 @@
     }
   },
   "common": {
+    "backToOverview": "Subira ku Ncamake",
+    "notFoundPage": {
+      "title": "Urupapuro ntirwabonetse",
+      "description": "Urupapuro ushaka ntirubaho cyangwa rwaba rwarimuwe."
+    },
+    "errorPage": {
+      "title": "Habaye ikibazo",
+      "description": "Ntitwashoboye gufungura uru rupapuro. Ongera ugerageze, cyangwa usubire ku Ncamake ukomeze akazi kawe."
+    },
     "quickCreate": {
       "customer": "Ongeraho umukiriya",
       "vendor": "Ongeraho utanga ibicuruzwa"
@@ -19172,6 +19181,25 @@
       "saveChanges": "Bika impinduka"
     },
     "roles": {
+      "groups": {
+        "inventoryOperations": "Ibikorwa by'ububiko"
+      },
+      "resources": {
+        "replenishmentRule": "Amategeko yo kongera ububiko"
+      },
+      "actions": {
+        "read": "gusoma",
+        "create": "gukora",
+        "write": "kwandika",
+        "update": "kuvugurura",
+        "delete": "gusiba",
+        "manage": "gucunga",
+        "execute": "gukoresha",
+        "post": "kwemeza mu bitabo",
+        "reverse": "gusubiza inyuma",
+        "reconcile": "guhuza",
+        "cancel": "guhagarika"
+      },
       "title": "Inshingano",
       "description": "Gena inshingano n'uburenganzira bijyana hakoreshejwe amategeko yo mu bwoko bwa Casbin",
       "createRole": "Hanga uruhare",

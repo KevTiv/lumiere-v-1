@@ -546,6 +546,14 @@ export const resourceGroups: ResourceGroup[] = [
     ],
   },
   {
+    id: "inventory-operations",
+    label: "Inventory operations",
+    labelKey: "settings.roles.groups.inventoryOperations",
+    resources: [
+      { resource: "replenishment_rule", label: "Restocking rules", labelKey: "settings.roles.resources.replenishmentRule", actions: ["read", "create", "write", "execute"] },
+    ],
+  },
+  {
     id: "modules",
     label: "Modules",
     resources: [

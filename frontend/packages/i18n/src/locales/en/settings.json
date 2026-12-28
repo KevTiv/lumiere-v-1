@@ -742,6 +742,25 @@
       "saveChanges": "Save Changes"
     },
     "roles": {
+      "groups": {
+        "inventoryOperations": "Inventory operations"
+      },
+      "resources": {
+        "replenishmentRule": "Restocking rules"
+      },
+      "actions": {
+        "read": "read",
+        "create": "create",
+        "write": "write",
+        "update": "update",
+        "delete": "delete",
+        "manage": "manage",
+        "execute": "execute",
+        "post": "post",
+        "reverse": "reverse",
+        "reconcile": "reconcile",
+        "cancel": "cancel"
+      },
       "title": "Roles",
       "description": "Configure roles and their associated permissions using Casbin-style policies",
       "createRole": "Create Role",

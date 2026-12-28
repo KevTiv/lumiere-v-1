@@ -1,5 +1,14 @@
 {
   "common": {
+    "backToOverview": "Back to Overview",
+    "notFoundPage": {
+      "title": "Page not found",
+      "description": "The page you are looking for does not exist or may have been moved."
+    },
+    "errorPage": {
+      "title": "Something went wrong",
+      "description": "We couldn't load this page. Try again, or return to Overview to continue your work."
+    },
     "quickCreate": {
       "customer": "Create customer",
       "vendor": "Create vendor"

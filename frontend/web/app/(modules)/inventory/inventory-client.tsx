@@ -537,7 +537,8 @@ function InventoryClientLoaded({
           }}
         />
       )}
-      {(workspace === 'warehouse' || workspace === 'inventory') && (
+      {(workspace === 'warehouse' ||
+        (workspace === 'inventory' && (WAREHOUSE_TAB_IDS as readonly string[]).includes(activeTab))) && (
         <WarehouseSetupNotice
           status={queries.setup.status}
           canManage={permissionsReady !== false && setupAccess.warehouse}

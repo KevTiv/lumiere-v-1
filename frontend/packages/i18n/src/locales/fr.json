@@ -5122,6 +5122,15 @@
     }
   },
   "common": {
+    "backToOverview": "Retour à la vue d’ensemble",
+    "notFoundPage": {
+      "title": "Page introuvable",
+      "description": "La page que vous cherchez n’existe pas ou a peut-être été déplacée."
+    },
+    "errorPage": {
+      "title": "Un problème est survenu",
+      "description": "Impossible de charger cette page. Réessayez ou revenez à la vue d’ensemble pour poursuivre votre travail."
+    },
     "quickCreate": {
       "customer": "Créer un client",
       "vendor": "Créer un fournisseur"
@@ -19172,6 +19181,25 @@
       "saveChanges": "Enregistrer les modifications"
     },
     "roles": {
+      "groups": {
+        "inventoryOperations": "Opérations de stock"
+      },
+      "resources": {
+        "replenishmentRule": "Règles de réapprovisionnement"
+      },
+      "actions": {
+        "read": "lire",
+        "create": "créer",
+        "write": "écrire",
+        "update": "modifier",
+        "delete": "supprimer",
+        "manage": "gérer",
+        "execute": "exécuter",
+        "post": "comptabiliser",
+        "reverse": "contrepasser",
+        "reconcile": "rapprocher",
+        "cancel": "annuler"
+      },
       "title": "Rôles",
       "description": "Configurer les rôles et leurs permissions associées à l'aide de politiques de type Casbin",
       "createRole": "Créer un rôle",

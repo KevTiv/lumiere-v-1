@@ -1,12 +1,11 @@
-import type { Metadata } from "next"
+"use client"
+
 import Link from "next/link"
+import { useTranslation } from "@lumiere/i18n"
 import { buttonVariants } from "@lumiere/ui/components/button"
 
-export const metadata: Metadata = {
-  title: "Page not found",
-}
-
 export default function NotFound() {
+  const { t } = useTranslation()
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-6 py-16 text-foreground">
       <section
@@ -16,15 +15,15 @@ export default function NotFound() {
         <p className="text-sm font-medium text-muted-foreground">404</p>
         <div className="space-y-2">
           <h1 id="not-found-title" className="text-2xl font-semibold tracking-tight">
-            Page not found
+            {t("common.notFoundPage.title")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            The page you are looking for does not exist or may have been moved.
+            {t("common.notFoundPage.description")}
           </p>
         </div>
         <div className="flex justify-center pt-1">
           <Link href="/overview" className={buttonVariants({ variant: "default" })}>
-            Back to Overview
+            {t("common.backToOverview")}
           </Link>
         </div>
       </section>

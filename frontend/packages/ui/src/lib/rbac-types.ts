@@ -149,9 +149,12 @@ export interface DashboardViewPermission {
 export interface ResourceGroup {
   id: string
   label: string
+  /** Translation key; shown instead of `label` when set. */
+  labelKey?: string
   resources: {
     resource: Resource
     label: string
+    labelKey?: string
     actions: Action[]
   }[]
 }

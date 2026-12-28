@@ -57,6 +57,20 @@ const roleColors = [
 
 export function RoleManagement() {
   const { t } = useTranslation()
+  const actionLabels: Partial<Record<Action, string>> = {
+    read: t("settings.roles.actions.read"),
+    create: t("settings.roles.actions.create"),
+    write: t("settings.roles.actions.write"),
+    update: t("settings.roles.actions.update"),
+    delete: t("settings.roles.actions.delete"),
+    manage: t("settings.roles.actions.manage"),
+    execute: t("settings.roles.actions.execute"),
+    post: t("settings.roles.actions.post"),
+    reverse: t("settings.roles.actions.reverse"),
+    reconcile: t("settings.roles.actions.reconcile"),
+    cancel: t("settings.roles.actions.cancel"),
+  }
+  const actionLabel = (action: Action) => actionLabels[action] ?? action
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const { organizationId } = useErpSession()
   const orgReady = hasValidOrganizationId(organizationId)
@@ -475,11 +489,12 @@ export function RoleManagement() {
                     {resourceGroups.map((group) => (
                       <AccordionItem key={group.id} value={group.id}>
                         <AccordionTrigger className="px-4 hover:no-underline">
-                          <span className="font-medium">{group.label}</span>
+                          <span className="font-medium">{group.labelKey ? t(group.labelKey) : group.label}</span>
                         </AccordionTrigger>
                         <AccordionContent className="px-4 pb-4">
                           <div className="space-y-3">
                             {group.resources.map((resource) => {
+                              const resourceLabel = resource.labelKey ? t(resource.labelKey) : resource.label
                               const currentPerms = selectedPermissions.get(resource.resource) || new Set()
                               const covered = (a: Action) => inheritedGrant(original, resource.resource, a)
                               const allSelected = resource.actions.every(a => currentPerms.has(a) || !!covered(a))
@@ -488,12 +503,12 @@ export function RoleManagement() {
                                 <div key={resource.resource} className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-border last:border-0">
                                   <div className="flex items-center gap-3">
                                     <Switch
-                                      aria-label={resource.label}
+                                      aria-label={resourceLabel}
                                       disabled={resource.actions.some(covered)}
                                       checked={allSelected}
                                       onCheckedChange={() => handleToggleAllActions(resource.resource, resource.actions)}
                                     />
-                                    <span className="text-sm">{resource.resource === "business_history" ? t("recordChanges.permission") : resource.label}</span>
+                                    <span className="text-sm">{resource.resource === "business_history" ? t("recordChanges.permission") : resourceLabel}</span>
                                   </div>
                                   <div className="flex flex-wrap gap-1">
                                     {resource.actions.map(action => {
@@ -501,12 +516,12 @@ export function RoleManagement() {
                                       return (
                                         <Button
                                           type="button" key={action} size="sm" variant={checked ? "secondary" : "outline"}
-                                          aria-label={resource.label + " " + action} aria-pressed={checked}
+                                          aria-label={resourceLabel + " " + actionLabel(action)} aria-pressed={checked}
                                           disabled={!!covered(action)}
                                           onClick={() => handleTogglePermission(resource.resource, action)}
                                         >
                                           {covered(action) ? <Lock /> : checked ? <Check /> : null}
-                                          {action}
+                                          {actionLabel(action)}
                                         </Button>
                                       )
                                     })}

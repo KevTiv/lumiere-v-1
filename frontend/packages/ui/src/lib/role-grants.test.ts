@@ -51,6 +51,11 @@ describe("role editing", () => {
     expect(change.removed).toEqual(["module:reports:read"])
     expect(change.permissions).toEqual([...raw.slice(1), "personal_page:write"])
   })
+  it("can grant running a restocking rule without the other restocking actions", () => {
+    const change = roleGrantDiff([], new Map([["replenishment_rule", new Set(["execute" as const])]]), expand)
+    expect(change.permissions).toEqual(["replenishment_rule:execute"])
+    expect(roleSelection(change.permissions).get("replenishment_rule")).toEqual(new Set(["execute"]))
+  })
   it("exposes each duty's requirements in the editable catalog", () => {
     for (const duty of Object.values(financeDuties).flat()) {
       for (const [resource, action] of duty.requires) {

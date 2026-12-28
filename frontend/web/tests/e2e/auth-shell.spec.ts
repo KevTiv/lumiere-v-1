@@ -64,4 +64,11 @@ test.describe("authenticated shell", () => {
     await gotoModule(page, "/settings")
     await expect(page.getByRole("heading", { name: /settings/i })).toBeVisible()
   })
+
+  test("an unknown address shows the not-found page", { tag: "@p0" }, async ({ page }) => {
+    await page.goto("/no-such-page")
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible()
+    await page.getByRole("link", { name: "Back to Overview" }).click()
+    await expect(page).toHaveURL(/\/overview(?:\?|$)/)
+  })
 })

@@ -5122,6 +5122,15 @@
     }
   },
   "common": {
+    "backToOverview": "Rudi kwenye Muhtasari",
+    "notFoundPage": {
+      "title": "Ukurasa haukupatikana",
+      "description": "Ukurasa unaoutafuta haupo au huenda umehamishwa."
+    },
+    "errorPage": {
+      "title": "Hitilafu imetokea",
+      "description": "Hatukuweza kupakia ukurasa huu. Jaribu tena, au rudi kwenye Muhtasari ili uendelee na kazi yako."
+    },
     "quickCreate": {
       "customer": "Unda mteja",
       "vendor": "Unda msambazaji"
@@ -19172,6 +19181,25 @@
       "saveChanges": "Hifadhi mabadiliko"
     },
     "roles": {
+      "groups": {
+        "inventoryOperations": "Shughuli za hesabu ya bidhaa"
+      },
+      "resources": {
+        "replenishmentRule": "Kanuni za kujaza tena hesabu"
+      },
+      "actions": {
+        "read": "soma",
+        "create": "unda",
+        "write": "andika",
+        "update": "sasisha",
+        "delete": "futa",
+        "manage": "simamia",
+        "execute": "endesha",
+        "post": "rekodi",
+        "reverse": "tengua",
+        "reconcile": "linganisha",
+        "cancel": "ghairi"
+      },
       "title": "Majukumu",
       "description": "Sanidi majukumu na ruhusa zake husika kwa kutumia sera za mtindo wa Casbin",
       "createRole": "Unda Jukumu",
