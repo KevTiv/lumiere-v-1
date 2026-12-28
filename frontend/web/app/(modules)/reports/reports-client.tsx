@@ -36,7 +36,6 @@ import {
   newReportTemplateForm,
   newScheduledReportForm,
   newAnalyticsMetricForm,
-  newTrialBalanceEntryForm,
   updateMetricValuesForm,
   recordScheduledRunForm,
   newDashboardForm,
@@ -90,7 +89,6 @@ import {
   useUpdateReportTemplate,
   useUpdateMetricValues,
   useRecordReportRun,
-  useCreateTrialBalanceEntry,
   useReportsCsvImportMutations,
   useUpdateFinancialReport,
   useCreateDashboard,
@@ -110,7 +108,6 @@ import type {
   ScheduledReport,
   TrialBalance,
 } from "@lumiere/query-hooks/hooks/reports"
-import { toCreateTrialBalanceEntryParams } from "@lumiere/erp-shared/reports-create-params"
 import {
   toCreateAnalyticsMetricPayload,
   toCreateDashboardPayload,
@@ -139,9 +136,7 @@ import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data
 import { usesSalesCustomDimension } from "@/lib/sale-order-custom-fields"
 import {
   companyRowsToSelectOptions,
-  accountAccountRowsToSelectOptions,
   currencyOptionsFromRows,
-  financialReportRowsToSelectOptions,
 } from "@/lib/form-lookup"
 import {
   Archive,
@@ -169,6 +164,10 @@ import { StatementsPanel } from "./statements-panel"
 import { QueryBuilder, type QueryBuilderStatus } from "./query-builder"
 import { InsightLibraryDialog } from "./insight-library-dialog"
 import { OwnerReportsPanel } from "./owner-reports-panel"
+import { ReportComposerPanel } from "../ai-harness/report-composer-panel"
+import { ReportAnalysisPanel } from "../ai-harness/report-analysis-panel"
+import { FinanceReviewPanel } from "../ai-harness/finance-review-panel"
+import { savedLifecycleRun } from "../ai-harness/run-lifecycle"
 import { ReportPeriodNotice } from "./report-period-notice"
 import { useRBAC } from "@/lib/rbac-context"
 import { ReportAuthoringPreview } from "./report-authoring-preview"
@@ -179,9 +178,9 @@ import { EntityView } from "@lumiere/ui/entity-views/entity-view"
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { PageSkeleton } from "@lumiere/ui/components/skeleton"
-import { ReportStart, ReportResult } from "./report-workspace"
+import { AgingReportView, REPORT_CHOICES, ReportStart, ReportResult } from "./report-workspace"
 import { reportState } from "@lumiere/erp-shared/state-registry"
-import { reportWorkspaceHref, scopedReports, selectedReport, reportCanDownload, reportCanChange, reportStateValue } from "./report-workspace-model"
+import { agingKindForReportType, reportWorkspaceHref, scopedReports, selectedReport, reportCanDownload, reportCanChange, reportStateValue } from "./report-workspace-model"
 import { statementKindForReportType } from "@lumiere/query-hooks/hooks/read-ui-rows"
 import { formatStatementAmount } from "./statement-tree"
 import { dashboardRecordIdInCompany, dashboardUsesWidget } from "@/lib/dashboard-record-scope"
@@ -248,6 +247,12 @@ function ReportsClientLoaded({
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId)
   const { currentUser, checkPermission, permissionsReady } = useRBAC()
   const searchParams = useSearchParams()
+  const savedAiRun = useMemo(() => {
+    const params = new URLSearchParams(searchParams?.toString())
+    // The company handoff drops companyId from the URL once that company is active.
+    if (!params.has("companyId") && operatingCompanyId) params.set("companyId", String(operatingCompanyId))
+    return savedLifecycleRun(params)
+  }, [searchParams, operatingCompanyId])
   const periodRequested = searchParams?.get("source") === "period-close"
   const periodContext = useMemo(() => readPeriodReportContext(searchParams ?? new URLSearchParams()), [searchParams])
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string; reportType?: string } | null>(null)
@@ -353,7 +358,6 @@ function ReportsClientLoaded({
   const [reportActionError, setReportActionError] = useState<string | null>(null)
   useEffect(() => setReportActionError(null), [routeReportId, operatingCompanyId, orgId, currentUser?.id])
 
-  const createTrialBalanceEntry = useCreateTrialBalanceEntry(orgId, operatingCompanyId)
   const reportActionScope = `${orgId}:${operatingCompanyId}:${currentUser?.id ?? ""}:${periodContext?.periodId ?? "all"}:${periodContext?.reportType ?? "all"}:${periodContext?.dateFrom ?? ""}:${periodContext?.dateTo ?? ""}`
   const canGenerateReport = permissionsReady !== false && Boolean(currentUser?.id && operatingCompanyId)
     && !missingRequirements(generateReport.requires, checkPermission).length
@@ -555,19 +559,18 @@ function ReportsClientLoaded({
     [companies],
   )
 
-  const accountSelectOptions = useMemo(
-    () => accountAccountRowsToSelectOptions(accountAccounts as Record<string, unknown>[]),
-    [accountAccounts],
-  )
-
   const currencySelectOptions = useMemo(
     () => currencyOptionsFromRows(currencies),
     [currencies],
   )
 
-  const financialReportSelectOptions = useMemo(
-    () => financialReportRowsToSelectOptions(reports as Record<string, unknown>[]),
-    [reports],
+  const reportTypeSelectOptions = useMemo(
+    () =>
+      REPORT_CHOICES.map((type) => ({
+        value: type,
+        label: t(`reports.forms.generateReport.fields.reportTypes.${type}`),
+      })),
+    [t],
   )
 
   const scheduledReportFormConfig = useMemo(
@@ -585,13 +588,14 @@ function ReportsClientLoaded({
   const financialReportFormConfig = useMemo(
     () => {
       const form = mergeSelectOptionsForFields(newFinancialReportForm(t), {
+        reportType: reportTypeSelectOptions,
         currencyId: currencySelectOptions,
       })
       if (!validPeriodContext) return form
       const contextual = mergeFieldDefaultValues(form, periodReportFormDefaults(validPeriodContext))
       return { ...contextual, description: t("reports.forms.generateReport.lockedPeriodHint", { defaultValue: "The report type, dates, and posted-entry basis are fixed by the selected accounting period. Return to period close to choose another period." }), sections: contextual.sections.map((section) => ({ ...section, fields: section.fields.map((field) => ["dateFrom", "dateTo", "reportType", "targetMove"].includes(field.name) ? { ...field, disabled: true } : field) })) }
     },
-    [t, currencySelectOptions, validPeriodContext],
+    [t, reportTypeSelectOptions, currencySelectOptions, validPeriodContext],
   )
 
   const reportTemplateFormConfig = useMemo(
@@ -636,16 +640,6 @@ function ReportsClientLoaded({
         { companyId: operatingCompanyId != null ? String(operatingCompanyId) : "" },
       ), t),
     [t, companySelectOptions, operatingCompanyId],
-  )
-
-  const trialBalanceEntryFormConfig = useMemo(
-    () =>
-      mergeSelectOptionsForFields(newTrialBalanceEntryForm(t), {
-        reportId: financialReportSelectOptions,
-        accountId: accountSelectOptions,
-        currencyId: currencySelectOptions,
-      }),
-    [t, financialReportSelectOptions, accountSelectOptions, currencySelectOptions],
   )
 
   const filteredTrialBalances = useMemo(() => {
@@ -1225,126 +1219,191 @@ function ReportsClientLoaded({
     analyticsMetricFormConfig,
   ])
 
-  const config = useMemo(
-    () => ({
-      ...moduleConfig,
-      tabs: withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
-        if (tab.id === "dashboard") return { ...tab, label: t("reports.workspace.catalog") }
-        if (tab.id === "reports") return routeReportId ? { ...tab, type: "custom" as const, customContent: (
-          <ReportResult report={openedReport} sourceState={moduleQueryState(reportsQuery)} actionError={reportActionError}
-            companyLabel={companySelectOptions.find((option) => option.value === String(operatingCompanyId))?.label ?? t("reports.workspace.unknown")}
-            currencyLabel={moduleQueryState(currenciesQuery).status === "ready" ? currencySelectOptions.find((option) => option.value === String(openedReport?.resultCurrencyId ?? openedReport?.currencyId))?.label ?? t("reports.workspace.unknown") : t("reports.workspace.unknown")}
-            onBack={() => router.push(reportWorkspaceHref(searchParams?.toString() ?? ""), { scroll: false })}
-            actions={openedReport && checkPermission("financial_report", "write").allowed ? <>
-              {reportCanDownload(openedReport) && (["pdf", "xlsx", "csv"] as const).map((format) => <Button key={format} variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void exportFinancialReport.mutateAsync({ reportId: String(openedReport.id), exportFormat: format }).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t(`reports.actions.${format === "pdf" ? "exportPdf" : format === "xlsx" ? "exportXlsx" : "exportCsv"}`)}</Button>)}
-              {reportCanChange(openedReport) && <Button variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void generateFinancialReport.mutateAsync(String(openedReport.id)).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t("reports.actions.regenerate")}</Button>}
-            </> : null}>
-            {openedReport && statementKindForReportType(openedReport.reportType)
-              ? <StatementsPanel key={String(openedReport.id)} organizationId={orgId} financialReports={[openedReport]} hideSelector currencyCode={moduleQueryState(currenciesQuery).status === "ready" ? currencyCodeMap(currencies).get(String(openedReport.resultCurrencyId ?? openedReport.currencyId)) : undefined} />
+  const config = useMemo(() => {
+    const defaultCompanyId =
+      operatingCompanyId != null && operatingCompanyId > 0n
+        ? Number(operatingCompanyId)
+        : undefined
+    const baseTabs = withDashboardSections(moduleConfig, liveSections).tabs.map((tab) => {
+      if (tab.id === "dashboard") return { ...tab, label: t("reports.workspace.catalog") }
+      if (tab.id === "reports") return routeReportId ? { ...tab, type: "custom" as const, customContent: (
+        <ReportResult report={openedReport} sourceState={moduleQueryState(reportsQuery)} actionError={reportActionError}
+          companyLabel={companySelectOptions.find((option) => option.value === String(operatingCompanyId))?.label ?? t("reports.workspace.unknown")}
+          currencyLabel={moduleQueryState(currenciesQuery).status === "ready" ? currencySelectOptions.find((option) => option.value === String(openedReport?.resultCurrencyId ?? openedReport?.currencyId))?.label ?? t("reports.workspace.unknown") : t("reports.workspace.unknown")}
+          onBack={() => router.push(reportWorkspaceHref(searchParams?.toString() ?? ""), { scroll: false })}
+          actions={openedReport && checkPermission("financial_report", "write").allowed ? <>
+            {reportCanDownload(openedReport) && (["pdf", "xlsx", "csv"] as const).map((format) => <Button key={format} variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void exportFinancialReport.mutateAsync({ reportId: String(openedReport.id), exportFormat: format }).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t(`reports.actions.${format === "pdf" ? "exportPdf" : format === "xlsx" ? "exportXlsx" : "exportCsv"}`)}</Button>)}
+            {reportCanChange(openedReport) && <Button variant="outline" disabled={exportFinancialReport.isPending || generateFinancialReport.isPending} onClick={() => { setReportActionError(null); void generateFinancialReport.mutateAsync(String(openedReport.id)).catch((error: unknown) => setReportActionError(error instanceof Error ? error.message : t("reports.workspace.actionFailed"))) }}>{t("reports.actions.regenerate")}</Button>}
+          </> : null}>
+          {openedReport && statementKindForReportType(openedReport.reportType)
+            ? <StatementsPanel key={String(openedReport.id)} organizationId={orgId} financialReports={[openedReport]} hideSelector currencyCode={moduleQueryState(currenciesQuery).status === "ready" ? currencyCodeMap(currencies).get(String(openedReport.resultCurrencyId ?? openedReport.currencyId)) : undefined} />
+            : openedReport && agingKindForReportType(openedReport.reportType)
+              ? <AgingReportView key={String(openedReport.id)} report={openedReport} currencyCode={moduleQueryState(currenciesQuery).status === "ready" ? currencyCodeMap(currencies).get(String(openedReport.resultCurrencyId ?? openedReport.currencyId)) : undefined} />
               : <><ModuleDataNotice state={moduleQueryState(trialBalancesQuery)} />{trialBalancesQuery.isLoading && <p role="status">{t("common.loading")}</p>}{moduleQueryState(trialBalancesQuery).status === "ready" && <EntityView config={reportOutputConfig} data={scopedReports(trialBalances, orgId, operatingCompanyId).filter((row) => String(row.reportId) === String(openedReport?.id))} />}</>}
-          </ReportResult>
-        ) } : { ...tab, entityConfig: financialReportsEntityConfig,
-          createPermission: { resource: "financial_report", action: "create" as const },
-          createForm: canGenerateReport ? financialReportFormConfig : undefined }
-        if (tab.id === "trial-balance") return { ...tab, entityConfig: trialBalanceEntityConfig, createPermission: { resource: "financial_report", action: "create" as const }, createForm: trialBalanceEntryFormConfig, createAction: "createTrialBalanceEntry", createLabel: t("reports.trialBalance.createEntryLabel") }
-        if (tab.id === "report-templates") return { ...tab, entityConfig: reportTemplatesEntityConfig, createPermission: { resource: "report_template", action: "create" as const }, createForm: reportTemplateFormConfig }
-        if (tab.id === "analytics-metrics") return { ...tab, entityConfig: analyticsMetricsEntityConfig, createPermission: { resource: "analytics_metric", action: "create" as const }, createForm: analyticsMetricFormConfig }
-        if (tab.id === "scheduled-reports") {
-          return {
-            ...tab,
-            entityConfig: scheduledReportsEntityConfig,
-            createPermission: { resource: "scheduled_report", action: "create" as const }, createForm: scheduledReportFormConfig,
-          }
+        </ReportResult>
+      ) } : { ...tab, entityConfig: financialReportsEntityConfig,
+        createPermission: { resource: "financial_report", action: "create" as const },
+        createForm: canGenerateReport ? financialReportFormConfig : undefined }
+      if (tab.id === "trial-balance") return { ...tab, entityConfig: trialBalanceEntityConfig }
+      if (tab.id === "report-templates") return { ...tab, entityConfig: reportTemplatesEntityConfig, createPermission: { resource: "report_template", action: "create" as const }, createForm: reportTemplateFormConfig }
+      if (tab.id === "analytics-metrics") return { ...tab, entityConfig: analyticsMetricsEntityConfig, createPermission: { resource: "analytics_metric", action: "create" as const }, createForm: analyticsMetricFormConfig }
+      if (tab.id === "scheduled-reports") {
+        return {
+          ...tab,
+          entityConfig: scheduledReportsEntityConfig,
+          createPermission: { resource: "scheduled_report", action: "create" as const }, createForm: scheduledReportFormConfig,
         }
-        if (tab.id === "dashboards") return { ...tab, entityConfig: dashboardsEntityConfig, createPermission: { resource: "dashboard", action: "create" as const }, createForm: dashboardFormConfig }
-        if (tab.id === "dashboard-widgets") return { ...tab, entityConfig: dashboardWidgetsEntityConfig, createPermission: { resource: "dashboard_widget", action: "create" as const }, createForm: dashboardWidgetFormConfig }
-        if (tab.id === "owner-reports") {
-          return {
-            ...tab,
-            type: "custom" as const,
-            customContent: (
-              <OwnerReportsPanel
-                organizationId={orgId}
-                companies={companies}
-                defaultCompanyId={
-                  operatingCompanyId != null && operatingCompanyId > 0n
-                    ? Number(operatingCompanyId)
-                    : undefined
-                }
-              />
-            ),
-          }
+      }
+      if (tab.id === "dashboards") return { ...tab, entityConfig: dashboardsEntityConfig, createPermission: { resource: "dashboard", action: "create" as const }, createForm: dashboardFormConfig }
+      if (tab.id === "dashboard-widgets") return { ...tab, entityConfig: dashboardWidgetsEntityConfig, createPermission: { resource: "dashboard_widget", action: "create" as const }, createForm: dashboardWidgetFormConfig }
+      if (tab.id === "owner-reports") {
+        return {
+          ...tab,
+          type: "custom" as const,
+          customContent: (
+            <OwnerReportsPanel
+              organizationId={orgId}
+              companies={companies}
+              currencies={moduleQueryState(currenciesQuery).status === "ready" ? currencies : undefined}
+              defaultCompanyId={defaultCompanyId}
+            />
+          ),
         }
-        if (tab.id === "pivot-explorer") {
-          return {
-            ...tab,
-            type: "custom" as const,
-            customContent: (
-              <PivotExplorer
-                key={String(operatingCompanyId)}
-                organizationId={orgId}
-                companyId={operatingCompanyId}
-                financialReports={reports}
-                trialBalances={scopedReports(trialBalances, orgId, operatingCompanyId)}
-                reportsState={moduleQueryState(reportsQuery)}
-                balancesState={moduleQueryState(trialBalancesQuery)}
-              />
-            ),
-          }
+      }
+      if (tab.id === "pivot-explorer") {
+        return {
+          ...tab,
+          type: "custom" as const,
+          customContent: (
+            <PivotExplorer
+              key={String(operatingCompanyId)}
+              organizationId={orgId}
+              companyId={operatingCompanyId}
+              financialReports={reports}
+              trialBalances={scopedReports(trialBalances, orgId, operatingCompanyId)}
+              reportsState={moduleQueryState(reportsQuery)}
+              balancesState={moduleQueryState(trialBalancesQuery)}
+            />
+          ),
         }
-        if (tab.id === "statements") {
-          return {
-            ...tab,
-            type: "custom" as const,
-            customContent: (
-              <StatementsPanel
-                organizationId={orgId}
-                financialReports={reports as Record<string, unknown>[]}
-              />
-            ),
-          }
+      }
+      if (tab.id === "statements") {
+        return {
+          ...tab,
+          type: "custom" as const,
+          customContent: (
+            <StatementsPanel
+              organizationId={orgId}
+              financialReports={reports as Record<string, unknown>[]}
+            />
+          ),
         }
-        if (tab.id === "vat-report") {
-          const company = companies.find((row) => String(row.id) === String(operatingCompanyId))
-          return {
-            ...tab,
-            type: "custom" as const,
-            customContent: (
-              <VatReportPanel
-                key={validPeriodContext ? `${validPeriodContext.organizationId}:${validPeriodContext.companyId}:${validPeriodContext.periodId}` : `vat:${orgId}:${operatingCompanyId}`}
-                organizationId={orgId}
-                companyId={operatingCompanyId}
-                companyCurrencyId={company?.currencyId?.toString()}
-                financialReports={reports as Record<string, unknown>[]}
-                periodContext={validPeriodContext ?? undefined}
-                sourceState={moduleQueryState(reportsQuery)}
-              />
-            ),
-          }
+      }
+      if (tab.id === "vat-report") {
+        const company = companies.find((row) => String(row.id) === String(operatingCompanyId))
+        return {
+          ...tab,
+          type: "custom" as const,
+          customContent: (
+            <VatReportPanel
+              key={validPeriodContext ? `${validPeriodContext.organizationId}:${validPeriodContext.companyId}:${validPeriodContext.periodId}` : `vat:${orgId}:${operatingCompanyId}`}
+              organizationId={orgId}
+              companyId={operatingCompanyId}
+              companyCurrencyId={company?.currencyId?.toString()}
+              financialReports={reports as Record<string, unknown>[]}
+              periodContext={validPeriodContext ?? undefined}
+              sourceState={moduleQueryState(reportsQuery)}
+            />
+          ),
         }
-        if (tab.id === "query-builder") {
-          if (missingRequirements(buildWidgets.requires, checkPermission).length) return {
-            ...tab, type: "custom" as const,
-            customContent: <p role="status" className="p-4 text-sm text-muted-foreground">Building widgets requires permission to read and create reusable widgets. See My access for details.</p>,
-          }
-          return {
-            ...tab,
-            type: "custom" as const,
-            customContent: (
-              <QueryBuilder
-                organizationId={orgId}
-                companyId={operatingCompanyId}
-                dashboards={attachableDashboards}
-                status={queryBuilderStatus}
-                onStatusChange={setQueryBuilderStatus}
-              />
-            ),
-          }
+      }
+      if (tab.id === "query-builder") {
+        if (missingRequirements(buildWidgets.requires, checkPermission).length) return {
+          ...tab, type: "custom" as const,
+          customContent: <p role="status" className="p-4 text-sm text-muted-foreground">Building widgets requires permission to read and create reusable widgets. See My access for details.</p>,
         }
-        return tab
-      }),
-    }),
-    [
+        return {
+          ...tab,
+          type: "custom" as const,
+          customContent: (
+            <QueryBuilder
+              organizationId={orgId}
+              companyId={operatingCompanyId}
+              dashboards={attachableDashboards}
+              status={queryBuilderStatus}
+              onStatusChange={setQueryBuilderStatus}
+            />
+          ),
+        }
+      }
+      return tab
+    })
+
+    const aiReportTabs = [
+      {
+        id: "report-composer",
+        label: t("aiHarness.tabs.reportComposer"),
+        type: "custom" as const,
+        customContent: (
+          <ReportComposerPanel
+            organizationId={orgId}
+            companies={companies as unknown as Record<string, unknown>[]}
+            defaultCompanyId={defaultCompanyId}
+          />
+        ),
+      },
+      {
+        id: "report-analysis",
+        label: t("aiHarness.reportAnalysis.title"),
+        type: "custom" as const,
+        customContent: (
+          <ReportAnalysisPanel
+            organizationId={orgId}
+            companies={companies as unknown as Record<string, unknown>[]}
+            defaultCompanyId={defaultCompanyId}
+            savedRun={savedAiRun}
+            runHrefBase="/reports"
+            historyHref="/settings?section=ai-runs"
+          />
+        ),
+      },
+      {
+        id: "finance-reviews",
+        label: t("aiHarness.finance.title"),
+        type: "custom" as const,
+        customContent: (
+          <FinanceReviewPanel
+            organizationId={orgId}
+            companies={companies as unknown as Record<string, unknown>[]}
+            defaultCompanyId={defaultCompanyId}
+            savedRun={savedAiRun}
+            runHrefBase="/reports"
+          />
+        ),
+      },
+    ]
+
+    const baseWorkspaceNav = moduleConfig.workspaceNav
+    const workspaceNav = baseWorkspaceNav
+      ? {
+          ...baseWorkspaceNav,
+          workspaces: [
+            ...baseWorkspaceNav.workspaces,
+            {
+              id: "ai-analysis",
+              label: t("reports.workspace.aiAnalysis", { defaultValue: "AI reviews" }),
+              tabIds: ["report-composer", "report-analysis", "finance-reviews"],
+            },
+          ],
+        }
+      : undefined
+
+    return {
+      ...moduleConfig,
+      workspaceNav,
+      tabs: [...baseTabs, ...aiReportTabs],
+    }
+  }, [
       liveSections,
       moduleConfig,
       financialReportsEntityConfig,
@@ -1352,7 +1411,6 @@ function ReportsClientLoaded({
       validPeriodContext,
       reportsQuery,
       trialBalanceEntityConfig,
-      trialBalanceEntryFormConfig,
       reportTemplatesEntityConfig,
       analyticsMetricsEntityConfig,
       scheduledReportsEntityConfig,
@@ -1370,8 +1428,9 @@ function ReportsClientLoaded({
       companies,
       operatingCompanyId,
       orgId,
+      savedAiRun,
       t,
-      routeReportId, openedReport, companySelectOptions, currencySelectOptions, router, searchParams, checkPermission, canGenerateReport, exportFinancialReport, generateFinancialReport, trialBalancesQuery, currenciesQuery, reportOutputConfig, reportActionError
+      routeReportId, openedReport, companySelectOptions, currencySelectOptions, router, searchParams, checkPermission, canGenerateReport, exportFinancialReport, generateFinancialReport, trialBalancesQuery, currencies, currenciesQuery, reportOutputConfig, reportActionError
     ],
   )
 
@@ -1418,10 +1477,6 @@ function ReportsClientLoaded({
       await createScheduledReport.mutateAsync(toCreateScheduledReportPayload(formData))
     } else if (action === "createAnalyticsMetric") {
       await createAnalyticsMetric.mutateAsync(toCreateAnalyticsMetricPayload(formData))
-    } else if (action === "createTrialBalanceEntry") {
-      const params = toCreateTrialBalanceEntryParams(formData)
-      if (!params) throw new Error(t("common.paramsMapper.invalidTrialBalanceEntry"))
-      await createTrialBalanceEntry.mutateAsync(params as unknown as Record<string, unknown>)
     } else if (action === "createDashboard") {
       await createDashboard.mutateAsync(toCreateDashboardPayload(formData))
       setCreateDashboardOpen(false)
@@ -1437,7 +1492,6 @@ function ReportsClientLoaded({
   }
 
   const isFormMutationPending =
-    createTrialBalanceEntry.isPending ||
     createFinancialReportFlow.isPending ||
     generateFinancialReport.isPending ||
     exportFinancialReport.isPending ||

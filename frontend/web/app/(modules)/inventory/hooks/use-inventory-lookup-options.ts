@@ -34,6 +34,7 @@ export function useInventoryLookupOptions(
     iotDevices,
     stockQuants,
     transfers,
+    warehouses,
     locations,
     lots,
     serials,
@@ -124,8 +125,8 @@ export function useInventoryLookupOptions(
   );
 
   const transferFieldOptions = useMemo(() => {
-    const picking = pickingTypeOptionsFromTransfers(transfers);
-    const locs = locationOptionsFromQuantsAndTransfers(stockQuants, transfers);
+    const picking = pickingTypeOptionsFromTransfers(transfers, warehouses);
+    const locs = locationOptionsFromQuantsAndTransfers(stockQuants, transfers, locations);
     const emptyPicking =
       picking.length > 0
         ? picking
@@ -133,13 +134,21 @@ export function useInventoryLookupOptions(
     const emptyLocs =
       locs.length > 0
         ? locs
-        : [{ value: '', label: t('common.lookup.noStockMoves'), disabled: true }];
+        : [
+            {
+              value: '',
+              label: t('inventory.forms.newTransfer.fields.noLocations', {
+                defaultValue: 'No locations yet — create a location first',
+              }),
+              disabled: true,
+            },
+          ];
     return { picking, locs, emptyPicking, emptyLocs };
-  }, [transfers, stockQuants, t]);
+  }, [transfers, warehouses, stockQuants, locations, t]);
 
   const adjustmentFieldOptions = useMemo(() => {
     const prod = productRowsToSelectOptions(products);
-    const locs = locationOptionsFromQuantsAndTransfers(stockQuants, transfers);
+    const locs = locationOptionsFromQuantsAndTransfers(stockQuants, transfers, locations);
     return {
       product:
         prod.length > 0
@@ -148,9 +157,17 @@ export function useInventoryLookupOptions(
       location:
         locs.length > 0
           ? locs
-          : [{ value: '', label: t('common.lookup.noStockMoves'), disabled: true }],
+          : [
+              {
+                value: '',
+                label: t('inventory.forms.newTransfer.fields.noLocations', {
+                  defaultValue: 'No locations yet — create a location first',
+                }),
+                disabled: true,
+              },
+            ],
     };
-  }, [products, stockQuants, transfers, t]);
+  }, [products, stockQuants, transfers, locations, t]);
 
   const locationParentOptions = useMemo(() => {
     const opts = locations.map((loc) => ({
@@ -301,7 +318,15 @@ export function useInventoryLookupOptions(
     }));
     return opts.length > 0
       ? opts
-      : [{ value: '', label: t('common.lookup.noStockMoves'), disabled: true }];
+      : [
+          {
+            value: '',
+            label: t('inventory.forms.newTransfer.fields.noLocations', {
+              defaultValue: 'No locations yet — create a location first',
+            }),
+            disabled: true,
+          },
+        ];
   }, [locations, t]);
 
   const productLabelById = useMemo(() => {

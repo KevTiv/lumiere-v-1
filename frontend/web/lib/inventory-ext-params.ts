@@ -28,6 +28,7 @@ export type InventoryCreateProductPayload = Record<string, unknown> & {
   defaultCode: string | undefined
   saleOk: boolean
   purchaseOk: boolean
+  availableInPos: boolean
   displayName: string | undefined
   pricelistId: number | undefined
   description: string | undefined
@@ -125,7 +126,16 @@ export function toCreateProductParamsFromForm(
     uomPoRaw !== "" && uomPoRaw != null && String(uomPoRaw).trim() !== ""
       ? numericFormId(uomPoRaw)
       : uomId
-  const standard = Number(formData.standardPrice ?? 0)
+  const standardRaw = formData.standardPrice
+  const standard =
+    standardRaw !== "" && standardRaw != null && String(standardRaw).trim() !== ""
+      ? Number(standardRaw)
+      : 0
+  const listRaw = formData.listPrice
+  const list =
+    listRaw !== "" && listRaw != null && String(listRaw).trim() !== ""
+      ? Number(listRaw)
+      : 0
   return {
     name: String(formData.name ?? ""),
     categId,
@@ -133,11 +143,12 @@ export function toCreateProductParamsFromForm(
     uomId,
     uomPoId,
     standardPrice: standard,
-    listPrice: standard,
+    listPrice: list,
     currencyId: numericFormId(currencyId),
     defaultCode: formData.defaultCode ? String(formData.defaultCode) : undefined,
     saleOk: formData.saleOk == null ? true : Boolean(formData.saleOk),
     purchaseOk: formData.purchaseOk == null ? true : Boolean(formData.purchaseOk),
+    availableInPos: Boolean(formData.availableInPos),
     displayName: formData.name ? String(formData.name) : undefined,
     pricelistId: formData.pricelistId != null && formData.pricelistId !== "" ? numericFormId(formData.pricelistId) : undefined,
     description: optionalTrimmedString(formData.description),
@@ -181,6 +192,9 @@ export function toCreateStockMoveParams(input: {
   quantity: number
   locationId: bigint | number | string
   locationDestId: bigint | number | string
+  pickingId?: bigint | number | string
+  pickingTypeId?: bigint | number | string
+  origin?: string
   dateExpected?: Timestamp
 }): CreateStockMoveParams {
   const productId = requiredFormId(input.productId)
@@ -198,12 +212,12 @@ export function toCreateStockMoveParams(input: {
     priority: "0",
     reference: undefined,
     sequence: 10,
-    origin: undefined,
+    origin: optionalTrimmedString(input.origin),
     note: undefined,
     date: undefined,
     dateDeadline: undefined,
-    pickingId: undefined,
-    pickingTypeId: undefined,
+    pickingId: optionalFormId(input.pickingId),
+    pickingTypeId: optionalFormId(input.pickingTypeId),
     partnerId: undefined,
     productVariantId: undefined,
     groupId: undefined,

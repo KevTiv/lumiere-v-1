@@ -14,11 +14,12 @@ import {
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 
 import {
-  selectModuleTab,
   fetchDefaultCompanyId,
   fetchFirstWarehouseId,
   gotoModule,
+  openManufacturingOrderActions,
   scalarQueryId,
+  selectModuleTab,
   signIn,
   smokeName,
   submitForm,
@@ -379,7 +380,7 @@ async function runMoActionViaUi(
   await panel.getByLabel("Search records").fill(origin)
   const row = panel.getByTestId(`entity-row-${moId}`)
   await expect(row).toBeVisible({ timeout: 30_000 })
-  await row.click()
+  await openManufacturingOrderActions(page, moId)
 
   const formId = `manufacturing-order-row-${moId}`
   await expect(page.getByTestId(`form-modal-${formId}`)).toBeVisible()

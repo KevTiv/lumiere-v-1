@@ -16,7 +16,7 @@ export function WarehouseSetupNotice({ status, canManage, canCreateLocation, nee
   if (status === 'ready' && !needsCustomerLocation) return null;
   const needsLocation = status === 'locations-required' || needsCustomerLocation;
   return (
-    <section role="status" aria-live="polite" className="mx-4 mt-4 rounded-lg border border-border bg-muted/30 p-4" data-testid="warehouse-setup-notice">
+    <section role="status" aria-live="polite" className="mb-4 rounded-lg border border-border bg-muted/30 p-4" data-testid="warehouse-setup-notice">
       <h2 className="text-sm font-semibold">{t('inventory.warehouseSetup.title')}</h2>
       {status !== 'ready' && <p className="mt-1 text-sm text-muted-foreground">{t(`inventory.warehouseSetup.${status}`)}</p>}
       {status === 'assisted-setup' && canManage && <p className="mt-1 text-sm text-muted-foreground">{t('inventory.warehouseSetup.managerNext')}</p>}

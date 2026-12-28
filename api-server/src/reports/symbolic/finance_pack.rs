@@ -151,6 +151,7 @@ fn envelope_for_window(
         currency: ReportCurrency {
             currency_id: EUR_CURRENCY_ID,
             minor_unit_scale: scale,
+            currency_code: Some("EUR".into()),
         },
         source_watermark: SourceWatermark {
             accounting_cutoff: window.end_sql.clone(),

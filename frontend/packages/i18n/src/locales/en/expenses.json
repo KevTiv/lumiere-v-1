@@ -176,7 +176,11 @@
       "empty": "No items in this queue.",
       "approved": "Report approved.",
       "refused": "Report refused.",
-      "openInExpenses": "Attach a receipt from the Expenses tab, then re-submit."
+      "openInExpenses": "Attach a receipt from the Expenses tab, then re-submit.",
+      "employee": "Employee",
+      "date": "Date",
+      "employeeUnavailable": "Employee unavailable",
+      "dateUnavailable": "Date unavailable"
     },
     "ops": {
       "title": "Expenses ops (cards & inbox)",

@@ -24,7 +24,7 @@ test("report composer retries a failed catalog and selects the newly loaded defa
     })
   })
 
-  await page.goto("/ai-harness?tab=report-composer")
+  await page.goto("/reports?tab=report-composer")
   const unavailable = page.getByRole("alert").filter({ hasText: "The report catalog could not be loaded." })
   await expect(unavailable).toBeVisible()
   await expect(page.getByTestId("report-composer-run")).toHaveCount(0)

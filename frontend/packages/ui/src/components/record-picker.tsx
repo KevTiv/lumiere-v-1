@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Check, ChevronsUpDown } from "lucide-react"
+import { Check, ChevronsUpDown, Plus } from "lucide-react"
 
 import { cn } from "../lib/utils"
 import { Button } from "./button"
@@ -32,6 +32,17 @@ export interface RecordPickerProps {
   loadingText?: string
   errorText?: string
   unavailableLabel?: (value: string) => string
+  /**
+   * Create a record named after the current trimmed search query. The picker stays open and shows the
+   * error when this rejects.
+   */
+  onCreateNew?: (query: string) => void | Promise<void>
+  /** Create form opened in a new tab when no inline `onCreateNew` callback is supplied. */
+  createHref?: string
+  /** Label for the quick-create footer action (e.g. "Create customer"). */
+  createLabel?: string
+  /** Disable the quick-create footer action (e.g. while a save is pending). */
+  createDisabled?: boolean
   disabled?: boolean
   invalid?: boolean
   id?: string
@@ -54,6 +65,10 @@ export function RecordPicker({
   loadingText,
   errorText,
   unavailableLabel = (missing) => `Unavailable selection: ${missing}`,
+  onCreateNew,
+  createHref,
+  createLabel = "Create new",
+  createDisabled,
   disabled,
   invalid,
   id,
@@ -62,11 +77,44 @@ export function RecordPicker({
   "aria-describedby": describedBy,
 }: RecordPickerProps) {
   const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
   const selected = options.find((option) => option.value === value)
   const label = selected?.label ?? (value ? unavailableLabel(value) : placeholder)
+  const trimmedQuery = query.trim()
+  const createTestId = testId ? `${testId}-create` : "record-picker-create"
+  const createActionText = trimmedQuery ? `${createLabel} "${trimmedQuery}"` : createLabel
+
+  // A name that is already listed is picked, not created twice.
+  const alreadyListed = options.some(
+    (option) => option.label.trim().toLowerCase() === trimmedQuery.toLowerCase(),
+  )
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (!next) {
+      setQuery("")
+      setCreateError(null)
+    }
+  }
+
+  const createFromQuery = async () => {
+    if (!onCreateNew || !trimmedQuery || creating) return
+    setCreating(true)
+    setCreateError(null)
+    try {
+      await onCreateNew(trimmedQuery)
+      handleOpenChange(false)
+    } catch (failure) {
+      setCreateError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setCreating(false)
+    }
+  }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
         id={id}
         disabled={disabled}
@@ -92,7 +140,11 @@ export function RecordPicker({
       </PopoverTrigger>
       <PopoverContent align="start" className={recordPickerPopupClass}>
         <Command className="min-h-0">
-          <CommandInput placeholder={searchPlaceholder} />
+          <CommandInput
+            placeholder={searchPlaceholder}
+            value={query}
+            onValueChange={setQuery}
+          />
           <CommandList>
             {errorText ? (
                 <p role="alert" className="px-3 py-2 text-sm text-destructive">{errorText}</p>
@@ -108,7 +160,7 @@ export function RecordPicker({
                 disabled={option.disabled}
                 onSelect={() => {
                   onChange(option.value)
-                  setOpen(false)
+                  handleOpenChange(false)
                 }}
               >
                 <Check
@@ -119,6 +171,40 @@ export function RecordPicker({
               </CommandItem>
             ))}
           </CommandList>
+          {onCreateNew ? (
+            <div className="border-t border-border p-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={disabled || createDisabled || creating || !trimmedQuery || alreadyListed}
+                aria-busy={creating || undefined}
+                data-testid={createTestId}
+                className="h-auto min-h-8 w-full justify-start gap-2 px-2 py-1.5 text-left font-medium text-primary hover:text-primary pointer-coarse:min-h-11"
+                onClick={() => void createFromQuery()}
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{createActionText}</span>
+              </Button>
+              {createError ? (
+                <p role="alert" className="px-2 py-1 text-xs text-destructive">{createError}</p>
+              ) : null}
+            </div>
+          ) : createHref && !disabled && !createDisabled ? (
+            <div className="border-t border-border p-1">
+              <a
+                href={createHref}
+                target="_blank"
+                rel="noreferrer"
+                data-testid={createTestId}
+                onClick={() => handleOpenChange(false)}
+                className="flex min-h-8 w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+              >
+                <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">{createLabel}</span>
+              </a>
+            </div>
+          ) : null}
         </Command>
       </PopoverContent>
     </Popover>

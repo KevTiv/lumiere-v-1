@@ -1999,7 +1999,7 @@ fn register_payment_on_invoice_impl(
         .move_id
         .ok_or("Posted payment is missing linked journal move")?;
 
-    // Company/org guard before mutating residuals or reconciled_* lists.
+    // Company/org/partner/currency guard before mutating residuals or reconciled_* lists.
     for inv_id in &invoice_ids {
         require_invoice_not_bank_payment(ctx, organization_id, *inv_id)?;
         let invoice = ctx
@@ -2016,6 +2016,24 @@ fn register_payment_on_invoice_impl(
         if invoice.company_id != payment.company_id {
             return Err(format!(
                 "Invoice/bill {inv_id} belongs to a different company than the payment"
+            ));
+        }
+        match invoice.commercial_partner_id.or(invoice.partner_id) {
+            Some(inv_partner_id) if inv_partner_id == payment.partner_id => {}
+            Some(_) => {
+                return Err(format!(
+                    "Invoice/bill {inv_id} belongs to a different partner than the payment"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "Invoice/bill {inv_id} has no partner and cannot be reconciled with this payment"
+                ));
+            }
+        }
+        if invoice.currency_id != payment.currency_id {
+            return Err(format!(
+                "Invoice/bill {inv_id} currency does not match the payment currency"
             ));
         }
     }

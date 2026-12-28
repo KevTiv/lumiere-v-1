@@ -28,6 +28,7 @@ import {
 } from "@lumiere/ui"
 import type { FormConfig, ModuleConfig, EntityAction, EntityTableConfig, EntityViewConfig } from "@lumiere/ui"
 import { helpdeskModuleConfig } from "@/lib/module-dashboard-configs"
+import { useModuleTab } from "@/hooks/use-module-tab"
 import { useHelpdeskModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
   useHelpdeskTickets,
@@ -122,6 +123,8 @@ function HelpdeskClientLoaded({
   useHelpdeskModuleSubscription()
   const { t } = useTranslation()
   const moduleConfig = useMemo(() => helpdeskModuleConfig(t), [t])
+  const tabIds = useMemo(() => moduleConfig.tabs.map((tab) => tab.id), [moduleConfig.tabs])
+  const { activeTab, setActiveTab } = useModuleTab(moduleConfig.defaultTab ?? "dashboard", tabIds)
   const { orgId } = orgBigInts(organizationId)
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId) ?? 0n
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string } | null>(null)
@@ -513,28 +516,36 @@ function HelpdeskClientLoaded({
     if (!actionUsable(action)) throw new Error("Required data is unavailable. Refresh and try again.")
     if (action === "createTicket") {
       const params = toCreateTicketParams(formData)
-      if (!params) return
+      if (!params) {
+        throw new Error("Select a team and stage and enter a ticket subject before saving. Your entries are retained.")
+      }
       await createTicket.mutateAsync(params)
       return
     }
 
     if (action === "createHelpdeskTeam") {
       const params = toCreateHelpdeskTeamParams(formData)
-      if (!params) return
+      if (!params) {
+        throw new Error("Enter a team name before saving. Your entries are retained.")
+      }
       await createTeam.mutateAsync(params)
       return
     }
 
     if (action === "createHelpdeskStage") {
       const params = toCreateHelpdeskStageParams(formData)
-      if (!params) return
+      if (!params) {
+        throw new Error("Enter a stage name before saving. Your entries are retained.")
+      }
       await createStage.mutateAsync(params)
       return
     }
 
     if (action === "createHelpdeskSla") {
       const params = toCreateHelpdeskSlaParams(formData)
-      if (!params) return
+      if (!params) {
+        throw new Error("Enter an SLA name and select a team and stage before saving. Your entries are retained.")
+      }
       await createSla.mutateAsync(params)
     }
   }
@@ -560,7 +571,7 @@ function HelpdeskClientLoaded({
   }
 
   const handleTicketSave = async (formData: Record<string, unknown>) => {
-    if (!selectedTicket) return
+    if (!selectedTicket) throw new Error("Select a ticket before saving.")
     if (!ticketsUsable) throw new Error("Required data is unavailable. Refresh and try again.")
     const ticketId = Number(selectedTicket.id)
     const origName = String(selectedTicket.name ?? "")
@@ -607,6 +618,8 @@ function HelpdeskClientLoaded({
         data={data}
         dataState={dataState}
         kpiStrips={kpiStrips}
+        activeTab={activeTab}
+        onActiveTabChange={setActiveTab}
         onFormSubmit={handleFormSubmit}
         onRowClick={onRowClick}
         isPending={isFormMutationPending}

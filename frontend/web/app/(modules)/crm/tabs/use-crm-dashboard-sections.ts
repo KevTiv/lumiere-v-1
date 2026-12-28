@@ -7,7 +7,6 @@ import {
   newActivityForm,
   newContactForm,
   newLeadForm,
-  newOpportunityForm,
   percentChange,
   useCurrencyFormat,
   type EntityRow,
@@ -75,7 +74,7 @@ export function useCrmDashboardSections({
     forecastSnapshotsQuery,
     createForecastSnapshot,
   } = crmData;
-  const { opportunityStageOptions } = crmForms;
+  const { newOpportunityFormConfig } = crmForms;
 
   const liveSections = useMemo(() => {
     const { startMs, endMs, previousRange, inCurrentRange, inPreviousRange } =
@@ -182,7 +181,7 @@ export function useCrmDashboardSections({
           create_lead: () => setQuickActionForm({ form: newLeadForm(t), action: 'createLead' }),
           create_opportunity: () =>
             setQuickActionForm({
-              form: newOpportunityForm(t, opportunityStageOptions),
+              form: newOpportunityFormConfig,
               action: 'createOpportunity',
             }),
           create_contact: () =>
@@ -356,7 +355,7 @@ export function useCrmDashboardSections({
     opportunities,
     contacts,
     moduleConfig,
-    opportunityStageOptions,
+    newOpportunityFormConfig,
     stageById,
     dashboardTimeRange,
     insightPeriodRange,

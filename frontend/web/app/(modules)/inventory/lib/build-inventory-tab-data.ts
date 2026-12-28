@@ -84,7 +84,7 @@ export function buildInventoryTabData(args: {
     replenishment: replenishmentRulesList as unknown as EntityRow[],
     'barcode-rules': barcodeRules as unknown as EntityRow[],
     'product-categories':
-      workspace === 'products'
+      workspace === 'products' || workspace === 'inventory'
         ? productCatalogCategoryRows(productCategories)
         : (productCategories as unknown as EntityRow[]),
     'adjustment-reasons': adjustmentReasons as unknown as EntityRow[],
@@ -134,14 +134,7 @@ export function buildInventoryDataState(args: {
       queries.replenishmentRulesListRead.state,
       queries.productCategoriesRead.state,
     ]),
-    products:
-      workspace === 'products'
-        ? mergeModuleStates([
-            queries.productsRead.state,
-            queries.productCategoriesRead.state,
-            queries.uomsRead.state,
-          ])
-        : queries.productsRead.state,
+    products: queries.productsRead.state,
     'product-categories': queries.productCategoriesRead.state,
     uoms: queries.uomsRead.state,
     stock: lowStockQueue
@@ -184,7 +177,15 @@ export function buildInventoryDataState(args: {
     '3d-view': queries.warehouseViewerState,
   };
 
-  return workspace === 'warehouse'
-    ? warehouseDataStates(sourceDataState)
-    : sourceDataState;
+  if (workspace === 'warehouse') return warehouseDataStates(sourceDataState);
+  // Catalog rows also join categories and units; stock lists depend on products alone.
+  const products = mergeModuleStates([
+    queries.productsRead.state,
+    queries.productCategoriesRead.state,
+    queries.uomsRead.state,
+  ]);
+  return {
+    ...(workspace === 'inventory' ? warehouseDataStates(sourceDataState) : sourceDataState),
+    products,
+  };
 }

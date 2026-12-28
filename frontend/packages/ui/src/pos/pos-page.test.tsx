@@ -115,3 +115,44 @@ it("offers readback first and does not automatically retry a lost response", () 
   expect(register.checkReceipt).toHaveBeenCalledTimes(1);
   expect(page.handlePaymentComplete).not.toHaveBeenCalled();
 });
+
+it("uses high-contrast semantic tokens on POS product tiles and thumbnails in dark mode", () => {
+  const page = registerPage();
+  render(
+    <POSPage
+      {...page}
+      showPayment={false}
+      filteredProducts={[
+        {
+          id: "p1",
+          name: "Wireless Keyboard",
+          sku: "WKB-001",
+          price: 80000,
+          taxRate: 18,
+          category: "Electronics",
+          stock: 10,
+          imageColor: "bg-info",
+        },
+        {
+          id: "p2",
+          name: "USB-C Hub",
+          sku: "UCH-007",
+          price: 50000,
+          taxRate: 18,
+          category: "Electronics",
+          stock: 5,
+          imageColor: "bg-category-1",
+        },
+      ]}
+    />,
+  );
+  const catalog = screen.getByTestId("pos-catalog");
+  const buttons = within(catalog).getAllByRole("button");
+  expect(buttons[0]?.className).toContain("bg-card");
+  expect(buttons[0]?.className).toContain("text-card-foreground");
+  const infoThumb = buttons[0]?.querySelector('[aria-hidden="true"]');
+  expect(infoThumb?.className).toContain("text-info-foreground");
+  expect(infoThumb?.className).not.toContain("text-white");
+  const catThumb = buttons[1]?.querySelector('[aria-hidden="true"]');
+  expect(catThumb?.className).toContain("dark:text-neutral-50");
+});

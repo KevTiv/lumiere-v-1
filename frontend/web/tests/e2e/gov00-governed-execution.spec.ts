@@ -60,8 +60,7 @@ test.describe("GOV-00 governed execution", { tag: ["@gov00", "@ai-live"] }, () =
     await expect(page).not.toHaveURL(/\/sign-in(?:\?|$)/)
     const organizationId = await fetchSessionOrganizationId(page)
     const companyId = await fetchDefaultCompanyId(page)
-    await page.goto("/ai-harness")
-    await page.getByRole("tab", { name: "Report analysis", exact: true }).click()
+    await page.goto("/reports?tab=report-analysis")
     await chooseSelectOptionByTriggerValue(page, page.getByLabel("Company", { exact: true }), companyId)
     await chooseSelectOptionByTriggerValue(page, page.getByLabel("AI agent", { exact: true }), agentId)
     await page.getByLabel("What do you want to know?", { exact: true }).fill(
@@ -88,7 +87,7 @@ test.describe("GOV-00 governed execution", { tag: ["@gov00", "@ai-live"] }, () =
 
     const runId = body.run?.run_id ?? 0
     await expect(page.getByRole("link", { name: "Inspect saved run and cost", exact: true })).toHaveAttribute(
-      "href", `/ai-harness?tab=report-analysis&companyId=${companyId}&runId=${runId}`,
+      "href", `/reports?tab=report-analysis&companyId=${companyId}&runId=${runId}`,
     )
     await expect
       .poll(

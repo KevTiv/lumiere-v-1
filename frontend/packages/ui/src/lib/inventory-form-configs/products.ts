@@ -103,6 +103,14 @@ export const newProductForm = (t: TFunction): FormConfig => ({
           width: "1/2",
         },
         {
+          id: "listPrice",
+          name: "listPrice",
+          type: "money",
+          label: t("inventory.forms.newProduct.fields.listPrice", { defaultValue: "Sales price" }),
+          placeholder: t("inventory.forms.newProduct.fields.listPricePlaceholder", { defaultValue: "0.00" }),
+          width: "1/2",
+        },
+        {
           id: "saleOk",
           name: "saleOk",
           type: "checkbox",
@@ -114,6 +122,13 @@ export const newProductForm = (t: TFunction): FormConfig => ({
           name: "purchaseOk",
           type: "checkbox",
           label: t("inventory.forms.newProduct.fields.purchaseOk"),
+          width: "1/2",
+        },
+        {
+          id: "availableInPos",
+          name: "availableInPos",
+          type: "checkbox",
+          label: t("inventory.forms.newProduct.fields.availableInPos", { defaultValue: "Available in POS" }),
           width: "1/2",
         },
         {
@@ -180,6 +195,13 @@ export const editProductForm = (t: TFunction): FormConfig => ({
           name: "purchaseOk",
           type: "checkbox",
           label: t("inventory.forms.editProduct.fields.purchaseOk"),
+          width: "1/2",
+        },
+        {
+          id: "availableInPos",
+          name: "availableInPos",
+          type: "checkbox",
+          label: t("inventory.forms.editProduct.fields.availableInPos", { defaultValue: "Available in POS" }),
           width: "1/2",
         },
         {

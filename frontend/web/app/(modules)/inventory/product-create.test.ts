@@ -77,12 +77,24 @@ test("missing, non-numeric and unsafe references reject before the legacy numeri
   );
 });
 
-test("invalid name and cost reject while a valid zero cost and false sale flag survive", () => {
+test("invalid name and prices reject while valid zero prices and boolean flags survive", () => {
   for (const standardPrice of [-1, Infinity, NaN]) {
     assert.throws(
       () =>
         prepareProductCreate(
           { ...values, standardPrice },
+          pricelists,
+          { status: "ready" },
+          t,
+        ),
+      /valuesRequired/,
+    );
+  }
+  for (const listPrice of [-1, Infinity, NaN]) {
+    assert.throws(
+      () =>
+        prepareProductCreate(
+          { ...values, listPrice },
           pricelists,
           { status: "ready" },
           t,
@@ -109,18 +121,22 @@ test("invalid name and cost reject while a valid zero cost and false sale flag s
   assert.equal(params.currencyId, 5);
   assert.equal(params.pricelistId, 4);
   assert.equal(params.standardPrice, 0);
+  assert.equal(params.listPrice, 0);
   assert.equal(params.saleOk, false);
+  assert.equal(params.availableInPos, false);
   assert.equal(params.uomPoId, 3);
 });
 
-test("creation preserves decimal cost, optional product fields and the existing missing-field defaults", () => {
+test("creation preserves explicit sales price separately from cost, POS flag, and defaults", () => {
   const populated = prepareProductCreate(
     {
       ...values,
       standardPrice: "48.125",
+      listPrice: "95.5",
       type: "service",
       uomPoId: "6",
       purchaseOk: false,
+      availableInPos: true,
       defaultCode: "COF-1",
       description: "  Roasted coffee  ",
     },
@@ -129,13 +145,26 @@ test("creation preserves decimal cost, optional product fields and the existing 
     t,
   );
   assert.equal(populated.standardPrice, 48.125);
-  assert.equal(populated.listPrice, 48.125);
+  assert.equal(populated.listPrice, 95.5);
   assert.equal(populated.type, "service");
   assert.equal(populated.uomPoId, 6);
   assert.equal(populated.saleOk, false);
   assert.equal(populated.purchaseOk, false);
+  assert.equal(populated.availableInPos, true);
   assert.equal(populated.defaultCode, "COF-1");
   assert.equal(populated.description, "Roasted coffee");
+
+  const costOnly = prepareProductCreate(
+    {
+      ...values,
+      standardPrice: "48.125",
+    },
+    pricelists,
+    { status: "ready" },
+    t,
+  );
+  assert.equal(costOnly.standardPrice, 48.125);
+  assert.equal(costOnly.listPrice, 0);
 
   const defaults = prepareProductCreate(
     { name: "Coffee", categId: "2", uomId: "3", pricelistId: "4", uomPoId: "" },
@@ -149,4 +178,5 @@ test("creation preserves decimal cost, optional product fields and the existing 
   assert.equal(defaults.listPrice, 0);
   assert.equal(defaults.saleOk, true);
   assert.equal(defaults.purchaseOk, true);
+  assert.equal(defaults.availableInPos, false);
 });

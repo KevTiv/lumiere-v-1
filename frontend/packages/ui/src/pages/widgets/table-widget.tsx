@@ -12,6 +12,13 @@ function alignmentClass(align?: "left" | "center" | "right") {
 
 export function TableWidget({ data }: { data: TableWidgetType["data"] }) {
   const rowsPager = usePagedRows(data.rows)
+  if (data.rows.length === 0) {
+    return (
+      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+        No records to display yet.
+      </div>
+    )
+  }
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full">

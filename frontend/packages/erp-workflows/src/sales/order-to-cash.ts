@@ -100,7 +100,7 @@ export function confirmSaleOrderAction(options: {
   }
 }
 
-/** `send_sale_order_quotation` moves a Draft order to Sent. */
+/** `send_sale_order_quotation` marks a Draft order as Sent (status change only). */
 export const SEND_SALE_ORDER_QUOTATION_AFFECTS = ["sale-orders", "sale-orders-to-approve"] as const
 
 /** `accept_sale_order_quotation` records the signature on the order; the state stays Sent. */
@@ -135,6 +135,7 @@ export const isSaleOrderCancelled = (row: RowValueMap): boolean => saleOrderStat
 export const isSaleOrderCancellable = (row: RowValueMap): boolean =>
   isSaleOrderQuotation(row) || saleOrderState(row) === "Sale"
 
+/** Marks a draft quotation as sent (status change only; no email is dispatched). */
 export function sendSaleOrderQuotationAction(options: {
   label: string
   execute(orderId: string, context?: WorkflowExecuteContext): Promise<WorkflowResult>

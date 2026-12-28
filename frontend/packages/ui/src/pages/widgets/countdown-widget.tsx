@@ -58,6 +58,13 @@ function CountdownCard({ item }: { item: CountdownItem }) {
 }
 
 export function CountdownWidget({ data }: { data: CountdownData }) {
+  if (data.items.length === 0) {
+    return (
+      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+        No items to display yet.
+      </div>
+    )
+  }
   const isHorizontal = data.layout === "horizontal"
 
   return (

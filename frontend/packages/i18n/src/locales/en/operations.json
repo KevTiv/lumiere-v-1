@@ -4,7 +4,8 @@
     "discountCode": "Discount code",
     "apply": "Apply",
     "categories": {
-      "all": "All"
+      "all": "All",
+      "uncategorized": "Uncategorized"
     },
     "payment": {
       "title": "Collect Payment",
@@ -228,6 +229,8 @@
       "checkoutUnavailable": "Checkout unavailable. Confirm your permissions and the session’s currency and payment methods.",
       "chooseSession": "Choose an open session",
       "noProducts": "No products match this view.",
+      "noPosProducts": "No products are enabled for Point of Sale yet. Enable \"Available in POS\" and set a sales price on products in Inventory.",
+      "openProducts": "Open Products in Inventory",
       "openSessionFirst": "Open a session from Administration before charging.",
       "openSessions": "Open sessions",
       "reviewSession": "Review session orders",

@@ -1,8 +1,13 @@
+import type { Metadata } from "next"
 import { FormalWork } from "../formalities/work-list"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { TasksClient } from "./tasks-client"
 import { MyWorkClient } from "./my-work-client"
+
+export const metadata: Metadata = {
+  title: "My Work",
+}
 
 const SSR_RESOURCES = ["projects", "tasks"] as const
 

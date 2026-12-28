@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import { calendarDayKey } from "@lumiere/ui/lib/calendar-dates"
 import { Button, Input, Label } from "@lumiere/ui"
 import { getRowField } from "@lumiere/erp-shared/row-values"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
@@ -154,7 +155,7 @@ export function CycleCountPlanner({
   const pending = useRef(false)
   const request = useRef<string | null>(null)
   const rotation = mode === "rotation"
-  const today = new Date().toISOString().slice(0, 10)
+  const today = calendarDayKey(new Date())
   const history = useAvailabilitySource("stock-cycle-counts", scope, rotation && allowed)
   const ready = availabilitySourceState([history]).status === "ready"
   const create = useCreateCycleCountPlan(scope.organizationId, scope.companyId)

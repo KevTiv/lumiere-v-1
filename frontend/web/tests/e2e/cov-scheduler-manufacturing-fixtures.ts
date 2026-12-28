@@ -3,7 +3,18 @@ import { randomUUID } from "node:crypto"
 import { stdbBffCommandPost, type StdbBffNamedReducerKey, type StdbBffCommandInput } from "@lumiere/stdb/commands"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { toCreateBomParams, toCreateMrpProductionParams } from "@lumiere/erp-shared/manufacturing-create-params"
-import { fetchCurrencyIdByCode, fetchDefaultCompanyId, fetchFirstUomId, fetchFirstWarehouseId, fetchSessionOrganizationId, gotoModule, scalarQueryId, smokeName, submitForm } from "./helpers"
+import {
+  fetchCurrencyIdByCode,
+  fetchDefaultCompanyId,
+  fetchFirstUomId,
+  fetchFirstWarehouseId,
+  fetchSessionOrganizationId,
+  gotoModule,
+  openManufacturingOrderActions,
+  scalarQueryId,
+  smokeName,
+  submitForm,
+} from "./helpers"
 
 export type Row = Record<string, unknown>
 export const password = process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
@@ -175,7 +186,8 @@ export async function openRow(page: Page, tab: "orders" | "boms", recordId: numb
   await gotoModule(page, `/manufacturing?tab=${tab}&filter=id:${recordId}`, "manufacturing")
   const panel = page.getByTestId(`module-panel-manufacturing-${tab}`)
   await expect(panel).toBeVisible({ timeout: 30_000 })
-  await panel.getByTestId(`entity-row-${recordId}`).click()
+  if (tab === "orders") await openManufacturingOrderActions(page, recordId)
+  else await panel.getByTestId(`entity-row-${recordId}`).click()
   const formId = `manufacturing-${tab === "orders" ? "order" : "bom"}-row-${recordId}`
   await expect(page.getByTestId(`form-modal-${formId}`)).toBeVisible()
   return formId

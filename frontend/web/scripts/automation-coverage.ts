@@ -164,7 +164,7 @@ export function recordTriggerReferences(source: string) {
 /** Require the mounted workspace, local enqueue, explicit replay and scoped transport together. */
 export function hasWarehouseCapture(inventory: string, panel: string): boolean {
   return (
-    /workspace\s*===\s*['"]warehouse['"][^;]*?<WarehouseOfflinePanel\b/.test(inventory) &&
+    /workspace\s*===\s*['"]inventory['"][^;]*?<WarehouseOfflinePanel\b/.test(inventory) &&
     /\benqueueWarehouseOutboxItem\s*\(/.test(panel) &&
     /\bsyncWarehouseOutboxItem\s*\(/.test(panel) &&
     /\buseWarehouseSyncTransport\s*\(/.test(panel)
@@ -199,10 +199,8 @@ function moduleWiring(root: string, id: string, hooks: string) {
   )
   const contains = (pattern: RegExp) =>
     [...clients].filter(([, source]) => pattern.test(source)).map(([file]) => file)
-  // Products and Warehouse mount the same InventoryClient with different authorized resource sets.
-  const inventory =
-    (id === "inventory" || id === "products" || id === "warehouse") &&
-    (id === "inventory" || contains(/<InventoryClient\b/).length > 0)
+  // Products and Warehouse only redirect here, so Inventory carries the evidence for all three.
+  const inventory = id === "inventory"
   if (inventory) {
     const shared = modules + "/inventory/inventory-client.tsx"
     clients.set(shared, read(shared))
@@ -238,7 +236,7 @@ function moduleWiring(root: string, id: string, hooks: string) {
       "frontend/packages/offline/tests/browser/grants.spec.ts",
     )
   }
-  if (inventory && id === "warehouse") {
+  if (inventory) {
     const client = modules + "/inventory/inventory-client.tsx"
     const panel = modules + "/inventory/warehouse-offline-panel.tsx"
     if (existsSync(resolve(root, panel)) && hasWarehouseCapture(clients.get(client) ?? "", read(panel))) {

@@ -356,7 +356,7 @@ test("support actions hand off to company-bound native records and existing sett
     ["Open saved imports", "/settings?section=imports"],
     ["Open overdue invoices", "/accounting?tab=invoices&ownerQueue=overdue-invoices"],
     ["Review draft bills", "/accounting?tab=bills&ownerQueue=draft-bills"],
-    ["Open low-stock alerts", "/warehouse?tab=stock&ownerQueue=low-stock"],
+    ["Open low-stock alerts", "/inventory?tab=stock&ownerQueue=low-stock"],
   ]) {
     assert.equal(assistantActionHref(action(text!)), expected, text)
   }

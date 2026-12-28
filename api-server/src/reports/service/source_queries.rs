@@ -2,7 +2,8 @@
 use super::{CompanyRow, ValidatedPreviewRequest};
 use crate::error::ApiError;
 use crate::reports::common::{
-    MarginSupplyScenarioSource, ReportPreviewRequest, ReportScope, SourceRowCount, SourceWatermark,
+    MarginSupplyScenarioSource, ReportCurrency, ReportPreviewRequest, ReportScope, SourceRowCount,
+    SourceWatermark,
 };
 use crate::reports::timezone::{parse_timezone, ReportDayWindow};
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
@@ -94,6 +95,38 @@ pub(super) async fn query_company_rows_by_id_column<T: DeserializeOwned>(
         }
     }
     Ok(rows)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CurrencyCodeRow {
+    code: String,
+}
+
+pub(super) async fn query_report_currency(
+    client: &StdbClient,
+    organization_id: u64,
+    currency_id: u64,
+    minor_unit_scale: u8,
+) -> ReportCurrency {
+    let currency_code = if currency_id == 0 {
+        None
+    } else {
+        let sql = format!(
+            "SELECT code FROM currency WHERE organization_id = {organization_id} AND id = {currency_id} LIMIT 1"
+        );
+        query_typed::<CurrencyCodeRow>(client, "currency", sql)
+            .await
+            .ok()
+            .and_then(|rows| rows.into_iter().next())
+            .map(|row| row.code.trim().to_ascii_uppercase())
+            .filter(|code| code.len() == 3 && code.chars().all(|ch| ch.is_ascii_alphabetic()))
+    };
+    ReportCurrency {
+        currency_id,
+        minor_unit_scale,
+        currency_code,
+    }
 }
 
 pub(super) async fn query_company(

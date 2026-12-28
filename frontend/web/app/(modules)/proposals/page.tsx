@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState } from "@/lib/server-query"
 import { ProposalsClient } from "./proposals-client"
+
+export const metadata: Metadata = {
+  title: "Proposals",
+}
 
 export default async function ProposalsPage() {
   const session = await getStdbSession()

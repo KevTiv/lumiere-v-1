@@ -187,6 +187,7 @@ mod tests {
             currency: ReportCurrency {
                 currency_id: 1,
                 minor_unit_scale: 2,
+                currency_code: Some("EUR".into()),
             },
             source_watermark: SourceWatermark {
                 accounting_cutoff: "2026-07-10T21:00:00.000Z".into(),

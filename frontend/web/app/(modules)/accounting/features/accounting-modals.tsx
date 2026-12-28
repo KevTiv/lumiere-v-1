@@ -25,6 +25,7 @@ import {
   AccountGlDrilldownPanel,
   EntityRow,
 } from "@lumiere/ui"
+import { usePartnerQuickCreate } from "@/lib/use-partner-quick-create"
 import { toCreateCreditNoteParams } from "@/lib/accounting-create-params"
 import { optionalBigIntU64 } from "@lumiere/erp-shared/form-coercion"
 import { ACCOUNT_MOVE_BUNDLE_COLUMNS, parseCsvText } from "@lumiere/erp-shared"
@@ -106,6 +107,8 @@ export function AccountingModals({
     csvFormConfig, creditNoteFormConfig,
   } = formConfigs
   const { invoiceBillRecordSheet } = recordSheets
+  const customerQuickCreate = usePartnerQuickCreate(orgId, operatingCompanyId, "customer")
+  const vendorQuickCreate = usePartnerQuickCreate(orgId, operatingCompanyId, "vendor")
   const {
     postDraft, handleInvoiceDownloadPdf, handleInvoiceArchivePdf, handleInvoiceSendEmail,
     draftReviewState, selectedDraftReviewState, selectedInvoiceMoveType,
@@ -448,6 +451,7 @@ export function AccountingModals({
         journalOptions={manualInvoiceOptions.invoice.journals}
         currencyOptions={invoiceCurrencyOptions}
         partnerOptions={manualInvoiceOptions.invoice.partners}
+        partnerQuickCreate={customerQuickCreate}
         counterpartAccountOptions={manualInvoiceOptions.invoice.counterpart}
         lineAccountOptions={manualInvoiceOptions.invoice.commercial}
         taxOptions={manualInvoiceOptions.invoice.taxes}
@@ -470,6 +474,7 @@ export function AccountingModals({
         journalOptions={manualInvoiceOptions.bill.journals}
         currencyOptions={invoiceCurrencyOptions}
         partnerOptions={manualInvoiceOptions.bill.partners}
+        partnerQuickCreate={vendorQuickCreate}
         counterpartAccountOptions={manualInvoiceOptions.bill.counterpart}
         lineAccountOptions={manualInvoiceOptions.bill.commercial}
         taxOptions={manualInvoiceOptions.bill.taxes}

@@ -9,8 +9,8 @@ This artifact classifies operation ownership and current disposition only. It do
 | Dimension | Count |
 | --- | ---: |
 | Total contract operations | 1588 |
-| Client-facing operations | 982 |
-| Non-client operations | 606 |
+| Client-facing operations | 983 |
+| Non-client operations | 605 |
 | Unowned client-facing operations | 0 |
 | Review-required rows | 0 |
 | Reconciled Rust reducer rows | 1319 |
@@ -20,10 +20,10 @@ This artifact classifies operation ownership and current disposition only. It do
 
 | Disposition | Count |
 | --- | ---: |
-| `future-disabled` | 72 |
+| `future-disabled` | 76 |
 | `horizontal` | 164 |
-| `internal-support` | 611 |
-| `primary-workflow` | 741 |
+| `internal-support` | 610 |
+| `primary-workflow` | 738 |
 
 ### Owners
 
@@ -151,7 +151,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `apply_pending_expense_integration_intents` | no | `COV-11` | `internal-support` | `backend-only` | `expenses/expense_wave_e.rs` |
 | `apply_pending_hr_integration_intents` | no | `COV-09` | `internal-support` | `backend-only` | `hr/integrations.rs` |
 | `apply_pending_project_integration_intents` | no | `COV-10` | `internal-support` | `backend-only` | `projects/psa_advanced.rs` |
-| `apply_project_change_order` | no | `COV-10` | `internal-support` | `command-only` | `projects/psa_advanced.rs` |
+| `apply_project_change_order` | yes | `COV-10` | `primary-workflow` | `reachable-ui` | `projects/psa_advanced.rs` |
 | `apply_project_integration_intent` | no | `COV-10` | `internal-support` | `backend-only` | `projects/psa_advanced.rs` |
 | `apply_proposal_analysis` | yes | `COV-17` | `primary-workflow` | `reachable-ui` | `proposals/proposals.rs` |
 | `apply_proposal_template` | yes | `COV-17` | `future-disabled` | `hook-only` | `proposals/proposals.rs` |
@@ -347,7 +347,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_ai_agent` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/agents.rs` |
 | `create_ai_agent_run` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/skills.rs` |
 | `create_ai_chat_session` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/chat.rs` |
-| `create_ai_insight` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/intelligence.rs` |
+| `create_ai_insight` | yes | `GOV/CAP` | `future-disabled` | `hook-only` | `ai/intelligence.rs` |
 | `create_ai_knowledge_entry` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/knowledge_entry.rs` |
 | `create_ai_prepaid_account` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/prepaid.rs` |
 | `create_ai_reducer_allowlist` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/reducer_allowlist.rs` |
@@ -576,11 +576,11 @@ This artifact classifies operation ownership and current disposition only. It do
 | `create_ticket` | yes | `COV-14` | `primary-workflow` | `reachable-ui` | `helpdesk/tickets.rs` |
 | `create_traceability_record` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/tracking.rs` |
 | `create_traceability_report` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/tracking.rs` |
-| `create_trial_balance_entry` | yes | `COV-08` | `primary-workflow` | `reachable-ui` | `accounting/financial_statements.rs` |
+| `create_trial_balance_entry` | yes | `COV-08` | `future-disabled` | `hook-only` | `accounting/financial_statements.rs` |
 | `create_uom` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/reference.rs` |
 | `create_uom_category` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/reference.rs` |
 | `create_uom_conversion` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/reference.rs` |
-| `create_user_invite` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/auth.rs` |
+| `create_user_invite` | yes | `COV-23` | `future-disabled` | `hook-only` | `core/auth.rs` |
 | `create_user_session` | yes | `COV-23` | `primary-workflow` | `reachable-ui` | `core/users.rs` |
 | `create_utm_campaign` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `core/utm.rs` |
 | `create_utm_medium` | yes | `COV-03` | `primary-workflow` | `reachable-ui` | `core/utm.rs` |
@@ -942,7 +942,7 @@ This artifact classifies operation ownership and current disposition only. It do
 | `record_ai_reasoning_event` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/decision_events.rs` |
 | `record_ai_run_effect` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_lifecycle.rs` |
 | `record_ai_run_review` | no | `GOV/CAP` | `internal-support` | `backend-only` | `ai/run_review.rs` |
-| `record_ai_spend` | yes | `GOV/CAP` | `primary-workflow` | `reachable-ui` | `ai/agents.rs` |
+| `record_ai_spend` | yes | `GOV/CAP` | `future-disabled` | `hook-only` | `ai/agents.rs` |
 | `record_barcode_scan` | yes | `COV-06` | `primary-workflow` | `reachable-ui` | `inventory/barcode.rs` |
 | `record_contact_identity_verification_proof` | no | `COV-03` | `internal-support` | `backend-only` | `crm/contact_identities.rs` |
 | `record_crm_provider_delivery` | no | `COV-03` | `internal-support` | `backend-only` | `crm/inbox.rs` |

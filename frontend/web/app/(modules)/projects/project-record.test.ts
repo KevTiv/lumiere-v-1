@@ -18,6 +18,8 @@ import {
   getProjectFieldValue,
   hoursLogged,
   projectHref,
+  projectRecordHref,
+  projectRowClickTarget,
   projectStatusTag,
   rowsOfProject,
   taskBoardState,
@@ -91,14 +93,18 @@ test('the project panel displays review and unsent states without exposing old r
   Object.assign(globalThis, { React });
   const html = renderToStaticMarkup(
     React.createElement(AdvancedPsaPanel, {
-      forecast: [],
-      changeOrders: [],
-      earnedValue: [],
+      forecast: [
+        { employeeId: 7, availableHours: 40, allocatedHours: 10, pipelineHours: 5, forecastRemainingHours: 25 },
+      ],
+      earnedValue: [
+        { projectId: 12, plannedValue: 1000, earnedValue: 800, actualCost: 750, schedulePerformanceIndex: 0.8, costPerformanceIndex: 1.07, percentComplete: 80 },
+      ],
       intents: [
-        { intentType: 'e_invoice', status: 'applied', resultRef: 'stub:e_invoice:legacy' },
+        { intentType: 'e_invoice', projectId: 12, status: 'applied', resultRef: 'stub:e_invoice:legacy' },
         { intentType: 'calendar_sync', status: 'unavailable' },
       ],
-      onNewChangeOrder: () => {},
+      projectLabels: new Map([['12', 'Alpha Migration']]),
+      employeeLabels: new Map([['7', 'Ada Lovelace']]),
       onLinkSubcontractor: () => {},
       onNewIntent: () => {},
       onRefreshForecast: () => {},
@@ -108,6 +114,9 @@ test('the project panel displays review and unsent states without exposing old r
   assert.match(html, /Review required/);
   assert.match(html, /Saved without sending/);
   assert.match(html, /Check earlier requests with the provider/);
+  assert.match(html, /Ada Lovelace/);
+  assert.match(html, /Alpha Migration/);
+  assert.doesNotMatch(html, /psa-change-orders-table/);
   assert.doesNotMatch(html, /stub:|applied/);
 });
 
@@ -141,17 +150,19 @@ test('project delivery status needs a scoped, single attempt and preserves redac
   assert.equal(projectIntegrationRow(verified, scope).status, 'Verified');
   Object.assign(globalThis, { React });
   const html = renderToStaticMarkup(React.createElement(AdvancedPsaPanel, {
-    forecast: [], changeOrders: [], earnedValue: [], deliveryScope: scope,
+    forecast: [], earnedValue: [], deliveryScope: scope,
+    projectLabels: new Map([['12', 'Website Redesign']]),
     intents: [
       verified,
       { ...verified, id: 3, attempt_count: 0, applied_at: null, result_ref: null, status: 'delivery_queued' },
       { ...verified, id: 4, applied_at: null, status: 'delivery_claimed' },
       { ...verified, id: 5, status: 'review_required', last_error: 'private-failure' },
     ],
-    onNewChangeOrder: () => {}, onLinkSubcontractor: () => {}, onNewIntent: () => {},
+    onLinkSubcontractor: () => {}, onNewIntent: () => {},
     onQueueDelivery: () => {}, onRefreshEvm: () => {},
   }));
   assert.match(html, /Queue delivery/);
+  assert.match(html, /Website Redesign/);
   assert.match(html, /Awaiting pickup/);
   assert.match(html, /Checking provider acceptance/);
   assert.match(html, /Provider accepted/);
@@ -162,6 +173,25 @@ test('project delivery status needs a scoped, single attempt and preserves redac
 test('a project links to its own page', () => {
   assert.equal(projectHref({ id: 2 }), '/projects/2');
   assert.equal(projectHref({}), undefined);
+  assert.equal(projectRecordHref({ id: 2 }), '/projects/2');
+  assert.equal(
+    projectRecordHref({ id: 2 }, '/projects?tab=projects&filter=active%3Atrue'),
+    '/projects/2?returnTo=%2Fprojects%3Ftab%3Dprojects%26filter%3Dactive%253Atrue',
+  );
+  assert.deepEqual(projectRowClickTarget('projects', { id: 2 }), {
+    kind: 'navigate',
+    href: '/projects/2',
+  });
+  assert.deepEqual(
+    projectRowClickTarget('projects', { id: 2 }, '/projects?tab=projects&listSort=name.asc'),
+    {
+      kind: 'navigate',
+      href: '/projects/2?returnTo=%2Fprojects%3Ftab%3Dprojects%26listSort%3Dname.asc',
+    },
+  );
+  assert.equal(projectRowClickTarget('projects', {}), undefined);
+  assert.deepEqual(projectRowClickTarget('tasks', { id: 9 }), { kind: 'editTask' });
+  assert.equal(projectRowClickTarget('timesheets', { id: 9 }), undefined);
 });
 
 test('the status reads from a tagged, keyed or plain value', () => {

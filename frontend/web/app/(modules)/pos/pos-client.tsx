@@ -112,7 +112,9 @@ function PosClientLoaded({
     initialConfigs,
     initialSessions,
     posAction === "createConfig",
+    t("pos.categories.uncategorized", { defaultValue: "Uncategorized" }),
   )
+  const { catalogProductCount, ...posPageProps } = pos
 
   const { data: loyaltyPrograms = [] } = usePosLoyaltyPrograms(orgId)
 
@@ -290,8 +292,25 @@ function PosClientLoaded({
 
         <TabsContent value="register" className="mt-4 min-h-0 flex-1">
           <ModulePageComposition moduleId="pos" pageId="register" title={moduleConfig.tabs.find((tab) => tab.id === "register")?.label ?? moduleConfig.title} placement="content" actionTarget={target}>
-            <div className="flex h-[calc(100dvh-14rem)] min-h-[32rem] min-w-0 flex-col">
-              <POSPage {...pos} setupPrompt={
+            <div className="flex h-[calc(100dvh-14rem)] min-h-[32rem] min-w-0 flex-col gap-3">
+              {setupReady && !setupFailed && pos.register.sessionId && !pos.register.productsLoading && !pos.register.productsError && catalogProductCount === 0 ? (
+                <div
+                  role="status"
+                  data-testid="pos-empty-catalog-notice"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm"
+                >
+                  <p className="text-muted-foreground">
+                    {t("pos.register.noPosProducts", {
+                      defaultValue:
+                        'No products are enabled for Point of Sale yet. Enable "Available in POS" and set a sales price on products in Inventory.',
+                    })}
+                  </p>
+                  <Link href="/products" className="shrink-0 font-medium text-primary underline">
+                    {t("pos.register.openProducts", { defaultValue: "Open Products in Inventory" })}
+                  </Link>
+                </div>
+              ) : null}
+              <POSPage {...posPageProps} setupPrompt={
                 !setupReady ? (
                   <PageSkeleton kind="workspace" aria-label={t("common.loading")} />
                 ) : setupFailed ? (

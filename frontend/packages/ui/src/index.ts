@@ -339,6 +339,14 @@ export * from "./components/record-picker";
 export * from "./components/date-picker";
 export * from "./components/editable-number";
 export * from "./lib/sale-order-line-totals";
+export {
+  OrderLineGrid,
+  type OrderLineGridProps,
+  type OrderLineEdit,
+  type NewOrderLine,
+  type OrderLineGridOption,
+  type OrderLineGridTaxOption,
+} from "./entity-views/order-line-grid";
 export * from "./entity-views/sale-order-line-grid";
 export * from "./lib/entity-table-engine";
 export * from "./lib/entity-table-export";

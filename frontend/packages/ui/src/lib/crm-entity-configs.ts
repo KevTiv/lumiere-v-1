@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next"
 import { createElement } from "react"
-import type { EntityDetailConfig, EntityViewConfig } from "./entity-view-types"
+import type { EntityDetailConfig, EntityRow, EntityViewConfig } from "./entity-view-types"
 import { formatTimestampLike, getRowField } from "./entity-row-utils"
 import { resolveIdentityLabel } from "./identity-label"
 import { entityColumnLayouts as layout } from "./entity-column-layouts"
@@ -19,10 +19,42 @@ export const crmOpportunityListFieldAliases = {
 
 export interface CrmEntityConfigOptions {
   ownerLabelMap?: ReadonlyMap<string, string>
-  formatContactDisplayName?: (row: Record<string, unknown>) => string
+  partnerLabelMap?: ReadonlyMap<string, string>
+  formatContactDisplayName?: (row: EntityRow) => string
 }
 
-function daysInStageLabel(row: Record<string, unknown>): string {
+function unwrapRelationId(value: unknown): string | undefined {
+  if (value == null) return undefined
+  if (typeof value === "object") {
+    if ("some" in value) return unwrapRelationId((value as { some: unknown }).some)
+    if ("none" in value) return undefined
+  }
+  const str = String(value).trim()
+  return str || undefined
+}
+
+/** Resolve a human-readable customer name for an opportunity card or detail view (never a raw ID). */
+export function resolveOpportunityCustomerLabel(
+  row: EntityRow,
+  partnerLabelMap?: ReadonlyMap<string, string>,
+): string | undefined {
+  const partnerName = getRowField(row, "partnerName")
+  if (typeof partnerName === "string" && partnerName.trim()) {
+    return partnerName.trim()
+  }
+  const partnerId = unwrapRelationId(getRowField(row, "partnerId") ?? getRowField(row, "partner_id"))
+  if (partnerId && partnerLabelMap) {
+    const mapped = partnerLabelMap.get(partnerId)?.trim()
+    if (mapped) return mapped
+  }
+  const contactName = getRowField(row, "contactName")
+  if (typeof contactName === "string" && contactName.trim()) {
+    return contactName.trim()
+  }
+  return undefined
+}
+
+function daysInStageLabel(row: EntityRow): string {
   const raw =
     getRowField(row, "dateLastStageUpdate") ??
     getRowField(row, "updatedAt")
@@ -277,6 +309,23 @@ export const opportunitiesTableConfig = (
       card: {
         titleKey: "name",
         fields: [
+          {
+            key: "partnerName",
+            label: t("crm.opportunities.columns.partnerName", { defaultValue: "Customer" }),
+            render: (_value, row) => {
+              const customer = resolveOpportunityCustomerLabel(row, options?.partnerLabelMap)
+              return createElement(
+                "span",
+                {
+                  className: customer
+                    ? "font-medium text-foreground/80"
+                    : "text-muted-foreground",
+                },
+                customer ??
+                  t("crm.opportunities.board.noCustomer", { defaultValue: "No customer" }),
+              )
+            },
+          },
           { key: "expectedRevenue", label: t("crm.opportunities.columns.expectedRevenue"), type: "currency" },
           { key: "probability", label: t("crm.opportunities.columns.probability"), type: "percent" },
         ],
@@ -317,7 +366,7 @@ export const opportunitiesTableConfig = (
       board: t("common.entityView.board", { defaultValue: "Board" }),
       ariaLabel: t("crm.opportunities.board.viewToggleLabel"),
     },
-    defaultView: "table",
+    defaultView: "board",
   },
 })
 
@@ -329,6 +378,11 @@ export const opportunityDetailConfig = (t: TFunction): EntityDetailConfig => ({
       title: t("crm.forms.newOpportunity.sections.opportunity"),
       fields: [
         { key: "name", label: t("crm.opportunities.columns.name"), width: "full" },
+        {
+          key: "partnerName",
+          label: t("crm.opportunities.columns.partnerName", { defaultValue: "Customer" }),
+          width: "1/2",
+        },
         {
           key: "stageName",
           label: t("crm.opportunities.columns.stageName"),
@@ -374,7 +428,7 @@ export const opportunityDetailConfig = (t: TFunction): EntityDetailConfig => ({
 // ── Contacts ──────────────────────────────────────────────────────────────────
 export type ContactsTableConfigOptions = {
   /** Preferred display for the name column (e.g. partner > company > contact). */
-  formatContactDisplayName?: (row: Record<string, unknown>) => string
+  formatContactDisplayName?: (row: EntityRow) => string
 }
 
 export const contactsTableConfig = (
@@ -390,7 +444,7 @@ export const contactsTableConfig = (
     sortable: true,
     ...(formatName
       ? {
-          render: (_value: unknown, row: Record<string, unknown>) => {
+          render: (_value: unknown, row: EntityRow) => {
             const formatted = formatName(row).trim()
             const fallback = String(row.name ?? "").trim()
             const shown = formatted || fallback

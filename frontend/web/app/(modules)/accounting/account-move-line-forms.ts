@@ -23,7 +23,7 @@ export function toAddAccountMoveLineParamsFromForm(
       priceUnit: 0,
       discount: 0,
       taxIds: [],
-      partnerId: undefined,
+      partnerId: optionalBigIntU64(formData.partnerId),
       productId: undefined,
       productUomId: undefined,
       productCategoryId: undefined,

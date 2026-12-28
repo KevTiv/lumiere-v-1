@@ -91,7 +91,7 @@ async function startCount(page: Page, companyId: number, locationId: number, pro
 
 async function openFromChat(page: Page, companyId: number) {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await gotoModule(page, "/warehouse", "warehouse")
+  await gotoModule(page, "/inventory", "inventory")
   await openErpAiChat(page)
   const assistant = page.getByTestId("erp-ai-chat-panel")
   const prompt = "Open cycle count wizard"
@@ -106,7 +106,7 @@ async function openFromChat(page: Page, companyId: number) {
   await action.click()
   await expect(page).toHaveURL(
     (url) =>
-      url.pathname === "/warehouse" &&
+      url.pathname === "/inventory" &&
       url.searchParams.get("tab") === "cycle-wizard" &&
       url.searchParams.get("countOrigin") === "chat" &&
       url.searchParams.get("assistantCompany") === String(companyId) &&
@@ -194,8 +194,8 @@ test(
       if (!intent) throw new Error("Missing manager request ID")
       await gotoModule(
         manager.page,
-        `/warehouse?tab=cycle-counts&reviewIntent=${intent}&reviewCompany=${companyId}`,
-        "warehouse",
+        `/inventory?tab=cycle-counts&reviewIntent=${intent}&reviewCompany=${companyId}`,
+        "inventory",
       )
       const review = manager.page.getByRole("region", { name: "Count approvals" })
       const request = review.getByRole("listitem").filter({ hasText: `Receipt #${intent} · ${detail}` })

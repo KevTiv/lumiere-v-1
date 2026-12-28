@@ -243,7 +243,7 @@ test.describe("Finance review workspace", { tag: ["@p0", "@finance-review"] }, (
     const queues = [
       ["overdueInvoices", "Overdue customer balances", "/accounting?tab=invoices", "overdue-invoices"],
       ["draftBills", "Draft vendor bills", "/accounting?tab=bills", "draft-bills"],
-      ["lowStockProducts", "Low-stock alerts", "/warehouse?tab=stock", "low-stock"],
+      ["lowStockProducts", "Low-stock alerts", "/inventory?tab=stock", "low-stock"],
     ] as const
     for (const [id, title, list, filter] of queues) {
       const link = page.getByTestId(`finance-queue-${id}`).getByRole("link")

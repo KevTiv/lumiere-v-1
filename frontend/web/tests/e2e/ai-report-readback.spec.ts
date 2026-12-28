@@ -44,7 +44,7 @@ for (const outcome of ["success", "denied", "wrong-run"] as const) {
           : { ...savedRun, runId: outcome === "wrong-run" ? RUN_ID + 1 : RUN_ID },
       })
     })
-    await page.goto(`/ai-harness?tab=report-analysis&companyId=${companyId}&runId=${RUN_ID}`)
+    await page.goto(`/reports?tab=report-analysis&companyId=${companyId}&runId=${RUN_ID}`)
     if (outcome === "success") {
       await expect(page.getByText("Governed tool transcript", { exact: true })).toBeVisible()
       const settledUsage = page.getByText("Settled usage: 0.000042 USD", { exact: true })

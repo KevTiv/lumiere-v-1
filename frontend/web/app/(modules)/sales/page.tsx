@@ -1,7 +1,12 @@
+import type { Metadata } from "next"
 import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { SalesClient } from "./sales-client"
+
+export const metadata: Metadata = {
+  title: "Sales",
+}
 
 const SSR_RESOURCES = [
   "sale-orders",

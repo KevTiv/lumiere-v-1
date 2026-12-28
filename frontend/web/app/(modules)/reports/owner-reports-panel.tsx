@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
+import { calendarDayKey } from "@lumiere/ui/lib/calendar-dates"
 import { Button, buttonVariants } from "@lumiere/ui/components/button"
 import {
   Card,
@@ -32,7 +33,14 @@ import { Badge } from "@lumiere/ui/components/badge"
 import { Alert, AlertDescription, AlertTitle } from "@lumiere/ui/components/alert"
 import { Skeleton } from "@lumiere/ui/components/skeleton"
 import { DatePicker } from "@lumiere/ui/components/date-picker"
-import { DashboardGrid, RankedBarList } from "@lumiere/ui"
+import {
+  DashboardGrid,
+  RankedBarList,
+  formatCurrencyAmount,
+  resolveCurrencyCode,
+  useCurrencyFormat,
+} from "@lumiere/ui"
+import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import {
   AlertCircle,
   Building2,
@@ -88,15 +96,36 @@ import { PrivateExpenseHistoryRow } from "./symbolic-expense-download"
 interface OwnerReportsPanelProps {
   organizationId: bigint
   companies: readonly CompanyLookupRow[]
+  currencies?: ReadonlyArray<{ id?: unknown; code?: unknown }>
   defaultCompanyId?: number
 }
 
-function formatMoney(amount: MoneyAmount): string {
+function formatMoney(
+  amount: MoneyAmount,
+  currencyCode?: string,
+  locale?: string,
+): string {
   const value = amount.minorUnits / 10 ** amount.scale
-  return value.toLocaleString(undefined, {
-    minimumFractionDigits: amount.scale,
-    maximumFractionDigits: amount.scale,
+  const resolved = resolveCurrencyCode(amount.currencyCode ?? currencyCode)
+  return formatCurrencyAmount(value, resolved, {
+    locale,
+    fractionDigits: amount.scale,
   })
+}
+
+function resolvePreviewCurrencyCode(
+  preview: ReportPreview,
+  currencies?: ReadonlyArray<{ id?: unknown; code?: unknown }>,
+  codeFor?: (raw: unknown) => string | undefined,
+): string | undefined {
+  const direct = resolveCurrencyCode(preview.currency.currencyCode)
+  if (direct) return direct
+  const fromProp = currencies
+    ? currencyCodeMap(currencies).get(String(preview.currency.currencyId))
+    : undefined
+  const resolvedProp = resolveCurrencyCode(fromProp)
+  if (resolvedProp) return resolvedProp
+  return codeFor?.(preview.currency.currencyId)
 }
 
 function moneyValue(amount: MoneyAmount): number {
@@ -104,7 +133,7 @@ function moneyValue(amount: MoneyAmount): number {
 }
 
 function todayInputValue(): string {
-  return new Date().toISOString().slice(0, 10)
+  return calendarDayKey(new Date())
 }
 
 function timezoneInputValue(): string {
@@ -134,9 +163,12 @@ function ownerReportXlsxData(preview: ReportPreview): { title: string; headers: 
 export function OwnerReportsPanel({
   organizationId,
   companies,
+  currencies,
   defaultCompanyId,
 }: OwnerReportsPanelProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const currencyFormat = useCurrencyFormat()
+  const formatLocale = currencyFormat.locale ?? i18n.language
   const catalog = useReportCatalog(organizationId)
   const preview = useReportPreview(organizationId)
   const params = useSearchParams()
@@ -533,7 +565,21 @@ export function OwnerReportsPanel({
       )}
 
       {activePreview && !preview.isPending && (
-        <div className="flex flex-col gap-4"><div className="flex justify-end gap-2">{activePreview.reportKey !== "expense_posting_review_v1" && <Button size="sm" variant="outline" onClick={() => void handleXlsx()}>XLSX</Button>}<Button size="sm" onClick={() => void handlePdf()} disabled={pdf.isPending}><Download data-icon="inline-start" />PDF</Button></div><ReportPreviewPanel preview={activePreview} /></div>
+        <div className="flex flex-col gap-4">
+          <div className="flex justify-end gap-2">
+            {activePreview.reportKey !== "expense_posting_review_v1" && (
+              <Button size="sm" variant="outline" onClick={() => void handleXlsx()}>XLSX</Button>
+            )}
+            <Button size="sm" onClick={() => void handlePdf()} disabled={pdf.isPending}>
+              <Download data-icon="inline-start" />PDF
+            </Button>
+          </div>
+          <ReportPreviewPanel
+            preview={activePreview}
+            currencyCode={resolvePreviewCurrencyCode(activePreview, currencies, currencyFormat.codeFor)}
+            locale={formatLocale}
+          />
+        </div>
       )}
 
       {history.isSuccess && !history.isFetching && history.data.length > 0 && (
@@ -616,14 +662,19 @@ function ReportCard({ entry, isPending, onPreview }: ReportCardProps) {
   )
 }
 
-interface ReportPreviewPanelProps { preview: ReportPreview }
+interface ReportPreviewPanelProps {
+  preview: ReportPreview
+  currencyCode?: string
+  locale?: string
+}
 
-function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
+function ReportPreviewPanel({ preview, currencyCode, locale }: ReportPreviewPanelProps) {
   const { t } = useTranslation()
   if (preview.reportKey !== "daily_business_summary_v1") {
-    return <LedgerReportPreviewPanel preview={preview} />
+    return <LedgerReportPreviewPanel preview={preview} currencyCode={currencyCode} locale={locale} />
   }
   const report = preview.report
+  const money = (amount: MoneyAmount) => formatMoney(amount, currencyCode, locale)
 
   return (
     <div className="flex flex-col gap-(--group-gap)">
@@ -636,10 +687,14 @@ function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <ScopeItem
           label={t("reports.ownerReports.scope.company")}
           value={String(preview.scope.companyId)}
+        />
+        <ScopeItem
+          label={t("reports.ownerReports.scope.currency", { defaultValue: "Currency" })}
+          value={currencyCode ?? t("reports.workspace.unknown")}
         />
         <ScopeItem
           label={t("reports.ownerReports.scope.localDate")}
@@ -664,27 +719,27 @@ function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           label={t("reports.ownerReports.totals.salesGross")}
-          value={formatMoney(report.totals.salesGross)}
+          value={money(report.totals.salesGross)}
         />
         <StatCard
           label={t("reports.ownerReports.totals.purchasesGross")}
-          value={formatMoney(report.totals.purchasesGross)}
+          value={money(report.totals.purchasesGross)}
         />
         <StatCard
           label={t("reports.ownerReports.totals.receipts")}
-          value={formatMoney(report.totals.receipts)}
+          value={money(report.totals.receipts)}
         />
         <StatCard
           label={t("reports.ownerReports.totals.disbursements")}
-          value={formatMoney(report.totals.disbursements)}
+          value={money(report.totals.disbursements)}
         />
         <StatCard
           label={t("reports.ownerReports.totals.feesAndTax")}
-          value={formatMoney(report.totals.feesAndTax)}
+          value={money(report.totals.feesAndTax)}
         />
         <StatCard
           label={t("reports.ownerReports.totals.netCashFlow")}
-          value={formatMoney(report.totals.netCashFlow)}
+          value={money(report.totals.netCashFlow)}
         />
       </div>
 
@@ -692,16 +747,16 @@ function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
         <SummaryCard
           title={t("reports.ownerReports.sections.sales")}
           count={report.sales.orderCount}
-          net={formatMoney(report.sales.net)}
-          tax={formatMoney(report.sales.tax)}
-          gross={formatMoney(report.sales.gross)}
+          net={money(report.sales.net)}
+          tax={money(report.sales.tax)}
+          gross={money(report.sales.gross)}
         />
         <SummaryCard
           title={t("reports.ownerReports.sections.purchases")}
           count={report.purchases.orderCount}
-          net={formatMoney(report.purchases.net)}
-          tax={formatMoney(report.purchases.tax)}
-          gross={formatMoney(report.purchases.gross)}
+          net={money(report.purchases.net)}
+          tax={money(report.purchases.tax)}
+          gross={money(report.purchases.gross)}
         />
       </div>
 
@@ -717,13 +772,14 @@ function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
               { label: t("reports.ownerReports.columns.fees"), value: moneyValue(report.expensesAndFees.fees) },
               { label: t("reports.ownerReports.columns.tax"), value: moneyValue(report.expensesAndFees.tax) },
             ]}
+            valueFormat={currencyCode ? { kind: "currency", currency: currencyCode } : { kind: "number" }}
             emptyLabel="No spending recorded for this day."
           />
         </CardContent>
       </Card>
 
-      <ReceiptsCard receipts={report.receipts} />
-      <ExpensesAndFeesCard expenses={report.expensesAndFees} />
+      <ReceiptsCard receipts={report.receipts} currencyCode={currencyCode} locale={locale} />
+      <ExpensesAndFeesCard expenses={report.expensesAndFees} currencyCode={currencyCode} locale={locale} />
       <StockAlertsCard alerts={report.stockAlerts} />
       <ExceptionsCard exceptions={report.exceptions} />
 
@@ -783,18 +839,25 @@ function ReportPreviewPanel({ preview }: ReportPreviewPanelProps) {
   )
 }
 
-function ExpensePostingReviewPanel({ preview }: {
+function ExpensePostingReviewPanel({
+  preview,
+  currencyCode,
+  locale,
+}: {
   preview: Extract<ReportPreview, { reportKey: "expense_posting_review_v1" }>
+  currencyCode?: string
+  locale?: string
 }) {
   const { report } = preview
   const companyParam = `&companyId=${preview.scope.companyId}`
+  const money = (amount: MoneyAmount) => formatMoney(amount, currencyCode, locale)
   return (
     <div className="flex flex-col gap-4">
       <h3 className="text-lg font-semibold">Expense posting review</h3>
       <p>{preview.watermark}</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Expenses reviewed" value={String(report.expenseCount)} />
-        <StatCard label="Company-currency total" value={formatMoney(report.total)} />
+        <StatCard label="Company-currency total" value={money(report.total)} />
         <StatCard label="Missing receipts" value={String(report.missingReceiptCount)} />
         <StatCard label="On hold" value={String(report.holdCount)} />
         <StatCard label="Linked to a posted entry" value={String(report.postedEvidenceCount)} />
@@ -804,7 +867,7 @@ function ExpensePostingReviewPanel({ preview }: {
       {report.states.length > 0 && <table className="w-full text-left text-sm">
         <caption className="text-left font-medium">Expenses by workflow state</caption>
         <thead><tr><th>State</th><th>Expenses</th><th>Amount</th></tr></thead>
-        <tbody>{report.states.map(row => <tr key={row.state}><td>{row.state}</td><td>{row.count}</td><td>{formatMoney(row.total)}</td></tr>)}</tbody>
+        <tbody>{report.states.map(row => <tr key={row.state}><td>{row.state}</td><td>{row.count}</td><td>{money(row.total)}</td></tr>)}</tbody>
       </table>}
       {report.evidence.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
         <caption className="text-left font-medium">Supporting records</caption>
@@ -817,22 +880,27 @@ function ExpensePostingReviewPanel({ preview }: {
         </tr>)}</tbody>
       </table></div>}
       {report.evidenceOmittedCount > 0 && <p>Additional records beyond the evidence limit: {report.evidenceOmittedCount}.</p>}
-      <ReportMetadata preview={preview} />
+      <ReportMetadata preview={preview} currencyCode={currencyCode} />
     </div>
   )
 }
 
 function LedgerReportPreviewPanel({
   preview,
+  currencyCode,
+  locale,
 }: {
   preview: Exclude<ReportPreview, { reportKey: "daily_business_summary_v1" }>
+  currencyCode?: string
+  locale?: string
 }) {
   const { t } = useTranslation()
+  const money = (amount: MoneyAmount) => formatMoney(amount, currencyCode, locale)
   if (preview.reportKey === "expense_posting_review_v1") {
-    return <ExpensePostingReviewPanel preview={preview} />
+    return <ExpensePostingReviewPanel preview={preview} currencyCode={currencyCode} locale={locale} />
   }
   if (preview.reportKey === "margin_supply_outlook_v1") {
-    return <MarginSupplyOutlookCard preview={preview} />
+    return <MarginSupplyOutlookCard preview={preview} currencyCode={currencyCode} />
   }
   if (preview.reportKey === "low_stock_v1") {
     return (
@@ -843,7 +911,7 @@ function LedgerReportPreviewPanel({
         </div>
         <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert>
         <LowStockReportCard report={preview.report} />
-        <ReportMetadata preview={preview} />
+        <ReportMetadata preview={preview} currencyCode={currencyCode} />
       </div>
     )
   }
@@ -855,14 +923,14 @@ function LedgerReportPreviewPanel({
           <p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p>
         </div>
         <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert>
-        <StockMovementReportCard report={preview.report} />
-        <ReportMetadata preview={preview} />
+        <StockMovementReportCard report={preview.report} currencyCode={currencyCode} locale={locale} />
+        <ReportMetadata preview={preview} currencyCode={currencyCode} />
       </div>
     )
   }
   if (preview.reportKey === "sales_by_product_v1" || preview.reportKey === "purchase_spend_v1" || preview.reportKey === "payment_fee_summary_v1" || preview.reportKey === "monthly_owner_report_v1") {
-    const values = preview.reportKey === "sales_by_product_v1" ? [["Gross sales", formatMoney(preview.report.grossSales)], ["Net sales", formatMoney(preview.report.netSales)], ["Margin", formatMoney(preview.report.margin)]] : preview.reportKey === "purchase_spend_v1" ? [["Purchase spend", formatMoney(preview.report.totalSpend)], ["Quantity purchased", preview.report.quantityPurchased.toLocaleString()]] : preview.reportKey === "payment_fee_summary_v1" ? [["Fee groups", String(preview.report.feeCount)], ["Total fees", formatMoney(preview.report.total)]] : [["Sales", formatMoney(preview.report.sales)], ["Purchase spend", formatMoney(preview.report.purchaseSpend)], ["Payment fees", formatMoney(preview.report.paymentFees)], ["Stock movement", formatMoney(preview.report.stockMovementValue)]]
-    return <div className="flex flex-col gap-(--group-gap)"><div><h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3><p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p></div><Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{values.map(([label, value]) => <StatCard key={label} label={label} value={value} />)}</div><ReportMetadata preview={preview} /></div>
+    const values = preview.reportKey === "sales_by_product_v1" ? [["Gross sales", money(preview.report.grossSales)], ["Net sales", money(preview.report.netSales)], ["Margin", money(preview.report.margin)]] : preview.reportKey === "purchase_spend_v1" ? [["Purchase spend", money(preview.report.totalSpend)], ["Quantity purchased", preview.report.quantityPurchased.toLocaleString()]] : preview.reportKey === "payment_fee_summary_v1" ? [["Fee groups", String(preview.report.feeCount)], ["Total fees", money(preview.report.total)]] : [["Sales", money(preview.report.sales)], ["Purchase spend", money(preview.report.purchaseSpend)], ["Payment fees", money(preview.report.paymentFees)], ["Stock movement", money(preview.report.stockMovementValue)]]
+    return <div className="flex flex-col gap-(--group-gap)"><div><h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3><p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p></div><Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{values.map(([label, value]) => <StatCard key={label} label={label} value={value} />)}</div><ReportMetadata preview={preview} currencyCode={currencyCode} /></div>
   }
   const isCash = preview.reportKey === "cash_mobile_money_v1"
   return (
@@ -873,11 +941,11 @@ function LedgerReportPreviewPanel({
       </div>
       <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert>
       {preview.reportKey === "cash_mobile_money_v1" ? (
-        <CashReportStats report={preview.report} />
+        <CashReportStats report={preview.report} currencyCode={currencyCode} locale={locale} />
       ) : preview.reportKey === "customer_balances_v1" ? (
-        <CustomerBalanceStats report={preview.report} />
+        <CustomerBalanceStats report={preview.report} currencyCode={currencyCode} locale={locale} />
       ) : (
-        <SupplierPayablesStats report={preview.report} />
+        <SupplierPayablesStats report={preview.report} currencyCode={currencyCode} locale={locale} />
       )}
       {preview.reportKey === "cash_mobile_money_v1" && (
         <>
@@ -890,7 +958,7 @@ function LedgerReportPreviewPanel({
               {preview.report.providers.map((provider) => (
                 <div key={provider.provider} className="flex justify-between gap-4 rounded border p-3">
                   <span>{provider.provider}</span>
-                  <span>{formatMoney(provider.net)}</span>
+                  <span>{money(provider.net)}</span>
                 </div>
               ))}
             </CardContent>
@@ -907,7 +975,7 @@ function LedgerReportPreviewPanel({
                 preview.report.unreconciled.lines.map((line) => (
                   <div key={line.paymentTransactionId} className="flex justify-between gap-4 rounded border p-3">
                     <span>{line.referenceMasked ?? `Txn #${line.paymentTransactionId}`}</span>
-                    <span>{formatMoney(line.amount)}</span>
+                    <span>{money(line.amount)}</span>
                   </div>
                 ))
               )}
@@ -925,7 +993,7 @@ function LedgerReportPreviewPanel({
             {preview.report.dueBuckets.map((bucket) => (
               <div key={bucket.bucket} className="flex justify-between gap-4 rounded border p-3">
                 <span>{bucket.label}</span>
-                <span>{formatMoney(bucket.amount)}</span>
+                <span>{money(bucket.amount)}</span>
               </div>
             ))}
           </CardContent>
@@ -938,19 +1006,19 @@ function LedgerReportPreviewPanel({
             ? preview.report.accounts.map((line) => (
                 <div key={line.paymentAccountId} className="flex justify-between gap-4 rounded border p-3">
                   <span>{line.name} · {line.provider}</span>
-                  <span>{formatMoney(line.closing)}</span>
+                  <span>{money(line.closing)}</span>
                 </div>
               ))
             : preview.report.lines.map((line) => (
                 <div key={line.moveId} className="flex flex-col gap-1 rounded border p-3">
                   <div className="flex justify-between gap-4">
                     <span>{line.partnerDisplayName ?? `Partner #${line.partnerId ?? "-"}`}</span>
-                    <span>{formatMoney(line.residual)}</span>
+                    <span>{money(line.residual)}</span>
                   </div>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     {line.dueDate ? <span>Due {line.dueDate}</span> : null}
-                    <span>Original {formatMoney(line.originalAmount)}</span>
-                    <span>Paid {formatMoney(line.paidAmount)}</span>
+                    <span>Original {money(line.originalAmount)}</span>
+                    <span>Paid {money(line.paidAmount)}</span>
                     {line.isPartial ? <span>Partial</span> : null}
                     {line.lastPaymentDate ? <span>Last payment {line.lastPaymentDate}</span> : null}
                   </div>
@@ -958,15 +1026,17 @@ function LedgerReportPreviewPanel({
               ))}
         </CardContent>
       </Card>
-      <ReportMetadata preview={preview} />
+      <ReportMetadata preview={preview} currencyCode={currencyCode} />
     </div>
   )
 }
 
 function MarginSupplyOutlookCard({
   preview,
+  currencyCode,
 }: {
   preview: Extract<ReportPreview, { reportKey: "margin_supply_outlook_v1" }>
+  currencyCode?: string
 }) {
   const dashboard = createMarginSupplyDashboard(preview)
   return (
@@ -981,7 +1051,7 @@ function MarginSupplyOutlookCard({
         testId="margin-supply-outlook-dashboard"
         widgetTestIdPrefix="margin-supply"
       />
-      <ReportMetadata preview={preview} />
+      <ReportMetadata preview={preview} currencyCode={currencyCode} />
     </div>
   )
 }
@@ -1014,13 +1084,22 @@ function LowStockReportCard({ report }: { report: LowStockReportV1 }) {
   )
 }
 
-function StockMovementReportCard({ report }: { report: StockMovementReportV1 }) {
+function StockMovementReportCard({
+  report,
+  currencyCode,
+  locale,
+}: {
+  report: StockMovementReportV1
+  currencyCode?: string
+  locale?: string
+}) {
+  const money = (amount: MoneyAmount) => formatMoney(amount, currencyCode, locale)
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Completed moves" value={String(report.movementCount)} />
         <StatCard label="Quantity moved" value={report.quantityMoved.toLocaleString()} />
-        <StatCard label="Valuation reference" value={formatMoney(report.valuationReference)} />
+        <StatCard label="Valuation reference" value={money(report.valuationReference)} />
       </div>
       <Card>
         <CardHeader>
@@ -1039,7 +1118,7 @@ function StockMovementReportCard({ report }: { report: StockMovementReportV1 }) 
               </div>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Badge variant="secondary">Qty {line.quantity.toLocaleString()}</Badge>
-                <span className="text-muted-foreground">Value {formatMoney(line.valuationReference)}</span>
+                <span className="text-muted-foreground">Value {money(line.valuationReference)}</span>
               </div>
             </div>
           ))}
@@ -1049,11 +1128,19 @@ function StockMovementReportCard({ report }: { report: StockMovementReportV1 }) 
   )
 }
 
-function CashReportStats({ report }: { report: Extract<ReportPreview, { reportKey: "cash_mobile_money_v1" }>['report'] }) {
+function CashReportStats({
+  report,
+  currencyCode,
+  locale,
+}: {
+  report: Extract<ReportPreview, { reportKey: "cash_mobile_money_v1" }>['report']
+  currencyCode?: string
+  locale?: string
+}) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
       {([['Opening', report.opening], ['Receipts', report.receipts], ['Disbursements', report.disbursements], ['Fees', report.fees], ['Closing', report.closing]] satisfies Array<[string, MoneyAmount]>).map(([label, value]) => (
-        <StatCard key={label} label={label} value={formatMoney(value)} />
+        <StatCard key={label} label={label} value={formatMoney(value, currencyCode, locale)} />
       ))}
     </div>
   )
@@ -1061,15 +1148,19 @@ function CashReportStats({ report }: { report: Extract<ReportPreview, { reportKe
 
 function CustomerBalanceStats({
   report,
+  currencyCode,
+  locale,
 }: {
   report: Extract<ReportPreview, { reportKey: "customer_balances_v1" }>["report"]
+  currencyCode?: string
+  locale?: string
 }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {([['Open', report.totalOpen], ['Overdue', report.overdue], ['Current', report.current]] satisfies Array<[string, MoneyAmount]>).map(
           ([label, value]) => (
-            <StatCard key={label} label={label} value={formatMoney(value)} />
+            <StatCard key={label} label={label} value={formatMoney(value, currencyCode, locale)} />
           ),
         )}
       </div>
@@ -1086,21 +1177,25 @@ function CustomerBalanceStats({
 
 function SupplierPayablesStats({
   report,
+  currencyCode,
+  locale,
 }: {
   report: Extract<ReportPreview, { reportKey: "supplier_payables_v1" }>["report"]
+  currencyCode?: string
+  locale?: string
 }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
       {([['Open', report.totalOpen], ['Overdue', report.overdue], ['Current', report.current], ['Paid', report.paidAmounts], ['Planned', report.plannedAmounts]] satisfies Array<[string, MoneyAmount]>).map(
         ([label, value]) => (
-          <StatCard key={label} label={label} value={formatMoney(value)} />
+          <StatCard key={label} label={label} value={formatMoney(value, currencyCode, locale)} />
         ),
       )}
     </div>
   )
 }
 
-function ReportMetadata({ preview }: { preview: ReportPreview }) {
+function ReportMetadata({ preview, currencyCode }: { preview: ReportPreview; currencyCode?: string }) {
   const { t } = useTranslation()
   return (
     <Card>
@@ -1113,7 +1208,11 @@ function ReportMetadata({ preview }: { preview: ReportPreview }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <ScopeItem
+            label={t("reports.ownerReports.scope.currency", { defaultValue: "Currency" })}
+            value={currencyCode ?? t("reports.workspace.unknown")}
+          />
           <ScopeItem
             label={t("reports.ownerReports.scope.windowStartUtc")}
             value={preview.sourceWatermark.windowStartUtc}
@@ -1205,8 +1304,12 @@ function SummaryCard({
 
 function ReceiptsCard({
   receipts,
+  currencyCode,
+  locale,
 }: {
   receipts: DailyBusinessSummaryReportV1["receipts"]
+  currencyCode?: string
+  locale?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -1225,7 +1328,7 @@ function ReceiptsCard({
               })}
             </span>
             <span className="text-xl font-semibold">
-              {formatMoney(receipts.receiptTotal)}
+              {formatMoney(receipts.receiptTotal, currencyCode, locale)}
             </span>
           </div>
           <div className="flex flex-col gap-1">
@@ -1235,7 +1338,7 @@ function ReceiptsCard({
               })}
             </span>
             <span className="text-xl font-semibold">
-              {formatMoney(receipts.disbursementTotal)}
+              {formatMoney(receipts.disbursementTotal, currencyCode, locale)}
             </span>
           </div>
         </div>
@@ -1246,8 +1349,12 @@ function ReceiptsCard({
 
 function ExpensesAndFeesCard({
   expenses,
+  currencyCode,
+  locale,
 }: {
   expenses: DailyBusinessSummaryReportV1["expensesAndFees"]
+  currencyCode?: string
+  locale?: string
 }) {
   const { t } = useTranslation()
   return (
@@ -1261,15 +1368,15 @@ function ExpensesAndFeesCard({
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <StatItem
             label={t("reports.ownerReports.columns.fees")}
-            value={formatMoney(expenses.fees)}
+            value={formatMoney(expenses.fees, currencyCode, locale)}
           />
           <StatItem
             label={t("reports.ownerReports.columns.tax")}
-            value={formatMoney(expenses.tax)}
+            value={formatMoney(expenses.tax, currencyCode, locale)}
           />
           <StatItem
             label={t("reports.ownerReports.columns.total")}
-            value={formatMoney(expenses.total)}
+            value={formatMoney(expenses.total, currencyCode, locale)}
           />
           <StatItem
             label={t("reports.ownerReports.columns.feeCount")}

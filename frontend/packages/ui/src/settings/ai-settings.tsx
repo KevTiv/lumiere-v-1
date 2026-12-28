@@ -5,7 +5,6 @@ import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import {
   toCreateAiAgentParams,
-  toCreateAiInsightParams,
   toCreateAiTeamMemberParams,
 } from "@lumiere/erp-shared/ai-create-params"
 import { FormModal, mergeFieldDefaultValues } from "@lumiere/ui"
@@ -13,17 +12,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "sonner"
 import {
   useAiAgents,
   useCreateAiAgent,
-  useCreateAiInsight,
   useCreateAiTeamMember,
   useDismissAiInsight,
-  useRecordAiSpend,
   useSetAiAgentActive,
   useSetAiAgentAction,
   useUpdateAiAgent,
@@ -45,6 +41,7 @@ import { aiReducerAllowlistCreateFormConfig } from "@/lib/ai-reducer-allowlist-f
 import { apiFetch } from "@/lib/api-fetch"
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
+import { useConfirmDialog } from "../hooks/use-confirm-dialog"
 import {
   Select,
   SelectContent,
@@ -53,7 +50,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ProviderLogo, type ProviderId } from "../components/provider-logo"
-import { Bot, Database, Loader2, Plus, RefreshCw, Search, Shield, Trash2, Coins } from "lucide-react"
+import { Bot, Database, Loader2, Plus, RefreshCw, Search, Shield, Trash2 } from "lucide-react"
 import { hasCompleteAiAgentConfiguration } from "./ai-agent-configuration"
 
 type Row = Record<string, unknown>
@@ -146,6 +143,7 @@ async function fetchQuery(resource: string): Promise<Row[]> {
 
 export function AiSettings() {
   const { t } = useTranslation()
+  const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   const { organizationId, activeCompanyId } = useErpSession()
 
   const orgReady = organizationId != null && organizationId > 0
@@ -163,8 +161,6 @@ export function AiSettings() {
   const setActionMutation = useSetAiAgentAction(orgId)
   const createTeamMemberMutation = useCreateAiTeamMember(orgId)
   const dismissInsightMutation = useDismissAiInsight(orgId)
-  const createInsightMutation = useCreateAiInsight(orgId)
-  const recordSpendMutation = useRecordAiSpend(orgId)
 
   const memoryIngestMutation = useAiMemoryIngest()
   const memorySearchMutation = useAiMemorySearch()
@@ -193,7 +189,6 @@ export function AiSettings() {
   const [editAgent, setEditAgent] = useState<Row | null>(null)
   const [editAgentError, setEditAgentError] = useState<string | null>(null)
   const [createMemberOpen, setCreateMemberOpen] = useState(false)
-  const [sampleInsightOpen, setSampleInsightOpen] = useState(false)
 
   const createFormConfig = useMemo(() => aiAgentCreateFormConfig(t), [t])
   const allowlistCreateFormConfig = useMemo(() => aiReducerAllowlistCreateFormConfig(t), [t])
@@ -227,12 +222,6 @@ export function AiSettings() {
     responsibilities: "",
     expertiseAreas: "",
   })
-
-  const [sampleSeverity, setSampleSeverity] = useState("Medium")
-  const [sampleTitle, setSampleTitle] = useState("")
-  const [sampleDescription, setSampleDescription] = useState("")
-
-  const [spendByAgent, setSpendByAgent] = useState<Record<string, string>>({})
 
   const loadSecondary = useCallback(async () => {
     if (!orgReady) return
@@ -319,35 +308,20 @@ export function AiSettings() {
   }
 
   const handleDismissInsight = async (row: Row) => {
+    const title = str(row.title) || `#${num(row.id)}`
+    const confirmed = await confirmDialog({
+      title: t("settings.ai.dismissConfirmTitle", { defaultValue: "Dismiss insight?" }),
+      description: t("settings.ai.dismissConfirm", {
+        title,
+        defaultValue: "Dismiss \"{{title}}\" from open insights?",
+      }),
+      confirmLabel: t("settings.ai.dismiss", { defaultValue: "Dismiss" }),
+    })
+    if (!confirmed) return
     try {
       const cid = row.companyId != null && row.companyId !== undefined ? num(row.companyId) : null
       await dismissInsightMutation.mutateAsync({ companyId: cid, insightId: num(row.id) })
       toast.success(t("settings.ai.insightDismissed"))
-      await refreshAll()
-    } catch (e) {
-      toast.error(t("settings.ai.mutationError"), {
-        description: e instanceof Error ? e.message : "",
-      })
-    }
-  }
-
-  const handleCreateSampleInsight = async () => {
-    try {
-      const params = toCreateAiInsightParams({
-        severity: sampleSeverity,
-        title: sampleTitle.trim() || t("settings.ai.sampleInsightDefaultTitle"),
-        description: sampleDescription.trim() || t("settings.ai.sampleInsightDefaultDescription"),
-        relatedModel: "settings",
-        confidence: 0.85,
-        tags: "ui, sample",
-        recommendations: "",
-      })
-      if (!params) throw new Error(t("common.paramsMapper.invalidInsight"))
-      await createInsightMutation.mutateAsync({ companyId: null, params: params as unknown as Record<string, unknown> })
-      toast.success(t("settings.ai.insightCreated"))
-      setSampleInsightOpen(false)
-      setSampleTitle("")
-      setSampleDescription("")
       await refreshAll()
     } catch (e) {
       toast.error(t("settings.ai.mutationError"), {
@@ -377,26 +351,6 @@ export function AiSettings() {
     }
   }
 
-  const handleRecordSpend = async (agentId: number) => {
-    if (!orgId) return
-    const raw = spendByAgent[String(agentId)] ?? "0"
-    const tokens = Math.round(Number.parseFloat(raw))
-    if (!Number.isFinite(tokens) || tokens <= 0) {
-      toast.error(t("settings.ai.tokensInvalid"))
-      return
-    }
-    try {
-      await recordSpendMutation.mutateAsync({ agentId, tokensUsed: tokens })
-      toast.success(t("settings.ai.spendRecorded"))
-      setSpendByAgent((prev) => ({ ...prev, [String(agentId)]: "" }))
-      await refreshAll()
-    } catch (e) {
-      toast.error(t("settings.ai.mutationError"), {
-        description: e instanceof Error ? e.message : "",
-      })
-    }
-  }
-
   if (organizationId == null) {
     return (
       <Card>
@@ -417,8 +371,6 @@ export function AiSettings() {
   const mutating =
     createTeamMemberMutation.isPending ||
     dismissInsightMutation.isPending ||
-    createInsightMutation.isPending ||
-    recordSpendMutation.isPending ||
     memoryIngestMutation.isPending ||
     memorySearchMutation.isPending ||
     gatewayHealthMutation.isPending ||
@@ -442,10 +394,6 @@ export function AiSettings() {
           {t("settings.formConfig.refresh")}
         </Button>
       </div>
-
-      <p className="text-sm text-muted-foreground">
-        {t("settings.ai.spendNote")}
-      </p>
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
@@ -519,9 +467,25 @@ export function AiSettings() {
                         variant="ghost"
                         size="sm"
                         className="text-destructive gap-1"
+                        aria-label={t("settings.ai.allowlistDeleteAria", {
+                          reducer: str(row.reducerName),
+                          defaultValue: "Remove {{reducer}} from allowlist",
+                        })}
                         disabled={mutating}
                         onClick={() => {
                           void (async () => {
+                            const reducerName = str(row.reducerName)
+                            const confirmed = await confirmDialog({
+                              title: t("settings.ai.allowlistDeleteConfirmTitle", {
+                                defaultValue: "Remove allowlist entry?",
+                              }),
+                              description: t("settings.ai.allowlistDeleteConfirm", {
+                                reducer: reducerName,
+                                defaultValue: "Remove \"{{reducer}}\" from the AI action draft allowlist?",
+                              }),
+                              confirmLabel: t("common.remove", { defaultValue: "Remove" }),
+                            })
+                            if (!confirmed) return
                             try {
                               await deleteAllowlistMutation.mutateAsync(id)
                               toast.success(t("settings.ai.allowlistDeleted"))
@@ -853,28 +817,6 @@ export function AiSettings() {
                       >
                         {t("settings.ai.edit")}
                       </Button>
-                      <div className="flex items-center gap-2">
-                        <Input
-                          className="w-24 h-8"
-                          type="number"
-                          min={1}
-                          placeholder={t("settings.ai.tokensPlaceholder")}
-                          value={spendByAgent[String(id)] ?? ""}
-                          onChange={(e) =>
-                            setSpendByAgent((prev) => ({ ...prev, [String(id)]: e.target.value }))
-                          }
-                        />
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="gap-1 shrink-0"
-                          disabled={mutating}
-                          onClick={() => void handleRecordSpend(id)}
-                        >
-                          <Coins className="h-3.5 w-3.5" />
-                          {t("settings.ai.recordSpend")}
-                        </Button>
-                      </div>
                     </div>
                   </li>
                 )
@@ -930,14 +872,9 @@ export function AiSettings() {
       </Card>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <div>
-            <CardTitle>{t("settings.ai.insightsTitle")}</CardTitle>
-            <CardDescription>{t("settings.ai.insightsDescription")}</CardDescription>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => setSampleInsightOpen(true)}>
-            {t("settings.ai.addSampleInsight")}
-          </Button>
+        <CardHeader>
+          <CardTitle>{t("settings.ai.insightsTitle")}</CardTitle>
+          <CardDescription>{t("settings.ai.insightsDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
           {activeInsights.length === 0 ? (
@@ -1129,48 +1066,7 @@ export function AiSettings() {
           }
         }}
       />
-
-      <Dialog open={sampleInsightOpen} onOpenChange={setSampleInsightOpen}>
-        <ErpModalContent size="form">
-          <ErpModalHeader>
-            <DialogTitle>{t("settings.ai.sampleInsightTitle")}</DialogTitle>
-            <DialogDescription>{t("settings.ai.sampleInsightDescription")}</DialogDescription>
-          </ErpModalHeader>
-          <ErpModalBody spacing="compact" className="@container">
-            <div className="grid gap-2">
-              <Label>{t("settings.ai.severity")}</Label>
-              <Select value={sampleSeverity} onValueChange={setSampleSeverity}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(["Info", "Low", "Medium", "High", "Critical"] as const).map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label>{t("settings.ai.insightTitleField")}</Label>
-              <Input value={sampleTitle} onChange={(e) => setSampleTitle(e.target.value)} />
-            </div>
-            <div className="grid gap-2">
-              <Label>{t("settings.ai.insightDescriptionField")}</Label>
-              <Textarea rows={3} value={sampleDescription} onChange={(e) => setSampleDescription(e.target.value)} />
-            </div>
-          </ErpModalBody>
-          <ErpModalFooter>
-            <Button variant="outline" onClick={() => setSampleInsightOpen(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button onClick={() => void handleCreateSampleInsight()} disabled={mutating}>
-              {mutating ? <Loader2 className="h-4 w-4 animate-spin" /> : t("settings.ai.create")}
-            </Button>
-          </ErpModalFooter>
-        </ErpModalContent>
-      </Dialog>
+      {confirmDialogNode}
     </div>
   )
 }

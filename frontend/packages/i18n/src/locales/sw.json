@@ -2189,6 +2189,7 @@
         "fields": {
           "moveId": "Ingizo la uhasibu",
           "accountId": "Akaunti",
+          "partnerId": "Mshirika",
           "name": "Lebo",
           "debit": "Debiti",
           "credit": "Krediti",
@@ -5121,6 +5122,19 @@
     }
   },
   "common": {
+    "backToOverview": "Rudi kwenye Muhtasari",
+    "notFoundPage": {
+      "title": "Ukurasa haukupatikana",
+      "description": "Ukurasa unaoutafuta haupo au huenda umehamishwa."
+    },
+    "errorPage": {
+      "title": "Hitilafu imetokea",
+      "description": "Hatukuweza kupakia ukurasa huu. Jaribu tena, au rudi kwenye Muhtasari ili uendelee na kazi yako."
+    },
+    "quickCreate": {
+      "customer": "Unda mteja",
+      "vendor": "Unda msambazaji"
+    },
     "showLess": "Onyesha kidogo",
     "showMoreRemaining": "Onyesha zaidi ({{count}} zimebaki)",
     "submissionReview": {
@@ -19026,7 +19040,6 @@
       "loadError": "Imeshindwa kupakia data ya AI",
       "loadErrorDescription": "Kagua muunganisho wako na ruhusa zako.",
       "mutationError": "Kitendo kimeshindwa",
-      "spendNote": "Matumizi ya kila mwezi husasishwa kitu kinapoita record_ai_spend (kwa mfano baada ya safari ya API ya modeli). Unaweza kurekodi tokeni za majaribio hapa chini ili kuiga matumizi.",
       "agentsTitle": "Mawakala",
       "agentsDescription": "Usanidi wa modeli kwa ajili ya shirika lako.",
       "addAgent": "Ongeza wakala",
@@ -19037,8 +19050,6 @@
       "active": "Inatumika",
       "inactive": "Haitumiki",
       "edit": "Hariri",
-      "recordSpend": "Rekodi matumizi",
-      "tokensPlaceholder": "Tokeni",
       "agentCreated": "Wakala ameundwa",
       "agentUpdated": "Wakala amehifadhiwa",
       "agentActivated": "Wakala amewashwa",
@@ -19050,18 +19061,9 @@
       "memberCreated": "Mwanachama wa timu ameundwa",
       "insightsTitle": "Maarifa",
       "insightsDescription": "Puuza huondoa maarifa kutoka kwenye orodha hii. Ili kurekodi kuwa ulichukua hatua kuhusu maarifa, fungua Nyaraka → Maarifa ya AI na utumie Thibitisha.",
-      "addSampleInsight": "Unda maarifa ya mfano",
       "noInsights": "Hakuna maarifa yaliyo wazi.",
       "dismiss": "Funga",
       "insightDismissed": "Maarifa yamepuuzwa",
-      "insightCreated": "Maarifa yameundwa",
-      "sampleInsightTitle": "Maarifa ya mfano",
-      "sampleInsightDescription": "Huunda maarifa ya mpangaji mzima (bila kampuni) kwa ajili ya kujaribu orodha na vitendo vya kupuuza.",
-      "sampleInsightDefaultTitle": "Maarifa ya mfano",
-      "sampleInsightDefaultDescription": "Imeundwa kutoka Mipangilio → AI kwa ajili ya majaribio ya kiolesura.",
-      "severity": "Uzito wa tukio",
-      "insightTitleField": "Kichwa",
-      "insightDescriptionField": "Maelezo",
       "createAgentTitle": "Wakala mpya wa AI",
       "createAgentDescription": "Husajili usanidi wa modeli. Funguo za API zinapaswa kubaki kwenye hifadhi yako ya siri; tumia jina la marejeleo pekee.",
       "editAgentTitle": "Hariri wakala",
@@ -19090,8 +19092,6 @@
       "responsibilities": "Majukumu",
       "expertiseAreas": "Nyanja za utaalamu",
       "csvHint": "Imetenganishwa kwa koma",
-      "tokensInvalid": "Ingiza idadi chanya ya tokeni.",
-      "spendRecorded": "Matumizi yamerekodiwa",
       "memoryTitle": "Kumbukumbu ya AI (urejeshaji)",
       "memoryDescription": "Tafuta na uorodheshe rekodi unazoweza kuzifikia kwa sasa katika kampuni inayotumika.",
       "memoryHealthCheck": "Kagua lango",
@@ -19181,6 +19181,25 @@
       "saveChanges": "Hifadhi mabadiliko"
     },
     "roles": {
+      "groups": {
+        "inventoryOperations": "Shughuli za hesabu ya bidhaa"
+      },
+      "resources": {
+        "replenishmentRule": "Kanuni za kujaza tena hesabu"
+      },
+      "actions": {
+        "read": "soma",
+        "create": "unda",
+        "write": "andika",
+        "update": "sasisha",
+        "delete": "futa",
+        "manage": "simamia",
+        "execute": "endesha",
+        "post": "rekodi",
+        "reverse": "tengua",
+        "reconcile": "linganisha",
+        "cancel": "ghairi"
+      },
       "title": "Majukumu",
       "description": "Sanidi majukumu na ruhusa zake husika kwa kutumia sera za mtindo wa Casbin",
       "createRole": "Unda Jukumu",

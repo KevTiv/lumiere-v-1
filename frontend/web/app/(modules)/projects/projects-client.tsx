@@ -17,6 +17,7 @@ import { useOpenErpAiChat } from "@/lib/erp-ai-context"
 import type { QueryResourceState } from "@lumiere/api-client"
 import { useTranslation } from "@lumiere/i18n"
 import {
+  EntityLabelsProvider,
   ModuleView,
   FormModal,
   CsvImportModal,
@@ -30,11 +31,11 @@ import {
   newProjectRateCardLineForm,
   newResourceAllocationForm,
   projectExpenseRebillForm,
-  newProjectChangeOrderForm,
   linkSubcontractorCostForm,
   newProjectIntegrationIntentForm,
   queueProjectDeliveryForm,
   MissingOrganization,
+  labelsFromRows,
   mergeSelectOptionsForFields,
   projectsCsvImportForm,
   ImportAssistantWizard,
@@ -51,14 +52,17 @@ import {
 } from "@/lib/projects-create-params"
 import { projectsModuleConfig } from "@/lib/module-dashboard-configs"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
+import { commitRecordListFor } from "@lumiere/ui/lib/record-list-context"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { projectTaskState } from "@lumiere/erp-shared/state-registry"
 import { taskStateChanges } from "@lumiere/query-hooks/hooks/task-state-command"
 import { taskStateForm } from "@lumiere/ui/lib/projects-form-configs"
+import { calendarDayKey } from "@lumiere/ui/lib/calendar-dates"
 import { taskStateBadges } from "@lumiere/ui/lib/project-task-state"
-import { getProjectFieldValue, projectHref } from "./project-record"
+import { listRouteFromQuery } from "@/lib/record-list-route"
+import { getProjectFieldValue, projectRecordHref, projectRowClickTarget } from "./project-record"
 import { useProjectsModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
   useProjects,
@@ -97,10 +101,8 @@ import {
   useEmployees,
   useProjectsCsvImportMutations,
   useCapacityForecastByEmployee,
-  useProjectChangeOrders,
   useProjectEarnedValueByProject,
   useProjectIntegrationIntents,
-  useCreateProjectChangeOrder,
   useLinkSubcontractorCost,
   useCreateProjectIntegrationIntent,
   useQueueProjectDelivery,
@@ -176,16 +178,15 @@ type ModalState =
 
 type LifecycleModalState =
   | { type: null }
-  | { type: "taskState"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "taskParent"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "assignUsers"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "billTimesheets"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "expenseRebill"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "rateCardLine"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "resourceAllocation"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "projectMilestone"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "changeOrder"; rows: Record<string, unknown>[]; form: FormConfig }
-  | { type: "subcontractorCost"; rows: Record<string, unknown>[]; form: FormConfig }
+  | { type: "taskState"; rows: EntityRow[]; form: FormConfig }
+  | { type: "taskParent"; rows: EntityRow[]; form: FormConfig }
+  | { type: "assignUsers"; rows: EntityRow[]; form: FormConfig }
+  | { type: "billTimesheets"; rows: EntityRow[]; form: FormConfig }
+  | { type: "expenseRebill"; rows: EntityRow[]; form: FormConfig }
+  | { type: "rateCardLine"; rows: EntityRow[]; form: FormConfig }
+  | { type: "resourceAllocation"; rows: EntityRow[]; form: FormConfig }
+  | { type: "projectMilestone"; rows: EntityRow[]; form: FormConfig }
+  | { type: "subcontractorCost"; rows: EntityRow[]; form: FormConfig }
   | { type: "integrationIntent" | "queueDelivery"; rows: EntityRow[]; form: FormConfig }
 
 const assignUsersForm = (userOptions: Array<{ value: string; label: string; disabled?: boolean }>): FormConfig => ({
@@ -326,6 +327,14 @@ function ProjectsClientLoaded({
   const session = useErpSession()
   const openAssistant = useOpenErpAiChat()
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const projectsListHref = moduleTabHref("projects", "projects")
+  const projectsReturnHref = listRouteFromQuery(projectsListHref, searchParams.toString())
+  const projectsListReturn = projectsReturnHref === projectsListHref ? undefined : projectsReturnHref
+  const projectPageHref = useCallback(
+    (project: Record<string, unknown>) => projectRecordHref(project, projectsListReturn),
+    [projectsListReturn],
+  )
   const { currentUser, roles, policies, permissionsReady, checkPermission } = useRBAC()
   const taskAuthorizationKey = JSON.stringify({ currentUser, roles, policies })
   const canValidateTimesheets = permissionsReady !== false && checkPermission("project_timesheet", "validate").allowed
@@ -390,8 +399,6 @@ function ProjectsClientLoaded({
   const { data: milestones = [] } = useProjectMilestones(orgId)
   const capacityForecastRead = moduleCollection(useCapacityForecastByEmployee(orgId))
   const capacityForecast = capacityForecastRead.rows
-  const changeOrdersRead = moduleCollection(useProjectChangeOrders(orgId))
-  const changeOrders = changeOrdersRead.rows
   const earnedValueRead = moduleCollection(useProjectEarnedValueByProject(orgId))
   const earnedValue = earnedValueRead.rows
   const projectIntentsRead = useCompanyReviewQueue(
@@ -432,7 +439,6 @@ function ProjectsClientLoaded({
   const createRateCardLine = useCreateProjectRateCardLine(orgId, operatingCompanyId)
   const createAllocation = useCreateResourceAllocation(orgId, operatingCompanyId)
   const createMilestone = useCreateProjectMilestone(orgId, operatingCompanyId)
-  const createChangeOrder = useCreateProjectChangeOrder(orgId, operatingCompanyId)
   const linkSubcontractor = useLinkSubcontractorCost(orgId, operatingCompanyId)
   const createProjectIntent = useCreateProjectIntegrationIntent(orgId)
   const deliveryScope = useMemo(() => ({ organizationId: orgId, companyId: operatingCompanyId }), [orgId, operatingCompanyId])
@@ -607,12 +613,16 @@ function ProjectsClientLoaded({
     [employeeFieldOptions, hrResources, projectFieldOptions, taskFieldOptions, t],
   )
 
-  const changeOrderFormConfig = useMemo(
-    () =>
-      mergeSelectOptionsForFields(newProjectChangeOrderForm(t), {
-        projectId: projectFieldOptions,
-      }),
-    [projectFieldOptions, t],
+  const entityLabels = useMemo(
+    () => ({
+      projectId: labelsFromRows(projects as Record<string, unknown>[]),
+      partnerId: labelsFromRows(contacts as Record<string, unknown>[]),
+      taskId: labelsFromRows(tasks as Record<string, unknown>[]),
+      employeeId: labelsFromRows(employees as Record<string, unknown>[]),
+      currencyId: labelsFromRows(currencies as Record<string, unknown>[]),
+      rateCardId: labelsFromRows(rateCards as Record<string, unknown>[]),
+    }),
+    [projects, contacts, tasks, employees, currencies, rateCards],
   )
 
   const subcontractorFormConfig = useMemo(() => {
@@ -660,6 +670,7 @@ function ProjectsClientLoaded({
       customContent: (
         <ResourceAllocationPanel
           employees={employees as Record<string, unknown>[]}
+          projects={projects as Record<string, unknown>[]}
           hrResources={hrResources as Record<string, unknown>[]}
           allocations={allocations as Record<string, unknown>[]}
           capacity={capacity as Record<string, unknown>[]}
@@ -679,6 +690,7 @@ function ProjectsClientLoaded({
     }),
     [
       employees,
+      projects,
       hrResources,
       allocations,
       capacity,
@@ -716,16 +728,10 @@ function ProjectsClientLoaded({
         <div className="space-y-(--group-gap)">
           <AdvancedPsaPanel
             forecast={capacityForecast as Record<string, unknown>[]}
-            changeOrders={changeOrders as Record<string, unknown>[]}
             earnedValue={earnedValue as Record<string, unknown>[]}
             intents={projectIntents as Record<string, unknown>[]}
-            onNewChangeOrder={() =>
-              setLifecycleModal({
-                type: "changeOrder",
-                rows: [],
-                form: changeOrderFormConfig,
-              })
-            }
+            projectLabels={entityLabels.projectId}
+            employeeLabels={entityLabels.employeeId}
             onLinkSubcontractor={() =>
               setLifecycleModal({
                 type: "subcontractorCost",
@@ -768,10 +774,9 @@ function ProjectsClientLoaded({
     }),
     [
       capacityForecast,
-      changeOrders,
       earnedValue,
       projectIntents,
-      changeOrderFormConfig,
+      entityLabels,
       subcontractorFormConfig,
       integrationIntentFormConfig,
       canQueueDelivery,
@@ -967,16 +972,15 @@ function ProjectsClientLoaded({
     }
   }, [t, projectFieldOptions, taskStageFieldOptions, milestoneFieldOptions])
 
-  // Handle row click for edit
+  // Row click opens the record's page when it has one (projects); tasks open the edit form.
   const handleRowClick = useCallback((tabId: string, row: Record<string, unknown>) => {
-    if (tabId === 'projects') {
-      setModal({
-        type: 'edit',
-        form: buildEditProjectForm(row),
-        action: "updateProject",
-        entityId: row.id as string | number,
-      })
-    } else if (tabId === 'tasks') {
+    const target = projectRowClickTarget(tabId, row, projectsListReturn)
+    if (target?.kind === "navigate") {
+      commitRecordListFor(target.href)
+      router.push(target.href)
+      return
+    }
+    if (target?.kind === "editTask") {
       setModal({
         type: 'edit',
         form: buildEditTaskForm(row),
@@ -984,7 +988,7 @@ function ProjectsClientLoaded({
         entityId: row.id as string | number,
       })
     }
-  }, [buildEditProjectForm, buildEditTaskForm])
+  }, [buildEditTaskForm, projectsListReturn, router])
 
   const runForSelectedIds = useCallback(
     async (
@@ -1173,7 +1177,7 @@ function ProjectsClientLoaded({
         tabs: [
           ...withDashboardSections(moduleConfig, dashboardSections).tabs.flatMap((tab): ModuleTab | ModuleTab[] => {
           if (tab.id === "projects" && tab.entityConfig && tab.entityConfig.view.mode === "table") {
-            // The row opens the edit form; the project's name opens its page.
+            // Clicking a project row or its name opens the project page; Edit stays in the toolbar.
             const view = tab.entityConfig.view
             return {
               ...tab,
@@ -1182,8 +1186,26 @@ function ProjectsClientLoaded({
                 ...tab.entityConfig,
                 view: {
                   ...view,
+                  rowSelectionToggleOnClick: false,
                   actions: [
                     ...(view.actions ?? []),
+                    {
+                      id: "edit-project",
+                      label: t("projects.page.edit", { defaultValue: "Edit" }),
+                      permission: { resource: "project_project", action: "write" },
+                      requiresSelection: true,
+                      selection: "single",
+                      onClick: (rows) => {
+                        const row = rows[0]
+                        if (!row) return
+                        setModal({
+                          type: "edit",
+                          form: buildEditProjectForm(row),
+                          action: "updateProject",
+                          entityId: row.id as string | number,
+                        })
+                      },
+                    },
                     {
                       id: "csv-project",
                       label: t("projects.toolbar.importProjectCsv"),
@@ -1196,8 +1218,8 @@ function ProjectsClientLoaded({
                     column.key === "name"
                       ? {
                           ...column,
-                          render: (_value: unknown, row: Record<string, unknown>) => {
-                            const href = projectHref(row)
+                          render: (_value: unknown, row: EntityRow) => {
+                            const href = projectPageHref(row)
                             const shown = String(row.name ?? "").trim()
                             if (!href || !shown) return shown || "—"
                             return (
@@ -1438,6 +1460,8 @@ function ProjectsClientLoaded({
       openAssistant,
       updateProject,
       operatingCompanyId,
+      buildEditProjectForm,
+      projectPageHref,
     ],
   )
 
@@ -1486,7 +1510,7 @@ function ProjectsClientLoaded({
     "resource-allocation": mergeModuleStates([employeesRead.state, allocationsRead.state, capacityRead.state]),
     utilisation: mergeModuleStates([employeesRead.state, utilisationRead.state]),
     "advanced-psa": mergeModuleStates([
-      capacityForecastRead.state, changeOrdersRead.state, earnedValueRead.state, projectIntentsRead.state,
+      capacityForecastRead.state, earnedValueRead.state, projectIntentsRead.state,
     ]),
   }
   type ProjectsTab = keyof typeof dataState
@@ -1498,7 +1522,7 @@ function ProjectsClientLoaded({
   const lifecycleTabs: Record<NonNullable<LifecycleModalState["type"]>, ProjectsTab> = {
     taskState: "tasks", taskParent: "tasks", assignUsers: "tasks", billTimesheets: "timesheets",
     expenseRebill: "projects", projectMilestone: "projects", rateCardLine: "rate-cards",
-    resourceAllocation: "resource-allocation", changeOrder: "advanced-psa",
+    resourceAllocation: "resource-allocation",
     subcontractorCost: "advanced-psa", integrationIntent: "advanced-psa", queueDelivery: "advanced-psa",
   }
   const csvTabs: Record<ProjectsCsvImportKind, ProjectsTab> = { project: "projects", task: "tasks", timesheet: "timesheets" }
@@ -1525,58 +1549,81 @@ function ProjectsClientLoaded({
     if (!tabUsable(actionTabs[action])) throw new Error(t("common.recordsUnavailable", { defaultValue: "Records could not be loaded." }))
     if (action === "createProject") {
       const p = toCreateProjectParams(formData, pricelists, operatingCompanyId)
-      if (p) await createProject.mutateAsync(projectsParamsToJson(p))
+      if (!p) {
+        throw new Error(t("projects.forms.errors.projectIncomplete", {
+          defaultValue: "Enter a project name and select a price list with a currency before saving. Your entries are retained.",
+        }))
+      }
+      await createProject.mutateAsync(projectsParamsToJson(p))
     } else if (action === "createTask") {
       const p = toCreateTaskParams(formData, operatingCompanyId)
-      if (p) await createTask.mutateAsync(projectsParamsToJson(p))
+      if (!p) {
+        throw new Error(t("projects.forms.errors.taskIncomplete", {
+          defaultValue: "Select a project and enter a task name before saving. Your entries are retained.",
+        }))
+      }
+      await createTask.mutateAsync(projectsParamsToJson(p))
     } else if (action === "updateProject" && modal.type === 'edit') {
       const p = toUpdateProjectParams(formData)
-      if (p) await updateProject.mutateAsync({ projectId: modal.entityId, params: projectsParamsToJson(p) })
+      if (!p) {
+        throw new Error(t("projects.forms.errors.projectIncomplete", {
+          defaultValue: "Enter a project name before saving. Your entries are retained.",
+        }))
+      }
+      await updateProject.mutateAsync({ projectId: modal.entityId, params: projectsParamsToJson(p) })
     } else if (action === "updateTask" && modal.type === 'edit') {
       const p = toUpdateTaskParams(formData)
-      if (p) await updateTask.mutateAsync({ taskId: modal.entityId, params: projectsParamsToJson(p) })
+      if (!p) {
+        throw new Error(t("projects.forms.errors.taskIncomplete", {
+          defaultValue: "Enter a task name before saving. Your entries are retained.",
+        }))
+      }
+      await updateTask.mutateAsync({ taskId: modal.entityId, params: projectsParamsToJson(p) })
     } else if (action === "logTimesheet") {
       const p = toLogTimesheetParams(
         formData,
         operatingCompanyId,
         projects as Record<string, unknown>[],
       )
-      if (p) {
-        const deviceId = getOrCreateTimesheetCaptureDeviceId()
-        const clientRequestId = newTimesheetClientRequestId()
-        const payload = {
-          projectId: String(formData.projectId ?? ""),
-          taskId: String(formData.taskId ?? ""),
-          employeeId: String(formData.employeeId ?? ""),
-          date: String(formData.date ?? new Date().toISOString().slice(0, 10)),
-          unitAmount: Number(formData.unitAmount ?? 0),
-          name: formData.name != null ? String(formData.name) : undefined,
-          description:
-            formData.description != null ? String(formData.description) : undefined,
-          timesheetInvoiceType:
-            formData.timesheetInvoiceType != null
-              ? String(formData.timesheetInvoiceType)
-              : undefined,
-          currencyId:
-            formData.currencyId != null ? String(formData.currencyId) : undefined,
-        }
-        try {
-          await createTimesheet.mutateAsync(projectsParamsToJson(p))
-          markTimesheetCaptureSynced(organizationId, deviceId, clientRequestId)
-        } catch (err) {
-          enqueueTimesheetCapture(organizationId, {
-            clientRequestId,
-            deviceId,
-            payload,
-          })
-          markTimesheetCaptureError(
-            organizationId,
-            deviceId,
-            clientRequestId,
-            err instanceof Error ? err.message : String(err),
-          )
-          throw err
-        }
+      if (!p) {
+        throw new Error(t("projects.forms.errors.timesheetIncomplete", {
+          defaultValue: "Select a project, employee, currency, unit of measure, valid date, and hours greater than 0 before saving. Your entries are retained.",
+        }))
+      }
+      const deviceId = getOrCreateTimesheetCaptureDeviceId()
+      const clientRequestId = newTimesheetClientRequestId()
+      const payload = {
+        projectId: String(formData.projectId ?? ""),
+        taskId: String(formData.taskId ?? ""),
+        employeeId: String(formData.employeeId ?? ""),
+        date: String(formData.date || calendarDayKey(new Date())),
+        unitAmount: Number(formData.unitAmount ?? 0),
+        name: formData.name != null ? String(formData.name) : undefined,
+        description:
+          formData.description != null ? String(formData.description) : undefined,
+        timesheetInvoiceType:
+          formData.timesheetInvoiceType != null
+            ? String(formData.timesheetInvoiceType)
+            : undefined,
+        currencyId:
+          formData.currencyId != null ? String(formData.currencyId) : undefined,
+      }
+      try {
+        await createTimesheet.mutateAsync(projectsParamsToJson(p))
+        markTimesheetCaptureSynced(organizationId, deviceId, clientRequestId)
+      } catch (err) {
+        enqueueTimesheetCapture(organizationId, {
+          clientRequestId,
+          deviceId,
+          payload,
+        })
+        markTimesheetCaptureError(
+          organizationId,
+          deviceId,
+          clientRequestId,
+          err instanceof Error ? err.message : String(err),
+        )
+        throw err
       }
     } else if (action === "startTimer") {
       const p = toStartTimesheetTimerParams(
@@ -1584,7 +1631,12 @@ function ProjectsClientLoaded({
         operatingCompanyId,
         projects as Record<string, unknown>[],
       )
-      if (p) await startTimer.mutateAsync(projectsParamsToJson(p))
+      if (!p) {
+        throw new Error(t("projects.forms.errors.timerIncomplete", {
+          defaultValue: "Select a project, employee, currency, and unit of measure before starting the timer. Your entries are retained.",
+        }))
+      }
+      await startTimer.mutateAsync(projectsParamsToJson(p))
     } else if (action === "createRateCard") {
       const projectRaw = formData.projectId
       await createRateCard.mutateAsync({
@@ -1609,7 +1661,6 @@ function ProjectsClientLoaded({
     createRateCardLine.isPending ||
     createAllocation.isPending ||
     createMilestone.isPending ||
-    createChangeOrder.isPending ||
     linkSubcontractor.isPending ||
     createProjectIntent.isPending ||
     queueDelivery.isPending ||
@@ -1630,7 +1681,7 @@ function ProjectsClientLoaded({
     csvImports.importTimesheet.isPending
 
   return (
-    <>
+    <EntityLabelsProvider value={entityLabels}>
       {contactsReferenceStatus && (
         <p
           role="status"
@@ -1648,6 +1699,7 @@ function ProjectsClientLoaded({
         kpiStrips={kpiStrips}
         onFormSubmit={handleFormSubmit}
         onRowClick={handleRowClick}
+        rowClickTabs={["projects", "tasks"]}
         isPending={isFormMutationPending}
       />
       <FormModal
@@ -1878,23 +1930,6 @@ function ProjectsClientLoaded({
                   active: true,
                   metadata: null,
                 })
-              } else if (lifecycleModal.type === "changeOrder") {
-                await createChangeOrder.mutateAsync({
-                  projectId: BigInt(String(formData.projectId)),
-                  name: String(formData.name ?? "").trim(),
-                  description:
-                    formData.description != null && String(formData.description).trim() !== ""
-                      ? String(formData.description)
-                      : null,
-                  scopeDelta:
-                    formData.scopeDelta != null && String(formData.scopeDelta).trim() !== ""
-                      ? String(formData.scopeDelta)
-                      : null,
-                  budgetDelta: Number(formData.budgetDelta ?? 0),
-                  plannedHoursDelta: Number(formData.plannedHoursDelta ?? 0),
-                  rateDeltaPercent: Number(formData.rateDeltaPercent ?? 0),
-                  metadata: null,
-                })
               } else if (lifecycleModal.type === "subcontractorCost") {
                 const currency = currenciesQuery.isSuccess
                   ? currencyFieldOptions.find((option) => option.value === String(formData.currencyId ?? ""))
@@ -1985,7 +2020,7 @@ function ProjectsClientLoaded({
           }}
         />
       ) : null}
-    </>
+    </EntityLabelsProvider>
   )
 }
 

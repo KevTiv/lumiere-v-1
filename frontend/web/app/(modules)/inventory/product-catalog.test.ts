@@ -25,6 +25,14 @@ test("catalogue review links preserve table filters and remove the review flag o
     catalogQualityReviewHref("filter=id%3A41&reviewDataQuality=1", false),
     "/products?filter=id%3A41",
   );
+  assert.equal(
+    catalogQualityReviewHref("tab=products&filter=id%3A41", true, "/inventory"),
+    "/inventory?tab=products&filter=id%3A41&reviewDataQuality=1",
+  );
+  assert.equal(
+    catalogQualityReviewHref("tab=products&filter=id%3A41&reviewDataQuality=1", false, "/inventory"),
+    "/inventory?tab=products&filter=id%3A41",
+  );
 });
 
 test("catalogue review flags relevant spelling variants without conflating sizes or scopes", () => {

@@ -13,7 +13,7 @@ import { parseStrictU64 } from '@lumiere/erp-shared/u64';
 import { usePosPaymentMethods, usePricelists } from '@lumiere/query-hooks/hooks/sales';
 import { useAccountJournals, useAccountTaxes } from '@lumiere/query-hooks/hooks/accounting';
 import { useCurrencies } from '@lumiere/query-hooks/hooks/settings';
-import { useProducts, useWarehouses } from '@lumiere/query-hooks/hooks/inventory';
+import { useProducts, useProductCategories, useWarehouses } from '@lumiere/query-hooks/hooks/inventory';
 import type { PosConfig, PosSession, PosTerminal, Product } from '@lumiere/stdb/types';
 import {
   useActivatePosConfig,
@@ -30,7 +30,12 @@ import {
 import { canCountDrawer } from '@lumiere/query-hooks/hooks/pos-drawer';
 import { toCreatePosConfigParams } from '@lumiere/erp-shared/pos-create-params';
 
-import { canPostPosProduct, posCheckoutTotals, posSessionOwner } from './pos-checkout';
+import {
+  canPostPosProduct,
+  posCheckoutTotals,
+  posProductCategoryLabel,
+  posSessionOwner,
+} from './pos-checkout';
 import { manualTenderKind, type RegisterMethod, type PosTender } from '@lumiere/erp-shared/pos-tenders';
 import { useRegisterCheckout } from './use-register-checkout';
 
@@ -44,6 +49,7 @@ export interface UsePOSReturn {
   showPayment: boolean;
   lastOrder: POSOrder | null;
   filteredProducts: POSProduct[];
+  catalogProductCount: number;
   subtotal: number;
   taxTotal: number;
   total: number;
@@ -116,11 +122,17 @@ function toColor(seed: string): string {
 }
 
 
-function toPosProduct(row: Product, taxRate: number, price: number): POSProduct {
+function toPosProduct(
+  row: Product,
+  taxRate: number,
+  price: number,
+  categoryNameById: ReadonlyMap<string, string>,
+  uncategorizedLabel: string,
+): POSProduct {
   const id = String(row.id);
   const name = row.name;
   const sku = row.defaultCode ?? row.code ?? '';
-  const category = String(row.categId);
+  const category = posProductCategoryLabel(row.categId, categoryNameById, uncategorizedLabel);
   const stock = Number(row.qtyAvailable);
 
   return {
@@ -143,6 +155,7 @@ export function usePOS(
   initialConfigs?: PosConfig[],
   initialSessions?: PosSession[],
   readSetup = false,
+  uncategorizedLabel = 'Uncategorized',
 ): UsePOSReturn {
   const [cart, setCart] = useState<POSCartItem[]>([]);
   const [search, setSearch] = useState('');
@@ -166,6 +179,17 @@ export function usePOS(
     organizationId,
     initialProducts,
   );
+  const { data: productCategoryRows = [] } = useProductCategories(organizationId);
+  const categoryNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of productCategoryRows) {
+      const label = String(row.name ?? '').trim();
+      if (row.id != null && label) {
+        map.set(String(row.id), label);
+      }
+    }
+    return map;
+  }, [productCategoryRows]);
   const { data: terminalRows = [], isLoading: terminalsLoading, error: terminalReadError } = usePosTerminals(
     organizationId,
     initialTerminals,
@@ -252,9 +276,16 @@ export function usePOS(
         rate + (tax?.priceInclude ? Number(tax.amount) : 0), 0);
       const price = listPrice / (1 + includedRate / 100);
       if (!Number.isFinite(price) || price < 0) return [];
-      return [toPosProduct(row, taxRate, price)];
+      return [toPosProduct(row, taxRate, price, categoryNameById, uncategorizedLabel)];
     });
-  }, [productRows, registerConfig, taxes.data, amountScale, postReceipts]);
+  }, [productRows, registerConfig, taxes.data, amountScale, postReceipts, categoryNameById, uncategorizedLabel]);
+
+  const categories = useMemo(
+    () => ['All', ...Array.from(new Set(liveProducts.map((p) => p.category)))],
+    [liveProducts],
+  );
+
+  const effectiveCategory = categories.includes(category) ? category : 'All';
 
   const filteredProducts = useMemo(
     () =>
@@ -262,15 +293,10 @@ export function usePOS(
         const matchSearch =
           p.name.toLowerCase().includes(search.toLowerCase()) ||
           p.sku.toLowerCase().includes(search.toLowerCase());
-        const matchCat = category === 'All' || p.category === category;
+        const matchCat = effectiveCategory === 'All' || p.category === effectiveCategory;
         return matchSearch && matchCat;
       }),
-    [liveProducts, search, category],
-  );
-
-  const categories = useMemo(
-    () => ['All', ...Array.from(new Set(liveProducts.map((p) => p.category)))],
-    [liveProducts],
+    [liveProducts, search, effectiveCategory],
   );
 
   const addToCart = useCallback((product: POSProduct) => {
@@ -505,11 +531,12 @@ export function usePOS(
       !sessionsLoading,
     cart,
     search,
-    category,
+    category: effectiveCategory,
     gridMode,
     showPayment,
     lastOrder,
     filteredProducts,
+    catalogProductCount: liveProducts.length,
     subtotal,
     taxTotal,
     total,

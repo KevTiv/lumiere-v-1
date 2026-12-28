@@ -14,6 +14,7 @@ import type { StockPicking } from '@lumiere/stdb/types';
 import { moduleBackfillTabs } from '@/lib/module-backfill-navigation';
 import type { useOpenErpAiChat } from '@/lib/erp-ai-context';
 import { ModuleBackfillRecords } from '../../../../components/module-backfill-records';
+import { AiLowStockPanel } from '../ai-low-stock-panel';
 import { InventoryOpsPanel } from '../inventory-ops-panel';
 import { useStockMoveTabActions } from '../stock-move-tab-actions';
 import { useInventoryCountTabActions } from '../inventory-count-tab-actions';
@@ -27,8 +28,9 @@ import { useStockRoutingTabActions } from '../stock-routing-tab-actions';
 import { useBarcodeTabActions } from '../barcode-tab-actions';
 import { useWarehouseTaskTabActions } from '../warehouse-task-tab-actions';
 import { useWarehouseOperationsSections } from '../warehouse-operations';
-import { productCatalogWorkspace } from '../product-catalog';
+import { productCatalogWorkspace, productCategoryColumns } from '../product-catalog';
 import { withWarehouseSetup } from '../warehouse-setup';
+import { withInventoryPermissions } from '../inventory-permissions';
 import { inventoryOperationalTable, warehouseWorkspace } from '../warehouse-workspace';
 import type { ScalarId } from '../inventory-tab-actions';
 import type { transferRecordHref } from '../transfer-record';
@@ -271,7 +273,7 @@ export function useInventoryModuleConfig({
         queries,
         formConfigs,
         setQuickActionForm,
-        navigateToWarehouses: () => pushRoute('/warehouse?tab=warehouses'),
+        navigateToWarehouses: () => setActiveTab('warehouses'),
       }),
     [
       t,
@@ -281,7 +283,7 @@ export function useInventoryModuleConfig({
       queries,
       formConfigs,
       setQuickActionForm,
-      pushRoute,
+      setActiveTab,
     ],
   );
 
@@ -436,7 +438,7 @@ export function useInventoryModuleConfig({
           }
           return tab;
         }),
-        ...(workspace === 'warehouse' && canReadBackfill
+        ...((workspace === 'warehouse' || workspace === 'inventory') && canReadBackfill
           ? [
               {
                 id: moduleBackfillTabs.warehouse,
@@ -446,6 +448,17 @@ export function useInventoryModuleConfig({
               },
             ]
           : []),
+        {
+          id: 'ai-low-stock',
+          label: t('aiHarness.tabs.lowStock'),
+          type: 'custom' as const,
+          customContent: (
+            <AiLowStockPanel
+              organizationId={orgId}
+              operatingCompanyId={operatingCompanyId}
+            />
+          ),
+        },
         cycleCountWizardTab,
         locationHierarchyTab,
         qualityAlertsTab,
@@ -457,15 +470,27 @@ export function useInventoryModuleConfig({
     if (workspace === 'warehouse') {
       return withWarehouseSetup(warehouseWorkspace(configured, t, locations), warehouseCreateReady);
     }
+    const gated = withWarehouseSetup(withInventoryPermissions(configured), warehouseCreateReady);
     return {
-      ...configured,
-      tabs: configured.tabs.map((tab) =>
+      ...gated,
+      tabs: gated.tabs.map((tab) =>
         tab.entityConfig && INVENTORY_OPERATIONAL_LISTS.has(tab.id)
           ? {
               ...tab,
               entityConfig: inventoryOperationalTable(tab.entityConfig, tab.id, referenceLocations, t),
             }
-          : tab,
+          : tab.id === 'product-categories' && tab.entityConfig?.view.mode === 'table'
+            ? {
+                ...tab,
+                entityConfig: {
+                  ...tab.entityConfig,
+                  view: {
+                    ...tab.entityConfig.view,
+                    columns: productCategoryColumns(tab.entityConfig.view.columns, t),
+                  },
+                },
+              }
+            : tab,
       ),
     };
   }, [

@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState } from "@/lib/server-query"
 import { CalendarClient } from "./calendar-client"
+
+export const metadata: Metadata = {
+  title: "Calendar",
+}
 
 export default async function CalendarPage() {
   const session = await getStdbSession()

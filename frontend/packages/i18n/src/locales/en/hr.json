@@ -43,7 +43,32 @@
             "Contract": "Contract",
             "Intern": "Intern"
           }
+        },
+        "status": {
+          "label": "Status",
+          "active": "Active",
+          "archived": "Archived"
         }
+      },
+      "archive": {
+        "action": "Archive employee",
+        "archivedBadge": "Archived",
+        "titleSingle": "Archive {{name}}",
+        "titleMultiple": "Archive {{count}} employees",
+        "descriptionSingle": "Confirm archiving {{name}}. This marks them inactive, records their termination date, and removes them from active headcount.",
+        "descriptionMultiple": "Confirm archiving {{names}}. This marks these employees inactive, records their termination date, and removes them from active headcount.",
+        "submitSingle": "Archive {{name}}",
+        "offboardingTitle": "Offboarding checklist",
+        "offboardingDescription": "Complete assets, access, and documents before archiving. Any unchecked item requires an override reason.",
+        "assetsReturned": "Assets returned",
+        "accessRevoked": "Access revoked",
+        "docsCollected": "Docs collected",
+        "overrideReason": "Override reason (if checklist incomplete)",
+        "terminationDate": "Termination date",
+        "overrideRequired": "Enter an override reason when any offboarding checklist item is unchecked.",
+        "invalidDate": "Enter a valid termination date before archiving.",
+        "alreadyArchived": "Only active employees can be archived. Refresh the employee list and try again.",
+        "success": "{{name}} archived"
       },
       "states": {
         "FullTime": "Full-Time",
@@ -271,7 +296,7 @@
       "jobReference": "job #{{id}}"
     },
     "csvImport": {
-      "description": "Choose a UTF-8 CSV file. Headers must match the template expected by SpacetimeDB.",
+      "description": "Choose a UTF-8 CSV file. Headers must match the workspace import template.",
       "submit": "Import",
       "fileLabel": "CSV file",
       "resourceTitle": "Import HR resources (CSV)",
@@ -298,6 +323,13 @@
       "importPayslipCsv": "Import payslips (CSV)"
     },
     "forms": {
+      "errors": {
+        "leaveRequestIncomplete": "Select an employee, leave type, and valid dates before saving. Your entries are retained.",
+        "contractIncomplete": "Select an employee, a price list with a currency, and a valid start date before saving. Your entries are retained.",
+        "payslipIncomplete": "Select an employee, payroll structure, and valid period dates before saving. Your entries are retained.",
+        "salaryRuleIncomplete": "Select a payroll structure and complete the salary rule fields before saving. Your entries are retained.",
+        "onboardingTemplateIncomplete": "Enter a template name before saving. Your entries are retained."
+      },
       "newEmployee": {
         "title": "New Employee",
         "description": "Add a new employee to the company",
@@ -540,6 +572,31 @@
         "sections": {
           "details": "Leave Type Details"
         }
+      },
+      "postPayslip": {
+        "title": "Post Payslip to GL",
+        "description": "Choose the journal and accounts for the payroll journal entry.",
+        "submitLabel": "Post to GL",
+        "loadingLookups": "Loading journals and accounts…",
+        "lookupsDenied": "You do not have access to the journals or accounts needed to post payslips.",
+        "lookupsFailed": "Journals or accounts could not be loaded.",
+        "fields": {
+          "journalId": "Journal",
+          "journalPlaceholder": "Select journal",
+          "accountingDate": "Accounting date",
+          "expenseAccountId": "Payroll expense account",
+          "expenseAccountPlaceholder": "Select expense account",
+          "payableAccountId": "Salaries payable account",
+          "payableAccountPlaceholder": "Select payable account",
+          "taxWithholdingAccountId": "Tax withholding account",
+          "taxWithholdingAccountPlaceholder": "Select tax withholding account (if gross ≠ net)",
+          "noTaxWithholding": "None (gross equals net)"
+        },
+        "errors": {
+          "requiredFields": "Select a journal, payroll expense account, salaries payable account, and accounting date before posting.",
+          "taxWithholdingRequired": "Select a tax withholding account when gross wage differs from net wage.",
+          "invalidTaxWithholding": "Select a valid tax withholding account or leave it blank when gross equals net."
+        }
       }
     },
     "workflow": {
@@ -563,6 +620,19 @@
     },
     "operationsTab": "Operations",
     "operationsTabDescription": "Approval and export queues, workforce planning",
+    "operations": {
+      "workQueues": "Work queues",
+      "leavesToApprove": "Leave requests to approve",
+      "openLeavesToApprove": "Open approval queue",
+      "payslipsToExport": "Payslips to export",
+      "openPayslipsToExport": "View waiting payslips",
+      "pendingIntegrations": "Pending payroll integrations",
+      "workforcePlanning": "Workforce planning",
+      "laborCostSnapshots": "Labor cost snapshots",
+      "shiftOptJobs": "Shift optimization jobs",
+      "globalAssignments": "Global assignments",
+      "capacityForecast": "Capacity forecast entries"
+    },
     "inlineEdit": {
       "jobTitleRequired": "Enter a job title",
       "nameRequired": "An employee needs a name"

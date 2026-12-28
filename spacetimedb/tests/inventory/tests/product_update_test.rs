@@ -30,6 +30,7 @@ pub fn test_product_update_and_delete(ctx: &ReducerContext) -> Result<(), String
             description: None,
             sale_ok: None,
             purchase_ok: None,
+            available_in_pos: Some(true),
             active: None,
             is_published: None,
         },
@@ -50,6 +51,9 @@ pub fn test_product_update_and_delete(ctx: &ReducerContext) -> Result<(), String
     }
     if updated.display_name != Some("Harness Updated Product".to_string()) {
         return Err("display_name should mirror name after update".to_string());
+    }
+    if !updated.available_in_pos {
+        return Err("available_in_pos should be true after update".to_string());
     }
 
     let has_update_audit = ctx

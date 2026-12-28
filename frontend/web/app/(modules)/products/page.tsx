@@ -1,24 +1,27 @@
-import { PageChangesetInsights } from "../../../components/changeset-insights"
-import { getStdbSession } from "@/lib/api-session"
-import { serverPrefetchQueryLists } from "@/lib/server-query"
-import { ProductsClient } from "./products-client"
+import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 
-const CATALOG_RESOURCES = ["products", "uoms"] as const
+export const metadata: Metadata = {
+  title: "Products",
+}
 
-/** Product masters keep the same command owners as their Inventory entry point. */
-export default async function ProductsPage() {
-  const session = await getStdbSession()
-  if (!session?.organizationId) return <ProductsClient />
+type SearchParams = Record<string, string | string[] | undefined>
 
-  const [products, uoms] = await serverPrefetchQueryLists(session, CATALOG_RESOURCES)
-  return (
-    <>
-      <PageChangesetInsights organizationId={session.organizationId} surface="products" />
-      <ProductsClient
-        initialProducts={products}
-        initialUoms={uoms}
-        organizationId={session.organizationId}
-      />
-    </>
-  )
+/** Legacy Products route redirects into the unified Inventory workspace. */
+export default async function ProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>
+}) {
+  const resolved = await searchParams
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(resolved)) {
+    if (Array.isArray(value)) {
+      for (const item of value) params.append(key, item)
+    } else if (value !== undefined) {
+      params.set(key, value)
+    }
+  }
+  if (!params.get("tab")) params.set("tab", "products")
+  redirect(`/inventory?${params.toString()}`)
 }

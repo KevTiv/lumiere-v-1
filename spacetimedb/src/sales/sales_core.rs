@@ -1292,7 +1292,7 @@ pub fn confirm_sales_order(
     confirm_sales_order_impl(ctx, organization_id, company_id, order_id, false)
 }
 
-/// Draft quotation → Sent (awaiting customer acceptance / confirm).
+/// Mark a draft quotation as sent (status change only; no email is sent).
 #[reducer]
 pub fn send_sale_order_quotation(
     ctx: &ReducerContext,
@@ -1313,7 +1313,7 @@ pub fn send_sale_order_quotation(
     }
 
     if order.state != SaleState::Draft {
-        return Err("Only draft quotations can be sent".to_string());
+        return Err("Only draft quotations can be marked as sent".to_string());
     }
 
     let has_lines = ctx
@@ -1323,7 +1323,7 @@ pub fn send_sale_order_quotation(
         .filter(&order_id)
         .any(|l| l.display_type.is_none() && l.product_uom_qty > 0.0);
     if !has_lines {
-        return Err("Cannot send a quotation without lines".to_string());
+        return Err("Cannot mark a quotation as sent without lines".to_string());
     }
 
     if let Some(validity) = order.validity_date {

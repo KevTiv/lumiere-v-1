@@ -3,6 +3,7 @@ import type {
   EntityDetailConfig,
   EntityRow,
   EntitySurfacePermission,
+  EntityTableConfig,
   EntityViewConfig,
 } from "@lumiere/ui/lib/entity-view-types";
 import type { ModuleConfig } from "@lumiere/ui/lib/module-types";
@@ -16,7 +17,7 @@ import { PRODUCT_CATALOG_TAB_IDS } from '../../../lib/inventory-workspace-naviga
 export { PRODUCT_CATALOG_TAB_IDS } from '../../../lib/inventory-workspace-navigation';
 
 // Match the existing native owners; this gates discovery, never server authority.
-const CATALOG_ACTION_PERMISSIONS: Readonly<
+export const CATALOG_ACTION_PERMISSIONS: Readonly<
   Record<string, EntitySurfacePermission>
 > = {
   "csv-uom-category": { resource: "uom_category", action: "create" },
@@ -87,6 +88,7 @@ export function productCatalogRows(
       defaultCode: getRowField(row, "defaultCode"),
       saleOk: getRowField(row, "saleOk"),
       purchaseOk: getRowField(row, "purchaseOk"),
+      availableInPos: getRowField(row, "availableInPos"),
       catalogCategoryId: categoryId,
       categoryName:
         categoryId == null ? null : (categoryNames.get(categoryId) ?? null),
@@ -106,6 +108,24 @@ export function productCatalogCategoryRows(
       parentName: parentId == null ? null : (names.get(parentId) ?? null),
     };
   });
+}
+
+/** Categories name their parent; the raw identifier stays on the row. */
+export function productCategoryColumns(
+  columns: readonly EntityTableConfig["columns"][number][],
+  t: TFunction,
+): EntityTableConfig["columns"] {
+  return columns.map((column) =>
+    column.key === "parentId"
+      ? {
+          ...column,
+          key: "parentName",
+          label: t("inventory.forms.newProductCategory.fields.parentId"),
+          type: "text" as const,
+          layout: layout.location,
+        }
+      : column,
+  );
 }
 
 /** A catalogue is a bounded view of Inventory's existing operation owners. */
@@ -149,19 +169,10 @@ export function productCatalogWorkspace(
                   action.permission ?? CATALOG_ACTION_PERMISSIONS[action.id];
                 return permission ? { ...action, permission } : action;
               }),
-              columns: tab.entityConfig.view.columns.map((column) =>
-                id === "product-categories" && column.key === "parentId"
-                  ? {
-                      ...column,
-                      key: "parentName",
-                      label: t(
-                        "inventory.forms.newProductCategory.fields.parentId",
-                      ),
-                      type: "text" as const,
-                      layout: layout.location,
-                    }
-                  : column,
-              ),
+              columns:
+                id === "product-categories"
+                  ? productCategoryColumns(tab.entityConfig.view.columns, t)
+                  : tab.entityConfig.view.columns,
             },
           },
         },

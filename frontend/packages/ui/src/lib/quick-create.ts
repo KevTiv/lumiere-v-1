@@ -2,6 +2,7 @@ export const QUICK_CREATE_TARGETS = {
   invoice: { module: "accounting", tab: "invoices", resource: "account_move" },
   bill: { module: "accounting", tab: "bills", resource: "account_move" },
   expense: { module: "expenses", tab: "expenses", resource: "hr_expense" },
+  product: { module: "inventory", tab: "products", resource: "product" },
   salesOrder: { module: "sales", tab: "orders", resource: "sale_order" },
 } as const
 

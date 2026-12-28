@@ -20,7 +20,7 @@ import { withCompanyScope } from "@lumiere/erp-shared/org-scoped"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { parseStrictU64, scalarToU64 as toScalarU64 } from "@lumiere/erp-shared/u64"
 import { stbTimestampFromDate } from "@lumiere/erp-shared/stb-timestamp"
-import { decodeOperationDispatch } from '@lumiere/api-client'
+import { decodeOperationDispatch, stringifyReducerCommandBody } from '@lumiere/api-client'
 import { executeOperationWithCanonicalReadback, requireResolvedOperationEffect, type CanonicalRecordRef, type ResolvedOperationEffectOutcome } from './operation-effect'
 import { resolveTimesheetBillingEffect, resolveTimesheetStatusEffect } from './partial-slice-effects'
 import type { ProjectTaskStateId } from "@lumiere/erp-shared/state-registry"
@@ -939,6 +939,16 @@ export function useProjectChangeOrders(organizationId: bigint, initialData?: Que
   })
 }
 
+export function useProjectBaselines(organizationId: bigint, initialData?: QueryRows) {
+  return useQuery<QueryRows>({
+    queryKey: ['project-baselines', rqBigIntKey(organizationId)],
+    queryFn: () =>
+      fetchQueryList('/api/query/project-baselines', 'Failed to fetch project baselines'),
+    staleTime: 30_000,
+    initialData,
+  })
+}
+
 export function useProjectEarnedValueByProject(
   organizationId: bigint,
   initialData?: QueryRows,
@@ -978,13 +988,57 @@ export function useCreateProjectChangeOrder(organizationId: bigint, companyId?: 
   return useMutation<void, Error, Record<string, unknown>>({
     mutationFn: async (params) => {
       if (companyId == null) throw new Error('companyId is required for change orders')
-      const { urlPath, init } = stdbBffCommandPost("create_project_change_order", { companyId: companyId, params: stdbParamsToJson(params) })
+      const { urlPath, init } = stdbBffCommandPost("create_project_change_order", {
+        companyId: companyId,
+        params: stdbParamsToJson(params, "CreateProjectChangeOrderParams"),
+      })
       const r = await apiFetch(urlPath, init)
-      if (!r.ok) throw new Error((await r.text().catch(() => '')) || 'Failed to create change order')
+      if (!r.ok) throw new Error((await parseCallErrorProjects(r)) || 'Failed to create change order')
     },
     onSuccess: () => {
       const k = rqBigIntKey(organizationId)
       void qc.invalidateQueries({ queryKey: ['project-change-orders', k] })
+      void qc.invalidateQueries({ queryKey: ['project-margin-by-project', k] })
+    },
+  })
+}
+
+export type ApplyProjectChangeOrderInput = {
+  changeOrderId: bigint | number | string
+  metadata?: string | null
+}
+
+export function useApplyProjectChangeOrder(organizationId: bigint, companyId?: bigint) {
+  const qc = useQueryClient()
+  return useMutation<void, Error, ApplyProjectChangeOrderInput>({
+    mutationFn: async ({ changeOrderId, metadata }) => {
+      if (companyId == null || companyId <= 0n) {
+        throw new Error('companyId is required to apply a change order')
+      }
+      const r = await apiFetch('/api/operations/erp.apply_project_change_order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: stringifyReducerCommandBody({
+          companyId: toScalarU64(companyId),
+          changeOrderId: toScalarU64(changeOrderId),
+          params: stdbParamsToJson(
+            { metadata: metadata ?? null },
+            'ApplyProjectChangeOrderParams',
+          ),
+        }),
+      })
+      if (!r.ok) {
+        throw new Error((await parseCallErrorProjects(r)) || 'Failed to apply change order')
+      }
+    },
+    onSuccess: () => {
+      const k = rqBigIntKey(organizationId)
+      void qc.invalidateQueries({ queryKey: ['project-change-orders', k] })
+      void qc.invalidateQueries({ queryKey: ['project-baselines', k] })
+      void qc.invalidateQueries({ queryKey: ['project-earned-value-by-project', k] })
+      void qc.invalidateQueries({ queryKey: ['project-margin-by-project', k] })
+      void qc.invalidateQueries({ queryKey: ['tasks', k] })
+      void qc.invalidateQueries({ queryKey: ['projects', k] })
     },
   })
 }

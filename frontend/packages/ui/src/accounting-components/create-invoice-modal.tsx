@@ -17,12 +17,16 @@ import { isCustomField } from "../forms/config/types"
 import { useFormConfiguration } from "../forms/hooks/use-form-config"
 import { FinanceReviewWorkspace } from "../composed/finance-review-workspace"
 import { formatInvoiceMoney, InvoiceDocument } from "./invoice-document"
+import { computePaymentTermDueDate, type PaymentTermDueDateLine } from "./payment-term-due-date"
+import { calendarDayKey } from "../lib/calendar-dates"
 import { useUnsavedChangesGuard } from "../forms/use-unsaved-changes-guard"
 import { parseInvoiceContent, parseInvoiceNotes, type InvoiceDocumentSnapshot, type InvoicePersonalizationProfile } from "@lumiere/erp-shared/invoice-personalization"
 import type { ModuleDataState } from "../lib/module-data-state"
 import { ModuleDataNotice } from "../pages/module-data-notice"
 import { useConfirmDialog } from "../hooks/use-confirm-dialog"
 import { DatePicker } from "@/components/ui/date-picker"
+import { RecordPicker } from "../components/record-picker"
+import type { SelectField } from "../lib/form-types"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/collapsible"
 import { InvoiceCustomFieldInput } from "./invoice-custom-field-input"
 import { runtimeCustomFieldCreateIssues } from "../forms/custom-field-create-admission"
@@ -41,6 +45,10 @@ const contentFields = [
 type ContentKey = typeof contentFields[number]["key"]
 
 export interface ManualInvoiceOption { value: string; label: string }
+export type ManualInvoicePaymentTermLine = PaymentTermDueDateLine
+export interface ManualInvoicePaymentTermOption extends ManualInvoiceOption {
+  lines?: readonly ManualInvoicePaymentTermLine[]
+}
 export interface ManualInvoiceJournalOption extends ManualInvoiceOption { currencyId: string; defaultAccountId?: string }
 export interface ManualInvoiceCurrencyOption extends ManualInvoiceOption { code?: string }
 export interface ManualInvoiceAccountOption extends ManualInvoiceOption { allowedJournalIds?: string[]; currencyId?: string }
@@ -127,11 +135,12 @@ interface ReleasedCreateInvoiceModalProps {
   onExplainError?: (message: string) => void
   journalOptions: ManualInvoiceJournalOption[]
   partnerOptions: ManualInvoiceOption[]
+  partnerQuickCreate?: SelectField["quickCreate"]
   counterpartAccountOptions: ManualInvoiceAccountOption[]
   lineAccountOptions: ManualInvoiceAccountOption[]
   taxOptions?: ManualInvoiceTaxOption[]
   productOptions?: ManualInvoiceProductOption[]
-  paymentTermOptions?: ManualInvoiceOption[]
+  paymentTermOptions?: ManualInvoicePaymentTermOption[]
   currencyOptions?: ManualInvoiceCurrencyOption[]
   organizationId?: number
   formId?: string
@@ -144,14 +153,14 @@ interface ReleasedCreateInvoiceModalProps {
 
 function ReleasedCreateInvoiceModal({
   open, kind = "invoice", companyId, onClose, onSave, onCheckStatus, onResolved, onExplainError,
-  journalOptions, partnerOptions, counterpartAccountOptions, lineAccountOptions,
+  journalOptions, partnerOptions, partnerQuickCreate, counterpartAccountOptions, lineAccountOptions,
   taxOptions = [], productOptions = [], paymentTermOptions = [], currencyOptions = [], organizationId,
   formId = kind === "bill" ? "new-bill" : "new-invoice",
   profile, profileVersionIds, seller, personalizationState, assistantRequest,
 }: ReleasedCreateInvoiceModalProps) {
   const { t } = useTranslation()
   const { confirm: confirmDiscard, dialog: discardDialog } = useConfirmDialog()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = calendarDayKey(new Date())
   const copyKey = kind === "bill" ? "newBill" : "newInvoice"
   const [partnerId, setPartnerId] = useState("")
   const [counterpartAccountId, setCounterpartAccountId] = useState("")
@@ -277,8 +286,13 @@ function ReleasedCreateInvoiceModal({
     || runtimeCustomFieldCreateIssues(formConfig).length > 0
   const requiredCustomOk = !customCreationBlocked && customFields.every((field) => invoiceCustomFieldError(field, customFieldValue(field)) == null)
   const validInvoiceDate = invoiceDate !== "" && !Number.isNaN(Date.parse(invoiceDate))
-  const validDueDate = dueDate === "" || (
-    !Number.isNaN(Date.parse(dueDate)) && Date.parse(dueDate) >= Date.parse(invoiceDate)
+  const selectedPaymentTerm = paymentTermOptions.find((option) => option.value === paymentTermId)
+  const computedDueDate = paymentTermId && validInvoiceDate
+    ? computePaymentTermDueDate(invoiceDate, selectedPaymentTerm?.lines)
+    : ""
+  const effectiveDueDate = dueDate || computedDueDate
+  const validDueDate = effectiveDueDate === "" || (
+    !Number.isNaN(Date.parse(effectiveDueDate)) && Date.parse(effectiveDueDate) >= Date.parse(invoiceDate)
   )
   const canSave = !locked && !saving && !companyMismatch && personalizationReady && !defaultsChanged && !accountingChoicesChanged && accountingSelectionsValid
     && lineItems.every((line) => line.description.trim() && line.accountId && line.quantity > 0 && line.unitPrice >= 0)
@@ -411,9 +425,54 @@ function ReleasedCreateInvoiceModal({
       <fieldset disabled={locked || saving || companyMismatch || !personalizationReady} className="min-w-0 space-y-(--group-gap)" onChangeCapture={() => setFormEdited(true)}>
         <section className="space-y-(--section-gap)" aria-label={t("accounting.authoring.documentDetails", { defaultValue: "Document details" })}><div><h3 className="font-semibold">{t("accounting.authoring.documentDetails", { defaultValue: "Document details" })}</h3><p className="mt-1 text-xs text-muted-foreground">{t("accounting.authoring.documentDetailsHint", { defaultValue: "Start with the customer or vendor, dates and reference." })}</p></div>
         <div className="grid gap-(--section-gap) sm:grid-cols-2">
-          <FieldSelect label={kind === "bill" ? t("accounting.workflowGuide.vendor", { defaultValue: "Vendor" }) : t("accounting.workflowGuide.customer", { defaultValue: "Customer" })} testId="create-invoice-partner" value={partnerId} onChange={setPartnerId} options={partnerOptions} />
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="create-invoice-partner">{kind === "bill" ? t("accounting.workflowGuide.vendor", { defaultValue: "Vendor" }) : t("accounting.workflowGuide.customer", { defaultValue: "Customer" })}</Label>
+            <RecordPicker
+              id="create-invoice-partner"
+              data-testid="create-invoice-partner"
+              value={partnerId}
+              onChange={(value) => { setPartnerId(value); setFormEdited(true) }}
+              options={partnerOptions}
+              disabled={locked || saving || companyMismatch || !personalizationReady}
+              createLabel={partnerQuickCreate?.label}
+              onCreateNew={partnerQuickCreate
+                ? async (name) => {
+                    const created = await partnerQuickCreate.create(name)
+                    setPartnerId(created)
+                    setFormEdited(true)
+                  }
+                : undefined}
+            />
+          </div>
           <div className="space-y-2"><Label htmlFor="create-invoice-date">{kind === "bill" ? "Bill date" : "Invoice Date"}</Label><DatePicker id="create-invoice-date" value={invoiceDate} onChange={(value) => setInvoiceDate(value)} /></div>
-          <div className="space-y-2"><Label htmlFor="create-invoice-due-date">{t(`accounting.forms.${copyKey}.fields.dueDate`)}</Label><DatePicker id="create-invoice-due-date" min={invoiceDate} value={dueDate} onChange={(value) => setDueDate(value)} /></div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="create-invoice-due-date">{t(`accounting.forms.${copyKey}.fields.dueDate`)}</Label>
+              {dueDate && computedDueDate ? (
+                <button
+                  type="button"
+                  className="text-xs text-primary underline underline-offset-2"
+                  onClick={() => setDueDate("")}
+                >
+                  {t("accounting.authoring.usePaymentTermDueDate", { defaultValue: "Use payment term date" })}
+                </button>
+              ) : null}
+            </div>
+            <DatePicker
+              id="create-invoice-due-date"
+              min={invoiceDate}
+              value={effectiveDueDate}
+              onChange={(value) => setDueDate(value)}
+            />
+            {!dueDate && computedDueDate ? (
+              <p className="text-xs text-muted-foreground" data-testid="create-invoice-computed-due-date">
+                {t("accounting.authoring.dueDateFromPaymentTerm", {
+                  defaultValue: "Calculated from payment term ({{date}}). Choose a date to override.",
+                  date: computedDueDate,
+                })}
+              </p>
+            ) : null}
+          </div>
           <div className="space-y-2"><Label>Reference</Label><Input aria-label="Reference" value={reference} onChange={(event) => setReference(event.target.value)} /></div>
           <div className="space-y-2"><Label>Currency</Label><Input aria-label="Currency" value={currencyOption?.label ?? (journal ? `Currency #${journal.currencyId}` : "Select a journal")} readOnly /></div>
         </div></section>
@@ -451,7 +510,17 @@ function ReleasedCreateInvoiceModal({
         <section className="space-y-(--section-gap) border-t pt-(--section-gap)" aria-label={t("accounting.authoring.paymentDetails", { defaultValue: "Payment details" })}>
           <h3 className="font-semibold">{t("accounting.authoring.paymentDetails", { defaultValue: "Payment details" })}</h3>
           <div className="grid gap-(--section-gap) sm:grid-cols-2">
-          <FieldSelect label="Payment term (optional)" value={paymentTermId || NONE} onChange={(value) => setPaymentTermId(value === NONE ? "" : value)} options={[{ value: NONE, label: "None" }, ...paymentTermOptions]} />
+          <FieldSelect
+            label="Payment term (optional)"
+            testId="create-invoice-payment-term"
+            value={paymentTermId || NONE}
+            onChange={(value) => {
+              const nextTermId = value === NONE ? "" : value
+              setPaymentTermId(nextTermId)
+              if (nextTermId) setDueDate("")
+            }}
+            options={[{ value: NONE, label: "None" }, ...paymentTermOptions]}
+          />
           <div className="space-y-2"><Label>Payment reference</Label><Input aria-label="Payment reference" value={paymentReference} onChange={(event) => setPaymentReference(event.target.value)} /></div>
           </div>
         </section>
@@ -491,7 +560,7 @@ function ReleasedCreateInvoiceModal({
       </fieldset>
       </div>
       } preview={
-      <div className="min-w-0 rounded-(--panel-radius) bg-muted/40 p-(--panel-padding)"><div className="mb-4 flex items-center gap-2 text-sm font-medium"><Eye className="size-4 text-muted-foreground" />Live preview</div><InvoiceDocument title={kind === "bill" ? "Vendor bill" : "Invoice"} reference={reference} partnerLabel={kind === "bill" ? "Vendor" : "Bill to"} partner={partnerOptions.find((option) => option.value === partnerId)?.label} date={invoiceDate} dueDate={dueDate} currency={currency} lines={lineItems} subtotal={subtotal} tax={totalTax} total={subtotal + totalTax} personalization={kind === "invoice" ? previewPersonalization : undefined} notes={notes} draft /></div>
+      <div className="min-w-0 rounded-(--panel-radius) bg-muted/40 p-(--panel-padding)"><div className="mb-4 flex items-center gap-2 text-sm font-medium"><Eye className="size-4 text-muted-foreground" />Live preview</div><InvoiceDocument title={kind === "bill" ? "Vendor bill" : "Invoice"} reference={reference} partnerLabel={kind === "bill" ? "Vendor" : "Bill to"} partner={partnerOptions.find((option) => option.value === partnerId)?.label} date={invoiceDate} dueDate={effectiveDueDate} currency={currency} lines={lineItems} subtotal={subtotal} tax={totalTax} total={subtotal + totalTax} personalization={kind === "invoice" ? previewPersonalization : undefined} notes={notes} draft /></div>
       } />
       </ErpModalBody>
       <ErpModalFooter>
@@ -555,7 +624,7 @@ function LegacyCreateInvoiceModal({
   documentKind = "invoice",
 }: LegacyCreateInvoiceModalProps) {
   const { t } = useTranslation()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = calendarDayKey(new Date())
   const [partnerId, setPartnerId] = useState("")
   const [journalId, setJournalId] = useState("")
   const [counterpartAccountId, setCounterpartAccountId] = useState("")

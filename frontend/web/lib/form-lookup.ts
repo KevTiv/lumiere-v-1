@@ -55,9 +55,57 @@ export function taxRowsToSelectOptions(
     .map((row) => ({ value: String(row.id), label: String(row.name) }))
 }
 
+type AccountLookupRow = {
+  id?: unknown
+  code?: unknown
+  name?: unknown
+}
+
+type WarehouseLookupRow = {
+  id?: unknown
+  active?: unknown
+  isActive?: unknown
+  name?: unknown
+  code?: unknown
+  inTypeId?: unknown
+  in_type_id?: unknown
+  outTypeId?: unknown
+  out_type_id?: unknown
+  intTypeId?: unknown
+  int_type_id?: unknown
+  pickTypeId?: unknown
+  pick_type_id?: unknown
+  packTypeId?: unknown
+  pack_type_id?: unknown
+}
+
+type TransferLookupRow = {
+  pickingTypeId?: unknown
+  picking_type_id?: unknown
+  pickingTypeName?: unknown
+  picking_type_name?: unknown
+  pickingCode?: unknown
+  picking_code?: unknown
+  locationId?: unknown
+  location_id?: unknown
+  locationIdName?: unknown
+  location_id_name?: unknown
+  locationDestId?: unknown
+  location_dest_id?: unknown
+  locationDestIdName?: unknown
+  location_dest_id_name?: unknown
+}
+
+type StockQuantLookupRow = {
+  locationId?: unknown
+  location_id?: unknown
+  locationName?: unknown
+  location_name?: unknown
+}
+
 /** Chart of accounts — code + name for GL pickers. */
 export function accountAccountRowsToSelectOptions(
-  rows: Record<string, unknown>[],
+  rows: readonly AccountLookupRow[],
 ): Array<{ value: string; label: string }> {
   return rows.map((row) => {
     const id = row.id
@@ -145,13 +193,6 @@ export function pricelistRowsToSelectOptions(
       value: String(row.id),
       label: String(row.name ?? row.id),
     }))
-}
-
-type WarehouseLookupRow = {
-  id?: unknown
-  code?: unknown
-  name?: unknown
-  active?: unknown
 }
 
 export function warehouseRowsToSelectOptions(
@@ -331,16 +372,97 @@ export function purchaseOrderLineRowsToInvoiceOptions(
     })
 }
 
+const STANDARD_PICKING_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "1", label: "Receipt" },
+  { value: "2", label: "Delivery" },
+  { value: "3", label: "Internal Transfer" },
+]
+
+const PICKING_CODE_LABELS: Readonly<Record<string, string>> = {
+  incoming: "Receipt",
+  outgoing: "Delivery",
+  internal: "Internal Transfer",
+  mrp_operation: "Manufacturing",
+}
+
+const STANDARD_PICKING_TYPE_LABEL_BY_ID: Readonly<Record<string, string>> = {
+  "1": "Receipt",
+  "2": "Delivery",
+  "3": "Internal Transfer",
+}
+
+function nonEmptyLabel(value: unknown): string | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function pickingCodeLabel(value: unknown): string | null {
+  const code = nonEmptyLabel(value)?.toLowerCase()
+  return code ? (PICKING_CODE_LABELS[code] ?? null) : null
+}
+
 export function pickingTypeOptionsFromTransfers(
-  transfers: Record<string, unknown>[],
+  transfers: readonly TransferLookupRow[],
+  warehouses?: readonly WarehouseLookupRow[],
 ): Array<{ value: string; label: string }> {
   const map = new Map<string, string>()
-  for (const tr of transfers) {
-    const pid = tr.pickingTypeId
-    if (pid != null && !map.has(String(pid))) {
-      map.set(String(pid), `Type ${String(pid)}`)
+
+  const activeWarehouses = (warehouses ?? []).filter(
+    (wh) => wh.active !== false && wh.isActive !== false,
+  )
+  const multipleWarehouses = activeWarehouses.length > 1
+  for (const wh of activeWarehouses) {
+    const whLabel = nonEmptyLabel(wh.name) ?? nonEmptyLabel(wh.code)
+    const prefix = multipleWarehouses && whLabel ? `${whLabel} — ` : ""
+    const rawEntries: Array<[unknown, string]> = [
+      [wh.inTypeId ?? wh.in_type_id, `${prefix}Receipt`],
+      [wh.outTypeId ?? wh.out_type_id, `${prefix}Delivery`],
+      [wh.intTypeId ?? wh.int_type_id, `${prefix}Internal Transfer`],
+      [wh.pickTypeId ?? wh.pick_type_id, `${prefix}Pick`],
+      [wh.packTypeId ?? wh.pack_type_id, `${prefix}Pack`],
+    ]
+    const distinctIds = new Set(
+      rawEntries
+        .map(([id]) => (id != null && String(id).trim() !== "" ? String(id) : null))
+        .filter((id): id is string => id != null && id !== "0"),
+    )
+    // Single-step default warehouses assign all operation slots to the same ID (1).
+    // Only emit warehouse-specific IDs when they distinguish distinct operation types.
+    if (distinctIds.size > 1) {
+      for (const [id, label] of rawEntries) {
+        if (id == null) continue
+        const key = String(id).trim()
+        if (!key || key === "0" || map.has(key)) continue
+        map.set(key, label)
+      }
     }
   }
+
+  for (const tr of transfers) {
+    const pid = tr.pickingTypeId ?? tr.picking_type_id
+    if (pid == null) continue
+    const key = String(pid).trim()
+    if (!key || key === "0" || map.has(key)) continue
+    const label =
+      nonEmptyLabel(tr.pickingTypeName ?? tr.picking_type_name) ??
+      pickingCodeLabel(tr.pickingCode ?? tr.picking_code) ??
+      STANDARD_PICKING_TYPE_LABEL_BY_ID[key] ??
+      "Transfer operation"
+    map.set(key, label)
+  }
+
+  if (map.size === 0) {
+    return STANDARD_PICKING_TYPE_OPTIONS.map((option) => ({ ...option }))
+  }
+
+  // Ensure standard operation choices remain available when transfers only cover a subset.
+  for (const option of STANDARD_PICKING_TYPE_OPTIONS) {
+    if (!map.has(option.value) && ![...map.values()].includes(option.label)) {
+      map.set(option.value, option.label)
+    }
+  }
+
   return [...map.entries()].map(([value, label]) => ({ value, label }))
 }
 
@@ -576,22 +698,65 @@ export function mrpBomRowsToSelectOptions(
 }
 
 export function locationOptionsFromQuantsAndTransfers(
-  stockQuants: Record<string, unknown>[],
-  transfers: Record<string, unknown>[],
+  stockQuants: readonly StockQuantLookupRow[],
+  transfers: readonly TransferLookupRow[],
+  locations?: ReadonlyArray<StockLocationLookupRow & { active?: unknown }>,
 ): Array<{ value: string; label: string }> {
   const map = new Map<string, string>()
-  for (const q of stockQuants) {
-    const lid = q.locationId
-    if (lid != null && !map.has(String(lid))) {
-      map.set(String(lid), `Location ${String(lid).slice(-8)}`)
+  const allLocationNames = new Map<string, string>()
+
+  if (locations) {
+    for (const loc of locations) {
+      if (loc.id == null) continue
+      const key = String(loc.id).trim()
+      if (!key) continue
+      const label = nonEmptyLabel(loc.completeName) ?? nonEmptyLabel(loc.name)
+      if (!label) continue
+      allLocationNames.set(key, label)
+      if (loc.active !== false) {
+        map.set(key, label)
+      }
     }
   }
-  for (const tr of transfers) {
-    const a = tr.locationId
-    const b = tr.locationDestId
-    if (a != null && !map.has(String(a))) map.set(String(a), `Loc ${String(a).slice(-8)} (src)`)
-    if (b != null && !map.has(String(b))) map.set(String(b), `Loc ${String(b).slice(-8)} (dest)`)
+
+  const hasLocationsCatalog = locations !== undefined
+
+  for (const q of stockQuants) {
+    const lid = q.locationId ?? q.location_id
+    if (lid == null) continue
+    const key = String(lid).trim()
+    if (!key || map.has(key)) continue
+    const label =
+      allLocationNames.get(key) ??
+      nonEmptyLabel(q.locationName ?? q.location_name) ??
+      (hasLocationsCatalog ? null : `Location #${key.slice(-8)}`)
+    if (label) {
+      map.set(key, label)
+    }
   }
+
+  for (const tr of transfers) {
+    const pairs: Array<[unknown, unknown]> = [
+      [tr.locationId ?? tr.location_id, tr.locationIdName ?? tr.location_id_name],
+      [
+        tr.locationDestId ?? tr.location_dest_id,
+        tr.locationDestIdName ?? tr.location_dest_id_name,
+      ],
+    ]
+    for (const [id, embeddedName] of pairs) {
+      if (id == null) continue
+      const key = String(id).trim()
+      if (!key || map.has(key)) continue
+      const label =
+        allLocationNames.get(key) ??
+        nonEmptyLabel(embeddedName) ??
+        (hasLocationsCatalog ? null : `Location #${key.slice(-8)}`)
+      if (label) {
+        map.set(key, label)
+      }
+    }
+  }
+
   return [...map.entries()].map(([value, label]) => ({ value, label }))
 }
 

@@ -146,7 +146,8 @@ describe("HistoryPeriodSelect", () => {
       />,
     )
     expect(screen.getByLabelText("moduleInsights.period")).toBeTruthy()
-    const toggle = screen.getByTestId("history-period-compare")
+    const toggle = screen.getByRole("switch", { name: "Compare" })
+    expect(toggle).toBe(screen.getByTestId("history-period-compare"))
     expect(toggle.getAttribute("aria-disabled") ?? (toggle as HTMLButtonElement).disabled).toBeTruthy()
 
     view.rerender(

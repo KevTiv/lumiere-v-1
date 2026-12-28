@@ -9,7 +9,6 @@ import {
   leadsTableConfig,
   newContactForm,
   newLeadForm,
-  newOpportunityForm,
   opportunitiesTableConfig,
   type EntityTableConfig,
   type EntityViewConfig,
@@ -67,6 +66,7 @@ export function useCrmEntityConfigs({
 }: UseCrmEntityConfigsParams) {
   const { t } = useTranslation();
   const {
+    contactNamesForLists,
     contactCategories,
     deleteLead,
     deleteContact,
@@ -77,7 +77,7 @@ export function useCrmEntityConfigs({
     removeContactCategories,
     clearContactCategories,
   } = crmData;
-  const { opportunityStageOptions } = crmForms;
+  const { newOpportunityFormConfig } = crmForms;
   const {
     openAssignTagModal,
     openAssignCategoryModal,
@@ -111,7 +111,10 @@ export function useCrmEntityConfigs({
     });
 
     const leadsCfg = leadsTableConfig(t);
-    const oppCfg = opportunitiesTableConfig(t, { ownerLabelMap });
+    const oppCfg = opportunitiesTableConfig(t, {
+      ownerLabelMap,
+      partnerLabelMap: contactNamesForLists,
+    });
     const contactCfg = contactsTableConfig(t, {
       formatContactDisplayName: contactPrimaryLabel,
     });
@@ -245,7 +248,7 @@ export function useCrmEntityConfigs({
               },
               () =>
                 setQuickActionForm({
-                  form: newOpportunityForm(t, opportunityStageOptions),
+                  form: newOpportunityFormConfig,
                   action: 'createOpportunity',
                 }),
             ),
@@ -582,6 +585,7 @@ export function useCrmEntityConfigs({
   }, [
     t,
     ownerLabelMap,
+    contactNamesForLists,
     leadsTableRuntime,
     contactsTableRuntime,
     opportunitiesTableRuntime,
@@ -601,7 +605,7 @@ export function useCrmEntityConfigs({
     openAddSegmentModal,
     handleRecordAction,
     recordActionContext,
-    opportunityStageOptions,
+    newOpportunityFormConfig,
     contactCategories,
     askForm,
     deleteLead,

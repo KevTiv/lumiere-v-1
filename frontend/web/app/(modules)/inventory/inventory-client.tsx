@@ -150,6 +150,8 @@ function InventoryClientLoaded({
           ? WAREHOUSE_TAB_IDS.filter((tab) => canReadBackfill || tab !== moduleBackfillTabs.warehouse)
           : [
               ...inventoryModuleConfig(t).tabs.map((tab) => tab.id),
+              ...(canReadBackfill ? [moduleBackfillTabs.warehouse] : []),
+              'ai-low-stock',
               'cycle-wizard',
               'location-tree',
               'quality-alerts',
@@ -181,8 +183,9 @@ function InventoryClientLoaded({
 
   const catalogScope = `${identity ?? 'anonymous'}:${sessionOrganizationId ?? 'no-organization'}:${organizationId}:${operatingCompanyId}`;
   const [catalogReviewSelection, setCatalogReviewSelection] = useState<{ scope: string; ids: string[] } | null>(null);
+  const catalogReviewPath = workspace === 'products' ? '/products' : '/inventory';
   const catalogReviewRequested =
-    workspace === 'products' &&
+    (workspace === 'products' || workspace === 'inventory') &&
     activeTab === 'products' &&
     searchParams.get(CATALOG_QUALITY_REVIEW_PARAM) === '1';
   const openCatalogReview = useCallback(
@@ -192,16 +195,16 @@ function InventoryClientLoaded({
         return id ? [id] : [];
       });
       setCatalogReviewSelection({ scope: catalogScope, ids });
-      router.replace(catalogQualityReviewHref(searchParams.toString(), true), { scroll: false });
+      router.replace(catalogQualityReviewHref(searchParams.toString(), true, catalogReviewPath), { scroll: false });
     },
-    [catalogScope, router, searchParams],
+    [catalogReviewPath, catalogScope, router, searchParams],
   );
   const closeCatalogReview = useCallback(() => {
     setCatalogReviewSelection(null);
-    router.replace(catalogQualityReviewHref(searchParams.toString(), false), { scroll: false });
-  }, [router, searchParams]);
+    router.replace(catalogQualityReviewHref(searchParams.toString(), false, catalogReviewPath), { scroll: false });
+  }, [catalogReviewPath, router, searchParams]);
   const lowStockQueue =
-    workspace === 'warehouse' &&
+    (workspace === 'warehouse' || workspace === 'inventory') &&
     isOwnerQueue('lowStockProducts', activeTab, searchParams.get('ownerQueue'));
 
   const openErpAiChat = useOpenErpAiChat();
@@ -218,7 +221,6 @@ function InventoryClientLoaded({
     initialUoms,
   });
   const mutations = useInventoryMutations({
-    workspace,
     organizationId,
     orgId,
     operatingCompanyId,
@@ -535,7 +537,8 @@ function InventoryClientLoaded({
           }}
         />
       )}
-      {workspace === 'warehouse' && (
+      {(workspace === 'warehouse' ||
+        (workspace === 'inventory' && (WAREHOUSE_TAB_IDS as readonly string[]).includes(activeTab))) && (
         <WarehouseSetupNotice
           status={queries.setup.status}
           canManage={permissionsReady !== false && setupAccess.warehouse}
@@ -557,7 +560,7 @@ function InventoryClientLoaded({
           }
         />
       )}
-      {workspace === 'warehouse' &&
+      {(workspace === 'warehouse' || workspace === 'inventory') &&
         (activeTab === 'stock' ||
           activeTab === 'cycle-counts' ||
           (activeTab === 'cycle-wizard' && searchParams.has('countOrigin'))) &&
@@ -645,6 +648,7 @@ function InventoryClientLoaded({
           packagingProductId !== null
         }
         config={config}
+        quickCreate={{ companyId: operatingCompanyId }}
         data={data}
         dataLoading={{
           products: queries.productsLoading,

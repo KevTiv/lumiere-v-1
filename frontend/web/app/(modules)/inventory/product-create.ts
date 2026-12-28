@@ -82,11 +82,13 @@ export function prepareProductCreate(
   if (
     !params.name.trim() ||
     !Number.isFinite(params.standardPrice) ||
-    params.standardPrice < 0
+    params.standardPrice < 0 ||
+    !Number.isFinite(params.listPrice) ||
+    params.listPrice < 0
   ) {
     throw new Error(
       t("inventory.products.create.valuesRequired", {
-        defaultValue: "Enter a product name and a cost of zero or more.",
+        defaultValue: "Enter a product name and prices of zero or more.",
       }),
     );
   }

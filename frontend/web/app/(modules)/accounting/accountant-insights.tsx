@@ -170,7 +170,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
               )}
               {model.currencies.map((item) => (
                 <SelectItem key={item.id} value={String(item.id)}>
-                  {item.label} (#{item.id})
+                  {item.label}
                 </SelectItem>
               ))}
             </SelectContent>

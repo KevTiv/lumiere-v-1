@@ -235,3 +235,51 @@ export function activationTaskHref(task: ActivationTask): string {
     case "reports": return "/reports"
   }
 }
+
+export type ActivationStepStatus = "complete" | "next" | "upcoming"
+
+export interface ActivationProgressStep {
+  task: ActivationTask
+  number: number
+  status: ActivationStepStatus
+}
+
+export interface ActivationProgress {
+  steps: ActivationProgressStep[]
+  completedCount: number
+  totalCount: number
+  percent: number
+  nextTask: ActivationTask | null
+}
+
+/** Deterministic numbered sequence and completion summary derived only from verified reads. */
+export function activationProgress(input: {
+  tasks: readonly ActivationTask[]
+  contactState: ActivationCheckState
+  confirmedReceiptTask?: ActivationCreateTask | null
+}): ActivationProgress {
+  const isComplete = (task: ActivationTask): boolean => {
+    if (task === "contact") {
+      return input.contactState === "ready" || input.confirmedReceiptTask === "contact"
+    }
+    return input.confirmedReceiptTask === task
+  }
+
+  let nextTask: ActivationTask | null = null
+  const steps: ActivationProgressStep[] = input.tasks.map((task, index) => {
+    if (isComplete(task)) {
+      return { task, number: index + 1, status: "complete" }
+    }
+    if (nextTask === null) {
+      nextTask = task
+      return { task, number: index + 1, status: "next" }
+    }
+    return { task, number: index + 1, status: "upcoming" }
+  })
+
+  const completedCount = steps.filter((step) => step.status === "complete").length
+  const totalCount = steps.length
+  const percent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0
+
+  return { steps, completedCount, totalCount, percent, nextTask }
+}

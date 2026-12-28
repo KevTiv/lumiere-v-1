@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import { calendarDayKey } from "@lumiere/ui/lib/calendar-dates"
 import { useErpSession } from "@lumiere/erp-session"
 import {
   createExpenseReceiptAndResolveId,
@@ -163,7 +164,7 @@ export function ExpensesCapturePanel({
   const [pricelistId, setPricelistId] = useState("")
   const [name, setName] = useState("")
   const [amount, setAmount] = useState("")
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(() => calendarDayKey(new Date()))
   const [hasReceipt, setHasReceipt] = useState(true)
   const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [receiptError, setReceiptError] = useState<string>()

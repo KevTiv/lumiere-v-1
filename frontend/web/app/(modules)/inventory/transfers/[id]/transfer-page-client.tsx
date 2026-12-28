@@ -7,9 +7,10 @@ import Link from 'next/link';
 import { AskAboutRecordButton } from '../../../../../components/ask-about-record-button';
 import { RecordHeaderActions } from '../../../../../components/record-header-actions';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeftRight, ListChecks, ListOrdered, ShoppingCart } from 'lucide-react';
+import { ArrowLeftRight, ListChecks, ListOrdered, Plus, ShoppingCart } from 'lucide-react';
 import { useTranslation } from '@lumiere/i18n';
 import {
+  addTransferLineForm,
   Button,
   EntityDetail,
   EntityView,
@@ -18,6 +19,8 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  FormModal,
+  mergeSelectOptionsForFields,
   MissingOrganization,
   RecordAuditTab,
   RecordChatter,
@@ -49,26 +52,34 @@ import { formatTimestampLike } from '@lumiere/ui/lib/entity-row-values';
 import { workspaceStyles } from '@lumiere/ui/lib/workspace-styles';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useWorkspaceProfile } from '@lumiere/ui/lib/workspace-profile-context';
+import { usePermission } from '@lumiere/ui/lib/rbac-context';
 import { presentableActions, variantTag, type AnyWorkflowAction, type RowValueMap, type TransitionNotice } from '@lumiere/erp-workflows';
 import {
+  useCreateStockMove,
   useProducts,
   useProductionLots,
   useStockLocations,
   useStockMoveLines,
   useStockMoves,
   useStockPickings,
+  useUoms,
 } from '@lumiere/query-hooks/hooks/inventory';
 import { inventoryProductPrimaryLabel } from '@lumiere/stdb/read-models';
 import { usePickingWorkflow } from '@lumiere/query-hooks/hooks/picking-workflow';
 import { useDefaultOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import { useWorkflowSurface } from '@/hooks/use-workflow-surface';
 import { useRecordNavigation } from '@/hooks/use-record-navigation';
+import { productRowsToSelectOptions, uomRowsToSelectOptions } from '@/lib/form-lookup';
 import { useInventoryModuleSubscription } from '@/lib/module-subscription-hooks';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { RecordDocumentAttachments } from '../../../../../components/record-document-attachments';
 import { ReadOnlyRows } from '../../../../../components/read-only-rows';
-import { transferBackorders, transferWorkspaceNavigation } from '../../transfer-record';
-import { detailedOperationRows, moveLinesForTransfer } from '../../transfer-move-lines';
+import { transferBackorders, transferListHref } from '../../transfer-record';
+import {
+  buildTransferLineMoveParams,
+  detailedOperationRows,
+  moveLinesForTransfer,
+} from '../../transfer-move-lines';
 import { transferStatusBar } from '../../transfer-status';
 
 interface TransferPageClientProps {
@@ -129,7 +140,7 @@ function TransferPageLoaded({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const returnTo = searchParams.get('returnTo');
-  const workspaceNavigation = transferWorkspaceNavigation(workspaceProfile, returnTo);
+  const transfersHref = transferListHref(returnTo);
   const { orgId } = orgBigInts(organizationId);
 
   const { rows: pickings, state: pickingState } = moduleCollection(useStockPickings(orgId, undefined, true, operatingCompanyId));
@@ -139,7 +150,12 @@ function TransferPageLoaded({
   );
   const { rows: moveLines, state: moveLineState } = moduleCollection(useStockMoveLines(orgId, operatingCompanyId));
   const { data: products = [] } = useProducts(orgId);
+  const { data: uoms = [] } = useUoms(orgId);
   const { data: lots = [] } = useProductionLots(orgId, undefined, true, operatingCompanyId);
+  const createStockMove = useCreateStockMove(orgId, operatingCompanyId);
+  const canCreateMove = usePermission('stock_move', 'create').allowed;
+  const [addLineOpen, setAddLineOpen] = useState(false);
+  const [addLineError, setAddLineError] = useState<string | null>(null);
 
   const handoffRef = useRef<{
     label: string;
@@ -279,12 +295,32 @@ function TransferPageLoaded({
     return map;
   }, [locations]);
 
+  const addLineFormConfig = useMemo(() => {
+    const prodOptions = productRowsToSelectOptions(products as unknown as Row[]);
+    const uomOptions = uomRowsToSelectOptions(uoms as unknown as Row[]);
+    return mergeSelectOptionsForFields(addTransferLineForm(t), {
+      productId:
+        prodOptions.length > 0
+          ? prodOptions
+          : [{ value: '', label: t('common.lookup.noProducts'), disabled: true }],
+      productUom: [
+        {
+          value: '',
+          label: t('inventory.forms.addTransferLine.fields.productUomPlaceholder', {
+            defaultValue: 'Use product default unit',
+          }),
+        },
+        ...uomOptions,
+      ],
+    });
+  }, [products, uoms, t]);
+
   // Previous / next follow the list the record was opened from, else newest first.
   const navigation = useRecordNavigation<Row>({
     rows: pickings as unknown as Row[],
     currentId: transferId,
     basePath: '/inventory/transfers',
-    returnHref: returnTo ? workspaceNavigation.transfersHref : undefined,
+    returnHref: returnTo ? transfersHref : undefined,
     labelOf: (row) => String(row.name || row.id),
   });
   const pager = useMemo(
@@ -354,7 +390,7 @@ function TransferPageLoaded({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" render={<Link href={workspaceNavigation.transfersHref} />} nativeButton={false}>
+          <Button variant="outline" render={<Link href={transfersHref} />} nativeButton={false}>
             {t('inventory.transfers.backToTransfers', { defaultValue: 'Back to transfers' })}
           </Button>
         </EmptyContent>
@@ -415,32 +451,53 @@ function TransferPageLoaded({
   };
 
   const presentableHeader = pickingState.status === 'ready' ? presentableActions(headerActions, record) : [];
+  const canAddLine = pickingState.status === 'ready' && stateTag === 'draft' && canCreateMove;
+  const activeMovesCount = transferMoves.filter(
+    (move) => variantTag(move.state).toLowerCase() !== 'cancel',
+  ).length;
   const confirmAction = presentableHeader.find((action) => action.id === 'inventory.picking.confirm' && action.blockedReason?.(record) == null);
   const assignAction = presentableHeader.find((action) => action.id === 'inventory.picking.assign' && action.blockedReason?.(record) == null);
   const validateAction = presentableHeader.find((action) => action.id === 'inventory.picking.validate' && action.blockedReason?.(record) == null);
 
-  const railNextStep = confirmAction
-    ? {
-        title: t('inventory.transfers.nextStep.confirmTitle', { defaultValue: 'Confirm transfer' }),
-        description: t('inventory.transfers.nextStep.confirmDesc', { defaultValue: 'Confirm this draft transfer so inventory can be checked and reserved.' }),
-        actionLabel: confirmAction.label,
-        onAction: () => void runWorkflowAction(confirmAction, record),
-      }
-    : assignAction
+  const railNextStep =
+    canAddLine && activeMovesCount === 0
       ? {
-          title: t('inventory.transfers.nextStep.assignTitle', { defaultValue: 'Check availability' }),
-          description: t('inventory.transfers.nextStep.assignDesc', { defaultValue: 'Reserve available on-hand inventory for the moves in this transfer.' }),
-          actionLabel: assignAction.label,
-          onAction: () => void runWorkflowAction(assignAction, record),
+          title: t('inventory.transfers.nextStep.addLineTitle', {
+            defaultValue: 'Add products to transfer',
+          }),
+          description: t('inventory.transfers.nextStep.addLineDesc', {
+            defaultValue: 'Add at least one product line before confirming this draft transfer.',
+          }),
+          actionLabel: t('inventory.transfers.nextStep.addLineAction', {
+            defaultValue: 'Add product',
+          }),
+          onAction: () => {
+            setAddLineError(null);
+            setAddLineOpen(true);
+          },
         }
-      : validateAction
+      : confirmAction
         ? {
-            title: t('inventory.transfers.nextStep.validateTitle', { defaultValue: 'Validate transfer' }),
-            description: t('inventory.transfers.nextStep.validateDesc', { defaultValue: 'Complete stock moves and update inventory quantities.' }),
-            actionLabel: validateAction.label,
-            onAction: () => void runWorkflowAction(validateAction, record),
+            title: t('inventory.transfers.nextStep.confirmTitle', { defaultValue: 'Confirm transfer' }),
+            description: t('inventory.transfers.nextStep.confirmDesc', { defaultValue: 'Confirm this draft transfer so inventory can be checked and reserved.' }),
+            actionLabel: confirmAction.label,
+            onAction: () => void runWorkflowAction(confirmAction, record),
           }
-        : null;
+        : assignAction
+          ? {
+              title: t('inventory.transfers.nextStep.assignTitle', { defaultValue: 'Check availability' }),
+              description: t('inventory.transfers.nextStep.assignDesc', { defaultValue: 'Reserve available on-hand inventory for the moves in this transfer.' }),
+              actionLabel: assignAction.label,
+              onAction: () => void runWorkflowAction(assignAction, record),
+            }
+          : validateAction
+            ? {
+                title: t('inventory.transfers.nextStep.validateTitle', { defaultValue: 'Validate transfer' }),
+                description: t('inventory.transfers.nextStep.validateDesc', { defaultValue: 'Complete stock moves and update inventory quantities.' }),
+                actionLabel: validateAction.label,
+                onAction: () => void runWorkflowAction(validateAction, record),
+              }
+            : null;
 
   return (
     <>
@@ -451,12 +508,10 @@ function TransferPageLoaded({
         testIdPrefix="transfer"
         breadcrumbs={[
           {
-            label: workspaceNavigation.moduleId === 'warehouse'
-              ? t('modules.tabGroups.warehouse', { defaultValue: 'Warehouse' })
-              : t('nav.inventory', { defaultValue: 'Inventory' }),
-            href: workspaceNavigation.rootHref,
+            label: t('nav.inventory', { defaultValue: 'Inventory' }),
+            href: '/inventory',
           },
-          { label: t('inventory.transfers.title'), href: workspaceNavigation.transfersHref },
+          { label: t('inventory.transfers.title'), href: transfersHref },
           { label },
         ]}
         title={label}
@@ -537,6 +592,22 @@ function TransferPageLoaded({
           <>
           {pickingState.status === 'ready' ? <AskAboutRecordButton entityType="stock_picking" recordId={transferId} label={label} activeTab={activeTab} /> : null}
           {pickingState.status === 'ready' ? <RecordHeaderActions model="transfer" record={transfer} organizationId={orgId} companyId={operatingCompanyId} /> : null}
+          {canAddLine ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={activeMovesCount === 0 ? 'default' : 'outline'}
+              data-testid="transfer-add-product"
+              disabled={createStockMove.isPending}
+              onClick={() => {
+                setAddLineError(null);
+                setAddLineOpen(true);
+              }}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              {t('inventory.transferActions.addProduct', { defaultValue: 'Add product' })}
+            </Button>
+          ) : null}
           {pickingState.status === 'ready' ? <RecordWorkflowActions
             actions={headerActions}
             record={record}
@@ -690,10 +761,28 @@ function TransferPageLoaded({
             id: 'moves',
             label: t('inventory.stockMoves.title'),
             content: (
-              <>
+              <div className="space-y-3">
+                {canAddLine ? (
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      data-testid="transfer-moves-add-product"
+                      disabled={createStockMove.isPending}
+                      onClick={() => {
+                        setAddLineError(null);
+                        setAddLineOpen(true);
+                      }}
+                    >
+                      <Plus className="mr-1.5 h-4 w-4" />
+                      {t('inventory.transferActions.addProduct', { defaultValue: 'Add product' })}
+                    </Button>
+                  </div>
+                ) : null}
                 <ModuleDataNotice state={movesState} />
                 {canUseModuleData(movesState) ? <EntityView config={{ ...movesConfig, title: '', description: undefined }} data={transferMoves} isLoading={movesState.status === 'loading'} useCard={false} /> : null}
-              </>
+              </div>
             ),
           },
           {
@@ -784,6 +873,37 @@ function TransferPageLoaded({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {canAddLine ? (
+        <FormModal
+          open={addLineOpen}
+          onOpenChange={(open) => {
+            setAddLineOpen(open);
+            if (!open) setAddLineError(null);
+          }}
+          config={addLineFormConfig}
+          closeOnSubmit={false}
+          submitError={addLineError}
+          isPending={createStockMove.isPending}
+          onSubmit={async (formData) => {
+            setAddLineError(null);
+            try {
+              const params = buildTransferLineMoveParams({
+                companyId: operatingCompanyId,
+                transfer,
+                productId: formData.productId,
+                quantity: formData.quantity,
+                productUom: formData.productUom,
+                products: products as unknown as Row[],
+              });
+              await createStockMove.mutateAsync(params);
+              setAddLineOpen(false);
+            } catch (error) {
+              setAddLineError(error instanceof Error ? error.message : String(error));
+            }
+          }}
+        />
+      ) : null}
     </>
   );
 }

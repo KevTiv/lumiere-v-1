@@ -19,9 +19,9 @@ describe("formatCurrencyAmount", () => {
     expect(plain(formatCurrencyAmount(1234.5, "JPY", { locale: "ja-JP" }))).not.toContain(".")
   })
 
-  it("defaults to en-US and USD, and survives an invalid locale", () => {
-    expect(formatCurrencyAmount(5)).toBe("$5.00")
-    expect(formatCurrencyAmount(5, "not-a-code")).toBe("$5.00")
+  it("shows currency unavailable when currency is missing or invalid, and survives an invalid locale", () => {
+    expect(formatCurrencyAmount(5)).toBe("5.00 (currency unavailable)")
+    expect(formatCurrencyAmount(5, "not-a-code")).toBe("5.00 (currency unavailable)")
     expect(formatCurrencyAmount(5, "USD", { locale: "not a locale!" })).toBe("$5.00")
   })
 })
@@ -37,9 +37,9 @@ const currencies = [
 ]
 
 describe("useCurrencyFormat", () => {
-  it("behaves like the old defaults without a provider", () => {
+  it("shows currency unavailable without a provider currency", () => {
     const { result } = renderHook(() => useCurrencyFormat())
-    expect(result.current.money(5)).toBe("$5.00")
+    expect(result.current.money(5)).toBe("5.00 (currency unavailable)")
     expect(result.current.codeFor(7)).toBeUndefined()
     expect(result.current.codeFor("EUR")).toBe("EUR")
   })

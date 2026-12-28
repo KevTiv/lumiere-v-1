@@ -48,7 +48,7 @@ export type KnownResource =
 export type Resource = KnownResource | (string & {})
 
 // Actions that can be performed
-export type Action = "read" | "create" | "update" | "delete" | "manage" | "write" | "admin" | "approve" | "reject" | "complete" | "post" | "reconcile" | "reverse" | "cancel" | "validate" | "confirm" | "close"
+export type Action = "read" | "create" | "update" | "delete" | "manage" | "write" | "admin" | "approve" | "reject" | "complete" | "post" | "reconcile" | "reverse" | "cancel" | "validate" | "confirm" | "close" | "execute"
 
 // Effect of a policy rule
 export type Effect = "allow" | "deny"
@@ -149,9 +149,12 @@ export interface DashboardViewPermission {
 export interface ResourceGroup {
   id: string
   label: string
+  /** Translation key; shown instead of `label` when set. */
+  labelKey?: string
   resources: {
     resource: Resource
     label: string
+    labelKey?: string
     actions: Action[]
   }[]
 }

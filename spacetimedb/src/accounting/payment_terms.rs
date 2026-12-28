@@ -2,6 +2,7 @@
 ///
 /// Backs the `payment_term_id` foreign key on SaleOrder, PurchaseOrder, and AccountMove.
 use crate::core::business_changes::write_business_audit;
+use chrono::{DateTime, Datelike, Days, Months, NaiveDate, Utc};
 use spacetimedb::{reducer, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::helpers::{check_permission, AuditLogParams};
@@ -469,4 +470,214 @@ pub fn delete_payment_term_line(
 
     ctx.db.account_payment_term_line().id().delete(&line_id);
     Ok(())
+}
+
+// ── Due Date Computation ──────────────────────────────────────────────────────
+
+fn compute_line_due_datetime(
+    anchor: DateTime<Utc>,
+    months: u32,
+    days: u32,
+    days_after_end_of_month: bool,
+) -> Result<DateTime<Utc>, String> {
+    let mut dt = anchor
+        .checked_add_months(Months::new(months))
+        .ok_or_else(|| "payment term due date overflow".to_string())?;
+    if days_after_end_of_month {
+        let next_month_first = if dt.month() == 12 {
+            NaiveDate::from_ymd_opt(dt.year() + 1, 1, 1)
+        } else {
+            NaiveDate::from_ymd_opt(dt.year(), dt.month() + 1, 1)
+        }
+        .ok_or_else(|| "payment term end-of-month date overflow".to_string())?;
+        let end_of_month = next_month_first
+            .pred_opt()
+            .ok_or_else(|| "payment term end-of-month date underflow".to_string())?;
+        dt = end_of_month.and_time(dt.time()).and_utc();
+    }
+    dt.checked_add_days(Days::new(u64::from(days)))
+        .ok_or_else(|| "payment term due date overflow".to_string())
+}
+
+/// Compute the final maturity due date from `invoice_date` and payment term lines.
+///
+/// For each installment line, adds `months`, optionally advances to the end of that month
+/// when `days_after_end_of_month` is true, then adds `days`. Returns the latest installment
+/// due date across all lines, or `invoice_date` when no lines exist (immediate payment).
+pub(crate) fn compute_due_date_from_lines(
+    invoice_date: Timestamp,
+    lines: &[AccountPaymentTermLine],
+) -> Result<Timestamp, String> {
+    if lines.is_empty() {
+        return Ok(invoice_date);
+    }
+    let anchor = DateTime::<Utc>::from_timestamp_micros(invoice_date.to_micros_since_unix_epoch())
+        .ok_or_else(|| "invoice date is out of range".to_string())?;
+    let mut latest: Option<DateTime<Utc>> = None;
+    for line in lines {
+        let candidate = compute_line_due_datetime(
+            anchor,
+            line.months,
+            line.days,
+            line.days_after_end_of_month,
+        )?;
+        latest = Some(match latest {
+            Some(current) if current >= candidate => current,
+            _ => candidate,
+        });
+    }
+    let final_due = latest.unwrap_or(anchor);
+    Ok(Timestamp::from_micros_since_unix_epoch(
+        final_due.timestamp_micros(),
+    ))
+}
+
+/// Compute `invoice_date_due` for a manual invoice from `invoice_date` and an optional
+/// `payment_term_id` (which must belong to `organization_id`). Falls back to `invoice_date`
+/// when no term or no term lines exist.
+pub(crate) fn compute_invoice_due_date(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    invoice_date: Timestamp,
+    payment_term_id: Option<u64>,
+) -> Result<Timestamp, String> {
+    let Some(term_id) = payment_term_id else {
+        return Ok(invoice_date);
+    };
+    let term = ctx
+        .db
+        .account_payment_term()
+        .id()
+        .find(&term_id)
+        .ok_or_else(|| "Payment term not found".to_string())?;
+    if term.organization_id != organization_id {
+        return Err("Payment term belongs to a different organization".to_string());
+    }
+    let lines: Vec<AccountPaymentTermLine> = ctx
+        .db
+        .account_payment_term_line()
+        .payment_term_line_by_term()
+        .filter(&term_id)
+        .filter(|line| line.organization_id == organization_id)
+        .collect();
+    compute_due_date_from_lines(invoice_date, &lines)
+}
+
+/// Resolve `invoice_date_due` when generating an invoice/bill from an order.
+///
+/// Uses the order's `payment_term_id` when present in the same organization, falling back
+/// to `invoice_date` if no payment term is attached or the referenced term was removed.
+pub(crate) fn resolve_order_invoice_due_date(
+    ctx: &ReducerContext,
+    organization_id: u64,
+    invoice_date: Timestamp,
+    payment_term_id: Option<u64>,
+) -> Result<Timestamp, String> {
+    let Some(term_id) = payment_term_id else {
+        return Ok(invoice_date);
+    };
+    let Some(term) = ctx.db.account_payment_term().id().find(&term_id) else {
+        return Ok(invoice_date);
+    };
+    if term.organization_id != organization_id {
+        return Err("Payment term belongs to a different organization".to_string());
+    }
+    let lines: Vec<AccountPaymentTermLine> = ctx
+        .db
+        .account_payment_term_line()
+        .payment_term_line_by_term()
+        .filter(&term_id)
+        .filter(|line| line.organization_id == organization_id)
+        .collect();
+    compute_due_date_from_lines(invoice_date, &lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ts(iso: &str) -> Timestamp {
+        let dt = DateTime::parse_from_rfc3339(iso).expect("valid RFC3339 timestamp");
+        Timestamp::from_micros_since_unix_epoch(dt.timestamp_micros())
+    }
+
+    fn term_line(days: u32, months: u32, eom: bool, seq: u32) -> AccountPaymentTermLine {
+        AccountPaymentTermLine {
+            id: u64::from(seq),
+            payment_term_id: 1,
+            organization_id: 1,
+            value: PaymentTermValue::Balance,
+            value_amount: 0.0,
+            days,
+            months,
+            days_after_end_of_month: eom,
+            sequence: seq,
+        }
+    }
+
+    #[test]
+    fn empty_lines_default_to_invoice_date() {
+        let invoice_date = ts("2026-04-10T00:00:00Z");
+        assert_eq!(
+            compute_due_date_from_lines(invoice_date, &[]).expect("compute"),
+            invoice_date
+        );
+    }
+
+    #[test]
+    fn net_30_days_adds_exact_days() {
+        let invoice_date = ts("2026-01-15T00:00:00Z");
+        let lines = vec![term_line(30, 0, false, 1)];
+        assert_eq!(
+            compute_due_date_from_lines(invoice_date, &lines).expect("compute"),
+            ts("2026-02-14T00:00:00Z")
+        );
+    }
+
+    #[test]
+    fn months_clamp_at_short_month_and_respect_leap_years() {
+        let non_leap = ts("2026-01-31T00:00:00Z");
+        let leap = ts("2024-01-31T00:00:00Z");
+        let lines = vec![term_line(0, 1, false, 1)];
+        assert_eq!(
+            compute_due_date_from_lines(non_leap, &lines).expect("compute"),
+            ts("2026-02-28T00:00:00Z")
+        );
+        assert_eq!(
+            compute_due_date_from_lines(leap, &lines).expect("compute"),
+            ts("2024-02-29T00:00:00Z")
+        );
+    }
+
+    #[test]
+    fn end_of_month_plus_days_rolls_correctly_across_year_boundary() {
+        let jan = ts("2026-01-15T00:00:00Z");
+        assert_eq!(
+            compute_due_date_from_lines(jan, &[term_line(30, 0, true, 1)]).expect("compute"),
+            ts("2026-03-02T00:00:00Z")
+        );
+
+        let dec = ts("2026-12-10T00:00:00Z");
+        assert_eq!(
+            compute_due_date_from_lines(dec, &[term_line(15, 0, true, 1)]).expect("compute"),
+            ts("2027-01-15T00:00:00Z")
+        );
+    }
+
+    #[test]
+    fn multi_installment_term_uses_latest_maturity_date() {
+        let invoice_date = ts("2026-03-01T00:00:00Z");
+        let lines = vec![
+            AccountPaymentTermLine {
+                value: PaymentTermValue::Percent,
+                value_amount: 50.0,
+                ..term_line(0, 0, false, 1)
+            },
+            term_line(30, 0, false, 2),
+        ];
+        assert_eq!(
+            compute_due_date_from_lines(invoice_date, &lines).expect("compute"),
+            ts("2026-03-31T00:00:00Z")
+        );
+    }
 }

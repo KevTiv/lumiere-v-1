@@ -4,6 +4,7 @@ import {
   expectNoAppError,
   gotoModule,
   openEntityCreate,
+  openManufacturingOrderActions,
   selectModuleTab,
 } from "./helpers"
 
@@ -77,7 +78,7 @@ test.describe("Manufacturing module e2e @phase-4", () => {
     await expectNoAppError(page)
   })
 
-  test("seeded manufacturing order opens row dialog when present", async ({ page }) => {
+  test("seeded manufacturing order opens its actions dialog when present", async ({ page }) => {
     await gotoModule(page, "/manufacturing", "manufacturing")
     await openManufacturingTab(page, "orders")
 
@@ -85,8 +86,8 @@ test.describe("Manufacturing module e2e @phase-4", () => {
     const rowCount = await firstRow.count()
     test.skip(rowCount === 0, "No seeded manufacturing orders")
 
-    await firstRow.click()
-    await expect(page.locator('[data-testid^="form-modal-manufacturing-order-row-"]')).toBeVisible()
+    const rowTestId = await firstRow.getAttribute("data-testid")
+    await openManufacturingOrderActions(page, rowTestId!.replace("entity-row-", ""))
 
     await page
       .locator('[data-testid^="form-modal-manufacturing-order-row-"]')

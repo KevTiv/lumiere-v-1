@@ -15,7 +15,7 @@ use crate::accounting::journal_entries::{
     AddAccountMoveLineParams,
 };
 use crate::accounting::money::validate_pilot_money_amount;
-use crate::accounting::payment_terms::account_payment_term;
+use crate::accounting::payment_terms::{account_payment_term, compute_invoice_due_date};
 use crate::accounting::relations::{
     require_active_account, require_active_currency_id, require_active_journal, require_active_tax,
     require_active_tax_ids, require_contact_in_scope,
@@ -451,6 +451,15 @@ pub fn create_manual_account_invoice(
             );
         }
     }
+    let resolved_due_date = match params.invoice_date_due {
+        Some(due) => due,
+        None => compute_invoice_due_date(
+            ctx,
+            organization_id,
+            params.invoice_date,
+            params.invoice_payment_term_id,
+        )?,
+    };
 
     let counterpart = require_active_account(
         ctx,
@@ -508,7 +517,7 @@ pub fn create_manual_account_invoice(
         state: AccountMoveState::Draft,
         date: params.date,
         invoice_date: Some(params.invoice_date),
-        invoice_date_due: params.invoice_date_due,
+        invoice_date_due: Some(resolved_due_date),
         invoice_payment_term_id: params.invoice_payment_term_id,
         invoice_origin: None,
         invoice_partner_display_name: Some(partner.display_name.clone()),
@@ -603,7 +612,7 @@ pub fn create_manual_account_invoice(
     counterpart_line.price_unit = amount_total;
     counterpart_line.partner_id = Some(params.partner_id);
     counterpart_line.exclude_from_invoice_tab = true;
-    counterpart_line.expected_pay_date = params.invoice_date_due;
+    counterpart_line.expected_pay_date = Some(resolved_due_date);
     counterpart_line.expected_pay_date_currency_id = Some(params.currency_id);
     counterpart_line.expected_pay_date_amount = amount_total;
     counterpart_line.expected_pay_date_residual = amount_total;

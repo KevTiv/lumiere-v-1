@@ -3,25 +3,28 @@ import { expect, test } from "@playwright/test"
 import { expectCanonicalPickingFocus } from "./inventory-picking-fixtures"
 
 import {
-  selectModuleTab,
   chooseFirstEnabledOption,
   chooseSelectOptionByLabel,
   expectFormModalVisible,
   fetchAccountSelectLabelByInternalType,
   fetchDraftCreditNoteMoveIdForReturnOrder,
+  fetchDraftInvoiceMoveIdForSaleOrder,
+  fetchFulfillmentPickingIdBySaleOrderId,
   fetchLeadIdByName,
   fetchOpportunityIdByName,
   fetchReturnOrderIdBySaleOrderId,
   fetchSaleOrderIdByOpportunityId,
   fetchSaleOrderSelectLabel,
   fetchSalesInvoiceJournalLabel,
-  fetchFulfillmentPickingIdBySaleOrderId,
   fillField,
   gotoModule,
+  openCreateInvoiceFromOrder,
   openEntityCreate,
   postDraftInvoiceViaUi,
   scalarQueryId,
   selectEntityRowById,
+  selectModuleTab,
+  selectOpportunitiesList,
   smokeName,
   submitForm,
   waitForAuditLogEntry,
@@ -35,8 +38,6 @@ import {
   waitForSaleOrderDraftInQuery,
   waitForSaleOrderLineExists,
   waitForSaleOrderLineQtyDelivered,
-  fetchDraftInvoiceMoveIdForSaleOrder,
-  openCreateInvoiceFromOrder,
 } from "./helpers"
 
 async function fetchExactExchangeOrderId(page: import("@playwright/test").Page, returnOrderId: number) {
@@ -137,7 +138,7 @@ test.describe("MVP sales returns (RMA)", { tag: "@p0" }, () => {
 
     const opportunityName = `${leadName} - Opportunity`
     await gotoModule(page, "/crm", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     const opportunityId = await fetchOpportunityIdByName(page, opportunityName)
 
     await openEntityCreate(page, "/crm", "crm", "opportunity-lines", "add-opportunity-line")
@@ -157,7 +158,7 @@ test.describe("MVP sales returns (RMA)", { tag: "@p0" }, () => {
     await waitForOpportunityLineExists(page, opportunityId)
 
     await gotoModule(page, "/crm", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     await selectEntityRowById(page, opportunityId)
     await waitForEntityActionEnabled(page, "entity-action-convert-opp-order")
     await page.getByTestId("entity-action-convert-opp-order").click()

@@ -32,14 +32,28 @@ import {
   type POSOrder,
 } from "@/lib/finance-types"
 
+/** Map each semantic/category thumbnail background to an AA-contrast (>= 4.5:1) foreground in both light and dark modes. */
+const THUMBNAIL_FOREGROUND_BY_BG: Record<string, string> = {
+  "bg-primary": "text-primary-foreground",
+  "bg-accent": "text-accent-foreground",
+  "bg-destructive": "text-destructive-foreground",
+  "bg-info": "text-info-foreground",
+  "bg-success": "text-success-foreground",
+  "bg-warning": "text-warning-foreground",
+  "bg-secondary": "text-secondary-foreground",
+  "bg-muted": "text-foreground",
+  "bg-card": "text-card-foreground",
+}
+
 function ProductThumbnail({ product, className }: { product: POSProduct; className: string }) {
+  const foregroundClass = THUMBNAIL_FOREGROUND_BY_BG[product.imageColor] ?? "text-white dark:text-neutral-50"
   return (
     <div
       aria-hidden="true"
       className={cn(
         "flex shrink-0 items-center justify-center font-bold",
         product.imageColor,
-        product.imageColor === "bg-accent" ? "text-accent-foreground" : "text-white",
+        foregroundClass,
         className
       )}
     >
@@ -408,7 +422,7 @@ export function POSPage({
                     key={product.id}
                     disabled={!register.sessionId || cartLocked}
                     onClick={() => addToCart(product)}
-                    className="flex min-w-0 flex-col rounded-xl border bg-background p-2 text-left transition-colors [overflow-wrap:anywhere] hover:border-primary/50 hover:shadow-md @lg/register:p-3"
+                    className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-2 text-left text-card-foreground transition-colors [overflow-wrap:anywhere] hover:border-primary/60 hover:shadow-md @lg/register:p-3"
                   >
                     <ProductThumbnail
                       product={product}
@@ -433,7 +447,7 @@ export function POSPage({
                     key={product.id}
                     disabled={!register.sessionId || cartLocked}
                     onClick={() => addToCart(product)}
-                    className="w-full flex items-center gap-3 p-3 rounded-lg border bg-background hover:border-primary/50 text-left transition-colors active:scale-[0.99]"
+                    className="w-full flex items-center gap-3 p-3 rounded-lg border border-border bg-card text-card-foreground hover:border-primary/60 text-left transition-colors active:scale-[0.99]"
                   >
                     <ProductThumbnail product={product} className="size-10 rounded-lg" />
                     <div className="flex-1 min-w-0">

@@ -853,6 +853,71 @@ pub fn create_project_change_order(
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChangeOrderHourAllocation {
+    Proportional,
+    TargetTask(u64),
+}
+
+fn parse_change_order_hour_allocation(metadata: Option<&str>) -> ChangeOrderHourAllocation {
+    let Some(raw) = metadata else {
+        return ChangeOrderHourAllocation::Proportional;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return ChangeOrderHourAllocation::Proportional;
+    };
+    let mode = value
+        .get("hour_allocation_mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or("proportional");
+    if mode == "target_task" {
+        if let Some(task_id) = value.get("target_task_id").and_then(|v| {
+            v.as_u64()
+                .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+        }) {
+            return ChangeOrderHourAllocation::TargetTask(task_id);
+        }
+    }
+    ChangeOrderHourAllocation::Proportional
+}
+
+fn round_hours_hundredths(value: f64) -> f64 {
+    (value * 100.0).round() / 100.0
+}
+
+/// Deterministically distribute a planned-hours delta across ordered `(task_id, planned_hours)`
+/// pairs. Uses proportional weighting by current `planned_hours` when total planned hours > 0,
+/// falling back to an even split otherwise. Each resulting `planned_hours` is clamped to `>= 0.0`.
+fn compute_change_order_hour_allocations(tasks: &[(u64, f64)], delta: f64) -> Vec<(u64, f64)> {
+    if tasks.is_empty() || delta.abs() <= f64::EPSILON {
+        return Vec::new();
+    }
+    if tasks.len() == 1 {
+        let (task_id, current) = tasks[0];
+        return vec![(task_id, round_hours_hundredths((current + delta).max(0.0)))];
+    }
+
+    let total_planned: f64 = tasks.iter().map(|(_, hours)| hours.max(0.0)).sum();
+    let count = tasks.len();
+    let mut allocated_delta = 0.0_f64;
+    let mut result = Vec::with_capacity(count);
+
+    for (index, &(task_id, current)) in tasks.iter().enumerate() {
+        let share = if index + 1 == count {
+            round_hours_hundredths(delta - allocated_delta)
+        } else if total_planned > f64::EPSILON {
+            round_hours_hundredths(delta * (current.max(0.0) / total_planned))
+        } else {
+            round_hours_hundredths(delta / (count as f64))
+        };
+        allocated_delta = round_hours_hundredths(allocated_delta + share);
+        let new_planned = round_hours_hundredths((current + share).max(0.0));
+        result.push((task_id, new_planned));
+    }
+
+    result
+}
+
 #[reducer]
 pub fn apply_project_change_order(
     ctx: &ReducerContext,
@@ -882,6 +947,29 @@ pub fn apply_project_change_order(
     if co.state == "cancelled" {
         return Err("Change order is cancelled".to_string());
     }
+
+    let allocation_strategy = parse_change_order_hour_allocation(params.metadata.as_deref());
+    let target_task = if co.planned_hours_delta.abs() > f64::EPSILON {
+        if let ChangeOrderHourAllocation::TargetTask(target_task_id) = allocation_strategy {
+            let task = ctx
+                .db
+                .project_task()
+                .id()
+                .find(&target_task_id)
+                .ok_or("Target task not found")?;
+            if task.project_id != Some(co.project_id)
+                || task.organization_id != organization_id
+                || task.company_id != company_id
+            {
+                return Err("Target task does not belong to this project".to_string());
+            }
+            Some(task)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
 
     let old_values = serde_json::json!({
         "state": co.state,
@@ -925,21 +1013,23 @@ pub fn apply_project_change_order(
         });
     }
 
-    // Distribute planned_hours_delta across root tasks (or store on a synthetic task note via metadata).
+    // Apply planned_hours_delta either to a caller-selected target task or proportionally across
+    // deterministically ordered root tasks (falling back to all project tasks when none are roots).
+    let mut updated_task_ids: Vec<u64> = Vec::new();
     if co.planned_hours_delta.abs() > f64::EPSILON {
-        let mut tasks: Vec<_> = ctx
-            .db
-            .project_task()
-            .iter()
-            .filter(|t| {
-                t.project_id == Some(co.project_id)
-                    && t.organization_id == organization_id
-                    && t.company_id == company_id
-                    && t.parent_id.is_none()
-            })
-            .collect();
-        if tasks.is_empty() {
-            tasks = ctx
+        if let Some(mut task) = target_task {
+            let new_planned =
+                round_hours_hundredths((task.planned_hours + co.planned_hours_delta).max(0.0));
+            let task_id = task.id;
+            task.planned_hours = new_planned;
+            task.remaining_hours =
+                round_hours_hundredths((new_planned - task.effective_hours).max(0.0));
+            task.write_uid = ctx.sender();
+            task.write_date = ctx.timestamp;
+            ctx.db.project_task().id().update(task);
+            updated_task_ids.push(task_id);
+        } else {
+            let mut tasks: Vec<_> = ctx
                 .db
                 .project_task()
                 .iter()
@@ -947,16 +1037,34 @@ pub fn apply_project_change_order(
                     t.project_id == Some(co.project_id)
                         && t.organization_id == organization_id
                         && t.company_id == company_id
+                        && t.parent_id.is_none()
                 })
                 .collect();
-        }
-        if let Some(mut task) = tasks.into_iter().next() {
-            let new_planned = (task.planned_hours + co.planned_hours_delta).max(0.0);
-            task.planned_hours = new_planned;
-            task.remaining_hours = (new_planned - task.effective_hours).max(0.0);
-            task.write_uid = ctx.sender();
-            task.write_date = ctx.timestamp;
-            ctx.db.project_task().id().update(task);
+            if tasks.is_empty() {
+                tasks = ctx
+                    .db
+                    .project_task()
+                    .iter()
+                    .filter(|t| {
+                        t.project_id == Some(co.project_id)
+                            && t.organization_id == organization_id
+                            && t.company_id == company_id
+                    })
+                    .collect();
+            }
+            tasks.sort_by_key(|t| (t.sequence, t.id));
+            let inputs: Vec<(u64, f64)> = tasks.iter().map(|t| (t.id, t.planned_hours)).collect();
+            let updates = compute_change_order_hour_allocations(&inputs, co.planned_hours_delta);
+            for (mut task, (_, new_planned)) in tasks.into_iter().zip(updates.into_iter()) {
+                let task_id = task.id;
+                task.planned_hours = new_planned;
+                task.remaining_hours =
+                    round_hours_hundredths((new_planned - task.effective_hours).max(0.0));
+                task.write_uid = ctx.sender();
+                task.write_date = ctx.timestamp;
+                ctx.db.project_task().id().update(task);
+                updated_task_ids.push(task_id);
+            }
         }
     }
 
@@ -975,6 +1083,11 @@ pub fn apply_project_change_order(
     refresh_project_margin_snapshot(ctx, organization_id, company_id, co.project_id);
     refresh_project_earned_value_snapshot(ctx, organization_id, company_id, co.project_id);
 
+    let (hour_allocation_mode, target_task_id) = match allocation_strategy {
+        ChangeOrderHourAllocation::Proportional => ("proportional", None),
+        ChangeOrderHourAllocation::TargetTask(id) => ("target_task", Some(id)),
+    };
+
     write_audit_log_v2(
         ctx,
         organization_id,
@@ -990,6 +1103,9 @@ pub fn apply_project_change_order(
                     "revised_budget": co.revised_budget,
                     "revised_planned_hours": co.revised_planned_hours,
                     "rate_delta_percent": co.rate_delta_percent,
+                    "hour_allocation_mode": hour_allocation_mode,
+                    "target_task_id": target_task_id,
+                    "updated_task_ids": updated_task_ids,
                 })
                 .to_string(),
             ),
@@ -2081,4 +2197,59 @@ pub fn apply_pending_project_integration_intents(
         ctx.db.project_integration_intent().id().update(intent);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_hour_allocation_defaults_to_proportional() {
+        assert_eq!(
+            parse_change_order_hour_allocation(None),
+            ChangeOrderHourAllocation::Proportional
+        );
+        assert_eq!(
+            parse_change_order_hour_allocation(Some("not json")),
+            ChangeOrderHourAllocation::Proportional
+        );
+        assert_eq!(
+            parse_change_order_hour_allocation(Some(r#"{"hour_allocation_mode":"proportional"}"#)),
+            ChangeOrderHourAllocation::Proportional
+        );
+    }
+
+    #[test]
+    fn parse_hour_allocation_reads_target_task_id() {
+        assert_eq!(
+            parse_change_order_hour_allocation(Some(
+                r#"{"hour_allocation_mode":"target_task","target_task_id":42}"#
+            )),
+            ChangeOrderHourAllocation::TargetTask(42)
+        );
+        assert_eq!(
+            parse_change_order_hour_allocation(Some(
+                r#"{"hour_allocation_mode":"target_task","target_task_id":"99"}"#
+            )),
+            ChangeOrderHourAllocation::TargetTask(99)
+        );
+    }
+
+    #[test]
+    fn compute_hour_allocations_distributes_proportionally_and_preserves_total() {
+        let updated = compute_change_order_hour_allocations(&[(1, 30.0), (2, 70.0)], 40.0);
+        assert_eq!(updated, vec![(1, 42.0), (2, 98.0)]);
+    }
+
+    #[test]
+    fn compute_hour_allocations_splits_evenly_when_current_hours_are_zero() {
+        let updated = compute_change_order_hour_allocations(&[(1, 0.0), (2, 0.0), (3, 0.0)], 10.0);
+        assert_eq!(updated, vec![(1, 3.33), (2, 3.33), (3, 3.34)]);
+    }
+
+    #[test]
+    fn compute_hour_allocations_clamps_negative_deltas_at_zero() {
+        let updated = compute_change_order_hour_allocations(&[(1, 5.0)], -20.0);
+        assert_eq!(updated, vec![(1, 0.0)]);
+    }
 }

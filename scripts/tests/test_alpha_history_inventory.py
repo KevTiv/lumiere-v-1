@@ -25,8 +25,10 @@ class ScopeTests(unittest.TestCase):
         self.assertIsNotNone(declaration)
         # These surfaces use their owning record, revision, or run reads. They
         # are inventoried without enabling the generic Activity entry point.
+        # Helpdesk has no private history producer yet, and the Activity log
+        # (forensics) is itself the history reader.
         without_generic_activity = {
-            "farm-batches", "ai-harness", "ai-skills",
+            "farm-batches", "ai-harness", "ai-skills", "helpdesk", "forensics",
         }
         self.assertCountEqual(set(scope) - without_generic_activity, re.findall(r'"([^"]+)"', declaration[1]))
 
@@ -182,9 +184,16 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(set(self.payload["scope"]["surfaces"]), set(inventory.MODULES))
         service_surfaces = {path["surface"] for path in self.payload["service_paths"]}
         for row in self.payload["surfaces"]:
-            if row["surface"] != "overview":
+            if row["surface"] not in inventory.READER_SURFACES:
                 self.assertTrue(row["operation_candidates"] > 0 or row["surface"] in service_surfaces, row)
         self.assertEqual(self.payload["summary"]["runtime_certified"], 0)
+
+    def test_read_only_views_are_not_history_producers(self):
+        source = "spacetimedb/src/helpdesk/related_records.rs"
+        self.assertTrue(inventory.is_read_only_view(ROOT, "helpdesk_related_record_read", source))
+        self.assertFalse(inventory.is_read_only_view(ROOT, "set_helpdesk_related_record", source))
+        self.assertNotIn("helpdesk_related_record_read", self.rows)
+        self.assertIn("set_helpdesk_related_record", self.rows)
 
     def test_canonical_ids_and_native_locations_are_unique(self):
         ids = [row["operation_id"] for row in self.rows.values() if row["operation_id"]]

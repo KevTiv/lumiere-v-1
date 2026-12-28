@@ -1,6 +1,12 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { isFirstTestOrganization } from "@/lib/first-org-exposure"
+import { canManagePlatformAiProfile } from "@/lib/platform-ai-authority"
 import { SettingsClient } from "./settings-client"
+
+export const metadata: Metadata = {
+  title: "Settings",
+}
 
 export default async function SettingsPage({
   searchParams,
@@ -15,6 +21,7 @@ export default async function SettingsPage({
       organizationId={session?.organizationId}
       firstOrgProfile={firstOrgProfile}
       financeSetup={firstOrgProfile && params.section === "finance-setup"}
+      canManagePlatformProfile={session ? canManagePlatformAiProfile(session) : false}
     />
   )
 }

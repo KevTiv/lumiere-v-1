@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
+import { calendarDayKey } from "@lumiere/ui/lib/calendar-dates"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { useAgreementDocuments } from "@lumiere/query-hooks/hooks/documents"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
@@ -60,7 +61,7 @@ function stateBadgeVariant(
 }
 
 function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10)
+  return calendarDayKey(new Date())
 }
 
 const AGREEMENTS_BREADCRUMBS = [

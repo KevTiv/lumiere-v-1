@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { SubscriptionsClient } from "./subscriptions-client"
+
+export const metadata: Metadata = {
+  title: "Subscriptions",
+}
 
 const SSR_RESOURCES = [
   // Account and journal projections load after active-company resolution in the browser.

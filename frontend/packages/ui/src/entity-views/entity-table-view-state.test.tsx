@@ -241,6 +241,6 @@ describe("EntityTable saved view", () => {
     const headers = await screen.findAllByTestId("entity-group-row")
     // Groups run in value order: "confirmed" fills the first page before "draft" starts.
     expect(headers[0]?.textContent).toContain("Confirmed15")
-    expect(screen.getAllByTestId("entity-group-sum-total")[0]?.textContent).toBe("$150.00")
+    expect(screen.getAllByTestId("entity-group-sum-total")[0]?.textContent).toBe("150.00 (currency unavailable)")
   })
 })

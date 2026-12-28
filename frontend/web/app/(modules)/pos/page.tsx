@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { PosClient } from "./pos-client"
+
+export const metadata: Metadata = {
+  title: "Point of Sale",
+}
 
 const SSR_RESOURCES = [
   "products",

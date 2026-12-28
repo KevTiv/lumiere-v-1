@@ -7,6 +7,17 @@ import {
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { stbTimestampMicros } from "@lumiere/erp-shared/stb-timestamp"
 
+export const REPORT_CHOICES = [
+  "trialBalance",
+  "profitAndLoss",
+  "balanceSheet",
+  "cashFlow",
+  "agedReceivable",
+  "agedPayable",
+] as const
+
+export type ReportChoice = (typeof REPORT_CHOICES)[number]
+
 export type ReportContextProjection = {
   dateFrom?: unknown
   date_from?: unknown
@@ -30,6 +41,8 @@ export type ReportRow = ReportContextProjection & {
   currencyId?: unknown
   resultCurrencyId?: unknown
   comparisonMode?: unknown
+  reportData?: unknown
+  report_data?: unknown
 }
 
 export function reportTag(value: unknown): string {
@@ -155,4 +168,148 @@ export function reportDisplayName(row: ReportRow, missing: string): string {
     label: entityScalarText(row.name),
     missing,
   })
+}
+
+export type AgingReportKind = "receivable" | "payable"
+
+export function agingKindForReportType(reportType: unknown): AgingReportKind | null {
+  switch (reportTag(reportType)) {
+    case "agedreceivable":
+      return "receivable"
+    case "agedpayable":
+      return "payable"
+    default:
+      return null
+  }
+}
+
+export interface AgingPartnerRow {
+  readonly partnerId: string
+  readonly partnerName: string | null
+  readonly current: number
+  readonly d1_30: number
+  readonly d31_60: number
+  readonly d61_90: number
+  readonly d90Plus: number
+  readonly total: number
+}
+
+export interface AgingReportData {
+  readonly kind: AgingReportKind
+  readonly partners: AgingPartnerRow[]
+  readonly totals: {
+    readonly current: number
+    readonly d1_30: number
+    readonly d31_60: number
+    readonly d61_90: number
+    readonly d90Plus: number
+    readonly total: number
+  }
+}
+
+function finiteAmount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0
+}
+
+interface RawAgingPartnerRow {
+  partner_id?: unknown
+  partnerId?: unknown
+  partner_name?: unknown
+  partnerName?: unknown
+  current?: unknown
+  d1_30?: unknown
+  d31_60?: unknown
+  d61_90?: unknown
+  d90_plus?: unknown
+  d90Plus?: unknown
+  total?: unknown
+}
+
+export function parseAgingReportData(report: ReportRow): AgingReportData | null {
+  const kindFromType = agingKindForReportType(report.reportType)
+  const raw = entityScalarText(report.reportData ?? report.report_data)
+  if (!raw) {
+    return kindFromType
+      ? {
+          kind: kindFromType,
+          partners: [],
+          totals: { current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90Plus: 0, total: 0 },
+        }
+      : null
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== "object") return null
+  const extra = (parsed as { extra?: unknown }).extra
+  if (!extra || typeof extra !== "object") {
+    return kindFromType
+      ? {
+          kind: kindFromType,
+          partners: [],
+          totals: { current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90Plus: 0, total: 0 },
+        }
+      : null
+  }
+  const extraObj = extra as { aging?: unknown; partners?: unknown }
+  const kind: AgingReportKind | null =
+    extraObj.aging === "receivable"
+      ? "receivable"
+      : extraObj.aging === "payable"
+        ? "payable"
+        : kindFromType
+  if (!kind) return null
+
+  const rawPartners = Array.isArray(extraObj.partners) ? extraObj.partners : []
+  const partners: AgingPartnerRow[] = []
+  let current = 0
+  let d1_30 = 0
+  let d31_60 = 0
+  let d61_90 = 0
+  let d90Plus = 0
+  let total = 0
+
+  for (const item of rawPartners) {
+    if (!item || typeof item !== "object") continue
+    const row = item as RawAgingPartnerRow
+    const partnerIdRaw = row.partner_id ?? row.partnerId
+    if (partnerIdRaw == null) continue
+    const partnerId = String(partnerIdRaw)
+    const partnerNameRaw = row.partner_name ?? row.partnerName
+    const partnerName =
+      typeof partnerNameRaw === "string" && partnerNameRaw.trim() !== ""
+        ? partnerNameRaw.trim()
+        : null
+    const c = finiteAmount(row.current)
+    const b1 = finiteAmount(row.d1_30)
+    const b2 = finiteAmount(row.d31_60)
+    const b3 = finiteAmount(row.d61_90)
+    const b4 = finiteAmount(row.d90_plus ?? row.d90Plus)
+    const t = typeof row.total === "number" && Number.isFinite(row.total) ? row.total : c + b1 + b2 + b3 + b4
+    partners.push({
+      partnerId,
+      partnerName,
+      current: c,
+      d1_30: b1,
+      d31_60: b2,
+      d61_90: b3,
+      d90Plus: b4,
+      total: t,
+    })
+    current += c
+    d1_30 += b1
+    d31_60 += b2
+    d61_90 += b3
+    d90Plus += b4
+    total += t
+  }
+
+  return {
+    kind,
+    partners,
+    totals: { current, d1_30, d31_60, d61_90, d90Plus, total },
+  }
 }

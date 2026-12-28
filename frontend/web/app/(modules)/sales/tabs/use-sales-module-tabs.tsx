@@ -8,9 +8,9 @@ import {
   Button,
   EntityView,
   InvoiceListView,
-  buildModuleTabHref,
   saleOrdersWithBoard,
 } from '@lumiere/ui';
+import { quickCreateHref } from '@lumiere/ui/lib/quick-create';
 import type { EntityRow, EntityTableConfig, FormConfig, ModuleConfig } from '@lumiere/ui';
 import { createPageContentSection } from '@lumiere/ui/lib/page-composition';
 import { withDashboardSections } from '@lumiere/ui/lib/dashboard-sections';
@@ -374,7 +374,7 @@ export function useSalesModuleTabs({
                   onSelectInvoice={(inv) =>
                     pushRoute(`/accounting/invoices/${encodeURIComponent(String(inv.id))}`)
                   }
-                  onCreateInvoice={() => pushRoute(buildModuleTabHref('accounting', 'invoices'))}
+                  onCreateInvoice={() => pushRoute(quickCreateHref('invoice'))}
                   worklistScope={{
                     organizationId,
                     companyId: operatingCompanyId,

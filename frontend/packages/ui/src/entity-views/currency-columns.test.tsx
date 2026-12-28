@@ -49,7 +49,9 @@ describe("currency columns", () => {
   })
 
   it("are right-aligned by default, in brackets and tinted when negative, and keep their own renderers", () => {
-    const [total, fee, custom] = scoped(({ children }) => <>{children}</>)
+    const [total, fee, custom] = scoped(({ children }) => (
+      <CurrencyFormatProvider defaultCode="USD">{children}</CurrencyFormatProvider>
+    ))
     expect(total.align).toBe("right")
     expect(fee.align).toBe("right")
     expect(custom.render?.(1, {})).toBe("mine")
@@ -60,6 +62,14 @@ describe("currency columns", () => {
     const positive = render(<>{fee.render?.(12.5, {})}</>)
     expect(positive.container.querySelector(".text-destructive")).toBeNull()
     expect(positive.container.textContent).toBe("$12.50")
+    positive.unmount()
+
+    const [, unscopedFee] = scoped(({ children }) => <>{children}</>)
+    const unknownNegative = render(<>{unscopedFee.render?.(-12.5, {})}</>)
+    expect(unknownNegative.container.querySelector(".text-destructive")?.textContent).toBe(
+      "-12.50 (currency unavailable)",
+    )
+    unknownNegative.unmount()
   })
 
   it("follow the provider's row currency field when a column names none, and its own key first", () => {

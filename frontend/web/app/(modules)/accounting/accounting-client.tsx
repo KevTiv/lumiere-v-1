@@ -15,7 +15,7 @@ import type { AccountMove as LedgerMove } from "@lumiere/ui/lib/accounting-types
 import { AccountingAuthoringPreview, hasAccountingAuthoringPreview } from "./accounting-authoring-preview"
 import type { FormValues } from "@lumiere/ui/lib/form-types"
 import { ReconciliationMoveLineProvider } from "@lumiere/ui/forms/reconciliation-move-line-picker"
-import { useCallback, useMemo, useRef } from "react"
+import { useCallback, useEffect, useMemo, useRef } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useErpSession } from "@lumiere/erp-session"
@@ -434,6 +434,38 @@ function AccountingClientReady({
     invoiceSheetRecord,
     setModuleFormWorkspace,
   } = ui
+
+  const createIntentOpened = useRef(false)
+  useEffect(() => {
+    const intent = searchParams.get("create")
+    if (intent !== "journal-entry") {
+      createIntentOpened.current = false
+      return
+    }
+    if (!companyAvailable || permissionsReady === false || createIntentOpened.current) return
+    const journalEntryState = dataState["journal-entries"]
+    if (journalEntryState.status === "loading") return
+    createIntentOpened.current = true
+    const params = new URLSearchParams(searchParams.toString())
+    params.delete("create")
+    const canCreateJournalEntry = checkPermission("account_move", "create").allowed
+    if (canCreateJournalEntry && journalEntryState.status === "ready") {
+      params.set("tab", "journal-entries")
+      setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" })
+    }
+    const query = params.toString()
+    router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false })
+  }, [
+    checkPermission,
+    companyAvailable,
+    dataState,
+    journalEntryFormConfig,
+    pathname,
+    permissionsReady,
+    router,
+    searchParams,
+    setQuickActionForm,
+  ])
 
   const quickActionConfig = quickActionForm?.form ?? journalEntryFormConfig
   const renderAccountingAuthoringPreview = (values: FormValues, form: FormConfig) => {

@@ -10,9 +10,12 @@ import { useQuery } from "@tanstack/react-query"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { assistantAllows, draftPermissions } from "@/lib/assistant-permissions"
 import { DashboardHeader, MissingOrganization, Button, Label, useRBAC } from "@lumiere/ui"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@lumiere/ui/components/tabs"
+import { useAiActionDraftInbox } from "@lumiere/query-hooks/hooks/ai-action-drafts"
+import { AiActionDraftsClient } from "../ai-action-drafts/ai-action-drafts-client"
 import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { Badge } from "@lumiere/ui/components/badge"
@@ -54,21 +57,66 @@ function hasValidOrganizationId(value?: number): value is number {
   return value != null && value > 0
 }
 
-export function ApprovalsClient({ organizationId }: { organizationId?: number }) {
+export function ApprovalsClient({
+  organizationId,
+  initialView = "approvals",
+  draftId,
+}: {
+  organizationId?: number
+  initialView?: "approvals" | "ai-drafts"
+  draftId?: number
+}) {
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
-  return <ApprovalsLoaded organizationId={organizationId} />
+  return <ApprovalsLoaded organizationId={organizationId} initialView={initialView} draftId={draftId} />
 }
 
-function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
+function ApprovalsLoaded({
+  organizationId,
+  initialView,
+  draftId,
+}: {
+  organizationId: number
+  initialView: "approvals" | "ai-drafts"
+  draftId?: number
+}) {
   const { t } = useTranslation()
+  const router = useRouter()
   const searchParams = useSearchParams()
   const session = useErpSession()
   const { identity } = session
   const rbac = useRBAC()
   const { checkPermission, permissionsReady, currentUser, roles, policies } = rbac
   const drafts = draftPermissions(assistantAllows(rbac, session.organizationId === organizationId ? identity : null))
+  const requestedView = searchParams.get("view") === "ai-drafts" ? "ai-drafts" : initialView
+  const activeView: "approvals" | "ai-drafts" =
+    requestedView === "ai-drafts" && drafts.read ? "ai-drafts" : "approvals"
   const canReviewRules = permissionsReady === true && checkPermission("module:workflows", "read").allowed
   const operatingCompanyId = useOperatingCompanyId(organizationId)
+  const aiDraftScopeKey = JSON.stringify([identity, organizationId, operatingCompanyId])
+  const aiDraftInboxQuery = useAiActionDraftInbox(
+    organizationId,
+    drafts.read && Boolean(identity) && operatingCompanyId != null && session.activeCompanyReady === true,
+    aiDraftScopeKey,
+    operatingCompanyId ?? undefined,
+  )
+  const pendingAiDraftsCount = useMemo(
+    () =>
+      (aiDraftInboxQuery.data ?? []).filter(
+        (row) => String(row.companyId) === String(operatingCompanyId) && String(row.status ?? "").toLowerCase() === "pending",
+      ).length,
+    [aiDraftInboxQuery.data, operatingCompanyId],
+  )
+  const setActiveView = (nextView: string) => {
+    const params = new URLSearchParams(searchParams.toString())
+    if (nextView === "ai-drafts") {
+      params.set("view", "ai-drafts")
+    } else {
+      params.delete("view")
+      params.delete("draft")
+    }
+    const qs = params.toString()
+    router.replace(qs ? `/approvals?${qs}` : "/approvals", { scroll: false })
+  }
   const { target: compositionTarget, slot: compositionSlot } = usePageCompositionActionSlot()
   const exactRequested = searchParams.has("taskId") || searchParams.has("taskCompany")
   const exactTaskId = approvalRequestTarget(searchParams.get("taskId"), searchParams.get("taskCompany"), operatingCompanyId)
@@ -213,19 +261,8 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
     setCommentText("")
   }
 
-  return (
-    <div className="space-y-(--group-gap)" data-testid="module-view-approvals">
-      <DashboardHeader
-        secondaryAction={compositionSlot}
-        title={t("approvals.review.title", { defaultValue: "Approval inbox" })}
-        description={t("approvals.inboxDescription", { defaultValue: "Review requests for the selected company. Open a record before you approve or reject it." })}
-      />
-      {drafts.read && (
-        <Link href="/approvals?view=ai-drafts" className="inline-flex items-center gap-2 text-sm text-primary hover:underline">
-          <FilePenLine className="size-4" aria-hidden /> Review AI drafts
-        </Link>
-      )}
-      <OperationalPageComposition
+  const approvalInboxContent = (
+    <OperationalPageComposition
         moduleId="approvals"
         title={t("approvals.review.title", { defaultValue: "Approval inbox" })}
         actionTarget={compositionTarget}
@@ -587,6 +624,48 @@ function ApprovalsLoaded({ organizationId }: { organizationId: number }) {
           </section>}
         </div>
       </OperationalPageComposition>
+  )
+
+  return (
+    <div className="space-y-(--group-gap)" data-testid="module-view-approvals">
+      <DashboardHeader
+        secondaryAction={activeView === "approvals" ? compositionSlot : undefined}
+        title={t("approvals.review.title", { defaultValue: "Approval inbox" })}
+        description={t("approvals.inboxDescription", { defaultValue: "Review requests for the selected company. Open a record before you approve or reject it." })}
+      />
+      {drafts.read ? (
+        <Tabs value={activeView} onValueChange={setActiveView} className="space-y-(--group-gap)">
+          <TabsList>
+            <TabsTrigger value="approvals" data-testid="approvals-tab-requests">
+              {t("approvals.review.title", { defaultValue: "Approval inbox" })}
+              {!read.isError && !loading && pendingTasks.length > 0 ? (
+                <Badge variant="secondary" className="ml-1.5 px-1.5 py-0 text-xs">
+                  {pendingTasks.length}
+                </Badge>
+              ) : null}
+            </TabsTrigger>
+            <TabsTrigger value="ai-drafts" data-testid="approvals-tab-ai-drafts">
+              <FilePenLine className="mr-1.5 size-3.5" aria-hidden />
+              {t("aiHarness.decomposed.approvals.tab", { defaultValue: "AI drafts" })}
+              {pendingAiDraftsCount > 0 ? (
+                <Badge variant="secondary" className="ml-1.5 px-1.5 py-0 text-xs">
+                  {pendingAiDraftsCount}
+                </Badge>
+              ) : null}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="ai-drafts" className="mt-0">
+            <AiActionDraftsClient organizationId={organizationId} draftId={draftId} />
+          </TabsContent>
+
+          <TabsContent value="approvals" className="mt-0">
+            {approvalInboxContent}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        approvalInboxContent
+      )}
     </div>
   )
 }

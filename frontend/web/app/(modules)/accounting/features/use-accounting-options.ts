@@ -43,6 +43,7 @@ import {
 import { toast } from "sonner"
 import { enumTag, isInvoiceLikeMoveType } from "@/lib/accounting-post-draft"
 import { copyAsRecord, moveTypeTag, paymentTermIsActive } from "./accounting-helpers"
+import { paymentOptionLabel, registrableInvoicesForPayment } from "../invoice-actions"
 import type { AccountingDataBundle } from "./use-accounting-data"
 import type { AccountingDialogState } from "./use-accounting-dialog-state"
 
@@ -76,6 +77,7 @@ export function useAccountingOptions({
     setShowCreateBill,
     setCsvKind,
     intercompanyTxCreateModel,
+    registerPaymentForId,
   } = ui
 
   const fiscalYearNameById = useMemo(() => {
@@ -198,11 +200,31 @@ export function useAccountingOptions({
     if (rows.length === 0) {
       return [{ value: "", label: t("common.noData"), disabled: true }]
     }
-    return rows.map((pt) => ({
-      value: String(pt.id ?? ""),
-      label: String(pt.name ?? pt.id ?? ""),
-    }))
-  }, [paymentTerms, t])
+    const linesByTerm = new Map<
+      string,
+      Array<{ days: number; months: number; daysAfterEndOfMonth: boolean; sequence: number }>
+    >()
+    for (const line of paymentTermLines as EntityRow[]) {
+      const termId = String(line.paymentTermId ?? line.payment_term_id ?? "")
+      if (!termId) continue
+      const bucket = linesByTerm.get(termId) ?? []
+      bucket.push({
+        days: Number(line.days ?? 0),
+        months: Number(line.months ?? 0),
+        daysAfterEndOfMonth: Boolean(line.daysAfterEndOfMonth ?? line.days_after_end_of_month),
+        sequence: Number(line.sequence ?? 0),
+      })
+      linesByTerm.set(termId, bucket)
+    }
+    return rows.map((pt) => {
+      const id = String(pt.id ?? "")
+      return {
+        value: id,
+        label: String(pt.name ?? pt.id ?? ""),
+        lines: linesByTerm.get(id) ?? [],
+      }
+    })
+  }, [paymentTerms, paymentTermLines, t])
 
   const currencySelectOptions = useMemo(() => currencyOptionsFromRows(currencies), [currencies])
   const invoiceCurrencyOptions = useMemo(() => currencies.map((row) => {
@@ -424,20 +446,6 @@ export function useAccountingOptions({
     return opts.length > 0 ? opts : [{ value: "", label: "—", disabled: true }]
   }, [allMoves])
 
-  const paymentSelectOptions = useMemo(() => {
-    const rows = accountPayments as EntityRow[]
-    if (rows.length === 0) return [{ value: "", label: "—", disabled: true }]
-    return rows.map((row) => {
-      const id = String(row.id ?? "")
-      const ref = String(row.ref ?? row.name ?? "").trim()
-      const amount = row.amount != null ? String(row.amount) : ""
-      const label = ref
-        ? `${ref}${amount ? ` (${amount})` : ""}`
-        : `Payment #${id}${amount ? ` (${amount})` : ""}`
-      return { value: id, label }
-    })
-  }, [accountPayments])
-
   // Relation-aware labels: build Maps once from subscribed rows (ACC-RI-016).
   // Invoice partner display keeps `invoicePartnerDisplayName` snapshots on moves;
   // picker FKs (partner/journal/account/currency/company/origin) use these live maps.
@@ -467,6 +475,22 @@ export function useAccountingOptions({
       .map((o) => ({ id: o.value, name: o.label }))
     return buildCurrencyLabelMap(rows)
   }, [currencySelectOptions])
+  const currencyCodeMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const option of invoiceCurrencyOptions) {
+      if (option.value) map.set(option.value, option.code ?? option.label)
+    }
+    return map
+  }, [invoiceCurrencyOptions])
+
+  const paymentSelectOptions = useMemo(() => {
+    const rows = accountPayments as EntityRow[]
+    if (rows.length === 0) return [{ value: "", label: "—", disabled: true }]
+    return rows.map((row) => ({
+      value: String(row.id ?? ""),
+      label: paymentOptionLabel(row, { partnerLabelMap, currencyLabelMap: currencyCodeMap }),
+    }))
+  }, [accountPayments, partnerLabelMap, currencyCodeMap])
   const sourceDocumentLabelMap = useMemo(
     () =>
       buildSourceDocumentLabelMap([
@@ -567,8 +591,12 @@ export function useAccountingOptions({
     const posted = (allMoves as EntityRow[]).filter(
       (m) => accountMoveState.id(m.state) === "Posted" && moveTypeTag(m) === "Entry",
     )
-    const fromApi = accountMoveRowsToSelectOptions(posted)
-    if (fromApi.length > 0) return fromApi
+    if (posted.length > 0) {
+      return posted.map((row) => ({
+        value: String(row.id ?? ""),
+        label: paymentOptionLabel(row, { partnerLabelMap, currencyLabelMap: currencyCodeMap }),
+      }))
+    }
     return [
       {
         value: "",
@@ -576,7 +604,7 @@ export function useAccountingOptions({
         disabled: true,
       },
     ]
-  }, [allMoves, t])
+  }, [allMoves, partnerLabelMap, currencyCodeMap, t])
 
   const openInvoiceMoveSelectOptions = useMemo(() => {
     const open = (allMoves as EntityRow[]).filter((m) => {
@@ -585,8 +613,12 @@ export function useAccountingOptions({
       if (accountMoveState.id(m.state) !== "Posted") return false
       return Number(m.amountResidual ?? 0) > 0.001
     })
-    const fromApi = accountMoveRowsToSelectOptions(open)
-    if (fromApi.length > 0) return fromApi
+    if (open.length > 0) {
+      return open.map((row) => ({
+        value: String(row.id ?? ""),
+        label: paymentOptionLabel(row, { partnerLabelMap, currencyLabelMap: currencyCodeMap }),
+      }))
+    }
     return [
       {
         value: "",
@@ -594,7 +626,29 @@ export function useAccountingOptions({
         disabled: true,
       },
     ]
-  }, [allMoves, t])
+  }, [allMoves, partnerLabelMap, currencyCodeMap, t])
+
+  const registerPaymentInvoiceOptions = useMemo(() => {
+    if (registerPaymentForId == null) return openInvoiceMoveSelectOptions
+    const selectedPayment = (accountPayments as EntityRow[]).find(
+      (p) => String(p.id ?? "") === registerPaymentForId.toString(),
+    )
+    if (!selectedPayment) return openInvoiceMoveSelectOptions
+    const matching = registrableInvoicesForPayment(allMoves as EntityRow[], selectedPayment)
+    if (matching.length > 0) {
+      return matching.map((row) => ({
+        value: String(row.id ?? ""),
+        label: paymentOptionLabel(row, { partnerLabelMap, currencyLabelMap: currencyCodeMap }),
+      }))
+    }
+    return [
+      {
+        value: "",
+        label: t("accounting.forms.reconcilePaymentInvoice.fields.noInvoiceMoves"),
+        disabled: true,
+      },
+    ]
+  }, [registerPaymentForId, accountPayments, allMoves, openInvoiceMoveSelectOptions, partnerLabelMap, currencyCodeMap, t])
 
   const fixedAssetSelectOptions = useMemo(
     () =>
@@ -685,6 +739,7 @@ export function useAccountingOptions({
     consolidationAccountSelectOptions,
     postedPaymentMoveSelectOptions,
     openInvoiceMoveSelectOptions,
+    registerPaymentInvoiceOptions,
     fixedAssetSelectOptions,
     intercompanyOriginDocumentOptions,
     analyticAccountSelectOptions,

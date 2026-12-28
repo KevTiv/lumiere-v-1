@@ -67,11 +67,15 @@ export function LowStockPanel({
     [companies],
   )
 
-  const [selectedCompanyId, setSelectedCompanyId] = useState<string>(() => {
-    if (defaultCompanyId && defaultCompanyId > 0) return String(defaultCompanyId)
-    const first = companyOptions[0]
-    return first?.value ?? ""
-  })
+  const [chosenCompanyId, setSelectedCompanyId] = useState<string | null>(null)
+  const defaultCompany = companyOptions.find(
+    ({ value }) => defaultCompanyId != null && defaultCompanyId > 0 && value === String(defaultCompanyId),
+  )
+  const selectedCompanyId =
+    companyOptions.find(({ value }) => value === chosenCompanyId)?.value ??
+    defaultCompany?.value ??
+    companyOptions[0]?.value ??
+    ""
   const [threshold, setThreshold] = useState("5")
 
   const handleRun = async () => {

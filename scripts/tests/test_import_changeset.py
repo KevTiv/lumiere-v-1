@@ -103,7 +103,7 @@ class Comparison(unittest.TestCase):
         rows = json.loads((SCRIPTS.parent / "frontend/web/lib/alpha-import-coverage.json").read_text())
         states = {op["id"]: [op["module"], op["native"].get("scope"),
                              op["savedTask"]["state"], op["served"]] for op in rows}
-        self.assertEqual(len(states), 79)
+        self.assertEqual(len(states), 84)
         self.assertEqual(fixture["operations"], states)
 
     def test_compatibility_and_stale_grants(self):

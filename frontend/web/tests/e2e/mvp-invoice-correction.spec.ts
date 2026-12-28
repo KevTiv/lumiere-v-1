@@ -2,7 +2,6 @@ import { matchesOperationResponse } from "./operation-response"
 import { expect, test } from "@playwright/test"
 
 import {
-  selectModuleTab,
   chooseFirstEnabledOption,
   chooseSelectOptionByLabel,
   expectFormModalVisible,
@@ -17,11 +16,14 @@ import {
   fillField,
   gotoModule,
   openAccountingTab,
+  openCreateInvoiceFromOrder,
   openEntityCreate,
   openInvoiceDetailModalFromRecordSheet,
   postDraftCreditNoteMove,
   postDraftInvoiceViaUi,
   selectEntityRowForAction,
+  selectModuleTab,
+  selectOpportunitiesList,
   smokeName,
   submitForm,
   waitForAuditLogEntry,
@@ -32,7 +34,6 @@ import {
   waitForSaleOrderDraftInQuery,
   waitForSaleOrderLineExists,
   waitForSaleOrderLineQtyDelivered,
-  openCreateInvoiceFromOrder,
 } from "./helpers"
 
 /**
@@ -83,7 +84,7 @@ test.describe("MVP invoice correction", { tag: "@p0" }, () => {
 
     const opportunityName = `${leadName} - Opportunity`
     await gotoModule(page, "/crm", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     const opportunityId = await fetchOpportunityIdByName(page, opportunityName)
 
     await openEntityCreate(page, "/crm", "crm", "opportunity-lines", "add-opportunity-line")
@@ -103,7 +104,7 @@ test.describe("MVP invoice correction", { tag: "@p0" }, () => {
     await waitForOpportunityLineExists(page, opportunityId)
 
     await gotoModule(page, "/crm", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     await selectEntityRowForAction(page, opportunityId, "entity-action-convert-opp-order")
     await page.getByTestId("entity-action-convert-opp-order").click()
     await chooseFirstEnabledOption(page, "pricelistId")

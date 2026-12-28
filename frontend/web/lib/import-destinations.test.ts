@@ -22,12 +22,12 @@ const find = (id: string) => {
   return entry
 }
 
-test("all disconnected paths use registered owners or guided targets, leaving nine explicit holds", () => {
-  assert.equal(alphaImportCoverage.length, 79)
+test("all disconnected paths use registered owners or guided targets, leaving ten explicit holds", () => {
+  assert.equal(alphaImportCoverage.length, 84)
   const disconnected = alphaImportCoverage.filter(
     (entry) => entry.savedTask.state === "not_connected",
   )
-  assert.equal(disconnected.length, 42)
+  assert.equal(disconnected.length, 47)
   const held: string[] = []
   const guided: string[] = []
   for (const entry of disconnected) {
@@ -37,7 +37,10 @@ test("all disconnected paths use registered owners or guided targets, leaving ni
       const url = new URL(owner.href, "https://erp.test")
       assert.equal(url.origin, "https://erp.test")
       assert.equal(url.searchParams.get("companyId"), "7")
-      assert.ok(entry.entryPoints.some((point) => "/" + point.surface === url.pathname))
+      // Products and Warehouse imports open in the merged Inventory workspace.
+      const route = (surface: string) =>
+        surface === "products" || surface === "warehouse" ? "/inventory" : `/${surface}`
+      assert.ok(entry.entryPoints.some((point) => route(point.surface) === url.pathname))
     }
     if (wizard) guided.push(wizard.wizardKey)
     assert.equal(taskPreviewCapability(entry, entry.id, []), undefined)
@@ -55,6 +58,7 @@ test("all disconnected paths use registered owners or guided targets, leaving ni
     "ai-harness",
     "ai-skills",
     "distributor",
+    "forensics",
     "lot",
     "pos",
     "proposals",
@@ -67,8 +71,8 @@ test("all disconnected paths use registered owners or guided targets, leaving ni
 test("recovery uses module tabs and enforces company, permission, and historical replay gates", () => {
   assert.equal(destinationLabel(find("uom")), "Units of measure")
   for (const [id, path] of Object.entries({
-    uom: "/products?tab=products",
-    warehouse: "/warehouse?tab=warehouses",
+    uom: "/inventory?tab=products",
+    warehouse: "/inventory?tab=warehouses",
     stock_quant: "/inventory?tab=stock",
     bank_statement_staging: "/accounting?tab=payment-operations",
     historical_documents_for_payment_replay: "/accounting?tab=journal-entries",
@@ -126,6 +130,6 @@ test("only matching runtime capabilities can return a source group to task previ
   }
   assert.equal(
     destinationActions(entry, access).owner?.href,
-    "/warehouse?tab=recorded-counts&companyId=7",
+    "/inventory?tab=recorded-counts&companyId=7",
   )
 })

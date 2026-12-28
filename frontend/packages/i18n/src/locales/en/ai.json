@@ -3,6 +3,31 @@
     "tenantPrivacy": {
       "tab": "Tenant privacy"
     },
+    "decomposed": {
+      "subtitle": "AI tools now live inside the workspaces where you use them, and admin diagnostics live in Settings.",
+      "movedTitle": "This tool moved to {{destination}}",
+      "openCanonical": "Open in workspace",
+      "adminDiagnosticsTitle": "Admin diagnostics",
+      "adminDiagnosticsDescription": "These diagnostic views are also available under Settings for organization administrators.",
+      "reports": {
+        "title": "Reports & finance reviews",
+        "description": "Report composer, report analysis, and finance reviews now live inside Reports."
+      },
+      "inventory": {
+        "title": "Inventory low stock review",
+        "description": "Low stock AI review now lives inside Inventory."
+      },
+      "approvals": {
+        "title": "AI drafts in Approvals",
+        "description": "Review pending AI-proposed drafts alongside workflow approval requests in Approvals.",
+        "action": "Open AI drafts",
+        "tab": "AI drafts"
+      },
+      "settings": {
+        "title": "AI operations in Settings",
+        "description": "Runs, evidence review, search indexing, AI profile, and tenant privacy live in Settings for administrators."
+      }
+    },
     "groups": {
       "reviews": "Reviews",
       "inspection": "Runs and evidence",

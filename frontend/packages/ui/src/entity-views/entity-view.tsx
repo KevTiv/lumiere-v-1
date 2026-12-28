@@ -152,6 +152,69 @@ export function useScopedEntityDetailConfig(config: EntityDetailConfig): EntityD
 export type EntitySurfaceMode = "table" | "board" | "pivot"
 
 const surfaceModeStorageKey = (configId: string) => `lumiere:entity-view-mode:${configId}`
+const boardStateStorageKey = (configId: string) => `lumiere:entity-board-state:v1:${configId}`
+
+interface StoredBoardState {
+  owner: string
+  route: string
+  search: string
+  filters: Record<string, string>
+}
+
+function readStoredBoardState(
+  configId: string,
+  location: ListLocation | undefined,
+): { search: string; filters: Record<string, string> } {
+  if (!location || typeof window === "undefined") return { search: "", filters: {} }
+  try {
+    const raw = window.sessionStorage.getItem(boardStateStorageKey(configId))
+    if (!raw) return { search: "", filters: {} }
+    const parsed = JSON.parse(raw) as Partial<StoredBoardState> | null
+    if (!parsed || typeof parsed !== "object") return { search: "", filters: {} }
+    if (parsed.owner !== location.owner) {
+      window.sessionStorage.removeItem(boardStateStorageKey(configId))
+      return { search: "", filters: {} }
+    }
+    if (parsed.route !== location.route) return { search: "", filters: {} }
+    const search = typeof parsed.search === "string" && parsed.search.length <= 1024 ? parsed.search : ""
+    const filters: Record<string, string> = {}
+    if (parsed.filters && typeof parsed.filters === "object") {
+      for (const [k, v] of Object.entries(parsed.filters)) {
+        if (typeof v === "string" && v !== "" && v !== ALL_FILTER_VALUE) filters[k] = v
+      }
+    }
+    return { search, filters }
+  } catch {
+    return { search: "", filters: {} }
+  }
+}
+
+function writeStoredBoardState(
+  configId: string,
+  location: ListLocation | undefined,
+  search: string,
+  filters: Record<string, string>,
+) {
+  if (!location || typeof window === "undefined") return
+  try {
+    const activeFilters = Object.fromEntries(
+      Object.entries(filters).filter(([, v]) => v && v !== ALL_FILTER_VALUE),
+    )
+    if (!search && Object.keys(activeFilters).length === 0) {
+      window.sessionStorage.removeItem(boardStateStorageKey(configId))
+      return
+    }
+    const payload: StoredBoardState = {
+      owner: location.owner,
+      route: location.route,
+      search,
+      filters: activeFilters,
+    }
+    window.sessionStorage.setItem(boardStateStorageKey(configId), JSON.stringify(payload))
+  } catch {
+    /* Session storage may be unavailable. */
+  }
+}
 
 export interface StoredSurfaceState {
   mode: EntitySurfaceMode
@@ -346,9 +409,35 @@ export function EntityView({
     setPivotColumnKey(key)
     storeSurfaceMode(config.id, surfaceMode, key)
   }
-  const [boardSearch, setBoardSearch] = useState("")
-  // Board filters mirror the table's select filters; they are not persisted.
-  const [boardFilters, setBoardFilters] = useState<Record<string, string>>({})
+  const [boardSearch, setBoardSearch] = useState(() => readStoredBoardState(config.id, listLocation).search)
+  const [boardFilters, setBoardFilters] = useState<Record<string, string>>(
+    () => readStoredBoardState(config.id, listLocation).filters,
+  )
+  const boardLocationOwner = listLocation?.owner
+  const boardLocationRoute = listLocation?.route
+  useEffect(() => {
+    if (!boardLocationOwner || !boardLocationRoute) return
+    const restored = readStoredBoardState(config.id, {
+      owner: boardLocationOwner,
+      route: boardLocationRoute,
+      onSort: () => undefined,
+    })
+    setBoardSearch(restored.search)
+    setBoardFilters(restored.filters)
+  }, [config.id, boardLocationOwner, boardLocationRoute])
+  const updateBoardSearch = (next: string) => {
+    setBoardSearch(next)
+    writeStoredBoardState(config.id, listLocation, next, boardFilters)
+  }
+  const updateBoardFilters = (
+    updater: Record<string, string> | ((prev: Record<string, string>) => Record<string, string>),
+  ) => {
+    setBoardFilters((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater
+      writeStoredBoardState(config.id, listLocation, boardSearch, next)
+      return next
+    })
+  }
 
   const plainTableConfig =
     config.view.mode === "table" ? config.view : hybrid ? hybrid.table : null
@@ -429,6 +518,7 @@ export function EntityView({
             aiFocusRowKey={aiFocusRowKey}
             onRowClick={onRowClick}
             isLoading={isLoading}
+            listLocation={listLocation}
             initialFilters={initialFilters}
             onInitialFilterClear={onInitialFilterClear}
             externalFilter={externalFilter}
@@ -479,6 +569,7 @@ export function EntityView({
                           onClick={() => {
                             setBoardSearch("")
                             setBoardFilters({})
+                            writeStoredBoardState(config.id, listLocation, "", {})
                             for (const key of linkedKeys) onInitialFilterClear?.(key)
                           }}
                         >
@@ -491,7 +582,7 @@ export function EntityView({
                         <Input
                           type="search"
                           value={boardSearch}
-                          onChange={(event) => setBoardSearch(event.target.value)}
+                          onChange={(event) => updateBoardSearch(event.target.value)}
                           placeholder={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder}
                           aria-label={hybrid.board.searchPlaceholder ?? tableConfig.searchPlaceholder ?? "Search"}
                           className="min-w-0 w-full"
@@ -507,7 +598,7 @@ export function EntityView({
                         disabled={linkedKeys.has(filter.key) && !onInitialFilterClear}
                         onValueChange={(value) => {
                           if (linkedKeys.has(filter.key)) onInitialFilterClear?.(filter.key)
-                          setBoardFilters((prev) => ({ ...prev, [filter.key]: value }))
+                          updateBoardFilters((prev) => ({ ...prev, [filter.key]: value }))
                         }}
                       >
                         <SelectTrigger

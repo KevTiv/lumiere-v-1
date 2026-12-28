@@ -154,6 +154,7 @@
       }
     },
     "rowActions": {
+      "open": "Order actions",
       "description": "Run workflow actions for the selected record.",
       "runAction": "Run action",
       "importSubmit": "Import",
@@ -240,7 +241,7 @@
       "logTime": "Log time"
     },
     "csvImport": {
-      "description": "Choose a UTF-8 CSV file. Headers must match the import template expected by SpacetimeDB.",
+      "description": "Choose a UTF-8 CSV file. Headers must match the workspace import template.",
       "importMoCsvTitle": "Import manufacturing orders (CSV)",
       "importBomCsvTitle": "Import BOMs (CSV)",
       "importBomLineCsvTitle": "Import BOM lines (CSV)",

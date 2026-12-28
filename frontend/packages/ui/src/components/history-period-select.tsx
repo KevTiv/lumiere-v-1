@@ -461,10 +461,12 @@ export function HistoryPeriodSelect({
             size="sm"
             checked={Boolean(compare) && value !== "all"}
             disabled={compareDisabled}
+            aria-labelledby={id + "-compare-label"}
             onCheckedChange={(checked) => onCompareChange?.(checked)}
             data-testid="history-period-compare"
           />
           <Label
+            id={id + "-compare-label"}
             htmlFor={id + "-compare"}
             className={cn("text-xs font-medium whitespace-nowrap", !compareDisabled && "cursor-pointer")}
           >

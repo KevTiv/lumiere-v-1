@@ -92,6 +92,7 @@ export interface ReportScope {
 export interface ReportCurrency {
   currencyId: number
   minorUnitScale: number
+  currencyCode?: string
 }
 
 export interface SourceRowCount {
@@ -176,6 +177,7 @@ export type PaymentStatus = "Draft" | "Posted" | "Reversed" | "Voided"
 export interface MoneyAmount {
   minorUnits: number
   scale: number
+  currencyCode?: string
 }
 
 export interface SalesLine {

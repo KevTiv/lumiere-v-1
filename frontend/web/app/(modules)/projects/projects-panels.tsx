@@ -3,6 +3,7 @@
 import { useMemo } from "react"
 import { useTranslation } from "@lumiere/i18n"
 import type { QueryRows } from "@lumiere/query-hooks/http"
+import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
 import { capacityPeriod } from "./capacity-view"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
 
@@ -12,7 +13,7 @@ function microsToDateLabel(raw: unknown): string {
   return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
 }
 
-function taskProgress(task: Record<string, unknown>): number {
+function taskProgress(task: EntityRow): number {
   const state = String(task.kanbanState ?? task.state ?? "")
   if (state === "Done" || task.isClosed) return 100
   if (state === "Cancelled") return 0
@@ -34,9 +35,9 @@ export function ProjectGanttPanel({
   const rows = useMemo(() => {
     const projectName = new Map<string, string>()
     for (const p of projects) {
-      projectName.set(String((p as Record<string, unknown>).id), String((p as Record<string, unknown>).name ?? ""))
+      projectName.set(String((p as EntityRow).id), String((p as EntityRow).name ?? ""))
     }
-    return (tasks as Record<string, unknown>[])
+    return (tasks as EntityRow[])
       .filter((tk) => !tk.isClosed && String(tk.kanbanState) !== "Cancelled")
       .sort((a, b) => Number(a.dateDeadline ?? 0) - Number(b.dateDeadline ?? 0))
       .map((tk) => ({
@@ -111,6 +112,7 @@ export function ProjectGanttPanel({
 
 export function ResourceAllocationPanel({
   employees,
+  projects = [],
   hrResources,
   allocations,
   capacity,
@@ -121,6 +123,7 @@ export function ResourceAllocationPanel({
   onBookAllocation,
 }: {
   employees: QueryRows
+  projects?: QueryRows
   hrResources: QueryRows
   allocations: QueryRows
   capacity: QueryRows
@@ -192,18 +195,25 @@ export function ResourceAllocationPanel({
     for (const e of employees as Record<string, unknown>[]) {
       empName.set(String(e.id), String(e.name ?? ""))
     }
+    const projName = new Map<string, string>()
+    for (const p of projects as Record<string, unknown>[]) {
+      projName.set(String(p.id), String(p.name ?? ""))
+    }
     return (allocations as Record<string, unknown>[])
       .filter((a) => a.active !== false)
-      .map((a) => ({
-        id: String(a.id),
-        employee: empName.get(String(a.employeeId ?? "")) ?? "—",
-        projectId: String(a.projectId ?? ""),
-        hours: Number(a.allocatedHours ?? 0),
-        percent: Number(a.allocationPercent ?? 0),
-        from: microsToDateLabel(a.dateFrom),
-        to: microsToDateLabel(a.dateTo),
-      }))
-  }, [allocations, employees])
+      .map((a) => {
+        const pid = a.projectId != null ? String(a.projectId) : ""
+        return {
+          id: String(a.id),
+          employee: empName.get(String(a.employeeId ?? "")) ?? "—",
+          project: (pid && projName.get(pid)) || (pid ? `#${pid}` : "—"),
+          hours: Number(a.allocatedHours ?? 0),
+          percent: Number(a.allocationPercent ?? 0),
+          from: microsToDateLabel(a.dateFrom),
+          to: microsToDateLabel(a.dateTo),
+        }
+      })
+  }, [allocations, employees, projects])
   const bookingPager = usePagedRows(bookingRows)
   const capacityPager = usePagedRows(capacityRows)
 
@@ -307,7 +317,7 @@ export function ResourceAllocationPanel({
                 {bookingPager.pageRows.map((row) => (
                   <tr key={row.id} className="border-b border-border last:border-0">
                     <td className="px-3 py-2 font-medium">{row.employee}</td>
-                    <td className="px-3 py-2">{row.projectId}</td>
+                    <td className="px-3 py-2">{row.project}</td>
                     <td className="px-3 py-2 text-right">
                       {row.hours > 0 ? `${row.hours}h` : `${row.percent}%`}
                     </td>

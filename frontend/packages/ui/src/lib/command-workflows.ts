@@ -48,11 +48,11 @@ const destinations: readonly Destination[] = [
     href: moduleTabHref("workflows", "deadLetters"), permissions: [["workflow_outbox", "read"]],
   },
   {
-    key: "cycleCount", surfaceId: "warehouse", label: "Start a cycle count", aliases: "count stock|cycle count|inventory count",
+    key: "cycleCount", surfaceId: "inventory", label: "Start a cycle count", aliases: "count stock|cycle count|inventory count",
     href: moduleTabHref("warehouse", "cycle-wizard"), permissions: [["stock_cycle_count", "read"], ["stock_cycle_count", "create"]],
   },
   {
-    key: "reviewCount", surfaceId: "warehouse", label: "Review stock counts", aliases: "review count|count approvals",
+    key: "reviewCount", surfaceId: "inventory", label: "Review stock counts", aliases: "review count|count approvals",
     href: moduleTabHref("warehouse", "cycle-counts"),
     permissions: [
       ["warehouse", "read"], ["warehouse_sync_intent", "read"], ["stock_cycle_count", "read"],
@@ -60,7 +60,7 @@ const destinations: readonly Destination[] = [
     ],
   },
   {
-    key: "lowStock", surfaceId: "warehouse", label: "Low stock", aliases: "low stock|stock alerts",
+    key: "lowStock", surfaceId: "inventory", label: "Low stock", aliases: "low stock|stock alerts",
     href: ownerQueueHref("lowStockProducts"), permissions: [["stock_quant", "read"]],
   },
   {

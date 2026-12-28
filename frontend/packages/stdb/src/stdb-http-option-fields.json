@@ -6761,6 +6761,7 @@
     "description",
     "sale_ok",
     "purchase_ok",
+    "available_in_pos",
     "active",
     "is_published"
   ],

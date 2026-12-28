@@ -1,11 +1,14 @@
-import Link from "next/link"
+import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { getStdbSession } from "@/lib/api-session"
 import { sessionPermissionCheck } from "@/lib/session-permissions"
 import { draftPermissions } from "@/lib/assistant-permissions"
-import { AiActionDraftsClient } from "../ai-action-drafts/ai-action-drafts-client"
 import { FormalWork } from "../formalities/work-list"
 import { ApprovalsClient } from "./approvals-client"
+
+export const metadata: Metadata = {
+  title: "Approvals",
+}
 
 export default async function ApprovalsPage({ searchParams }: {
   searchParams: Promise<{ view?: string; draft?: string }>
@@ -15,10 +18,13 @@ export default async function ApprovalsPage({ searchParams }: {
     if (!session?.organizationId || !draftPermissions(sessionPermissionCheck(session)).read) notFound()
     const draftId = query.draft == null ? undefined : Number(query.draft)
     if (draftId != null && (!Number.isSafeInteger(draftId) || draftId <= 0 || String(draftId) !== query.draft)) notFound()
-    return <>
-      <Link href="/approvals" className="text-sm text-primary hover:underline">All approvals</Link>
-      <AiActionDraftsClient organizationId={session.organizationId} draftId={draftId} />
-    </>
+    return (
+      <ApprovalsClient
+        organizationId={session.organizationId}
+        initialView="ai-drafts"
+        draftId={draftId}
+      />
+    )
   }
   return (
     <>

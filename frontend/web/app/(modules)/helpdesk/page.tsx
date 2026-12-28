@@ -1,6 +1,11 @@
+import type { Metadata } from "next"
 import { getStdbSession } from "@/lib/api-session"
 import { serverPrefetchQueryLists } from "@/lib/server-query"
 import { HelpdeskClient } from "./helpdesk-client"
+
+export const metadata: Metadata = {
+  title: "Helpdesk",
+}
 
 const SSR_RESOURCES = [
   "helpdesk-tickets",

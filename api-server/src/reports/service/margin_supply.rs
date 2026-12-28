@@ -5,7 +5,7 @@ use stdb_client::StdbClient;
 use crate::{
     error::ApiError,
     reports::{
-        common::{ReportCurrency, ReportEnvelope, ReportKey, SourceRowCount},
+        common::{ReportEnvelope, ReportKey, SourceRowCount},
         daily_business_summary::SaleState,
         margin_supply::{
             margin_supply_outlook, MarginProductRow, MarginReplenishmentRow, MarginSaleLineRow,
@@ -16,8 +16,8 @@ use crate::{
 };
 
 use super::{
-    query_company, query_company_rows_by_id_column, query_typed, scope_for, source_watermark,
-    ReportPreview, ValidatedPreviewRequest, QUERY_LIMIT,
+    query_company, query_company_rows_by_id_column, query_report_currency, query_typed, scope_for,
+    source_watermark, ReportPreview, ValidatedPreviewRequest, QUERY_LIMIT,
 };
 
 #[derive(Deserialize)]
@@ -97,16 +97,14 @@ pub(super) async fn preview_margin_supply_outlook(
         request.scenario,
     );
 
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     Ok(ReportPreview::MarginSupplyOutlookV1(ReportEnvelope {
         report_key: ReportKey::MarginSupplyOutlookV1,
         schema_version: 1,
         scope: scope_for(&company, &window),
         generated_at: generated_at.clone(),
         generated_by: identity_hex.into(),
-        currency: ReportCurrency {
-            currency_id: company.currency_id,
-            minor_unit_scale: 2,
-        },
+        currency,
         source_watermark: source_watermark(
             &window,
             generated_at,

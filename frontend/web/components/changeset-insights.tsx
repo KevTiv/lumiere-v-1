@@ -21,7 +21,7 @@ import {
   type Scope,
 } from "../lib/changeset-insights/model"
 
-type Surface = "sales" | "accounting" | "reports" | "products" | "warehouse" | "overview"
+type Surface = "sales" | "accounting" | "reports" | "inventory" | "overview"
 type Props = Scope & { surface: Surface | "harness" }
 const pageSize = 5
 const button = "rounded-md border bg-background px-2 py-1 text-sm disabled:opacity-50"
@@ -342,9 +342,7 @@ export function PageChangesetInsights({
     [
       "sales",
       "accounting",
-      ...(surface === "overview"
-        ? []
-        : [surface === "products" || surface === "warehouse" ? "inventory" : surface]),
+      ...(surface === "overview" ? [] : [surface]),
     ].every((name) => checkPermission(`module:${name}`, "read").allowed)
   const scope = moduleBackfillReadScope(session, organizationId, canRead)
   if (!scope) return null

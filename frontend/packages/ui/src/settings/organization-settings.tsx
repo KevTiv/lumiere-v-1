@@ -13,7 +13,12 @@ import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
 import { Building, Save, Loader2, Cloud, MessageCircle, ExternalLink, Upload, Trash2 } from "lucide-react"
-import { useDelegatedAdminScopes, useGrantDelegatedAdminScope, useRevokeDelegatedAdminScope } from "@lumiere/query-hooks/hooks/auth"
+import {
+  useDelegatedAdminScopes,
+  useGrantDelegatedAdminScope,
+  useRevokeDelegatedAdminScope,
+  useSettingsUsers,
+} from "@lumiere/query-hooks/hooks/auth"
 import { useOrgMasterCsvImportMutations } from "@lumiere/query-hooks/hooks/org-master-csv-imports"
 import {
   useCompanies,
@@ -74,6 +79,10 @@ type OrgMasterCsvKind =
 
 function strVal(v: unknown): string {
   return v == null ? "" : String(v)
+}
+
+function normalizeIdentityKey(value: string): string {
+  return value.trim().toLowerCase().replace(/^0x/, "")
 }
 
 function companyIdFromForm(data: Record<string, unknown>): string {
@@ -327,6 +336,23 @@ export function OrganizationSettings({
     checkPermission(CSV_IMPORT_CONTRACTS[kind].resource, "create").allowed
   const canManageReference = isAdmin() || checkPermission("admin:organization", "manage").allowed
   const canManagePrivacyOps = isAdmin() || checkPermission("admin:organization", "manage").allowed
+  const { data: orgUsers = [] } = useSettingsUsers(canManagePrivacyOps ? orgBigInt : 0n)
+  const userByIdentity = useMemo(() => {
+    const map = new Map<string, { name: string; email: string }>()
+    for (const user of orgUsers) {
+      const key = normalizeIdentityKey(user.id)
+      if (key) map.set(key, { name: user.name.trim(), email: user.email.trim() })
+    }
+    return map
+  }, [orgUsers])
+  const delegatedAdminUserLabel = (identity: string) => {
+    const matched = userByIdentity.get(normalizeIdentityKey(identity))
+    if (!matched) return identity
+    if (matched.name && matched.email && matched.name !== matched.email) {
+      return `${matched.name} (${matched.email})`
+    }
+    return matched.name || matched.email || identity
+  }
 
   const [settings, setSettings] = useState({
     name: "",
@@ -919,6 +945,8 @@ export function OrganizationSettings({
                       const companyName =
                         companies.find((c) => String(c.id) === companyId)?.name ?? companyId
                       const identity = String(row.userIdentity ?? "")
+                      const personLabel = delegatedAdminUserLabel(identity)
+                      const hasResolvedPerson = personLabel !== identity
                       const active = row.isActive !== false
                       return (
                         <li
@@ -927,6 +955,9 @@ export function OrganizationSettings({
                         >
                           <div>
                             <div className="font-medium">{strVal(companyName)}</div>
+                            {hasResolvedPerson ? (
+                              <div className="text-sm text-foreground">{personLabel}</div>
+                            ) : null}
                             <div className="font-mono text-xs text-muted-foreground">{identity}</div>
                             {!active ? (
                               <Badge variant="secondary" className="mt-1">
@@ -940,7 +971,22 @@ export function OrganizationSettings({
                               variant="outline"
                               size="sm"
                               disabled={revokeDelegatedAdmin.isPending}
-                              onClick={() => {
+                              onClick={async () => {
+                                const confirmed = await confirmDialog({
+                                  title: t("settings.organization.privacy.delegatedAdminRevokeConfirmTitle", {
+                                    defaultValue: "Revoke delegated administrator?",
+                                  }),
+                                  description: t("settings.organization.privacy.delegatedAdminRevokeConfirm", {
+                                    user: personLabel,
+                                    company: strVal(companyName),
+                                    defaultValue:
+                                      "Remove delegated administrator access for {{user}} on {{company}}?",
+                                  }),
+                                  confirmLabel: t("settings.organization.privacy.delegatedAdminRevoke", {
+                                    defaultValue: "Revoke",
+                                  }),
+                                })
+                                if (!confirmed) return
                                 void revokeDelegatedAdmin
                                   .mutateAsync(scopeId)
                                   .then(() => {

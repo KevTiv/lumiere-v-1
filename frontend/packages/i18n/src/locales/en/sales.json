@@ -60,7 +60,7 @@
       "createReturnReason": "Reason (optional)",
       "confirmedToast": "Sales order confirmed",
       "quotationAcceptedToast": "Quotation accepted",
-      "quotationSentToast": "Quotation sent",
+      "quotationSentToast": "Quotation marked as sent",
       "summary": "Order summary"
     },
     "dashboard": {
@@ -127,7 +127,7 @@
         "cpqName": "CPQ constraint name",
         "cpqRuleJson": "Rule JSON",
         "externalRef": "External reference",
-        "idempotencyKey": "Idempotency key",
+        "idempotencyKey": "Request reference",
         "intentId": "Request ID",
         "intentOrderId": "Sale order ID",
         "intentProvider": "Provider",
@@ -252,6 +252,7 @@
       "keep": "Keep",
       "listPrice": "List {{price}}",
       "noProductMatches": "No products match",
+      "createProduct": "Create product",
       "priceHelp": "Leave the price empty to use the order's pricelist. Taxes are applied when the line is saved.",
       "product": "Product",
       "productFallback": "Product {{id}}",
@@ -922,7 +923,7 @@
     },
     "actions": {
       "confirmSelected": "Confirm",
-      "sendQuotation": "Send quotation",
+      "sendQuotation": "Mark as sent",
       "editOrder": "Edit order",
       "editOrderLine": "Edit order line",
       "cancelOrders": "Cancel orders",
@@ -1039,12 +1040,12 @@
       "steps": {
         "add-products": {
           "title": "Add products to this quotation",
-          "description": "Choose products and quantities, then review prices and totals before sending.",
+          "description": "Choose products and quantities, then review prices and totals before marking as sent.",
           "action": "Add products"
         },
         "send": {
-          "title": "Review and send the quotation",
-          "description": "Check products, prices and delivery details before marking the quotation as sent."
+          "title": "Mark the quotation as sent",
+          "description": "Check products, prices and delivery details, then mark the quotation as sent. This updates the status only and does not email the customer."
         },
         "accept": {
           "title": "Record the customer’s acceptance",

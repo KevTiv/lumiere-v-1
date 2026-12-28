@@ -74,7 +74,7 @@ function isLikelyImageSrc(value: string): boolean {
 
 /**
  * The ISO 4217 code in a row's currency field, upper-cased; undefined for anything else (missing,
- * numeric ids, unknown codes) so callers fall back to the default currency.
+ * numeric ids, unknown codes) so callers do not fabricate a currency symbol.
  */
 export function resolveCurrencyCode(raw: unknown): string | undefined {
   const value = unwrapEntityValue(raw)
@@ -102,25 +102,46 @@ function numberFormat(locale: string | undefined, options?: Intl.NumberFormatOpt
 
 let warnedMissingCurrency = false
 
+export const CURRENCY_UNAVAILABLE_LABEL = "currency unavailable"
+
 /**
  * An amount in a currency, grouped and placed the way `locale` writes it, with the currency's own
  * number of decimals (e.g. none for RWF) and the accountant convention for negatives, "(1,200.00)".
- * `currencyCode` falls back to USD when it is not an ISO code.
+ * When `currencyCode` is absent or not a valid ISO 4217 code, renders a plain formatted number
+ * with a "currency unavailable" indicator instead of assuming USD.
  */
 export function formatCurrencyAmount(
   value: number,
   currencyCode?: string,
-  options?: { locale?: string; /** Short form for tiles and axes: "$1.2M". */ compact?: boolean },
+  options?: {
+    locale?: string
+    /** Short form for tiles and axes: "$1.2M". */
+    compact?: boolean
+    /** Fraction digits used when currency is unavailable (defaults to 2 unless compact). */
+    fractionDigits?: number
+  },
 ): string {
   const resolved = resolveCurrencyCode(currencyCode)
-  if (!resolved && !warnedMissingCurrency && process.env.NODE_ENV === "development") {
-    // A silent USD fallback hides figures that never told us their currency; say so once in dev.
-    warnedMissingCurrency = true
-    console.warn("formatCurrencyAmount: no valid currency code, showing USD. Pass the row or company currency.")
+  if (!resolved) {
+    if (!warnedMissingCurrency && process.env.NODE_ENV === "development") {
+      // A missing currency code must never be relabeled as USD; warn once in dev.
+      warnedMissingCurrency = true
+      console.warn(
+        "formatCurrencyAmount: no valid currency code; showing plain number with currency unavailable. Pass the row or company currency.",
+      )
+    }
+    const digits = options?.fractionDigits ?? 2
+    const formatted = numberFormat(
+      options?.locale,
+      options?.compact
+        ? { notation: "compact" as const }
+        : { minimumFractionDigits: digits, maximumFractionDigits: digits },
+    ).format(value)
+    return `${formatted} (${CURRENCY_UNAVAILABLE_LABEL})`
   }
   return numberFormat(options?.locale, {
     style: "currency",
-    currency: resolved ?? "USD",
+    currency: resolved,
     currencySign: "accounting",
     ...(options?.compact ? { notation: "compact" as const } : {}),
   }).format(value)
@@ -131,7 +152,7 @@ export function formatEntityFieldValue(
   type: string | undefined,
   badgeVariants?: Record<string, string>,
   badgeLabels?: Record<string, string>,
-  /** ISO code for `type: "currency"`; USD when absent or not a valid code. */
+  /** ISO code for `type: "currency"`; renders plain number + "currency unavailable" when absent or invalid. */
   currencyCode?: string,
   /** BCP 47 tag for numbers and amounts (default en-US); dates keep following the browser. */
   locale?: string,
@@ -185,7 +206,10 @@ export function formatEntityFieldValue(
 
     case "boolean":
       return (
-        <Badge variant={value ? "default" : "secondary"}>
+        <Badge
+          variant={value ? "secondary" : "outline"}
+          className={value ? "font-normal text-foreground" : "font-normal text-muted-foreground"}
+        >
           {value ? "Yes" : "No"}
         </Badge>
       )

@@ -7,9 +7,14 @@ import {
   crmActivityQueues,
   crmActivityTarget,
   crmDealsNeedingAttention,
+  crmOpportunityBoardMoveParams,
+  crmOpportunityVisibleOnBoard,
   crmWorkflowActions,
   type CrmActionContext,
 } from "./crm-workflow"
+import { createInstance } from "i18next"
+import { opportunitiesTableConfig, resolveOpportunityCustomerLabel } from "@lumiere/ui/lib/crm-entity-configs"
+import { newOpportunityForm } from "@lumiere/ui/lib/crm-form-configs"
 import { toCreateActivityParams, toConvertLeadParams } from "../../../lib/crm-create-params"
 
 const ready: CrmActionContext = {
@@ -87,6 +92,51 @@ test("won and lost deals offer only valid next steps", () => {
     crmWorkflowActions("opportunity", { isLost: true }, ready).map((a) => a.id),
     ["followUp", "edit"],
   )
+})
+
+test("pipeline defaults to board view, keeps won deals visible, shows customer on cards, and includes customer field", async () => {
+  const t = await createInstance().init({ lng: "en", resources: {} })
+  const partnerMap = new Map([["14", "Willow Design"]])
+  const tableConfig = opportunitiesTableConfig(t, { partnerLabelMap: partnerMap })
+  assert.equal(tableConfig.view.mode, "table-or-board")
+  if (tableConfig.view.mode === "table-or-board") {
+    assert.equal(tableConfig.view.defaultView, "board")
+    assert.equal(tableConfig.view.board.card.fields?.[0]?.key, "partnerName")
+  }
+  assert.equal(resolveOpportunityCustomerLabel({ partnerName: "Acme" }, partnerMap), "Acme")
+  assert.equal(resolveOpportunityCustomerLabel({ partnerId: 14 }, partnerMap), "Willow Design")
+  assert.equal(resolveOpportunityCustomerLabel({ partnerId: 999 }, partnerMap), undefined)
+
+  // Won deals remain visible on the pipeline board; lost deals stay hidden.
+  assert.equal(crmOpportunityVisibleOnBoard({ isWon: false, isLost: false }), true)
+  assert.equal(crmOpportunityVisibleOnBoard({ isWon: true, isLost: false }), true)
+  assert.equal(crmOpportunityVisibleOnBoard({ isWon: false, isLost: true }), false)
+
+  // Moving to a won stage marks Won; moving a won deal off a won stage explicitly reopens it.
+  assert.deepEqual(crmOpportunityBoardMoveParams({ isWon: false }, 4n, true), {
+    stageId: 4n,
+    desiredState: { tag: "Won" },
+  })
+  assert.deepEqual(crmOpportunityBoardMoveParams({ isWon: true }, 2n, false), {
+    stageId: 2n,
+    desiredState: { tag: "Open" },
+  })
+  assert.deepEqual(crmOpportunityBoardMoveParams({ isWon: false }, 2n, false), {
+    stageId: 2n,
+  })
+
+  // Create opportunity form exposes a searchable partnerId customer select.
+  const form = newOpportunityForm(
+    t,
+    [{ value: "1", label: "Qualified" }],
+    [{ value: "14", label: "Willow Design" }],
+  )
+  const partnerField = form.sections
+    .flatMap((section) => section.fields)
+    .find((field) => field.name === "partnerId")
+  assert.ok(partnerField && partnerField.type === "select")
+  assert.equal(partnerField.searchable, true)
+  assert.deepEqual(partnerField.options, [{ value: "14", label: "Willow Design" }])
 })
 
 test("personal activity queues respect ownership, CRM targets, deletion and calendar-day boundaries", () => {

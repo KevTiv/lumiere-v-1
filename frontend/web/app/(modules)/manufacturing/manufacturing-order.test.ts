@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createInstance } from 'i18next';
 
-import { manufacturingCompletionTrend, manufacturingOrderHref, manufacturingOrderStatusBar, producedPercent, workordersOfOrder } from './manufacturing-order';
+import {
+  manufacturingCompletionTrend,
+  manufacturingOrderHref,
+  manufacturingOrderRecordHref,
+  manufacturingOrderStatusBar,
+  manufacturingRowClickTarget,
+  producedPercent,
+  workordersOfOrder,
+} from './manufacturing-order';
 
 const i18n = createInstance();
 void i18n.init({
@@ -13,9 +21,30 @@ void i18n.init({
 const t = i18n.t.bind(i18n);
 const stateOf = (state: string) => ({ state: { tag: state } });
 
-test('an order links to its own page', () => {
+test('an order links to its own page and navigates on row click', () => {
   assert.equal(manufacturingOrderHref({ id: 9 }), '/manufacturing/orders/9');
   assert.equal(manufacturingOrderHref({}), undefined);
+  assert.equal(manufacturingOrderRecordHref({ id: 9 }), '/manufacturing/orders/9');
+  assert.equal(
+    manufacturingOrderRecordHref({ id: 9 }, '/manufacturing?tab=orders&filter=state%3AProgress'),
+    '/manufacturing/orders/9?returnTo=%2Fmanufacturing%3Ftab%3Dorders%26filter%3Dstate%253AProgress',
+  );
+  assert.deepEqual(manufacturingRowClickTarget('orders', { id: 9 }), {
+    kind: 'navigate',
+    href: '/manufacturing/orders/9',
+  });
+  assert.deepEqual(
+    manufacturingRowClickTarget('orders', { id: 9 }, '/manufacturing?tab=orders&listSort=name.asc'),
+    {
+      kind: 'navigate',
+      href: '/manufacturing/orders/9?returnTo=%2Fmanufacturing%3Ftab%3Dorders%26listSort%3Dname.asc',
+    },
+  );
+  assert.equal(manufacturingRowClickTarget('orders', {}), undefined);
+  for (const tab of ['boms', 'workorders', 'workcenters']) {
+    assert.deepEqual(manufacturingRowClickTarget(tab, { id: 3 }), { kind: 'dialog' });
+  }
+  assert.equal(manufacturingRowClickTarget('quality', { id: 3 }), undefined);
 });
 
 test('the status bar runs draft to done, with planned only while planned', () => {

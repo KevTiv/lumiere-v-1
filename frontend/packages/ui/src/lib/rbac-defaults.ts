@@ -35,6 +35,7 @@ const KNOWN_ACTIONS = new Set<Action>([
   "validate",
   "confirm",
   "close",
+  "execute",
 ])
 
 function readBool(row: BackendRoleRow, camel: "isSystem" | "isActive"): boolean {
@@ -542,6 +543,14 @@ export const resourceGroups: ResourceGroup[] = [
       { resource: "report_template", label: "Report templates", actions: ["read", "create", "write"] },
       { resource: "scheduled_report", label: "Report schedules", actions: ["read", "create", "write"] },
       { resource: "analytics_metric", label: "Analytics metrics", actions: ["read", "create", "write"] },
+    ],
+  },
+  {
+    id: "inventory-operations",
+    label: "Inventory operations",
+    labelKey: "settings.roles.groups.inventoryOperations",
+    resources: [
+      { resource: "replenishment_rule", label: "Restocking rules", labelKey: "settings.roles.resources.replenishmentRule", actions: ["read", "create", "write", "execute"] },
     ],
   },
   {

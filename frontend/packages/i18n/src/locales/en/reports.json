@@ -16,6 +16,7 @@
       "dashboards": "Dashboards",
       "authoring": "Report authoring",
       "analysis": "Advanced analysis",
+      "aiAnalysis": "AI reviews",
       "unavailable": "This report is unavailable in the selected company or period. Return to saved reports to choose an available report.",
       "unknown": "Unavailable",
       "company": "Company",
@@ -37,7 +38,22 @@
         "profitAndLoss": "Review income, expenses and the result for a period.",
         "balanceSheet": "Review assets, liabilities and equity.",
         "cashFlow": "Review cash movements for a period.",
-        "generalLedger": "Review account movements for a period."
+        "generalLedger": "Review account movements for a period.",
+        "agedReceivable": "Review open customer invoices grouped by overdue aging bucket.",
+        "agedPayable": "Review open vendor bills grouped by overdue aging bucket."
+      },
+      "aging": {
+        "partner": "Partner",
+        "current": "Current",
+        "d1_30": "1–30 days",
+        "d31_60": "31–60 days",
+        "d61_90": "61–90 days",
+        "d90Plus": "90+ days",
+        "total": "Total",
+        "empty": "No open balances found for this aging period.",
+        "captionReceivable": "Aged receivable balances",
+        "captionPayable": "Aged payable balances",
+        "currencyUnavailable": "currency unavailable"
       }
     },
     "moduleTitle": "Reports",
@@ -174,6 +190,7 @@
       "cutoffLabel": "Report window",
       "scope": {
         "company": "Company",
+        "currency": "Currency",
         "localDate": "Local date",
         "dateFrom": "From",
         "dateTo": "To",
@@ -390,7 +407,9 @@
             "balanceSheet": "Balance sheet",
             "profitAndLoss": "Profit & loss",
             "cashFlow": "Cash flow",
-            "generalLedger": "General ledger"
+            "generalLedger": "General ledger",
+            "agedReceivable": "Aged receivable",
+            "agedPayable": "Aged payable"
           },
           "comparisonMode": "Comparison",
           "comparisonOptions": {
@@ -952,7 +971,7 @@
   },
   "forensics": {
     "page": {
-      "title": "Forensics",
+      "title": "Activity log",
       "description": "Incident tracking and analysis",
       "activityDescription": "Inspect recorded changes and open the affected business records.",
       "sources": "Audit sources"
@@ -1097,7 +1116,7 @@
     "compact": "Compact",
     "selectCompany": "Select a company",
     "queueTitle": "Finance work queue",
-    "queueScope": "Open work for the active company. Counts reflect loaded records and are independent of the dashboard date range.",
+    "queueScope": "Open work for the active company. Counts reflect visible records and are independent of the dashboard date range.",
     "queueIncomplete": "Some counts unavailable",
     "queueCount": "{{count}} queues need attention",
     "sourceUnavailable": "The source file could not be loaded.",

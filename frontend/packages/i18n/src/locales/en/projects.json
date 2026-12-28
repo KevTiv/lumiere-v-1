@@ -8,7 +8,7 @@
       "projectFallback": "Project {{number}}"
     },
     "csvImport": {
-      "description": "Choose a UTF-8 CSV file. Headers must match the template expected by SpacetimeDB.",
+      "description": "Choose a UTF-8 CSV file. Headers must match the workspace import template.",
       "submit": "Import",
       "fileLabel": "CSV file",
       "projectTitle": "Import projects (CSV)",
@@ -315,7 +315,16 @@
           },
           "description": "Description",
           "descriptionPlaceholder": "What did you work on?"
+        },
+        "validation": {
+          "hoursPositive": "Hours must be greater than 0."
         }
+      },
+      "errors": {
+        "projectIncomplete": "Enter a project name and select a price list with a currency before saving. Your entries are retained.",
+        "taskIncomplete": "Select a project and enter a task name before saving. Your entries are retained.",
+        "timesheetIncomplete": "Select a project, employee, currency, unit of measure, valid date, and hours greater than 0 before saving. Your entries are retained.",
+        "timerIncomplete": "Select a project, employee, currency, and unit of measure before starting the timer. Your entries are retained."
       },
       "subcontractorCost": {
         "currencyUnavailable": "Currencies are unavailable. Refresh currency data before linking this cost.",
@@ -347,6 +356,82 @@
       "startDate": "Start date",
       "state": "State"
     },
+    "changeOrders": {
+      "title": "Change orders",
+      "description": "Track scope, budget, and planned-hour revisions for this project. Applying a change order updates the current baseline while preserving the original.",
+      "newAction": "New change order",
+      "applyAction": "Apply",
+      "applying": "Applying…",
+      "emptyTitle": "No change orders yet",
+      "emptyDescription": "Create a change order to propose a scope, budget, or planned-hour revision before rebaselining the project.",
+      "created": "Change order created",
+      "applied": "Change order applied",
+      "nameRequired": "Enter a name for the change order before saving.",
+      "baseline": {
+        "title": "Project baseline",
+        "originalBudget": "Original budget",
+        "currentBudget": "Current budget",
+        "originalHours": "Original planned hours",
+        "currentHours": "Current planned hours",
+        "notCaptured": "Not baselined yet — applying your first change order captures the original baseline."
+      },
+      "columns": {
+        "name": "Name",
+        "project": "Project",
+        "state": "Status",
+        "budgetDelta": "Budget change",
+        "revisedBudget": "Revised budget",
+        "hoursDelta": "Hours change",
+        "revisedHours": "Revised hours",
+        "rateDelta": "Rate change",
+        "appliedAt": "Applied",
+        "actions": "Actions"
+      },
+      "states": {
+        "draft": "Draft",
+        "approved": "Approved",
+        "applied": "Applied",
+        "cancelled": "Cancelled"
+      },
+      "form": {
+        "title": "New change order",
+        "descriptionHelp": "Capture scope, budget, and planned-hour adjustments. Review and apply to update the project baseline.",
+        "section": "Change order details",
+        "project": "Project",
+        "name": "Name",
+        "namePlaceholder": "e.g. CO-1 Scope expansion",
+        "scopeDelta": "Scope change",
+        "scopeDeltaPlaceholder": "Describe added or removed deliverables…",
+        "budgetDelta": "Budget change",
+        "plannedHoursDelta": "Planned hours change",
+        "rateDeltaPercent": "Rate change (%)",
+        "description": "Notes"
+      },
+      "preview": {
+        "title": "Apply change order",
+        "description": "Review the before-and-after impact on budget, planned hours, and tasks before applying.",
+        "metric": "Metric",
+        "before": "Before",
+        "change": "Change",
+        "after": "After",
+        "budget": "Budget",
+        "plannedHours": "Planned hours",
+        "rateAdjustment": "Rate adjustment",
+        "baselineDriftWarning": "Another change order updated the project baseline after this one was drafted. Applying will set the baseline to this change order's revised values.",
+        "hourAllocationHeading": "How to allocate planned hours",
+        "proportionalLabel": "Distribute proportionally across root tasks",
+        "proportionalHint": "Splits the hour change across top-level project tasks by their current planned hours (or evenly if none have hours yet).",
+        "targetTaskLabel": "Assign all hours to one task",
+        "targetTaskPlaceholder": "Select a task",
+        "targetTaskRequired": "Choose a target task before applying.",
+        "taskImpactHeading": "Task hour adjustments",
+        "taskColumn": "Task",
+        "noTasksNote": "This project has no tasks yet. Applying will update the project baseline planned hours only.",
+        "noHourChangeNote": "This change order does not change planned hours; task hours will remain unchanged.",
+        "confirmAction": "Apply change order",
+        "cancelAction": "Cancel"
+      }
+    },
     "inlineEdit": {
       "nameRequired": "A project needs a name"
     },
@@ -364,7 +449,7 @@
       "summary": "Calendar summary",
       "start": "Start (UTC)",
       "end": "End (UTC)",
-      "key": "Idempotency key",
+      "key": "Duplicate-protection key",
       "project": "Project",
       "type": "Type",
       "queued": "Queued",

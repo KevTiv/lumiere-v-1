@@ -3,6 +3,7 @@
 
 [data-preview-mode="light"],
 :root {
+  color-scheme: light;
   --control-height: 2rem;
   --control-height-sm: 2rem;
   --workspace-header-height: 3rem;
@@ -117,6 +118,7 @@
 
 [data-preview-mode="dark"],
 .dark {
+  color-scheme: dark;
   --background: 210 18% 9%;
   --foreground: 204 20% 94%;
   --card: 210 16% 12.5%;

@@ -1,7 +1,12 @@
+import type { Metadata } from "next"
 import { Suspense } from "react"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState, serverPrefetchQueryLists } from "@/lib/server-query"
 import { ManufacturingClient } from "./manufacturing-client"
+
+export const metadata: Metadata = {
+  title: "Manufacturing",
+}
 
 const SSR_RESOURCES = [
   "mrp-productions",

@@ -2778,5 +2778,145 @@
         "marker": "\"ai-skills\""
       }
     ]
+  },
+  {
+    "id": "helpdesk_ticket",
+    "module": "helpdesk",
+    "entryPoints": [
+      {
+        "surface": "helpdesk",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/helpdesk/helpdesk-client.tsx",
+        "marker": "setCsvImportKind(\"ticket\")"
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "helpdesk_ticket",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "No saved-task execution path is registered for this import.",
+      "recovery": "Use the existing authorized native import and verify its saved result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"helpdesk_ticket\""
+      }
+    ]
+  },
+  {
+    "id": "helpdesk_team",
+    "module": "helpdesk",
+    "entryPoints": [
+      {
+        "surface": "helpdesk",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/helpdesk/helpdesk-client.tsx",
+        "marker": "\"helpdeskTeam\", \"team\""
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "helpdesk_team",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "No saved-task execution path is registered for this import.",
+      "recovery": "Use the existing authorized native import and verify its saved result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"helpdesk_team\""
+      }
+    ]
+  },
+  {
+    "id": "helpdesk_stage",
+    "module": "helpdesk",
+    "entryPoints": [
+      {
+        "surface": "helpdesk",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/helpdesk/helpdesk-client.tsx",
+        "marker": "\"helpdeskStage\", \"stage\""
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "helpdesk_stage",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "No saved-task execution path is registered for this import.",
+      "recovery": "Use the existing authorized native import and verify its saved result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"helpdesk_stage\""
+      }
+    ]
+  },
+  {
+    "id": "helpdesk_sla",
+    "module": "helpdesk",
+    "entryPoints": [
+      {
+        "surface": "helpdesk",
+        "format": "csv_file_or_paste",
+        "availability": "workspace_authority",
+        "path": "frontend/web/app/(modules)/helpdesk/helpdesk-client.tsx",
+        "marker": "\"helpdeskSla\", \"sla\""
+      }
+    ],
+    "native": {
+      "kind": "csv",
+      "target": "helpdesk_sla",
+      "scope": "organization"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "No saved-task execution path is registered for this import.",
+      "recovery": "Use the existing authorized native import and verify its saved result."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "api-server/src/routes/import.rs",
+        "marker": "table_name: \"helpdesk_sla\""
+      }
+    ]
+  },
+  {
+    "id": "forensics",
+    "module": "forensics",
+    "entryPoints": [],
+    "native": {
+      "kind": "none"
+    },
+    "savedTask": {
+      "state": "not_connected",
+      "reason": "The activity log is readback of recorded history.",
+      "recovery": "Import through the module that owns the records."
+    },
+    "served": "unverified",
+    "evidence": [
+      {
+        "path": "frontend/packages/ui/src/lib/product-surface-catalog.ts",
+        "marker": "\"forensics\""
+      }
+    ]
   }
 ]

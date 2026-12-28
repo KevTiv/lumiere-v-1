@@ -56,7 +56,7 @@ describe("first-org product surface census", () => {
 
     for (const id of [
       "overview", "tasks", "approvals", "documents", "calendar",
-      "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "ai-harness", "ai-skills",
+      "workflows", "manufacturing", "distributor", "pos", "proposals", "projects", "hr", "helpdesk", "ai-skills",
     ]) {
       expect(discover(false)).toContain(id)
       expect(isFirstOrgPathAdmitted(`/${id}`, false, false)).toBe(true)
@@ -67,8 +67,12 @@ describe("first-org product surface census", () => {
     }
     expect(discover(false)).not.toContain("settings")
     expect(discover(true)).toContain("settings")
+    expect(discover(false)).not.toContain("forensics")
+    expect(discover(true)).toContain("forensics")
+    expect(isFirstOrgPathAdmitted("/forensics", true, false)).toBe(true)
+    expect(isFirstOrgPathAdmitted("/forensics", false, false)).toBe(false)
 
-    for (const id of ["messages", "helpdesk", "iot", "forensics", "map", "ai-action-drafts"]) {
+    for (const id of ["messages", "iot", "map", "ai-action-drafts"]) {
       expect(discover(true)).not.toContain(id)
       expect(isFirstOrgRouteAdmitted(id, true)).toBe(id === "messages")
     }
@@ -116,7 +120,7 @@ describe("first-org product surface census", () => {
         surface.firstOrgExposure === "hidden"
       ) {
         expect(isFirstOrgSurfaceAdmitted(surface.id, true)).toBe(false)
-        if (isFirstOrgNavigationAdmitted(surface.id, true) && surface.id !== "farm-batches") {
+        if (isFirstOrgNavigationAdmitted(surface.id, true) && !["farm-batches", "ai-harness"].includes(surface.id)) {
           expect(visibleSurfaceIds).toContain(surface.id)
         } else {
           expect(visibleSurfaceIds).not.toContain(surface.id)
@@ -143,7 +147,7 @@ describe("first-org product surface census", () => {
 
   it("admits only the documented bounded alpha workspaces without awarding U5", () => {
     const alpha = PRODUCT_SURFACES.filter((surface) => surface.boundedAlpha)
-    expect(alpha.map((surface) => surface.id)).toEqual(["products", "warehouse", "inventory", "farm-batches", "fleet"])
+    expect(alpha.map((surface) => surface.id)).toEqual(["inventory", "farm-batches", "fleet"])
 
     for (const surface of alpha) {
       expect(surface).toMatchObject({
@@ -177,10 +181,18 @@ describe("first-org product surface census", () => {
       requiredCapability: "module:inventory",
       canonicalFor: "warehouse-operations",
     })
+    for (const legacyId of ["products", "warehouse"]) {
+      for (const isAdmin of [false, true]) {
+        expect(isFirstOrgNavigationAdmitted(legacyId, isAdmin)).toBe(false)
+        expect(isFirstOrgRouteAdmitted(legacyId, isAdmin)).toBe(true)
+        expect(isFirstOrgPathAdmitted(`/${legacyId}`, isAdmin, false)).toBe(true)
+      }
+    }
     expect(getProductSurface("inventory")).toMatchObject({
       href: "/inventory",
       owner: "COV-06",
       requiredCapability: "module:inventory",
+      canonicalFor: "inventory",
       boundedAlpha: { scope: "inventory-workspace" },
     })
     expect(getProductSurfaceForPathname("/products/42")?.id).toBe("products")
@@ -198,11 +210,15 @@ describe("first-org product surface census", () => {
 
   it("rejects unknown and unrelated routes for members and administrators", () => {
     for (const isAdmin of [false, true]) {
-      for (const surfaceId of ["unknown", "helpdesk", "iot", "map", "forensics"]) {
+      for (const surfaceId of ["unknown", "iot", "map"]) {
         expect(isFirstOrgNavigationAdmitted(surfaceId, isAdmin)).toBe(false)
         expect(isFirstOrgRouteAdmitted(surfaceId, isAdmin)).toBe(false)
       }
     }
+    expect(isFirstOrgNavigationAdmitted("forensics", false)).toBe(false)
+    expect(isFirstOrgRouteAdmitted("forensics", false)).toBe(false)
+    expect(isFirstOrgNavigationAdmitted("forensics", true)).toBe(true)
+    expect(isFirstOrgRouteAdmitted("forensics", true)).toBe(true)
     expect(getProductSurfaceForPathname("/products-extra")).toBeNull()
     expect(getProductSurfaceForPathname("/fleets")).toBeNull()
     expect(getProductSurfaceForPathname("/warehouses")).toBeNull()

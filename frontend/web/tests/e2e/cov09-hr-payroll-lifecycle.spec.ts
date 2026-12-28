@@ -1,9 +1,10 @@
 import { expect, test, type Page, type Request } from "@playwright/test"
 
 import {
-  expectModuleTabSurface,
   chooseFirstOption,
   chooseSelectOptionByLabel,
+  chooseSelectOptionByValue,
+  expectModuleTabSurface,
   fetchAccountIdByCode,
   fetchDefaultCompanyId,
   fetchSessionOrganizationId,
@@ -200,10 +201,10 @@ test.describe("COV-09 operator payroll lifecycle", { tag: ["@p0", "@cov09"] }, (
 
       await page.reload({ waitUntil: "domcontentloaded" })
       await selectPayslipAction(page, payslipId, "post-payslip")
-      await fillField(page, "journalId", String(journalId))
+      await chooseSelectOptionByValue(page, "journalId", journalId)
       await fillField(page, "accountingDate", isoDate())
-      await fillField(page, "expenseAccountId", String(expenseAccountId))
-      await fillField(page, "payableAccountId", String(payableAccountId))
+      await chooseSelectOptionByValue(page, "expenseAccountId", expenseAccountId)
+      await chooseSelectOptionByValue(page, "payableAccountId", payableAccountId)
       const [posted] = await Promise.all([
         page.waitForResponse(
           (response) => matchesOperationResponse(response, "erp.post_payslip"),

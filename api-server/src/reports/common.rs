@@ -154,6 +154,8 @@ pub struct ReportScope {
 pub struct ReportCurrency {
     pub currency_id: u64,
     pub minor_unit_scale: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub currency_code: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

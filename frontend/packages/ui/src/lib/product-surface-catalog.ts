@@ -140,10 +140,6 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     "COV-06",
     "module:inventory",
     "product-catalog",
-    {
-      scope: "product-catalog",
-      decisionRecord: "docs/plans/product-fleet-alpha-2026-10-31.md",
-    },
   ),
   pendingU5(
     "warehouse",
@@ -152,10 +148,6 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     "COV-06",
     "module:inventory",
     "warehouse-operations",
-    {
-      scope: "warehouse-operations",
-      decisionRecord: "docs/plans/product-fleet-alpha-2026-10-31.md",
-    },
   ),
   pendingU5(
     "inventory",
@@ -163,7 +155,7 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     "t0-business",
     "COV-06",
     "module:inventory",
-    undefined,
+    "inventory",
     {
       scope: "inventory-workspace",
       decisionRecord: "docs/plans/product-fleet-alpha-2026-10-31.md",
@@ -322,14 +314,14 @@ export const PRODUCT_SURFACES: readonly ProductSurfaceDefinition[] = [
     id: "forensics",
     kind: "route",
     href: "/forensics",
-    classification: "internal",
-    target: "internal",
-    firstOrgExposure: "hidden",
+    classification: "admin",
+    target: "administrative",
+    firstOrgExposure: "admin-only",
     owner: "INTRO/admin",
     requiredRole: "organization-admin",
-    requiredCapability: "dashboard:analytics",
-    minimumEvidence: "explicit INTRO/admin product admission",
-    hiddenReason: "internal forensics is not an ordinary T0 business module",
+    requiredCapability: "admin:audit-log",
+    minimumEvidence: "admin activity log audit history review",
+    hiddenReason: "activity log is restricted to administrators with audit history access",
   },
   {
     id: "presentation-preview",
@@ -424,6 +416,7 @@ export const ALPHA_EXPANDED_WORKSPACES = new Set([
   "proposals",
   "projects",
   "hr",
+  "helpdesk",
 ])
 
 export const ALPHA_AI_WORKSPACES = new Set(["ai-harness", "ai-skills"])
@@ -495,12 +488,18 @@ export function isFirstOrgNavigationAdmitted(
   )
 }
 
-/** Messages and Formalities are reachable through links from admitted workspaces. */
+/** Messages, Formalities, and legacy Inventory redirects remain reachable through links from admitted workspaces. */
 export function isFirstOrgRouteAdmitted(
   surfaceId: string,
   isAdmin: boolean,
 ): boolean {
-  return surfaceId === "messages" || surfaceId === "formalities" || isFirstOrgNavigationAdmitted(surfaceId, isAdmin)
+  return (
+    surfaceId === "messages" ||
+    surfaceId === "formalities" ||
+    surfaceId === "products" ||
+    surfaceId === "warehouse" ||
+    isFirstOrgNavigationAdmitted(surfaceId, isAdmin)
+  )
 }
 
 export const TENANT_PRIVACY_SETTINGS_PATH = "/settings/tenant-privacy"

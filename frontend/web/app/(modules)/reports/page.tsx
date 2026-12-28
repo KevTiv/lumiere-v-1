@@ -1,7 +1,12 @@
+import type { Metadata } from "next"
 import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState, serverPrefetchQueryLists } from "@/lib/server-query"
 import { ReportsClient } from "./reports-client"
+
+export const metadata: Metadata = {
+  title: "Reports",
+}
 
 const SSR_RESOURCES = [
   "report-templates",

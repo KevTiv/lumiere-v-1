@@ -914,6 +914,89 @@ export const newAttendancePunchForm = (t: TFunction): FormConfig => ({
   ],
 })
 
+export const postPayslipForm = (t: TFunction): FormConfig => ({
+  id: "post-payslip",
+  title: t("hr.forms.postPayslip.title", { defaultValue: "Post Payslip to GL" }),
+  description: t("hr.forms.postPayslip.description", {
+    defaultValue: "Choose the journal and accounts for the payroll journal entry.",
+  }),
+  submitLabel: t("hr.forms.postPayslip.submitLabel", { defaultValue: "Post to GL" }),
+  sections: [
+    {
+      id: "accounts",
+      fields: [
+        {
+          id: "journal-id",
+          type: "select",
+          searchable: true,
+          name: "journalId",
+          label: t("hr.forms.postPayslip.fields.journalId", { defaultValue: "Journal" }),
+          placeholder: t("hr.forms.postPayslip.fields.journalPlaceholder", {
+            defaultValue: "Select journal",
+          }),
+          required: true,
+          width: "1/2",
+          options: emptySelect,
+        },
+        {
+          id: "accounting-date",
+          type: "date",
+          name: "accountingDate",
+          label: t("hr.forms.postPayslip.fields.accountingDate", {
+            defaultValue: "Accounting date",
+          }),
+          required: true,
+          width: "1/2",
+        },
+        {
+          id: "expense-account-id",
+          type: "select",
+          searchable: true,
+          name: "expenseAccountId",
+          label: t("hr.forms.postPayslip.fields.expenseAccountId", {
+            defaultValue: "Payroll expense account",
+          }),
+          placeholder: t("hr.forms.postPayslip.fields.expenseAccountPlaceholder", {
+            defaultValue: "Select expense account",
+          }),
+          required: true,
+          width: "1/2",
+          options: emptySelect,
+        },
+        {
+          id: "payable-account-id",
+          type: "select",
+          searchable: true,
+          name: "payableAccountId",
+          label: t("hr.forms.postPayslip.fields.payableAccountId", {
+            defaultValue: "Salaries payable account",
+          }),
+          placeholder: t("hr.forms.postPayslip.fields.payableAccountPlaceholder", {
+            defaultValue: "Select payable account",
+          }),
+          required: true,
+          width: "1/2",
+          options: emptySelect,
+        },
+        {
+          id: "tax-account-id",
+          type: "select",
+          searchable: true,
+          name: "taxWithholdingAccountId",
+          label: t("hr.forms.postPayslip.fields.taxWithholdingAccountId", {
+            defaultValue: "Tax withholding account",
+          }),
+          placeholder: t("hr.forms.postPayslip.fields.taxWithholdingAccountPlaceholder", {
+            defaultValue: "Select tax withholding account (if gross ≠ net)",
+          }),
+          width: "1/2",
+          options: emptySelect,
+        },
+      ],
+    },
+  ],
+})
+
 export const hrFormConfigs = (t: TFunction): Record<string, FormConfig> => ({
   "new-employee": newEmployeeForm(t),
   "new-leave-request": newLeaveRequestForm(t),
@@ -930,4 +1013,5 @@ export const hrFormConfigs = (t: TFunction): Record<string, FormConfig> => ({
   "edit-job-position": editJobPositionForm(t),
   "edit-contract": editContractForm(t),
   "edit-leave-type": editLeaveTypeForm(t),
+  "post-payslip": postPayslipForm(t),
 })

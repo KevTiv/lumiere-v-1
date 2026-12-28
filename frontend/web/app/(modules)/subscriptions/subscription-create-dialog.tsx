@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { NewTabLink } from '../../../components/new-tab-link';
 import type { FormValues } from '@lumiere/ui/lib/form-types';
+import { calendarDayKey } from '@lumiere/ui/lib/calendar-dates';
 import { useTranslation } from '@lumiere/i18n';
 import { Button, ModularForm, newSubscriptionForm, mergeSelectOptionsForFields, type FormConfig, type FormField } from '@lumiere/ui';
 import { Dialog, DialogDescription, DialogTitle } from '@lumiere/ui/components/dialog';
@@ -43,7 +44,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
   const fieldNames = step === 0 ? ['saleOrderId'] : step === 1 ? ['planId']
     : step === 2 ? ['dateStart', 'paymentMode', 'recurringRuleType', 'recurringInterval', 'recurringInvoiceDay', 'isTrial']
     : ['code', 'description'];
-  const defaults: FormValues = { dateStart: new Date().toISOString().slice(0, 10), paymentMode: 'manual', recurringRuleType: 'monthly', recurringInterval: 1, recurringInvoiceDay: 1 };
+  const defaults: FormValues = { dateStart: calendarDayKey(new Date()), paymentMode: 'manual', recurringRuleType: 'monthly', recurringInterval: 1, recurringInvoiceDay: 1 };
   const config: FormConfig = {
     ...source, id: `subscription-create-${STEPS[step]}`, title: '', description: '', showReset: false,
     submitLabel: step === 3 ? t('subscriptions.workflow.createDraft') : t('subscriptions.workflow.continue'),

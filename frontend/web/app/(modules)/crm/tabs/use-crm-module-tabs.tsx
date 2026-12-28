@@ -12,7 +12,6 @@ import {
   newContactSegmentForm,
   newContactTagForm,
   newLeadForm,
-  newOpportunityForm,
   useRBAC,
   type EntityTableConfig,
   type FormConfig,
@@ -83,7 +82,7 @@ export function useCrmModuleTabs({
     enrichedOpportunities,
     updateContact,
   } = crmData;
-  const { activityForm, opportunityStageOptions, addOpportunityLineFormConfig } = crmForms;
+  const { activityForm, newOpportunityFormConfig, addOpportunityLineFormConfig } = crmForms;
   const { leadRecordSheet, opportunityRecordSheet, contactRecordSheet } = recordSheets;
 
   const {
@@ -119,7 +118,7 @@ export function useCrmModuleTabs({
           ...tab,
           entityConfig: oppEntity,
           recordSheet: opportunityRecordSheet,
-          createForm: newOpportunityForm(t, opportunityStageOptions),
+          createForm: newOpportunityFormConfig,
           createLabel: t('crm.opportunities.board.newOpportunity'),
         };
       }
@@ -309,7 +308,7 @@ export function useCrmModuleTabs({
     leadRecordSheet,
     opportunityRecordSheet,
     contactRecordSheet,
-    opportunityStageOptions,
+    newOpportunityFormConfig,
     addOpportunityLineFormConfig,
     activityForm,
     checkPermission,

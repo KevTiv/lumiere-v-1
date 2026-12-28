@@ -1,5 +1,19 @@
+import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { formatCurrencyAmount, formatEntityFieldValue, resolveCurrencyCode } from "./entity-row-utils"
+
+describe("boolean badge presentation", () => {
+  it("renders Yes and No quietly without filled primary badges", () => {
+    const yesHtml = renderToStaticMarkup(<>{formatEntityFieldValue(true, "boolean")}</>)
+    const noHtml = renderToStaticMarkup(<>{formatEntityFieldValue(false, "boolean")}</>)
+    expect(yesHtml).toContain("Yes")
+    expect(yesHtml).not.toContain("bg-primary")
+    expect(yesHtml).toContain("bg-secondary")
+    expect(noHtml).toContain("No")
+    expect(noHtml).not.toContain("bg-primary")
+    expect(noHtml).toContain("text-muted-foreground")
+  })
+})
 
 describe("row currency formatting", () => {
   it("resolves ISO codes only", () => {
@@ -11,11 +25,15 @@ describe("row currency formatting", () => {
     expect(resolveCurrencyCode(undefined)).toBeUndefined()
   })
 
-  it("formats with the row's code and falls back to USD", () => {
+  it("formats with the row's code and shows currency unavailable instead of USD when unknown", () => {
     expect(formatCurrencyAmount(10, "EUR")).toBe("€10.00")
-    expect(formatCurrencyAmount(10, "3")).toBe("$10.00")
-    expect(formatCurrencyAmount(10)).toBe("$10.00")
-    expect(formatEntityFieldValue(10, "currency")).toBe("$10.00")
+    expect(formatCurrencyAmount(10, "3")).toBe("10.00 (currency unavailable)")
+    expect(formatCurrencyAmount(10)).toBe("10.00 (currency unavailable)")
+    expect(formatCurrencyAmount(-1200)).toBe("-1,200.00 (currency unavailable)")
+    expect(formatCurrencyAmount(1200, undefined, { fractionDigits: 0 })).toBe("1,200 (currency unavailable)")
+    expect(formatCurrencyAmount(10)).not.toContain("$")
+    expect(formatCurrencyAmount(10)).not.toContain("USD")
+    expect(formatEntityFieldValue(10, "currency")).toBe("10.00 (currency unavailable)")
     expect(formatEntityFieldValue(10, "currency", undefined, undefined, "EUR")).toBe("€10.00")
   })
 })
@@ -38,8 +56,8 @@ describe("money presentation", () => {
     vi.resetModules()
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     const { formatCurrencyAmount: format } = await import("./entity-row-utils")
-    expect(format(1)).toBe("$1.00")
-    expect(format(2, "not-a-code")).toBe("$2.00")
+    expect(format(1)).toBe("1.00 (currency unavailable)")
+    expect(format(2, "not-a-code")).toBe("2.00 (currency unavailable)")
     expect(format(3, "EUR")).toBe("€3.00")
     expect(warn).toHaveBeenCalledTimes(1)
   })

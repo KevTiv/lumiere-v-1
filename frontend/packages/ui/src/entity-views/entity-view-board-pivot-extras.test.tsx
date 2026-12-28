@@ -115,7 +115,7 @@ describe("currency formatting", () => {
     const column = result.current.columns.find((c) => c.key === "amountTotal")!
     const cell = (row: Record<string, unknown>) => column.render!(row.amountTotal, row)
     expect(cell({ amountTotal: 10, currencyCode: "GBP" })).toBe("£10.00")
-    expect(cell({ amountTotal: 10, currencyCode: 3 })).toBe("$10.00")
+    expect(cell({ amountTotal: 10, currencyCode: 3 })).toBe("10.00 (currency unavailable)")
   })
 })
 

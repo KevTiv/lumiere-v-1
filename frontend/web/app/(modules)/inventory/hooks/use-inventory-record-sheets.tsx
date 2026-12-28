@@ -186,13 +186,14 @@ export function useInventoryRecordSheets({
     });
     const base = workspace === 'warehouse' ? table : productCatalogTable(table, referenceCategories, t);
     const view = base.view as EntityTableConfig;
+    const canEditProduct = () => permissionsReady !== false && checkPermission('product', 'write').allowed;
     return withInlineEdits(
       {
         ...base,
         view: {
           ...view,
           actions:
-            workspace === 'products' && requestDiscountComparison
+            (workspace === 'products' || workspace === 'inventory') && requestDiscountComparison
               ? [
                   ...(view.actions ?? []),
                   {
@@ -218,10 +219,7 @@ export function useInventoryRecordSheets({
       {
         name: {
           kind: 'text',
-          canEdit:
-            workspace === 'products'
-              ? () => permissionsReady !== false && checkPermission('product', 'write').allowed
-              : undefined,
+          canEdit: canEditProduct,
           save: async (row, value) => {
             const name = requiredInlineText(
               value,
@@ -232,10 +230,7 @@ export function useInventoryRecordSheets({
         },
         standardPrice: {
           kind: 'number',
-          canEdit:
-            workspace === 'products'
-              ? () => permissionsReady !== false && checkPermission('product', 'write').allowed
-              : undefined,
+          canEdit: canEditProduct,
           save: async (row, value) => {
             const standardPrice = inlineNumberAtLeast(
               value,
@@ -243,6 +238,18 @@ export function useInventoryRecordSheets({
               t('inventory.inlineEdit.priceInvalid', { defaultValue: 'Enter a price of 0 or more' }),
             );
             await updateProduct.mutateAsync({ productId: row.id as string | number, params: { standardPrice } });
+          },
+        },
+        listPrice: {
+          kind: 'number',
+          canEdit: canEditProduct,
+          save: async (row, value) => {
+            const listPrice = inlineNumberAtLeast(
+              value,
+              0,
+              t('inventory.inlineEdit.priceInvalid', { defaultValue: 'Enter a price of 0 or more' }),
+            );
+            await updateProduct.mutateAsync({ productId: row.id as string | number, params: { listPrice } });
           },
         },
       },
@@ -260,7 +267,7 @@ export function useInventoryRecordSheets({
   ]);
 
   const recordedCountsHref = moduleBackfillEmptyHref('warehouse', {
-    canRead: workspace === 'warehouse' && canReadBackfill,
+    canRead: (workspace === 'warehouse' || workspace === 'inventory') && canReadBackfill,
     status: stockQuantsRead.state.status,
     nativeRowCount: stockQuants.length,
   });
@@ -452,7 +459,7 @@ export function useInventoryRecordSheets({
       statusBadgeVariants: status.badgeVariants,
       statusBadgeLabels: status.badgeLabels,
       detailConfig:
-        workspace === 'products'
+        workspace === 'products' || workspace === 'inventory'
           ? productCatalogDetail(productDetailConfig(t), t)
           : productDetailConfig(t),
       auditTableName: 'product',

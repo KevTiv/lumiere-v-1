@@ -1,40 +1,39 @@
 "use client"
 
 import { commaSeparatedList as csvList } from "@lumiere/erp-shared/form-coercion"
-import { useWorkOsAuthMode } from "@/lib/auth-mode-context"
 
 import { useMemo, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { useTranslation, i18n } from "@lumiere/i18n"
-import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
-import { Building2, Plug, ShieldCheck, Wrench } from "lucide-react"
+import {
+  Activity,
+  Building2,
+  ClipboardCheck,
+  Database,
+  FileSearch,
+  KeyRound,
+  Plug,
+  ShieldCheck,
+  Sliders,
+  UserCheck,
+  Users,
+} from "lucide-react"
 import { DashboardHeader, FormModal, MissingOrganization, SettingsModule, useRBAC, type FormConfig, type SettingsExtraSection } from "@lumiere/ui"
 import {
   toCreateWhatsAppBusinessAccountParams,
 } from "@lumiere/erp-shared/settings-create-params"
 import {
-  archiveAiChatSession,
   createGoogleDriveConnection,
   createWhatsAppBusinessAccount,
   deleteIntegration,
   deleteWhatsAppBusinessAccount,
-  grantPermission,
-  revokePermission,
   setWhatsAppPrimaryAccount,
   updateGoogleDriveConnection,
   updateWhatsAppBusinessAccount,
 } from "@lumiere/stdb/client-ui-bridge"
 import {
-  useCreateAuditRule,
-  useCreateUserInviteReducer,
-  useCreateUserSession,
-  useEndUserSession,
-  useLogAuditEvent,
-  useRecordPrivacyConsent,
-  useUpdateAuditRule,
   useUpdateGoogleDriveCredentials,
-  useUpdateOrgMemberRole,
-  useUpdateUserEmail,
   useUpdateWhatsappCredentials,
 } from "@lumiere/query-hooks/hooks/auth"
 import { useVocabularySections } from "../../../lib/product-vocabulary-panel"
@@ -45,8 +44,20 @@ import { useSettingsModuleSubscription } from "@/lib/module-subscription-hooks"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
+import { useCalendarTimezone } from "@/lib/use-calendar-timezone"
 import { uploadDocumentBlob } from "@/lib/document-blob-upload"
 import { TenantPrivacyPanel } from "../ai-harness/tenant-privacy-panel"
+import { RunLifecyclePanel } from "../ai-harness/run-lifecycle-panel"
+import { savedLifecycleRun } from "../ai-harness/run-lifecycle"
+import { EvidenceReviewerPanel } from "../ai-harness/evidence-reviewer-panel"
+import { SearchIndexingPanel } from "../ai-harness/search-indexing-panel"
+import { PlatformAiProfilePanel } from "../ai-harness/platform-ai-profile-panel"
+import {
+  AuditRulesPanel,
+  OrgPermissionsPanel,
+  PrivacyConsentPanel,
+  UserSessionsPanel,
+} from "./admin-governance-panels"
 
 async function uploadInvoiceLogo(file: File, companyId: string | null): Promise<string> {
   if (companyId !== null && (!/^[1-9]\d*$/.test(companyId) || !Number.isSafeInteger(Number(companyId)))) {
@@ -56,12 +67,7 @@ async function uploadInvoiceLogo(file: File, companyId: string | null): Promise<
   return `${uploaded.url}?sha256=${uploaded.checksum}`
 }
 
-type SettingsAction =
-  | "createAuditRule"
-  | "updateAuditRule"
-  | "endSession"
-  | "updateEmail"
-  | "recordPrivacyConsent"
+type IntegrationSettingsAction =
   | "googleDriveCredentials"
   | "whatsappCredentials"
   | "createGoogleDriveConnection"
@@ -71,25 +77,6 @@ type SettingsAction =
   | "updateWhatsappBusinessAccount"
   | "deleteWhatsappBusinessAccount"
   | "setWhatsappPrimaryAccount"
-  | "grantPermission"
-  | "revokePermission"
-  | "archiveAiChatSession"
-  | "updateOrgMemberRole"
-  | "createUserInviteDirect"
-  | "createUserSession"
-  | "logAuditEvent"
-
-const INTEGRATION_SETTINGS_ACTIONS: SettingsAction[] = [
-  "googleDriveCredentials",
-  "whatsappCredentials",
-  "createGoogleDriveConnection",
-  "updateGoogleDriveConnection",
-  "deleteIntegration",
-  "createWhatsappBusinessAccount",
-  "updateWhatsappBusinessAccount",
-  "deleteWhatsappBusinessAccount",
-  "setWhatsappPrimaryAccount",
-]
 
 const syncDirectionOptions = [
   { value: "UploadOnly", label: "Upload only" },
@@ -102,105 +89,7 @@ const integrationTypeOptions = [
   { value: "WhatsAppBusiness", label: "WhatsApp Business" },
 ]
 
-const permissionActionOptions = [
-  { value: "Read", label: "Read" },
-  { value: "Write", label: "Write" },
-  { value: "Create", label: "Create" },
-  { value: "Delete", label: "Delete" },
-  { value: "All", label: "All" },
-]
-
-// `createCompany` is only used by the first-organization setup; Settings edits companies inline.
-const settingsActionForms: Record<SettingsAction | "createCompany", FormConfig> = {
-  createCompany: {
-    id: "settings-create-company",
-    title: "Create Company",
-    submitLabel: "Create company",
-    sections: [
-      {
-        id: "company",
-        fields: [
-          { id: "name", type: "text", name: "name", label: "Name", required: true, width: "1/2" },
-          { id: "code", type: "text", name: "code", label: "Code", required: true, width: "1/2" },
-          { id: "currency", type: "number", name: "currencyId", label: "Currency", required: true, width: "1/2" },
-          { id: "country", type: "text", name: "addressCountryCode", label: "Country code", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  createAuditRule: {
-    id: "settings-create-audit-rule",
-    title: "Create Audit Rule",
-    submitLabel: "Create rule",
-    sections: [
-      {
-        id: "rule",
-        fields: [
-          { id: "name", type: "text", name: "name", label: "Name", required: true, width: "full" },
-          { id: "resource", type: "text", name: "resourceType", label: "Resource type", required: true, width: "1/2" },
-          { id: "action", type: "text", name: "actionType", label: "Action type", required: true, width: "1/2" },
-          { id: "severity", type: "text", name: "severity", label: "Severity", defaultValue: "info", width: "1/2" },
-          { id: "active", type: "switch", name: "isActive", label: "Active", defaultValue: true, width: "1/2" },
-        ],
-      },
-    ],
-  },
-  updateAuditRule: {
-    id: "settings-update-audit-rule",
-    title: "Update Audit Rule",
-    submitLabel: "Update rule",
-    sections: [
-      {
-        id: "rule",
-        fields: [
-          { id: "rule-id", type: "number", name: "ruleId", label: "Rule ID", required: true, width: "1/2" },
-          { id: "name", type: "text", name: "name", label: "Name", width: "1/2" },
-          { id: "resource", type: "text", name: "resourceType", label: "Resource type", width: "1/2" },
-          { id: "action", type: "text", name: "actionType", label: "Action type", width: "1/2" },
-          { id: "severity", type: "text", name: "severity", label: "Severity", width: "1/2" },
-          { id: "active", type: "switch", name: "isActive", label: "Active", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  endSession: {
-    id: "settings-end-session",
-    title: "End User Session",
-    submitLabel: "End session",
-    sections: [{ id: "session", fields: [{ id: "session-id", type: "number", name: "sessionId", label: "Session ID", required: true }] }],
-  },
-  updateEmail: {
-    id: "settings-update-email",
-    title: "Update Email",
-    submitLabel: "Update email",
-    sections: [
-      {
-        id: "email",
-        fields: [
-          { id: "email", type: "email", name: "email", label: "Email", required: true, width: "1/2" },
-          { id: "verified", type: "switch", name: "emailVerified", label: "Email verified", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  recordPrivacyConsent: {
-    id: "settings-record-privacy-consent",
-    title: "Record Privacy Consent",
-    submitLabel: "Record consent",
-    sections: [
-      {
-        id: "privacy",
-        fields: [
-          { id: "contact", type: "number", name: "contactId", label: "Contact ID", required: true, width: "1/2" },
-          { id: "type", type: "text", name: "consentType", label: "Consent type", required: true, width: "1/2" },
-          { id: "granted", type: "switch", name: "granted", label: "Granted", defaultValue: true, width: "1/2" },
-          { id: "ip", type: "text", name: "ipAddress", label: "IP address", width: "1/2" },
-          { id: "agent", type: "text", name: "userAgent", label: "User agent", width: "full" },
-          { id: "metadata", type: "textarea", name: "metadata", label: "Metadata JSON/string", rows: 3, width: "full" },
-        ],
-      },
-    ],
-  },
+const integrationActionForms: Record<IntegrationSettingsAction, FormConfig> = {
   googleDriveCredentials: {
     id: "settings-google-drive-credentials",
     title: "Update Google Drive Credentials",
@@ -355,111 +244,6 @@ const settingsActionForms: Record<SettingsAction | "createCompany", FormConfig> 
     submitLabel: "Set primary",
     sections: [{ id: "account", fields: [{ id: "account-id", type: "number", name: "accountId", label: "Account ID", required: true }] }],
   },
-  grantPermission: {
-    id: "settings-grant-permission",
-    title: "Grant Permission",
-    submitLabel: "Grant permission",
-    sections: [{ id: "permission", fields: [
-      { id: "subject-type", type: "select", name: "subjectType", label: "Subject type", defaultValue: "Role", options: [{ value: "Role", label: "Role" }, { value: "User", label: "User identity" }], width: "1/2" },
-      { id: "subject-value", type: "text", name: "subjectValue", label: "Role ID or user identity", required: true, width: "1/2" },
-      { id: "resource", type: "text", name: "resource", label: "Resource", required: true, width: "1/2" },
-      { id: "action", type: "select", name: "action", label: "Action", defaultValue: "Read", options: permissionActionOptions, width: "1/4" },
-      { id: "effect", type: "select", name: "effect", label: "Effect", defaultValue: "Allow", options: [{ value: "Allow", label: "Allow" }, { value: "Deny", label: "Deny" }], width: "1/4" },
-    ] }],
-  },
-  revokePermission: {
-    id: "settings-revoke-permission",
-    title: "Revoke Permission",
-    submitLabel: "Revoke permission",
-    sections: [{ id: "permission", fields: [{ id: "permission-id", type: "number", name: "permissionId", label: "Permission ID", required: true }] }],
-  },
-  archiveAiChatSession: {
-    id: "settings-archive-ai-chat-session",
-    title: "Archive AI Chat Session",
-    submitLabel: "Update archive state",
-    sections: [{ id: "session", fields: [
-      { id: "company-id", type: "number", name: "companyId", label: "Company ID", required: true, width: "1/2" },
-      { id: "session-key", type: "text", name: "sessionKey", label: "Session key", required: true, width: "1/2" },
-      { id: "archived", type: "switch", name: "archived", label: "Archived", defaultValue: true, width: "1/2" },
-    ] }],
-  },
-  updateOrgMemberRole: {
-    id: "settings-update-org-member-role",
-    title: "Update Org Member Role",
-    submitLabel: "Update role",
-    sections: [
-      {
-        id: "member",
-        fields: [
-          { id: "user-org-id", type: "number", name: "userOrgId", label: "User org membership ID", required: true, width: "1/2" },
-          { id: "role-name", type: "text", name: "roleName", label: "Role name", required: true, width: "1/2" },
-        ],
-      },
-    ],
-  },
-  createUserInviteDirect: {
-    id: "settings-create-user-invite-direct",
-    title: "Create User Invite (direct reducer)",
-    description: "Superuser-only. Prefer User Management invite for production onboarding.",
-    submitLabel: "Create invite",
-    sections: [
-      {
-        id: "invite",
-        fields: [
-          { id: "email", type: "email", name: "email", label: "Email", required: true, width: "1/2" },
-          { id: "role-id", type: "number", name: "roleId", label: "Role ID", required: true, width: "1/2" },
-          { id: "hash", type: "textarea", name: "tokenHash", label: "Token hash", required: true, rows: 2, width: "full" },
-          { id: "invited-by", type: "text", name: "invitedBy", label: "Invited by identity", required: true, width: "1/2" },
-          { id: "expires", type: "datetime", name: "expiresAt", label: "Expires at", required: true, width: "1/2" },
-        ],
-      },
-    ],
-  },
-  createUserSession: {
-    id: "settings-create-user-session-advanced",
-    title: "Create User Session",
-    submitLabel: "Create session",
-    sections: [
-      {
-        id: "session",
-        fields: [
-          { id: "token", type: "text", name: "sessionToken", label: "Session token", required: true, width: "full" },
-          { id: "expires", type: "datetime", name: "expiresAt", label: "Expires at", required: true, width: "1/2" },
-          { id: "ip", type: "text", name: "ipAddress", label: "IP address", width: "1/2" },
-        ],
-      },
-    ],
-  },
-  logAuditEvent: {
-    id: "settings-log-audit-event-advanced",
-    title: "Log Audit Event",
-    submitLabel: "Log event",
-    sections: [
-      {
-        id: "event",
-        fields: [
-          { id: "table", type: "text", name: "tableName", label: "Table name", required: true, width: "1/2" },
-          { id: "record", type: "number", name: "recordId", label: "Record ID", required: true, width: "1/2" },
-          { id: "action", type: "text", name: "action", label: "Action", required: true, width: "1/2" },
-          { id: "company", type: "number", name: "companyId", label: "Company ID", width: "1/2" },
-          { id: "old", type: "textarea", name: "oldValues", label: "Old values JSON", rows: 2, width: "full" },
-          { id: "new", type: "textarea", name: "newValues", label: "New values JSON", rows: 2, width: "full" },
-          { id: "fields", type: "text", name: "changedFields", label: "Changed fields (CSV)", width: "full" },
-        ],
-      },
-    ],
-  },
-}
-
-function compactParams(formData: Record<string, unknown>, keys: string[]): Record<string, unknown> {
-  const params: Record<string, unknown> = {}
-  for (const key of keys) {
-    const value = formData[key]
-    if (value !== undefined && value !== null && String(value).trim() !== "") {
-      params[key] = value
-    }
-  }
-  return params
 }
 
 function toBigIntId(value: unknown, label: string): bigint {
@@ -473,20 +257,16 @@ function optionalText(value: unknown): string | null {
   return raw ? raw : null
 }
 
-function optionalTimestamp(value: unknown): { microsSinceUnixEpoch: bigint } | null {
-  const raw = String(value ?? "").trim()
-  if (!raw) return null
-  const millis = Date.parse(raw)
-  if (!Number.isFinite(millis)) throw new Error("Timestamp must be a valid date/time")
-  return { microsSinceUnixEpoch: BigInt(millis) * 1000n }
-}
-
-function SettingsTenantPrivacyContent({ organizationId }: { organizationId: number }) {
+function useSettingsCompanies(organizationId: number) {
   const { data: companyRows = [] } = useCompanies(organizationId, true)
-  const companies = useMemo(
+  return useMemo(
     () => companyRows.map(({ id, name }) => ({ id, name })),
     [companyRows],
   )
+}
+
+function SettingsTenantPrivacyContent({ organizationId }: { organizationId: number }) {
+  const companies = useSettingsCompanies(organizationId)
   return (
     <TenantPrivacyPanel
       key={organizationId}
@@ -497,34 +277,117 @@ function SettingsTenantPrivacyContent({ organizationId }: { organizationId: numb
   )
 }
 
+function SettingsAiRunsContent({ organizationId }: { organizationId: number }) {
+  const companies = useSettingsCompanies(organizationId)
+  const calendarTimezone = useCalendarTimezone()
+  const searchParams = useSearchParams()
+  const savedRun = savedLifecycleRun(searchParams)
+  return (
+    <RunLifecyclePanel
+      key={savedRun ? `${savedRun.companyId}:${savedRun.runId}` : `runs:${organizationId}`}
+      companies={companies}
+      timeZone={calendarTimezone.timeZone}
+      savedRun={savedRun}
+    />
+  )
+}
+
+function SettingsAiEvidenceContent({ organizationId }: { organizationId: number }) {
+  const companies = useSettingsCompanies(organizationId)
+  return <EvidenceReviewerPanel companies={companies} />
+}
+
+function SettingsAiSearchIndexContent({ organizationId }: { organizationId: number }) {
+  const companies = useSettingsCompanies(organizationId)
+  return <SearchIndexingPanel companies={companies} />
+}
+
 export function SettingsClient({
   organizationId,
   firstOrgProfile = false,
   financeSetup = false,
+  canManagePlatformProfile = false,
 }: {
   organizationId?: number
   firstOrgProfile?: boolean
   financeSetup?: boolean
+  canManagePlatformProfile?: boolean
 }) {
   const { t } = useTranslation()
-  const { checkPermission, permissionsReady } = useRBAC()
+  const { checkPermission, isAdmin, permissionsReady } = useRBAC()
   const vocabularySections = useVocabularySections(organizationId)
   if (!hasValidOrganizationId(organizationId)) return <MissingOrganization />
-  const tenantPrivacySections: SettingsExtraSection[] =
-    permissionsReady && checkPermission("organization", "write").allowed
+
+  const canManageOrg = permissionsReady && checkPermission("organization", "write").allowed
+  const canManageAiOps = permissionsReady && (isAdmin() || canManageOrg || checkPermission("ai_agent", "read").allowed)
+
+  const aiAdminSections: SettingsExtraSection[] = [
+    ...(canManageAiOps
+      ? [
+          {
+            id: "ai-runs",
+            groupId: "platform" as const,
+            title: t("settings.aiOperations.runs.title", { defaultValue: "AI runs" }),
+            description: t("settings.aiOperations.runs.description", {
+              defaultValue: "Inspect AI run history, lifecycle steps, lineage, and usage across companies.",
+            }),
+            icon: Activity,
+            content: <SettingsAiRunsContent organizationId={organizationId} />,
+          },
+          {
+            id: "ai-evidence",
+            groupId: "platform" as const,
+            title: t("settings.aiOperations.evidence.title", { defaultValue: "AI evidence" }),
+            description: t("settings.aiOperations.evidence.description", {
+              defaultValue: "Verify claims, inspect supporting evidence, and work through evidence review queues.",
+            }),
+            icon: FileSearch,
+            content: <SettingsAiEvidenceContent organizationId={organizationId} />,
+          },
+          {
+            id: "ai-search-index",
+            groupId: "platform" as const,
+            title: t("settings.aiOperations.searchIndex.title", { defaultValue: "AI search index" }),
+            description: t("settings.aiOperations.searchIndex.description", {
+              defaultValue: "Preview and refresh indexed catalog and workspace records used by AI retrieval.",
+            }),
+            icon: Database,
+            content: <SettingsAiSearchIndexContent organizationId={organizationId} />,
+          },
+        ]
+      : []),
+    ...(canManagePlatformProfile
+      ? [
+          {
+            id: "ai-profile",
+            groupId: "platform" as const,
+            title: t("settings.aiOperations.profile.title", { defaultValue: "Platform AI profile" }),
+            description: t("settings.aiOperations.profile.description", {
+              defaultValue: "Publish default AI generation and review models and shared tenant usage limits.",
+            }),
+            icon: Sliders,
+            content: <PlatformAiProfilePanel organizationId={BigInt(organizationId)} />,
+          },
+        ]
+      : []),
+    ...(canManageOrg
       ? [
           {
             id: "tenant-privacy",
-            groupId: "platform",
+            groupId: "platform" as const,
             title: t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" }),
-            description:
-              "Control AI processing modes, sensitive field disclosure, and protected calculation overrides for your organization.",
+            description: t("settings.tenantPrivacy.settingsDescription", {
+              defaultValue:
+                "Control AI processing modes, sensitive field disclosure, and protected calculation overrides for your organization.",
+            }),
             icon: ShieldCheck,
             content: <SettingsTenantPrivacyContent organizationId={organizationId} />,
           },
         ]
-      : []
-  const dataSections = [dataImportSection(organizationId), ...vocabularySections, ...tenantPrivacySections]
+      : []),
+  ]
+
+  const dataSections = [dataImportSection(organizationId), ...vocabularySections, ...aiAdminSections]
   if (firstOrgProfile && financeSetup) {
     return (
       <FinanceAlphaSetup
@@ -543,7 +406,14 @@ export function SettingsClient({
       </div>
     )
   }
-  return <SettingsLoaded dataSections={dataSections} organizationId={organizationId} title={t("settings.page.title")} description={t("settings.page.description")} />
+  return (
+    <SettingsLoaded
+      dataSections={dataSections}
+      organizationId={organizationId}
+      title={t("settings.page.title")}
+      description={t("settings.page.description")}
+    />
+  )
 }
 
 function FinanceAlphaSetup({
@@ -577,12 +447,12 @@ function SettingsLoaded({
   title: string
   description: string
 }) {
+  const { t } = useTranslation()
+  const { checkPermission, isAdmin, permissionsReady } = useRBAC()
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()
   useSettingsModuleSubscription()
   const { orgId } = orgBigInts(organizationId)
-  const hostedAuth = useWorkOsAuthMode()
-  const workspaceProfile = useWorkspaceProfile()
-  const [activeAction, setActiveAction] = useState<SettingsAction | null>(null)
+  const [activeAction, setActiveAction] = useState<IntegrationSettingsAction | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
 
@@ -592,34 +462,26 @@ function SettingsLoaded({
     return {
       companyId: companyOptions,
     }
-  },
-    [companyRows],
-  )
+  }, [companyRows])
 
-  const createAuditRule = useCreateAuditRule(orgId)
-  const updateAuditRule = useUpdateAuditRule(orgId)
-  const endSession = useEndUserSession(orgId)
-  const updateEmail = useUpdateUserEmail(orgId)
-  const recordPrivacyConsent = useRecordPrivacyConsent(orgId)
   const updateGoogleDriveCredentials = useUpdateGoogleDriveCredentials(orgId)
   const updateWhatsappCredentials = useUpdateWhatsappCredentials(orgId)
-  const updateOrgMemberRole = useUpdateOrgMemberRole(orgId)
-  const createUserInviteDirect = useCreateUserInviteReducer(orgId)
-  const createUserSession = useCreateUserSession(orgId)
-  const logAuditEvent = useLogAuditEvent(orgId)
 
   const isPending =
-    createAuditRule.isPending ||
-    updateAuditRule.isPending ||
-    endSession.isPending ||
-    updateEmail.isPending ||
-    recordPrivacyConsent.isPending ||
     updateGoogleDriveCredentials.isPending ||
-    updateWhatsappCredentials.isPending ||
-    updateOrgMemberRole.isPending ||
-    createUserInviteDirect.isPending ||
-    createUserSession.isPending ||
-    logAuditEvent.isPending
+    updateWhatsappCredentials.isPending
+
+  const integrationActions: Array<{ id: IntegrationSettingsAction; title: string; description: string }> = [
+    { id: "googleDriveCredentials", title: "Google Drive", description: "Update credentials reference for an existing connection." },
+    { id: "whatsappCredentials", title: "WhatsApp", description: "Update credentials and webhook secret references." },
+    { id: "createGoogleDriveConnection", title: "Create Google Drive", description: "Create a Google Drive connection record." },
+    { id: "updateGoogleDriveConnection", title: "Update Google Drive", description: "Patch Google Drive sync and webhook settings." },
+    { id: "deleteIntegration", title: "Delete integration", description: "Soft-delete a supported integration." },
+    { id: "createWhatsappBusinessAccount", title: "Create WhatsApp account", description: "Create a WhatsApp Business connection." },
+    { id: "updateWhatsappBusinessAccount", title: "Update WhatsApp account", description: "Patch WhatsApp Business settings." },
+    { id: "deleteWhatsappBusinessAccount", title: "Delete WhatsApp account", description: "Soft-delete a WhatsApp Business account." },
+    { id: "setWhatsappPrimaryAccount", title: "Primary WhatsApp account", description: "Set the organization primary account." },
+  ]
 
   const handleSubmit = async (formData: Record<string, unknown>) => {
     if (!activeAction) return
@@ -627,31 +489,7 @@ function SettingsLoaded({
     setSuccessMessage(null)
     try {
       const submittedAction = activeAction
-      if (activeAction === "createAuditRule") {
-        await createAuditRule.mutateAsync(formData)
-      } else if (activeAction === "updateAuditRule") {
-        await updateAuditRule.mutateAsync({
-          ruleId: formData.ruleId as string | number,
-          params: compactParams(formData, ["name", "resourceType", "actionType", "severity", "isActive"]),
-        })
-      } else if (activeAction === "endSession") {
-        await endSession.mutateAsync(formData.sessionId as string | number)
-
-      } else if (activeAction === "updateEmail") {
-        await updateEmail.mutateAsync({
-          email: String(formData.email ?? ""),
-          emailVerified: Boolean(formData.emailVerified),
-        })
-      } else if (activeAction === "recordPrivacyConsent") {
-        await recordPrivacyConsent.mutateAsync({
-          contactId: formData.contactId as string | number,
-          consentType: String(formData.consentType ?? ""),
-          granted: Boolean(formData.granted),
-          ipAddress: formData.ipAddress ? String(formData.ipAddress) : null,
-          userAgent: formData.userAgent ? String(formData.userAgent) : null,
-          metadata: formData.metadata ? String(formData.metadata) : null,
-        })
-      } else if (activeAction === "googleDriveCredentials") {
+      if (activeAction === "googleDriveCredentials") {
         const credentialsReference = String(formData.credentialsReference ?? "").trim()
         if (!credentialsReference) throw new Error("Credentials reference is required")
         await updateGoogleDriveCredentials.mutateAsync({
@@ -734,78 +572,8 @@ function SettingsLoaded({
         await deleteWhatsAppBusinessAccount(orgId, toBigIntId(formData.accountId, "Account ID"))
       } else if (activeAction === "setWhatsappPrimaryAccount") {
         await setWhatsAppPrimaryAccount(orgId, toBigIntId(formData.accountId, "Account ID"))
-      } else if (activeAction === "grantPermission") {
-        const subjectType = String(formData.subjectType ?? "Role") as "Role" | "User"
-        await grantPermission(orgId, {
-          subjectType,
-          subjectValue: subjectType === "Role" ? toBigIntId(formData.subjectValue, "Role ID") : String(formData.subjectValue ?? ""),
-          resource: String(formData.resource ?? ""),
-          action: String(formData.action ?? "Read") as "Read" | "Write" | "Create" | "Delete" | "All",
-          effect: String(formData.effect ?? "Allow") as "Allow" | "Deny",
-        })
-      } else if (activeAction === "revokePermission") {
-        if (!(await confirmDialog({ description: "Revoke this permission?" }))) return
-        await revokePermission(orgId, toBigIntId(formData.permissionId, "Permission ID"))
-      } else if (activeAction === "archiveAiChatSession") {
-        await archiveAiChatSession(
-          orgId,
-          toBigIntId(formData.companyId, "Company ID"),
-          String(formData.sessionKey ?? ""),
-          Boolean(formData.archived),
-        )
-
-
-
-
-
-
-
-
-      } else if (activeAction === "updateOrgMemberRole") {
-        await updateOrgMemberRole.mutateAsync({
-          userOrgId: formData.userOrgId as string | number,
-          roleName: String(formData.roleName ?? ""),
-        })
-      } else if (activeAction === "createUserInviteDirect") {
-        await createUserInviteDirect.mutateAsync({
-          email: String(formData.email ?? ""),
-          roleId: formData.roleId as string | number,
-          tokenHash: String(formData.tokenHash ?? ""),
-          invitedBy: String(formData.invitedBy ?? ""),
-          expiresAt: formData.expiresAt,
-        })
-      } else if (activeAction === "createUserSession") {
-        const expiresTs = optionalTimestamp(formData.expiresAt)
-        if (!expiresTs) throw new Error("Expires at is required")
-        await createUserSession.mutateAsync({
-          sessionToken: String(formData.sessionToken ?? ""),
-          ipAddress: optionalText(formData.ipAddress),
-          userAgent: null,
-          deviceInfo: null,
-          expiresAtMicros: expiresTs.microsSinceUnixEpoch,
-          metadata: null,
-        })
-      } else if (activeAction === "logAuditEvent") {
-        const companyRaw = formData.companyId
-        const companyId =
-          companyRaw != null && String(companyRaw).trim() !== ""
-            ? (typeof companyRaw === "object" ? null : companyRaw)
-            : null
-        await logAuditEvent.mutateAsync({
-          companyId: companyId as string | number | bigint | null,
-          tableName: String(formData.tableName ?? ""),
-          recordId: formData.recordId as string | number,
-          action: String(formData.action ?? ""),
-          oldValues: optionalText(formData.oldValues),
-          newValues: optionalText(formData.newValues),
-          changedFields: csvList(formData.changedFields),
-          sessionId: null,
-          ipAddress: null,
-          userAgent: null,
-          metadata: null,
-        })
       }
-      const completed = actions.find((action) => action.id === submittedAction)
+      const completed = integrationActions.find((action) => action.id === submittedAction)
       setSuccessMessage(`${completed?.title ?? "Settings action"} completed.`)
       setActiveAction(null)
     } catch (e) {
@@ -813,52 +581,19 @@ function SettingsLoaded({
     }
   }
 
-  const actions: Array<{ id: SettingsAction; title: string; description: string }> = [
-    { id: "createAuditRule", title: "Create audit rule", description: "Add a new audit rule for monitored resources." },
-    { id: "updateAuditRule", title: "Update audit rule", description: "Patch an existing audit rule by ID." },
-    { id: "endSession", title: "End session", description: "Terminate a user session by session ID." },
-    { id: "updateEmail", title: "Email", description: "Update email and verification state." },
-    { id: "recordPrivacyConsent", title: "Privacy consent", description: "Record a contact consent decision." },
-    { id: "googleDriveCredentials", title: "Google Drive", description: "Update credentials reference for an existing connection." },
-    { id: "whatsappCredentials", title: "WhatsApp", description: "Update credentials and webhook secret references." },
-    { id: "createGoogleDriveConnection", title: "Create Google Drive", description: "Create a Google Drive connection record." },
-    { id: "updateGoogleDriveConnection", title: "Update Google Drive", description: "Patch Google Drive sync and webhook settings." },
-    { id: "deleteIntegration", title: "Delete integration", description: "Soft-delete a supported integration." },
-    { id: "createWhatsappBusinessAccount", title: "Create WhatsApp account", description: "Create a WhatsApp Business connection." },
-    { id: "updateWhatsappBusinessAccount", title: "Update WhatsApp account", description: "Patch WhatsApp Business settings." },
-    { id: "deleteWhatsappBusinessAccount", title: "Delete WhatsApp account", description: "Soft-delete a WhatsApp Business account." },
-    { id: "setWhatsappPrimaryAccount", title: "Primary WhatsApp account", description: "Set the organization primary account." },
-    { id: "grantPermission", title: "Grant permission", description: "Create a role or user permission grant." },
-    { id: "revokePermission", title: "Revoke permission", description: "Delete an organization permission by ID." },
-    { id: "archiveAiChatSession", title: "AI chat archive", description: "Archive or restore an AI chat session." },
-    { id: "updateOrgMemberRole", title: "Org member role", description: "Set membership role by role display name." },
-    { id: "createUserInviteDirect", title: "Create an invite record", description: "For superusers. Requires an existing token hash and an expiry date." },
-    { id: "createUserSession", title: "Create a session record", description: "Record a session token and its expiry for administration or testing." },
-    { id: "logAuditEvent", title: "Log audit event", description: "Insert a manual audit log entry." },
-  ]
-
-  const visibleActions = actions.filter((action) => action.id !== "archiveAiChatSession" || workspaceProfile === "full")
-  const integrationActions = visibleActions.filter((action) =>
-    INTEGRATION_SETTINGS_ACTIONS.includes(action.id),
-  )
-  const adminActions = visibleActions.filter(
-    (action) => !INTEGRATION_SETTINGS_ACTIONS.includes(action.id) && !(hostedAuth && action.id === "updateEmail"),
-  )
-
-  const openAction = (id: SettingsAction) => {
+  const openAction = (id: IntegrationSettingsAction) => {
     setSubmitError(null)
     setSuccessMessage(null)
     setActiveAction(id)
   }
 
-  const actionCards = (list: typeof actions, testIdPrefix?: string) => (
+  const actionCards = (list: typeof integrationActions) => (
     <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
       {list.map((action) => (
         <button
           key={action.id}
           type="button"
           className="rounded-lg border border-border bg-background p-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
-          data-testid={testIdPrefix ? `${testIdPrefix}${action.id}` : undefined}
           onClick={() => openAction(action.id)}
         >
           <p className="text-sm font-medium">{action.title}</p>
@@ -867,6 +602,71 @@ function SettingsLoaded({
       ))}
     </div>
   )
+
+  const canManageAuditRules = permissionsReady && (isAdmin() || checkPermission("audit_rule", "read").allowed)
+  const canManageSessions = permissionsReady && isAdmin()
+  const canManageConsent = permissionsReady && (isAdmin() || checkPermission("privacy_consent", "read").allowed)
+  const canManageOrgPermissions = permissionsReady && (isAdmin() || checkPermission("org_permission", "read").allowed)
+
+  const governanceSections: SettingsExtraSection[] = [
+    ...(canManageOrgPermissions
+      ? [
+          {
+            id: "org-permissions",
+            groupId: "organization" as const,
+            title: t("settings.adminGovernance.permissions.sectionTitle", { defaultValue: "Direct permissions" }),
+            description: t("settings.adminGovernance.permissions.description", {
+              defaultValue:
+                "Review and revoke explicit resource permission overrides. Use User Management and Roles & Permissions for standard role assignments.",
+            }),
+            icon: KeyRound,
+            content: <OrgPermissionsPanel organizationId={organizationId} />,
+          },
+        ]
+      : []),
+    ...(canManageSessions
+      ? [
+          {
+            id: "sessions",
+            groupId: "organization" as const,
+            title: t("settings.adminGovernance.sessions.title", { defaultValue: "User sessions" }),
+            description: t("settings.adminGovernance.sessions.description", {
+              defaultValue: "Review active and recent sign-in sessions across your organization and revoke access when needed.",
+            }),
+            icon: Users,
+            content: <UserSessionsPanel organizationId={organizationId} />,
+          },
+        ]
+      : []),
+    ...(canManageConsent
+      ? [
+          {
+            id: "privacy-consent",
+            groupId: "organization" as const,
+            title: t("settings.adminGovernance.consent.title", { defaultValue: "Privacy consent" }),
+            description: t("settings.adminGovernance.consent.description", {
+              defaultValue: "Track and update contact consent decisions for marketing and data processing.",
+            }),
+            icon: UserCheck,
+            content: <PrivacyConsentPanel organizationId={organizationId} />,
+          },
+        ]
+      : []),
+    ...(canManageAuditRules
+      ? [
+          {
+            id: "audit-rules",
+            groupId: "platform" as const,
+            title: t("settings.adminGovernance.auditRules.title", { defaultValue: "Audit rules" }),
+            description: t("settings.adminGovernance.auditRules.description", {
+              defaultValue: "Configure which tables and operations are automatically logged to the audit trail.",
+            }),
+            icon: ClipboardCheck,
+            content: <AuditRulesPanel organizationId={organizationId} />,
+          },
+        ]
+      : []),
+  ]
 
   const extraSections: SettingsExtraSection[] = [
     {
@@ -877,6 +677,7 @@ function SettingsLoaded({
       icon: Building2,
       content: <CompanySetupWorkspace organizationId={organizationId} />,
     },
+    ...governanceSections,
     ...dataSections,
     mobileMoneySection(),
     {
@@ -892,31 +693,6 @@ function SettingsLoaded({
             These administration forms use existing account IDs and credential references. Have them ready before configuring a connection.
           </p>
           {actionCards(integrationActions)}
-        </section>
-      ),
-    },
-    {
-      id: "advanced",
-      groupId: "platform",
-      title: "Technical administration",
-      description: "Developer & superuser controls for raw sessions, permissions, and audit records.",
-      icon: Wrench,
-      content: (
-        <section className="space-y-3 rounded-(--panel-radius) border border-dashed border-border bg-card p-(--panel-padding)">
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-foreground">Developer &amp; superuser controls</p>
-            <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
-              These direct administrative operations modify low-level records and require existing internal IDs. Routine workspace setup is handled in Company setup and Organization settings.
-            </p>
-          </div>
-          <details data-testid="settings-admin-actions" className="group rounded-lg border border-divider bg-muted/20 p-3">
-            <summary className="cursor-pointer select-none text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-              Show direct administration actions ({adminActions.length})
-            </summary>
-            <div className="mt-3">
-              {actionCards(adminActions, "settings-admin-action-")}
-            </div>
-          </details>
         </section>
       ),
     },
@@ -941,7 +717,7 @@ function SettingsLoaded({
               setSubmitError(null)
             }
           }}
-          config={withLinkedPickers(settingsActionForms[activeAction], linkedOptions)}
+          config={withLinkedPickers(integrationActionForms[activeAction], linkedOptions)}
           // Connector forms carry account ids and credential references; keep them out of browser storage.
           draft={false}
           isPending={isPending}

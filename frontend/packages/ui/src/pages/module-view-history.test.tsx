@@ -133,18 +133,47 @@ describe("ModuleView history drilldown", () => {
     expect(screen.queryByTestId("module-history-filter")).toBeNull()
   })
 
-  it("restores shared workspace period from sessionStorage when URL has no period param without overriding URL params", () => {
-    window.sessionStorage.setItem("lumiere:workspace-period", "custom:2024-03-10:2024-03-10")
+  it("restores module-scoped period from sessionStorage when URL has no period param without overriding URL params", () => {
+    window.sessionStorage.setItem("lumiere:workspace-period:sales", "custom:2024-03-10:2024-03-10")
     route.query = "tab=orders"
     const view = render(<ModuleView config={config} data={{ orders }} />)
     expect(visibleIds()).toEqual(["before", "start"])
     expect(screen.getByTestId("module-history-filter").textContent).toContain("2024-03-10")
 
     // URL param always takes precedence over sessionStorage
-    window.sessionStorage.setItem("lumiere:workspace-period", "custom:2020-01-01:2020-01-31")
+    window.sessionStorage.setItem("lumiere:workspace-period:sales", "custom:2020-01-01:2020-01-31")
     route.query = "tab=orders&period=custom:2024-03-10:2024-03-10&periodTimeZone=America%2FNew_York"
     view.rerender(<ModuleView config={config} data={{ orders }} />)
     expect(visibleIds()).toEqual(["start", "last"])
+  })
+
+  it("does not carry a date range from one module to another", () => {
+    window.sessionStorage.setItem("lumiere:workspace-period:sales", "custom:1990-01-01:1990-12-31")
+    window.sessionStorage.setItem("lumiere:workspace-period", "custom:1990-01-01:1990-12-31")
+    route.query = "tab=entries"
+    const accounting: ModuleConfig = {
+      id: "accounting",
+      title: "Accounting",
+      defaultTab: "entries",
+      tabs: [{
+        id: "entries",
+        label: "Entries",
+        type: "entity",
+        entityConfig: {
+          id: "entries",
+          title: "Entries",
+          view: { mode: "table", columns: [{ key: "date", label: "Accounting date", type: "relative-date" }] },
+        },
+      }],
+    }
+    render(
+      <ModuleView
+        config={accounting}
+        data={{ entries: [{ id: "old", date: "1990-06-01" }, { id: "new", date: "2026-06-01" }] }}
+      />,
+    )
+    expect(visibleIds()).toEqual(["old", "new"])
+    expect(screen.queryByTestId("module-history-filter")).toBeNull()
   })
 
   it("shows empty-period recovery actions when records exist outside the active date window", () => {

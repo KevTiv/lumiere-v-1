@@ -135,7 +135,7 @@ export function EntityTableFooter({
       {!isLoading && sortedLength > 0 && (
         <p className="text-xs text-muted-foreground">
           {t("common.entityView.loadedRecordCount", {
-            defaultValue: "{{shown}} of {{total}} loaded records",
+            defaultValue: "{{shown}} of {{total}} visible records",
             shown: sortedLength > pageSize
               ? `${(currentPage - 1) * pageSize + 1}-${Math.min(currentPage * pageSize, sortedLength)}`
               : sortedLength,

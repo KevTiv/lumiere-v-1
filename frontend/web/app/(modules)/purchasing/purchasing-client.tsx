@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import {
@@ -43,6 +43,7 @@ import type { PurchasingOperationDialogRequest } from "./purchasing-operation-di
 import type { PurchasingConfigurationKind } from "./purchasing-configuration"
 import type { PurchasingIntakeReasonKind } from "./purchasing-intake-reason-dialog"
 import { purchaseOrderRecordHref } from "./purchase-order-record"
+import { purchaseOrderLineCanBeReceived } from "./purchasing-action-gates"
 import type {
   PurchasingClientLoadedProps,
   PurchasingClientProps,
@@ -87,6 +88,8 @@ function PurchasingClientLoaded(props: PurchasingClientLoadedProps) {
   const { askForm, cancelForm, formDialog } = useFormDialog()
 
   const searchParams = useSearchParams()
+  const router = useRouter()
+  const pathname = usePathname()
   const ordersHref = moduleTabHref("purchasing", "orders")
   const ordersReturnHref = listRouteFromQuery(ordersHref, searchParams.toString())
   const orderHref = useCallback(
@@ -142,6 +145,7 @@ function PurchasingClientLoaded(props: PurchasingClientLoadedProps) {
   const [blanketActionRequest, setBlanketActionRequest] = useState<{
     kind: "create" | "release"
     token: number
+    targetTab?: "blanket-orders" | "operations"
   } | null>(null)
   const [operationDialogRequest, setOperationDialogRequest] =
     useState<PurchasingOperationDialogRequest | null>(null)
@@ -165,6 +169,21 @@ function PurchasingClientLoaded(props: PurchasingClientLoadedProps) {
     }
   }, [quickActionForm])
 
+  useEffect(() => {
+    if (permissionsReady === false) return
+    if (searchParams.get("create") !== "blanket-order") return
+    setBlanketActionRequest((current) => ({
+      kind: "create",
+      token: (current?.token ?? 0) + 1,
+      targetTab: "blanket-orders",
+    }))
+    const nextParams = new URLSearchParams(searchParams.toString())
+    nextParams.delete("create")
+    nextParams.set("tab", "blanket-orders")
+    const nextQuery = nextParams.toString()
+    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false })
+  }, [pathname, permissionsReady, router, searchParams])
+
   const purchasingData = usePurchasingData({ props, orgId })
 
   const billOrder = useMemo(
@@ -180,13 +199,17 @@ function PurchasingClientLoaded(props: PurchasingClientLoadedProps) {
   const receiveLineOptions = useMemo(
     () =>
       purchaseOrderLineRowsToReceiveOptions(
-        purchasingData.lines as EntityRow[],
+        (purchasingData.lines as EntityRow[]).filter((line) =>
+          purchaseOrderLineCanBeReceived(line, purchasingData.orders as EntityRow[]),
+        ),
         purchasingData.productLabel,
       ),
-    [purchasingData.lines, purchasingData.productLabel],
+    [purchasingData.lines, purchasingData.orders, purchasingData.productLabel],
   )
 
   const purchasingForms = usePurchasingForms({
+    orgId,
+    companyId: operatingCompanyId,
     purchasingData,
     csvKind,
     receiveLineOptions,
@@ -243,11 +266,19 @@ function PurchasingClientLoaded(props: PurchasingClientLoadedProps) {
   }, [])
 
   const openBlanketOrderCreate = useCallback(async () => {
-    setBlanketActionRequest((current) => ({ kind: "create", token: (current?.token ?? 0) + 1 }))
+    setBlanketActionRequest((current) => ({
+      kind: "create",
+      token: (current?.token ?? 0) + 1,
+      targetTab: "operations",
+    }))
   }, [])
 
   const openBlanketRelease = useCallback(async () => {
-    setBlanketActionRequest((current) => ({ kind: "release", token: (current?.token ?? 0) + 1 }))
+    setBlanketActionRequest((current) => ({
+      kind: "release",
+      token: (current?.token ?? 0) + 1,
+      targetTab: "operations",
+    }))
   }, [])
 
   const openPurchaseReturns = useCallback(async () => {

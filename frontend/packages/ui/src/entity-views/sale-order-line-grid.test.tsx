@@ -32,6 +32,7 @@ function setup(overrides: Partial<SaleOrderLineGridProps> = {}) {
   const props = {
     lines,
     products,
+    currencyCode: "USD",
     editable: true,
     onUpdateLine: vi.fn(async () => {}),
     onCreateLine: vi.fn(async () => {}),
@@ -49,11 +50,11 @@ describe("SaleOrderLineGrid", () => {
     const many = Array.from({ length: 61 }, (_, index) => ({ id: index + 1, sequence: index, productId: 10, name: `Line ${index + 1}`, productUomQty: 1, priceUnit: 5, discount: 0, priceSubtotal: 5, priceTax: 0 }))
     setup({ lines: many, editable: false })
     expect(screen.getAllByTestId(/^sale-order-lines-row-/)).toHaveLength(25)
-    expect(text("untaxed")).toBe("305.00")
+    expect(text("untaxed")).toBe("$305.00")
     fireEvent.click(screen.getByLabelText("Page 3"))
     expect(screen.getAllByTestId(/^sale-order-lines-row-/)).toHaveLength(11)
     expect(screen.getByTestId("sale-order-lines-row-61")).toBeTruthy()
-    expect(text("untaxed")).toBe("305.00")
+    expect(text("untaxed")).toBe("$305.00")
   })
 
   it("keeps the active page and input when a comparison opens, then clears it on Escape", () => {
@@ -82,9 +83,20 @@ describe("SaleOrderLineGrid", () => {
       "sale-order-lines-row-1",
       "sale-order-lines-row-2",
     ])
-    expect(text("untaxed")).toBe("200.00")
-    expect(text("tax")).toBe("40.00")
-    expect(text("total")).toBe("240.00")
+    expect(text("untaxed")).toBe("$200.00")
+    expect(text("tax")).toBe("$40.00")
+    expect(text("total")).toBe("$240.00")
+  })
+
+  it("formats zero-decimal currencies cleanly and falls back to currency unavailable when unspecified", () => {
+    setup({ currencyCode: "JPY" })
+    expect(text("untaxed")).toBe("¥200")
+    expect(text("total")).toBe("¥240")
+
+    cleanup()
+    setup({ currencyCode: undefined })
+    expect(text("untaxed")).toBe("200.00 (currency unavailable)")
+    expect(text("total")).toBe("240.00 (currency unavailable)")
   })
 
   it("saves an edited quantity and reports which line and field", async () => {
@@ -101,10 +113,10 @@ describe("SaleOrderLineGrid", () => {
 
     fireEvent.change(screen.getByTestId("sale-order-lines-qty-2"), { target: { value: "6" } })
 
-    expect(text("subtotal-2")).toBe("150.00")
-    expect(text("untaxed")).toBe("250.00")
-    expect(text("tax")).toBe("50.00")
-    expect(text("total")).toBe("300.00")
+    expect(text("subtotal-2")).toBe("$150.00")
+    expect(text("untaxed")).toBe("$250.00")
+    expect(text("tax")).toBe("$50.00")
+    expect(text("total")).toBe("$300.00")
     expect(screen.getByText("Total (estimated until saved)")).toBeTruthy()
   })
 
@@ -116,7 +128,7 @@ describe("SaleOrderLineGrid", () => {
     fireEvent.change(qty, { target: { value: "6" } })
     fireEvent.keyDown(qty, { key: "Escape" })
 
-    expect(text("total")).toBe("240.00")
+    expect(text("total")).toBe("$240.00")
     expect(screen.queryByText("Total (estimated until saved)")).toBeNull()
   })
 
@@ -128,7 +140,7 @@ describe("SaleOrderLineGrid", () => {
 
     expect((await screen.findByTestId("sale-order-lines-error-1")).textContent).toBe("Order is locked")
     await waitFor(() => expect((screen.getByTestId("sale-order-lines-price-1") as HTMLInputElement).value).toBe("100"))
-    expect(text("untaxed")).toBe("200.00")
+    expect(text("untaxed")).toBe("$200.00")
   })
 
   it("is read-only, with no add row or remove buttons, when the order cannot be changed", () => {
@@ -162,7 +174,7 @@ describe("SaleOrderLineGrid", () => {
     setup({ lines: [] })
 
     expect(screen.getByText("No lines yet")).toBeTruthy()
-    expect(text("total")).toBe("0.00")
+    expect(text("total")).toBe("$0.00")
   })
 })
 
@@ -203,7 +215,7 @@ describe("SaleOrderLineGrid add row", () => {
 
     await pick(/Desk/)
     const price = screen.getByTestId("sale-order-lines-add-price") as HTMLInputElement
-    expect(price.placeholder).toBe("List 120.00")
+    expect(price.placeholder).toBe("List $120.00")
     fireEvent.change(price, { target: { value: "99.5" } })
     fireEvent.change(screen.getByTestId("sale-order-lines-add-discount"), { target: { value: "10" } })
     fireEvent.click(screen.getByTestId("sale-order-lines-add-submit"))

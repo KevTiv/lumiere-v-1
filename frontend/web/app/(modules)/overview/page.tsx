@@ -1,8 +1,13 @@
+import type { Metadata } from "next"
 import { PageChangesetInsights } from "../../../components/changeset-insights"
 import { FormalWork } from "../formalities/work-list"
 import { getStdbSession } from "@/lib/api-session"
 import { serverFetchQueryListState } from "@/lib/server-query"
 import { OverviewClient } from "./overview-client"
+
+export const metadata: Metadata = {
+  title: "Overview",
+}
 
 export default async function OverviewPage() {
   const session = await getStdbSession()

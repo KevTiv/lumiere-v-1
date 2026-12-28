@@ -557,12 +557,14 @@ function ProposalsClientLoaded({
     if (action === "createProposal") {
       if (!canCreate) throw new Error(t("common.permissionDenied", { defaultValue: "Permission denied" }))
       const title = String(formData.title ?? "").trim()
-      if (!title) return
+      if (!title) throw new Error("Enter a proposal title before saving.")
       const descriptionRaw = formData.description != null ? String(formData.description).trim() : ""
       const typeRaw = formData.type != null ? String(formData.type).trim() : ""
       const partnerRaw = formData.partnerId ?? formData.partner_id
       const currencyId = Number(formData.currencyId)
-      if (!Number.isSafeInteger(currencyId) || currencyId <= 0) return
+      if (!Number.isSafeInteger(currencyId) || currencyId <= 0) {
+        throw new Error("Select a valid currency before saving.")
+      }
       await createProposal.mutateAsync({
         title,
         clientName: String(formData.clientName ?? "").trim(),

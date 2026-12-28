@@ -3,6 +3,7 @@
 use spacetimedb::{ReducerContext, Table, Timestamp};
 
 use crate::accounting::money::validate_pilot_money_amount;
+use crate::accounting::payment_terms::resolve_order_invoice_due_date;
 use crate::accounting::relations::{require_active_account, require_active_tax};
 use crate::accounting::tax_management::account_tax_group;
 use crate::core::business_changes::write_business_audit;
@@ -413,6 +414,13 @@ pub fn create_bill_from_purchase_order(
         .find(&po.partner_id)
         .map(|c| c.display_name.clone());
 
+    let invoice_date_due = resolve_order_invoice_due_date(
+        ctx,
+        organization_id,
+        params.invoice_date,
+        po.payment_term_id,
+    )?;
+
     let move_record = ctx.db.account_move().insert(AccountMove {
         id: 0,
         organization_id,
@@ -423,7 +431,7 @@ pub fn create_bill_from_purchase_order(
         state: AccountMoveState::Draft,
         date: ctx.timestamp,
         invoice_date: Some(params.invoice_date),
-        invoice_date_due: None,
+        invoice_date_due: Some(invoice_date_due),
         invoice_payment_term_id: po.payment_term_id,
         invoice_origin: Some(format!("PO{}", purchase_order_id)),
         invoice_partner_display_name: partner_display_name.clone(),
@@ -564,6 +572,9 @@ pub fn create_bill_from_purchase_order(
             .unwrap_or_else(|| "Accounts Payable".to_string());
     }
     payable_params.partner_id = Some(po.partner_id);
+    if payable_params.expected_pay_date.is_none() {
+        payable_params.expected_pay_date = Some(invoice_date_due);
+    }
     let mut payable = insert_draft_account_move_line(ctx, &move_record, payable_params)?;
     set_bill_line_amounts(&mut payable, document_total, ledger_total, true);
     ctx.db.account_move_line().id().update(payable);

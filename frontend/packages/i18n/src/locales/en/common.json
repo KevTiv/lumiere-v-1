@@ -1,5 +1,18 @@
 {
   "common": {
+    "backToOverview": "Back to Overview",
+    "notFoundPage": {
+      "title": "Page not found",
+      "description": "The page you are looking for does not exist or may have been moved."
+    },
+    "errorPage": {
+      "title": "Something went wrong",
+      "description": "We couldn't load this page. Try again, or return to Overview to continue your work."
+    },
+    "quickCreate": {
+      "customer": "Create customer",
+      "vendor": "Create vendor"
+    },
     "showLess": "Show less",
     "showMoreRemaining": "Show more ({{count}} remaining)",
     "submissionReview": {
@@ -181,7 +194,7 @@
       "invalidIotAction": "Could not build IoT action parameters."
     },
     "csvImport": {
-      "description": "Choose a UTF-8 CSV file. Headers must match the template expected by SpacetimeDB.",
+      "description": "Choose a UTF-8 CSV file. Headers must match the workspace import template.",
       "submit": "Import",
       "fileLabel": "CSV file"
     },
@@ -220,7 +233,7 @@
       "targetEntity": "Target entity",
       "stepDone": "Import status",
       "jobPending": "Waiting for import job status…",
-      "jobNotFound": "Import started. Job status will appear here once SpacetimeDB finishes processing.",
+      "jobNotFound": "Import started. Job status will appear here once processing finishes.",
       "jobStatusTitle": "Import job status",
       "jobTotal": "Total rows",
       "jobImported": "Imported",
@@ -309,7 +322,7 @@
       "showFullValue": "Show full value",
       "records": "Records",
       "recordLeftList": "The previous record is no longer in this list.",
-      "loadedRecordCount": "{{shown}} of {{total}} loaded records",
+      "loadedRecordCount": "{{shown}} of {{total}} visible records",
       "bulkActions": "Bulk actions",
       "clearAll": "Clear all",
       "gridView": "Grid view",
@@ -832,7 +845,7 @@
   "nav": {
     "overview": "Overview",
     "tasks": "My work",
-    "forensics": "Forensics",
+    "forensics": "Activity log",
     "trackers": "Trackers",
     "accounting": "Accounting",
     "sales": "Sales",

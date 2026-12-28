@@ -31,6 +31,7 @@ import {
   useFormDialog,
   useCurrencyFormat,
 } from '@lumiere/ui';
+import { quickCreateHref } from '@lumiere/ui/lib/quick-create';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -289,7 +290,7 @@ function SaleOrderPageLoaded({
           const ctx = handoffRef.current;
           showWorkflowToast({
             kind: 'success',
-            title: t('sales.order.quotationSentToast', { defaultValue: 'Quotation sent' }),
+            title: t('sales.order.quotationSentToast', { defaultValue: 'Quotation marked as sent' }),
             description: ctx.label,
             action: ctx.canAccept
               ? {
@@ -862,6 +863,7 @@ function SaleOrderPageLoaded({
     setup={destinationSetup} blockedReason={blockedReason} error={transitionError} pending={saleOrderWorkflow.isPending} onContinue={continueStep} />;
   const lineGrid = !linesReady ? <p role="status" className="text-sm text-muted-foreground">{linesUnavailable}</p> : (
     <SaleOrderLineGrid
+      createProductHref={permissionsReady === true && checkPermission('product', 'create').allowed ? quickCreateHref('product') : undefined}
       lines={lines}
       products={gridProducts}
       editable={editable}
@@ -927,9 +929,11 @@ function SaleOrderPageLoaded({
     ...detailConfig,
     sections: detailConfig.sections.map((section) => ({
       ...section,
-      fields: section.fields.map((field) => field.type === 'currency'
-        ? { ...field, render: (_value: unknown, row: OrderRow) => money(row[field.key]) }
-        : field),
+      fields: section.fields
+        .filter((field) => !(section.id === 'totals' && field.key === 'amountTotal'))
+        .map((field) => field.type === 'currency'
+          ? { ...field, render: (_value: unknown, row: OrderRow) => money(row[field.key]) }
+          : field),
     })),
   };
   const totals = [
@@ -1077,10 +1081,6 @@ function SaleOrderPageLoaded({
                   <dd className="min-w-0 truncate text-right font-medium text-foreground">{customer || '—'}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
-                  <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
-                  <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t('sales.salesOrders.columns.dateOrder', { defaultValue: 'Order date' })}</dt>
                   <dd className="min-w-0 truncate text-right tabular-nums text-foreground">
                     {formatOrderDate(order.dateOrder ?? order.date_order)}
@@ -1104,18 +1104,6 @@ function SaleOrderPageLoaded({
                     <dd className="min-w-0 truncate text-right font-medium tabular-nums text-foreground">{code}</dd>
                   </div>
                 ) : null}
-                {totals.map((item, idx) => (
-                  <div key={item.label} className="flex items-baseline justify-between gap-3 py-2.5">
-                    <dt className="shrink-0 text-muted-foreground">{item.label}</dt>
-                    <dd
-                      className={`min-w-0 truncate text-right tabular-nums text-foreground ${
-                        idx === totals.length - 1 ? 'font-semibold' : 'font-medium'
-                      }`}
-                    >
-                      {item.value}
-                    </dd>
-                  </div>
-                ))}
               </dl>
             </section>
             <section

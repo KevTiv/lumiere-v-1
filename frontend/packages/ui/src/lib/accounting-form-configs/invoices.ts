@@ -318,6 +318,14 @@ export const addAccountMoveLineForm = (t: TFunction): FormConfig => ({
           options: [{ value: "", label: "—", disabled: true }],
         },
         {
+          id: "partnerId",
+          name: "partnerId",
+          type: "select",
+          label: t("accounting.forms.addAccountMoveLine.fields.partnerId"),
+          width: "full",
+          options: [{ value: "", label: "—" }],
+        },
+        {
           id: "name",
           name: "name",
           type: "text",

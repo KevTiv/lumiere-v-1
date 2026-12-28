@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
+import { calendarDayKey } from "../lib/calendar-dates"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -44,7 +45,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
     description: "",
     category: "other",
     severity: "medium",
-    incidentDate: new Date().toISOString().split("T")[0],
+    incidentDate: calendarDayKey(new Date()),
     reportedBy: "",
     assignedTo: "",
     department: "",
@@ -118,7 +119,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
       description: "",
       category: "other",
       severity: "medium",
-      incidentDate: new Date().toISOString().split("T")[0],
+      incidentDate: calendarDayKey(new Date()),
       reportedBy: "",
       assignedTo: "",
       department: "",

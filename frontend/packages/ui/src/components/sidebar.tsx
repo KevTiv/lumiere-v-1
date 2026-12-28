@@ -423,7 +423,9 @@ function Sidebar({
           data-slot="sidebar-inner"
           className={cn(
             "flex size-full min-h-0 min-w-0 flex-col",
-            inFlow ? "rounded-[inherit] [&>aside]:rounded-[inherit]" : "bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",
+            inFlow
+              ? "rounded-[calc(1rem-1px)] [&>aside]:rounded-[inherit]"
+              : "bg-sidebar group-data-[variant=floating]:overflow-hidden group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border",
           )}
         >
           {children}

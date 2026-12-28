@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { reportAccountingBasis, reportBasisKey, reportDisplayName, reportPeriod, reportWorkspaceHref, reportCanDownload, reportCanChange, reportStateValue, reportTag, scopedReports, selectedReport, vatReportColumns, vatReportDates } from "./report-workspace-model"
+import { REPORT_CHOICES, agingKindForReportType, parseAgingReportData, reportAccountingBasis, reportBasisKey, reportDisplayName, reportPeriod, reportWorkspaceHref, reportCanDownload, reportCanChange, reportStateValue, reportTag, scopedReports, selectedReport, vatReportColumns, vatReportDates } from "./report-workspace-model"
 
 const report = { id: "9007199254740993", organizationId: "7", companyId: "8", state: { tag: "Generated" } }
 
@@ -105,4 +105,47 @@ test("report filters remain lowercase and unknown states cannot trigger changes 
     assert.equal(reportCanDownload({ state }), false)
     assert.equal(reportCanChange({ state }), false)
   }
+})
+
+test("report catalog hides General Ledger and exposes Aged Receivable and Aged Payable", () => {
+  assert.equal((REPORT_CHOICES as readonly string[]).includes("generalLedger"), false)
+  assert.equal((REPORT_CHOICES as readonly string[]).includes("agedReceivable"), true)
+  assert.equal((REPORT_CHOICES as readonly string[]).includes("agedPayable"), true)
+  assert.equal(agingKindForReportType({ tag: "AgedReceivable" }), "receivable")
+  assert.equal(agingKindForReportType("aged_payable"), "payable")
+  assert.equal(agingKindForReportType({ tag: "GeneralLedger" }), null)
+})
+
+test("aging reports parse backend partner buckets, names, and totals safely", () => {
+  const payload = JSON.stringify({
+    report_type: "AgedReceivable",
+    extra: {
+      aging: "receivable",
+      partners: [
+        { partner_id: 10, partner_name: "Acme Ltd", current: 100, d1_30: 50, d31_60: 25, d61_90: 0, d90_plus: 10, total: 185 },
+        { partner_id: 11, current: 40, d1_30: 0, d31_60: 0, d61_90: 15, d90_plus: 5 },
+      ],
+    },
+  })
+  const parsed = parseAgingReportData({
+    reportType: { tag: "AgedReceivable" },
+    reportData: { some: payload },
+  })
+  assert.deepEqual(parsed, {
+    kind: "receivable",
+    partners: [
+      { partnerId: "10", partnerName: "Acme Ltd", current: 100, d1_30: 50, d31_60: 25, d61_90: 0, d90Plus: 10, total: 185 },
+      { partnerId: "11", partnerName: null, current: 40, d1_30: 0, d31_60: 0, d61_90: 15, d90Plus: 5, total: 60 },
+    ],
+    totals: { current: 140, d1_30: 50, d31_60: 25, d61_90: 15, d90Plus: 15, total: 245 },
+  })
+  assert.equal(parseAgingReportData({ reportType: { tag: "AgedPayable" }, reportData: "not-json" }), null)
+  assert.deepEqual(
+    parseAgingReportData({ reportType: { tag: "AgedPayable" } }),
+    {
+      kind: "payable",
+      partners: [],
+      totals: { current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90Plus: 0, total: 0 },
+    },
+  )
 })

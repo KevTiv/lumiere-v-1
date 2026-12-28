@@ -1,4 +1,9 @@
-import { isPurchaseOrderSendable, isRequisitionApprovable, isRequisitionConvertible } from '@lumiere/erp-workflows';
+import {
+  isPurchaseLineReceivableForOrder,
+  isPurchaseOrderSendable,
+  isRequisitionApprovable,
+  isRequisitionConvertible,
+} from '@lumiere/erp-workflows';
 
 type Row = Record<string, unknown>;
 
@@ -35,4 +40,17 @@ export function purchaseOrderLineCanBeRemoved(line: Row, orders: readonly Row[])
   if (orderId == null) return true;
   const order = orders.find((candidate) => String(candidate.id) === String(orderId));
   return order == null || isPurchaseOrderSendable(order);
+}
+
+/**
+ * Goods receipt is only valid when the parent purchase order is confirmed (`Purchase` or `Done`)
+ * and the line still has remaining receivable quantity. Fails closed when the parent order is
+ * missing or unconfirmed (`Draft`, `Sent`, `ToApprove`, `Cancelled`).
+ */
+export function purchaseOrderLineCanBeReceived(line: Row, orders: readonly Row[]): boolean {
+  const orderId = line.orderId ?? line.order_id;
+  if (orderId == null) return false;
+  const order = orders.find((candidate) => String(candidate.id) === String(orderId));
+  if (!order) return false;
+  return isPurchaseLineReceivableForOrder(line, order);
 }

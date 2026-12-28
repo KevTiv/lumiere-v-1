@@ -64,6 +64,10 @@ const tabs: Record<string, string> = {
   hr_salary_rule: "payslips",
   hr_job_position: "job-positions",
   hr_resource: "job-positions",
+  helpdesk_ticket: "tickets",
+  helpdesk_team: "teams",
+  helpdesk_stage: "stages",
+  helpdesk_sla: "slas",
 }
 
 export function destinationLabel(entry: AlphaImportCoverage) {
@@ -104,7 +108,11 @@ export function destinationActions(entry: AlphaImportCoverage, access: Destinati
   const owner = entry.entryPoints.find(
     (point) => point.availability !== "wizard_profile" && point.surface !== "settings",
   )
-  const surface = PRODUCT_SURFACES.find((item) => item.id === owner?.surface)
+  const canonicalSurfaceId =
+    owner?.surface === "products" || owner?.surface === "warehouse"
+      ? "inventory"
+      : owner?.surface
+  const surface = PRODUCT_SURFACES.find((item) => item.id === canonicalSurfaceId)
   if (
     !owner ||
     !surface?.href ||

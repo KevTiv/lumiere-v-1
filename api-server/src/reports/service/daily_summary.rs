@@ -4,7 +4,7 @@ use stdb_client::StdbClient;
 use crate::error::ApiError;
 
 use crate::reports::{
-    common::{ReportCurrency, ReportEnvelope, ReportKey, SourceRowCount},
+    common::{ReportEnvelope, ReportKey, SourceRowCount},
     daily_business_summary::{
         aggregate_daily_business_summary, DailyBusinessSummarySource, FeeSourceRow,
         PaymentSourceRow, PurchaseSourceRow, SaleSourceRow, StockSourceRow,
@@ -14,7 +14,7 @@ use crate::reports::{
 
 /// Daily Summary report preview source loading.
 use super::{
-    query_company, query_typed, scope_for, source_watermark, ReportPreview,
+    query_company, query_report_currency, query_typed, scope_for, source_watermark, ReportPreview,
     ValidatedPreviewRequest, PREVIEW_WATERMARK, QUERY_LIMIT,
 };
 
@@ -88,6 +88,7 @@ pub(super) async fn preview_daily_business_summary(
         },
         company.currency_id,
     );
+    let currency = query_report_currency(client, organization_id, company.currency_id, 2).await;
     let generated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
 
     Ok(ReportPreview::DailyBusinessSummaryV1(ReportEnvelope {
@@ -96,10 +97,7 @@ pub(super) async fn preview_daily_business_summary(
         scope: scope_for(&company, &window),
         generated_at: generated_at.clone(),
         generated_by: identity_hex.to_string(),
-        currency: ReportCurrency {
-            currency_id: company.currency_id,
-            minor_unit_scale: 2,
-        },
+        currency,
         source_watermark: source_watermark(&window, generated_at, source_rows),
         caveats: vec![
             format!(

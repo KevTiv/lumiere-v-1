@@ -268,7 +268,7 @@ export function ErpCommandPalette({
         label: t("accounting.actions.newEntry", { defaultValue: "New journal entry" }),
         keywords: "create journal entry gl ledger accounting",
         icon: FilePlus2,
-        href: "/accounting?tab=journal-entries",
+        href: "/accounting?tab=journal-entries&create=journal-entry",
       })
     }
     if (
@@ -280,7 +280,7 @@ export function ErpCommandPalette({
         label: t("purchasing.blanket.newOrder", { defaultValue: "New blanket order" }),
         keywords: "create blanket order purchasing vendor commitment",
         icon: ShoppingCart,
-        href: "/purchasing?tab=blanket",
+        href: "/purchasing?tab=blanket-orders&create=blanket-order",
       })
     }
     return [...standard, ...extras]
