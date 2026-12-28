@@ -1898,6 +1898,47 @@ fn resolve_http_sql_columns_includes_qc_location_for_warehouses() {
     );
 }
 
+/// The new-warehouse form copies an existing warehouse. A missing column hides
+/// the form, or drops that setting from the copy without an error.
+#[test]
+fn warehouse_list_includes_every_setting_the_new_warehouse_form_copies() {
+    let cols = resolve_http_sql_columns("warehouses", None).expect("warehouses columns");
+    let missing: Vec<_> = [
+        "lot_stock_id",
+        "in_type_id",
+        "out_type_id",
+        "int_type_id",
+        "pack_type_id",
+        "pick_type_id",
+        "qc_type_id",
+        "return_type_id",
+        "wh_input_stock_loc_id",
+        "wh_output_stock_loc_id",
+        "wh_pack_stock_loc_id",
+        "wh_qc_stock_loc_id",
+        "wh_scrap_loc_id",
+        "view_location_id",
+        "reception_steps",
+        "delivery_steps",
+        "manufacture_steps",
+        "crossdock",
+        "buy_to_resupply",
+        "manufacture_to_resupply",
+        "resupply_subcontractor_on_order",
+        "subcontracting_to_resupply",
+        "partner_id",
+        "mto_pull_id",
+        "buy_pull_id",
+        "resupply_wh_ids",
+        "resupply_from_ids",
+        "pbh_dpm_ids",
+    ]
+    .into_iter()
+    .filter(|field| !cols.iter().any(|column| column == field))
+    .collect();
+    assert!(missing.is_empty(), "missing from warehouses: {missing:?}");
+}
+
 #[test]
 fn resolve_http_sql_columns_includes_availability_for_stock_quants() {
     let cols = resolve_http_sql_columns("stock-quants", None).expect("stock-quants columns");
