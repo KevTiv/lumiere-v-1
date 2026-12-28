@@ -17,7 +17,7 @@ import { WAREHOUSE_TAB_IDS } from '../../../lib/inventory-workspace-navigation';
 import { moduleBackfillTabs } from '../../../lib/module-backfill-navigation';
 export { WAREHOUSE_TAB_IDS } from '../../../lib/inventory-workspace-navigation';
 
-const CREATE_PERMISSIONS: Readonly<Record<string, EntitySurfacePermission>> = {
+export const CREATE_PERMISSIONS: Readonly<Record<string, EntitySurfacePermission>> = {
   stock: { resource: "stock_quant", action: "create" },
   transfers: { resource: "stock_picking", action: "create" },
   warehouses: WAREHOUSE_CREATE_PERMISSION,
@@ -27,7 +27,7 @@ const CREATE_PERMISSIONS: Readonly<Record<string, EntitySurfacePermission>> = {
 };
 
 // These are presentation gates for existing native owners, never command authority.
-const ACTION_PERMISSIONS: Readonly<Record<string, EntitySurfacePermission>> = {
+export const ACTION_PERMISSIONS: Readonly<Record<string, EntitySurfacePermission>> = {
   "csv-warehouse": WAREHOUSE_CREATE_PERMISSION,
   "edit-warehouse": { resource: "warehouse", action: "write" },
   "delete-warehouse": { resource: "warehouse", action: "delete" },

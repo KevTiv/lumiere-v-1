@@ -28,8 +28,9 @@ import { useStockRoutingTabActions } from '../stock-routing-tab-actions';
 import { useBarcodeTabActions } from '../barcode-tab-actions';
 import { useWarehouseTaskTabActions } from '../warehouse-task-tab-actions';
 import { useWarehouseOperationsSections } from '../warehouse-operations';
-import { productCatalogWorkspace } from '../product-catalog';
+import { productCatalogWorkspace, productCategoryColumns } from '../product-catalog';
 import { withWarehouseSetup } from '../warehouse-setup';
+import { withInventoryPermissions } from '../inventory-permissions';
 import { inventoryOperationalTable, warehouseWorkspace } from '../warehouse-workspace';
 import type { ScalarId } from '../inventory-tab-actions';
 import type { transferRecordHref } from '../transfer-record';
@@ -469,15 +470,27 @@ export function useInventoryModuleConfig({
     if (workspace === 'warehouse') {
       return withWarehouseSetup(warehouseWorkspace(configured, t, locations), warehouseCreateReady);
     }
+    const gated = withWarehouseSetup(withInventoryPermissions(configured), warehouseCreateReady);
     return {
-      ...configured,
-      tabs: configured.tabs.map((tab) =>
+      ...gated,
+      tabs: gated.tabs.map((tab) =>
         tab.entityConfig && INVENTORY_OPERATIONAL_LISTS.has(tab.id)
           ? {
               ...tab,
               entityConfig: inventoryOperationalTable(tab.entityConfig, tab.id, referenceLocations, t),
             }
-          : tab,
+          : tab.id === 'product-categories' && tab.entityConfig?.view.mode === 'table'
+            ? {
+                ...tab,
+                entityConfig: {
+                  ...tab.entityConfig,
+                  view: {
+                    ...tab.entityConfig.view,
+                    columns: productCategoryColumns(tab.entityConfig.view.columns, t),
+                  },
+                },
+              }
+            : tab,
       ),
     };
   }, [

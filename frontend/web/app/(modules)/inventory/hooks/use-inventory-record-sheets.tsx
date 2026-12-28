@@ -186,6 +186,7 @@ export function useInventoryRecordSheets({
     });
     const base = workspace === 'warehouse' ? table : productCatalogTable(table, referenceCategories, t);
     const view = base.view as EntityTableConfig;
+    const canEditProduct = () => permissionsReady !== false && checkPermission('product', 'write').allowed;
     return withInlineEdits(
       {
         ...base,
@@ -218,10 +219,7 @@ export function useInventoryRecordSheets({
       {
         name: {
           kind: 'text',
-          canEdit:
-            workspace === 'products'
-              ? () => permissionsReady !== false && checkPermission('product', 'write').allowed
-              : undefined,
+          canEdit: canEditProduct,
           save: async (row, value) => {
             const name = requiredInlineText(
               value,
@@ -232,10 +230,7 @@ export function useInventoryRecordSheets({
         },
         standardPrice: {
           kind: 'number',
-          canEdit:
-            workspace === 'products'
-              ? () => permissionsReady !== false && checkPermission('product', 'write').allowed
-              : undefined,
+          canEdit: canEditProduct,
           save: async (row, value) => {
             const standardPrice = inlineNumberAtLeast(
               value,
@@ -247,10 +242,7 @@ export function useInventoryRecordSheets({
         },
         listPrice: {
           kind: 'number',
-          canEdit:
-            workspace === 'products'
-              ? () => permissionsReady !== false && checkPermission('product', 'write').allowed
-              : undefined,
+          canEdit: canEditProduct,
           save: async (row, value) => {
             const listPrice = inlineNumberAtLeast(
               value,
