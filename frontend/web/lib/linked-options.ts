@@ -38,7 +38,7 @@ export function pickerOptions(
 }
 
 /**
- * Number fields that ask for a record id become searchable pickers over those records.
+ * Number and single-line text fields that ask for a record id become searchable pickers over those records.
  * `options` is keyed by field name; fields with no entry are left untouched.
  */
 export function withLinkedPickers(
@@ -50,9 +50,10 @@ export function withLinkedPickers(
     sections: config.sections.map((section) => ({
       ...section,
       fields: section.fields.map((field) => {
-        const linked = field.type === "number" && Object.hasOwn(options, field.name) ? options[field.name] : undefined
-        if (!linked || field.type !== "number") return field
-        const { type: _type, min: _min, max: _max, step: _step, defaultValue, ...base } = field
+        if ((field.type !== "number" && field.type !== "text") || !Object.hasOwn(options, field.name)) return field
+        const linked = options[field.name] ?? []
+        // The number limits and the "type an ID" placeholder make no sense on a list.
+        const { min: _min, max: _max, step: _step, placeholder: _placeholder, defaultValue, ...base } = { min: 0, max: 0, step: 0, ...field }
         return {
           ...base,
           type: "select" as const,

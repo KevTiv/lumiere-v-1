@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useErpSession } from "@lumiere/erp-session"
 import { formattingLocale, useTranslation } from "@lumiere/i18n"
 import { useErpAiSelectionReporter } from "@lumiere/query-hooks/erp-ai-selection-context"
+import { useProducts } from "@lumiere/query-hooks/hooks/inventory"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { DashboardHeader, RecordPage } from "@lumiere/ui"
 import { useAssistantNativeForms } from "@lumiere/ui/components/assistant-native-form-provider"
@@ -195,6 +196,10 @@ function FarmList({
   const [manualForm, setManualForm] = useState(false)
   const openFromUrl = searchParams.get("form") === "new-batch"
   const showForm = canCreate && query.isSuccess && (manualForm || openFromUrl)
+  const { organizationId } = useErpSession()
+  const products = useProducts(BigInt(organizationId ?? 0), undefined,
+    showForm && organizationId != null && checkPermission("product", "read").allowed)
+  const productNames = products.data?.map((product) => product.name)
   useEffect(() => {
     const pending = forms?.pending
     if (
@@ -437,6 +442,9 @@ function FarmList({
         <CreateFarmBatchForm
           workflows={query.data?.workflows}
           companyId={companyId}
+          batches={query.data?.data}
+          productNames={productNames}
+          today={query.data?.asOf}
           onClose={closeForm}
           onSaved={(batch) => {
             setManualForm(false)

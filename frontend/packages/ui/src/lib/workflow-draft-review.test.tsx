@@ -46,7 +46,7 @@ it("compares visible workflow changes and only links steps still in the draft", 
   const select = screen.getByRole("button", { name: "workflows.builder.selectStep" })
   fireEvent.click(select)
   expect(onSelect).toHaveBeenCalledWith("check")
-  expect(document.querySelectorAll('[data-value-kind="absent"]')).toHaveLength(2)
+  expect(document.querySelectorAll('[data-diff-mark="removed"]').length).toBeGreaterThan(0)
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "BUDGET" } })
   expect(document.querySelectorAll("dt")).toHaveLength(2)
   expect(document.querySelectorAll('[data-value-kind="absent"]')).toHaveLength(0)

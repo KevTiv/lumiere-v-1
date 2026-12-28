@@ -15,8 +15,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@lumiere/ui/components/select"
+import { RecordPicker } from "@lumiere/ui/components/record-picker"
 import { NavigationEditorContext } from "@lumiere/ui/forms/navigation-guard-context"
 import type { FarmPrefill } from "./farm-assistant-prefill"
+import { suggestedReference, usedValues } from "./farm-link-options"
 import {
   FarmApiError,
   farmApiPath,
@@ -132,6 +134,66 @@ export function FarmSelect({
         </SelectContent>
       </Select>
     </div>
+  )
+}
+
+/** Choose a record by name; the form still submits its ID. */
+export function FarmRecordField({
+  label, name, value, options, onChange, loading = false, failed = false, onCreateNew, disabled,
+}: {
+  label: string
+  name: string
+  value: string
+  options: ReadonlyArray<{ value: string; label: string }>
+  onChange: (value: string) => void
+  loading?: boolean
+  failed?: boolean
+  onCreateNew?: (value: string) => void
+  disabled?: boolean
+}) {
+  const id = useId()
+  const { t } = useTranslation()
+  const markChanged = useContext(FarmFormChangeContext)
+  const change = (next: string) => {
+    onChange(next)
+    markChanged?.()
+  }
+  return (
+    <div className="min-w-0 space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <RecordPicker
+        id={id}
+        value={value}
+        options={options}
+        onChange={change}
+        disabled={disabled}
+        placeholder={t("farmBatches.chooseRecord")}
+        searchPlaceholder={t("farmBatches.searchRecords")}
+        emptyText={t("farmBatches.noMatchingRecords")}
+        loadingText={loading ? t("batchFlow.loading") : undefined}
+        errorText={failed ? t("farmBatches.recordsUnavailable") : undefined}
+        createLabel={onCreateNew && t("farmBatches.useNewValue")}
+        onCreateNew={onCreateNew && ((next) => { onCreateNew(next); markChanged?.() })}
+      />
+      <input type="hidden" name={name} value={value} />
+    </div>
+  )
+}
+
+/** Free text that starts from values already in use; plain input until there are any. */
+function FarmSuggestField({ label, name, suggestions, initial, maxLength }: {
+  label: string
+  name: string
+  suggestions: readonly string[]
+  initial: string
+  maxLength: number
+}) {
+  const [value, setValue] = useState(initial)
+  if (!suggestions.length) return <FarmField label={label} name={name} defaultValue={initial} maxLength={maxLength} />
+  return (
+    <FarmRecordField label={label} name={name} value={value} onChange={setValue}
+      options={usedValues([value, ...suggestions]).map((text) => ({ value: text, label: text }))}
+      onCreateNew={(text) => setValue(text.slice(0, maxLength))} />
   )
 }
 
@@ -266,10 +328,18 @@ export function FarmForm<T>({
 export function CreateFarmBatchForm({
   workflows = [],
   companyId,
+  batches = [],
+  productNames = [],
+  today = "",
   onSaved,
   onClose,
 }: {
   companyId: string
+  /** Recent batches, newest first: the source of the suggested values. */
+  batches?: readonly FarmBatch[]
+  productNames?: readonly string[]
+  /** The server's business date. */
+  today?: string
   workflows?: BatchWorkflow[]
   onSaved: (result: FarmBatch) => void
   onClose: () => void
@@ -280,6 +350,11 @@ export function CreateFarmBatchForm({
   const production = !usesFlockEvents(workflow)
   const service = workflow?.kind === "service"
   const choose = workflowId !== "classic" && !workflow
+  const similar = batches.filter((batch) => production ? batch.workflow?.id === workflowId : usesFlockEvents(batch.workflow))
+  const locations = usedValues([...similar, ...batches].map((batch) => batch.location))
+  const species = usedValues([...similar.map((batch) => batch.species),
+    ...["chicken", "broilers", "layers", "turkeys", "ducks"].map((key) => t(`farmBatches.speciesOptions.${key}`))])
+  const products = usedValues([...similar.map((batch) => batch.productName), ...(service ? [] : productNames)])
   return (
     <FarmForm<FarmBatch>
       title={t(workflows.length ? "batchFlow.newJob" : "farmBatches.newFarmBatch")}
@@ -311,11 +386,14 @@ export function CreateFarmBatchForm({
           ]} />
       )}
       {!choose && <>
-      <FarmField label={t(production ? "batchFlow.jobRef" : "farmBatches.batchReference")} name="reference" maxLength={120} />
-      <FarmField key={workflowId} label={t(service ? "batchFlow.serviceName" : production ? "batchFlow.product" : "farmBatches.species")}
-        name={production ? "productName" : "species"} defaultValue={production ? "" : workflow ? t("batchFlow.chicken") : "poultry"} maxLength={80} />
-      <FarmDateField label={t("farmBatches.startDate")} name="startDate" />
-      <FarmField label={t(service ? "batchFlow.site" : production ? "batchFlow.location" : "farmBatches.farmOrHouse")} name="location" maxLength={160} />
+      <FarmField label={t(production ? "batchFlow.jobRef" : "farmBatches.batchReference")} name="reference" maxLength={120}
+        key={`reference-${production}`} defaultValue={suggestedReference(production ? "J" : "B", today, batches.map((batch) => batch.reference))} />
+      <FarmSuggestField key={`subject-${workflowId}`} label={t(service ? "batchFlow.serviceName" : production ? "batchFlow.product" : "farmBatches.species")}
+        name={production ? "productName" : "species"} suggestions={production ? products : species}
+        initial={production ? similar[0]?.productName ?? "" : similar[0]?.species ?? t("farmBatches.speciesOptions.chicken")} maxLength={80} />
+      <FarmDateField label={t("farmBatches.startDate")} name="startDate" defaultValue={today} />
+      <FarmSuggestField key={`location-${workflowId}`} label={t(service ? "batchFlow.site" : production ? "batchFlow.location" : "farmBatches.farmOrHouse")}
+        name="location" suggestions={locations} initial={locations[0] ?? ""} maxLength={160} />
       </>}
     </FarmForm>
   )

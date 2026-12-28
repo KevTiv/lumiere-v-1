@@ -207,7 +207,10 @@ for (const { width, mode } of [
       const rems = contentWidth / rootRem
       expect(await firstMetric.evaluate(gridColumns)).toBe(rems >= 64 ? 4 : rems >= 34 ? 2 : 1)
       expect(await trend.evaluate(gridColumns)).toBe(rems >= 60 ? 2 : 1)
-      expect(await firstQueue.evaluate(gridColumns)).toBe(rems >= 48 ? 3 : rems >= 32 ? 2 : 1)
+      // Queue tabs keep their own width and start at the left edge.
+      const tab = (await firstQueue.boundingBox())!
+      expect(tab.width).toBeLessThan(contentWidth / 3)
+      expect(tab.x - (await firstQueue.locator("..").boundingBox())!.x).toBeLessThan(16)
       expect(await dashboard.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1)
       return contentWidth
     }

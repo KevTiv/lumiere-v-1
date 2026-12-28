@@ -30,7 +30,7 @@ test("pickerOptions adds None only for optional, non-empty lists", () => {
   assert.deepEqual(pickerOptions([], false), [{ value: "", label: "No records", disabled: true }])
 })
 
-test("withLinkedPickers converts only the named number fields", () => {
+test("withLinkedPickers converts only the named number and text fields", () => {
   const config: FormConfig = {
     id: "f",
     title: "F",
@@ -40,19 +40,22 @@ test("withLinkedPickers converts only the named number fields", () => {
         fields: [
           { id: "a", name: "skillId", type: "number", label: "Skill", required: true, min: 1, defaultValue: 4 },
           { id: "b", name: "other", type: "number", label: "Other" },
-          { id: "c", name: "skillId", type: "text", label: "Text" },
+          { id: "c", name: "skillId", type: "text", label: "Text", placeholder: "Enter an ID" },
+          { id: "d", name: "skillId", type: "textarea", label: "Notes" },
         ],
       },
     ],
   }
   const out = withLinkedPickers(config, { skillId: [{ value: "4", label: "Four (#4)" }] })
-  const [a, b, c] = out.sections[0].fields
+  const [a, b, c, d] = out.sections[0].fields
   assert.equal(a.type, "select")
   assert.deepEqual(a.type === "select" && a.options, [{ value: "4", label: "Four (#4)" }])
   assert.equal(a.type === "select" && a.searchable, true)
   assert.equal(a.type === "select" && a.defaultValue, "4")
   assert.equal(b.type, "number")
-  assert.equal(c.type, "text")
+  assert.equal(c.type, "select")
+  assert.equal(c.placeholder, undefined)
+  assert.equal(d.type, "textarea")
 })
 
 test("awardBidOptions labels bids with RFQ, vendor and state", () => {

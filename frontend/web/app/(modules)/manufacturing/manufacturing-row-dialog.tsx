@@ -14,6 +14,7 @@ import type { ManufacturingMutations } from "@lumiere/query-hooks/hooks/manufact
 import type { ResolvedOperationEffectOutcome } from "@lumiere/query-hooks/hooks/operation-effect"
 import type { QualityCheck } from "@lumiere/stdb/types"
 import type { ResourceQueryRowMap } from "@lumiere/stdb/resource-reads"
+import { withLinkedPickers } from "@/lib/linked-options"
 import type { QueryRows } from "@/lib/query-fetch"
 import { bomQuantityPreview, type BomPreviewSource } from "./bom-quantity-preview"
 import { submitManufacturingRowAction } from "@/lib/manufacturing-row-action-submit"
@@ -33,6 +34,8 @@ export interface ManufacturingRowDialogProps {
   iotReferenceStatus?: string;
   qualityChecks: QualityCheck[];
   productOptions: Array<{ value: string; label: string; disabled?: boolean }>;
+  /** Records to choose from for the fields that store an ID, keyed by field name. */
+  linkedOptions?: Parameters<typeof withLinkedPickers>[1];
   mutations: ManufacturingMutations;
   t: TFunction;
 }
@@ -60,6 +63,7 @@ export function ManufacturingRowDialog({
   iotReferenceStatus,
   qualityChecks,
   productOptions,
+  linkedOptions,
   mutations,
   t,
 }: ManufacturingRowDialogProps) {
@@ -184,7 +188,7 @@ export function ManufacturingRowDialog({
         key={`${tabId}-${id}-${state}-${open}`}
         open={open}
         onOpenChange={onOpenChange}
-        config={formConfig}
+        config={linkedOptions ? withLinkedPickers(formConfig, linkedOptions) : formConfig}
         closeOnSubmit={false}
         submitError={submitError}
         renderPreview={entity === "boms" && row && bomPreviewSource

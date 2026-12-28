@@ -90,6 +90,8 @@ import {
   useProducts,
   useStockQuants,
   useStockPickings,
+  useStockLocations,
+  useUoms,
 } from "@lumiere/query-hooks/hooks/inventory"
 import { useIotDevices } from "@lumiere/query-hooks/hooks/iot"
 import type { IoTDevice } from "@lumiere/query-hooks/hooks/iot"
@@ -99,6 +101,7 @@ import {
   locationOptionsFromQuantsAndTransfers,
   mrpBomRowsToSelectOptions,
 } from "@/lib/form-lookup"
+import { recordOptions } from "@/lib/linked-options"
 
 interface ManufacturingClientProps {
   initialProductions?: MrpProduction[]
@@ -225,6 +228,8 @@ function ManufacturingClientLoaded({
   const qualityChecksRead = moduleCollection(useQualityChecks(orgId))
   const qualityChecks = qualityChecksRead.rows
   const { data: products = [] } = useProducts(orgId, initialProducts);
+  const { data: stockLocations = [] } = useStockLocations(orgId, undefined, rowPick !== null)
+  const { data: uoms = [] } = useUoms(orgId, undefined, rowPick !== null)
   const { options: warehouseFieldOptions, help: warehouseChoiceHelp } = useWarehouseChoice(orgId, operatingCompanyId);
   const { data: transfers = [] } = useStockPickings(
     orgId,
@@ -815,6 +820,18 @@ function ManufacturingClientLoaded({
         iotReferenceStatus={iotReferenceStatus}
         qualityChecks={qualityChecks}
         productOptions={productFieldOptions}
+        linkedOptions={{
+          scrapLocationId: recordOptions(
+            stockLocations.filter((row) => row.scrapLocation && String(row.companyId) === String(operatingCompanyId)),
+            (row) => row.completeName || row.name,
+          ),
+          byproductUomId: recordOptions(uoms, (row) => row.name),
+          logWorkorderId: recordOptions(
+            workorders.filter((row) => String(row.workcenterId) === String(rowPick?.row.id)),
+            (row) => [products.find((product) => product.id === row.productId)?.name, manufacturingWorkorderState.id(row.state)]
+              .filter(Boolean).join(" · "),
+          ),
+        }}
         mutations={m}
         t={t}
       />

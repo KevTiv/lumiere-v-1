@@ -4,7 +4,10 @@ import { formattingLocale, useTranslation } from "@lumiere/i18n"
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { useErpSession } from "@lumiere/erp-session"
-import { useProducts, useUoms } from "@lumiere/query-hooks/hooks/inventory"
+import { useAccountMoveLines, useAccountMoves } from "@lumiere/query-hooks/hooks/accounting"
+import { useExpenseSheets } from "@lumiere/query-hooks/hooks/expenses"
+import { useProductionLots, useProducts, useUoms } from "@lumiere/query-hooks/hooks/inventory"
+import { useMrpProductions } from "@lumiere/query-hooks/hooks/manufacturing"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import Link from "next/link"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -21,7 +24,8 @@ import {
   TableRow,
 } from "@lumiere/ui/components/table"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
-import { FarmField, FarmForm, FarmSelect, fieldValue } from "./farm-forms"
+import { FarmField, FarmForm, FarmRecordField, FarmSelect, fieldValue } from "./farm-forms"
+import { costLineOptions, costReportOptions, lotOptions, orderOptions } from "./farm-link-options"
 import { processingPageHref, processingPosition, processingRunLinks } from "./farm-processing-navigation"
 import {
   FarmApiError,
@@ -465,6 +469,17 @@ function ProcessingForm({
     (event) => [event.id, `${farmDateLabel(event.businessDate, locale)} · ${t("farmBatches.animals", { countLabel: event.count.toLocaleString(locale) })} · #${event.id}`] as const,
   )
   const [eventId, setEventId] = useState(resume?.eventId ?? options[0]?.[0] ?? "")
+  const [orderId, setOrderId] = useState(resume?.manufacturingOrderId ?? "")
+  const [liveLotId, setLiveLotId] = useState(resume?.liveLotId ?? "")
+  const [outputLotId, setOutputLotId] = useState(resume?.outputLotId ?? "")
+  const { organizationId } = useErpSession()
+  const orgId = BigInt(organizationId ?? 0)
+  const orders = useMrpProductions(orgId)
+  const lots = useProductionLots(orgId, undefined, true, BigInt(companyId))
+  const productRows = useProducts(orgId)
+  const products = new Map(productRows.data?.map((row) => [String(row.id), row.name]))
+  const order = orders.data?.find((row) => String(row.id) === orderId)
+  const orderProductId = order && String(order.productId)
   return (
     <FarmForm<ProcessingLink>
       title={run ? t("farmBatches.runOrResumeProcessing") : t("farmBatches.linkCompletedProcessing")}
@@ -500,34 +515,55 @@ function ProcessingForm({
         options={options}
         onChange={setEventId}
       />
-      <FarmField
+      <FarmRecordField
         label={t("farmBatches.manufacturingOrderID")}
         name="manufacturingOrderId"
-        defaultValue={resume?.manufacturingOrderId}
-        inputMode="numeric"
-        maxLength={20}
+        value={orderId}
+        options={orderOptions(orders.data ?? [], companyId, run, products, locale, resume?.manufacturingOrderId)}
+        loading={orders.isPending}
+        failed={orders.isError}
+        onChange={(next) => {
+          setOrderId(next)
+          // The order already names the lot it produces, and its product decides which lots still fit.
+          setOutputLotId(String(orders.data?.find((row) => String(row.id) === next)?.lotProducingId ?? ""))
+          setLiveLotId("")
+        }}
       />
-      <FarmField
+      <FarmRecordField
         label={t("farmBatches.liveLotID")}
         name="liveLotId"
-        defaultValue={resume?.liveLotId}
-        inputMode="numeric"
-        maxLength={20}
+        value={liveLotId}
+        options={lotOptions(lots.data ?? [], companyId, "live", orderProductId, products)}
+        loading={lots.isPending}
+        failed={lots.isError}
+        onChange={setLiveLotId}
       />
-      <FarmField
+      <FarmRecordField
         label={t("farmBatches.primaryOutputLotID")}
         name="outputLotId"
-        defaultValue={resume?.outputLotId}
-        inputMode="numeric"
-        maxLength={20}
+        value={outputLotId}
+        options={lotOptions(lots.data ?? [], companyId, "output", orderProductId, products)}
+        loading={lots.isPending}
+        failed={lots.isError}
+        onChange={setOutputLotId}
       />
     </FarmForm>
   )
 }
 
 function CostForm({ batch, companyId, onSaved, onClose }: LinkFormProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = formattingLocale(i18n.language)
   const [kind, setKind] = useState<CostKind>("vendor_bill")
+  const [lineId, setLineId] = useState("")
+  const [reportId, setReportId] = useState("")
+  const { organizationId } = useErpSession()
+  const orgId = BigInt(organizationId ?? 0)
+  const lines = useAccountMoveLines(orgId)
+  const moves = useAccountMoves(orgId)
+  const reports = useExpenseSheets(orgId)
+  const reportMove = reports.data?.find((row) => String(row.id) === reportId)?.accountMoveId
+  const reportMoveId = reportMove == null ? undefined : String(reportMove)
   const [step, setStep] = useState("all")
   return (
     <FarmForm<CostProof>
@@ -558,24 +594,36 @@ function CostForm({ batch, companyId, onSaved, onClose }: LinkFormProps) {
         value={kind}
         options={Object.entries(costLabels).map(([value, label]) => [value, t(label)])}
         onChange={(value) => {
-          if (value === "vendor_bill" || value === "expense_report" || value === "journal")
+          if (value === "vendor_bill" || value === "expense_report" || value === "journal") {
             setKind(value)
+            setLineId("")
+          }
         }}
       />
-      <FarmField
-        label={t("farmBatches.postedJournalLineID")}
-        name="journalLineId"
-        inputMode="numeric"
-        maxLength={20}
-      />
       {kind === "expense_report" && (
-        <FarmField
+        <FarmRecordField
           label={t("farmBatches.expenseReportID")}
           name="expenseReportId"
-          inputMode="numeric"
-          maxLength={20}
+          value={reportId}
+          options={costReportOptions(reports.data ?? [], companyId)}
+          loading={reports.isPending}
+          failed={reports.isError}
+          onChange={(next) => {
+            setReportId(next)
+            setLineId("")
+          }}
         />
       )}
+      <FarmRecordField
+        label={t("farmBatches.postedJournalLineID")}
+        name="journalLineId"
+        value={lineId}
+        options={costLineOptions(lines.data ?? [], moves.data ?? [], companyId, kind, reportMoveId, locale)}
+        loading={lines.isPending || moves.isPending}
+        failed={lines.isError || moves.isError}
+        disabled={kind === "expense_report" && !reportId}
+        onChange={setLineId}
+      />
       {batch.workflow && <FarmSelect label={t("batchFlow.allocate")} name="stepNumber" value={step} onChange={setStep}
         options={[["all", t("batchFlow.wholeJob")], ...batch.workflow.steps.map((item, i) => [String(i + 1), item.name] as const)]} />}
       <FarmField label={t("farmBatches.allocationBasis")} name="allocationBasis" maxLength={500} />

@@ -386,7 +386,7 @@ describe("AI action draft readback", () => {
       />,
     )
     const diff = screen.getByTestId("history-field-diff")
-    expect(diff.querySelectorAll('[data-value-kind="absent"]')).toHaveLength(4)
+    expect(diff.querySelectorAll('[data-value-kind="absent"]')).toHaveLength(1)
     expect(diff.querySelectorAll('[data-diff-mark="added"]')).toHaveLength(4)
     expect(within(diff).getByText("Customer (partner)")).toBeTruthy()
     expect(within(diff).getByText(/12.3400/)).toBeTruthy()

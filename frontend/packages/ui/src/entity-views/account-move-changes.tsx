@@ -75,6 +75,7 @@ export function AccountMoveChanges({
   }
   return (
     <RecordChangeHistory
+      viewerIdentity={scope.actorIdentity}
       state={state}
       entries={entries}
       hasMore={query.hasNextPage}

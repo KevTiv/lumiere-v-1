@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import en from "../../../i18n/src/locales/en";
 import type { AccountMoveHistoryEntry } from "@lumiere/query-hooks/hooks/account-move-history-model";
+import { EntityLabelsProvider } from "../lib/entity-labels-context";
 import { HistoryFieldDiff } from "./history-field-diff";
 import type { BusinessHistoryEntry } from "@lumiere/query-hooks/hooks/business-history-model";
 import { RecordChangeHistory } from "./record-change-history";
@@ -50,8 +51,8 @@ describe("record changes", () => {
     const fields = [...document.querySelectorAll("dt")];
     expect(fields.map((field) => field.textContent)).toEqual(["Supplier ID", "Delivery note", "Unit price", "Name"]);
     expect(fields.map((field) => field.nextElementSibling?.textContent)).toEqual(["Added", "Removed", "Changed", "Changed"]);
-    expect(values("before")).toEqual(["No value", "Empty text", "9.90", "Draft"]);
-    expect(values("after")).toEqual(["18446744073709551615", "No value", "0", "Empty text"]);
+    expect(values("before")).toEqual(["Empty text", "9.90", "Draft"]);
+    expect(values("after")).toEqual(["18446744073709551615", "0", "Empty text"]);
   });
 
   it("highlights a changed phrase and preserves literal text, spacing and line breaks", () => {
@@ -118,7 +119,7 @@ describe("record changes", () => {
       { field: "currency_id", before: null, after: "9007199254740993" },
     ] }]} />);
     expect(screen.getByTestId("record-change-summary").textContent).toBe("Added journal item: Account and Currency");
-    expect(values("before")).toEqual(["Field absent", "Field absent"]);
+    expect(screen.queryByTestId("record-change-before")).toBeNull();
     expect(values("after")).toEqual(["18446744073709551615", "9007199254740993"]);
     expect(screen.queryByText("Description")).toBeNull();
   });
@@ -158,10 +159,30 @@ describe("record changes", () => {
       { field: "analytic_account_id", before: "9007199254740993", after: null },
     ] };
     render(<RecordChangeHistory state="ready" entries={[exact]} />);
-    expect(values("before")).toEqual(["No value", "9007199254740993.12345678901234567890", "0", "No value", "9007199254740993"]);
-    expect(values("after")).toEqual(["Empty text", "0.00", "0.00000000000000000001", "18446744073709551615", "No value"]);
-    expect(screen.getAllByText("Before this save")).toHaveLength(5);
-    expect(screen.getAllByText("After this save")).toHaveLength(5);
+    expect(values("before")).toEqual(["9007199254740993.12345678901234567890", "0", "9007199254740993"]);
+    expect(values("after")).toEqual(["Empty text", "0.00", "0.00000000000000000001", "18446744073709551615"]);
+    expect(screen.getAllByText("Before this save")).toHaveLength(3);
+    expect(screen.getAllByText("After this save")).toHaveLength(4);
+  });
+
+  it("shows names, Yes/No and the viewer instead of identifiers", () => {
+    render(
+      <EntityLabelsProvider value={{ partnerId: new Map([["23", "Amahoro Shop"]]) }}>
+        <RecordChangeHistory state="ready" viewerIdentity={entry.actorIdentity} entries={[
+          { ...entry, changes: [
+            { field: "partner_id", before: "99", after: "23" },
+            { field: "is_locked", before: "false", after: "true" },
+          ] },
+          { ...entry, id: "10", operation: "confirm_sale_order", changes: [] },
+          { ...entry, id: "11", operation: "settle_things", changes: [] },
+        ]} />
+      </EntityLabelsProvider>,
+    );
+    expect(values("before")).toEqual(["99", "No"]);
+    expect(values("after")).toEqual(["Amahoro Shop", "Yes"]);
+    expect(screen.getAllByText("You")).toHaveLength(3);
+    expect(screen.getAllByTestId("record-change-summary").slice(1).map((node) => node.textContent))
+      .toEqual(["Confirmed", "Recorded: Settle things"]);
   });
 
   it("renders markup only as escaped text on both sides of a change", () => {
@@ -186,15 +207,15 @@ describe("record changes", () => {
         ]}
       />,
     );
-    expect(values("before")).toEqual(["Field absent", "Value not recorded", "No value", "Empty text"]);
-    expect(values("after")).toEqual(["0.000", "0", "Restricted", "Field absent"]);
+    expect(values("before")).toEqual(["Value not recorded", "No value", "Empty text"]);
+    expect(values("after")).toEqual(["0.000", "0", "Restricted"]);
     const marks = (side: "before" | "after") => screen
       .getAllByTestId(`record-change-${side}`)
       .map((node) => node.closest("[data-value-kind]")?.getAttribute("data-diff-mark"));
-    expect(marks("before")).toEqual([null, null, null, "removed"]);
-    expect(marks("after")).toEqual(["added", null, null, null]);
-    expect(screen.getAllByText("Earlier review")).toHaveLength(4);
-    expect(screen.getAllByText("This revision")).toHaveLength(4);
+    expect(marks("before")).toEqual([null, null, "removed"]);
+    expect(marks("after")).toEqual(["added", null, null]);
+    expect(screen.getAllByText("Earlier review")).toHaveLength(3);
+    expect(screen.getAllByText("This revision")).toHaveLength(3);
   });
 
   it("opens and focuses the requested event while preserving manual disclosures", () => {
@@ -363,6 +384,6 @@ it("filters long edits within a single event and searches the displayed values o
   fireEvent.change(search, { target: { value: entry.actorIdentity } });
   expect(review.queryByTestId("record-change-after")).toBeNull();
   fireEvent.click(review.getByRole("button", { name: "Clear filters" }));
-  expect(review.getAllByTestId("record-change-after")).toHaveLength(4);
+  expect(review.getAllByTestId("record-change-after")).toHaveLength(3);
   expect(within(screen.getByTestId("record-change-10")).getAllByTestId("record-change-after")).toHaveLength(2);
 });

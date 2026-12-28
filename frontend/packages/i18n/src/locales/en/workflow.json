@@ -214,9 +214,9 @@
         "title": "New migration plan",
         "description": "Map a published workflow version to its replacement.",
         "fields": {
-          "workflowId": "Workflow ID",
-          "sourceVersionId": "Source version ID",
-          "targetVersionId": "Target version ID"
+          "workflowId": "Workflow",
+          "sourceVersionId": "Current version",
+          "targetVersionId": "New version"
         }
       },
       "newWorkflow": {

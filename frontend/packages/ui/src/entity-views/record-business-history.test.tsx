@@ -135,8 +135,8 @@ describe("shared business history authority and evidence", () => {
   it("shows captured summary events without inventing a comparison", () => {
     controls.query.data.pages[0]!.data = [{ ...entry(), changes: [] }];
     open();
-    expect(screen.getByText("Recorded: update sales order")).toBeTruthy();
-    expect(screen.getByText("This event has no captured before and after values available to your current access.")).toBeTruthy();
+    expect(screen.getByText("Updated")).toBeTruthy();
+    expect(screen.getByText("No field-by-field detail is available for this event.")).toBeTruthy();
     expect(screen.queryByText("Before this save")).toBeNull();
   });
 

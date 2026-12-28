@@ -26,7 +26,7 @@ import {
   useAccountPaymentTerms,
 } from '@lumiere/query-hooks/hooks/accounting';
 import { useContacts } from '@lumiere/query-hooks/hooks/crm';
-import { useProducts, useUoms } from '@lumiere/query-hooks/hooks/inventory';
+import { useProductionLots, useProducts, useUoms } from '@lumiere/query-hooks/hooks/inventory';
 import {
   useAddPurchaseOrderLine,
   useInvoicePurchaseOrderLine,
@@ -45,6 +45,7 @@ import {
   uomRowsToSelectOptions,
 } from '@/lib/form-lookup';
 import { orgBigInts } from '@/lib/org-scoped';
+import { recordOptions, withLinkedPickers, type LinkedOption } from '@/lib/linked-options';
 import {
   toAddPurchaseOrderLineParams,
   toCreateBillFromPurchaseOrderParams,
@@ -211,8 +212,8 @@ export const purchaseOrderFormConfigs = {
       productId: lookups.productOptions,
       uomId: lookups.uomOptions,
     }),
-  receive: (t: Translate, lookups: { lineOptions: SelectOptions }): FormConfig =>
-    mergeSelectOptionsForFields(receivePurchaseOrderLineForm(t), { lineId: lookups.lineOptions }),
+  receive: (t: Translate, lookups: { lineOptions: SelectOptions; lotOptions: LinkedOption[] }): FormConfig =>
+    mergeSelectOptionsForFields(withLinkedPickers(receivePurchaseOrderLineForm(t), { lotId: lookups.lotOptions }), { lineId: lookups.lineOptions }),
   invoiceLine: (t: Translate, lookups: { lineOptions: SelectOptions }): FormConfig =>
     mergeSelectOptionsForFields(invoicePurchaseOrderLineForm(t), { lineId: lookups.lineOptions }),
 };
@@ -250,6 +251,7 @@ export function PurchaseOrderFormDialog({
   const { data: paymentTerms = [] } = useAccountPaymentTerms(orgId);
   const { data: products = [] } = useProducts(orgId);
   const { data: uoms = [] } = useUoms(orgId);
+  const { data: lots = [] } = useProductionLots(orgId, undefined, kind === 'receive', operatingCompanyId > 0n ? operatingCompanyId : undefined);
   const updateOrder = useUpdatePurchaseOrder(orgId, operatingCompanyId > 0n ? operatingCompanyId : undefined);
   const addLine = useAddPurchaseOrderLine(orgId);
   const updateLine = useUpdatePurchaseOrderLine(orgId);
@@ -306,6 +308,10 @@ export function PurchaseOrderFormDialog({
     }
     return mergeFieldDefaultValues(
       purchaseOrderFormConfigs.receive(t, {
+        lotOptions: recordOptions(
+          lots.filter((lot) => (line ? [line] : lines).some((row) => String(row.productId) === String(lot.productId))),
+          (lot) => [lot.name, label(String(lot.productId))].join(' · '),
+        ),
         lineOptions: purchaseOrderLineRowsToReceiveOptions(
           lines.filter((candidate) => isPurchaseLineReceivableForOrder(candidate as RowValueMap, order as RowValueMap)),
           label,
@@ -313,7 +319,7 @@ export function PurchaseOrderFormDialog({
       }),
       line ? { lineId: String(line.id) } : {},
     );
-  }, [kind, order, lines, line, t, contacts, paymentTerms, products, uoms]);
+  }, [kind, order, lines, line, t, contacts, paymentTerms, products, uoms, lots]);
 
   const submit = async (formData: Record<string, unknown>) => {
     setError(null);

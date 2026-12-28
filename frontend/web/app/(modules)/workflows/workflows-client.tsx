@@ -13,6 +13,7 @@ import { workflowImportCsvForm } from "@lumiere/ui/lib/workflows-form-configs"
 import { parseStrictU64 } from "@lumiere/erp-shared/u64"
 import { useErpSession } from "@lumiere/erp-session"
 import { inRunScope } from "./workflow-run-inspection"
+import { withLinkedPickers, workflowVersionOptions } from "@/lib/linked-options"
 import { simulationScope } from "./workflow-simulation-bookmark"
 import type { FormConfig, ModuleConfig } from "@lumiere/ui"
 import { WorkflowSchedules } from "./workflow-schedules"
@@ -401,7 +402,16 @@ function WorkflowsClientLoaded({
           }, tab]
         }
         if (tab.id === "workflows") return { ...tab, createPermission: workflowCreatePermission }
-        if (tab.id === "migrations") return { ...tab, createPermission: workflowWritePermission }
+        if (tab.id === "migrations") {
+          const { workflowId, versionId } = workflowVersionOptions(workflows, versions)
+          return {
+            ...tab,
+            createPermission: workflowWritePermission,
+            createForm: tab.createForm && withLinkedPickers(tab.createForm, {
+              workflowId, sourceWorkflowVersionId: versionId, targetWorkflowVersionId: versionId,
+            }),
+          }
+        }
         if (tab.id === "dashboard" && canOpenApprovals) {
           return {
             ...tab,
