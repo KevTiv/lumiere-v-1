@@ -25,8 +25,10 @@ class ScopeTests(unittest.TestCase):
         self.assertIsNotNone(declaration)
         # These surfaces use their owning record, revision, or run reads. They
         # are inventoried without enabling the generic Activity entry point.
+        # Helpdesk writes audit records but has no trusted change capture yet,
+        # and the Activity log page is itself the reader.
         without_generic_activity = {
-            "farm-batches", "ai-harness", "ai-skills",
+            "farm-batches", "ai-harness", "ai-skills", "helpdesk", "forensics",
         }
         self.assertCountEqual(set(scope) - without_generic_activity, re.findall(r'"([^"]+)"', declaration[1]))
 
@@ -182,7 +184,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(set(self.payload["scope"]["surfaces"]), set(inventory.MODULES))
         service_surfaces = {path["surface"] for path in self.payload["service_paths"]}
         for row in self.payload["surfaces"]:
-            if row["surface"] != "overview":
+            if row["surface"] not in inventory.AGGREGATE_READERS:
                 self.assertTrue(row["operation_candidates"] > 0 or row["surface"] in service_surfaces, row)
         self.assertEqual(self.payload["summary"]["runtime_certified"], 0)
 

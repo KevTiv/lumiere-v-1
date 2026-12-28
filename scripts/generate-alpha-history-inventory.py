@@ -80,6 +80,8 @@ MODULES = {
     # Overview only projects authorized events; it does not own business writes.
     "overview": {"owner": "COV-25/26", "domains": []},
 }
+# Surfaces that only project authorized events and own no business writes.
+AGGREGATE_READERS = {"overview", "forensics"}
 IMPORT_FILES = {
     "accounting_imports.rs": ["accounting"], "sales_imports.rs": ["sales"],
     "crm_imports.rs": ["crm"], "purchasing_imports.rs": ["purchasing"],
@@ -496,6 +498,10 @@ def build_inventory(root: Path) -> dict[str, Any]:
         modules, relationship = modules_for(name, path, visible)
         if not modules:
             continue
+        # A contracted read-only view has no native reducer; locate its function
+        # in the file its contract names so the source stays bound by digest.
+        views = [row for row in functions.get(name, []) if path and row["source"] == f"spacetimedb/src/{path}"]
+        located = definition or (views[0] if len(views) == 1 else None)
         if contract and not identities.get(name):
             raise ValueError(f"missing canonical operation identity: {name}")
         signals = source_signals(finance, definition, structs, blocked, complete_owners)
@@ -533,8 +539,8 @@ def build_inventory(root: Path) -> dict[str, Any]:
         operations.append({
             "operation": name, "operation_id": identities.get(name), "modules": modules,
             "owner": owner, "kind": kind,
-            "source": definition["source"] if definition else None,
-            "line": definition["line"] if definition else None,
+            "source": located["source"] if located else None,
+            "line": located["line"] if located else None,
             "contract_file": contract["contract_file"] if contract else None,
             "exposure": exposure.get(name, "unregistered"),
             "scope_relationship": relationship,
@@ -591,7 +597,7 @@ def build_inventory(root: Path) -> dict[str, Any]:
             "Standalone hidden modules are not admitted by linked reference or workflow evidence.",
         ],
         "surfaces": [{"surface": module, "owner": MODULES[module]["owner"],
-                      "role": "authorized-aggregate-reader" if module == "overview" else "history-owner-or-adapter",
+                      "role": "authorized-aggregate-reader" if module in AGGREGATE_READERS else "history-owner-or-adapter",
                       "operation_candidates": sum(module in row["modules"] for row in operations)} for module in visible],
         "provider_contracts": provider_contracts(root),
         "complete_owner_policy": owner_policy,
