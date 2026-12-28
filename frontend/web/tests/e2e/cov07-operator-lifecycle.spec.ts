@@ -3,7 +3,19 @@ import { stdbBffCommandPost, type StdbBffCommandInput } from "@lumiere/stdb/comm
 import { resolveManufacturingMaterialEffect } from "@lumiere/query-hooks/hooks/manufacturing-material-consumption"
 import { resolveManufacturingFinishedEffect, type DestinationQuantSnapshot } from "@lumiere/query-hooks/hooks/manufacturing-production-close"
 import { locationOptionsFromQuantsAndTransfers, productRowsToSelectOptions, warehouseRowsToSelectOptions } from "../../lib/form-lookup"
-import { chooseSelectOptionByTriggerValue, selectModuleTab, fetchDefaultCompanyId, fetchFirstWarehouseId, gotoModule, scalarQueryId, signIn, smokeName, submitForm } from "./helpers"
+import {
+  chooseSelectOptionByTriggerValue,
+  chooseSelectOptionByValue,
+  fetchDefaultCompanyId,
+  fetchFirstWarehouseId,
+  gotoModule,
+  openManufacturingOrderActions,
+  scalarQueryId,
+  selectModuleTab,
+  signIn,
+  smokeName,
+  submitForm,
+} from "./helpers"
 import { matchesOperationResponse } from "./operation-response"
 import { product as createProductFixture } from "./cov-scheduler-manufacturing-fixtures"
 import { createInternalLocation, createStockQuantFixture, fetchWarehouseStockLocationId } from "./inventory-quant-fixtures"
@@ -56,7 +68,8 @@ async function openRow(page: Page, tab: "orders" | "workorders", recordId: numbe
   if (origin) await panel.getByLabel("Search records").fill(origin)
   const row = panel.getByTestId(`entity-row-${recordId}`)
   await expect(row).toBeVisible({ timeout: 30_000 })
-  await row.click()
+  if (tab === "orders") await openManufacturingOrderActions(page, recordId)
+  else await row.click()
 }
 
 async function moAction(page: Page, moId: number, origin: string, action: string, operation: string, prepare?: () => Promise<void>) {
@@ -158,7 +171,7 @@ test.describe("COV-07i one operator-created manufacturing lifecycle", { tag: ["@
       await operator.getByTestId("form-field-productQty").fill("1")
       await select(operator, "bomId", `BOM ${bomId} — product ${productId}`)
       await select(operator, "warehouseId", warehouseLabel)
-      await select(operator, "pickingTypeId", `Type ${pickingTypeId}`)
+      await chooseSelectOptionByValue(operator, "pickingTypeId", String(pickingTypeId))
       await select(operator, "locationSrcId", locationOptions.find((option) => option.value === String(srcId))!.label)
       await select(operator, "locationDestId", locationOptions.find((option) => option.value === String(destId))!.label)
       const planned = new Date(Date.now() + 86400_000).toISOString().slice(0, 10)

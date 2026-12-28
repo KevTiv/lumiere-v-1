@@ -2,22 +2,23 @@ import { matchesOperationResponse } from "./operation-response"
 import { expect, test } from "@playwright/test"
 
 import {
+  acceptEntityActionConfirm,
   activeTabEntityTable,
+  chooseFirstEnabledOption,
   expectNoAppError,
   expectRecordAbsentFromQuery,
   fetchLeadIdByName,
   fillField,
+  gotoModule,
   openEntityCreate,
   scalarQueryId,
   selectEntityRowById,
   selectEntityRowByText,
+  selectModuleTab,
+  selectOpportunitiesList,
   smokeName,
   submitForm,
   waitForEntityActionEnabled,
-  acceptEntityActionConfirm,
-  chooseFirstEnabledOption,
-  gotoModule,
-  selectModuleTab,
 } from "./helpers"
 
 test.describe("CRM update/delete mutations", { tag: ["@p0", "@phase-1"] }, () => {
@@ -50,7 +51,7 @@ test.describe("CRM update/delete mutations", { tag: ["@p0", "@phase-1"] }, () =>
       submitForm(page, "convert-lead"),
     ])
     await page.keyboard.press("Escape")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     const opportunityName = `${leadName} - Opportunity`
     await activeTabEntityTable(page).getByRole("row").filter({
       has: page.getByText(opportunityName, { exact: true }),

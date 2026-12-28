@@ -55,6 +55,7 @@ export function useAccountingFormConfigs({
     defaultCurrencyId,
     companySelectOptions,
     partnerSelectOptions,
+    optionalPartnerSelectOptions,
     invoiceMoveSelectOptions,
     draftMoveSelectOptions,
     optionalMoveSelectOptions,
@@ -143,8 +144,9 @@ export function useAccountingFormConfigs({
       mergeSelectOptionsForFields(addAccountMoveLineForm(t), {
         moveId: draftMoveSelectOptions,
         accountId: accountSelectOptionsForMoveLine,
+        partnerId: optionalPartnerSelectOptions,
       }),
-    [t, draftMoveSelectOptions, accountSelectOptionsForMoveLine],
+    [t, draftMoveSelectOptions, accountSelectOptionsForMoveLine, optionalPartnerSelectOptions],
   )
 
   const reconcilePaymentInvoiceFormConfig = useMemo(

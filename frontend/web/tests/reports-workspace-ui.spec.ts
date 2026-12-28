@@ -210,6 +210,7 @@ test("expense posting review opens exact evidence and reruns the saved period on
     const { companyId, date, timezone } = route.request().postDataJSON()
     return route.fulfill({ json: {
       reportKey: key, schemaVersion: 1, scope: { companyId, organizationId: 1, localDate: date.slice(0, 7) + "-01", timezone },
+      currency: { currencyId: 1, scale: 2, currencyCode: "EUR" },
       report: { expenseCount: 1, total, states: [{ state: "posted", count: 1, total }], missingReceiptCount: 1,
         holdCount: 0, postedEvidenceCount: 1, missingPostingCount: 0, excludedOtherCurrencyCount: 0,
         evidence: [{ expenseId: "9007199254740993", sheetId: "4", postedMoveId: "5", state: "posted", missingReceipt: true, onHold: false }],

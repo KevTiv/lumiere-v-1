@@ -64,6 +64,10 @@ const tabs: Record<string, string> = {
   hr_salary_rule: "payslips",
   hr_job_position: "job-positions",
   hr_resource: "job-positions",
+  helpdesk_ticket: "tickets",
+  helpdesk_team: "teams",
+  helpdesk_stage: "stages",
+  helpdesk_sla: "slas",
 }
 
 export function destinationLabel(entry: AlphaImportCoverage) {

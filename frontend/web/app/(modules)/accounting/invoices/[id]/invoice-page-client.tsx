@@ -737,7 +737,7 @@ function InvoicePageLoaded({
                   ? accountOptions
                   : [{ value: '', label: t('common.noData'), disabled: true }],
             });
-            const form = { ...base, sections: base.sections.map((s) => ({ ...s, fields: s.fields.filter((f) => f.name !== 'moveId') })) };
+            const form = { ...base, sections: base.sections.map((s) => ({ ...s, fields: s.fields.filter((f) => f.name !== 'moveId' && f.name !== 'partnerId') })) };
             const values = await askForm({
               id: form.id,
               title: form.title ?? '',

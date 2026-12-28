@@ -100,7 +100,7 @@ export function BankStatementDetailDialog({
     }
     return map
   }, [currencies])
-  const statementRow = currentBankStatement as unknown as EntityRow | null
+  const statementRow = currentBankStatement as EntityRow | null
   const exceptionQueueItems = projectBankExceptionQueue(bankLinkSource)
   const focusLineForMatching = (lineRow: EntityRow) => {
     setBankLineMatchFocus(lineRow)

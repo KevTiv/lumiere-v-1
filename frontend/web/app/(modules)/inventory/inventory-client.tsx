@@ -221,7 +221,6 @@ function InventoryClientLoaded({
     initialUoms,
   });
   const mutations = useInventoryMutations({
-    workspace,
     organizationId,
     orgId,
     operatingCompanyId,

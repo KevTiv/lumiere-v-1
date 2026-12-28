@@ -4,7 +4,6 @@ import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 
 import { matchesOperationResponse } from "./operation-response"
 import {
-  selectModuleTab,
   activeTabEntityTable,
   chooseFirstEnabledOption,
   chooseSelectOptionByLabel,
@@ -20,7 +19,10 @@ import {
   fillField,
   gotoModule,
   openEntityCreate,
+  reloadSettled,
   selectEntityRowByText,
+  selectModuleTab,
+  selectOpportunitiesList,
   signIn,
   smokeName,
   submitForm,
@@ -28,7 +30,6 @@ import {
   waitForEntityActionEnabled,
   waitForOpportunityLineExists,
   waitForSaleOrderLineExists,
-  reloadSettled,
 } from "./helpers"
 
 const PERSONA_PASSWORD = process.env.E2E_FIRST_ORG_PERSONA_PASSWORD ?? "Password123$"
@@ -70,7 +71,7 @@ test.describe("COV-01d/COV-03 opportunity → sale-order effect certification", 
 
     await reloadSettled(page)
     await gotoModule(page, "/crm", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     await expectSeededText(page, opportunityName, "/api/query/opportunities")
     const opportunityId = await fetchOpportunityIdByName(page, opportunityName)
 
@@ -89,7 +90,7 @@ test.describe("COV-01d/COV-03 opportunity → sale-order effect certification", 
     // First conversion must dispatch through the real CRM action and resolve to
     // one exact sale_order(opportunity_id, company_id) effect.
     await gotoModule(page, "/crm", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     await selectEntityRowByText(page, opportunityName)
     await waitForEntityActionEnabled(page, "entity-action-convert-opp-order")
     await page.getByTestId("entity-action-convert-opp-order").click()
@@ -151,7 +152,7 @@ test.describe("COV-01d/COV-03 opportunity → sale-order effect certification", 
     // return AlreadyApplied, close with semantic feedback, and never dispatch a
     // second consequential operation.
     await gotoModule(page, "/crm", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     await selectEntityRowByText(page, opportunityName)
     await waitForEntityActionEnabled(page, "entity-action-convert-opp-order")
     await page.getByTestId("entity-action-convert-opp-order").click()

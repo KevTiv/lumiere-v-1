@@ -2189,6 +2189,7 @@
         "fields": {
           "moveId": "Écriture comptable",
           "accountId": "Compte",
+          "partnerId": "Partenaire",
           "name": "Libellé",
           "debit": "Débit",
           "credit": "Crédit",

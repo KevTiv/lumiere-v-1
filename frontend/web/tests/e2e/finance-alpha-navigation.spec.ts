@@ -153,13 +153,19 @@ test.describe("Finance Alpha discovery", { tag: ["@p0", "@finance-alpha"] }, () 
     const writes = observeWrites(page)
     await gotoModule(page, "/overview")
     const main = page.locator("main:visible")
+    // The owner's low-stock queue is the one Overview entry into Inventory.
+    const expectOnlyLowStockLink = async () => {
+      const links = main.locator('a[href^="/inventory"]')
+      await expect(links).toHaveCount(1)
+      await expect(links).toHaveAttribute("href", /^\/inventory\?tab=stock&ownerQueue=low-stock/)
+    }
     await expect(main.getByTestId("owner-control-loop")).toBeVisible()
-    await expect(main.locator('a[href^="/inventory"]')).toHaveCount(0)
+    await expectOnlyLowStockLink()
     await expect(main.getByRole("button", { name: "Log time", exact: true })).toBeVisible()
     await expect(main.getByRole("link", { name: /Review owner reports/ })).toBeVisible()
     await page.reload()
     await expectFinanceNavigation(page)
-    await expect(main.locator('a[href^="/inventory"]')).toHaveCount(0)
+    await expectOnlyLowStockLink()
     expect(writes).toEqual([])
   })
 

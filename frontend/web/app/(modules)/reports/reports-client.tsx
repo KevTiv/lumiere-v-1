@@ -247,10 +247,12 @@ function ReportsClientLoaded({
   const operatingCompanyId = useDefaultOperatingCompanyBigInt(organizationId)
   const { currentUser, checkPermission, permissionsReady } = useRBAC()
   const searchParams = useSearchParams()
-  const savedAiRun = useMemo(
-    () => savedLifecycleRun(searchParams ?? new URLSearchParams()),
-    [searchParams],
-  )
+  const savedAiRun = useMemo(() => {
+    const params = new URLSearchParams(searchParams?.toString())
+    // The company handoff drops companyId from the URL once that company is active.
+    if (!params.has("companyId") && operatingCompanyId) params.set("companyId", String(operatingCompanyId))
+    return savedLifecycleRun(params)
+  }, [searchParams, operatingCompanyId])
   const periodRequested = searchParams?.get("source") === "period-close"
   const periodContext = useMemo(() => readPeriodReportContext(searchParams ?? new URLSearchParams()), [searchParams])
   const [quickActionForm, setQuickActionForm] = useState<{ form: FormConfig; action: string; reportType?: string } | null>(null)

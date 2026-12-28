@@ -6,52 +6,53 @@ import { ORDER_SUMMARY, expectOrderSummary } from "./sales-order-fixtures"
 import { clickCanonicalHandoff, openCanonicalHandoffs } from "./cov25-link-navigation"
 
 import {
-  selectModuleTab,
+  assertMoveLinesBalanced,
+  callReducerBffResult,
   chooseFirstEnabledOption,
   chooseSelectOptionByLabel,
   chooseSelectOptionByValue,
-  assertMoveLinesBalanced,
-  callReducerBffResult,
+  expectFormModalVisible,
   expectNoAppError,
   expectOverviewDashboardLive,
   expectSeededText,
   fetchAccountSelectLabelByInternalType,
-  fetchDraftInvoiceMoveIdForSaleOrder,
   fetchDefaultCompanyId,
-  fetchInvoiceMoveDetails,
-  fetchPaymentIdByExactReference,
-  fetchSalesInvoiceJournalLabel,
-  fetchLeadIdByName,
-  fetchSessionOrganizationId,
-  fetchOpportunityIdByName,
-  fetchSaleOrderIdByOpportunityId,
-  scalarQueryString,
-  waitForOpportunityLineExists,
+  fetchDraftInvoiceMoveIdForSaleOrder,
   fetchFulfillmentPickingIdBySaleOrderId,
+  fetchInvoiceMoveDetails,
+  fetchLeadIdByName,
+  fetchOpportunityIdByName,
+  fetchPaymentIdByExactReference,
+  fetchSaleOrderIdByOpportunityId,
+  fetchSaleOrderSelectLabel,
+  fetchSalesInvoiceJournalLabel,
+  fetchSessionOrganizationId,
   fillField,
   gotoModule,
-  openAccountingTab,
   isoDate,
+  openAccountingTab,
+  openCreateInvoiceFromOrder,
   openEntityCreate,
   openSettingsSection,
   postDraftInvoiceViaUi,
+  scalarQueryString,
   selectEntityRowById,
-  selectEntityRowForAction,
   selectEntityRowByText,
+  selectEntityRowForAction,
+  selectModuleTab,
+  selectOpportunitiesList,
   smokeName,
   submitForm,
+  waitForAuditLogEntry,
+  waitForBffQueryMinRows,
   waitForEntityActionEnabled,
+  waitForOpportunityLineExists,
+  waitForPaymentPosted,
   waitForSaleOrderBillableLines,
   waitForSaleOrderConfirmed,
   waitForSaleOrderDraftInQuery,
-  waitForSaleOrderLineQtyDelivered,
-  waitForPaymentPosted,
   waitForSaleOrderLineExists,
-  waitForAuditLogEntry,
-  waitForBffQueryMinRows,
-  expectFormModalVisible,
-  fetchSaleOrderSelectLabel,
-  openCreateInvoiceFromOrder,
+  waitForSaleOrderLineQtyDelivered,
 } from "./helpers"
 
 const SEEDED_CUSTOMER_NAME = "Acme Corporation"
@@ -214,13 +215,13 @@ test.describe("MVP lead-to-cash workflow", { tag: "@p0" }, () => {
     const opportunityName = `${leadName} - Opportunity`
     await page.reload()
     await gotoModule(page, "/crm?tab=opportunities", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     await expectSeededText(page, opportunityName, "/api/query/opportunities")
     const opportunityId = await fetchOpportunityIdByName(page, opportunityName)
     // The conversion must survive a browser refresh and keep its persisted label.
     await page.reload({ waitUntil: "domcontentloaded" })
     await gotoModule(page, "/crm?tab=opportunities", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     await expectSeededText(page, opportunityName, "/api/query/opportunities")
     await expect(page.getByText(opportunityName, { exact: true })).toBeVisible()
 
@@ -244,7 +245,7 @@ test.describe("MVP lead-to-cash workflow", { tag: "@p0" }, () => {
 
     // Step 6 — convert opportunity → sale order (UI)
     await gotoModule(page, "/crm?tab=opportunities", "crm")
-    await selectModuleTab(page, "crm", "opportunities")
+    await selectOpportunitiesList(page)
     await selectEntityRowByText(page, opportunityName)
     await waitForEntityActionEnabled(page, "entity-action-convert-opp-order")
     await page.getByTestId("entity-action-convert-opp-order").click()

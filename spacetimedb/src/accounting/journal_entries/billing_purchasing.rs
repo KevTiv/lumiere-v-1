@@ -3,9 +3,9 @@
 use spacetimedb::{ReducerContext, Table, Timestamp};
 
 use crate::accounting::money::validate_pilot_money_amount;
+use crate::accounting::payment_terms::resolve_order_invoice_due_date;
 use crate::accounting::relations::{require_active_account, require_active_tax};
 use crate::accounting::tax_management::account_tax_group;
-use crate::accounting::payment_terms::resolve_order_invoice_due_date;
 use crate::core::business_changes::write_business_audit;
 use crate::core::organization::{company, require_company_in_organization};
 use crate::crm::contacts::contact;

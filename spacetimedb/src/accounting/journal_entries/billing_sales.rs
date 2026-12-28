@@ -152,12 +152,8 @@ pub fn create_invoice_from_sale_order(
         .map(|c| c.display_name.clone());
 
     let invoice_date = ctx.timestamp;
-    let invoice_date_due = resolve_order_invoice_due_date(
-        ctx,
-        organization_id,
-        invoice_date,
-        order.payment_term_id,
-    )?;
+    let invoice_date_due =
+        resolve_order_invoice_due_date(ctx, organization_id, invoice_date, order.payment_term_id)?;
 
     let move_record = ctx.db.account_move().insert(AccountMove {
         id: 0,

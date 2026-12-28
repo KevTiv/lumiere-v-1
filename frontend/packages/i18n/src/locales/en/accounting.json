@@ -2210,6 +2210,7 @@
         "fields": {
           "moveId": "Journal entry",
           "accountId": "Account",
+          "partnerId": "Partner",
           "name": "Label",
           "debit": "Debit",
           "credit": "Credit",

@@ -191,7 +191,7 @@ test.describe("COV-08b exact bank statement reconciliation", { tag: ["@p0", "@co
     await expect(dialog).toHaveAttribute("data-layout", "bounded")
     const close = dialog.locator('[data-slot="dialog-footer"]').getByRole("button", { name: "Close" })
     await expect(close).toBeInViewport({ ratio: 1 })
-    await dialog.getByRole("button", { name: "Focus line" }).click()
+    await dialog.getByRole("button", { name: "Match", exact: true }).click()
     const desk = dialog.getByTestId("reconciliation-workbench")
     await expect(desk.getByTestId(`reconciliation-candidate-${moveLineId}`)).toBeVisible()
     await desk.getByTestId(`reconciliation-candidate-${moveLineId}`).getByRole("checkbox").check()

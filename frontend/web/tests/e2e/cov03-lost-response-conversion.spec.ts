@@ -17,6 +17,7 @@ import {
   reloadSettled,
   selectEntityRowByText,
   selectModuleTab,
+  selectOpportunitiesList,
   signIn,
   smokeName,
   submitForm,
@@ -51,7 +52,7 @@ async function createConvertibleOpportunity(page: Page, label: string) {
 
   await reloadSettled(page)
   await gotoModule(page, "/crm", "crm")
-  await selectModuleTab(page, "crm", "opportunities")
+  await selectOpportunitiesList(page)
   await expectSeededText(page, opportunityName, "/api/query/opportunities")
   const opportunityId = await fetchOpportunityIdByName(page, opportunityName)
 
@@ -69,7 +70,7 @@ async function createConvertibleOpportunity(page: Page, label: string) {
 
 async function openConversionForm(page: Page, opportunityName: string) {
   await gotoModule(page, "/crm", "crm")
-  await selectModuleTab(page, "crm", "opportunities")
+  await selectOpportunitiesList(page)
   await selectEntityRowByText(page, opportunityName)
   await waitForEntityActionEnabled(page, "entity-action-convert-opp-order")
   await page.getByTestId("entity-action-convert-opp-order").click()

@@ -515,8 +515,12 @@ pub(crate) fn compute_due_date_from_lines(
         .ok_or_else(|| "invoice date is out of range".to_string())?;
     let mut latest: Option<DateTime<Utc>> = None;
     for line in lines {
-        let candidate =
-            compute_line_due_datetime(anchor, line.months, line.days, line.days_after_end_of_month)?;
+        let candidate = compute_line_due_datetime(
+            anchor,
+            line.months,
+            line.days,
+            line.days_after_end_of_month,
+        )?;
         latest = Some(match latest {
             Some(current) if current >= candidate => current,
             _ => candidate,

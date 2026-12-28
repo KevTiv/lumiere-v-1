@@ -77,10 +77,8 @@ import {
   useImportStockQuantCsv,
   useImportLotCsv,
 } from '@lumiere/query-hooks/hooks/inventory';
-import type { InventoryWorkspace } from '../lib/inventory-client-helpers';
 
 export interface UseInventoryMutationsOptions {
-  workspace: InventoryWorkspace;
   organizationId: number;
   orgId: bigint;
   operatingCompanyId: bigint;
@@ -88,7 +86,6 @@ export interface UseInventoryMutationsOptions {
 }
 
 export function useInventoryMutations({
-  workspace,
   organizationId,
   orgId,
   operatingCompanyId,
@@ -114,10 +111,7 @@ export function useInventoryMutations({
   });
   const createInventoryAdjustment = useCreateInventoryAdjustment(orgId);
 
-  const createStockLocation = useCreateStockLocation(
-    orgId,
-    workspace === 'warehouse' ? operatingCompanyId : undefined,
-  );
+  const createStockLocation = useCreateStockLocation(orgId, operatingCompanyId);
   const updateStockLocation = useUpdateStockLocation(orgId);
   const createWarehouse = useCreateWarehouse(orgId, operatingCompanyId);
   const updateWarehouse = useUpdateWarehouse(orgId, operatingCompanyId);

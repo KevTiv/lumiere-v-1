@@ -95,7 +95,7 @@ export async function runPickingActionViaInventoryUi(
 export async function expectCanonicalPickingFocus(
   page: Page,
   pickingId: number,
-  workspace: "inventory" | "warehouse" = "warehouse",
+  workspace: "inventory" | "warehouse" = "inventory",
 ): Promise<void> {
   await expect(page).toHaveURL((url) => {
     return (

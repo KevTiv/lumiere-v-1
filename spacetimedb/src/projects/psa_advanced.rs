@@ -888,10 +888,7 @@ fn round_hours_hundredths(value: f64) -> f64 {
 /// Deterministically distribute a planned-hours delta across ordered `(task_id, planned_hours)`
 /// pairs. Uses proportional weighting by current `planned_hours` when total planned hours > 0,
 /// falling back to an even split otherwise. Each resulting `planned_hours` is clamped to `>= 0.0`.
-fn compute_change_order_hour_allocations(
-    tasks: &[(u64, f64)],
-    delta: f64,
-) -> Vec<(u64, f64)> {
+fn compute_change_order_hour_allocations(tasks: &[(u64, f64)], delta: f64) -> Vec<(u64, f64)> {
     if tasks.is_empty() || delta.abs() <= f64::EPSILON {
         return Vec::new();
     }
@@ -1025,7 +1022,8 @@ pub fn apply_project_change_order(
                 round_hours_hundredths((task.planned_hours + co.planned_hours_delta).max(0.0));
             let task_id = task.id;
             task.planned_hours = new_planned;
-            task.remaining_hours = round_hours_hundredths((new_planned - task.effective_hours).max(0.0));
+            task.remaining_hours =
+                round_hours_hundredths((new_planned - task.effective_hours).max(0.0));
             task.write_uid = ctx.sender();
             task.write_date = ctx.timestamp;
             ctx.db.project_task().id().update(task);

@@ -97,6 +97,8 @@ POS_FILES = {"sales/pos_config.rs", "sales/pos_transactions.rs"}
 PRIVATE_PROVIDERS = ["business_change", "organization_business_change"]
 DOMAIN_EVIDENCE = ["subscription_amendment", "workflow_human_task_event", "workflow_decision_event",
                    "workflow_command_receipt", "scheduled_report_run", "document_version"]
+# These surfaces only project authorized events and own no business writes.
+READER_SURFACES = {"overview", "forensics"}
 MAX_CALL_DEPTH = 6
 MAX_CALL_NODES = 256
 SERVICE_PATHS = [
@@ -415,6 +417,18 @@ def provider_contracts(root: Path) -> list[dict[str, Any]]:
     }]
 
 
+def is_read_only_view(root: Path, name: str, source: str | None) -> bool:
+    """A native view cannot write, so it is never a history producer."""
+    if not source:
+        return False
+    # Contract evidence names native sources relative to the crate.
+    path = root / "spacetimedb/src" / source.removeprefix("spacetimedb/src/")
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+    return re.search(rf"#\[(?:spacetimedb::)?view\(\s*accessor\s*=\s*{re.escape(name)}\b", text) is not None
+
+
 def service_paths(root: Path) -> list[dict[str, Any]]:
     result = []
     for identity, source, function, surface in SERVICE_PATHS:
@@ -493,6 +507,8 @@ def build_inventory(root: Path) -> dict[str, Any]:
         definition = definitions[0] if definitions else None
         # Native location takes precedence over historical contract evidence.
         path = definition["source"] if definition else census.source_path(evidence)
+        if definition is None and is_read_only_view(root, name, path):
+            continue
         modules, relationship = modules_for(name, path, visible)
         if not modules:
             continue
@@ -574,8 +590,8 @@ def build_inventory(root: Path) -> dict[str, Any]:
         "status": "source-coverage-register-not-runtime-acceptance",
         "scope": {
             "profile": "finance-alpha", "surfaces": visible,
-            "standalone_hidden": ["messages", "journal", "notebook", "helpdesk", "iot",
-                                  "map", "trackers", "forensics", "presentation-preview", "ai-action-drafts"],
+            "standalone_hidden": ["messages", "journal", "notebook", "iot",
+                                  "map", "trackers", "presentation-preview", "ai-action-drafts"],
             "linked_hidden_records_retain_existing_authority": True,
             "bounded_inventory_tabs_source": BOUNDED_TABS,
         },
@@ -591,7 +607,7 @@ def build_inventory(root: Path) -> dict[str, Any]:
             "Standalone hidden modules are not admitted by linked reference or workflow evidence.",
         ],
         "surfaces": [{"surface": module, "owner": MODULES[module]["owner"],
-                      "role": "authorized-aggregate-reader" if module == "overview" else "history-owner-or-adapter",
+                      "role": "authorized-aggregate-reader" if module in READER_SURFACES else "history-owner-or-adapter",
                       "operation_candidates": sum(module in row["modules"] for row in operations)} for module in visible],
         "provider_contracts": provider_contracts(root),
         "complete_owner_policy": owner_policy,

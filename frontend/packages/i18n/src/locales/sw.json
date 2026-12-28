@@ -2189,6 +2189,7 @@
         "fields": {
           "moveId": "Ingizo la uhasibu",
           "accountId": "Akaunti",
+          "partnerId": "Mshirika",
           "name": "Lebo",
           "debit": "Debiti",
           "credit": "Krediti",

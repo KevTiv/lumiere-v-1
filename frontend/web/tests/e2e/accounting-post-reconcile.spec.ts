@@ -4,14 +4,16 @@ import { expect, test, type Page, type Request } from "@playwright/test"
 import { createAndPostInvoice, rows } from "./cov08-support"
 import {
   chooseSelectOptionByLabel,
+  chooseSelectOptionByValue,
+  fetchInvoiceMoveDetails,
   fillField,
   gotoModule,
   openAccountingTab,
   openEntityCreate,
-  submitForm,
   scalarQueryId,
   signIn,
   smokeName,
+  submitForm,
   waitForMovePosted,
 } from "./helpers"
 
@@ -122,6 +124,7 @@ test.describe("Accounting journal entry post + reconcile", { tag: "@p0" }, () =>
 
     // Operator creates and posts the customer invoice (manual invoice form, invoice document).
     const invoiceMoveId = await createAndPostInvoice(page, "acc003-inv")
+    const { partnerId: invoicePartnerId } = await fetchInvoiceMoveDetails(page, invoiceMoveId)
 
     // Operator creates the draft journal entry and adds its balanced lines through the forms.
     const movesBefore = new Set((await rows(page, "account-moves")).map((row) => scalarQueryId(row.id)))
@@ -162,6 +165,8 @@ test.describe("Accounting journal entry post + reconcile", { tag: "@p0" }, () =>
       await openEntityCreate(page, "/accounting", "accounting", "move-lines", "add-account-move-line")
       await chooseSelectOptionByLabel(page, "moveId", new RegExp(`(^|\\D)${entryMoveId}(\\D|$)|${escapeRegExp(entryRef)}`))
       await chooseSelectOptionByLabel(page, "accountId", account)
+      // Reconciling against a customer invoice requires the same partner on the receivable line.
+      if (label === "AR settlement") await chooseSelectOptionByValue(page, "partnerId", invoicePartnerId)
       await fillField(page, "name", label)
       await fillField(page, "debit", String(debit))
       await fillField(page, "credit", String(credit))

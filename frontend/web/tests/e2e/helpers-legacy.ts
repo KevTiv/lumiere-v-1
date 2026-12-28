@@ -1005,6 +1005,21 @@ export async function selectEntityRowForAction(page: Page, id: number | string, 
   }).toPass({ timeout: 30_000 })
 }
 
+/** Order rows open the order page; its status actions live in a dialog on the list toolbar. */
+export async function openManufacturingOrderActions(page: Page, moId: number | string) {
+  await selectEntityRowForAction(page, moId, "entity-action-order-actions")
+  await page.getByTestId("entity-action-order-actions").click()
+  await expect(page.getByTestId(`form-modal-manufacturing-order-row-${moId}`)).toBeVisible()
+}
+
+/** Open CRM opportunities as a list; the tab shows the board by default. */
+export async function selectOpportunitiesList(page: Page) {
+  await selectModuleTab(page, "crm", "opportunities")
+  const list = page.getByTestId("module-panel-crm-opportunities").getByRole("button", { name: "List", exact: true })
+  await list.click()
+  await expect(list).toHaveAttribute("aria-pressed", "true")
+}
+
 /** Wait until a selection-gated entity action is enabled (proves row context is applied). */
 export async function waitForEntityActionEnabled(page: Page, actionTestId: string) {
   await expect(page.getByTestId(actionTestId)).toBeEnabled({ timeout: 30_000 })

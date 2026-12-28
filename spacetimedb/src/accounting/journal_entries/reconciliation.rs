@@ -448,9 +448,7 @@ mod tests {
     fn reconciliation_rejects_mismatched_or_missing_partners() {
         let mismatch = validate_reconciliation_partners(Some(10), Some(20));
         assert!(mismatch.is_err());
-        assert!(mismatch
-            .unwrap_err()
-            .contains("different partners"));
+        assert!(mismatch.unwrap_err().contains("different partners"));
 
         assert!(validate_reconciliation_partners(Some(10), None).is_err());
         assert!(validate_reconciliation_partners(None, Some(20)).is_err());

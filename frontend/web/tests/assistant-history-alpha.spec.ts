@@ -105,7 +105,8 @@ test("opens company Activity and personal Assistant history across Finance Alpha
   expect(alphaRoutes).toContainEqual({ surfaceId: "inventory", href: "/inventory" })
   for (const module of ALPHA_EXPANDED_WORKSPACES) {
     expect(alphaRoutes).toContainEqual({ surfaceId: module, href: `/${module}` })
-    expect(historyActivityModule(`/${module}`)).toBe(module)
+    // Helpdesk has no shared Activity feed; its history stays in the audit log.
+    expect(historyActivityModule(`/${module}`)).toBe(module === "helpdesk" ? null : module)
   }
   expect(new Set(alphaRoutes.map(({ surfaceId }) => surfaceId)).size).toBe(alphaRoutes.length)
   expect(isWorkspaceSurfaceVisible(profile, "ai-assistant")).toBe(true)
