@@ -22521,6 +22521,26 @@
       "previous": "Ukaguzi uliopita · {{amount}} inatarajiwa {{date}}"
     }
   },
+  "postedActivity": {
+    "title": "Mauzo na gharama zilizothibitishwa",
+    "salesTitle": "Mauzo yaliyothibitishwa",
+    "description": "Kutokana na maingizo ya uhasibu yaliyothibitishwa, pamoja na historia iliyoingizwa.",
+    "unavailable": "Baadhi ya data ya uhasibu haikuweza kusomwa, kwa hiyo hakuna jumla inayoonyeshwa.",
+    "sales": "Mauzo",
+    "costs": "Gharama",
+    "salesHint": "Maingizo yaliyothibitishwa kwenye akaunti za mapato katika kipindi kilichochaguliwa.",
+    "costsHint": "Gharama zilizorekodiwa kwenye Uhasibu pekee. Hii si faida.",
+    "drafts": "Mauzo ya rasimu",
+    "draftsHint": "Maingizo ambayo hayajathibitishwa: {{count}}. Hayajajumuishwa kwenye jumla.",
+    "reviewDrafts": "Kagua maingizo",
+    "trend": "Mauzo na gharama kwa muda",
+    "trendHint": "Kila ingizo lililothibitishwa huhesabiwa mara moja, kwa tarehe yake ya uhasibu.",
+    "byShop": "Kwa duka",
+    "byShopHint": "Ingizo ni la duka fulani jina lake linapokuwa na jina la duka hilo.",
+    "shop": "Duka",
+    "unassigned": "Haijagawiwa",
+    "emptyPeriod": "Hakuna maingizo yaliyothibitishwa katika kipindi hiki."
+  },
   "moduleInsights": {
     "overview": "Muhtasari",
     "insights": "Maarifa",

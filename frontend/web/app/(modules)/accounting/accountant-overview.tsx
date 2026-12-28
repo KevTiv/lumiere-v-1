@@ -28,9 +28,11 @@ export interface AccountantOverviewProps {
   onOpenBankLine: (line: OverviewRow, statement: OverviewRow) => void
   /** Optional fixed clock for previews; normal usage follows the current day. */
   now?: Date
+  /** Posted ledger sales and costs, shown ahead of the invoice and bill figures. */
+  postedActivity?: ReactNode
 }
 
-export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreateBill, onCreateJournalEntry, onOpenBankLine, now }: AccountantOverviewProps) {
+export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreateBill, onCreateJournalEntry, onOpenBankLine, now, postedActivity }: AccountantOverviewProps) {
   const { t } = useTranslation()
   const tr = (key: string, defaultValue: string) => t(`accounting.overview.${key}`, { defaultValue })
   const [historyPeriod, setHistoryPeriod, invalidPeriod] = useHistoryPeriod()
@@ -215,6 +217,8 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
         </div>
       </section>
     </div>
+
+    {postedActivity}
 
     {invalidPeriod ? <InvalidHistoryPeriod onClear={() => setHistoryPeriod("all")} /> : <>
     <AccountantInsights key={`${data.organizationId}:${data.companyId}`} data={data} now={now} historyPeriod={historyPeriod} onHistoryPeriodChange={setHistoryPeriod} />

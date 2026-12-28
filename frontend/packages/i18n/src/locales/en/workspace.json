@@ -475,6 +475,26 @@
       "previous": "Previous review · {{amount}} expected {{date}}"
     }
   },
+  "postedActivity": {
+    "title": "Posted sales and costs",
+    "salesTitle": "Posted sales",
+    "description": "From posted accounting entries, including imported history.",
+    "unavailable": "Some accounting data could not be read, so no total is shown.",
+    "sales": "Sales",
+    "costs": "Costs",
+    "salesHint": "Posted entries on income accounts in the selected period.",
+    "costsHint": "Only costs recorded in Accounting. This is not a profit figure.",
+    "drafts": "Draft sales",
+    "draftsHint": "Entries not posted yet: {{count}}. Not included in the totals.",
+    "reviewDrafts": "Review journal entries",
+    "trend": "Sales and costs over time",
+    "trendHint": "Each posted entry counts once, on its accounting date.",
+    "byShop": "By shop",
+    "byShopHint": "An entry belongs to a shop when its name contains that shop's name.",
+    "shop": "Shop",
+    "unassigned": "Not assigned",
+    "emptyPeriod": "No posted entries in this period."
+  },
   "moduleInsights": {
     "overview": "Overview",
     "insights": "Insights",

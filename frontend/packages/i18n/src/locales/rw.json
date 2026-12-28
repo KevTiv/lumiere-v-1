@@ -22521,6 +22521,26 @@
       "previous": "Isuzuma riheruka · {{amount}} biteganyijwe ku wa {{date}}"
     }
   },
+  "postedActivity": {
+    "title": "Ibyagurishijwe n'ibyakoreshejwe byemejwe",
+    "salesTitle": "Ibyagurishijwe byemejwe",
+    "description": "Bishingiye ku nyandiko z'ibaruramari zemejwe, harimo n'amateka yinjijwe.",
+    "unavailable": "Amwe mu makuru y'ibaruramari ntiyashoboye gusomwa, ni yo mpamvu nta giteranyo cyerekanwa.",
+    "sales": "Ibyagurishijwe",
+    "costs": "Ibyakoreshejwe",
+    "salesHint": "Inyandiko zemejwe kuri konti z'ibyinjiye mu gihe cyahiswemo.",
+    "costsHint": "Ni ibyakoreshejwe byanditswe mu ibaruramari gusa. Iyi si inyungu.",
+    "drafts": "Ibyagurishijwe bitaremezwa",
+    "draftsHint": "Inyandiko zitaremezwa: {{count}}. Ntizibarwa mu giteranyo.",
+    "reviewDrafts": "Suzuma inyandiko",
+    "trend": "Ibyagurishijwe n'ibyakoreshejwe uko igihe gihita",
+    "trendHint": "Buri nyandiko yemejwe ibarwa rimwe, ku itariki yayo y'ibaruramari.",
+    "byShop": "Kuri buri duka",
+    "byShopHint": "Inyandiko ibarwa ku iduka iyo izina ryayo ririmo izina ry'iryo duka.",
+    "shop": "Iduka",
+    "unassigned": "Nta duka ryagenwe",
+    "emptyPeriod": "Nta nyandiko zemejwe muri iki gihe."
+  },
   "moduleInsights": {
     "overview": "Incamake",
     "insights": "Ubushishozi",
