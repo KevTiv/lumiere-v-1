@@ -5,6 +5,7 @@ import { useWorkspaceProfile } from "@lumiere/ui/lib/workspace-profile-context"
 import { isWorkspaceSurfaceVisible } from "@lumiere/ui/lib/workspace-profile"
 import Link from "next/link"
 import { useHistoryPeriod } from "@/lib/use-history-period"
+import { PostedActivityInsights } from "../../../components/posted-activity-insights"
 import { useRouter } from "next/navigation"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
@@ -536,6 +537,7 @@ function OverviewClientLoaded({
                 <div className="min-w-0">{activationContent}</div>
               </div>
               <DashboardGrid sections={keyMetrics} testId="overview-key-metrics" widgetTestIdPrefix="overview-widget" />
+              {operatingCompanyId ? <PostedActivityInsights organizationId={organizationId} companyId={operatingCompanyId} /> : null}
               <DashboardGrid sections={analysisSections} testId="overview-analysis" widgetTestIdPrefix="overview-widget" />
               {dailyWorkContent}
               <DashboardGrid sections={workSections} testId="overview-my-work" widgetTestIdPrefix="overview-widget" />

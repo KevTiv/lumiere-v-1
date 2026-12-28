@@ -47,6 +47,7 @@ import { useModuleFilters } from '@/hooks/use-module-filters';
 import { ModuleBackfillRecords, useCanReadModuleBackfill } from '../../../components/module-backfill-records';
 import { ModuleWorkView } from '../../../components/work-board/module-work-view';
 import { CompanyModuleInsights } from '../../../components/module-insights';
+import { PostedActivityInsights } from '../../../components/posted-activity-insights';
 import { RecordCreationRecovery } from '../../../components/record-creation-recovery';
 import { useOperationalDay } from '../../../components/operational-followups';
 import { legacyOrderFilterHref } from './sale-order-navigation';
@@ -487,19 +488,28 @@ function SalesClientLoaded(props: SalesClientLoadedProps) {
         config={config}
         dashboardCompositionOwned
         dashboardContent={
-          <CompanyModuleInsights
-            input={{
-              module: 'sales',
-              organizationId,
-              companyId: operatingCompanyId,
-              records: { rows: salesData.orders, state: salesData.ordersRead.state },
-              currencies: {
-                rows: salesData.currencies,
-                state: moduleQueryState(salesData.currenciesQuery),
-              },
-            }}
-            sections={liveSections}
-          />
+          <div className="space-y-(--group-gap)">
+            {operatingCompanyId ? (
+              <PostedActivityInsights
+                organizationId={organizationId}
+                companyId={operatingCompanyId}
+                salesOnly
+              />
+            ) : null}
+            <CompanyModuleInsights
+              input={{
+                module: 'sales',
+                organizationId,
+                companyId: operatingCompanyId,
+                records: { rows: salesData.orders, state: salesData.ordersRead.state },
+                currencies: {
+                  rows: salesData.currencies,
+                  state: moduleQueryState(salesData.currenciesQuery),
+                },
+              }}
+              sections={liveSections}
+            />
+          </div>
         }
         data={data}
         dataLoading={{ orders: salesData.ordersLoading }}

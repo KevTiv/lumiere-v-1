@@ -23,6 +23,7 @@ import {
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import { formatChartValue, type ChartValueFormat } from "@lumiere/ui/lib/chart-format"
 import { AccountantOverview } from "../accountant-overview"
+import { PostedActivityInsights } from "../../../../components/posted-activity-insights"
 import { useMemo } from "react"
 import { mergeModuleStates } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
@@ -148,6 +149,7 @@ export function useAccountingOverviewPanels({
         companies: companiesRead,
         budgets: budgetsRead,
       }}
+      postedActivity={<PostedActivityInsights organizationId={organizationId} companyId={operatingCompanyId} />}
       onNavigate={setAccountingActiveTab}
       onCreateInvoice={checkPermission("account_move", "create").allowed && manualInvoiceReadState.status === "ready" ? openInvoiceCreate : undefined}
       onCreateBill={checkPermission("account_move", "create").allowed && manualInvoiceReadState.status === "ready" ? openBillCreate : undefined}
