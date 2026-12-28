@@ -110,6 +110,11 @@
     "pos": ["pos", null, "not_connected", "unverified"],
     "proposals": ["proposals", null, "not_connected", "unverified"],
     "ai-harness": ["ai-harness", null, "not_connected", "unverified"],
-    "ai-skills": ["ai-skills", null, "not_connected", "unverified"]
+    "ai-skills": ["ai-skills", null, "not_connected", "unverified"],
+    "helpdesk_ticket": ["helpdesk", "organization", "not_connected", "unverified"],
+    "helpdesk_team": ["helpdesk", "organization", "not_connected", "unverified"],
+    "helpdesk_stage": ["helpdesk", "organization", "not_connected", "unverified"],
+    "helpdesk_sla": ["helpdesk", "organization", "not_connected", "unverified"],
+    "forensics": ["forensics", null, "not_connected", "unverified"]
   }
 }
