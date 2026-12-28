@@ -105,6 +105,7 @@ export const newWarehouseForm = (t: TFunction): FormConfig => ({
           type: "checkbox",
           label: t("inventory.forms.newWarehouse.fields.active"),
           width: "1/2",
+          defaultValue: true,
         },
       ],
     },
