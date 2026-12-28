@@ -162,12 +162,12 @@ test("sparse projections only navigate tabs that the source actually supplies", 
   assert.deepEqual(result.workspaceNav?.workspaces.map((group) => group.tabIds), [["stock"]]);
 });
 
-test("bounded replenishment keeps native scheduling owners and withholds execution without its exact permission gate", () => {
+test("bounded replenishment keeps native scheduling owners and gates each command by its exact permission", () => {
   const schedule = () => undefined;
   const table: EntityViewConfig = {
     id: "replenishment", title: "Replenishment", view: {
       mode: "table", columns: [], actions: [
-        { id: "execute-replenishment-rule", label: "Execute", onClick: () => undefined },
+        { id: "execute-replenishment-rule", label: "Execute", onClick: schedule },
         { id: "schedule-replenishment-run", label: "Schedule", onClick: schedule },
         { id: "cancel-replenishment-run", label: "Cancel", onClick: schedule },
       ],
@@ -175,9 +175,13 @@ test("bounded replenishment keeps native scheduling owners and withholds executi
   };
   const result = warehouseTable(table, "replenishment", [], t);
   if (result.view.mode !== "table" || table.view.mode !== "table") assert.fail("Expected replenishment table");
-  assert.deepEqual(result.view.actions?.map((action) => action.id), ["schedule-replenishment-run", "cancel-replenishment-run"]);
+  assert.deepEqual(result.view.actions?.map((action) => action.id), ["execute-replenishment-rule", "schedule-replenishment-run", "cancel-replenishment-run"]);
   assert.ok(result.view.actions?.every((action) => action.onClick === schedule));
-  assert.ok(result.view.actions?.every((action) => action.permission?.resource === "replenishment_rule" && action.permission.action === "write"));
+  assert.deepEqual(result.view.actions?.map((action) => action.permission), [
+    { resource: "replenishment_rule", action: "execute" },
+    { resource: "replenishment_rule", action: "write" },
+    { resource: "replenishment_rule", action: "write" },
+  ]);
   assert.equal(table.view.actions?.length, 3);
 });
 

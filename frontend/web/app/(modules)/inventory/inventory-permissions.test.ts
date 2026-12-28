@@ -17,6 +17,7 @@ test('merged Inventory keeps the Products and Warehouse action gates', () => {
       tab('warehouses', { id: 'delete-warehouse' }),
       tab('transfers', { id: 'validate-picking' }, { id: 'unlisted' }),
       tab('routes', { id: 'edit-route' }),
+      tab('replenishment', { id: 'execute-replenishment-rule' }),
     ],
   } as unknown as ModuleConfig);
   const permissions = tabs.map(({ entityConfig }) =>
@@ -28,8 +29,9 @@ test('merged Inventory keeps the Products and Warehouse action gates', () => {
     [{ resource: 'warehouse', action: 'delete' }],
     [{ resource: 'stock_picking', action: 'write' }, undefined],
     [undefined],
+    [{ resource: 'replenishment_rule', action: 'execute' }],
   ]);
   assert.deepEqual(tabs.map(({ createPermission }) => createPermission?.resource), [
-    undefined, 'product_category', 'warehouse', 'stock_picking', undefined,
+    undefined, 'product_category', 'warehouse', 'stock_picking', undefined, 'replenishment_rule',
   ]);
 });

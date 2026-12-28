@@ -59,6 +59,7 @@ export const ACTION_PERMISSIONS: Readonly<Record<string, EntitySurfacePermission
   "edit-serial-note": { resource: "stock_production_serial", action: "write" },
   "delete-serial": { resource: "stock_production_serial", action: "delete" },
   "open-cycle-wizard": { resource: "stock_cycle_count", action: "read" },
+  "execute-replenishment-rule": { resource: "replenishment_rule", action: "execute" },
   "schedule-replenishment-run": { resource: "replenishment_rule", action: "write" },
   "cancel-replenishment-run": { resource: "replenishment_rule", action: "write" },
   "add-transfer-product": { resource: "stock_move", action: "create" },
@@ -295,9 +296,7 @@ export function warehouseTable(
       ...(tabId === "stock" && view.emptyState ? {
         emptyState: { ...view.emptyState, description: countStockHint, actionLabel: undefined, onAction: undefined },
       } : {}),
-      // Native `execute` is not yet an Action in the shared RBAC presentation model.
-      // Keep immediate execution out of this bounded workspace until its exact gate exists.
-      actions: view.actions?.filter((action) => action.id !== "execute-replenishment-rule" &&
+      actions: view.actions?.filter((action) =>
         !(tabId === "stock" && ["set-quant-qty", "csv-stock-quant"].includes(action.id))).map((action) => {
         const permission = action.permission ?? ACTION_PERMISSIONS[action.id];
         return permission ? { ...action, permission } : action;

@@ -35,6 +35,7 @@ const KNOWN_ACTIONS = new Set<Action>([
   "validate",
   "confirm",
   "close",
+  "execute",
 ])
 
 function readBool(row: BackendRoleRow, camel: "isSystem" | "isActive"): boolean {

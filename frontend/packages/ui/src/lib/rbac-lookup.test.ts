@@ -20,6 +20,13 @@ describe("permission lookup for one effective policy snapshot", () => {
     }
   })
 
+  it("grants execute only through an exact, manage or wildcard rule, as the server does", () => {
+    const allows = (permission: string) =>
+      createPermissionLookup(permissionStringsToPolicyRules("actor", [permission]))("replenishment_rule", "execute") !== undefined
+    expect(["replenishment_rule:execute", "replenishment_rule:manage", "replenishment_rule:*", "*:*"].every(allows)).toBe(true)
+    expect(["replenishment_rule:write", "replenishment_rule:create", "stock_quant:execute"].some(allows)).toBe(false)
+  })
+
   it("treats object prototype names as literal resource names", () => {
     const rules = permissionStringsToPolicyRules("actor", ["constructor:read", "__proto__:create", "toString:admin"])
     const lookup = createPermissionLookup(rules)
