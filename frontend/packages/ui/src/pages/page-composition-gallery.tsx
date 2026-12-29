@@ -381,7 +381,7 @@ export function PageCompositionGallery({
                 return (
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 rounded-lg border bg-background p-3 text-left font-medium hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex w-full items-center gap-3 rounded-lg border bg-background p-3 text-left font-medium hover:border-primary"
                     key={kind}
                     disabled={disabled}
                     onClick={() => onCreate(kind)}

@@ -1119,7 +1119,7 @@ export function PageComposition({
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+          className="rounded-lg border border-destructive/35 bg-destructive/5 p-3 text-sm text-destructive"
         >
           {error}
         </p>

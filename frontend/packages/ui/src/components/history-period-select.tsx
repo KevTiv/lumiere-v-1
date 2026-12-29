@@ -342,7 +342,7 @@ export function HistoryPeriodSelect({
         <Button
           type="button"
           variant="outline"
-          size="icon-sm"
+          size="icon"
           disabled={disabled || !prevWindow}
           onClick={() => step(-1)}
           title={t("common.historyPeriod.previousWindow", { defaultValue: "Previous period ([)" })}
@@ -434,7 +434,7 @@ export function HistoryPeriodSelect({
         <Button
           type="button"
           variant="outline"
-          size="icon-sm"
+          size="icon"
           disabled={disabled || !nextWindow}
           onClick={() => step(1)}
           title={t("common.historyPeriod.nextWindow", { defaultValue: "Next period (])" })}

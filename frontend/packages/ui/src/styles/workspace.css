@@ -168,7 +168,7 @@
   }
   [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) svg {
     left: 50%;
-    transform: translate(-50%, -50%);
+    translate: -50% -50%;
   }
   [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) kbd {
     display: none;

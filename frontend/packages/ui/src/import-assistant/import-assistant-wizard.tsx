@@ -650,7 +650,7 @@ export function ImportAssistantWizard({
           </div>
 
           {error && (step !== "upload" || !sourceReady) ? (
-            <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+            <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/35 bg-destructive/5 p-3 text-sm text-destructive">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>

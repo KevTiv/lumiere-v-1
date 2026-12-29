@@ -199,7 +199,7 @@ export function TaskBoardView({
         <Select value={assigneeFilter} onValueChange={(value) => setAssigneeFilter(String(value))}>
           <SelectTrigger className="w-full sm:w-48" aria-label={t("tasks.board.assigneeFilterPlaceholder")}>
             <Users className="mr-1 h-4 w-4 text-muted-foreground" />
-            <SelectValue placeholder={t("tasks.board.assigneeFilterPlaceholder")} />
+            <SelectValue className="min-w-0 flex-1 text-start" placeholder={t("tasks.board.assigneeFilterPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>{t("tasks.board.allMembers")}</SelectItem>

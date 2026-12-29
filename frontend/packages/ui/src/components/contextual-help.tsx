@@ -128,7 +128,7 @@ export function ExplainPopover({
       type="button"
       aria-label={triggerLabel ?? `Explain ${title}`}
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
@@ -170,7 +170,7 @@ export function ExplainPopover({
           <div className="border-t border-border/60 pt-2">
             <Link
               href={learnMoreHref}
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {learnMoreLabel}
               <ArrowUpRight className="size-3" aria-hidden="true" />
@@ -277,7 +277,7 @@ export function BlockerPopover({
       role="button"
       aria-label={`${title}: ${reason}`}
       className={cn(
-        "inline-flex cursor-help items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "inline-flex cursor-help items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
@@ -288,7 +288,7 @@ export function BlockerPopover({
       type="button"
       aria-label={`${title}: ${reason}`}
       className={cn(
-        "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >

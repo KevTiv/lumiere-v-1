@@ -572,7 +572,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
       )}
 
       {error && (
-        <div className="flex items-center gap-2 p-3 bg-destructive/10 border border-destructive/25 rounded-md text-sm text-destructive">
+        <div className="flex items-center gap-2 p-3 bg-destructive/10 border border-destructive/35 rounded-md text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>

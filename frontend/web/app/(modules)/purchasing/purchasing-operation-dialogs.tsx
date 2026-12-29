@@ -261,7 +261,7 @@ function OperationDialog({
           <form id={formId} onSubmit={onSubmit}>
             <ModalStack>
               {error ? (
-                <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive">
+                <p role="alert" className="rounded-md border border-destructive/35 bg-destructive/5 px-3 py-2 text-destructive">
                   {error}
                 </p>
               ) : null}
@@ -745,7 +745,7 @@ function CreateVendorCreditDialog({ request, options, t, onDismiss, onSubmit }: 
         />
       ) : null}
       {preview?.status === "blocked" ? (
-        <div role="alert" data-testid="vendor-credit-blocked-review" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <div role="alert" data-testid="vendor-credit-blocked-review" className="rounded-md border border-destructive/35 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           <p className="font-medium">{t("purchasing.forms.vendorCredit.blockedTitle", { defaultValue: "Blocked for manual review" })}</p>
           <p className="mt-1">{preview.message}</p>
         </div>

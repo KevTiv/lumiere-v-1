@@ -241,7 +241,7 @@ function Session({ scope, contacts, busy, setBusy }: SessionProps) {
                   checked={selected.has(item.id)} disabled={selected.size >= MAX_REVIEW && !selected.has(item.id)}
                   onChange={event => select([item], event.target.checked)} />}
                 <div className="min-w-0 grow space-y-2">
-                  <button type="button" className="block w-full space-y-1 text-start focus-visible:ring-2" onClick={() => show("review", [item])}>
+                  <button type="button" className="block w-full space-y-1 text-start" onClick={() => show("review", [item])}>
                     <span className="flex flex-wrap items-center gap-2 font-medium">
                       {item.source} · {item.sender} · {item.timestamp}
                       {item.attachment && <Paperclip className="size-4" />}
