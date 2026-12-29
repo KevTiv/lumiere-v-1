@@ -568,7 +568,7 @@ function InventoryClientLoaded({
         sessionOrganizationId === organizationId &&
         operatingCompanyId > 0n && (
           <details
-            className="mb-3 rounded-lg border bg-background"
+            className="mb-(--section-gap) rounded-(--panel-radius) border bg-background"
             key={`offline:${catalogScope}`}
             data-testid="warehouse-offline-panel"
             open={searchParams.has('reviewIntent') || searchParams.has('countOrigin') || undefined}

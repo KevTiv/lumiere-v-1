@@ -415,7 +415,7 @@ function VehiclePageLoaded({
                 <div className="grid items-start gap-4 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
                   <VehicleLocationMap vehicle={vehicle as unknown as Row} />
                   {recentMaintenance.length > 0 && (
-                    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-4`} aria-labelledby="fleet-maintenance-heading">
+                    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-(--panel-padding)`} aria-labelledby="fleet-maintenance-heading">
                       <h2 id="fleet-maintenance-heading" className="text-sm font-semibold">
                         {t('fleet.maintenanceTimeline', { defaultValue: 'Recent maintenance' })}
                       </h2>

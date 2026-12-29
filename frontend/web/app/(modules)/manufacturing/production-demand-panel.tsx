@@ -80,7 +80,7 @@ export function ProductionDemandPanel({ scope }: { scope: AvailabilityScope }) {
   const unknown = t("manufacturing.page.materialStock.unknown")
   return (
     <section
-      className="min-w-0 space-y-3 rounded-lg border p-3 text-sm"
+      className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
       aria-label={title}
       aria-busy={state.status === "loading"}
       data-testid="manufacturing-material-demand"

@@ -128,7 +128,7 @@ export function InventoryOpsPanel({
             {state.status === 'loading' ? (
               <TableSkeleton rows={3} />
             ) : canUseModuleData(state) ? (
-              <div className="rounded-lg border border-border bg-card text-card-foreground">
+              <div className="rounded-(--panel-radius) border border-border bg-card text-card-foreground">
                 <Table bounded viewportLabel={label}>
                   <TableHeader>
                     <TableRow>
