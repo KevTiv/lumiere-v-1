@@ -278,3 +278,8 @@
   margin-inline-start: 0.25rem;
   color: hsl(var(--muted-foreground));
 }
+
+/* The shared label already spaces its children by 0.5rem. */
+[data-slot="label"] > [data-required-mark] {
+  margin-inline-start: -0.5rem;
+}

@@ -129,7 +129,8 @@ export function ValidatedForm({ onSubmit, children, ref, ...props }: Omit<React.
       control.setAttribute("aria-describedby", [described, id].filter(Boolean).join(" "))
       messageAnchor(form.current!, control, labelsOf(field, control)[0]).after(host)
       // Add space only where the surrounding layout has none of its own.
-      host.classList.toggle("mt-1.5", !Number.parseFloat(getComputedStyle(host.parentElement!).rowGap))
+      const spaced = Number.parseFloat(getComputedStyle(host.parentElement!).rowGap) || Number.parseFloat(getComputedStyle(host.previousElementSibling!).marginBottom)
+      host.classList.toggle("mt-1.5", !spaced)
       return () => {
         if (invalid === null) control.removeAttribute("aria-invalid")
         else control.setAttribute("aria-invalid", invalid)
