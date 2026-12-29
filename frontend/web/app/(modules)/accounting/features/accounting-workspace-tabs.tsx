@@ -369,7 +369,7 @@ export function FixedAssetsTabContent({
                           generationPending={computeDepreciationBoard.isPending}
                           onRefresh={async () => { const result = await depreciationLinesQuery.refetch(); if (result.isError) throw result.error }}
                         />
-                      <div className="rounded-lg border p-4 space-y-3">
+                      <div className="rounded-(--panel-radius) border p-(--panel-padding) space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-sm text-muted-foreground">
                             {t("accounting.entities.depreciationSchedule.title")}

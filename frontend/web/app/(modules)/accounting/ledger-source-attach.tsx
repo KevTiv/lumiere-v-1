@@ -210,7 +210,7 @@ export function LedgerSourceAttach({
   }
 
   return (
-    <form className="min-w-0 space-y-3 rounded-md border p-3" onSubmit={submit}>
+    <form className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" onSubmit={submit}>
       {candidates.isError || workbook.isError ? (
         <p role="alert">{t("businessHistory.sourcesError")}</p>
       ) : null}

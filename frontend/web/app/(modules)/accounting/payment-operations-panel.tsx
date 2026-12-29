@@ -800,8 +800,8 @@ export function PaymentOperationsPanel({
 
   return (
     <div className="space-y-4">
-      {actionError ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{actionError}</p> : null}
-      {unresolvedAllocation && !allocateTransaction.isPending ? <div role="alert" className="space-y-2 rounded-md border border-warning/35 bg-warning/8 p-3 text-sm text-foreground"><p>The allocation response is unresolved. Retry the original allocation with the same values to recover its result.</p>{!allocationScopeMatches ? <p>{t("accounting.paymentOperations.returnToAllocationCompany", { defaultValue: "Return to company #{{companyId}} to recover the original allocation.", companyId: String(unresolvedAllocation.params.companyId) })}</p> : null}<Button size="sm" variant="outline" disabled={!scopeAvailable || mutationPending || !allocationScopeMatches} onClick={() => void retryAllocation()}>Retry original allocation</Button></div> : null}
+      {actionError ? <p role="alert" className="rounded-(--panel-radius) border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{actionError}</p> : null}
+      {unresolvedAllocation && !allocateTransaction.isPending ? <div role="alert" className="space-y-2 rounded-(--panel-radius) border border-warning/35 bg-warning/8 px-(--panel-padding) py-(--item-padding) text-sm text-foreground"><p>The allocation response is unresolved. Retry the original allocation with the same values to recover its result.</p>{!allocationScopeMatches ? <p>{t("accounting.paymentOperations.returnToAllocationCompany", { defaultValue: "Return to company #{{companyId}} to recover the original allocation.", companyId: String(unresolvedAllocation.params.companyId) })}</p> : null}<Button size="sm" variant="outline" disabled={!scopeAvailable || mutationPending || !allocationScopeMatches} onClick={() => void retryAllocation()}>Retry original allocation</Button></div> : null}
       {scopeAvailable ? <>
       <Card>
         <CardHeader>
@@ -826,7 +826,7 @@ export function PaymentOperationsPanel({
               : "—"
             const accId = rowId(account)
             return (
-              <div key={String(account.id)} className="rounded-lg border p-3">
+              <div key={String(account.id)} className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-medium">{String(account.name ?? account.id)}</p>
                   <div className="flex items-center gap-1.5">
@@ -872,7 +872,7 @@ export function PaymentOperationsPanel({
                 const isConfirmed = st.toLowerCase() === "confirmed"
                 const finRef = readIntentOpt(intent.financial_transaction_id ?? intent.financialTransactionId)
                 return (
-                  <div key={String(intent.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                  <div key={String(intent.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                     <div>
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-medium">
@@ -937,7 +937,7 @@ export function PaymentOperationsPanel({
           </CardHeader>
           <CardContent className="space-y-2">
             {reconciliationQueue.items.map((item) => (
-              <div key={item.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border p-3">
+              <div key={item.id} className="flex flex-wrap items-start justify-between gap-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={item.category === "duplicate_conflict" ? "destructive" : "secondary"}>
@@ -989,7 +989,7 @@ export function PaymentOperationsPanel({
             const failedLines = importLines.filter((line) => stringValue(optionValue(line.validationError))).length
             const invalidRows = numberValue(statementImport.invalidRows)
             const canApprove = state === "staged" && invalidRows === 0
-            return <div key={String(statementImport.id)} className="rounded-lg border p-3">
+            return <div key={String(statementImport.id)} className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2"><p className="font-medium">{String(optionValue(statementImport.fileName) ?? `Statement import ${statementImport.id}`)}</p><Badge variant={state === "approved" ? "default" : invalidRows > 0 ? "destructive" : "secondary"}>{state || "staged"}</Badge></div>
@@ -1016,7 +1016,7 @@ export function PaymentOperationsPanel({
           </CardAction>
         </CardHeader>
         <CardContent className="space-y-3">
-          {allocationBalances.state.status !== "ready" ? <div role="status" className="rounded-md border border-dashed p-3 text-sm text-muted-foreground"><p>{allocationBalances.state.status === "loading" ? "Loading payment allocation balances…" : allocationBalances.state.status === "denied" ? "Access to payment allocation balances is restricted." : "Complete payment allocation balances are unavailable. Allocation is paused until the ledger sources can be verified."}</p>{"onRetry" in allocationBalances.state && allocationBalances.state.onRetry ? <Button size="sm" variant="outline" className="mt-2" disabled={!scopeAvailable} onClick={allocationBalances.state.onRetry}>Retry balances</Button> : null}</div> : null}
+          {allocationBalances.state.status !== "ready" ? <div role="status" className="rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground"><p>{allocationBalances.state.status === "loading" ? "Loading payment allocation balances…" : allocationBalances.state.status === "denied" ? "Access to payment allocation balances is restricted." : "Complete payment allocation balances are unavailable. Allocation is paused until the ledger sources can be verified."}</p>{"onRetry" in allocationBalances.state && allocationBalances.state.onRetry ? <Button size="sm" variant="outline" className="mt-2" disabled={!scopeAvailable} onClick={allocationBalances.state.onRetry}>Retry balances</Button> : null}</div> : null}
           {transactionsState.status !== "ready" ? <PaymentSourceNotice state={transactionsState} />
           : companyTransactions.length > 0 ? companyTransactions.map((transaction) => {
             const id = rowId(transaction)
@@ -1030,7 +1030,7 @@ export function PaymentOperationsPanel({
               ? evidence.map((file) => fileOptions.find((option) => option.value === String(file))?.label) : []
             const missingFiles = supporting.some((file) => !file)
             const canReverse = status === "Posted" && !correction && !reversedTransactionIds.has(String(transaction.id))
-            return <div key={String(transaction.id)} data-testid={`payment-operation-${String(transaction.id)}`} className="rounded-lg border p-3">
+            return <div key={String(transaction.id)} data-testid={`payment-operation-${String(transaction.id)}`} className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2"><p className="font-medium">{String(optionValue(transaction.externalReference) ?? `Payment ${transaction.id}`)}</p><Badge variant={statusVariant(status)}>{status ?? "—"}</Badge></div>
