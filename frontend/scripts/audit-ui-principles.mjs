@@ -1,11 +1,69 @@
 import assert from "node:assert/strict"
-import { readdir, readFile } from "node:fs/promises"
+import { readdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import ts from "typescript"
 
 const frontend = fileURLToPath(new URL("../", import.meta.url))
-const roots = ["packages/ui/src", "web/app", "web/components"]
+const roots = ["packages/ui/src", "web/app", "web/components", "web/lib"]
+const baselinePath = path.join(frontend, "scripts/ui-principles-baseline.json")
+
+// Existing uses are counted in the baseline. The count may only fall.
+const BOX_RE = /(?<![\w:-])(?:border|bg-[a-z][\w/-]*)(?![\w/-])/
+const COUNTED_RULES = {
+  "panel-padding": {
+    find: (text) => BOX_RE.test(text) ? text.match(/(?<![\w:-])p-[345](?![\w.-])/g) : null,
+    hint: "use p-(--panel-padding), or py-(--item-padding) on rows and notices",
+  },
+  corner: {
+    find: (text) => text.match(/(?<![\w-])rounded(?:-(?:md|lg|xl|2xl|3xl))?!?(?=\s|$)/g),
+    hint: "use rounded-(--control-radius) on controls and rounded-(--panel-radius) on panels",
+    except: new Set([
+      "packages/ui/src/components/sidebar.tsx",
+      "packages/ui/src/ai-chat/panel/chat-composer.tsx",
+      "packages/ui/src/ai-chat/panel/chat-message-item.tsx",
+    ]),
+  },
+  "faded-border": {
+    find: (text) => text.match(/(?<![\w-])(?:border|divide)-(?:border|divider)\/\d+/g),
+    hint: "use border-border to enclose and border-divider to separate",
+  },
+  "faint-focus": {
+    find: (text) => text.match(/(?<![\w-])(?:focus|focus-visible|focus-within):(?:(?:ring|outline)-[a-z][a-z-]*\/\d+|ring-1)(?![\w.])/g),
+    hint: "use the solid 2px ring",
+  },
+  "text-size": {
+    find: (text) => text.match(/(?<![\w-])text-(?:\[[\d.]+(?:px|rem)\]|lg|[3-9]xl)(?=[\s/!]|$)/g),
+    hint: "use text-xs, text-sm, text-base, text-xl or text-2xl",
+  },
+}
+
+export function countedFindings(source, file) {
+  const findings = []
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node)) return
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      for (const [rule, { find, hint, except }] of Object.entries(COUNTED_RULES)) {
+        if (except?.has(file)) continue
+        for (const match of find(node.text) ?? []) findings.push({ rule, text: `${file}:${lineOf(ast, node)}: [${rule}] ${match}: ${hint}` })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ast)
+  return findings
+}
+
+export function compareCounts(current, baseline) {
+  return Object.keys(COUNTED_RULES).flatMap((rule) => {
+    const count = current[rule] ?? 0
+    const allowed = baseline[rule] ?? 0
+    if (count > allowed) return [`[${rule}] ${count} uses, ${allowed} allowed: ${COUNTED_RULES[rule].hint} (list them with pnpm ui-principles:report)`]
+    if (count < allowed) return [`[${rule}] down from ${allowed} to ${count}: run pnpm ui-principles:lower to keep it there`]
+    return []
+  })
+}
 
 const BORDER_LEFT_ACCENT_RE =
   /\bborder-l-(?:2|4|8|primary|destructive|warning|success|info|amber|emerald|red|blue|indigo|violet|purple|sky|teal|orange|rose|green|yellow)\b/
@@ -80,7 +138,7 @@ export function auditSource(source, file) {
         advisory.push(`${file}:${i + 1}: [advisory:css-gradient] avoid decorative CSS gradients`)
       }
     }
-    return { hard, advisory }
+    return { hard, advisory, counted: [] }
   }
 
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
@@ -233,12 +291,13 @@ export function auditSource(source, file) {
   }
 
   visit(ast, false, false)
-  return { hard, advisory }
+  return { hard, advisory, counted: countedFindings(source, file) }
 }
 
 async function scan(directory) {
   const hard = []
   const advisory = []
+  const counted = []
   for (const entry of await readdir(path.join(frontend, directory), { withFileTypes: true })) {
     const file = `${directory}/${entry.name}`
     if (file === "packages/ui/src/native") continue
@@ -246,13 +305,15 @@ async function scan(directory) {
       const sub = await scan(file)
       hard.push(...sub.hard)
       advisory.push(...sub.advisory)
+      counted.push(...sub.counted)
     } else if (/\.(?:tsx?|css)$/.test(file) && !/\.(test|spec)\.tsx?$/.test(file)) {
       const result = auditSource(await readFile(path.join(frontend, file), "utf8"), file)
       hard.push(...result.hard)
       advisory.push(...result.advisory)
+      counted.push(...result.counted)
     }
   }
-  return { hard, advisory }
+  return { hard, advisory, counted }
 }
 
 function runSelfTest() {
@@ -316,7 +377,19 @@ function runSelfTest() {
     auditSource('const x = <span>One · Two</span>', "a.tsx").advisory.length,
     1,
   )
-  console.log("UI principles guard: 15 self-tests passed")
+  const rules = (className, file = "a.tsx") => auditSource(`const x = <div className="${className}" />`, file).counted.map((finding) => finding.rule)
+  assert.deepEqual(rules("rounded-(--panel-radius) border border-border p-(--panel-padding) text-sm focus-visible:ring-2 focus-visible:ring-ring"), [])
+  assert.deepEqual(rules("border p-4"), ["panel-padding"])
+  assert.deepEqual(rules("p-4"), [])
+  assert.deepEqual(rules("rounded rounded-lg rounded-full rounded-t-md"), ["corner", "corner"])
+  assert.deepEqual(rules("rounded-2xl", "packages/ui/src/components/sidebar.tsx"), [])
+  assert.deepEqual(rules("border-b border-border/60"), ["faded-border"])
+  assert.deepEqual(rules("focus-visible:ring-ring/50 focus-visible:ring-1"), ["faint-focus", "faint-focus"])
+  assert.deepEqual(rules("text-lg text-[13px] text-xl text-[color:red]"), ["text-size", "text-size"])
+  assert.deepEqual(compareCounts({ corner: 2 }, { corner: 2 }), [])
+  assert.match(compareCounts({ corner: 3 }, { corner: 2 }).join(), /3 uses, 2 allowed/)
+  assert.match(compareCounts({ corner: 1 }, { corner: 2 }).join(), /down from 2 to 1/)
+  console.log("UI principles guard: 26 self-tests passed")
 }
 
 if (process.argv.includes("--self-test")) {
@@ -327,9 +400,22 @@ if (process.argv.includes("--self-test")) {
   const hard = results.flatMap((r) => r.hard)
   const advisory = results.flatMap((r) => r.advisory)
 
-  if (showAdvisory && advisory.length) {
+  const counted = results.flatMap((r) => r.counted)
+  const counts = Object.fromEntries(Object.keys(COUNTED_RULES).map((rule) => [rule, counted.filter((finding) => finding.rule === rule).length]))
+  const baseline = JSON.parse(await readFile(baselinePath, "utf8"))
+
+  if (process.argv.includes("--lower-baseline")) {
+    const lowered = Object.fromEntries(Object.entries(counts).map(([rule, count]) => [rule, Math.min(count, baseline[rule] ?? 0)]))
+    await writeFile(baselinePath, `${JSON.stringify(lowered, null, 2)}\n`)
+    Object.assign(baseline, lowered)
+  }
+  hard.push(...compareCounts(counts, baseline))
+
+  if (showAdvisory) {
     console.log(`Advisory findings (${advisory.length}):`)
     console.log(advisory.join("\n"))
+    console.log(`Counted findings (${counted.length}):`)
+    console.log(counted.map((finding) => finding.text).join("\n"))
   }
 
   if (hard.length) {
