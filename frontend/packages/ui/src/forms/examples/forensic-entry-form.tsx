@@ -52,7 +52,7 @@ export function ForensicEntryForm({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-8">
-        <Spinner aria-hidden="true" className="size-8" />
+        <Spinner aria-hidden="true" className="size-5" />
       </div>
     )
   }
