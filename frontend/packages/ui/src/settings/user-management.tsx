@@ -308,7 +308,7 @@ export function UserManagement() {
               <div 
                 key={user.id}
                 data-testid={`settings-user-row-${user.email}`}
-                className="flex items-center justify-between p-4 hover:bg-muted/50 transition-colors"
+                className="flex items-center justify-between px-(--panel-padding) py-(--item-padding) hover:bg-muted/50 transition-colors"
               >
                 <div className="flex items-center gap-4">
                   <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium">
@@ -472,7 +472,7 @@ export function UserManagement() {
               })}</SelectContent></Select></div>}
             <div className="space-y-2">
               <Label>{editingUser ? "Additional roles" : "Initial role"}</Label>
-              <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
+              <div className="grid gap-2 rounded-(--panel-radius) border p-(--panel-padding) sm:grid-cols-2">
                 {roles.filter(role => !editingUser || role.id !== primaryRoleId).map((role) => (
                   <div key={role.id} className="flex items-center gap-2">
                     <Checkbox

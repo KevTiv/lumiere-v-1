@@ -125,7 +125,7 @@ export function LandingPageContent({ authenticated }: { authenticated: boolean }
             {CAPABILITY_KEYS.map(({ icon: Icon, titleKey, descriptionKey }) => (
               <div
                 key={titleKey}
-                className="rounded-(--panel-radius) border border-border bg-card p-5 shadow-2xs transition-colors hover:border-primary/35"
+                className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) shadow-2xs transition-colors hover:border-primary/35"
               >
                 <div className="mb-3 inline-flex size-9 items-center justify-center rounded-md bg-accent text-accent-foreground">
                   <Icon className="size-4" aria-hidden="true" />

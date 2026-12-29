@@ -369,7 +369,7 @@ export function AuditRulesPanel({ organizationId }: { organizationId: number }) 
       </CardHeader>
       <CardContent className="space-y-4">
         {statusMessage ? (
-          <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          <p role="status" className="rounded-(--panel-radius) bg-success/10 px-3 py-2 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}
@@ -630,7 +630,7 @@ export function UserSessionsPanel({ organizationId }: { organizationId: number }
       </CardHeader>
       <CardContent className="space-y-4">
         {statusMessage ? (
-          <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          <p role="status" className="rounded-(--panel-radius) bg-success/10 px-3 py-2 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}
@@ -933,7 +933,7 @@ export function PrivacyConsentPanel({ organizationId }: { organizationId: number
       </CardHeader>
       <CardContent className="space-y-4">
         {statusMessage ? (
-          <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          <p role="status" className="rounded-(--panel-radius) bg-success/10 px-3 py-2 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}
@@ -1296,7 +1296,7 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
         </div>
 
         {statusMessage ? (
-          <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          <p role="status" className="rounded-(--panel-radius) bg-success/10 px-3 py-2 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}

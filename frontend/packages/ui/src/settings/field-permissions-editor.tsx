@@ -256,7 +256,7 @@ export function FieldPermissionsEditor({
         {loading ? (
           <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto rounded-md border p-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
             {availableColumns.map((col) => (
               <label key={col} className="flex items-center gap-2 text-sm cursor-pointer">
                 <Checkbox

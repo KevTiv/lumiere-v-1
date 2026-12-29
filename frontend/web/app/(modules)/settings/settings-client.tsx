@@ -593,7 +593,7 @@ function SettingsLoaded({
         <button
           key={action.id}
           type="button"
-          className="rounded-lg border border-border bg-background p-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="rounded-(--control-radius) border border-border bg-background px-(--panel-padding) py-(--item-padding) text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
           onClick={() => openAction(action.id)}
         >
           <p className="text-sm font-medium">{action.title}</p>
@@ -702,7 +702,7 @@ function SettingsLoaded({
     <div className="space-y-(--group-gap)">
       <DashboardHeader title={title} description={description} />
       {successMessage ? (
-        <div role="status" className="rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">
+        <div role="status" className="rounded-(--panel-radius) border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">
           {successMessage}
         </div>
       ) : null}

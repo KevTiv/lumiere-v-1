@@ -85,7 +85,7 @@ function OrgChartRow({ node, depth }: { node: DeptNode; depth: number }) {
   return (
     <li className="list-none">
       <div
-        className="rounded-md border border-border px-3 py-2 mb-2"
+        className="rounded-(--panel-radius) border border-border px-3 py-2 mb-2"
         style={{ marginLeft: depth * 20 }}
       >
         <div className="font-medium">{node.name}</div>
@@ -144,7 +144,7 @@ export function OrgChartPanel({
       {tree.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("hr.orgChart.emptyMessage")}</p>
       ) : (
-        <ul className="rounded-lg border border-border p-3">
+        <ul className="rounded-(--panel-radius) border border-border p-(--panel-padding)">
           {tree.map((node) => (
             <OrgChartRow key={node.id} node={node} depth={0} />
           ))}
@@ -192,7 +192,7 @@ export function CompensationTimelinePanel({
       {rows.map((row) => {
         const r = row as Record<string, unknown>
         return (
-          <li key={String(r.id)} className="rounded-md border border-border px-3 py-2 text-sm">
+          <li key={String(r.id)} className="rounded-(--panel-radius) border border-border px-3 py-2 text-sm">
             <div className="font-medium">{formatCompEventDate(r.effectiveFrom)}</div>
             <div className="text-muted-foreground">
               Wage: {String(r.wage ?? "—")}
@@ -250,7 +250,7 @@ export function LeaveApprovalTimelinePanel({
 
   return (
     <div className="@container/leave space-y-3 text-sm" data-testid="hr-leave-approval-timeline">
-      <div className="space-y-3 rounded-md border border-border bg-muted/30 p-3">
+      <div className="space-y-3 rounded-(--panel-radius) border border-border bg-muted/30 p-(--panel-padding)">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-medium">{t("hr.workflow.currentRequest")}</h3>
           {state && <Badge variant="outline">{hrLeaveLabels.label(state, t)}</Badge>}
@@ -267,7 +267,7 @@ export function LeaveApprovalTimelinePanel({
         )}
       </div>
       {(state === "Validated" || state === "Cancelled") && (
-        <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm" role="note">
+        <p className="rounded-(--panel-radius) border border-border bg-muted/40 px-3 py-2 text-sm" role="note">
           {state === "Cancelled"
             ? t("hr.leaveCancellation.cancelledNote", { defaultValue: "This leave was cancelled. Its original approvals are retained." })
             : t("hr.leaveCancellation.approvedNote", {
@@ -275,7 +275,7 @@ export function LeaveApprovalTimelinePanel({
               })}
         </p>
       )}
-      <dl className="divide-y divide-border rounded-md border border-border">
+      <dl className="divide-y divide-border rounded-(--panel-radius) border border-border">
         {steps.map(({ label, detail }) => (
           <div key={label} className="grid gap-1 px-3 py-2 @min-[24rem]/leave:grid-cols-[minmax(8rem,1fr)_3fr]">
             <dt className="text-muted-foreground">{label}</dt>
