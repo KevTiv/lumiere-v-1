@@ -182,7 +182,7 @@ export function GuidedImportPreviewStep({
         <section className="space-y-2" data-testid="guided-import-custom-fields-preview">
           <h4 className="text-sm font-medium">{t("settings.import.customFieldValues")}</h4>
           <p className="text-sm text-muted-foreground">{t("settings.import.customFieldValuesHint")}</p>
-          <div className="max-w-full overflow-x-auto rounded border">
+          <div className="max-w-full overflow-x-auto rounded-(--panel-radius) border">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b bg-muted/50">
