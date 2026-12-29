@@ -5543,6 +5543,9 @@
       }
     },
     "historyPeriod": {
+      "thisWeek": "Iki cyumweru",
+      "thisMonth": "Uku kwezi",
+      "thisQuarter": "Iki gihembwe",
       "all": "Amateka yose",
       "label": "Intera y’amatariki",
       "invalidFrom": "Andika itariki yo gutangira yemewe.",
