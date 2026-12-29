@@ -149,7 +149,7 @@ export function ReviewProposals({ data, storageKey, current, busy, onOpen }: Pro
   if (!local && (data.review?.status !== "draft" || !data.organizationId || !current)) return null
   return (
     <details
-      className="rounded-md border px-3"
+      className="rounded-(--panel-radius) border px-3"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer py-3 font-medium">

@@ -251,7 +251,7 @@ export default function RecordGraphCanvas({
           <TablePager {...pager} showRange={false} />
         </div>
       )}
-      <div className="h-96 min-w-0 overflow-hidden rounded-lg border bg-muted/20">
+      <div className="h-96 min-w-0 overflow-hidden rounded-(--panel-radius) border bg-muted/20">
         <ReactFlow
           aria-label={ariaLabel}
           nodes={flowNodes}

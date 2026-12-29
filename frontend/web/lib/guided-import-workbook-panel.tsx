@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { SaleOrderWorkbook, WorkbookRevisionProposal } from "./guided-import-workbook"
 import { WorkbookFormulaCells } from "./sales-workbook-formula-review"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 export function GuidedWorkbookConnection({
   workbooks, choice, setChoice, loading, unavailable, refresh, disabled,
@@ -24,14 +25,13 @@ export function GuidedWorkbookConnection({
   const { t } = useTranslation()
   const connectionId = useId()
   return (
-    <section className="space-y-2 rounded-(--control-radius) border p-3" data-testid="guided-workbook-connection">
+    <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="guided-workbook-connection">
       <label htmlFor={connectionId} className="block text-sm font-medium">{t("settings.import.workbook.connection")}</label>
-      <select
-        id={connectionId}
-        className="h-(--control-height) w-full rounded-(--control-radius) border bg-background px-2 text-sm sm:w-auto"
+      <OptionSelect
+        id={connectionId} className="w-auto"
         value={choice}
         disabled={disabled}
-        onChange={(event) => setChoice(event.currentTarget.value)}
+        onValueChange={(value) => setChoice(value)}
       >
         <option value="">{t("settings.import.workbook.oneTime")}</option>
         <option value="new">{t("settings.import.workbook.connectNew")}</option>
@@ -41,7 +41,7 @@ export function GuidedWorkbookConnection({
         {choice && choice !== "new" && !workbooks.some(({ id }) => id === choice) ? (
           <option value={choice}>{t("settings.import.workbook.unavailable")}</option>
         ) : null}
-      </select>
+      </OptionSelect>
       <Button className="sm:ml-2" type="button" size="sm" variant="outline" disabled={disabled || loading} onClick={refresh}>
         {t("settings.import.workbook.refresh")}
       </Button>
@@ -75,17 +75,16 @@ export function GuidedWorkbookKey({
       </label>
       <label htmlFor={keyId} className="space-y-1 text-sm">
         <span className="block">{t("settings.import.workbook.rowKey")}</span>
-        <select
+        <OptionSelect
           id={keyId}
           aria-describedby={issueId}
-          className="h-(--control-height) w-full rounded-(--control-radius) border bg-background px-2"
           value={rowKey}
           disabled={disabled}
-          onChange={(event) => setRowKey(event.currentTarget.value)}
+          onValueChange={(value) => setRowKey(value)}
         >
           <option value="">{t("settings.import.workbook.chooseKey")}</option>
           {[...new Set(headers.filter(Boolean))].map((header) => <option key={header}>{header}</option>)}
-        </select>
+        </OptionSelect>
       </label>
       <p className="text-xs text-muted-foreground md:col-span-2">{t("settings.import.workbook.keyHint")}</p>
       <ul id={issueId} hidden={!issues.length} className="list-disc space-y-1 pl-4 text-sm text-destructive md:col-span-2">
@@ -129,7 +128,7 @@ export function GuidedWorkbookRevision({
     if (focus) requestAnimationFrame(() => activeRow.current?.focus())
   }
   return (
-    <section aria-labelledby={titleId} className="space-y-3 rounded-(--control-radius) border p-3" data-testid="guided-workbook-preview">
+    <section aria-labelledby={titleId} className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="guided-workbook-preview">
       <h3 id={titleId} className="text-sm font-medium">{t("settings.import.workbook.previewTitle")}</h3>
       <div role="group" aria-label={t("settings.import.workbook.filterRows")} className="flex flex-wrap gap-1.5">
         {workbookFilters.map((state) => (
@@ -147,7 +146,7 @@ export function GuidedWorkbookRevision({
         )}
       </div>
       {groups.get("missing")!.length > 0 ? <p className="text-sm">{t("settings.import.workbook.missingHint")}</p> : null}
-      <div className="max-h-72 overflow-auto rounded border" role="region" aria-labelledby={titleId} tabIndex={0}>
+      <div className="max-h-72 overflow-auto rounded " role="region" aria-labelledby={titleId} tabIndex={0}>
         <table className="w-full text-left text-sm">
           <thead className="bg-muted/50"><tr>
             <th scope="col" className="p-2">{t("settings.import.row")}</th>

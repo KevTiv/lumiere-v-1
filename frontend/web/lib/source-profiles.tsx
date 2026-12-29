@@ -14,6 +14,7 @@ import {
   reasons,
   type Scope,
 } from "./source-profiles-client"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 const captions = {
   identity: "Product identity",
@@ -144,12 +145,11 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 flex-1">
           {label("profile", "Source profile")}
-          <select
-            className={control}
+          <OptionSelect
             disabled={!live || busy}
             value={selected}
-            onChange={(event) => {
-              select(event.currentTarget.value)
+            onValueChange={(value) => {
+              select(value)
               setNotice(undefined)
               setSelection(undefined)
               setPage(0)
@@ -169,7 +169,7 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
             {live?.canPublish && (
               <option value="new">{label("new", "Share a recipe section")}</option>
             )}
-          </select>
+          </OptionSelect>
         </label>
         <Button
           type="button"
@@ -209,11 +209,10 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
           <fieldset disabled={busy} className="min-w-0 space-y-3">
             <label>
               {label("recipe", "Saved recipe and section")}
-              <select
-                className={control}
+              <OptionSelect
                 required
                 value={slot}
-                onChange={(event) => setSlot(event.currentTarget.value)}
+                onValueChange={(value) => setSlot(value)}
               >
                 <option value="">{label("chooseSection", "Choose a section")}</option>
                 {live.available.map((s, i) => (
@@ -221,7 +220,7 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
                     {s.label}
                   </option>
                 ))}
-              </select>
+              </OptionSelect>
             </label>
             {!live.available.length && (
               <p>
@@ -237,7 +236,7 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label>
                     {label("recipient", "Recipient")}
-                    <select className={control} name="recipient" required defaultValue="">
+                    <OptionSelect name="recipient" required defaultValue="">
                       <option value="">{label("person", "Choose a person")}</option>
                       {people.options
                         .filter((p) => p.value !== scope.identity)
@@ -246,7 +245,7 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
                             {p.label}
                           </option>
                         ))}
-                    </select>
+                    </OptionSelect>
                   </label>
                   <label>
                     {label("expires", "Access expires at local time")}
@@ -275,11 +274,11 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
                       ))}
                       <label>
                         {label("coverage", "Coverage")}
-                        <select name="coverage" className={control} required defaultValue="">
+                        <OptionSelect name="coverage" required defaultValue="">
                           <option value="">—</option>
                           <option value="incremental">{label("incremental", "Incremental")}</option>
                           <option value="snapshot">{label("snapshot", "Snapshot")}</option>
-                        </select>
+                        </OptionSelect>
                       </label>
                     </>
                   )}
@@ -377,13 +376,13 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
               <div className="flex flex-wrap items-end gap-2">
                 <label>
                   {label("reason", "Reason")}
-                  <select name="reason" className={control}>
+                  <OptionSelect name="reason">
                     {reasons.map((r) => (
                       <option key={r} value={r}>
                         {caption(r)}
                       </option>
                     ))}
-                  </select>
+                  </OptionSelect>
                 </label>
                 <Button
                   type="button"
@@ -413,19 +412,18 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
             <p>{label("emptyRequests", "No requests for the current section.")}</p>
           ) : (
             <>
-              <select
-                className={control}
+              <OptionSelect
                 aria-label={label("requests", "Review requests")}
                 disabled={busy}
                 value={active.requestId}
-                onChange={(event) => chooseRequest(event.currentTarget.value)}
+                onValueChange={(value) => chooseRequest(value)}
               >
                 {inbox.requests.map((r) => (
                   <option value={r.requestId} key={r.requestId}>
                     {caption(r.status)} · {caption(r.reason)} · {reference(r.requestId)}
                   </option>
                 ))}
-              </select>
+              </OptionSelect>
               <ul className="max-h-64 overflow-auto">
                 {active.rows.map((item) => (
                   <li className="border-t py-2" key={item.row}>

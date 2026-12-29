@@ -215,7 +215,7 @@ function PreparationEditor({
 
   return (
     <section
-      className="space-y-3 rounded border p-4"
+      className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       data-testid="import-preparation-rules"
     >
       <h3 className="font-medium">
@@ -702,7 +702,7 @@ function SectionEditor({
           defaultValue: preparationFieldLabels[field],
         })
   return (
-    <div className="space-y-3 rounded border p-3">
+    <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
       <div className="grid gap-3 md:grid-cols-2">
         {worksheetNames.length > 0 && (
           <Choice
@@ -1009,7 +1009,7 @@ function SectionReuseRules({
       {aliases.map((alias, index) => (
         <div
           key={index}
-          className="grid gap-2 rounded border p-2 sm:grid-cols-2"
+          className="grid gap-2 rounded-(--panel-radius) border p-2 sm:grid-cols-2"
         >
           <Choice
             label={t("settings.importPreparation.aliasField", {
@@ -1093,7 +1093,7 @@ function SectionReuseRules({
       {transforms.map((transform, index) => (
         <div
           key={index}
-          className="grid gap-2 rounded border p-2 sm:grid-cols-3"
+          className="grid gap-2 rounded-(--panel-radius) border p-2 sm:grid-cols-3"
         >
           <Choice
             label={t("settings.importPreparation.transformField", {
@@ -1408,7 +1408,7 @@ function ReportControls({ files }: { files: CoverageFile[] }) {
                 control.row,
                 control.sectionKey,
               ])}
-              className="min-w-0 space-y-1 rounded border p-2"
+              className="min-w-0 space-y-1 rounded-(--panel-radius) border p-2"
             >
               <p className="font-medium">{control.label}</p>
               <p className="break-words text-muted-foreground">
@@ -1541,7 +1541,7 @@ function ReconciliationCoverage({
       </p>
       <ul className="space-y-2">
         {groups.slice(page * 50, (page + 1) * 50).map(({ retainedSource, sources, status, productEvidence, productConflict }, index) => (
-          <li key={page * 50 + index} className="rounded border p-2">
+          <li key={page * 50 + index} className="rounded-(--panel-radius) border p-2">
             <p className="font-medium">{retainedSource
               ? t("settings.importPreparation.reconciledRecord", { defaultValue: "Matching rows counted once" })
               : statusLabel(status)}</p>
@@ -1566,7 +1566,7 @@ function ReconciliationCoverage({
                       source.sectionKey,
                       source.itemKey,
                     ])}
-                    className="min-w-0 space-y-1 rounded border p-2"
+                    className="min-w-0 space-y-1 rounded-(--panel-radius) bg-muted/30 p-2"
                   >
                     <p className="break-words font-medium">
                       {[source.fileName, source.worksheet]

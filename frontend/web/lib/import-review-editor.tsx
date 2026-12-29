@@ -242,9 +242,9 @@ export function ImportReviewEditor({
       aria-label={t("settings.importReview.grouped.editor", {
         name: item.source.label,
       })}
-      className="@container/editor min-w-0 rounded-(--panel-radius) border bg-background p-3 sm:p-(--panel-padding)"
+      className="@container/editor flex min-w-0 flex-col gap-(--section-gap) rounded-(--panel-radius) border bg-background p-(--panel-padding)"
     >
-      <div className="mb-3 flex flex-wrap justify-between gap-2">
+      <div className="flex flex-wrap justify-between gap-2">
         <div className="min-w-0">
           <h4
             ref={heading}
@@ -255,7 +255,7 @@ export function ImportReviewEditor({
           </h4>
           <p className="text-sm text-muted-foreground">{item.source.issue}</p>
           {interpretations.length ? (
-            <details className="rounded-(--control-radius) border p-3">
+            <details>
               <summary className="cursor-pointer text-sm font-medium">
                 {t("settings.importReview.sourceMeaning", {
                   defaultValue: "Interpret source notes",
@@ -284,7 +284,7 @@ export function ImportReviewEditor({
           {t("common.cancel")}
         </Button>
       </div>
-      <p className="mb-3 break-words text-xs text-muted-foreground">
+      <p className="break-words text-xs text-muted-foreground">
         {item.source.source.file} ·{" "}
         {item.source.source.sheet ? <>{item.source.source.sheet} · </> : null}
         {t(
@@ -295,14 +295,14 @@ export function ImportReviewEditor({
         )}{" "}
         · SHA-256 {item.source.source.sha256}
       </p>
-      <p className="mb-3 text-sm text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         {t("settings.importReview.grouped.independentFields")}
       </p>
       <div className="grid gap-3">
         {item.source.fields.map((field) => (
           <fieldset
             key={field.key}
-            className="min-w-0 rounded-(--control-radius) border px-3 pb-3"
+            className="min-w-0 border-t border-divider"
           >
             <legend className="px-1 text-sm font-medium">
               {label(field)}

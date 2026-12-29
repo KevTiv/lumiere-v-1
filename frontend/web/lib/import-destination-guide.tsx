@@ -21,7 +21,7 @@ export function ImportDestinationGuide(props: DestinationGuideProps) {
   const [open, setOpen] = useState(false)
   return (
     <details
-      className="rounded-lg border p-3 text-sm"
+      className="rounded-(--panel-radius) border p-(--panel-padding) text-sm"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium">
