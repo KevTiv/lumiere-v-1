@@ -1355,6 +1355,17 @@
     "coverageWorkflows": "Review workflow version publication, retirement and recorded changes to workflow runs."
   },
   "availableHistory": {
+    "imported": "Imported",
+    "importedHint": "Counts rows whose import was approved and checked here. Records entered by hand or by an earlier import are not counted, so compare with the module before importing again.",
+    "nextStep": {
+      "review_one": "{{count}} row to review",
+      "review_other": "{{count}} rows to review",
+      "blocked_one": "{{count}} row stopped during import: open the saved import to fix it",
+      "blocked_other": "{{count}} rows stopped during import: open the saved import to fix them",
+      "import_one": "{{count}} confirmed row has no import result yet",
+      "import_other": "{{count}} confirmed rows have no import result yet",
+      "done": "Nothing left to do"
+    },
     "showDataset": "Show all rows in this dataset",
     "verifiedOnly": "Only rows with confirmed facts",
     "verifiedHint": "Includes partially reviewed rows with confirmed fields. Unconfirmed interpretations remain hidden; original text, dates and row labels remain source context. These observations do not change posted documents or current balances.",

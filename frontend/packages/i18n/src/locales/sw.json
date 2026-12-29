@@ -6438,6 +6438,17 @@
     "coverageWorkflows": "Kagua uchapishaji na uondoaji wa matoleo ya mtiririko wa kazi na mabadiliko yaliyorekodiwa wakati wa utekelezaji."
   },
   "availableHistory": {
+    "imported": "Zilizoingizwa",
+    "importedHint": "Huhesabu mistari ambayo uingizaji wake umeidhinishwa na kukaguliwa hapa. Rekodi zilizoandikwa kwa mkono au kuingizwa awali hazihesabiwi; linganisha na moduli kabla ya kuingiza tena.",
+    "nextStep": {
+      "review_one": "Mstari {{count}} wa kukagua",
+      "review_other": "Mistari {{count}} ya kukagua",
+      "blocked_one": "Mstari {{count}} umesimama wakati wa kuingiza: fungua uingizaji uliohifadhiwa urekebishe",
+      "blocked_other": "Mistari {{count}} imesimama wakati wa kuingiza: fungua uingizaji uliohifadhiwa urekebishe",
+      "import_one": "Mstari {{count}} uliothibitishwa hauna matokeo ya uingizaji",
+      "import_other": "Mistari {{count}} iliyothibitishwa haina matokeo ya uingizaji",
+      "done": "Hakuna kilichobaki"
+    },
     "showDataset": "Onyesha safu zote katika seti hii ya data",
     "verifiedOnly": "Safu zenye ukweli uliothibitishwa pekee",
     "verifiedHint": "Inajumuisha safu zilizokaguliwa kwa sehemu zenye sehemu zilizothibitishwa. Tafsiri ambazo hazijathibitishwa zinabaki zimefichwa; maandishi asili, tarehe na lebo za safu zinabaki kuwa muktadha wa chanzo. Maangalizi haya hayabadilishi nyaraka zilizochapishwa au salio la sasa.",
@@ -8106,7 +8117,7 @@
           "metadataPlaceholder": "Mfuatano wa JSON usiobadilika kwa uunganishaji wako",
           "documentId": "ID ya hati",
           "documentIdHint": "ID ya safu ya hati ya DMS ya hiari kwa muunganisho wa OCR",
-          "documentVersionId": "ID ya toleo la hati",
+          "documentVersionId": "Toleo la hati (si lazima)",
           "documentVersionIdHint": "ID ya safu ya toleo ya hiari"
         }
       },

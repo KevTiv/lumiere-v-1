@@ -417,7 +417,7 @@
           "metadataPlaceholder": "Opaque JSON string for your integration",
           "documentId": "Document ID",
           "documentIdHint": "Optional DMS document row id for OCR linkage",
-          "documentVersionId": "Document version ID",
+          "documentVersionId": "Document version (optional)",
           "documentVersionIdHint": "Optional version row id"
         }
       },

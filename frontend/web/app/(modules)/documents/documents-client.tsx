@@ -55,6 +55,7 @@ import { documentsModuleConfig } from "@/lib/module-dashboard-configs"
 import { useDocumentsModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
   useDocuments,
+  useDocumentVersions,
   useDeletedDocuments,
   useKnowledgeArticles,
   useKnowledgeCategories,
@@ -706,15 +707,22 @@ function DocumentsClientLoaded({
     [t, folderSelectOptions],
   )
 
+  const { data: documentVersions = [] } = useDocumentVersions(orgId)
   const processingJobFormConfig = useMemo(
     () =>
       withLinkedPickers(
         mergeSelectOptionsForFields(newDocumentProcessingJobForm(t), {
           aiAgentId: aiAgentSelectOptions,
         }),
-        { documentId: recordOptions(documents as unknown as Record<string, unknown>[], (row) => row.name) },
+        {
+          documentId: recordOptions(documents as unknown as Record<string, unknown>[], (row) => row.name),
+          documentVersionId: recordOptions(documentVersions, (row) => {
+            const name = documents.find((document) => String(document.id) === String(row.documentId))?.name
+            return [name, row.versionNumber == null ? null : `v${String(row.versionNumber)}`].filter(Boolean).join(" · ")
+          }),
+        },
       ),
-    [t, aiAgentSelectOptions, documents],
+    [t, aiAgentSelectOptions, documents, documentVersions],
   )
 
   const liveSections = useMemo(() => {

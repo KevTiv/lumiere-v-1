@@ -479,6 +479,56 @@ async fn coverage_data(
     )
 }
 
+/// Rows whose import has a verified receipt, and rows whose last approved import
+/// stopped. Records entered by hand or by older imports leave no receipt.
+async fn import_progress(
+    tx: &Transaction<'_>,
+    org: &str,
+    company: &str,
+) -> Result<Value, ApiError> {
+    let rows = tx
+        .query(
+            "WITH attempt AS (
+                SELECT claim.item_id, claim.item_id=ANY(chunk.verified_item_ids) AS verified,
+                    chunk.status IN ('partial','failed','blocked') AS stopped
+                FROM lumiere_platform.import_run_source_claim claim
+                JOIN lumiere_platform.import_run_chunk chunk ON chunk.run_id=claim.run_id
+                    AND chunk.source_rows @> jsonb_build_array(jsonb_build_object('itemId',claim.item_id::text))
+                WHERE claim.organization_id=$1::text::numeric AND claim.company_id=$2::text::numeric
+                UNION ALL
+                SELECT claim.item_id, proposal.state='verified', proposal.state='blocked'
+                FROM lumiere_platform.import_workflow_source_claim claim
+                JOIN lumiere_platform.import_workflow_proposal proposal
+                    ON proposal.organization_id=claim.organization_id AND proposal.company_id=claim.company_id
+                    AND proposal.id=claim.proposal_id
+                WHERE claim.organization_id=$1::text::numeric AND claim.company_id=$2::text::numeric
+                    AND claim.released_at IS NULL
+            ), progress AS (
+                SELECT item_id, bool_or(verified) AS verified, bool_or(stopped) AS stopped
+                FROM attempt GROUP BY item_id
+            )
+            SELECT item.batch_id,
+                count(*) FILTER (WHERE progress.verified)::bigint AS imported,
+                count(*) FILTER (WHERE progress.stopped AND NOT progress.verified)::bigint AS blocked
+            FROM progress JOIN lumiere_platform.import_review_item item
+                ON item.organization_id=$1::text::numeric AND item.company_id=$2::text::numeric AND item.id=progress.item_id
+            WHERE item.state='confirmed'
+            GROUP BY item.batch_id ORDER BY item.batch_id",
+            &[&org, &company],
+        )
+        .await
+        .map_err(storage_error)?;
+    let (mut imported, mut blocked) = (0, 0);
+    let mut datasets = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let (done, stopped) = (count(row, "imported")?, count(row, "blocked")?);
+        imported += done;
+        blocked += stopped;
+        datasets.push(json!({"id":row.get::<_,i64>("batch_id").to_string(),"imported":done,"blocked":stopped}));
+    }
+    Ok(json!({"imported":imported,"blocked":blocked,"datasets":datasets}))
+}
+
 pub(super) async fn coverage(
     State(state): State<Arc<AppState>>,
     OrgSession { session, .. }: OrgSession,
@@ -519,6 +569,7 @@ pub(super) async fn coverage(
     };
     let after = cursor.after(query.cursor.as_deref(), &secret)?;
     let mut value = coverage_data(&tx, &org, &company, after, limit).await?;
+    value["importProgress"] = import_progress(&tx, &org, &company).await?;
     value["nextCursor"] = match value["after"].as_i64() {
         Some(after) => json!(cursor.encode(after, &secret)?),
         None => Value::Null,
