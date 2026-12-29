@@ -293,7 +293,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
           )}
         </div>
       ) : null}
-      {error || localError ? <p role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error || localError}</p> : null}
+      {error || localError ? <p role="alert" className="mb-(--section-gap) rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive">{error || localError}</p> : null}
       {comparing ? <GuideChangeReview
         before={proposal ? markdown : previous ?? ""}
         after={proposal ?? markdown}
@@ -315,7 +315,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
           return <li key={`${source.source_key ?? source.entity_id ?? index}:${source.source_version ?? ""}`} className="break-words">{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{label}</a> : <span>{label}</span>}{source.source_version ? <span className="ml-2 text-xs text-muted-foreground">{source.source_version}</span> : null}{source.snapshot_at ? <time dateTime={source.snapshot_at} suppressHydrationWarning className="block text-xs text-muted-foreground">{t("aiChat.guide.sourceAsOf", { defaultValue: "Record as of {{time}}", time: guideDisplayTime(source.snapshot_at) })}</time> : null}</li>
         })}</ul>
       </aside> : <p className="mt-6 text-xs text-muted-foreground">{t("aiChat.guide.noSources", { defaultValue: "This draft has no linked ERP sources. Check its guidance before relying on it." })}</p>}
-      {saved && (guide.reviewEvidence || guide.compatibility === "unknown") ? <aside className="mt-6 space-y-2 rounded-lg border border-border p-4 text-xs text-muted-foreground" aria-label={t("aiChat.guide.verification", { defaultValue: "Guide verification" })}>
+      {saved && (guide.reviewEvidence || guide.compatibility === "unknown") ? <aside className="mt-6 space-y-2 rounded-(--panel-radius) border border-border p-(--panel-padding) text-xs text-muted-foreground" aria-label={t("aiChat.guide.verification", { defaultValue: "Guide verification" })}>
         <p>{guide.reviewState === "verified" ? t("aiChat.guide.independentReviews", { defaultValue: "This revision has the required independent evidence, domain and implementation reviews. Business actions still require current ERP checks." }) : t("aiChat.guide.reviewBoundary", { defaultValue: "Saving a guide does not verify it. Verification requires canonical evidence and independent reviews; changing the guide or its evidence invalidates prior approval." })}</p>
         {guide.reviewEvidence && guide.reviewEvidence.state !== "not_requested" ? <p>{t("aiChat.guide.reviewStatus", { defaultValue: "Review status: {{state}}", state: guide.reviewEvidence.state.replaceAll("_", " ") })}</p> : null}
         {guide.reviewEvidence?.reviews?.length ? <ul className="space-y-1">{guide.reviewEvidence.reviews.map((review) => <li key={review.kind} className="break-words">{t(`aiChat.guide.reviewKinds.${review.kind}`, { defaultValue: review.kind.replaceAll("_", " ") })}: {t(`aiChat.guide.reviewOutcomes.${review.outcome}`, { defaultValue: review.outcome })}<details className="mt-1"><summary>{review.reviewerName ?? t("aiChat.guide.reviewerUnavailable", { defaultValue: "Reviewer details unavailable" })}</summary><p>{review.reviewerName ? t("aiChat.guide.currentReviewerName", { defaultValue: "Name from the current authorized directory." }) : null}</p><code className="break-all">{review.reviewer}</code></details></li>)}</ul> : null}
@@ -324,7 +324,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
       </aside> : null}
     </div>
     <footer className="shrink-0 space-y-3 border-t border-border bg-muted/20 px-4 py-3 sm:px-6">
-      {followUp ? <div role="status" className="max-h-40 overflow-y-auto rounded-lg border border-border bg-background p-3 text-sm"><MarkdownView value={guideMarkdownWithoutHtml(followUp)} /></div> : null}
+      {followUp ? <div role="status" className="max-h-40 overflow-y-auto rounded-(--panel-radius) border border-border bg-background px-(--panel-padding) py-(--item-padding) text-sm"><MarkdownView value={guideMarkdownWithoutHtml(followUp)} /></div> : null}
       {onAsk ? <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); void ask() }}>
         <label className="min-w-0 flex-1" htmlFor={`${id}-question`}><span className="sr-only">{t("aiChat.guide.ask", { defaultValue: "Ask about this document" })}</span><Textarea variant="plain" id={`${id}-question`} placeholder={t("aiChat.guide.ask", { defaultValue: "Ask about this document" })} rows={2} value={question} disabled={disabled} onChange={(event) => setQuestion(event.target.value)} className="max-h-28 min-h-16 resize-none bg-background" /></label>
         <div className="flex shrink-0 flex-col gap-1">

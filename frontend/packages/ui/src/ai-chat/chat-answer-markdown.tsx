@@ -32,7 +32,7 @@ function renderToken(token: MarkedToken): ReactNode {
       return (
         <pre
           tabIndex={0}
-          className="overflow-x-auto rounded-lg bg-muted p-3 text-xs leading-5 focus-visible:outline-2 focus-visible:outline-ring"
+          className="overflow-x-auto rounded-(--panel-radius) bg-muted p-(--panel-padding) text-xs leading-5 focus-visible:outline-2 focus-visible:outline-ring"
         >
           <code>{token.text}</code>
         </pre>
@@ -94,7 +94,7 @@ function renderToken(token: MarkedToken): ReactNode {
       return (
         <div
           tabIndex={0}
-          className="max-w-full overflow-x-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-ring"
+          className="max-w-full overflow-x-auto rounded-(--panel-radius) border border-border focus-visible:outline-2 focus-visible:outline-ring"
         >
           <table className="w-full min-w-max text-start text-xs">
             <thead className="bg-muted/60">
