@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { accessibilityViolations, openModule, phone, sameRow } from "./support"
+import { chooseOption } from "../choose-option"
 
 async function setup(page: Page, mode = "existing") {
   await page.goto(`/company-setup?mode=${mode}`, { waitUntil: "domcontentloaded" })
@@ -109,7 +110,7 @@ test.describe("touch layouts", () => {
         ["opening-balances", /outstanding documents/],
         ["full-history", /drafts for review/],
       ] as const) {
-        await control.selectOption(value)
+        await chooseOption(control, value)
         await expect(control).toHaveAccessibleDescription(description)
         await expectReadable(control)
       }
