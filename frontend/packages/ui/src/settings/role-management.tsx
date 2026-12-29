@@ -45,6 +45,7 @@ import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { rolePillClassForColor, roleSwatchClass } from "@/lib/theme-colors"
 import { toast } from "sonner"
 import { FieldPermissionsEditor } from "./field-permissions-editor"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const roleColors = [
   { value: "blue", label: "Blue", class: roleSwatchClass.blue },
@@ -413,7 +414,7 @@ export function RoleManagement() {
               {t("settings.roles.createDescription")}
             </DialogDescription>
           </ErpModalHeader>
-          <form
+          <ValidatedForm
             onSubmit={(event) => {
               event.preventDefault()
               void handleSaveRole(new FormData(event.currentTarget))
@@ -575,7 +576,7 @@ export function RoleManagement() {
                 {editingRole ? t("settings.roles.saveChanges") : t("settings.roles.createRole")}
               </Button>
             </ErpModalFooter>
-          </form>
+          </ValidatedForm>
         </ErpModalContent>
       </Dialog>
 
@@ -586,7 +587,7 @@ export function RoleManagement() {
               <DialogTitle>{t("settings.roles.sod.addTitle")}</DialogTitle>
               <DialogDescription>{t("settings.roles.sod.addDescription")}</DialogDescription>
             </ErpModalHeader>
-            <form
+            <ValidatedForm
               className="flex min-h-0 flex-auto flex-col"
               onSubmit={async (event) => {
                 event.preventDefault()
@@ -643,7 +644,7 @@ export function RoleManagement() {
                   {t("settings.roles.sod.submit")}
                 </Button>
               </ErpModalFooter>
-            </form>
+            </ValidatedForm>
           </ErpModalContent>
         </Dialog>
       ) : null}

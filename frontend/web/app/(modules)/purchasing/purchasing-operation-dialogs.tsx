@@ -26,6 +26,7 @@ import {
   type PurchaseReturnLineRow,
   type PurchaseReturnSummaryRow,
 } from "./lib/vendor-return-credit-preview"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export interface PurchasingDialogOption {
   value: string
@@ -258,7 +259,7 @@ function OperationDialog({
           <DialogDescription>{description}</DialogDescription>
         </ErpModalHeader>
         <ErpModalBody>
-          <form id={formId} onSubmit={onSubmit}>
+          <ValidatedForm id={formId} onSubmit={onSubmit}>
             <ModalStack>
               {error ? (
                 <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive">
@@ -269,7 +270,7 @@ function OperationDialog({
                 {children}
               </fieldset>
             </ModalStack>
-          </form>
+          </ValidatedForm>
         </ErpModalBody>
         <ErpModalFooter>
           <Button type="button" variant="outline" disabled={pending} onClick={onDismiss}>

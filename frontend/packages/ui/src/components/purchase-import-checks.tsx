@@ -26,6 +26,7 @@ import {
 import { Button } from "./button"
 import { Input } from "./input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
+import { ValidatedForm } from "./validated-form"
 
 type Props = { scope: Omit<ImportScope, "orderId">; order: RowValueMap; lines: readonly RowValueMap[] }
 type OpenLine = { id: bigint; quantity: number; promisedAt?: number; product: string }
@@ -271,7 +272,7 @@ function ManualChecks({
           </ul>
         </section>
       )}
-      <form
+      <ValidatedForm
         key={mode + lineId}
         onSubmit={evaluate}
         onChange={() => setResult(undefined)}
@@ -430,7 +431,7 @@ function ManualChecks({
         <Button className="w-fit self-end" type="submit">
           {t("purchasing.checks.evaluate")}
         </Button>
-      </form>
+      </ValidatedForm>
       {result && (
         <div role="status" className="mt-4 space-y-1 rounded-md bg-muted p-3 text-sm tabular-nums">
           {result.kind === "ignored" ? (

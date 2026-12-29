@@ -57,6 +57,7 @@ import {
   type FarmEvent,
   type FarmEventKind,
 } from "./farm-batch-model"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const views = {
   overview: "farmBatches.events",
@@ -691,7 +692,7 @@ function FarmDetail({
                 {t("farmBatches.liveAsOf")}{" "}
                 <span className="tabular-nums">{farmDateLabel(batch.asOf, locale)}</span>
               </p>}
-              <form
+              <ValidatedForm
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -719,7 +720,7 @@ function FarmDetail({
                     {t("farmBatches.latest")}
                   </Button>
                 )}
-              </form>
+              </ValidatedForm>
             </div>
           </div>
         }

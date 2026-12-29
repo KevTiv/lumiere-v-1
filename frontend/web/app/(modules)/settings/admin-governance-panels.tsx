@@ -66,6 +66,7 @@ import {
   Trash2,
   UserX,
 } from "lucide-react"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 type AnyRow = EntityRow
 
@@ -1401,7 +1402,7 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
 
       <Dialog open={grantOpen} onOpenChange={setGrantOpen}>
         <ErpModalContent size="form">
-          <form onSubmit={(event) => void handleGrant(event)}>
+          <ValidatedForm onSubmit={(event) => void handleGrant(event)}>
             <ErpModalHeader>
               <DialogTitle>
                 {t("settings.adminGovernance.permissions.grantTitle", { defaultValue: "Grant permission" })}
@@ -1533,7 +1534,7 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
                 {t("settings.adminGovernance.permissions.grantButton", { defaultValue: "Grant permission" })}
               </Button>
             </ErpModalFooter>
-          </form>
+          </ValidatedForm>
         </ErpModalContent>
       </Dialog>
 

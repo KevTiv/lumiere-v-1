@@ -270,3 +270,11 @@
   background-color: hsl(var(--foreground) / 0.08);
   color: hsl(var(--foreground));
 }
+
+/* ValidatedForm marks required labels. The empty alternative keeps the mark out of the field's name. */
+[data-required-mark]::after {
+  content: "*";
+  content: "*" / "";
+  margin-inline-start: 0.25rem;
+  color: hsl(var(--muted-foreground));
+}
