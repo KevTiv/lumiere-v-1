@@ -24,4 +24,5 @@ if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
 fi
 printf 'Dir::Etc::sourceparts "%s";\n' "$ubuntu_sources" | sudo tee "$apt_config" >/dev/null
 
-timeout 12m pnpm exec playwright install --with-deps chromium
+# No terminal: steps have one here, and package scripts may wait on it.
+pnpm exec playwright install --with-deps chromium </dev/null 2>&1 | cat

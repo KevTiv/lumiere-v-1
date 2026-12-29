@@ -181,9 +181,6 @@ commands:
 
   setup-rust:
     parameters:
-      components:
-        type: string
-        default: ""
       targets:
         type: string
         default: ""
@@ -191,9 +188,8 @@ commands:
       - run:
           name: Install stable Rust
           environment:
-            RUST_COMPONENTS: << parameters.components >>
             RUST_TARGETS: << parameters.targets >>
-          command: bash .circleci/scripts/setup-rust.sh "$RUST_COMPONENTS" "$RUST_TARGETS"
+          command: bash .circleci/scripts/setup-rust.sh "$RUST_TARGETS"
 
   prepare-contracts:
     steps:
@@ -395,7 +391,7 @@ jobs:
     executor: linux
     steps:
       - checkout-repo
-      - setup-rust: {components: rustfmt}
+      - setup-rust
       - run:
           name: Check standalone module formatting
           environment:
@@ -415,7 +411,7 @@ jobs:
     steps:
       - checkout-repo
       - start-postgres
-      - setup-rust: {components: rustfmt}
+      - setup-rust
       - run:
           name: Check workspace formatting
           environment:
