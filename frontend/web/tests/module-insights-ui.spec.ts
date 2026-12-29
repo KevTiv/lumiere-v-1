@@ -65,7 +65,7 @@ for (const width of [320, 390, 768, 1440]) {
         await expect(page.getByTestId("module-insights-period-callback")).toContainText("2026-10-18T00:00:00.000Z")
         await expect(page.getByTestId(`${module}-insights-periodValue`)).toContainText("Previous period")
         if (module !== "reports") {
-          await expect(page.getByTestId(`${module}-insights-periodValue`)).toContainText("600.00 EUR")
+          await expect(page.getByTestId(`${module}-insights-periodValue`)).toContainText("€600.00")
           await chooseSelectOptionByTriggerValue(
             page,
             page.getByLabel("Analysis currency", { exact: true }),

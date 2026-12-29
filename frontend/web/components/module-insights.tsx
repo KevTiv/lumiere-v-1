@@ -9,6 +9,7 @@ import { serializeHistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { useHistoryPeriod } from "../lib/use-history-period"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { Button } from "@lumiere/ui/components/button"
+import { useCurrencyText } from "@lumiere/ui/lib/currency-context"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import type { DashboardSection, AreaChartWidget, BarChartWidget } from "@lumiere/ui/lib/dashboard-types"
@@ -64,7 +65,8 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   useEffect(() => { onPeriodRangeChange?.({ startMs: model.startMs, endMs: model.endMs }) }, [model.startMs, model.endMs, onPeriodRangeChange])
   const label = (key: string) => t(`moduleInsights.modules.${input.module}.${key}`)
   const status = (key: string) => t(`moduleInsights.states.${key}`)
-  const money = (value: number) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: model.currency?.decimals ?? 2, maximumFractionDigits: model.currency?.decimals ?? 2 }).format(value)} ${model.currency?.label ?? ""}`
+  const moneyText = useCurrencyText()
+  const money = (value: number) => moneyText(value, model.currency?.label ?? "", model.currency?.decimals ?? undefined)
   const formatValue = (value: number) => model.monetary ? money(value) : new Intl.NumberFormat().format(value)
   const date = (value: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: model.timeZone }).format(value)
   const unit = model.monetary ? (model.currency?.label ?? t("moduleInsights.unknownCurrency")) : t("moduleInsights.records")
