@@ -25,7 +25,7 @@ export function RuleEditor(props: Props) {
   const [open, setOpen] = useState(false)
   return (
     <details
-      className="rounded-lg border bg-card p-4 text-sm"
+      className="rounded-(--panel-radius) border bg-card p-(--panel-padding) text-sm"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium">Rules, previews and scheduling</summary>
@@ -334,7 +334,7 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
       )}
       {save.isError && <p role="alert">{save.error.message}</p>}
       {head && (
-        <div className="space-y-3 rounded-md border p-3">
+        <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
           <h3 className="font-medium">
             Revision {head.revision} · {head.stage}
           </h3>

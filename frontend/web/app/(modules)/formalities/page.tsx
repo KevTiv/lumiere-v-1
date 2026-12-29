@@ -272,7 +272,7 @@ function Register(scope: Scope) {
         ))}
       </div>
       {message && (
-        <p role="status" className="rounded border p-3 text-sm">
+        <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">
           {message}
         </p>
       )}
@@ -297,7 +297,7 @@ function Register(scope: Scope) {
                   disabled={change.isPending}
                   aria-pressed={id === r.id}
                   onClick={() => choose(r.id)}
-                  className="flex w-full flex-wrap justify-between gap-2 rounded p-3 text-left hover:bg-muted aria-pressed:bg-muted"
+                  className="flex w-full flex-wrap justify-between gap-2 rounded px-(--panel-padding) py-(--item-padding) text-left hover:bg-muted aria-pressed:bg-muted"
                 >
                   <span className="min-w-0 break-words">
                     <strong>{r.title}</strong>
@@ -364,7 +364,7 @@ function Register(scope: Scope) {
                 </label>
               ) : (
                 source && (
-                  <label key={source.updated + source.id} className="block rounded border p-3">
+                  <label key={source.updated + source.id} className="block rounded border px-(--panel-padding) py-(--item-padding)">
                     <input type="checkbox" required name="confirm" /> Link #{source.id} · {source.status} ·{" "}
                     {localTime(source.due)}. {source.periodWarning && `${source.periodWarning}. `}
                     {source.reopen && "Reopen this outcome and require new proof."} Cancelling the duty

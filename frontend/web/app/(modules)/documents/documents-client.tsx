@@ -555,7 +555,7 @@ function DocumentsClientLoaded({
         <span className="block">{t("documents.retentionPreview.orgScope", { defaultValue: "This removes eligible document records across the organization. Stored files require separate verified cleanup." })}</span>
         <span className="block">{t("documents.retentionPreview.held", { defaultValue: "{{count}} documents are excluded by active legal holds.", count: preview.heldCount })}</span>
         {delaySeconds > 0 ? <span className="block">{t("documents.retentionPreview.delayed", { defaultValue: "Scheduled in {{seconds}} seconds. This preview includes documents whose retention expires by that time. Eligibility and legal holds are checked again when the job runs; the final set can change.", seconds: delaySeconds })}</span> : null}
-        <span role="list" className="block max-h-64 space-y-2 overflow-y-auto">{preview.documents.map((document) => <span role="listitem" key={document.id} className="block break-words rounded-md border border-divider p-2">{document.name} · #{document.id}{document.companyId ? ` · ${t("documents.retentionPreview.company", { defaultValue: "Company" })} #${document.companyId}` : ""}</span>)}</span>
+        <span role="list" className="block max-h-64 space-y-2 overflow-y-auto">{preview.documents.map((document) => <span role="listitem" key={document.id} className="block break-words rounded-md border border-border p-2">{document.name} · #{document.id}{document.companyId ? ` · ${t("documents.retentionPreview.company", { defaultValue: "Company" })} #${document.companyId}` : ""}</span>)}</span>
         <span className="block">{t("documents.retentionPreview.finalCheck", { defaultValue: "The scope is refreshed before requesting the purge. Purged documents cannot be restored." })}</span>
       </span>,
     })
@@ -1645,7 +1645,7 @@ function DocumentsClientLoaded({
       {operatingCompanyId ? (
         <nav
           aria-label="Related document tools"
-          className="mb-(--section-gap) flex flex-wrap items-center justify-end gap-x-4 gap-y-1.5 border-b border-divider/60 pb-2 text-sm"
+          className="mb-(--section-gap) flex flex-wrap items-center justify-end gap-x-4 gap-y-1.5 border-b border-divider pb-2 text-sm"
         >
           {templatePermissionsReady && checkPermission("formal_occurrence", "read").allowed ? (
             <Link href="/formalities" className="text-primary underline-offset-4 hover:underline">

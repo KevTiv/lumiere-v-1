@@ -88,7 +88,7 @@ export function EventDetailPanel({
             )}
           </div>
         </SheetHeader>
-        <SheetBody className="space-y-4 p-4 text-sm">
+        <SheetBody className="space-y-4 p-(--panel-padding) text-sm">
           <div className="flex items-center gap-2">
             <Clock
               className="size-4 shrink-0 text-muted-foreground"

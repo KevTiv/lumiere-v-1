@@ -162,7 +162,7 @@ function ChooseExcerpt({ entries, select, reset }: {
       <p role="status" className="text-sm text-muted-foreground">
         {t("messages.capture.count", { defaultValue: "{{total}} matched. Select one message to review. Exact repeats are grouped.", total: found.length })}
       </p>
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y rounded-(--panel-radius) border">
         {found.slice(0, limit).map((entry, index) => (
           <li key={index}>
             <button type="button" className="w-full space-y-1 px-3 py-2 text-start hover:bg-muted focus-visible:ring-2" onClick={() => select(entry)}>
@@ -296,7 +296,7 @@ function ReviewExcerpt({
       {reviewKey && (
         <div className="space-y-3">
           <h3 className="font-semibold">{record?.label || t("messages.capture.missing", { defaultValue: "Record unavailable" })}</h3>
-          <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+          <div className="space-y-2 rounded-(--panel-radius) border bg-muted/40 p-(--panel-padding)">
             <p className="font-medium">{group.trim()}</p>
             <p className="text-sm text-muted-foreground">
               {t("messages.capture.attribution", { defaultValue: "Unverified WhatsApp excerpt" })} · {entry.sender || unknown} {entry.timestamp}

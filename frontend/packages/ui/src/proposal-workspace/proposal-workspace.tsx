@@ -1597,7 +1597,7 @@ export function ProposalWorkspace({
               </Button>
             </div>
 
-            <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-wrap:anywhere]">
+            <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-(--panel-padding) [overflow-wrap:anywhere]">
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"

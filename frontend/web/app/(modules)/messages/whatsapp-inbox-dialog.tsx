@@ -142,9 +142,9 @@ function History({ organizationId, companyId, thread, term, onBack, canSend }: I
         {!showAll && <Button variant="link" size="sm" onClick={() => setShowAll(true)}>
           {t("messages.inbox.showAll", { defaultValue: "Show all received texts" })}
         </Button>}
-        <div className="max-h-64 divide-y overflow-auto rounded-lg border">
+        <div className="max-h-64 divide-y overflow-auto rounded-(--panel-radius) border">
           {page.map(message => (
-            <label key={String(message.id)} className="flex cursor-pointer items-start gap-3 p-3 has-checked:bg-muted">
+            <label key={String(message.id)} className="flex cursor-pointer items-start gap-3 px-(--panel-padding) py-(--item-padding) has-checked:bg-muted">
               <input type="radio" name="received-text" className="mt-1" checked={selectedId === message.id}
                 onChange={() => setSelectedId(message.id)} />
               <span dir="auto" className="whitespace-pre-wrap">{message.body}</span>

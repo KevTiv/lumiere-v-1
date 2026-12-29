@@ -50,8 +50,8 @@ export default function WorkbookActivityPage() {
       : !activity.data ? <PageSkeleton kind="workspace" aria-label={t("workbookActivity.loading", { defaultValue: "Loading workbook activity…" })} />
       : <>
         {activity.data.events.length === 0 ? <Empty><EmptyHeader><EmptyDescription>{t("workbookActivity.empty", { defaultValue: "No Sales workbook activity has been recorded for this company." })}</EmptyDescription></EmptyHeader></Empty>
-          : <ul className="divide-y divide-border rounded-lg border border-border">
-            {activity.data.events.map(event => <li key={event.position} className="flex flex-wrap items-baseline justify-between gap-2 p-3">
+          : <ul className="divide-y divide-border rounded-(--panel-radius) border border-border">
+            {activity.data.events.map(event => <li key={event.position} className="flex flex-wrap items-baseline justify-between gap-2 px-(--panel-padding) py-(--item-padding)">
               <div><Link href={workbookReviewHref(companyId!, event)} className="font-medium text-primary underline">{event.name}</Link>
                 <p className="text-sm">{t(`workbookActivity.${event.kind}`, { defaultValue: workbookEventLabels[event.kind] })}
                   {event.revision != null && ` · ${t("workbookActivity.revision", { defaultValue: "Revision {{revision}}", revision: event.revision })}`}</p>
