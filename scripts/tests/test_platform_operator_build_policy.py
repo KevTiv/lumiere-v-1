@@ -10,12 +10,14 @@ from circleci_pipeline import CI, catalog
 
 
 ROOT = Path(__file__).resolve().parents[2]
+POLICY = ("LUMIERE_PERSISTENT_PLATFORM_OPERATOR", "LUMIERE_ALPHA_FOUNDER_IDENTITIES",
+          "LUMIERE_ALPHA_ADDITIONAL_TENANT_APPROVAL")
 
 
 class PlatformOperatorBuildPolicyTests(unittest.TestCase):
     def module_key(self, flavour, **policy):
         with tempfile.TemporaryDirectory() as directory:
-            env = {key: value for key, value in os.environ.items() if not key.startswith("LUMIERE_")}
+            env = {key: value for key, value in os.environ.items() if key not in POLICY}
             (Path(directory) / "rustc").write_text("#!/bin/sh\necho rustc test\n")
             (Path(directory) / "rustc").chmod(0o755)
             env |= {"RUNNER_TEMP": directory, "PATH": f"{directory}:{os.environ['PATH']}", **policy}
@@ -26,8 +28,7 @@ class PlatformOperatorBuildPolicyTests(unittest.TestCase):
     def test_policy_is_default_off_and_part_of_compiled_module_cache(self):
         unset = self.module_key("production")
         self.assertEqual(unset, self.module_key("production", LUMIERE_PERSISTENT_PLATFORM_OPERATOR=""))
-        for name in ("LUMIERE_PERSISTENT_PLATFORM_OPERATOR", "LUMIERE_ALPHA_FOUNDER_IDENTITIES",
-                     "LUMIERE_ALPHA_ADDITIONAL_TENANT_APPROVAL"):
+        for name in POLICY:
             with self.subTest(name=name):
                 approved = self.module_key("production", **{name: "approved-policy"})
                 self.assertNotEqual(unset, approved)
