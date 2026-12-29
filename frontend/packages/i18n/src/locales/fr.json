@@ -22550,6 +22550,26 @@
       "previous": "Vérification précédente · {{amount}} prévus le {{date}}"
     }
   },
+  "postedActivity": {
+    "title": "Ventes et coûts comptabilisés",
+    "salesTitle": "Ventes comptabilisées",
+    "description": "D'après les écritures comptabilisées, y compris l'historique importé.",
+    "unavailable": "Certaines données comptables n'ont pas pu être lues ; aucun total n'est affiché.",
+    "sales": "Ventes",
+    "costs": "Coûts",
+    "salesHint": "Écritures comptabilisées sur les comptes de produits pendant la période choisie.",
+    "costsHint": "Uniquement les coûts saisis en comptabilité. Ce n'est pas un bénéfice.",
+    "drafts": "Ventes en brouillon",
+    "draftsHint": "Écritures non comptabilisées : {{count}}. Non incluses dans les totaux.",
+    "reviewDrafts": "Examiner les écritures",
+    "trend": "Évolution des ventes et des coûts",
+    "trendHint": "Chaque écriture comptabilisée compte une fois, à sa date comptable.",
+    "byShop": "Par boutique",
+    "byShopHint": "Une écriture est rattachée à une boutique lorsque son nom contient celui de la boutique.",
+    "shop": "Boutique",
+    "unassigned": "Non attribué",
+    "emptyPeriod": "Aucune écriture comptabilisée sur cette période."
+  },
   "moduleInsights": {
     "overview": "Vue d’ensemble",
     "insights": "Insights",
