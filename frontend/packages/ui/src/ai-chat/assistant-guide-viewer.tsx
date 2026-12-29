@@ -255,7 +255,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
       <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground"><BookOpen className="size-3.5" aria-hidden="true" /><span>{moduleLabel}{guide.workflow ? ` / ${guideDisplayLabel(guide.workflow)}` : ""}</span></div>
-          <h2 className="break-words text-xl font-semibold tracking-tight">{guide.title}</h2>
+          <h2 className="break-words text-base font-semibold tracking-tight">{guide.title}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" role="status">
             <span data-testid="assistant-guide-save-state">{saved ? dirty ? t("aiChat.guide.unsavedChanges", { defaultValue: "Unsaved changes" }) : t("aiChat.guide.savedRevision", { defaultValue: "Saved · revision {{revision}}", revision: guide.revision }) : t("aiChat.guide.unsavedDraft", { defaultValue: "Unsaved draft" })}</span>
             {saved ? <span>{labels[guide.reviewState]}</span> : null}
@@ -308,7 +308,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
         <label className="block space-y-1.5 text-sm" htmlFor={`${id}-content`}><span>{t("aiChat.guide.content", { defaultValue: "Guide content (Markdown)" })}</span><Textarea variant="plain" id={`${id}-content`} value={markdown} disabled={disabled} onChange={(event) => { setMarkdown(event.target.value); setUndo(undefined) }} className="min-h-72 font-mono text-sm" /></label>
       </div> : format === "html" && htmlPreview ? <iframe title={t("aiChat.guide.htmlDocument", { defaultValue: "Static HTML document preview" })} sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreview} className="h-[55dvh] min-h-72 w-full rounded-(--panel-radius) border border-border bg-card" /> : <MarkdownView value={guideMarkdownWithoutHtml(markdown)} />}
       {guide.sources.length > 0 ? <aside className="mt-8 border-t border-border pt-4" aria-label={t("aiChat.guide.sources", { defaultValue: "Sources used" })}>
-        <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t("aiChat.guide.sources", { defaultValue: "Sources used" })}</h3>
+        <h3 className="mb-2 text-xs font-semibold text-muted-foreground">{t("aiChat.guide.sources", { defaultValue: "Sources used" })}</h3>
         <ul className="space-y-2 text-sm">{guide.sources.map((source, index) => {
           const href = safeGuideHref(source.href) ?? safeGuideHref(source.url)
           const label = source.label ?? `${source.entity_type ?? source.source_kind ?? "Source"}${source.entity_id ? ` #${source.entity_id}` : ` ${index + 1}`}`

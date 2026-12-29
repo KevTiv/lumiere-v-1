@@ -64,7 +64,7 @@ export function MicroTooltip({
           {keys.length > 0 && (
             <KbdGroup className="gap-0.5">
               {keys.map((key) => (
-                <Kbd key={key} className="h-4 min-w-4 px-1 text-[11px]">
+                <Kbd key={key} className="h-4 min-w-4 px-1 text-xs">
                   {key}
                 </Kbd>
               ))}
@@ -150,7 +150,7 @@ export function ExplainPopover({
         </PopoverHeader>
 
         {formula && (
-          <div className="rounded-md border border-border/60 bg-muted/50 px-2.5 py-1.5 font-mono text-[11px] leading-snug text-foreground">
+          <div className="rounded-md border border-border/60 bg-muted/50 px-2.5 py-1.5 font-mono text-xs leading-snug text-foreground">
             {formula}
           </div>
         )}

@@ -374,7 +374,7 @@ export function OwnerReportsPanel({
   return (
     <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-semibold tracking-tight">
+        <h2 className="text-base font-semibold tracking-tight">
           {t("reports.ownerReports.title")}
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -679,7 +679,7 @@ function ReportPreviewPanel({ preview, currencyCode, locale }: ReportPreviewPane
   return (
     <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
-        <h3 className="text-lg font-semibold tracking-tight">
+        <h3 className="text-base font-semibold tracking-tight">
           {t("reports.ownerReports.previewTitle")}
         </h3>
         <p className="text-sm text-muted-foreground">
@@ -829,7 +829,7 @@ function ReportPreviewPanel({ preview, currencyCode, locale }: ReportPreviewPane
  <span className="text-xs font-medium text-muted-foreground">
                   {row.source}
                 </span>
-                <span className="text-lg font-semibold">{row.rows}</span>
+                <span className="text-xl font-semibold">{row.rows}</span>
               </div>
             ))}
           </div>
@@ -853,7 +853,7 @@ function ExpensePostingReviewPanel({
   const money = (amount: MoneyAmount) => formatMoney(amount, currencyCode, locale)
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-lg font-semibold">Expense posting review</h3>
+      <h3 className="text-base font-semibold">Expense posting review</h3>
       <p>{preview.watermark}</p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Expenses reviewed" value={String(report.expenseCount)} />
@@ -906,7 +906,7 @@ function LedgerReportPreviewPanel({
     return (
       <div className="flex flex-col gap-(--group-gap)">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
+          <h3 className="text-base font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
           <p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p>
         </div>
         <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert>
@@ -919,7 +919,7 @@ function LedgerReportPreviewPanel({
     return (
       <div className="flex flex-col gap-(--group-gap)">
         <div>
-          <h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
+          <h3 className="text-base font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
           <p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p>
         </div>
         <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert>
@@ -930,13 +930,13 @@ function LedgerReportPreviewPanel({
   }
   if (preview.reportKey === "sales_by_product_v1" || preview.reportKey === "purchase_spend_v1" || preview.reportKey === "payment_fee_summary_v1" || preview.reportKey === "monthly_owner_report_v1") {
     const values = preview.reportKey === "sales_by_product_v1" ? [["Gross sales", money(preview.report.grossSales)], ["Net sales", money(preview.report.netSales)], ["Margin", money(preview.report.margin)]] : preview.reportKey === "purchase_spend_v1" ? [["Purchase spend", money(preview.report.totalSpend)], ["Quantity purchased", preview.report.quantityPurchased.toLocaleString()]] : preview.reportKey === "payment_fee_summary_v1" ? [["Fee groups", String(preview.report.feeCount)], ["Total fees", money(preview.report.total)]] : [["Sales", money(preview.report.sales)], ["Purchase spend", money(preview.report.purchaseSpend)], ["Payment fees", money(preview.report.paymentFees)], ["Stock movement", money(preview.report.stockMovementValue)]]
-    return <div className="flex flex-col gap-(--group-gap)"><div><h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3><p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p></div><Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{values.map(([label, value]) => <StatCard key={label} label={label} value={value} />)}</div><ReportMetadata preview={preview} currencyCode={currencyCode} /></div>
+    return <div className="flex flex-col gap-(--group-gap)"><div><h3 className="text-base font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3><p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p></div><Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{values.map(([label, value]) => <StatCard key={label} label={label} value={value} />)}</div><ReportMetadata preview={preview} currencyCode={currencyCode} /></div>
   }
   const isCash = preview.reportKey === "cash_mobile_money_v1"
   return (
     <div className="flex flex-col gap-(--group-gap)">
       <div>
-        <h3 className="text-lg font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
+        <h3 className="text-base font-semibold tracking-tight">{t("reports.ownerReports.previewTitle")}</h3>
         <p className="text-sm text-muted-foreground">{preview.reportKey} · v{preview.schemaVersion}</p>
       </div>
       <Alert variant="destructive"><AlertCircle /><AlertTitle>{t("reports.ownerReports.watermarkTitle")}</AlertTitle><AlertDescription>{preview.watermark}</AlertDescription></Alert>
@@ -1042,7 +1042,7 @@ function MarginSupplyOutlookCard({
   return (
     <div className="flex flex-col gap-(--group-gap)">
       <div>
-        <h3 className="text-lg font-semibold tracking-tight">{dashboard.title}</h3>
+        <h3 className="text-base font-semibold tracking-tight">{dashboard.title}</h3>
         <p className="text-sm text-muted-foreground">{dashboard.description}</p>
       </div>
       <Alert><AlertCircle /><AlertTitle>No automatic repricing</AlertTitle><AlertDescription>{preview.watermark}. Review the evidence before changing any commercial or supply setting.</AlertDescription></Alert>

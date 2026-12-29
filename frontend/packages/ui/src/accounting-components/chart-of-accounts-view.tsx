@@ -317,7 +317,7 @@ export function ChartOfAccountsView({
                 <div className={cn("p-2 rounded-lg", conf.iconSurfaceClass)}>{conf.icon}</div>
                 <div>
                   <p className="text-xs text-muted-foreground">{t(conf.labelKey as any)}</p>
-                  <p className="text-lg font-bold">{formatCurrency(totals[g])}</p>
+                  <p className="text-xl font-bold">{formatCurrency(totals[g])}</p>
                 </div>
               </div>
             </CardContent></Card>

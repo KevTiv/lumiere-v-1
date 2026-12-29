@@ -14,7 +14,7 @@ export default function NotFound() {
       >
         <p className="text-sm font-medium text-muted-foreground">404</p>
         <div className="space-y-2">
-          <h1 id="not-found-title" className="text-2xl font-semibold tracking-tight">
+          <h1 id="not-found-title" className="text-xl font-semibold tracking-tight">
             {t("common.notFoundPage.title")}
           </h1>
           <p className="text-sm text-muted-foreground">

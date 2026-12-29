@@ -26,7 +26,7 @@ export function ForecastSnapshotReadback({ companyId, rows, state, saving }: {
   const snapshot = state.status === "ready" ? latestCompanyForecast(rows, companyId) : undefined
   return (
     <section aria-label={t("crm.dashboard.forecastSnapshot", "Last forecast")} className="space-y-2 rounded-md border p-4 text-sm" data-testid="crm-forecast-readback">
-      <h3 className="font-medium">{t("crm.dashboard.forecastSnapshot", "Last forecast")}</h3>
+      <h3 className="font-semibold">{t("crm.dashboard.forecastSnapshot", "Last forecast")}</h3>
       {saving ? <p role="status">{t("crm.dashboard.forecastSaving", { defaultValue: "Saving forecast snapshot…" })}</p> : null}
       {state.status === "loading" ? <p role="status">{t("common.loading")}</p> : <ModuleDataNotice state={state} />}
       {snapshot ? (

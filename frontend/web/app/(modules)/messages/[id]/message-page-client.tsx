@@ -341,11 +341,11 @@ function MessagePageLoaded({
               aria-label={t('messages.page.summary', { defaultValue: 'Message details' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('messages.page.summary', { defaultValue: 'Message details' })}
                 </h2>
               </div>
-              <dl className="divide-y divide-divider px-4 text-[13px]">
+              <dl className="divide-y divide-divider px-4 text-sm">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t('messages.page.author', { defaultValue: 'Author' })}</dt>
                   <dd className="min-w-0 truncate text-right font-medium text-foreground">{author || '—'}</dd>
@@ -389,11 +389,11 @@ function MessagePageLoaded({
               aria-label={t('common.related', { defaultValue: 'Related' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('common.related', { defaultValue: 'Related' })}
                 </h2>
               </div>
-              <div className="divide-y divide-divider text-[13px]">
+              <div className="divide-y divide-divider text-sm">
                 <button
                   type="button"
                   onClick={() => setActiveTab('thread')}

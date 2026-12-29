@@ -438,7 +438,7 @@ export function CompanySetupPanel({
       ) : (
         <div className="space-y-(--form-row-gap)">
           <div className="rounded-(--panel-radius) bg-muted/40 p-(--panel-padding)">
-            <h3 className="mb-3 font-medium">Review before saving</h3>
+            <h3 className="mb-3 font-semibold">Review before saving</h3>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-muted-foreground">Company</dt>
@@ -500,7 +500,7 @@ export function CompanySetupPanel({
                   key={item.title}
                   className="space-y-2 rounded-(--panel-radius) border p-3"
                 >
-                  <h4 className="text-sm font-medium">{item.title}</h4>
+                  <h4 className="text-sm font-semibold">{item.title}</h4>
                   <p className="text-xs leading-5 text-muted-foreground">
                     {item.detail}
                   </p>

@@ -383,7 +383,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
 
         {!registryLoading && !registryError && skills.length > 0 ? (
           <div className="space-y-3 rounded-lg border border-border p-4">
-            <h3 className="text-sm font-medium">{t("aiSkills.registry.sections.versions")}</h3>
+            <h3 className="text-sm font-semibold">{t("aiSkills.registry.sections.versions")}</h3>
             {skillVersions.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("aiSkills.registry.empty.noVersions")}</p>
             ) : (
@@ -440,7 +440,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
 
             {canWrite && draftTestVersionId != null ? (
               <div className="space-y-3 rounded-md border border-border p-3">
-                <h4 className="font-medium">{t("aiSkills.registry.draftTest.examples", { defaultValue: "Test examples" })} · v{skillVersions.find((version) => versionId(version) === draftTestVersionId)?.version}</h4>
+                <h4 className="font-semibold">{t("aiSkills.registry.draftTest.examples", { defaultValue: "Test examples" })} · v{skillVersions.find((version) => versionId(version) === draftTestVersionId)?.version}</h4>
                 <p className="text-sm text-muted-foreground">{t("aiSkills.registry.draftTest.exampleHelp", { defaultValue: "Use sample data. Every saved example must pass before this skill version can be published." })}</p>
                 <label className="grid gap-1 text-sm">
                   <span>{t("aiSkills.registry.draftTest.name", { defaultValue: "Example name" })}</span>
@@ -513,7 +513,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
 
             {canCreate ? <details className="space-y-2 border-t border-divider pt-3">
               <summary className="cursor-pointer text-sm text-muted-foreground">{t("aiSkills.registry.validation.advanced", { defaultValue: "Advanced manifest" })}</summary>
- <h4 className="text-xs font-medium text-muted-foreground">
+ <h4 className="text-xs font-semibold text-muted-foreground">
                 {t("aiSkills.registry.sections.createVersion")}
               </h4>
               {selectedSkill?.is_system === false ? (
@@ -551,7 +551,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
 
         {!registryLoading && !registryError && skills.length > 0 ? (
         <div className="space-y-2">
-          <h3 className="text-sm font-medium">{t("aiSkills.registry.sections.releaseHistory")}</h3>
+          <h3 className="text-sm font-semibold">{t("aiSkills.registry.sections.releaseHistory")}</h3>
           {skillReleases.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("aiSkills.registry.empty.noReleases")}</p>
           ) : (
@@ -600,7 +600,7 @@ export function SkillRegistryPanel({ organizationId, companyId, skills }: SkillR
 
         {skills.length > 0 ? <div className="space-y-3 rounded-lg border border-border p-4">
           <div>
-            <h3 className="text-sm font-medium">{t("aiSkills.registry.knowledge.title")}</h3>
+            <h3 className="text-sm font-semibold">{t("aiSkills.registry.knowledge.title")}</h3>
             <p className="mt-1 text-xs text-muted-foreground">
               {t("aiSkills.registry.knowledge.description")}
             </p>

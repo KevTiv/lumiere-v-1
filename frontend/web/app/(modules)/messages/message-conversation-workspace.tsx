@@ -243,7 +243,7 @@ export function MessageConversationWorkspace({
     >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-base font-semibold">
             {t("messages.workspace.title", { defaultValue: "Conversations" })}
           </h2>
           <p className="text-sm text-muted-foreground">

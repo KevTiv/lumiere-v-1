@@ -429,7 +429,7 @@ export function CrmRecordChatter({
   return (
     <div className={cn("flex flex-col gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-muted-foreground">{heading}</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">{heading}</h3>
         <Button
           type="button"
           variant="outline"
@@ -595,15 +595,15 @@ function TimelineItem({
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
         <div className="flex items-center gap-2">
- <Badge variant="outline"className="text-[11px]">
+ <Badge variant="outline"className="text-xs">
             {t(`crm.chatter.activityTypes.${entry.activityType}`) || entry.activityType}
           </Badge>
           {entry.isDone ? (
-            <Badge variant="secondary" className="text-[11px]">
+            <Badge variant="secondary" className="text-xs">
               {t("crm.chatter.activityDone")}
             </Badge>
           ) : (
-            <Badge variant="default" className="text-[11px]">
+            <Badge variant="default" className="text-xs">
               {t("crm.chatter.activityPlanned")}
             </Badge>
           )}

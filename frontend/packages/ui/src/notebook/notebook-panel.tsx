@@ -308,7 +308,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           <Badge
             variant="outline"
             className={cn(
-              "h-5 text-[11px]",
+              "h-5 text-xs",
               kernel.status === "busy" && "border-info/40 bg-info/15 text-info",
               kernel.status === "idle" && "border-success/40 bg-success/15 text-success"
             )}
@@ -426,7 +426,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
 
         <div className="flex-1" />
 
-        <Badge variant="outline" className="h-5 text-[11px]">
+        <Badge variant="outline" className="h-5 text-xs">
           <Database className="mr-1 h-2.5 w-2.5" />
           {t("ui.notebook.noDataConnection", { defaultValue: "No live data connection" })}
         </Badge>

@@ -29,7 +29,7 @@ export function TimesheetCapturePanel({ organizationId }: { organizationId: numb
 
   return (
     <div className="space-y-3" data-testid="timesheet-capture-panel">
-      <h3 className="text-sm font-medium">Timesheet sync queue</h3>
+      <h3 className="text-sm font-semibold">Timesheet sync queue</h3>
       <ul className="space-y-2">
         {queued.map((item) => (
           <li

@@ -168,7 +168,7 @@ export function PowerListToolbar({
                 {detail && (
                   <span
                     className={cn(
-                      "rounded px-1 text-[11px] tabular-nums",
+                      "rounded px-1 text-xs tabular-nums",
                       key === "filters"
                         ? "bg-primary text-primary-foreground"
                         : "hidden bg-muted text-muted-foreground @min-[30rem]/tools:inline",
@@ -289,7 +289,7 @@ function SavedViewsPanel({
   return (
     <div className="grid min-w-0 gap-3 @min-[40rem]/tools:grid-cols-2 @min-[40rem]/tools:gap-6">
       <div className="min-w-0">
-        <h3 className="mb-1 text-sm font-medium">{saved.label}</h3>
+        <h3 className="mb-1 text-sm font-semibold">{saved.label}</h3>
         {saved.entries.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             {t("common.listToolbar.noSaved", { defaultValue: "Your saved views will appear here." })}
@@ -468,7 +468,7 @@ function ColumnsPanel({
                 <label
                   key={key}
                   className={cn(
-                    "flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-[0.8125rem] pointer-coarse:min-h-11",
+                    "flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm pointer-coarse:min-h-11",
                     locked ? "text-muted-foreground" : "cursor-pointer hover:bg-muted",
                   )}
                 >

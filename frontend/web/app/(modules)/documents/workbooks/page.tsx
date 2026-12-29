@@ -44,7 +44,7 @@ export default function WorkbookActivityPage() {
     />
     {inCompany && <WorkbookDirectory key={`${identity}:${organizationId}:${companyId}`}
       context={{ identity: identity!, organizationId: organizationId!, companyId: companyId! }} />}
-    {inCompany && <h2 className="text-lg font-semibold">{t("workbookActivity.activity")}</h2>}
+    {inCompany && <h2 className="text-base font-semibold">{t("workbookActivity.activity")}</h2>}
     {!inCompany ? <ModuleDataNotice state={{ status: "partial", message: t("workbookActivity.company", { defaultValue: "Select the workbook’s operating company to view its activity." }) }} />
       : activity.isError ? <ModuleDataNotice state={{ status: "error", message: t("workbookActivity.error", { defaultValue: "Workbook activity could not be read for this company." }) }} />
       : !activity.data ? <PageSkeleton kind="workspace" aria-label={t("workbookActivity.loading", { defaultValue: "Loading workbook activity…" })} />

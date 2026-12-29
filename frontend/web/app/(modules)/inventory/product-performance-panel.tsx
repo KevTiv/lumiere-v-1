@@ -201,7 +201,7 @@ function SalesHistory({ scope, productId }: { scope: AvailabilityScope; productI
         </p>
       ) : (
         <div className="space-y-1 rounded-md bg-muted/50 p-3">
-          <h4 className="font-medium">
+          <h4 className="font-semibold">
             {t("operationalWorkspaces.availability.salesTotal", {
               defaultValue: "Ordered volume and weighted average net unit price",
             })}

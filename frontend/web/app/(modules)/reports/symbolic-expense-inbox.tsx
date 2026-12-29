@@ -89,7 +89,7 @@ export function ExpenseProposalInbox({ scope, period, companyName, inbox, onFini
 
   return (
     <section aria-label="Proposed layouts" className="space-y-3 border-t pt-4 text-sm">
-      <h4 className="font-medium">Proposed layouts</h4>
+      <h4 className="font-semibold">Proposed layouts</h4>
       {!inbox.canRun && <p role="status">Runs are disabled for this company. You can still review or decline pending layouts.</p>}
       {!selected ? (
         <>

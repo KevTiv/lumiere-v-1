@@ -321,7 +321,7 @@ export function DrawerReview(props: Session) {
   };
   return (
     <section className="space-y-3 rounded-lg border p-4" data-testid="pos-drawer-decision">
-      <h3 className="font-medium">{headings[decision.status]}</h3>
+      <h3 className="font-semibold">{headings[decision.status]}</h3>
       <DrawerFigures {...decision} currencyId={config.currencyId} />
       {decision.reason && (
         <p className="break-words text-sm">

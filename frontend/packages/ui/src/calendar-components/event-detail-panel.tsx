@@ -58,7 +58,7 @@ export function EventDetailPanel({
     >
       <SheetContent size="record" layout="bounded">
         <SheetHeader className="border-b">
-          <SheetTitle className="text-xl [overflow-wrap:anywhere]">
+          <SheetTitle className="text-base [overflow-wrap:anywhere]">
             {event.title}
           </SheetTitle>
           <SheetDescription>
@@ -132,7 +132,7 @@ export function EventDetailPanel({
           )}
           {event.description && (
             <div className="space-y-1">
-              <h3 className="font-medium">
+              <h3 className="font-semibold">
                 {t("calendar.forms.newEvent.fields.description", {
                   defaultValue: "Description",
                 })}
@@ -142,7 +142,7 @@ export function EventDetailPanel({
           )}
           {event.relatedTo && (
             <div className="space-y-1">
-              <h3 className="font-medium">
+              <h3 className="font-semibold">
                 {t("calendar.eventDetail.relatedTo", {
                   type: event.relatedTo.type,
                 })}

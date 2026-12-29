@@ -385,7 +385,7 @@ function PosClientLoaded({
                 ) : null}
               {setupReady && !setupFailed && pending.length > 0 && (
                 <section className="space-y-2 rounded-lg border p-4 text-sm" data-testid="pos-pending-drawers">
-                  <h3 className="font-medium">{t("pos.drawer.pending", { defaultValue: "Awaiting manager review" })}</h3>
+                  <h3 className="font-semibold">{t("pos.drawer.pending", { defaultValue: "Awaiting manager review" })}</h3>
                   {pending.map(row => (
                     <Link key={String(row.id)} className="block text-primary underline" href={posSessionHref(row)!}>
                       {row.name} · {configs.get(String(row.configId))?.name}

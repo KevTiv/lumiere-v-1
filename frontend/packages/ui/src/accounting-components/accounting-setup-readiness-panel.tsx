@@ -95,7 +95,7 @@ export function AccountingSetupReadinessPanel({
             />
           )}
           <div className="min-w-0">
-            <CardTitle className="text-[13px] font-medium leading-snug">
+            <CardTitle className="text-sm font-semibold leading-snug">
               {t(
                 `accounting.readiness.${action ?? "all"}.${readiness.isReady ? "ready" : "blocked"}.title`,
                 {

@@ -335,7 +335,7 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
       {save.isError && <p role="alert">{save.error.message}</p>}
       {head && (
         <div className="space-y-3 rounded-md border p-3">
-          <h3 className="font-medium">
+          <h3 className="font-semibold">
             Revision {head.revision} · {head.stage}
           </h3>
           <p className="break-all font-mono text-xs">{head.hash}</p>

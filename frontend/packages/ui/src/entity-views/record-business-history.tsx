@@ -91,7 +91,7 @@ export function RecordBusinessHistory({ tableName, recordId, companyId, classNam
   }
   return <div className={className} data-testid="record-history-and-sources">
     {revoked && allowed && <Button className="mb-3" variant="outline" disabled={query.isFetching || sources.isFetching} onClick={() => { void refreshBoth(); }}>{t("businessHistory.refreshAll")}</Button>}
-    <h3 className="mb-3 font-medium">{t("businessHistory.changes")}</h3>
+    <h3 className="mb-3 font-semibold">{t("businessHistory.changes")}</h3>
     <RecordChangeHistory viewerIdentity={scope.actorIdentity} state={state} variant="record" entries={entries} renderChangeAction={renderChangeAction}
       coverage={query.data?.pages[0]?.coverage}
       hasMore={query.hasNextPage} loadingMore={query.isFetchingNextPage}
@@ -99,7 +99,7 @@ export function RecordBusinessHistory({ tableName, recordId, companyId, classNam
       onLoadMore={() => { void query.fetchNextPage(); }}
       onRefresh={allowed ? () => { void refreshBoth(); } : undefined} />
     <section className="mt-(--group-gap) min-w-0 space-y-3 border-t pt-(--section-gap)" aria-label={t("businessHistory.sources")}>
-      <h3 className="font-medium">{t("businessHistory.sources")}</h3>
+      <h3 className="font-semibold">{t("businessHistory.sources")}</h3>
       <RecordHistorySources state={sourceState} entries={sourceEntries}
         companyId={scope.companyId}
         coverage={sources.data?.pages[0]?.coverage.message}

@@ -79,7 +79,7 @@ export function ExpensesInboxPanel({ organizationId, companyId, onOpenExpense }:
 
   return <div className="space-y-4" data-testid="expenses-inbox-panel">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-lg font-medium">{t("expenses.inbox.title")}</h2>
+      <h2 className="text-base font-semibold">{t("expenses.inbox.title")}</h2>
       {companyId > 0n && <Link className="text-sm underline" href={expensePostingReviewHref(companyId)}>Monthly expense posting review</Link>}
     </div>
     <div role="group" aria-label={t("expenses.inbox.title")} className={workspaceStyles.workspaceNav}>

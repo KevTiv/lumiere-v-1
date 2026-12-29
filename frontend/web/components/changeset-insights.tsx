@@ -40,7 +40,7 @@ function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
       <ul className="grid gap-2 sm:grid-cols-2">
         {data.totals.map(({ currency, amount, from, through, lines, journals }) => (
           <li key={currency} className="space-y-1 rounded-md bg-muted/50 p-3 tabular-nums">
-            <div className="text-lg font-semibold">
+            <div className="text-xl font-semibold">
               {currency} {number(amount)}
             </div>
             <div>
@@ -155,7 +155,7 @@ function Observations({ scope, period }: { scope: Scope; period: Period }) {
   const end = Math.min(start + pageSize, data.details.length)
   return (
     <section className="space-y-2 border-t pt-3">
-      <h3 className="font-medium">{label("observations")}</h3>
+      <h3 className="font-semibold">{label("observations")}</h3>
       <p>{review("observationOnly")}</p>
       <ul className="grid gap-2 sm:grid-cols-2">
         {data.totals.map(({ adapter, currency, amount }) => (

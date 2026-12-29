@@ -96,7 +96,7 @@ export function LeadScorePanel({ organizationId, leadId }: LeadScorePanelProps) 
         ) : (
           <>
             <div className="flex items-center gap-3">
-              <span className="text-3xl font-semibold tabular-nums">
+              <span className="text-2xl font-semibold tabular-nums">
                 {String(score.totalScore ?? score.total_score ?? "—")}
               </span>
               <Badge variant="secondary">

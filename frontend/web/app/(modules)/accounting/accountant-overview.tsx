@@ -132,7 +132,7 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
 
   return <div className="space-y-(--group-gap)" data-testid="accountant-overview">
     <div className="flex flex-col gap-(--section-gap) sm:flex-row sm:items-center sm:justify-between">
-      <h2 className={`${workspaceStyles.sectionTitle} text-xl`}>{tr("deskTitle", "Accounting overview")}</h2>
+      <h2 className={`${workspaceStyles.sectionTitle} text-base`}>{tr("deskTitle", "Accounting overview")}</h2>
       <div className={workspaceStyles.actions}>
         {onCreateJournalEntry && <Button size="sm" variant="ghost" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
         {onCreateBill && <Button size="sm" variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
@@ -148,7 +148,7 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
       ].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-primary underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
     </nav>
 
-    <h2 id="accountant-action-queues" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
+    <h2 id="accountant-action-queues" className="scroll-mt-24 text-base font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
 
     <div className="grid gap-(--section-gap) xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
       <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-attention-title">
@@ -236,11 +236,11 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
             <div className="grid h-40 items-end gap-1 border-b border-dashed px-1" style={{ gridTemplateColumns: `repeat(${model.activity.months.length}, minmax(0, 1fr))` }} aria-hidden="true">
               {model.activity.months.map((month) => <div key={month.startMs} className="flex h-full items-end justify-center gap-1.5 sm:gap-3">
                 {[{ count: month.invoices, className: "bg-chart-1" }, { count: month.bills, className: "ui-chart-striped bg-chart-2" }].map((bar, index) => <div key={index} className="flex h-full w-full max-w-7 flex-col justify-end gap-1">
-                  <span className="text-center text-[11px] tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
+                  <span className="text-center text-xs tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
                 </div>)}
               </div>)}
             </div>
-            <div className="mt-2 flex flex-wrap justify-between gap-2 text-center text-[11px] text-muted-foreground" aria-hidden="true">{model.activity.months.map((month) => <span key={month.startMs}>{month.label}</span>)}</div>
+            <div className="mt-2 flex flex-wrap justify-between gap-2 text-center text-xs text-muted-foreground" aria-hidden="true">{model.activity.months.map((month) => <span key={month.startMs}>{month.label}</span>)}</div>
           </div>}
           <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-muted-foreground">
             <p>{tr("activityPeriodHint", "Adaptive reporting-calendar buckets in the selected analysis period; future postings excluded. Current queues and open balances are unaffected.")}</p>

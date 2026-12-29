@@ -32,13 +32,13 @@ export function SubscriptionOverview({ scope, subscriptions, dueToBill, pastDue,
   ];
   return <section className="space-y-4" aria-labelledby="subscription-work-heading" data-testid="subscription-overview">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="subscription-work-heading" className="text-lg font-semibold">{t('subscriptions.workflow.needsAttention')}</h2>
+      <h2 id="subscription-work-heading" className="text-base font-semibold">{t('subscriptions.workflow.needsAttention')}</h2>
       {canCreate && <Button onClick={onCreate}>{t('subscriptions.workflow.newSubscription')}</Button>}
     </div>
     {scope.companyId <= 0n ? <p role="status">{t('subscriptions.workflow.selectCompany')}</p> : <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {queues.map((queue) => <div key={queue.key} className="flex min-w-0 flex-col gap-3 rounded-lg border p-4" data-testid={`subscription-queue-${queue.key}`}>
-          <h3 className="font-medium">{t(`subscriptions.workflow.queues.${queue.key}.title`)}</h3>
+          <h3 className="font-semibold">{t(`subscriptions.workflow.queues.${queue.key}.title`)}</h3>
           {queue.state.status === 'ready' ? <>
             <p className="text-2xl font-semibold tabular-nums">{queue.count}</p>
             <p className="text-sm text-muted-foreground">{t(`subscriptions.workflow.queues.${queue.key}.hint`)}</p>

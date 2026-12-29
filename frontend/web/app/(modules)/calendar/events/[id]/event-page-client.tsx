@@ -392,11 +392,11 @@ function CalendarEventPageLoaded({
               aria-label={t('calendar.eventDetail.summary', { defaultValue: 'Event summary' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('calendar.eventDetail.summary', { defaultValue: 'Event summary' })}
                 </h2>
               </div>
-              <dl className="divide-y divide-divider px-4 text-[13px]">
+              <dl className="divide-y divide-divider px-4 text-sm">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t('common.status', { defaultValue: 'Status' })}</dt>
                   <dd className="min-w-0 truncate text-right font-medium text-foreground">{statusLabel}</dd>
@@ -438,11 +438,11 @@ function CalendarEventPageLoaded({
               aria-label={t('common.related', { defaultValue: 'Related' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('common.related', { defaultValue: 'Related' })}
                 </h2>
               </div>
-              <div className="divide-y divide-divider text-[13px]">
+              <div className="divide-y divide-divider text-sm">
                 <button
                   type="button"
                   onClick={() => setActiveTab('discussion')}
@@ -492,7 +492,7 @@ function CalendarEventPageLoaded({
                 </div>
                 <EntityDetail config={detailConfig} data={event} />
                 <section data-testid="calendar-event-attendees" className="space-y-2">
-                  <h3 className="text-sm font-medium">{t('calendar.eventDetail.attendees', { defaultValue: 'Attendees' })}</h3>
+                  <h3 className="text-sm font-semibold">{t('calendar.eventDetail.attendees', { defaultValue: 'Attendees' })}</h3>
                   {contactsRead.state.status !== 'ready' ? <ModuleDataNotice state={contactsRead.state} /> : attendees.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       {t('calendar.eventDetail.noAttendees', { defaultValue: 'No attendees' })}

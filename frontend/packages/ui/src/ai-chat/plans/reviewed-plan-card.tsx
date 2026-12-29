@@ -135,12 +135,12 @@ export function ReviewedPlanCard({
                   </div>
                   <p className="text-muted-foreground">{step.description}</p>
                 </div>
-                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium">
+                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
                   {step.status.replaceAll("_", " ")}
                 </span>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
+              <div className="flex flex-wrap gap-1.5 text-xs text-muted-foreground">
                 <span className="rounded bg-muted/70 px-1.5 py-0.5">
                   {step.affectedRecordCount === 1
                     ? "1 record"
@@ -159,7 +159,7 @@ export function ReviewedPlanCard({
                 {step.requiredPermissions.map((perm) => (
                   <span
                     key={perm}
-                    className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px]"
+                    className="rounded border border-border px-1.5 py-0.5 font-mono text-xs"
                   >
                     {perm}
                   </span>
@@ -167,7 +167,7 @@ export function ReviewedPlanCard({
               </div>
 
               {step.budgetWarning ? (
-                <p className="rounded bg-warning/10 px-2 py-1 text-[11px] text-warning">
+                <p className="rounded bg-warning/10 px-2 py-1 text-xs text-warning">
                   {step.budgetWarning}
                 </p>
               ) : null}
@@ -207,7 +207,7 @@ export function ReviewedPlanCard({
                     <a
                       key={`${link.module}:${link.entityType}:${link.recordId}`}
                       href={link.href}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >
                       <span>{link.label}</span>
                       <ExternalLink className="h-3 w-3" />

@@ -325,7 +325,7 @@ function Register(scope: Scope) {
         <fieldset className={card + " min-w-0 text-sm"} disabled={change.isPending}>
           {adding && page.canCreate ? (
             <form className="space-y-4" onSubmit={(e) => form(e, "Create")}>
-              <h2 className="text-lg font-semibold">Register a duty</h2>
+              <h2 className="text-base font-semibold">Register a duty</h2>
               <FormalitySelect
                 label="Type"
                 value={kind}
@@ -391,7 +391,7 @@ function Register(scope: Scope) {
                 <p className={muted}>
                   {duty.kind} · Revision {duty.revision} · {duty.state}
                 </p>
-                <h2 className="break-words text-lg font-semibold">{duty.title}</h2>
+                <h2 className="break-words text-base font-semibold">{duty.title}</h2>
                 <p>{localTime(duty.dueMicros)}</p>
               </div>
               <p>
@@ -504,7 +504,7 @@ function Register(scope: Scope) {
                   </form>
                 </details>
               )}
-              <h3 className="border-t pt-4 font-medium">History</h3>
+              <h3 className="border-t pt-4 font-semibold">History</h3>
               <ol className="space-y-3">
                 {duty.history?.map((h) => (
                   <li key={h.revision}>

@@ -27,7 +27,7 @@ function MetricTable({
 }) {
   return (
     <div className="space-y-2" data-testid={testId}>
-      <h3 className="text-sm font-medium">{title}</h3>
+      <h3 className="text-sm font-semibold">{title}</h3>
       {description && <p className="text-sm text-muted-foreground">{description}</p>}
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No rows yet.</p>

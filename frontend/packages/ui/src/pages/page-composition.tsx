@@ -922,7 +922,7 @@ export function PageComposition({
         {t("pageComposition.unavailable.description")}
       </p>}
       {insights ? (
-        <h2 className="text-lg font-semibold">
+        <h2 className="text-base font-semibold">
           {t("pageComposition.insights", { defaultValue: "Page insights" })}
         </h2>
       ) : null}

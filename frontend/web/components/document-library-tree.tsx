@@ -120,7 +120,7 @@ export function DocumentLibraryTree(props: DocumentLibraryProps) {
 
   return (
     <section className="min-w-0 space-y-3" aria-label={t("documents.library.title")}>
-      <h3 className="flex flex-wrap items-center gap-2 font-medium [overflow-wrap:anywhere]">
+      <h3 className="flex flex-wrap items-center gap-2 font-semibold [overflow-wrap:anywhere]">
         <Building2 aria-hidden className="size-4 text-muted-foreground" />
         <span className="text-muted-foreground">{parent?.name || t("documents.library.organization")}</span>
         <span aria-hidden className="text-muted-foreground">/</span>

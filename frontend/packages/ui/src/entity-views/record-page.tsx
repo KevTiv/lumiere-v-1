@@ -265,7 +265,7 @@ export function RecordNextStepCard({
       )}
     >
       <div className="min-w-0 space-y-1">
-        <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+        <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
           {title}
         </h2>
         <p className="text-xs leading-relaxed text-muted-foreground">

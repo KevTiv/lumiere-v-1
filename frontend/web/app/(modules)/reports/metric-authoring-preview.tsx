@@ -37,7 +37,7 @@ export function MetricAuthoringPreview({ values, config }: MetricAuthoringPrevie
           <CardDescription>{period}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <p className="text-4xl font-semibold tabular-nums" aria-label={t("reports.authoring.metric.noValue", { defaultValue: "No calculated value" })}>—</p>
+          <p className="text-2xl font-semibold tabular-nums" aria-label={t("reports.authoring.metric.noValue", { defaultValue: "No calculated value" })}>—</p>
           <p className="text-sm text-muted-foreground">{t("reports.authoring.metric.awaitingCalculation", { defaultValue: "No calculated value yet" })}</p>
           {preview.metricType === "Trend" || preview.metricType === "Comparison" ? (
             <div className="flex min-h-24 items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-muted-foreground">

@@ -55,7 +55,7 @@ export function ProjectGanttPanel({
   return (
     <div className="space-y-(--section-gap) p-1">
       <div>
-        <h2 className="text-lg font-semibold">{t("projects.gantt.title")}</h2>
+        <h2 className="text-base font-semibold">{t("projects.gantt.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("projects.gantt.description")}</p>
       </div>
       {rows.length === 0 ? (
@@ -221,7 +221,7 @@ export function ResourceAllocationPanel({
     <div className="space-y-(--group-gap) p-1">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t("projects.resourceAllocation.title")}</h2>
+          <h2 className="text-base font-semibold">{t("projects.resourceAllocation.title")}</h2>
           <p className="text-sm text-muted-foreground">
             Remaining hours account for approved leave, hours worked and outstanding bookings.
             Time logged against a booking reduces the hours still booked.
@@ -369,7 +369,7 @@ export function ResourceUtilisationPanel({
   return (
     <div className="space-y-(--section-gap) p-1" data-testid="proj-utilisation-panel">
       <div>
-        <h2 className="text-lg font-semibold">Utilisation</h2>
+        <h2 className="text-base font-semibold">Utilisation</h2>
         <p className="text-sm text-muted-foreground">
           Utilisation compares hours worked with scheduled hours after holidays and approved leave.
         </p>

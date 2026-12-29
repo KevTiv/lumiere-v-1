@@ -207,12 +207,12 @@ export function ProjectChangeOrdersPanel({
         data-testid="project-baseline-summary"
       >
         <div className="border-b border-divider px-4 py-2.5">
-          <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+          <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {t('projects.changeOrders.baseline.title', { defaultValue: 'Project baseline' })}
           </h3>
         </div>
         {baseline ? (
-          <dl className="grid grid-cols-2 gap-4 px-4 py-3 text-[13px] sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-4 px-4 py-3 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-muted-foreground">
                 {t('projects.changeOrders.baseline.originalBudget', { defaultValue: 'Original budget' })}

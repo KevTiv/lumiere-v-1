@@ -429,11 +429,11 @@ function SubscriptionPageLoaded({
             aria-label={t('subscriptions.page.summary', { defaultValue: 'Subscription summary' })}
           >
             <div className="border-b border-divider px-4 py-3">
-              <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+              <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                 {t('subscriptions.page.summary', { defaultValue: 'Subscription summary' })}
               </h2>
             </div>
-            <dl className="divide-y divide-divider px-4 text-[13px]">
+            <dl className="divide-y divide-divider px-4 text-sm">
               <div className="flex items-baseline justify-between gap-3 py-2.5">
                 <dt className="shrink-0 text-muted-foreground">{t('subscriptions.subscriptions.columns.customer', { defaultValue: 'Customer' })}</dt>
                 <dd className="min-w-0 truncate text-right font-medium text-foreground">{partnerSummary}</dd>
@@ -483,11 +483,11 @@ function SubscriptionPageLoaded({
             aria-label={t('common.related', { defaultValue: 'Related' })}
           >
             <div className="border-b border-divider px-4 py-3">
-              <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+              <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                 {t('common.related', { defaultValue: 'Related' })}
               </h2>
             </div>
-            <div className="divide-y divide-divider text-[13px]">
+            <div className="divide-y divide-divider text-sm">
               <button
                 type="button"
                 onClick={() => setActiveTab('lines')}
@@ -526,7 +526,7 @@ function SubscriptionPageLoaded({
           label: t('common.overview', { defaultValue: 'Overview' }),
           content: <div className="space-y-5">
             <section className="space-y-2 rounded-lg border p-4" data-testid="subscription-next-step">
-              <h2 className="font-medium">{t('subscriptions.workflow.nextStep')}</h2>
+              <h2 className="font-semibold">{t('subscriptions.workflow.nextStep')}</h2>
               <p className="text-sm text-muted-foreground">{t(nextAction && !canAct(nextAction) ? 'subscriptions.workflow.operatorNeeded' : nextAction ? `subscriptions.workflow.next.${nextAction}` : state === 'closed' ? 'subscriptions.workflow.next.closed' : state === 'draft' && linesState.status === 'ready' && ownLines.length === 0 ? 'subscriptions.workflow.noLines' : !billingReady || linesState.status !== 'ready' ? 'subscriptions.workflow.next.verify' : 'subscriptions.workflow.next.scheduled')}</p>
               <Button variant="outline" size="sm" onClick={() => setActiveTab('billing')}>{t('subscriptions.workflow.reviewBilling')}</Button>
             </section>

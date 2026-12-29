@@ -24,7 +24,7 @@ export default function ModuleError({ reset }: { error: Error & { digest?: strin
             <AlertCircle className="size-5" aria-hidden="true" />
           </div>
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold tracking-tight">{t("workspaceShell.moduleError.title")}</h1>
+            <h1 className="text-xl font-semibold tracking-tight">{t("workspaceShell.moduleError.title")}</h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
               {t("workspaceShell.moduleError.description")}
             </p>

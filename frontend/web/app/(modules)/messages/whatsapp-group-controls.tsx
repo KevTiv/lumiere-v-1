@@ -108,7 +108,7 @@ export function WhatsAppGroupControls({ scope, actor, groups, refresh, createAct
       </Button>
       {canManage && canSend && createAction}
       {grants.length > 0 && <section className="space-y-2">
-        <h3 className="font-medium">{t("messages.meta.current", { defaultValue: "Reading enabled" })}</h3>
+        <h3 className="font-semibold">{t("messages.meta.current", { defaultValue: "Reading enabled" })}</h3>
         {grants.map(grant => {
           const discovery = groups.find(group => group.id === grant.id)
           const open = selected === grant.grantId
@@ -135,7 +135,7 @@ export function WhatsAppGroupControls({ scope, actor, groups, refresh, createAct
         })}
       </section>}
       {unselected.length > 0 && <section>
-        <h3 className="font-medium">{t("messages.meta.available", { defaultValue: "Other API groups" })}</h3>
+        <h3 className="font-semibold">{t("messages.meta.available", { defaultValue: "Other API groups" })}</h3>
         <ul className="divide-y">
           {unselected.map(group => <li key={group.id} className="space-y-2 break-all py-2">
             <bdi>{group.subject}</bdi>

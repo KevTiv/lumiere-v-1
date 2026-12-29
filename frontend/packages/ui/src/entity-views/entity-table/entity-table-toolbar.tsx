@@ -329,7 +329,7 @@ export function EntityTableToolbar({
           )}
         >
           <span>{t("common.all", { defaultValue: "All" })}</span>
-          <span className={cn("tabular-nums text-[11px]", isAll ? "text-muted-foreground" : "text-muted-foreground/75")}>
+          <span className={cn("tabular-nums text-xs", isAll ? "text-muted-foreground" : "text-muted-foreground/75")}>
             {data.length}
           </span>
         </button>
@@ -353,7 +353,7 @@ export function EntityTableToolbar({
               )}
             >
               <span>{option.label}</span>
-              <span className={cn("tabular-nums text-[11px]", isActive ? "text-muted-foreground" : "text-muted-foreground/75")}>
+              <span className={cn("tabular-nums text-xs", isActive ? "text-muted-foreground" : "text-muted-foreground/75")}>
                 {count}
               </span>
             </button>

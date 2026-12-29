@@ -380,7 +380,7 @@ export function AiSettings() {
     <div className="space-y-(--group-gap)">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">{t("settings.ai.title")}</h2>
+          <h2 className="text-base font-semibold">{t("settings.ai.title")}</h2>
           <p className="text-muted-foreground text-sm">{t("settings.ai.description")}</p>
         </div>
         <Button

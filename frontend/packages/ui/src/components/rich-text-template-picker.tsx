@@ -374,7 +374,7 @@ function ScopedTemplatePicker({
           </div>
         ) : templates.length ? (
           <div className="min-h-0 overflow-y-auto overscroll-contain p-3">
-            <div className="mb-2 flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+            <div className="mb-2 flex items-center justify-between px-1 text-xs text-muted-foreground">
               <span className="font-medium">
                 {query
                   ? t("documents.templatePicker.searchResults", {
@@ -425,17 +425,17 @@ function ScopedTemplatePicker({
                         <span className="line-clamp-2 text-xs leading-relaxed font-medium break-words text-foreground">
                           {template.name}
                         </span>
-                        <span className="shrink-0 rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] leading-4 font-medium text-muted-foreground">
+                        <span className="shrink-0 rounded-md bg-muted/70 px-1.5 py-0.5 text-xs leading-4 font-medium text-muted-foreground">
                           {t(
                             `documents.templatePicker.kind.${template.preview.kind.toLowerCase()}`,
                             { defaultValue: template.preview.kind },
                           )}
                         </span>
                       </span>
-                      <span className="line-clamp-2 text-[11px] leading-relaxed break-words text-muted-foreground">
+                      <span className="line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground">
                         {template.preview.excerpt}
                       </span>
-                      <span className="mt-auto inline-flex items-center gap-1 pt-0.5 text-[11px] font-medium text-primary">
+                      <span className="mt-auto inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-primary">
                         {t("documents.templatePicker.insert", {
                           defaultValue: "Insert",
                         })}{" "}
@@ -517,7 +517,7 @@ function ScopedTemplatePicker({
             </p>
           </div>
         ) : null}
-        <div className="flex shrink-0 items-center gap-2 border-t border-border/70 bg-muted/20 px-4 py-2.5 text-[11px] text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-2 border-t border-border/70 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
           <TextCursorInput aria-hidden="true" className="size-3.5 shrink-0" />
           <span>
             {targetRef.current?.selection.empty

@@ -321,7 +321,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
             <div className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-3 wrap-anywhere sm:p-5 lg:col-span-8">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                 <div>
-                  <h2 className="text-lg font-semibold">{selectedItem.agreement.title}</h2>
+                  <h2 className="text-base font-semibold">{selectedItem.agreement.title}</h2>
                   <p className="text-xs text-muted-foreground">
                     ID: {selectedItem.agreement.agreementId} · Counterparty:{" "}
                     {selectedItem.agreement.counterparty.displayName} (
@@ -382,7 +382,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
               {detailTab === "signing" && (
                 <div className="space-y-4 text-sm">
                   <div className="rounded-md border border-border p-3">
-                    <h3 className="font-medium">Independent Approval Gate</h3>
+                    <h3 className="font-semibold">Independent Approval Gate</h3>
                     {approvalCheck && (
                       <p className="mt-1 text-xs text-muted-foreground">
                         {approvalCheck.allowed
@@ -414,7 +414,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                   </div>
 
                   <div className="rounded-md border border-border p-3">
-                    <h3 className="font-medium">Required Signers & Verified Signed-Copy Intake</h3>
+                    <h3 className="font-semibold">Required Signers & Verified Signed-Copy Intake</h3>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Manual signed-copy upload remains operational even when optional e-sign
                       connectors are disabled. Missing signatures or hash/revision mismatches block
@@ -451,7 +451,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
 
               {detailTab === "versions" && (
                 <div className="space-y-3 text-sm">
-                  <h3 className="font-medium">Effective Version Lineage</h3>
+                  <h3 className="font-semibold">Effective Version Lineage</h3>
                   {selectedItem.agreement.effectiveVersions.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
                       Not yet activated. Effective version 1 is created once signed-copy verification
@@ -484,7 +484,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                               {ver.termsSnapshot.termEndDate ?? "—"} · Notice window:{" "}
                               {ver.termsSnapshot.noticeWindowDays ?? 0} day(s)
                             </p>
-                            <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                               Signed SHA-256: {ver.signedCopyChecksum.slice(0, 24)}...
                             </p>
                           </li>
@@ -498,7 +498,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
               {detailTab === "commitments" && (
                 <div className="space-y-4 text-sm">
                   <div>
-                    <h3 className="font-medium">Structured Commitments & Obligations</h3>
+                    <h3 className="font-semibold">Structured Commitments & Obligations</h3>
                     {selectedItem.agreement.commitments.length === 0 ? (
                       <p className="mt-1 text-xs text-muted-foreground">
                         No commitments extracted for this agreement yet.
@@ -527,7 +527,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                   {selectedItem.activeRenewalDecision && (
                     <div className="rounded-md border border-border p-3 text-xs">
                       <div className="flex items-center justify-between">
-                        <h3 className="font-medium">Active Renewal Decision</h3>
+                        <h3 className="font-semibold">Active Renewal Decision</h3>
                         <Badge
                           variant={
                             selectedItem.activeRenewalDecision.missedNoticeDeadline
@@ -551,7 +551,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
 
                   {selectedItem.schedule && (
                     <div>
-                      <h3 className="font-medium">Scheduled Notice & Commitment Reminders</h3>
+                      <h3 className="font-semibold">Scheduled Notice & Commitment Reminders</h3>
                       <ul className="mt-2 space-y-1.5 text-xs">
                         {selectedItem.schedule.reminders.map((rem) => (
                           <li

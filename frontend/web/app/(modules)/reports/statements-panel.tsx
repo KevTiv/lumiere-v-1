@@ -210,7 +210,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
 
       {selected ? (
         <>
-          {!hideSelector && <h2 className="hidden text-lg font-semibold print:block">
+          {!hideSelector && <h2 className="hidden text-base font-semibold print:block">
             {typeof selected.row.name === "string" && selected.row.name !== "" ? selected.row.name : `#${selected.id}`}
           </h2>}
           <ReportContextBar

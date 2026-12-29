@@ -354,7 +354,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     </form>
     {currentPreview ? <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
-        <h2 ref={previewHeading} tabIndex={-1} className="scroll-mt-20 text-xl font-semibold [overflow-wrap:anywhere]">
+        <h2 ref={previewHeading} tabIndex={-1} className="scroll-mt-20 text-base font-semibold [overflow-wrap:anywhere]">
           {currentPreview.definition.title}
         </h2>
         <p className="text-sm text-muted-foreground">

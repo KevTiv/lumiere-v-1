@@ -401,7 +401,7 @@ export function PageCompositionGallery({
                 className="min-w-0 space-y-4 bg-muted/30 p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-medium">
+                  <h3 className="text-sm font-semibold">
                     {t("pageComposition.gallery.preview", {
                       defaultValue: "Widget preview",
                     })}

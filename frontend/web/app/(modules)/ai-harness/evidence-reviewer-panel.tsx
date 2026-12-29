@@ -312,7 +312,7 @@ function EvidenceReviewer({ companies, searchParams }: EvidenceReviewerPanelProp
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <BookOpenCheck />
-          <h2 className="text-xl font-semibold tracking-tight">{t("aiHarness.evidenceReviewer.title")}</h2>
+          <h2 className="text-base font-semibold tracking-tight">{t("aiHarness.evidenceReviewer.title")}</h2>
 
         </div>
         <p className="text-sm text-muted-foreground">

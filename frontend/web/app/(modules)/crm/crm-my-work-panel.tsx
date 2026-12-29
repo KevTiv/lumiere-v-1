@@ -97,7 +97,7 @@ export function CrmMyWorkPanel(props: Props) {
     <div className="space-y-(--group-gap)" data-testid="crm-my-work">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl space-y-1">
-          <h2 className="text-lg font-semibold">{t("crm.myWork.title")}</h2>
+          <h2 className="text-base font-semibold">{t("crm.myWork.title")}</h2>
           <p className="text-sm text-muted-foreground">{t("crm.myWork.description")}</p>
         </div>
         {props.canCreateLead && !props.hideCreateButton && (

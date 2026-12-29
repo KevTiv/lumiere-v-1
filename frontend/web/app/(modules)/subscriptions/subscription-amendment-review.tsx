@@ -158,7 +158,7 @@ export function SubscriptionAmendmentReview({ scope, subscription, amendments, l
   return (
     <section className="space-y-3 rounded-lg border p-4" aria-label={t('recordChanges.title')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-medium">{t('recordChanges.title')}</h2>
+        <h2 className="font-semibold">{t('recordChanges.title')}</h2>
         {entries.length === 1 ? <span className="text-sm text-muted-foreground">{entry.label}</span> : (
           <Select value={entry.id} onValueChange={setSelected}>
             <SelectTrigger aria-label={t('subscriptions.amendments.title')} className="h-auto min-h-(--control-height) max-w-full gap-2 text-start [&>span]:line-clamp-none">

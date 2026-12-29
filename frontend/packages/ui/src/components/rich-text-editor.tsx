@@ -308,7 +308,7 @@ function CharacterCounter({ editor, maxLength }: { editor: Editor; maxLength: nu
     <div
       aria-live="polite"
       className={cn(
-        "px-4 pb-2 text-right text-[11px] tabular-nums text-muted-foreground",
+        "px-4 pb-2 text-right text-xs tabular-nums text-muted-foreground",
         count >= maxLength && "text-destructive"
       )}
     >

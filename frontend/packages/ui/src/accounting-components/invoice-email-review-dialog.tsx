@@ -137,7 +137,7 @@ export function InvoiceEmailReviewDialog(props: InvoiceEmailReviewDialogProps) {
     <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
       <ErpModalContent size="record" closeButtonProps={{ disabled: pending || checking || pdfPending, 'aria-label': 'Close email review' }} data-testid="invoice-email-review">
         <ErpModalHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg font-semibold"><Mail className="size-5" />{props.purpose === 'reminder' ? 'Review payment reminder' : 'Review invoice email'}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 text-base font-semibold"><Mail className="size-5" />{props.purpose === 'reminder' ? 'Review payment reminder' : 'Review invoice email'}</DialogTitle>
           <DialogDescription>Review the recipient and exact message before adding one email to the queue.</DialogDescription>
         </ErpModalHeader>
         <ErpModalBody>

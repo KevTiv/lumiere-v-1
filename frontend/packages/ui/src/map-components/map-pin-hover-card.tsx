@@ -60,7 +60,7 @@ export function MapPinHoverCard({ pin, layer, className }: MapPinHoverCardProps)
             const variant = (field.badgeVariants?.[variantKey] ?? "secondary") as
               | "default" | "secondary" | "destructive" | "outline"
             const label = field.badgeLabels?.[variantKey] ?? variantKey
-            rendered = <Badge variant={variant} className="text-[11px]">{label}</Badge>
+            rendered = <Badge variant={variant} className="text-xs">{label}</Badge>
           } else if (field.type === "currency") {
             rendered = (
               <span className="text-xs font-medium text-foreground">

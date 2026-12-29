@@ -225,7 +225,7 @@ export function GuidedImportResultPanel({
           {activeJob ? <SubmittedImportLinks key={activeJob.id} job={activeJob} organizationId={orgId} companyId={companyId} receipt={latestReceipt} /> : null}
           {activeJob && activeJob.status !== "rolled_back" && latestReceipt?.entity === "sale_order" && latestReceipt.records?.length && latestReceipt.jobId === importedJobId ? (
             <section className="space-y-2" data-testid="guided-import-saved-orders">
-              <h4 className="text-sm font-medium">{t("settings.import.savedOrders")}</h4>
+              <h4 className="text-sm font-semibold">{t("settings.import.savedOrders")}</h4>
               <ul className="max-h-52 space-y-1 overflow-y-auto rounded border p-2 text-sm">
                 {latestReceipt.records?.map(({ recordId, rowNumber }) => (
                   <li key={recordId}>

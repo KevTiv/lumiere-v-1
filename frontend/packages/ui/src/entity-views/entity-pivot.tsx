@@ -257,7 +257,7 @@ export function EntityPivotView({
 
           {firstMeasure ? (
             <div className="space-y-2" data-testid="entity-pivot-chart">
-              <h4 className="text-sm font-medium text-foreground">
+              <h4 className="text-sm font-semibold text-foreground">
                 {labels.chartTitle(firstMeasure.label)}
               </h4>
               <ul className="space-y-1.5">

@@ -114,7 +114,7 @@ export function CompanySwitcher({
           L
         </span>
         {!collapsed ? (
-          <span className="truncate text-[13.5px] font-semibold tracking-tight">
+          <span className="truncate text-sm font-semibold tracking-tight">
             {t("nav.erpSystem")}
           </span>
         ) : null}
@@ -139,7 +139,7 @@ export function CompanySwitcher({
         <span className={cn("flex shrink-0 items-center justify-center rounded-md", isTopHeader ? "size-5 text-header-foreground/70" : "size-7 bg-muted text-muted-foreground")}>
           <Loader2 className="size-3.5 animate-spin" />
         </span>
-        {!collapsed ? <span className={cn("truncate", isTopHeader ? "text-xs" : "text-[13px]")}>{t("nav.companySwitcher.loading")}</span> : null}
+        {!collapsed ? <span className={cn("truncate", isTopHeader ? "text-xs" : "text-sm")}>{t("nav.companySwitcher.loading")}</span> : null}
       </div>
     )
   }
@@ -160,7 +160,7 @@ export function CompanySwitcher({
             L
           </span>
           {!collapsed ? (
-            <span className="truncate text-[13.5px] font-semibold tracking-tight">
+            <span className="truncate text-sm font-semibold tracking-tight">
               {t("nav.erpSystem")}
             </span>
           ) : null}
@@ -180,16 +180,16 @@ export function CompanySwitcher({
           title={label}
           data-testid="company-switcher-static"
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-[11px] font-bold tracking-wide text-sidebar-primary-foreground">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-bold tracking-wide text-sidebar-primary-foreground">
             {companyInitials(label)}
           </span>
           {!collapsed ? (
             <span className="min-w-0 flex-1 text-left">
-              <span className="block truncate text-[13.5px] font-semibold leading-tight tracking-tight text-sidebar-foreground">
+              <span className="block truncate text-sm font-semibold leading-tight tracking-tight text-sidebar-foreground">
                 {label}
               </span>
               {subtitle ? (
-                <span className="block truncate text-[11.5px] leading-tight text-muted-foreground">
+                <span className="block truncate text-xs leading-tight text-muted-foreground">
                   {subtitle}
                 </span>
               ) : null}
@@ -241,7 +241,7 @@ export function CompanySwitcher({
           data-testid="company-switcher-trigger"
         >
           {isHeader ? (
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-[11px] font-bold tracking-wide text-sidebar-primary-foreground">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-bold tracking-wide text-sidebar-primary-foreground">
               {companyInitials(currentLabel)}
             </span>
           ) : (
@@ -255,13 +255,13 @@ export function CompanySwitcher({
                     "block truncate leading-tight",
                     isTopHeader
                       ? "text-xs font-medium text-header-foreground"
-                      : "text-[13.5px] font-semibold tracking-tight text-sidebar-foreground",
+                      : "text-sm font-semibold tracking-tight text-sidebar-foreground",
                   )}
                 >
                   {currentLabel}
                 </span>
                 {isHeader && currentSub ? (
-                  <span className="block truncate text-[11.5px] font-normal leading-tight text-muted-foreground">
+                  <span className="block truncate text-xs font-normal leading-tight text-muted-foreground">
                     {currentSub}
                   </span>
                 ) : null}
@@ -288,11 +288,11 @@ export function CompanySwitcher({
               className="flex items-center gap-2.5 py-2"
               data-testid={`company-switcher-option-${id}`}
             >
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold text-foreground">
+              <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold text-foreground">
                 {companyInitials(label)}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium leading-tight">{label}</p>
+                <p className="truncate text-sm font-medium leading-tight">{label}</p>
                 <p className="truncate text-xs leading-tight text-muted-foreground">
                   {sub ?? `#${id}`}
                 </p>
@@ -307,7 +307,7 @@ export function CompanySwitcher({
           <>
             <DropdownMenuSeparator />
             <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-              <span className="flex size-4 items-center justify-center rounded-sm bg-primary text-[11px] font-bold text-primary-foreground">
+              <span className="flex size-4 items-center justify-center rounded-sm bg-primary text-xs font-bold text-primary-foreground">
                 L
               </span>
               <span>{t("nav.erpSystem")}</span>

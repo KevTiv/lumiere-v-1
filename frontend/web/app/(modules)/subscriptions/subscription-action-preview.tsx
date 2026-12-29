@@ -22,7 +22,7 @@ export function SubscriptionActionPreview({ action, subscription, values, invoic
   const nextDate = kpiDate(subscription.recurringNextDate ?? subscription.recurring_next_date);
   const item = (label: string, value: string) => <div><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value}</dd></div>;
   return <section className="space-y-4 rounded-lg border p-4" aria-label={t('subscriptions.workflow.actionReview')} data-testid="subscription-action-preview">
-    <h3 className="font-medium">{t('subscriptions.workflow.actionReview')}</h3>
+    <h3 className="font-semibold">{t('subscriptions.workflow.actionReview')}</h3>
     <p className="text-sm">{t(`subscriptions.workflow.effects.${action}`)}</p>
     <dl className="space-y-3 text-sm">
       {item(t('subscriptions.workflow.contract'), String(subscription.code ?? subscription.id))}

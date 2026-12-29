@@ -244,7 +244,7 @@ function SegmentRuleEditor({ organization, segmentId, memberCount }: {
       ) : null}
       {reviewOpen && editingAllowed ? (
         <section className="space-y-2 rounded-md border p-3 text-sm">
-          <h3 className="font-medium">{t("crm.segments.replacementTitle", { defaultValue: "Rules after saving" })}</h3>
+          <h3 className="font-semibold">{t("crm.segments.replacementTitle", { defaultValue: "Rules after saving" })}</h3>
           <ul className="list-disc pl-5">{next.map((rule, index) => <li key={index}>{describe(rule)}</li>)}</ul>
           <p>{next.length
             ? t("crm.segments.replacementImpact", { defaultValue: "These rules replace the current rules. Existing membership changes when you evaluate the new rules." })

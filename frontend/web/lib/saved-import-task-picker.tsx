@@ -137,7 +137,7 @@ export function SavedImportTaskPicker({
                 className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3"
               >
                 <div className="min-w-0 flex-1 basis-48">
-                  <h3 className="break-words text-sm font-medium">{savedImportGoal(t, task)}</h3>
+                  <h3 className="break-words text-sm font-semibold">{savedImportGoal(t, task)}</h3>
                   <FileIdentity fileName={task.files[0]?.fileName} />
                   {checkingRun ? (
                     <span className="text-sm text-muted-foreground">{t("settings.importOperator.checkingResult")}</span>

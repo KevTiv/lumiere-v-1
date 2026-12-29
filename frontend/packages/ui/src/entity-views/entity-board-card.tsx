@@ -27,7 +27,7 @@ export function EntityBoardCard({ row, card }: EntityBoardCardProps) {
 
   return (
     <>
-      <h4 className="text-sm font-medium text-foreground line-clamp-2 mb-2 [overflow-wrap:anywhere]">
+      <h4 className="text-sm font-semibold text-foreground line-clamp-2 mb-2 [overflow-wrap:anywhere]">
         {title}
       </h4>
 

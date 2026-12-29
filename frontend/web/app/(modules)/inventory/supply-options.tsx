@@ -51,7 +51,7 @@ function TransferSources(request: SupplyScenario) {
   const qty = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 })
   return (
     <div className="space-y-1">
-      <h4 className="font-medium">
+      <h4 className="font-semibold">
         {t("operationalWorkspaces.supply.transfer", { defaultValue: "Internal transfer" })}
       </h4>
       {options.length === 0 && (
@@ -130,7 +130,7 @@ function VendorSources(request: SupplyScenario) {
   const qty = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 })
   return (
     <div className="space-y-1">
-      <h4 className="font-medium">
+      <h4 className="font-semibold">
         {t("operationalWorkspaces.supply.vendor", { defaultValue: "Supplier offers" })}
       </h4>
       {options.length === 0 && (

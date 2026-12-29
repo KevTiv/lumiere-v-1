@@ -31,7 +31,7 @@ function ImportPreview({ history, attach }: { history: RegisterHistory; attach?:
   const { timestamp, proposal, alreadyLinked } = source.imported;
   return (
     <section className="space-y-3 rounded-lg border p-4">
-      <h3 className="font-medium">{t('pos.cash.unverified', { defaultValue: 'User-supplied WhatsApp history · Unverified sender' })}</h3>
+      <h3 className="font-semibold">{t('pos.cash.unverified', { defaultValue: 'User-supplied WhatsApp history · Unverified sender' })}</h3>
       <p className="break-words">{[source.imported.source, timestamp, source.contact].filter(Boolean).join(' · ')}</p>
       <blockquote className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 px-3 py-2 text-muted-foreground">{source.body}</blockquote>
       <div className="space-y-1">
@@ -108,7 +108,7 @@ function ReportHistory({ events, imports, allowReview, onReview }: {
   };
   return (
     <section className="space-y-3 rounded-lg border p-4 text-sm">
-      <h3 className="font-medium">{t('pos.cash.history', { defaultValue: 'Report history' })}</h3>
+      <h3 className="font-semibold">{t('pos.cash.history', { defaultValue: 'Report history' })}</h3>
       {imports?.map((evidence) => (
         <div className="rounded-md bg-muted/50 p-3" key={evidence.recordedAt + evidence.actorId}>
           <p>{t('pos.cash.importEvidence', { defaultValue: 'User-supplied historical count · Unverified' })}{evidence.revision != null && ' · #' + evidence.revision}</p>

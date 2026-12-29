@@ -119,7 +119,7 @@ export function HelpdeskTicketDialog({
           />
           {discussion ? (
             <section className="border-t border-border/50 pt-4" data-testid="helpdesk-ticket-discussion">
-              <h3 className="mb-3 text-sm font-medium">{t("helpdesk.discussion", { defaultValue: "Discussion" })}</h3>
+              <h3 className="mb-3 text-sm font-semibold">{t("helpdesk.discussion", { defaultValue: "Discussion" })}</h3>
               {discussion}
             </section>
           ) : null}

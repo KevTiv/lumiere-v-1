@@ -266,7 +266,7 @@ export function DeliveryProblem({
       className="space-y-2 rounded-md border border-destructive/40 p-3 [overflow-wrap:anywhere]"
       data-testid="workflow-delivery-problem"
     >
-      <h4 className="font-medium">
+      <h4 className="font-semibold">
         {problem.reconciliation ? t("workflowRun.reconcile") : t("workflowRun.exhausted")}
       </h4>
       <p>
@@ -428,7 +428,7 @@ export function WorkflowRunPanel({
         />
       ))}
       <section className="space-y-2" data-testid="workflow-instance-decision-history">
-        <h3 className="font-medium">{t("workflowRun.history")}</h3>
+        <h3 className="font-semibold">{t("workflowRun.history")}</h3>
         <Unavailable state={runtime.events.state} />
         {runtime.events.state.status === "ready" && !decisions.length ? <p>{t("workflowRun.empty")}</p> : null}
         <ol className="space-y-2 border-l pl-3 text-xs">

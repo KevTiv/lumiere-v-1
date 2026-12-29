@@ -555,7 +555,7 @@ export function BudgetsWorkspace({
 
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-medium">
+                    <h4 className="text-sm font-semibold">
                       {t("accounting.budgets.workspace.linesTitle")}
                     </h4>
                     {selectedState === "Draft" && (

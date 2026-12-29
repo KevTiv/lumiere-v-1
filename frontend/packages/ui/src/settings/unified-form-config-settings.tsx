@@ -169,7 +169,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
       <div className={cn("space-y-(--group-gap)", className)}>
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-semibold">{t("settings.formConfig.title")}</h3>
+            <h3 className="text-base font-semibold">{t("settings.formConfig.title")}</h3>
             <p className="text-sm text-muted-foreground">{t("settings.formConfig.description")}</p>
           </div>
           <div className="relative">
@@ -231,7 +231,7 @@ export function UnifiedFormConfigSettings({ className }: UnifiedFormConfigSettin
             {t("settings.formConfig.backToModules")}
           </Button>
           <div>
-            <h3 className="text-lg font-semibold">
+            <h3 className="text-base font-semibold">
               {t("settings.formConfig.moduleForms", { name: module?.name })}
             </h3>
             <p className="text-sm text-muted-foreground">{t("settings.formConfig.selectForm")}</p>
@@ -529,7 +529,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
           {t("settings.formConfig.backToForms")}
         </Button>
         <div className="flex-1">
-          <h3 className="text-lg font-semibold">{formEntry.name}</h3>
+          <h3 className="text-base font-semibold">{formEntry.name}</h3>
           <p className="text-sm text-muted-foreground">{formEntry.description}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

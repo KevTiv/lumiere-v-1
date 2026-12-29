@@ -538,7 +538,7 @@ function SavedRecord({
       <HistoryFieldDiff fields={fields} />
       {record.facts.kind === 'shop_sale' && record.facts.duplicateApprovals?.length ? (
         <section className="space-y-2 rounded-md border p-3">
-          <h3 className="text-sm font-medium">{t('moduleRecords.savedDuplicateApprovals')}</h3>
+          <h3 className="text-sm font-semibold">{t('moduleRecords.savedDuplicateApprovals')}</h3>
           <ul className="space-y-2">
             {record.facts.duplicateApprovals.map(({ approvedAt, note, recordIds }) => (
               <li key={approvedAt} className="space-y-1 text-sm">

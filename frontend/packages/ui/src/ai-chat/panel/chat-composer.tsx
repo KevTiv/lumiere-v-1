@@ -215,14 +215,14 @@ export function ChatComposer({
               <AtSign className="h-2.5 w-2.5" />
               <span>{t("aiChat.commands")}</span>
               <span className="ml-auto flex items-center gap-1">
-                <kbd className="px-1 py-0.5 bg-muted rounded text-[11px]">Tab</kbd>
+                <kbd className="px-1 py-0.5 bg-muted rounded text-xs">Tab</kbd>
               </span>
             </div>
           </div>
           <div className="p-1">
             {Object.entries(groupedCommands).map(([category, cmds]) => (
               <div key={category} className="mb-1.5 last:mb-0">
- <div className="px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+ <div className="px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                   {category}
                 </div>
                 {cmds.map((cmd) => {
@@ -237,7 +237,7 @@ export function ChatComposer({
                         globalIndex === selectedCommandIndex ? "bg-accent text-accent-foreground" : "hover:bg-muted/50",
                       )}
                     >
-                      <div className={cn("w-5 h-5 rounded flex items-center justify-center border text-[11px]", categoryColors[cmd.category])}>
+                      <div className={cn("w-5 h-5 rounded flex items-center justify-center border text-xs", categoryColors[cmd.category])}>
                         {iconMap[cmd.icon] || <Command className="h-3 w-3" />}
                       </div>
                       <div className="flex-1 min-w-0">

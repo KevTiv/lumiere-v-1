@@ -1331,7 +1331,7 @@ export function ProposalWorkspace({
             <ArrowLeft className="h-4 w-4" />
           </Link>
 
-          <h1 data-testid="proposal-workspace-title" className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{proposalTitle}</h1>
+          <h1 data-testid="proposal-workspace-title" className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{proposalTitle}</h1>
 
           <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
             <PresenceBar

@@ -12,7 +12,7 @@ export function MissingOrganization() {
   return (
     <div className="flex min-h-[40vh] flex-col items-center justify-center gap-4 px-6 text-center">
       <div className="max-w-md space-y-2">
-        <h1 className="text-lg font-semibold tracking-tight">
+        <h1 className="text-xl font-semibold tracking-tight">
           {t("common.noOrganization.title")}
         </h1>
         <p className="text-muted-foreground text-sm leading-relaxed">

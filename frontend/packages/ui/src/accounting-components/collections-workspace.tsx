@@ -56,7 +56,7 @@ export function CollectionsWorkspace({ invoices, scope, currencyOptions = [], da
     && `${row.invoice.name ?? ''} ${row.invoice.invoicePartnerDisplayName ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const summaries = accountingCurrencySummaries(visible.map((row) => row.invoice), currencyOptions);
   return <section className="space-y-4" aria-label="Collections workspace">
-    <div><h2 className="text-lg font-semibold">Collections</h2><p className="mt-1 text-sm text-muted-foreground">Review overdue customer invoices and prepare one reminder at a time. Each reminder requires a recipient and an exact message review before queueing.</p></div>
+    <div><h2 className="text-base font-semibold">Collections</h2><p className="mt-1 text-sm text-muted-foreground">Review overdue customer invoices and prepare one reminder at a time. Each reminder requires a recipient and an exact message review before queueing.</p></div>
     <ModuleDataNotice state={dataState} />
     {dataState.status === 'loading' ? <p role="status">Loading overdue invoices…</p> : null}
     {ready ? <>

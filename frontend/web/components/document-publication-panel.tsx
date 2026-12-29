@@ -427,7 +427,7 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="break-words font-medium">
+          <h3 className="break-words font-semibold">
             {t("documents.publications.company", {
               defaultValue: "Company publications · {{company}}",
               company,
@@ -655,7 +655,7 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
             </div>
             {row.comments?.length || row.reviewNote ? (
               <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
-                <h4 className="font-medium">
+                <h4 className="font-semibold">
                   {t("documents.publications.discussion", {
                     defaultValue: "Private review",
                   })}

@@ -120,7 +120,7 @@ export function KpiStrip({ tiles, loading = false, className }: KpiStripProps) {
                   <span
                     className={cn(
                       workspaceStyles.metricValue,
-                      "min-w-0 text-lg leading-6",
+                      "min-w-0 text-xl leading-6",
                       toneValueClass[tile.tone ?? "default"],
                     )}
                     data-testid={`kpi-tile-${tile.key}-value`}
