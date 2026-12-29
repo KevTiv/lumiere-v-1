@@ -393,7 +393,7 @@ function ReleasedCreateInvoiceModal({
     <ErpModalContent size="document" data-testid="create-invoice-modal" className="h-[min(94dvh,60rem)] sm:w-[min(92.5rem,calc(100%-3rem))]">
       <ErpModalHeader><DialogTitle className="text-xl font-semibold tracking-tight">{t(`accounting.forms.${copyKey}.createTitle`)}</DialogTitle><DialogDescription>Prepare the details and review the document before saving a draft.</DialogDescription></ErpModalHeader>
       <ErpModalBody ref={scrollBodyRef} data-testid="create-invoice-scroll-body">
-      {error ? <div className="space-y-2 rounded-md border bg-destructive/5 p-3 text-sm [overflow-wrap:anywhere]"><p role="alert" className="text-destructive">{error}</p>{onExplainError ? <Button type="button" variant="outline" size="sm" onClick={() => onExplainError(error)}>{t("common.explainError", { defaultValue: "Explain this error" })}</Button> : null}</div> : null}
+      {error ? <div className="space-y-2 rounded-(--panel-radius) border bg-destructive/5 p-(--panel-padding) text-sm [overflow-wrap:anywhere]"><p role="alert" className="text-destructive">{error}</p>{onExplainError ? <Button type="button" variant="outline" size="sm" onClick={() => onExplainError(error)}>{t("common.explainError", { defaultValue: "Explain this error" })}</Button> : null}</div> : null}
       {assistantRequest ? <AssistantFormProposals key={`${assistantRequest.scopeKey}:${formId}`} scopeKey={assistantRequest.scopeKey} prompt={assistantRequest.prompt} companyId={Number(companyId)} entityType="account_move" formId={formId} blocked={locked || saving || companyMismatch || !personalizationReady} fields={[
         { name: "partnerId", label: kind === "bill" ? t("accounting.workflowGuide.vendor", { defaultValue: "Vendor" }) : t("accounting.workflowGuide.customer", { defaultValue: "Customer" }), type: "select", required: true, options: partnerOptions },
         { name: "invoiceDate", label: t("accounting.authoring.invoiceDate", { defaultValue: "Invoice date" }), type: "date", required: true },
@@ -414,10 +414,10 @@ function ReleasedCreateInvoiceModal({
       }} /> : null}
       <FinanceReviewWorkspace previewTabTestId="create-invoice-preview-toggle" editor={
       <div className="min-w-0">
-      {companyMismatch ? <p role="alert" className="mb-4 rounded-md border p-3 text-sm">This draft belongs to company #{String(draftCompanyId)}. Switch back to continue. Your entries and any previous action are preserved.</p> : null}
+      {companyMismatch ? <p role="alert" className="mb-(--section-gap) rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">This draft belongs to company #{String(draftCompanyId)}. Switch back to continue. Your entries and any previous action are preserved.</p> : null}
       {kind === "invoice" ? <ModuleDataNotice state={personalizationState} /> : null}
-      {defaultsChanged ? <div role="status" className="mb-4 space-y-2 rounded-md border p-3 text-sm"><p>Company invoice settings changed. Review the latest defaults before saving. Your explicit changes and notes will be kept.</p><Button variant="outline" disabled={locked || saving} onClick={() => setDocumentDefaults(currentDefaults())}>Apply current invoice defaults</Button></div> : null}
-      {accountingChoicesChanged ? <div role="status" className="mb-4 space-y-2 rounded-md border p-3 text-sm"><p>{t("accounting.authoring.choicesChanged", { defaultValue: "Accounting choices changed. Your selections are retained. Review the journal and accounts before saving." })}</p><Button variant="outline" disabled={locked || saving || companyMismatch || !accountingSelectionsValid} onClick={() => {
+      {defaultsChanged ? <div role="status" className="mb-(--section-gap) space-y-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm"><p>Company invoice settings changed. Review the latest defaults before saving. Your explicit changes and notes will be kept.</p><Button variant="outline" disabled={locked || saving} onClick={() => setDocumentDefaults(currentDefaults())}>Apply current invoice defaults</Button></div> : null}
+      {accountingChoicesChanged ? <div role="status" className="mb-(--section-gap) space-y-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm"><p>{t("accounting.authoring.choicesChanged", { defaultValue: "Accounting choices changed. Your selections are retained. Review the journal and accounts before saving." })}</p><Button variant="outline" disabled={locked || saving || companyMismatch || !accountingSelectionsValid} onClick={() => {
         setFormEdited(true); setJournalSuggested(false); setCounterpartSuggested(false)
         setLineItems((previous) => previous.map((line) => ({ ...line, accountSource: "selected" })))
       }}>{t("accounting.authoring.keepChoices", { defaultValue: "Keep current accounting choices" })}</Button></div> : null}
@@ -492,7 +492,7 @@ function ReleasedCreateInvoiceModal({
         })}</div> : null}
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3 border-t pt-(--section-gap)"><h3 className="font-semibold">{t("accounting.forms.newInvoice.lineItems")}</h3><Button type="button" variant="outline" size="sm" onClick={() => setLineItems((previous) => [...previous, newLine(crypto.randomUUID())])}><Plus className="mr-2 h-4 w-4" />{t("accounting.forms.newInvoice.addItem")}</Button></div>
-          {lineItems.map((line, index) => <div key={line.id} className="rounded-lg border bg-muted/15 p-(--panel-padding)">
+          {lineItems.map((line, index) => <div key={line.id} className="rounded-(--panel-radius) border bg-muted/15 p-(--panel-padding)">
  <div className="mb-4 flex items-center justify-between"><span className="text-xs font-medium text-muted-foreground">Item {index + 1}</span><Button type="button"aria-label={`Remove item ${index + 1}`} variant="ghost"size="icon"disabled={lineItems.length === 1} onClick={() => setLineItems((previous) => previous.filter((item) => item.id !== line.id))}><Trash2 className="h-4 w-4"/></Button></div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <FieldSelect label="Product" value={line.productId || NONE} onChange={(value) => chooseProduct(line, value)} options={[{ value: NONE, label: "No product" }, ...productOptions]} />
@@ -722,7 +722,7 @@ function LegacyCreateInvoiceModal({
           <div className="space-y-2"><Label htmlFor="legacy-invoice-date">{documentKind === "bill" ? "Bill Date" : "Invoice Date"}</Label><DatePicker id="legacy-invoice-date" value={invoiceDate} onChange={(value) => setInvoiceDate(value)} /></div>
           <div className="space-y-2"><Label htmlFor="legacy-invoice-due-date">Due Date</Label><DatePicker id="legacy-invoice-due-date" min={invoiceDate} value={dueDate} onChange={(value) => setDueDate(value)} /></div>
         </div>
-        <div className="grid grid-cols-1 gap-3 rounded-md border p-3 @2xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 rounded-(--panel-radius) border p-(--panel-padding) @2xl:grid-cols-5">
           <div className="space-y-2 @2xl:col-span-2"><Label htmlFor="legacy-line-description">Description</Label><Input id="legacy-line-description" data-testid="create-invoice-line-description" value={line.description} onChange={(event) => setLine((value) => ({ ...value, description: event.target.value }))} /></div>
           <div className="space-y-2"><Label htmlFor="legacy-line-quantity">Qty</Label><Input id="legacy-line-quantity" type="number" min={0.000001} step="any" value={line.quantity} onChange={(event) => setLine((value) => ({ ...value, quantity: Number(event.target.value) }))} /></div>
           <div className="space-y-2"><Label htmlFor="legacy-line-price">Unit price</Label><Input id="legacy-line-price" data-testid="create-invoice-line-unit-price" type="number" min={0} step="0.01" value={line.unitPrice} onChange={(event) => setLine((value) => ({ ...value, unitPrice: Number(event.target.value) }))} /></div>
@@ -750,5 +750,5 @@ function formatLegacyAmount(value: number, currencyCode?: string): string {
 }
 
 function ReadinessMessage({ children }: { children: string }) {
-  return <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" role="status">{children}</p>
+  return <p className="rounded-(--panel-radius) border border-destructive/40 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive" role="status">{children}</p>
 }

@@ -223,7 +223,7 @@ export function ConsolidationWorkspace({
               {t("accounting.consolidation.accounts.empty")}
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
+            <div className="overflow-x-auto ">
               <Table pagination={false}>
                 <TableHeader>
                   <TableRow>
@@ -298,7 +298,7 @@ export function ConsolidationWorkspace({
               {t("accounting.consolidation.journals.empty")}
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
+            <div className="overflow-x-auto ">
               <Table pagination={false}>
                 <TableHeader>
                   <TableRow>
@@ -410,7 +410,7 @@ export function ConsolidationWorkspace({
                   {t("accounting.consolidation.elimination.empty")}
                 </p>
               ) : (
-                <div className="overflow-x-auto rounded-md border">
+                <div className="overflow-x-auto ">
                   <Table pagination={false}>
                     <TableHeader>
                       <TableRow>

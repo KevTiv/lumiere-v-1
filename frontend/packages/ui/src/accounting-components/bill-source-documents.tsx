@@ -35,7 +35,7 @@ function ScopedBillSourceDocuments(props: BillSourceDocumentsProps) {
   const linked = useMemo(() => props.sourceState.status === "ready" ? billSourceDocuments(props.documents, { organizationId: props.organizationId, companyId: props.companyId, billId: props.billId }) : null, [props.documents, props.organizationId, props.companyId, props.billId, props.sourceState.status])
   const busy = submitting || props.uploadState?.phase === "pending"
   const blocked = busy || props.uploadState?.phase === "unknown" || props.sourceState.status !== "ready" || linked == null
-  return <section className="space-y-3 rounded-md border bg-muted/20 p-3" aria-label={t("accounting.billDocuments.title", { defaultValue: "Supplier documents and receipts" })}>
+  return <section className="space-y-3 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)" aria-label={t("accounting.billDocuments.title", { defaultValue: "Supplier documents and receipts" })}>
     <h4 className="text-sm font-medium">{t("accounting.billDocuments.title", { defaultValue: "Supplier documents and receipts" })}</h4>
     {props.sourceState.status !== "ready" ? props.sourceState.status === "loading" ? <p role="status" className="text-sm">{t("common.loading", { defaultValue: "Loading…" })}</p> : <ModuleDataNotice state={props.sourceState} /> : linked == null ? <p role="alert" className="text-sm text-destructive">{t("accounting.billDocuments.scopeUnavailable", { defaultValue: "Document links or ownership could not be verified. Refresh before attaching a file." })}</p> : <>
       {linked.length ? (
