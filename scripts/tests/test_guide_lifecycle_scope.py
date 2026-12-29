@@ -2,10 +2,9 @@ import importlib.util
 import os
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
-
-from circleci_pipeline import CI, PIPELINE, catalog, load
 
 spec = importlib.util.spec_from_file_location(
     "guide_scope", Path(__file__).resolve().parents[1] / "guide-lifecycle-scope.py"
@@ -31,7 +30,7 @@ class GuideScopeTests(unittest.TestCase):
             "frontend/web/app/(modules)/modules-shell.tsx",
             "frontend/web/lib/erp-ai-context.tsx",
             "scripts/run-guide-lifecycle.mjs",
-            ".circleci/pipeline.yml",
+            ".github/workflows/e2e-smoke.yml",
         ):
             with self.subTest(path=path):
                 self.assertTrue(scope.guide_relevant([path]))
@@ -71,19 +70,22 @@ class GuideScopeTests(unittest.TestCase):
                 )
                 self.assertEqual(output.read_text().splitlines()[-1], f"run_guides={'true' if index else 'false'}")
 
-    def test_required_gate_waits_for_the_selected_acceptance(self):
-        # CircleCI starts a job only after everything it requires succeeded, so a
-        # failed or cancelled acceptance keeps the required gate from passing.
-        self.assertIn("guide-lifecycle", catalog()["e2e-gate"][1]["requires"])
-        plan = load(CI / "scripts/plan.py")
-        for path, selected in (("docs/unrelated.md", False),
-                               ("api-server/src/routes/knowledge_guides.rs", True)):
-            with self.subTest(path=path):
-                jobs, _ = plan.select_automatic([path], "pull_request")
-                config = plan.render(PIPELINE, jobs, workflow="validate", lanes=[{"suite": "p0"}])
-                (gate,) = [plan.entry(item)[2] for item in config["workflows"]["validate"]["jobs"]
-                           if plan.entry(item)[0] == "e2e-gate"]
-                self.assertEqual("guide-lifecycle" in gate["requires"], selected)
+    def test_required_gate_rejects_missing_failed_or_cancelled_acceptance(self):
+        workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/e2e-smoke.yml").read_text()
+        start = workflow.index('          case "${{ needs.scope.outputs.run_guides }}:')
+        end = workflow.index("\n          esac", start) + len("\n          esac")
+        template = textwrap.dedent(workflow[start:end])
+        for selected, state, accepted in (
+            ("true", "success", True), ("false", "skipped", True),
+            ("true", "failure", False), ("true", "skipped", False),
+            ("true", "cancelled", False), ("", "success", False),
+        ):
+            with self.subTest(selected=selected, state=state):
+                script = template.replace("${{ needs.scope.outputs.run_guides }}", selected).replace(
+                    "${{ needs.guide-lifecycle.result }}", state
+                )
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], timeout=10)
+                self.assertEqual(result.returncode == 0, accepted)
 
 
 if __name__ == "__main__":

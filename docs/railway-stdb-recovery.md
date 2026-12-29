@@ -61,10 +61,10 @@ STDB_BACKUP_DESTINATION=backup:${{spacetimedb-backups.BUCKET}}/production
 
 ## Capture a portable backup
 
-Trigger a CircleCI pipeline on `main` with
-[`action=publish-recovery-image`](guides/circleci.md#running-something-by-hand). It exercises a synthetic backup and restore
+Run the [SpacetimeDB recovery drill](../.github/workflows/test-stdb-recovery.yml)
+from `main` with **Run workflow**. It exercises a synthetic backup and restore
 using an isolated S3 bucket, then publishes the recovery image to GHCR. Take the
-digest from the job summary and verify the source and recovery environments
+digest from the workflow summary and verify the source and recovery environments
 can pull it. Rehearse that exact digest on a disposable deployment with synthetic
 data and Railway bucket references before enabling production capture. The existing
 production entrypoint hands control to the database process, so stopping that

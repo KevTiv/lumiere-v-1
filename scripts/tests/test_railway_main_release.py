@@ -5,8 +5,6 @@ import subprocess
 import tempfile
 import unittest
 
-from circleci_pipeline import CI, catalog, command, index, load, text
-
 
 ROOT = Path(__file__).resolve().parents[2]
 SHA = "1" * 40
@@ -92,36 +90,32 @@ else:
 
 class MainReleaseWorkflowTests(unittest.TestCase):
     def test_ci_and_all_builds_gate_the_release(self):
-        jobs = catalog()
-        gates = ["ci-gate", "e2e-gate"]
-        images = {"release-image-rust-runtime", "release-image-stdb-publisher", "release-image-web",
-                  "release-image-api-gateway", "release-image-chromium-worker"}
-        self.assertEqual(set(jobs["release-main"][1]["requires"]), images)
-        self.assertEqual(jobs["release-image-stdb-publisher"][1]["requires"], ["release-production-module"])
-        for name in {*images, "release-production-module"} - {"release-image-stdb-publisher"}:
-            self.assertEqual(jobs[name][1]["requires"], gates, name)
-        for name in {*images, "release-production-module"}:
-            self.assertTrue(jobs[name][1]["automatic-release"], name)
-        for name in images:
-            index(jobs[name][0], "stop-if-superseded")
-        automatic = command("release-stack", "Resolve automatic release inputs")
-        self.assertTrue(jobs["release-main"][1]["automatic"])
-        self.assertIn("REQUIRE_CURRENT_MAIN=true", automatic)
-        self.assertIn("RAILWAY_ENABLE_AI=true", automatic)
-
-    def test_only_main_releases_automatically(self):
-        plan = load(CI / "scripts/plan.py")
-        releases = {name for name in catalog() if "release" in name}
-        automatic, _ = plan.select_automatic(["docs/a.md"], "push")
-        self.assertEqual(releases & automatic, plan.RELEASE_JOBS)
-        self.assertFalse(releases & plan.select_automatic(None, "pull_request")[0])
+        workflow = (ROOT / ".github/workflows/release-main.yml").read_text()
+        for guard in ("workflows: [CI, E2E smoke]", "branches: [main]",
+                      "github.event.workflow_run.conclusion == 'success'",
+                      "github.event.workflow_run.event == 'push'",
+                      "github.event.workflow_run.head_repository.full_name == github.repository",
+                      "scripts/verify-release-gates.py",
+                      "--mode wait-ready",
+                      "needs: [revision, runtime, publisher, edge]",
+                      "require_current_main: true",
+                      "require_release_gates: true",
+                      "enable_ai: true"):
+            self.assertIn(guard, workflow)
+        for builder in ("build-rust-runtime-image.yml", "build-production-stdb-image.yml", "build-production-edge-images.yml"):
+            source = (ROOT / ".github/workflows" / builder).read_text()
+            self.assertIn("workflow_call:", source)
+            self.assertIn("inputs.release_sha || github.event.pull_request.head.sha || github.sha", source)
+            push = source.split("  push:", 1)[1].split("  pull_request:", 1)[0]
+            self.assertNotIn("main", push)
 
     def test_release_paths_share_production_lock_and_optional_worker_gates(self):
-        jobs = catalog()
-        locks = {jobs[name][1]["serial-group"] for name in ("release-main", "release-stack", "release-web")}
-        self.assertEqual(locks, {"<< pipeline.project.slug >>/railway-stack-production"})
-        self.assertIn('"$RAILWAY_ENABLE_OWNER_REPORTS" == true',
-                      command("release-stack", "Phase 8 — deploy provisioned owner-report worker"))
+        web = (ROOT / ".github/workflows/release-railway-web.yml").read_text()
+        stack = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        self.assertIn("group: railway-stack-production", web)
+        self.assertIn("group: railway-stack-${{ inputs.environment }}", stack)
+        self.assertIn("cancel-in-progress: false", stack)
+        self.assertIn("if: inputs.enable_owner_reports", stack)
         manifest = json.loads((ROOT / "infra/railway/production-eu-services.json").read_text())
         owner = next(s for s in manifest["services"] if s["name"] == "owner-report-worker")
         self.assertFalse(owner["required"])
@@ -129,11 +123,12 @@ class MainReleaseWorkflowTests(unittest.TestCase):
 
     def test_grounded_chat_acceptance_runs_independently_with_registry_fixtures(self):
         workflows = ROOT / ".github/workflows"
-        for name in ("release-stack", "release-web"):
-            with self.subTest(job=name):
-                release = text(name)
+        for name in ("release-main", "release-railway-stack", "release-railway-web"):
+            with self.subTest(workflow=name):
+                release = (workflows / f"{name}.yml").read_text()
                 self.assertNotIn("verify-grounded-chat", release)
                 self.assertNotIn("AI_CHAT_ACCEPTANCE", release)
+                self.assertNotIn("skip_grounded_chat", release)
                 self.assertNotIn("grounded-chat-nightly.yml", release)
 
         acceptance = (workflows / "grounded-chat-nightly.yml").read_text()

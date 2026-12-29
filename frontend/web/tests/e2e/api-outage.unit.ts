@@ -6,7 +6,7 @@ test("native CI outage rejects only the owned loopback API and removes that exac
   const commands: Array<[string, string[]]> = []
   const control = readApiOutageControl({
     E2E_API_OUTAGE_MODE: "loopback-reject",
-    CIRCLECI: "true",
+    GITHUB_ACTIONS: "true",
     CI: "true",
     LUMIERE_API_SERVER_URL: "http://127.0.0.1:8082",
   }, (command, args) => { commands.push([command, args]) })
@@ -28,15 +28,15 @@ test("native CI outage rejects only the owned loopback API and removes that exac
 
 test("native network faults fail closed outside the exact disposable CI target", () => {
   const allowed = {
-    E2E_API_OUTAGE_MODE: "loopback-reject", CIRCLECI: "true", CI: "true",
+    E2E_API_OUTAGE_MODE: "loopback-reject", GITHUB_ACTIONS: "true", CI: "true",
     LUMIERE_API_SERVER_URL: "http://127.0.0.1:8082",
   }
   for (const change of [
-    { CI: "false" }, { CIRCLECI: "false" },
+    { CI: "false" }, { GITHUB_ACTIONS: "false" },
     { LUMIERE_API_SERVER_URL: "https://api.example.com" },
     { LUMIERE_API_SERVER_URL: "http://127.0.0.1:5432" },
   ]) {
-    assert.throws(() => readApiOutageControl({ ...allowed, ...change }), /disposable CI API/)
+    assert.throws(() => readApiOutageControl({ ...allowed, ...change }), /disposable GitHub CI API/)
   }
   assert.throws(() => readApiOutageControl({ E2E_API_OUTAGE_MODE: "unknown" }), /Unknown E2E API outage mode/)
 })
