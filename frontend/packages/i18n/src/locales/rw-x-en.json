@@ -3434,6 +3434,9 @@
       "materialsHint": "Genzura ibisabwa n'itariki ugereranyije na order bireba. Kuramo ibikenewe byose byamaze kugaragara mu ngendo z'ububiko."
     }
   },
+  "postedActivity": {
+    "salesHint": "Inyandiko zemejwe kuri account z'ibyinjiye mu gihe cyahiswemo."
+  },
   "moduleInsights": {
     "recentHint": "Kugeza ku nyandiko eshanu za nyuma hakurikijwe itariki yo gukorwa cyangwa ya order, harimo imiterere yose muri uru rwego. Ntibigarukira ku gihe cy'isesengura.",
     "workspaces": {
