@@ -31,7 +31,7 @@ Codebase research corrected many "missing feature" claims. **Wave 1–3 tracks a
 |------|----------------|------------------------------|-----------|
 | Auth | Session security gaps | **Done** — JWT-only identity, no server-token fallback, `auth-permission-enforcement.spec.ts` @p0 | **Verify** gate |
 | Lead-to-cash | SO line E2E, delivery exceptions | **Done** — `mvp-lead-to-cash.spec.ts`, partial/cancel picking, invoice correction E2E | **Verify** gate |
-| Params | Mapper cohesion | **Done** (CI floor `100%` in `.github/workflows/params-cohesion.yml`; `17` `as unknown as Create*` remaining in `frontend/web/app/(modules)/`) | **Verify** CI & burn down remaining casts |
+| Params | Mapper cohesion | **Done** (CI floor `100%` in the CircleCI `params-cohesion` job; `17` `as unknown as Create*` remaining in `frontend/web/app/(modules)/`) | **Verify** CI & burn down remaining casts |
 | Sales returns | RMA domain missing | **Done** — `return_order` tables/reducers, `mvp-sales-returns.spec.ts` | **Verify** gate |
 | Purchasing | 3-way match missing | **Done** — `compute_line_match_state`, P2P mismatch E2E | **Verify** gate |
 | Accounting | GL drilldown gap | **Done** — `AccountGlDrilldownPanel`, period close checklist, fiscal lock on `post_payment` | **Verify** gate |
@@ -135,7 +135,7 @@ Each wedge maps to pilot buyer value. **P0** = must ship for V1; **Verify** = ex
 | Metrics instrumentation | **Build P0** | `[prod-ops]` Phase 1 |
 | Backup/export documentation | **Build P1** | `[prod-ops]` Phase 2 |
 | Staging env documentation | **Build P1** | `[prod-ops]` Phase 3 |
-| P0 E2E mandatory in CI | **Verify** | `[prod-ops]` Phase 4 + `.github/workflows/e2e-smoke.yml` |
+| P0 E2E mandatory in CI | **Verify** | `[prod-ops]` Phase 4 + the CircleCI `e2e-smoke` job |
 | Pilot runbook | **Verify** | `PILOT_RUNBOOK.md` exists |
 
 ---

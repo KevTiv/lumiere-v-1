@@ -9,7 +9,7 @@ ENV HOSTNAME=0.0.0.0 \
 
 WORKDIR /app
 
-# Dependencies and generated contracts are already resolved by GitHub Actions.
+# Dependencies and generated contracts are already resolved by the CI release job.
 # Railway only copies the traced Next.js standalone runtime into its image.
 COPY --chown=node:node runtime/ ./
 COPY --from=doppler /bin/doppler /usr/local/bin/doppler

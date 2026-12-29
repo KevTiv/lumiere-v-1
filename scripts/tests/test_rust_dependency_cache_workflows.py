@@ -1,95 +1,71 @@
 """Keep dependency snapshots tied to successful compilation of their target."""
 
-from pathlib import Path
-import re
 import unittest
 
-
-ROOT = Path(__file__).resolve().parents[2]
-
-
-def job(workflow, name):
-    source = (ROOT / ".github/workflows" / workflow).read_text()
-    match = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [\w-]+:|\Z)", source, re.M | re.S)
-    if match is None:
-        raise AssertionError(f"missing job {name} in {workflow}")
-    return match.group(1)
+from circleci_pipeline import CI, PIPELINE, command, index, step, steps
 
 
-def step(source, name):
-    for block in re.split(r"(?=^      - )", source, flags=re.M):
-        if re.match(rf"      - name: {re.escape(name)}\n", block):
-            return block
-    raise AssertionError(f"missing step {name}")
-
-
-def value(source, key):
-    match = re.search(rf"^\s+{re.escape(key)}: ([^\n]+)$", source, re.M)
-    if match is None:
-        raise AssertionError(f"missing {key}")
-    return match.group(1).strip()
+def caches(kind):
+    """{(cache, workspace): [jobs]} for restore-rust-cache or save-rust-cache."""
+    found = {}
+    for job in PIPELINE["jobs"]:
+        for item in steps(job):
+            if isinstance(item, dict) and kind in item:
+                key = (item[kind]["cache"], item[kind].get("workspace", "."))
+                found.setdefault(key, []).append(job)
+    return found
 
 
 class RustDependencyCacheWorkflows(unittest.TestCase):
-    def setUp(self):
-        self.ci = job("ci.yml", "rust")
-        self.e2e = job("e2e-smoke.yml", "build-e2e")
+    def test_each_snapshot_has_one_publisher_and_one_workspace(self):
+        saved = caches("save-rust-cache")
+        for key, jobs in saved.items():
+            self.assertEqual(len(jobs), 1, key)
+        names = [name for name, _ in saved]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(set(caches("restore-rust-cache")), set(saved))
 
-    def test_native_jobs_share_platform_namespace_and_workspace(self):
-        self.assertEqual(value(self.ci, "runs-on"), "ubuntu-24.04")
-        self.assertEqual(value(self.ci, "runs-on"), value(self.e2e, "runs-on"))
-        ci_cache = step(self.ci, "Restore native Rust dependencies")
-        e2e_cache = step(self.e2e, "Restore native Rust dependencies")
-        self.assertEqual(value(ci_cache, "shared-key"), value(e2e_cache, "shared-key"))
-        self.assertTrue(value(ci_cache, "shared-key").startswith("workspace-native-dev-deps-v2-"))
-        for cache in (ci_cache, e2e_cache):
-            self.assertEqual(value(cache, "workspaces"), ".")
+    def test_lifecycle_jobs_reuse_native_dependencies_of_the_rust_job(self):
+        restored = caches("restore-rust-cache")[("native-dev", ".")]
+        self.assertEqual(restored, ["rust", "guide-lifecycle", "assistant-history"])
+        self.assertEqual(caches("save-rust-cache")[("native-dev", ".")], ["rust"])
 
-    def test_wasm_cache_cannot_reserve_the_native_namespace(self):
-        cache = step(self.e2e, "Restore WASM Rust dependencies")
-        self.assertTrue(value(cache, "shared-key").startswith("workspace-wasm-deps-v2-"))
-        self.assertEqual(value(cache, "workspaces"), "spacetimedb")
-        self.assertEqual(self.e2e.count("uses: Swatinem/rust-cache@v2"), 2)
+    def test_snapshot_identity_includes_toolchain_machine_and_lockfile(self):
+        script = (CI / "scripts/rust-cache-key.sh").read_text()
+        for part in ("rustc --version --verbose", "${ImageOS:?}", "${ImageVersion:?}",
+                     "CARGO_(PROFILE|BUILD|INCREMENTAL)", "RUSTFLAGS", "Cargo.lock"):
+            self.assertIn(part, script)
 
-    def test_failed_or_cancelled_jobs_cannot_publish_dependency_snapshots(self):
-        for source, names in (
-            (self.ci, ("Restore native Rust dependencies",)),
-            (self.e2e, ("Restore native Rust dependencies", "Restore WASM Rust dependencies")),
-        ):
-            # Swatinem's post hook otherwise permits publication on failure.
-            self.assertNotRegex(source, r"CACHE_ON_FAILURE\s*[:=]\s*['\"]?true")
-            for name in names:
-                cache = step(source, name)
-                self.assertEqual(value(cache, "cache-on-failure"), "false")
-                self.assertEqual(value(cache, "cache-workspace-crates"), "false")
-                self.assertEqual(value(cache, "cache-bin"), "false")
-                self.assertNotIn("add-rust-environment-hash-key: false", cache)
-                self.assertIn("steps.rust-dependency-environment.outputs.image", cache)
+    def test_failed_jobs_cannot_publish_dependency_snapshots(self):
+        # Steps after a failure are skipped unless they declare `when`.
+        for item in PIPELINE["commands"]["save-rust-cache"]["steps"]:
+            self.assertNotIn("when", next(iter(item.values())))
+        for jobs in caches("save-rust-cache").values():
+            job = jobs[0]
+            after = steps(job)[index(job, "save-rust-cache") + 1:]
+            self.assertFalse([item for item in after if "cargo" in str(item)], job)
 
     def test_artifact_hits_never_initialize_an_empty_dependency_snapshot(self):
-        for domain, lookup, cache_name, compile_name in (
-            ("wasm", "Restore compiled E2E module", "Restore WASM Rust dependencies", "Compile E2E module"),
-            ("api", "Restore compiled E2E API binaries", "Restore native Rust dependencies", "Compile and validate E2E API binaries"),
+        for job, lookup, compile_name in (
+            ("e2e-module", "Restore compiled E2E module", "Compile and validate E2E module"),
+            ("e2e-api", "Restore compiled E2E API binaries", "Compile and validate E2E API binaries"),
+            ("contracts-module", "Restore compiled contracts module", "Compile contracts module"),
         ):
-            cache = step(self.e2e, cache_name)
-            compile_step = step(self.e2e, compile_name)
-            condition = (
-                "steps.e2e-build-cache.outputs.cache-hit != 'true' && "
-                f"steps.e2e-{domain}-cache.outputs.cache-hit != 'true'"
-            )
-            self.assertEqual(value(cache, "if"), condition)
-            self.assertEqual(value(compile_step, "if"), condition)
-            self.assertLess(self.e2e.index(step(self.e2e, lookup)), self.e2e.index(cache))
-            self.assertLess(self.e2e.index(cache), self.e2e.index(compile_step))
+            with self.subTest(job=job):
+                order = [index(job, name) for name in (lookup, compile_name, "stop-unless-compiled",
+                                                       "save-rust-cache")]
+                self.assertEqual(order, sorted(order))
+                self.assertEqual(order[-1], order[-2] + 1)
 
-    def test_verified_api_binaries_are_saved_before_frontend_can_fail(self):
-        compile_step = step(self.e2e, "Compile and validate E2E API binaries")
-        save = step(self.e2e, "Save compiled E2E API binaries")
-        frontend = step(self.e2e, "Build exact-commit E2E artifacts")
-        self.assertIn('python3 scripts/e2e-api-cache.py stage "$EXPECTED_API_FINGERPRINT"', compile_step)
-        self.assertEqual(value(save, "if"), value(compile_step, "if"))
-        self.assertLess(self.e2e.index(compile_step), self.e2e.index(save))
-        self.assertLess(self.e2e.index(save), self.e2e.index(frontend))
+    def test_executables_are_reused_only_for_exact_inputs(self):
+        for job, lookup in (("e2e-module", "Restore compiled E2E module"),
+                            ("e2e-api", "Restore compiled E2E API binaries"),
+                            ("contracts-module", "Restore compiled contracts module")):
+            self.assertNotIn("keys", step(job, lookup))
+            self.assertIn("checksum", step(job, lookup)["key"])
+        api = command("e2e-api", "Compile and validate E2E API binaries")
+        self.assertIn('python3 scripts/e2e-api-cache.py verify "$expected"', api)
+        self.assertIn('python3 scripts/e2e-api-cache.py stage "$expected"', api)
 
 
 if __name__ == "__main__":

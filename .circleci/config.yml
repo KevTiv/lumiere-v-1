@@ -1,0 +1,117 @@
+version: 2.1
+
+# Setup pipeline: decide what this change needs, then continue with
+# .circleci/pipeline.yml reduced to exactly those jobs.
+# See docs/guides/circleci.md.
+setup: true
+
+parameters:
+  # `auto` is every push. The others are started by hand or by a schedule:
+  # Trigger Pipeline in the CircleCI app, with `action` set.
+  action:
+    type: enum
+    enum: [auto, e2e, publish-recovery-image, release-contracts, release-stack, release-web]
+    default: auto
+  # action: e2e
+  e2e-suite:
+    description: p0 = critical smoke, pretenant = adversarial certification, full = all tests, targeted = only e2e-specs
+    type: enum
+    enum: [p0, pretenant, full, targeted]
+    default: p0
+  e2e-specs:
+    description: "targeted only: space-separated spec paths relative to frontend/web"
+    type: string
+    default: ""
+  e2e-clear-db:
+    description: Wipe local module data before publish
+    type: enum
+    enum: ["true", "false"]
+    default: "true"
+  # action: release-stack and release-web
+  release-sha:
+    description: Full 40-character commit SHA to deploy
+    type: string
+    default: ""
+  # action: release-stack
+  release-environment:
+    type: enum
+    enum: [dev, production]
+    default: production
+  expected-region:
+    description: Required Railway runtime region for infrastructure services
+    type: string
+    default: europe-west4-drams3a
+  rust-runtime-image:
+    description: Immutable shared Rust image (defaults to the release SHA tag)
+    type: string
+    default: ""
+  enable-ai:
+    description: Promote the optional AI gateway
+    type: enum
+    enum: ["true", "false"]
+    default: "false"
+  enable-integrations:
+    description: Activate integration workers after real organization IDs and service bindings are configured
+    type: enum
+    enum: ["true", "false"]
+    default: "false"
+  enable-owner-reports:
+    description: Activate the provisioned owner-report worker
+    type: enum
+    enum: ["true", "false"]
+    default: "false"
+  edge-readiness-url:
+    description: Public API-gateway URL to probe after cutover (required for production)
+    type: string
+    default: ""
+  require-release-gates:
+    description: Require passing exact-commit ci-gate and e2e-gate jobs on main before production writes
+    type: enum
+    enum: ["true", "false"]
+    default: "true"
+  # action: release-contracts
+  contracts-version:
+    description: Explicit x.y.z version (leave empty for the next free version)
+    type: string
+    default: ""
+  contracts-reason:
+    description: Operation-history revision reason (defaults to a generated summary)
+    type: string
+    default: ""
+
+jobs:
+  plan:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: small
+    environment:
+      CI_ACTION: << pipeline.parameters.action >>
+      # The commit before this push; empty when CircleCI does not know it.
+      CI_BASE_REVISION: << pipeline.git.base_revision >>
+      CI_E2E_SUITE: << pipeline.parameters.e2e-suite >>
+      CI_E2E_SPECS: << pipeline.parameters.e2e-specs >>
+      CI_E2E_CLEAR_DB: << pipeline.parameters.e2e-clear-db >>
+      CI_RELEASE_SHA: << pipeline.parameters.release-sha >>
+      CI_RELEASE_ENVIRONMENT: << pipeline.parameters.release-environment >>
+    steps:
+      # A partial clone would fetch blobs one by one while diffing.
+      - checkout:
+          method: full
+      - run:
+          name: Install planner dependencies
+          command: python3 -m pip install --disable-pip-version-check PyYAML==6.0.2
+      - run:
+          name: Plan this pipeline
+          command: |
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            python3 -B .circleci/scripts/plan.py --output /tmp/plan
+      - store_artifacts:
+          path: /tmp/plan
+      - run:
+          name: Continue with the planned jobs
+          command: python3 -B .circleci/scripts/plan.py --continue /tmp/plan
+
+workflows:
+  setup:
+    jobs:
+      - plan
