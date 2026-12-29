@@ -561,7 +561,7 @@ export function ModularForm({
           </div>
 
           {aiPanelOpen ? (
-            <div className="space-y-3 rounded-(--panel-radius) bg-muted/25 p-(--panel-padding).5">
+            <div className="space-y-3 rounded-(--panel-radius) bg-muted/25 p-(--panel-padding)">
               <Textarea
                 variant="plain"
                 aria-label={t("forms.aiAssist.promptLabel", { defaultValue: "Notes for form suggestions" })}
