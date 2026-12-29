@@ -315,7 +315,7 @@ export function PageCompositionGallery({
                       key={key}
                       aria-pressed={current}
                       className={cn(
-                        "flex w-full items-center gap-3 rounded-(--control-radius) border border-transparent px-(--panel-padding) py-(--item-padding) text-left outline-offset-[-2px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+                        "flex w-full items-center gap-3 rounded-(--control-radius) border border-transparent p-(--item-padding) text-left outline-offset-[-2px] hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
                         current &&
                           "border-primary/50 bg-primary/5 hover:bg-primary/5",
                       )}
@@ -381,7 +381,7 @@ export function PageCompositionGallery({
                 return (
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 rounded-(--control-radius) border bg-background px-(--panel-padding) py-(--item-padding) text-left font-medium hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex w-full items-center gap-3 rounded-(--control-radius) border bg-background p-(--item-padding) text-left font-medium hover:border-primary focus-visible:ring-2 focus-visible:ring-ring"
                     key={kind}
                     disabled={disabled}
                     onClick={() => onCreate(kind)}
