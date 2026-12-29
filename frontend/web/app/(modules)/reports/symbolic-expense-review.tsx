@@ -145,7 +145,7 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
         </CardHeader>
         <CardContent className="flex min-w-0 flex-col gap-4">
           {state.kind === "example" && (
-            <aside className="rounded-md bg-muted/50 p-3 text-sm">
+            <aside className="rounded-(--panel-radius) bg-muted/50 p-(--panel-padding) text-sm">
               <strong>Example with fictional data</strong>
               <p>2 expenses lack posting evidence. 7 expense lines total 192.13. 2 lines lack receipts.</p>
             </aside>

@@ -210,7 +210,7 @@ export function ReportsClient(props: ReportsClientProps) {
     return (
       <PageSkeleton
         kind="workspace"
-        className="p-4"
+        className="p-(--panel-padding)"
         aria-label="Switching operating company…"
       />
     )
@@ -1320,7 +1320,7 @@ function ReportsClientLoaded({
       if (tab.id === "query-builder") {
         if (missingRequirements(buildWidgets.requires, checkPermission).length) return {
           ...tab, type: "custom" as const,
-          customContent: <p role="status" className="p-4 text-sm text-muted-foreground">Building widgets requires permission to read and create reusable widgets. See My access for details.</p>,
+          customContent: <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">Building widgets requires permission to read and create reusable widgets. See My access for details.</p>,
         }
         return {
           ...tab,
@@ -1530,7 +1530,7 @@ function ReportsClientLoaded({
     return (
       <PageSkeleton
         kind="workspace"
-        className="p-4"
+        className="p-(--panel-padding)"
         aria-label={t("common.loading", { defaultValue: "Loading…" })}
       />
     )
@@ -1925,7 +1925,7 @@ function ReportsClientLoaded({
                   {storedDashboardIssue ? (
                     <div
                       role="alert"
-                      className="space-y-3 rounded-md border border-destructive/40 bg-destructive/5 p-4 text-sm"
+                      className="space-y-3 rounded-(--panel-radius) border border-destructive/40 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm"
                       data-testid={
                         storedDashboardIssue.kind === "denied"
                           ? "stored-dashboard-denied"
@@ -1957,7 +1957,7 @@ function ReportsClientLoaded({
                     <p
                       role="status"
                       data-testid="stored-dashboard-export-blocked"
-                      className="rounded-md border border-warning/35 bg-warning/8 px-3 py-2 text-sm text-foreground"
+                      className="rounded-(--panel-radius) border border-warning/35 bg-warning/8 px-3 py-2 text-sm text-foreground"
                     >
                       {storedDashboardExport.reason}
                     </p>

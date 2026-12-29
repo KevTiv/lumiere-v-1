@@ -67,7 +67,7 @@ export function ReportCard({ report, onClick, compact = false }: ReportCardProps
       <div
         onClick={onClick}
         className={cn(
-          "flex items-center gap-4 p-3 rounded-lg border border-border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
+          "flex items-center gap-4 p-(--panel-padding) rounded-(--panel-radius) border border-border bg-card hover:bg-accent/50 transition-colors cursor-pointer"
         )}
       >
         <div
@@ -104,7 +104,7 @@ export function ReportCard({ report, onClick, compact = false }: ReportCardProps
         "group"
       )}
     >
-      <CardContent className="p-4">
+      <CardContent className="p-(--panel-padding)">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="flex items-center gap-2">
