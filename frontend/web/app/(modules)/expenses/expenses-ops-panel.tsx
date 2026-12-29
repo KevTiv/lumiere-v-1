@@ -28,8 +28,9 @@ import { FieldGroup } from "@lumiere/ui/components/field"
 import { cardMatchCandidates, companyWorkflowRows, workflowOptions } from "./expense-workflow-model"
 import { moduleCollection, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
-import { useExpenses, useExpenseCardStatementUnmatched } from "@lumiere/query-hooks/hooks/expenses"
+import { useExpenseMileageRates, useExpensePerDiemRates, useExpenses, useExpenseCardStatementUnmatched } from "@lumiere/query-hooks/hooks/expenses"
 import { currencyOptionsFromRows } from "@/lib/form-lookup"
+import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 
 /**
  * Wave E ops: card statement match + OCR/email inbox intent flush.
@@ -70,21 +71,23 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
   useEffect(() => { setStatementLineId(""); setExpenseId(""); setCurrencyId(""); setUnmatchStatementId("") }, [orgId, companyId])
 
   const currencyOptions = useMemo(() => currencyOptionsFromRows(currencies), [currencies])
+  const { data: mileageRates } = useExpenseMileageRates(orgId)
+  const { data: perDiemRates } = useExpensePerDiemRates(orgId)
   const mileageForm = useMemo(
     () =>
       mergeFieldDefaultValues(
-        mergeSelectOptionsForFields(upsertExpenseMileageRateForm(t), { currencyId: currencyOptions }),
+        mergeSelectOptionsForFields(withLinkedPickers(upsertExpenseMileageRateForm(t), { rateId: recordOptions(companyWorkflowRows(mileageRates ?? [], orgId, companyId), (row) => row.name) }), { currencyId: currencyOptions }),
         { currencyId },
       ),
-    [t, currencyOptions, currencyId],
+    [t, currencyOptions, currencyId, mileageRates, orgId, companyId],
   )
   const perDiemForm = useMemo(
     () =>
       mergeFieldDefaultValues(
-        mergeSelectOptionsForFields(upsertExpensePerDiemRateForm(t), { currencyId: currencyOptions }),
+        mergeSelectOptionsForFields(withLinkedPickers(upsertExpensePerDiemRateForm(t), { rateId: recordOptions(companyWorkflowRows(perDiemRates ?? [], orgId, companyId), (row) => row.name) }), { currencyId: currencyOptions }),
         { currencyId },
       ),
-    [t, currencyOptions, currencyId],
+    [t, currencyOptions, currencyId, perDiemRates, orgId, companyId],
   )
 
   const requireCurrencyId = (value: unknown): bigint => {

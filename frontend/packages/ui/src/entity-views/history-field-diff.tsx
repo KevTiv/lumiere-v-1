@@ -59,11 +59,12 @@ interface DiffValueCellProps {
   highlighted?: ReactNode;
   label: string;
   value: HistoryDiffValue;
+  labelHidden: boolean;
   mark: 'added' | 'removed' | null;
   testId?: string;
 }
 
-function DiffValueCell({ label, value, mark, testId, highlighted }: DiffValueCellProps) {
+function DiffValueCell({ label, labelHidden, value, mark, testId, highlighted }: DiffValueCellProps) {
   const { t } = useTranslation();
   let text: string;
   switch (value.kind) {
@@ -101,7 +102,7 @@ function DiffValueCell({ label, value, mark, testId, highlighted }: DiffValueCel
         {mark === 'removed' && <Minus className="size-4 text-destructive" />}
       </div>
       <div className="min-w-0 space-y-0.5">
-        <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        <span className={labelHidden ? 'sr-only' : 'block text-xs text-muted-foreground [overflow-wrap:anywhere]'}>
           {label}
         </span>
         <span
@@ -121,7 +122,12 @@ function DiffValueCell({ label, value, mark, testId, highlighted }: DiffValueCel
   );
 }
 
-/** Renders captured values without assigning a change to an unavailable side. */
+/** Nothing was there: a one-sided change shows only its other line, as in a code diff. */
+function isEmptySide(value: HistoryDiffValue): boolean {
+  return (value.kind === 'absent' && !value.label) || (value.kind === 'value' && value.value === null);
+}
+
+/** Renders captured values, removed line above added line, without assigning a change to an unavailable side. */
 export function HistoryFieldDiff({
   fields,
   beforeLabel,
@@ -134,7 +140,7 @@ export function HistoryFieldDiff({
   return (
     <dl
       className={cn(
-        '@container/history-diff min-w-0 overflow-hidden rounded-md border border-border divide-y divide-border',
+        'min-w-0 overflow-hidden rounded-md border border-border divide-y divide-border',
         className,
       )}
       data-testid="history-field-diff"
@@ -150,27 +156,31 @@ export function HistoryFieldDiff({
           before.kind === 'value' && (changed || after.kind === 'absent');
         const added =
           after.kind === 'value' && (changed || before.kind === 'absent');
+        const showBefore = !(isEmptySide(before) && after.kind === 'value' && after.value !== null);
+        const showAfter = !(isEmptySide(after) && before.kind === 'value' && before.value !== null);
         return (
           <div key={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-stretch">
             <dt className={cn("border-b border-border bg-muted/50 px-3 py-1.5 text-xs font-medium [overflow-wrap:anywhere]", !status && "col-span-full")}>
               {label}
             </dt>
             {status && <dd className="flex items-center border-b border-border bg-muted/50 pe-3">{status}</dd>}
-            <dd className="col-span-full grid min-w-0 grid-cols-1 divide-y divide-border @min-[35rem]/history-diff:grid-cols-2 @min-[35rem]/history-diff:divide-x @min-[35rem]/history-diff:divide-y-0">
-              <DiffValueCell
+            <dd className="col-span-full grid min-w-0 grid-cols-1">
+              {showBefore && <DiffValueCell
                 label={beforeLabel ?? t('recordChanges.beforeThisSave')}
+                labelHidden={!beforeLabel && removed}
                 value={before}
                 highlighted={edit?.before}
                 mark={removed ? 'removed' : null}
                 testId={valueTestIdPrefix && `${valueTestIdPrefix}-before`}
-              />
-              <DiffValueCell
+              />}
+              {showAfter && <DiffValueCell
                 label={afterLabel ?? t('recordChanges.afterThisSave')}
+                labelHidden={!afterLabel && added}
                 value={after}
                 highlighted={edit?.after}
                 mark={added ? 'added' : null}
                 testId={valueTestIdPrefix && `${valueTestIdPrefix}-after`}
-              />
+              />}
             </dd>
             {action && <dd className="col-span-full px-3 py-2">{action}</dd>}
           </div>

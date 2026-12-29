@@ -6383,7 +6383,26 @@
     "emptyPage": "Hakuna mabadiliko yanayoonekana kwenye ukurasa huu. Endelea kukagua ukurasa unaofuata.",
     "recordedOperation": "Imerekodiwa: {{operation}}",
     "recordReference": "{{resource}} · {{id}}",
-    "noComparisons": "Tukio hili halina thamani za kabla na baada zilizorekodiwa zinazopatikana kwa ufikiaji wako wa sasa.",
+    "noComparisons": "Hakuna maelezo ya kila sehemu yanayopatikana kwa tukio hili.",
+    "you": "Wewe",
+    "operations": {
+      "add": "Imeongezwa",
+      "approve": "Imeidhinishwa",
+      "archive": "Imehifadhiwa kwenye kumbukumbu",
+      "cancel": "Imeghairiwa",
+      "confirm": "Imethibitishwa",
+      "create": "Imeundwa",
+      "delete": "Imefutwa",
+      "import": "Imeingizwa",
+      "post": "Imechapishwa kwenye vitabu",
+      "receive": "Imepokelewa",
+      "reject": "Imekataliwa",
+      "remove": "Imeondolewa",
+      "restore": "Imerejeshwa",
+      "submit": "Imewasilishwa",
+      "update": "Imesasishwa",
+      "validate": "Imehakikiwa"
+    },
     "sources": "Vyanzo",
     "sourcesLoading": "Inapakia vyanzo…",
     "sourcesDenied": "Historia ya vyanzo haipatikani kwa ufikiaji wako wa sasa au kampuni hii.",
@@ -6419,6 +6438,17 @@
     "coverageWorkflows": "Kagua uchapishaji na uondoaji wa matoleo ya mtiririko wa kazi na mabadiliko yaliyorekodiwa wakati wa utekelezaji."
   },
   "availableHistory": {
+    "imported": "Zilizoingizwa",
+    "importedHint": "Huhesabu mistari ambayo uingizaji wake umeidhinishwa na kukaguliwa hapa. Rekodi zilizoandikwa kwa mkono au kuingizwa awali hazihesabiwi; linganisha na moduli kabla ya kuingiza tena.",
+    "nextStep": {
+      "review_one": "Mstari {{count}} wa kukagua",
+      "review_other": "Mistari {{count}} ya kukagua",
+      "blocked_one": "Mstari {{count}} umesimama wakati wa kuingiza: fungua uingizaji uliohifadhiwa urekebishe",
+      "blocked_other": "Mistari {{count}} imesimama wakati wa kuingiza: fungua uingizaji uliohifadhiwa urekebishe",
+      "import_one": "Mstari {{count}} uliothibitishwa hauna matokeo ya uingizaji",
+      "import_other": "Mistari {{count}} iliyothibitishwa haina matokeo ya uingizaji",
+      "done": "Hakuna kilichobaki"
+    },
     "showDataset": "Onyesha safu zote katika seti hii ya data",
     "verifiedOnly": "Safu zenye ukweli uliothibitishwa pekee",
     "verifiedHint": "Inajumuisha safu zilizokaguliwa kwa sehemu zenye sehemu zilizothibitishwa. Tafsiri ambazo hazijathibitishwa zinabaki zimefichwa; maandishi asili, tarehe na lebo za safu zinabaki kuwa muktadha wa chanzo. Maangalizi haya hayabadilishi nyaraka zilizochapishwa au salio la sasa.",
@@ -8087,7 +8117,7 @@
           "metadataPlaceholder": "Mfuatano wa JSON usiobadilika kwa uunganishaji wako",
           "documentId": "ID ya hati",
           "documentIdHint": "ID ya safu ya hati ya DMS ya hiari kwa muunganisho wa OCR",
-          "documentVersionId": "ID ya toleo la hati",
+          "documentVersionId": "Toleo la hati (si lazima)",
           "documentVersionIdHint": "ID ya safu ya toleo ya hiari"
         }
       },
@@ -8131,7 +8161,7 @@
         "fields": {
           "retentionDays": "Siku za uhifadhi",
           "retentionDaysHint": "Siku baada ya kufuta kwa muda kabla ya kufuta kabisa",
-          "classificationId": "ID ya uainishaji",
+          "classificationId": "Uainishaji",
           "classificationIdHint": "ID ya hiari ya mstari wa data_classification"
         }
       },
@@ -9195,7 +9225,7 @@
           "rate": "Maelezo ya kiwango"
         },
         "fields": {
-          "rateId": "ID ya kiwango kilichopo (si lazima)",
+          "rateId": "Kiwango cha kusasisha (acha wazi kuongeza kipya)",
           "name": "Jina",
           "currencyId": "ID ya sarafu",
           "ratePerUnit": "Kiwango kwa kila kipimo",
@@ -9212,7 +9242,7 @@
           "rate": "Maelezo ya kiwango"
         },
         "fields": {
-          "rateId": "ID ya kiwango kilichopo (si lazima)",
+          "rateId": "Kiwango cha kusasisha (acha wazi kuongeza kipya)",
           "name": "Jina",
           "locationCode": "Msimbo wa eneo",
           "currencyId": "ID ya sarafu",
@@ -11902,14 +11932,14 @@
         "bomParamsHint": "Kiasi kinahusu “Sasisha kiasi”. Tia alama kisanduku kabla ya kufuta BOM.",
         "confirmDeleteBom": "Naelewa kuwa BOM hii na mistari yake vitafutwa",
         "byproductProduct": "Zao la ziada",
-        "byproductUom": "ID ya kipimo cha zao la ziada",
+        "byproductUom": "Kipimo cha bidhaa ya ziada",
         "byproductQuantity": "Kiasi cha zao la ziada",
         "byproductCostShare": "Sehemu ya gharama (%)",
         "woDescription": "Agizo la kazi #{{id}} — hali: {{state}}",
         "noActionsAvailable": "Hakuna vitendo vinavyopatikana kwa hali hii",
         "wcDescription": "Kituo cha kazi #{{id}}",
         "wcParamsHint": "Jina linahusu “Hifadhi jina”. Sababu inahusu “Zuia”. Agizo la kazi / muda / upotevu vinahusu “Rekodi tija”. ID ya kumbukumbu inahusu “Kamilisha kumbukumbu ya tija”. Sehemu za njia zinahusu “Ongeza shughuli ya njia”. Kifaa kinahusu “Unganisha kifaa cha IoT”.",
-        "workorderId": "ID ya agizo la kazi",
+        "workorderId": "Agizo la kazi",
         "routingOpName": "Jina la shughuli",
         "routingWorksheetType": "Aina ya karatasi ya kazi",
         "routingTimeMode": "Hali ya muda",
@@ -11919,8 +11949,8 @@
         "routingSequence": "Mfuatano",
         "routingWorksheetBody": "Maandishi ya karatasi ya kazi (si lazima)",
         "routingWorksheetUrl": "URL ya karatasi ya kazi (si lazima)",
-        "routingBlockedByIds": "Imezuiwa na ID za shughuli (zilizotenganishwa kwa koma, si lazima)",
-        "routingBlockedByIdsHint": "Shughuli za njia bado hazina orodha ya kuchagua hapa; weka ID za nambari za shughuli zinazopaswa kukamilika kwanza.",
+        "routingBlockedByIds": "Shughuli zinazopaswa kukamilika kwanza (si lazima)",
+        "routingBlockedByIdsHint": "Chagua shughuli zinazopaswa kukamilika kwanza.",
         "completeLogId": "ID ya kumbukumbu ya tija iliyo wazi",
         "logDescription": "Maelezo",
         "logDescriptionPlaceholder": "Nini kilitokea wakati wa rekodi hii ya muda?",
@@ -12125,6 +12155,18 @@
     }
   },
   "farmBatches": {
+    "chooseRecord": "Chagua…",
+    "searchRecords": "Tafuta kwa jina",
+    "noMatchingRecords": "Hakuna rekodi zinazolingana",
+    "recordsUnavailable": "Rekodi hizi hazikuweza kupakiwa. Angalia ruhusa zako kisha ujaribu tena.",
+    "useNewValue": "Tumia",
+    "speciesOptions": {
+      "chicken": "Kuku",
+      "broilers": "Kuku wa nyama",
+      "layers": "Kuku wa mayai",
+      "turkeys": "Bata mzinga",
+      "ducks": "Bata"
+    },
     "farmBatches": "Uzalishaji na kazi",
     "events": "Matukio",
     "processing": "Uchakataji",
@@ -12262,19 +12304,19 @@
     "amount": "Kiasi",
     "linkCompletedProcessing": "Unganisha uchakataji uliokamilika",
     "useTheMeasuredRunItsPreparedManufacturing": "Tumia zoezi lililopimwa, agizo lake la uzalishaji lililoandaliwa na mafungu halisi ya vilivyoingia na vilivyotoka. Kuthibitisha kunaweza kuhamisha akiba.",
-    "chooseAMeasuredFarmEventAndEnter": "Chagua tukio lililopimwa na uweke rekodi zinazolingana zilizokamilika za uzalishaji na ghala.",
+    "chooseAMeasuredFarmEventAndEnter": "Chagua tukio lililopimwa, kisha agizo la uzalishaji lililokamilika na mafungu yanayolingana.",
     "confirmProcessing": "Thibitisha uchakataji",
     "linkProcessing": "Unganisha uchakataji",
     "chooseARecordedProcessingEvent": "Chagua tukio la uchakataji lililorekodiwa.",
-    "manufacturingOrderID": "Kitambulisho cha agizo la uzalishaji",
+    "manufacturingOrderID": "Agizo la uzalishaji",
     "processingEvent": "Tukio la uchakataji",
-    "liveLotID": "Kitambulisho cha fungu la mifugo hai",
-    "primaryOutputLotID": "Kitambulisho cha fungu kuu la bidhaa zilizotoka",
+    "liveLotID": "Fungu la mifugo hai",
+    "primaryOutputLotID": "Fungu kuu la bidhaa zilizotoka",
     "useThePostedJournalLineThatCarries": "Tumia mstari wa jarida uliowekwa kwenye leja wenye gharama zilizogawiwa kwa kundi hili.",
     "linkCost": "Unganisha gharama",
     "costSource": "Chanzo cha gharama",
-    "postedJournalLineID": "Kitambulisho cha mstari wa jarida uliowekwa kwenye leja",
-    "expenseReportID": "Kitambulisho cha ripoti ya matumizi",
+    "postedJournalLineID": "Mstari wa gharama uliowekwa kwenye leja",
+    "expenseReportID": "Ripoti ya matumizi",
     "loadingFarmOperations": "Inapakia shughuli za ufugaji…",
     "selectAnOperatingCompanyToImportFarm": "Chagua kampuni ya uendeshaji ili kuingiza matukio ya ufugaji.",
     "checkingFarmOperations": "Inakagua shughuli za ufugaji…",
@@ -12311,7 +12353,7 @@
     "kgPerAnimal": "Kilo {{value}} kwa kila mnyama",
     "feedPerKg": "Kilo {{value}} za chakula kwa kila kilo iliyoongezeka",
     "growthWindow": "Vipimo vya uzito kuanzia {{openingDate}} (mifugo {{openingSample}}, wastani {{openingMean}}) hadi {{closingDate}} (mifugo {{closingSample}}, wastani {{closingMean}}).",
-    "invalidRecordId": "Weka kitambulisho halali kwa sehemu ya « {{label}} ».",
+    "invalidRecordId": "Chagua thamani ya « {{label}} ».",
     "lotIdLabel": "Fungu nambari {{id}}",
     "unverifiedJournalLine": "Mstari wa jarida nambari {{id}} haukuweza kuthibitishwa.",
     "loadBatchListFailed": "Makundi ya mifugo hayakuweza kupakiwa.",
@@ -14216,7 +14258,7 @@
         "title": "Sajili kifaa",
         "description": "Unganisha kifaa kwenye kituo kikuu kilichopo.",
         "section": "Kifaa",
-        "hubId": "ID ya kituo kikuu",
+        "hubId": "Kituo kikuu",
         "identifier": "Kitambulishi cha maunzi"
       },
       "claimHub": {
@@ -14226,7 +14268,7 @@
       "syncDevices": {
         "title": "Sawazisha vifaa vya kituo kikuu (msanidi)",
         "description": "Tuma kwa POST mzigo uleule ambao lango hutuma kwa sync_hub_devices.",
-        "hubId": "ID ya kituo kikuu",
+        "hubId": "Kituo kikuu",
         "json": "Vifaa vilivyotambuliwa (safu ya JSON)",
         "jsonHint": "Kila ingizo: identifier, name, device_type, capabilities[]"
       },
@@ -14305,7 +14347,7 @@
       "pickLocation": "Chagua eneo…",
       "applyLocation": "Unganisha eneo",
       "linkedLocation": "Eneo limeunganishwa.",
-      "posConfigId": "ID ya usanidi wa POS",
+      "posConfigId": "Sehemu ya mauzo (POS)",
       "applyPos": "Unganisha POS",
       "linkedPos": "POS imeunganishwa.",
       "applyStatus": "Sasisha hali",
@@ -15943,8 +15985,8 @@
         "request": "Ombi la ununuzi",
         "requestedItem": "Bidhaa iliyoombwa na kiasi",
         "requestDates": "Tarehe za ombi",
-        "lotReference": "Rejeleo la kundi (lot) / nambari ya mfululizo",
-        "lotHelp": "Kwa bidhaa zinazofuatiliwa, weka rejeleo lililopo la kundi au rekodi ya mfululizo. Acha wazi kwa bidhaa zisizofuatiliwa.",
+        "lotReference": "Fungu au namba ya mfululizo",
+        "lotHelp": "Kwa bidhaa zinazofuatiliwa, chagua fungu au namba iliyopo. Acha wazi kwa bidhaa nyingine.",
         "createDraftBill": "Unda bili ya rasimu",
         "billDetails": "Tarehe ya bili na marekebisho",
         "billDetailsHelp": "Huunda bili ya rasimu ya msambazaji kwa agizo hili la ununuzi. Kagua tarehe, kodi na punguzo kabla ya kuiunda.",
@@ -19296,7 +19338,7 @@
         "roleName": "Jina la jukumu",
         "userOrgId": "ID ya uanachama wa mtumiaji katika shirika",
         "employeeId": "ID ya mfanyakazi",
-        "companyId": "ID ya Kampuni (si lazima)",
+        "companyId": "Kampuni (si lazima)",
         "temporarySetupAccess": "Ufikiaji wa muda wa usanidi (saa moja)",
         "isDefault": "Shirika chaguo-msingi",
         "updateDetailsTitle": "Sasisha maelezo ya mwanachama wa shirika",
@@ -21602,9 +21644,9 @@
         "title": "Mpango mpya wa uhamishaji",
         "description": "Oanisha toleo lililochapishwa la mtiririko wa kazi na toleo lake mbadala.",
         "fields": {
-          "workflowId": "ID ya mtiririko wa kazi",
-          "sourceVersionId": "ID ya toleo chanzo",
-          "targetVersionId": "ID ya toleo lengwa"
+          "workflowId": "Mtiririko wa kazi",
+          "sourceVersionId": "Toleo la sasa",
+          "targetVersionId": "Toleo jipya"
         }
       },
       "newWorkflow": {

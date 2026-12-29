@@ -38,7 +38,14 @@ interface HistoryPage {
   nextCursor: string | null
 }
 
+export interface HistoryImportProgress {
+  imported: number
+  blocked: number
+}
+
 export interface HistoryCoverage extends HistoryPage {
+  /** Null when the server does not report import results yet. */
+  importProgress: (HistoryImportProgress & { datasets: ReadonlyMap<string, HistoryImportProgress> }) | null
   complete: boolean
   aggregatesComplete: true
   totals: HistoryCounts
@@ -174,6 +181,26 @@ function page(value: JsonObject, scope: HistoryScope, snapshot?: string): Histor
   return { organizationId, companyId, snapshot: currentSnapshot, nextCursor: value.nextCursor === null ? null : nonempty(value.nextCursor) }
 }
 
+function importProgress(value: unknown): HistoryCoverage["importProgress"] {
+  if (value === undefined) return null
+  const row = object(value)
+  const parsed = (item: JsonObject): HistoryImportProgress => ({ imported: count(item.imported), blocked: count(item.blocked) })
+  return {
+    ...parsed(row),
+    datasets: new Map(array(row.datasets, (item) => [id(object(item).id), parsed(object(item))] as const)),
+  }
+}
+
+export type HistoryNextStep = { step: "review" | "blocked" | "import"; count: number } | { step: "done" }
+
+/** The first thing left to do before these source rows are business records. */
+export function historyNextStep(states: HistoryCounts["states"], progress: HistoryImportProgress): HistoryNextStep {
+  if (progress.blocked > 0) return { step: "blocked", count: progress.blocked }
+  if (states.needs_review > 0) return { step: "review", count: states.needs_review }
+  const waiting = states.confirmed - progress.imported
+  return waiting > 0 ? { step: "import", count: waiting } : { step: "done" }
+}
+
 export function parseHistoryCoverage(value: unknown, scope: HistoryScope, snapshot?: string): HistoryCoverage {
   const row = object(value)
   if (row.status !== "available" || row.storage !== "source_review"
@@ -188,6 +215,7 @@ export function parseHistoryCoverage(value: unknown, scope: HistoryScope, snapsh
   if (new Set(datasets.map((dataset) => dataset.id)).size !== datasets.length) malformed()
   return {
     ...resultPage, complete: resultPage.nextCursor === null, aggregatesComplete: true, totals: counts(row.totals), datasets,
+    importProgress: importProgress(row.importProgress),
     years: array(row.years, (value) => {
       const bucket = object(value), year = count(bucket.year)
       if (year < 1 || year > 9999) malformed()

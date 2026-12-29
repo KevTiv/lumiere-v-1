@@ -14,6 +14,7 @@ import type { ManufacturingMutations } from "@lumiere/query-hooks/hooks/manufact
 import type { ResolvedOperationEffectOutcome } from "@lumiere/query-hooks/hooks/operation-effect"
 import type { QualityCheck } from "@lumiere/stdb/types"
 import type { ResourceQueryRowMap } from "@lumiere/stdb/resource-reads"
+import { withLinkedPickers } from "@/lib/linked-options"
 import type { QueryRows } from "@/lib/query-fetch"
 import { bomQuantityPreview, type BomPreviewSource } from "./bom-quantity-preview"
 import { submitManufacturingRowAction } from "@/lib/manufacturing-row-action-submit"
@@ -33,6 +34,10 @@ export interface ManufacturingRowDialogProps {
   iotReferenceStatus?: string;
   qualityChecks: QualityCheck[];
   productOptions: Array<{ value: string; label: string; disabled?: boolean }>;
+  /** Routing operations of the active company, for the steps that must finish first. */
+  routingOperationOptions?: Array<{ value: string; label: string }>;
+  /** Records to choose from for the fields that store an ID, keyed by field name. */
+  linkedOptions?: Parameters<typeof withLinkedPickers>[1];
   mutations: ManufacturingMutations;
   t: TFunction;
 }
@@ -60,6 +65,8 @@ export function ManufacturingRowDialog({
   iotReferenceStatus,
   qualityChecks,
   productOptions,
+  routingOperationOptions,
+  linkedOptions,
   mutations,
   t,
 }: ManufacturingRowDialogProps) {
@@ -157,6 +164,7 @@ export function ManufacturingRowDialog({
         recordId: id,
         defaultName: String(row.name ?? ""),
         iotDeviceOptions,
+        routingOperationOptions,
         linkedDeviceId: linkedDeviceIdForWc || undefined,
         defaultHourlyRate: workcenterCostRates?.find(rate => String(rate.workcenterId) === id)?.hourlyRate,
       })
@@ -174,6 +182,7 @@ export function ManufacturingRowDialog({
     linkedDeviceIdForWc,
     qualityChecks,
     productOptions,
+    routingOperationOptions,
   ]);
 
   if (!formConfig || !tabId) return null
@@ -184,7 +193,7 @@ export function ManufacturingRowDialog({
         key={`${tabId}-${id}-${state}-${open}`}
         open={open}
         onOpenChange={onOpenChange}
-        config={formConfig}
+        config={linkedOptions ? withLinkedPickers(formConfig, linkedOptions) : formConfig}
         closeOnSubmit={false}
         submitError={submitError}
         renderPreview={entity === "boms" && row && bomPreviewSource

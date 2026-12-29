@@ -120,7 +120,7 @@ test.describe("COV-16 exact IoT lifecycle", { tag: ["@p0", "@cov16"] }, () => {
 
     const deviceName = smokeName("cov16-sensor")
     await openEntityCreate(page, "/iot", "iot", "iot-devices", "new-iot-device")
-    await fillField(page, "hub_id", String(hubId))
+    await chooseSelectOptionByValue(page, "hub_id", hubId)
     await fillField(page, "name", deviceName)
     await fillField(page, "device_type", "TemperatureSensor")
     await fillField(page, "identifier", deviceName)

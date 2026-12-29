@@ -55,6 +55,8 @@ import { Textarea } from '@lumiere/ui/components/textarea';
 import { useConfirmDialog } from '@lumiere/ui/hooks/use-confirm-dialog';
 import { PageSkeleton, Skeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
+import { useDataClassifications } from '@lumiere/query-hooks/hooks/organization-company';
+import { recordOptions, withLinkedPickers } from '@/lib/linked-options';
 import { optionalBigIntU64 } from '@lumiere/erp-shared/form-coercion';
 import {
   useDeleteDocument,
@@ -277,6 +279,7 @@ function DocumentPageLoaded({
   const releaseNoteRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [formAction, setFormAction] = useState<FormAction | null>(null);
+  const { data: dataClassifications } = useDataClassifications(Number(orgId), formAction === 'setRetention');
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const importScopeKey = `${session.identity}:${organizationId}:${operatingCompanyId}:${documentId}`;
@@ -519,7 +522,7 @@ function DocumentPageLoaded({
       : formAction === 'uploadVersion'
         ? uploadDocumentVersionForm(t)
         : formAction === 'setRetention'
-          ? setDocumentRetentionForm(t)
+          ? withLinkedPickers(setDocumentRetentionForm(t), dataClassifications ? { classificationId: recordOptions(dataClassifications, (row) => row.name) } : {})
           : formAction === 'move'
             ? moveDocumentForm(document, documentFolderRowsToSelectOptions(folders as unknown as Row[]), t('documents.fileManagement.root', { defaultValue: 'Root folder' }))
             : formAction === 'legalHold'

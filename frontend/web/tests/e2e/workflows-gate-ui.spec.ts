@@ -13,6 +13,7 @@ import {
   assertModuleTabs,
   callReducerBff,
   chooseSelectOptionByTriggerValue,
+  chooseSelectOptionByValue,
   expectNoAppError,
   fillField,
   gotoModule,
@@ -324,9 +325,9 @@ test.describe("Gate UI — workflows and approvals", { tag: ["@gate-ui", "@p0"] 
     await selectModuleTab(page, "workflows", "migrations")
     await page.getByTestId("module-create-workflows-migrations").click()
     await expect(page.getByTestId("form-modal-create-migration-plan")).toBeVisible()
-    await fillField(page, "workflowId", String(seeded.workflowId))
-    await fillField(page, "sourceWorkflowVersionId", String(seeded.versionId))
-    await fillField(page, "targetWorkflowVersionId", String(seeded.versionId))
+    await chooseSelectOptionByValue(page, "workflowId", seeded.workflowId)
+    await chooseSelectOptionByValue(page, "sourceWorkflowVersionId", seeded.versionId)
+    await chooseSelectOptionByValue(page, "targetWorkflowVersionId", seeded.versionId)
     await page
       .getByTestId("form-modal-create-migration-plan")
       .getByRole("button", { name: /^cancel$/i })

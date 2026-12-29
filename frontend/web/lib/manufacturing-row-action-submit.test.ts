@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { ManufacturingMutations } from "@lumiere/query-hooks/hooks/manufacturing"
+import { manufacturingWorkcenterRowActionForm } from "@lumiere/ui/lib/manufacturing-row-action-forms"
 import { submitManufacturingRowAction } from "./manufacturing-row-action-submit"
 
 test("row submit returns exact canonical results for output, close, scrap and byproduct", async () => {
@@ -31,4 +32,16 @@ test("workcenter rates accept an explicitly configured zero but reject missing, 
   await submitManufacturingRowAction("workcenters", values, mutations)
   for (const rate of [undefined, "", -1, Infinity, "NaN"]) await assert.rejects(submitManufacturingRowAction("workcenters", { ...values, wcHourlyRate: rate }, mutations))
   assert.equal(calls, 1)
+})
+
+test("a new routing step offers existing steps by name and sends the chosen ones as ids", async () => {
+  const options = [{ value: "4", label: "Cut (#4)" }, { value: "9", label: "Sew (#9)" }]
+  const form = manufacturingWorkcenterRowActionForm(((key: string) => key) as never, { recordId: "3", defaultName: "", iotDeviceOptions: [], routingOperationOptions: options })
+  const field = form.sections.flatMap((section) => section.fields).find((entry) => entry.name === "routingBlockedByIds")
+  assert.deepEqual(field?.type === "multiselect" && field.options, options)
+  const sent: unknown[] = []
+  const mutations = { createRoutingWorkcenter: { mutateAsync: async (input: { blockedByOperationIds: number[] }) => { sent.push(input.blockedByOperationIds) } } } as unknown as ManufacturingMutations
+  for (const chosen of [["4", "9"], [], undefined])
+    await submitManufacturingRowAction("workcenters", { wcRecordId: "3", wcAction: "create_routing", routingOpName: "Pack", routingBlockedByIds: chosen }, mutations)
+  assert.deepEqual(sent, [[4, 9], [], []])
 })

@@ -2,8 +2,11 @@
 
 import { useTranslation } from "@lumiere/i18n";
 import type { BusinessHistoryCoverage, BusinessHistoryEntry } from "@lumiere/query-hooks/hooks/business-history-model";
+import { toCamelCase } from "@lumiere/erp-shared/row-values";
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "../components/button";
+import { useEntityLabels } from "../lib/entity-labels-context";
 import { humanizeEnumValue } from "../lib/entity-row-values";
 import { cn } from "../lib/utils";
 import { ChangeReview, type ChangeReviewField } from "./change-review";
@@ -25,6 +28,8 @@ export interface RecordChangeHistoryProps {
   onLoadMore?: () => void;
   onRefresh?: () => void;
   className?: string;
+  /** The signed-in user, so their own changes read "You" instead of an identity. */
+  viewerIdentity?: string | null;
 }
 
 function openSelectedEvent(details: HTMLDetailsElement | null) {
@@ -34,6 +39,17 @@ function openSelectedEvent(details: HTMLDetailsElement | null) {
 }
 
 type FieldChange = BusinessHistoryEntry["changes"][number];
+
+/** Operations are stored as `verb_record`. Only these verbs have a translated title. */
+const OPERATION_VERBS = new Set([
+  "add", "approve", "archive", "cancel", "confirm", "create", "delete", "import",
+  "post", "receive", "reject", "remove", "restore", "submit", "update", "validate",
+]);
+
+function isYesNoChange({ before, after }: FieldChange) {
+  const values = [before, after].filter((value) => value !== null);
+  return values.length > 0 && values.every((value) => value === "true" || value === "false");
+}
 
 /** Only render authorized server-projected deltas, never differences inferred from a current record. */
 export function RecordChangeHistory({
@@ -51,8 +67,10 @@ export function RecordChangeHistory({
   onLoadMore,
   onRefresh,
   className,
+  viewerIdentity,
 }: RecordChangeHistoryProps) {
   const { t, i18n } = useTranslation();
+  const recordNames = useEntityLabels();
   const locale = i18n?.resolvedLanguage ?? i18n?.language;
   const fieldList = new Intl.ListFormat(locale, {
     style: "long",
@@ -102,7 +120,10 @@ export function RecordChangeHistory({
     if (entry.operation === "restore_document") return t("recordChanges.documentRestored");
     if (entry.operation === "delete_document") return t("recordChanges.documentDeleted");
     if (!entry.changes.length) {
-      return t("businessHistory.recordedOperation", { operation: entry.operation.replace(/_/g, " ") });
+      const verb = entry.operation.split("_", 1)[0] ?? "";
+      return OPERATION_VERBS.has(verb)
+        ? t(`businessHistory.operations.${verb}`)
+        : t("businessHistory.recordedOperation", { operation: humanizeEnumValue(entry.operation) });
     }
     const fields = entry.changes.length > 3
       ? t("recordChanges.fieldCount", { count: entry.changes.length })
@@ -110,6 +131,12 @@ export function RecordChangeHistory({
     return entry.operation === "add_account_move_line"
       ? t("recordChanges.lineAdded", { fields })
       : t("recordChanges.fieldsChanged", { fields });
+  }
+
+  function display(change: FieldChange, value: string | null) {
+    if (value === null) return null;
+    if (isYesNoChange(change)) return t(value === "true" ? "common.yes" : "common.no");
+    return recordNames?.[toCamelCase(change.field)]?.get(value) ?? value;
   }
 
   function describeField(entry: BusinessHistoryEntry, change: FieldChange): ChangeReviewField[] {
@@ -124,9 +151,9 @@ export function RecordChangeHistory({
       && entry.changes.some(({ field }) => field === "current_version_id") && !action) return [];
     const fileVersion = change.field === "current_version_id";
     const before = fileVersion && change.before !== null
-      ? versionCount?.before ?? t("recordChanges.previousVersion") : change.before;
+      ? versionCount?.before ?? t("recordChanges.previousVersion") : display(change, change.before);
     const after = fileVersion && change.after !== null
-      ? versionCount?.after ?? t("recordChanges.newVersion") : change.after;
+      ? versionCount?.after ?? t("recordChanges.newVersion") : display(change, change.after);
     return [{
       id: change.field,
       label: label(change.field),
@@ -230,10 +257,14 @@ export function RecordChangeHistory({
               data-testid={`record-change-${entry.id}`}
             >
               <details
-                className="min-w-0"
+                className="group/event min-w-0"
                 ref={entry.id === selectedEventId ? openSelectedEvent : undefined}
               >
-                <summary className="min-w-0 cursor-pointer space-y-1 rounded-lg p-(--panel-padding) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <summary className="flex min-w-0 cursor-pointer list-none items-start gap-2 rounded-lg p-(--panel-padding) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <span aria-hidden="true" className="flex h-lh shrink-0 items-center">
+                    <ChevronRight className="size-4 text-muted-foreground transition-transform group-open/event:rotate-90 motion-reduce:transition-none rtl:-scale-x-100 rtl:group-open/event:rotate-90" />
+                  </span>
+                  <span className="min-w-0 flex-1 space-y-1">
                   <span
                     className="block break-words font-medium"
                     data-testid="record-change-summary"
@@ -255,10 +286,13 @@ export function RecordChangeHistory({
                       })}
                     </time>
                     <span className="min-w-0 break-all" title={entry.actorIdentity}>
-                      {t("recordChanges.user", {
-                        identity: `${entry.actorIdentity.slice(0, 8)}…${entry.actorIdentity.slice(-6)}`,
-                      })}
+                      {entry.actorIdentity === viewerIdentity
+                        ? t("businessHistory.you")
+                        : t("recordChanges.user", {
+                          identity: `${entry.actorIdentity.slice(0, 8)}…${entry.actorIdentity.slice(-6)}`,
+                        })}
                     </span>
+                  </span>
                   </span>
                 </summary>
                 <div className="min-w-0 space-y-3 border-t border-border px-3 py-3">

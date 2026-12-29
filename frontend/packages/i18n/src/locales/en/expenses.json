@@ -446,7 +446,7 @@
           "rate": "Rate details"
         },
         "fields": {
-          "rateId": "Existing rate ID (optional)",
+          "rateId": "Rate to update (leave empty to add one)",
           "name": "Name",
           "currencyId": "Currency",
           "ratePerUnit": "Rate per unit",
@@ -463,7 +463,7 @@
           "rate": "Rate details"
         },
         "fields": {
-          "rateId": "Existing rate ID (optional)",
+          "rateId": "Rate to update (leave empty to add one)",
           "name": "Name",
           "locationCode": "Location code",
           "currencyId": "Currency",

@@ -1637,7 +1637,7 @@
         "moParamsHint": "Umubare w'umusaruro ukoreshwa kuri “Kwandika umusaruro”. Ibisabwa by'ikigo cy'imirimo bikoreshwa kuri “Kurema order y'imirimo”.",
         "woDescription": "Order y'imirimo #{{id}} — imimerere: {{state}}",
         "wcParamsHint": "Izina rikoreshwa kuri “Bika izina”. Impamvu ikoreshwa kuri “Hagarika”. Order y'imirimo / igihe / igihombo bikoreshwa kuri “Andika umusaruro”. ID y'inyandiko ikoreshwa kuri “Rangiza inyandiko y'umusaruro”. Ibisabwa by'inzira y'imirimo bikoreshwa kuri “Ongeraho igikorwa cy'inzira”. Igikoresho gikoreshwa kuri “Huza igikoresho cya IoT”.",
-        "workorderId": "ID ya order y'imirimo",
+        "workorderId": "Order y'imirimo",
         "csvFile": "File ya CSV"
       },
       "titleWo": "Order y'imirimo",
@@ -1680,7 +1680,7 @@
     "unavailableUntilPostedInvoicesAndCreditNotes": "Ntibiboneka kugeza invoice n’inyandiko zo kugabanya umwenda bihujwe n’amatsinda yagejejwe ku bakiriya n’ayagaruwe hamwe n’ikiguzi cyayo.",
     "vendorBill": "Invoice y’uwatanze ibicuruzwa",
     "expenseReport": "Report y’amafaranga yakoreshejwe",
-    "expenseReportID": "Ikiranga report y’amafaranga yakoreshejwe",
+    "expenseReportID": "Report y’amafaranga yakoreshejwe",
     "switchToTheOperatingCompanyForThis": "Hindura ujye ku kigo gikora kijyanye n’iyi file yatumijwe cyangwa iri genzura ry’inkomoko.",
     "saveACSVOrExcelSourceAnd": "Bika file ya CSV cyangwa Excel maze utegure ibyabaye ku matsinda y’amatungo kugira ngo bigenzurwe. Shyiramo ikiranga umukumbi, ikiranga icyabaye, ubwoko bwacyo n’itariki y’igikorwa."
   },

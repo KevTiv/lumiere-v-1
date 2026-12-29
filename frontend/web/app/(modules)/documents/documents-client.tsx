@@ -1,5 +1,6 @@
 "use client"
 import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
+import { useDataClassifications } from "@lumiere/query-hooks/hooks/organization-company"
 import { mapDashboardWidgets, withDashboardSections } from "@lumiere/ui/lib/dashboard-sections"
 
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -55,6 +56,7 @@ import { documentsModuleConfig } from "@/lib/module-dashboard-configs"
 import { useDocumentsModuleSubscription } from "@/lib/module-subscription-hooks"
 import {
   useDocuments,
+  useDocumentVersions,
   useDeletedDocuments,
   useKnowledgeArticles,
   useKnowledgeCategories,
@@ -706,15 +708,23 @@ function DocumentsClientLoaded({
     [t, folderSelectOptions],
   )
 
+  const { data: documentVersions = [] } = useDocumentVersions(orgId)
+  const { data: dataClassifications } = useDataClassifications(organizationId, documentRowAction?.action === "setRetention")
   const processingJobFormConfig = useMemo(
     () =>
       withLinkedPickers(
         mergeSelectOptionsForFields(newDocumentProcessingJobForm(t), {
           aiAgentId: aiAgentSelectOptions,
         }),
-        { documentId: recordOptions(documents as unknown as Record<string, unknown>[], (row) => row.name) },
+        {
+          documentId: recordOptions(documents as unknown as Record<string, unknown>[], (row) => row.name),
+          documentVersionId: recordOptions(documentVersions, (row) => {
+            const name = documents.find((document) => String(document.id) === String(row.documentId))?.name
+            return [name, row.versionNumber == null ? null : `v${String(row.versionNumber)}`].filter(Boolean).join(" · ")
+          }),
+        },
       ),
-    [t, aiAgentSelectOptions, documents],
+    [t, aiAgentSelectOptions, documents, documentVersions],
   )
 
   const liveSections = useMemo(() => {
@@ -1835,7 +1845,10 @@ function DocumentsClientLoaded({
               setDocumentRowSubmitError(null)
             }
           }}
-          config={documentRowAction.action === "addArticleMember" ? articleMemberFormConfig : documentRowAction.form}
+          config={documentRowAction.action === "addArticleMember" ? articleMemberFormConfig
+            : documentRowAction.action === "setRetention" && dataClassifications
+              ? withLinkedPickers(documentRowAction.form, { classificationId: recordOptions(dataClassifications, (row) => row.name) })
+              : documentRowAction.form}
           submissionDisabled={documentRowAction.action === "addArticleMember" && (articlePeople.status !== "ready" || articlePeople.options.length === 0)}
           isPending={isFormMutationPending}
           closeOnSubmit={false}

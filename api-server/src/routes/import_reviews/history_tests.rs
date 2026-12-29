@@ -438,6 +438,63 @@ async fn exercise_history(pool: &deadpool_postgres::Pool) -> Result<()> {
     tx.rollback().await?;
     exercise_confirmed_facts(&client, pool, batch, oldest, invalid).await?;
     exercise_module_history(&client, pool, batch).await?;
+    exercise_import_progress(&client, pool, batch).await?;
+    Ok(())
+}
+
+/// Only verified receipts count as imported; stopped rows are reported once, and
+/// queued work, released claims and other companies are not reported at all.
+async fn exercise_import_progress(
+    client: &tokio_postgres::Client,
+    pool: &deadpool_postgres::Pool,
+    batch: i64,
+) -> Result<()> {
+    for sql in [
+        include_str!("../../cold_tier/import_tasks_expand.sql"),
+        include_str!("../../cold_tier/import_workflow_expand.sql"),
+        include_str!("../../cold_tier/import_durable_runs_expand.sql"),
+    ] {
+        client.batch_execute(sql).await?;
+    }
+    let mut items = Vec::new();
+    for key in ["done", "stopped", "queued", "drafted", "released"] {
+        items.push(add_item(client, batch, key, None, None, "confirmed").await?);
+    }
+    let task = "d".repeat(32);
+    client.execute("INSERT INTO lumiere_platform.import_task (organization_id,company_id,actor_identity,request_id,conversation_key,request_sha256,state,approved_mode,decision_request) VALUES (8001,9001,'actor-one',$1,'conversation',repeat('c',64),'needs_review','prepare_import','{}')", &[&task]).await?;
+    let run = "e".repeat(64);
+    client.execute("INSERT INTO lumiere_platform.import_run (id,organization_id,company_id,creator_identity,task_id,approved_by,platform_user_id,adapter,config,source_rows) VALUES ($1,8001,9001,'actor-one',$2,'actor-one','user','shop_sales','{}','[]')", &[&run, &task]).await?;
+    for (ordinal, (ids, status, verified)) in [
+        (vec![items[0], items[1]], "partial", vec![items[0]]),
+        (vec![items[2]], "queued", vec![]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let sources = json!(ids
+            .iter()
+            .map(
+                |id: &i64| json!({"batchId":batch.to_string(),"itemId":id.to_string(),"revision":1})
+            )
+            .collect::<Vec<_>>());
+        client.execute("INSERT INTO lumiere_platform.import_run_chunk (id,run_id,ordinal,source_rows,status,verified_item_ids) VALUES ($1,$2,$3,$4,$5,$6)", &[&format!("{ordinal:032}"), &run, &(ordinal as i32), &sources, &status, &verified]).await?;
+        client.execute("INSERT INTO lumiere_platform.import_run_source_claim (organization_id,company_id,creator_identity,task_id,adapter,item_id,run_id) SELECT 8001,9001,'actor-one',$1,'shop_sales',item,$2 FROM unnest($3::bigint[]) item", &[&task, &run, &ids]).await?;
+    }
+    for (item, state, key) in [(items[3], "verified", "1"), (items[4], "blocked", "2")] {
+        let proposal: i64 = client.query_one("INSERT INTO lumiere_platform.import_workflow_proposal (organization_id,company_id,actor_identity,task_request_id,request_key,request_sha256,proposal_sha256,definition_json,state,execution_json) VALUES (8001,9001,'actor-one',$1,repeat($2,32),repeat($2,64),repeat($2,64),'{}',$3,'{}') RETURNING id", &[&task, &key, &state]).await?.get(0);
+        client.execute("INSERT INTO lumiere_platform.import_workflow_source_claim (organization_id,company_id,effect_kind,source_key,proposal_id,item_id,source_revision,posting_date,business_date_from,business_date_to,amount,currency_id,released_at) VALUES (8001,9001,'expense',repeat($1,64),$2,$3,1,'2022-01-01','2022-01-01','2022-01-02',1,1,CASE WHEN $4 THEN now() END)", &[&key, &proposal, &item, &(state == "blocked")]).await?;
+    }
+    let mut other = pool.get().await?;
+    let tx = other.transaction().await?;
+    ensure!(
+        import_progress(&tx, "8001", "9001").await?
+            == json!({"imported":2,"blocked":1,"datasets":[{"id":batch.to_string(),"imported":2,"blocked":1}]})
+    );
+    ensure!(
+        import_progress(&tx, "8001", "9002").await?
+            == json!({"imported":0,"blocked":0,"datasets":[]})
+    );
+    tx.rollback().await?;
     Ok(())
 }
 

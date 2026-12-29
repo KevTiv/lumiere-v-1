@@ -92,7 +92,7 @@ export function RecordBusinessHistory({ tableName, recordId, companyId, classNam
   return <div className={className} data-testid="record-history-and-sources">
     {revoked && allowed && <Button className="mb-3" variant="outline" disabled={query.isFetching || sources.isFetching} onClick={() => { void refreshBoth(); }}>{t("businessHistory.refreshAll")}</Button>}
     <h3 className="mb-3 font-medium">{t("businessHistory.changes")}</h3>
-    <RecordChangeHistory state={state} variant="record" entries={entries} renderChangeAction={renderChangeAction}
+    <RecordChangeHistory viewerIdentity={scope.actorIdentity} state={state} variant="record" entries={entries} renderChangeAction={renderChangeAction}
       coverage={query.data?.pages[0]?.coverage}
       hasMore={query.hasNextPage} loadingMore={query.isFetchingNextPage}
       isRefreshing={Boolean(query.isFetching && !query.isPending && !query.isFetchingNextPage)}
@@ -180,7 +180,7 @@ export function ModuleBusinessHistory({ moduleId, className, renderRecordLink, r
   if (selection && authority.ready && (selectionInvalid || (state === "ready" && entries.length === 0))) {
     return <p role="status" className="text-sm text-muted-foreground">{t("businessHistory.eventUnavailable")}</p>;
   }
-  return <RecordChangeHistory state={state} variant="activity" entries={entries}
+  return <RecordChangeHistory viewerIdentity={scope.actorIdentity} state={state} variant="activity" entries={entries}
     className={className} coverage={query.data?.pages[0]?.coverage}
     hasMore={query.hasNextPage} loadingMore={query.isFetchingNextPage}
     isRefreshing={Boolean(query.isFetching && !query.isPending && !query.isFetchingNextPage)}

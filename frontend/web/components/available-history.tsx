@@ -18,6 +18,7 @@ import { sourceHistorySelection } from "../lib/source-observation"
 import {
   historyCalendarPeriod,
   historyCoverageUrl,
+  historyNextStep,
   historyQueryKey,
   historyRowsUrl,
   parseHistoryCoverage,
@@ -25,7 +26,9 @@ import {
   resetHistoryQueries,
   shiftHistoryDate,
   type HistoryDateMode,
+  type HistoryCounts,
   type HistoryFilters,
+  type HistoryImportProgress,
   type HistoryReviewState,
   type HistoryRow,
   type HistoryScope,
@@ -109,6 +112,11 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
     confirmed: t("availableHistory.confirmed", { defaultValue: "Confirmed source" }),
     excluded: t("availableHistory.excluded", { defaultValue: "Excluded" }),
   })[state]
+  const importProgress = coverage?.importProgress ?? null
+  const nextStep = (states: HistoryCounts["states"], progress: HistoryImportProgress) => {
+    const next = historyNextStep(states, progress)
+    return next.step === "done" ? t("availableHistory.nextStep.done") : t(`availableHistory.nextStep.${next.step}`, { count: next.count })
+  }
   const dateLabel = (value: string | null) => value === null ? t("availableHistory.noDate", { defaultValue: "No known date" }) : new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`))
   const rangeLabel = (from: string | null, through: string | null) => from === through ? dateLabel(from) : `${dateLabel(from)} – ${dateLabel(through)}`
   const period = filters.period
@@ -130,14 +138,19 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
     </div>
     {!enabled ? <p role="status">{t("availableHistory.companyRequired", { defaultValue: "Select an operating company to inspect its history." })}</p> : <>
       {coverageLoading ? <p role="status">{t("availableHistory.loadingCoverage", { defaultValue: "Loading available dates…" })}</p> : coverageError ? errorNotice(coverageError) : coverage ? <>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={`grid gap-3 sm:grid-cols-2 ${importProgress ? "xl:grid-cols-5" : "xl:grid-cols-4"}`}>
           {[
             [t("availableHistory.savedRows", { defaultValue: "Saved source rows" }), coverage.totals.total],
             [stateLabel("needs_review"), coverage.totals.states.needs_review],
             [stateLabel("confirmed"), coverage.totals.states.confirmed],
+            ...(importProgress ? [[t("availableHistory.imported"), importProgress.imported] as const] : []),
             [stateLabel("excluded"), coverage.totals.states.excluded],
           ].map(([label, count]) => <div className="rounded-lg border p-3" key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{count}</p></div>)}
         </div>
+        {importProgress && coverage.totals.total > 0 ? <div className="space-y-1 text-sm">
+          <p className="font-medium">{nextStep(coverage.totals.states, importProgress)}</p>
+          <p className="text-xs text-muted-foreground">{t("availableHistory.importedHint")}</p>
+        </div> : null}
         <div className="space-y-1 text-sm">
           <p>{t("availableHistory.coverage", { defaultValue: "Known business dates" })}: <strong>{rangeLabel(coverage.totals.minDate, coverage.totals.maxDate)}</strong></p>
           <p className="text-muted-foreground">{t("availableHistory.dateCounts", { defaultValue: "{{dated}} dated · {{undated}} undated · {{invalid}} invalid or ambiguous dates", dated: coverage.totals.dated, undated: coverage.totals.undated, invalid: coverage.totals.invalid })}</p>
@@ -160,6 +173,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
             <TableCell className="min-w-64 max-w-sm whitespace-normal">
               <p className="font-medium [overflow-wrap:anywhere]">{dataset.title}</p>
               <FileIdentity fileName={dataset.sourceFile} />
+              {importProgress ? <p className="mt-1 text-xs text-muted-foreground">{nextStep(dataset.states, importProgress.datasets.get(dataset.id) ?? { imported: 0, blocked: 0 })}</p> : null}
             </TableCell>
             <TableCell className="whitespace-normal">{rangeLabel(dataset.minDate, dataset.maxDate)}</TableCell>
             <TableCell>{dataset.total}</TableCell><TableCell>{dataset.states.needs_review}</TableCell><TableCell>{dataset.states.confirmed}</TableCell><TableCell>{dataset.states.excluded}</TableCell><TableCell>{dataset.undated}</TableCell>

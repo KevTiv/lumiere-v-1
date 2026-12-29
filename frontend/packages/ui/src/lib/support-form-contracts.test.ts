@@ -62,4 +62,13 @@ describe("Support form payload contracts", () => {
       expect(role.options).toEqual(options)
     }
   })
+  it("lists companies by name for a new member and falls back to typing when none can be read", () => {
+    const companies = [{ value: "12", label: "Kigali shop" }]
+    for (const build of [addOrgMemberForm, addUserToOrganizationForm]) {
+      const company = (list?: typeof companies) => build(t, [], list).sections.flatMap((section) => section.fields).find((field) => field.name === "companyId")
+      const listed = company(companies)
+      expect(listed?.type === "select" && listed.options).toEqual([{ value: "", label: "—" }, ...companies])
+      expect(company()?.type).toBe("number")
+    }
+  })
 })

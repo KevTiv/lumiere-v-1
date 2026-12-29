@@ -117,10 +117,12 @@ import {
   useExpenseSheets,
 } from "@lumiere/query-hooks/hooks/expenses"
 import { stbTimestampFromDate } from "@lumiere/erp-shared/stb-timestamp"
-import { useUoms } from "@lumiere/query-hooks/hooks/inventory"
+import { useProducts, useUoms } from "@lumiere/query-hooks/hooks/inventory"
 import { hasValidOrganizationId, orgBigInts } from "@/lib/org-scoped"
 import { useDefaultOperatingCompanyBigInt } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { usePricelists, type ProductPricelist } from "@lumiere/query-hooks/hooks/sales"
+import { usePurchaseOrderLines, usePurchaseOrders } from "@lumiere/query-hooks/hooks/purchasing"
+import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { useContacts, type Contact } from "@lumiere/query-hooks/hooks/crm"
 import { taskAssigneeIds } from "@lumiere/query-hooks/hooks/task-assignment"
 import { useAccountAccounts, useAccountJournals } from "@lumiere/query-hooks/hooks/accounting"
@@ -625,17 +627,29 @@ function ProjectsClientLoaded({
     [projects, contacts, tasks, employees, currencies, rateCards],
   )
 
+  const { data: purchaseOrders = [] } = usePurchaseOrders(orgId)
+  const { data: purchaseOrderLines = [] } = usePurchaseOrderLines(orgId)
+  const { data: products } = useProducts(orgId)
   const subcontractorFormConfig = useMemo(() => {
+    const productNames = new Map(products?.map((row) => [String(row.id), row.name]))
+    const orders = purchaseOrders.filter((row) => String(row.companyId) === String(operatingCompanyId))
+    const orderNames = new Map(orders.map((row) => [String(row.id), row.name]))
     const available = currenciesQuery.isSuccess && currencyFieldOptions.length > 0
     const unavailable = t("projects.forms.subcontractorCost.currencyUnavailable", {
       defaultValue: "Currencies are unavailable. Refresh currency data before linking this cost.",
     })
-    const form = mergeSelectOptionsForFields(linkSubcontractorCostForm(t), {
+    const form = mergeSelectOptionsForFields(withLinkedPickers(linkSubcontractorCostForm(t), {
+      purchaseOrderId: recordOptions(orders, (row) => row.name),
+      purchaseOrderLineId: recordOptions(
+        purchaseOrderLines.filter((row) => orderNames.has(String(row.orderId))),
+        (row) => [orderNames.get(String(row.orderId)), productNames.get(String(row.productId)), row.productQty].filter(Boolean).join(" · "),
+      ),
+    }), {
       projectId: projectFieldOptions,
       currencyId: available ? currencyFieldOptions : [{ value: "", label: unavailable, disabled: true }],
     })
     return available ? form : { ...form, description: unavailable }
-  }, [projectFieldOptions, currencyFieldOptions, currenciesQuery.isSuccess, t])
+  }, [projectFieldOptions, currencyFieldOptions, currenciesQuery.isSuccess, purchaseOrders, purchaseOrderLines, products, operatingCompanyId, t])
 
   const integrationIntentFormConfig = useMemo(
     () =>

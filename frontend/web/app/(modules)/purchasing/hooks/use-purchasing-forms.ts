@@ -36,6 +36,8 @@ import {
   uomRowsToSelectOptions,
   warehouseRowsToSelectOptions,
 } from '@/lib/form-lookup';
+import { useProductionLots } from '@lumiere/query-hooks/hooks/inventory';
+import { recordOptions } from '@/lib/linked-options';
 import { usePartnerQuickCreate } from '@/lib/use-partner-quick-create';
 import { requisitionCanCreateRfq } from '../purchasing-action-gates';
 import { billLookupOptions, purchaseOrderFormConfigs } from '../purchase-order-dialogs';
@@ -72,6 +74,7 @@ export function usePurchasingForms({
   receiveLineOptions,
 }: UsePurchasingFormsParams) {
   const { t } = useTranslation();
+  const { data: lots = [] } = useProductionLots(orgId, undefined, companyId != null, companyId);
   const vendorQuickCreate = usePartnerQuickCreate(orgId, companyId, 'vendor');
   const {
     orders,
@@ -287,8 +290,14 @@ export function usePurchasingForms({
   );
 
   const receiveLineFormConfig = useMemo(
-    () => purchaseOrderFormConfigs.receive(t, { lineOptions: receiveLineOptions }),
-    [t, receiveLineOptions],
+    () => purchaseOrderFormConfigs.receive(t, {
+      lineOptions: receiveLineOptions,
+      lotOptions: recordOptions(
+        lots.filter((lot) => (lines as EntityRow[]).some((row) => String(row.productId) === String(lot.productId))),
+        (lot) => [lot.name, productLabel(String(lot.productId))].join(' · '),
+      ),
+    }),
+    [t, receiveLineOptions, lots, lines, productLabel],
   );
 
   const invoiceLineFormConfig = useMemo(

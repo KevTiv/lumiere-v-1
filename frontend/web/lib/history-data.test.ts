@@ -3,6 +3,7 @@ import { test } from "node:test"
 import {
   historyCalendarPeriod,
   historyCoverageUrl,
+  historyNextStep,
   historyQueryKey,
   historyQueryMatchesScope,
   historyRowsUrl,
@@ -52,6 +53,20 @@ test("cursor requests retain dataset, review state and coverage snapshot", () =>
   assert.equal(query.get("snapshot"), "snapshot-1")
   assert.equal(params(historyCoverageUrl(7, "cursor+/=")).get("cursor"), "cursor+/=")
   assert.throws(() => historyRowsUrl(0, filters), /operating company/)
+})
+
+test("import progress is unknown without server data and names the first step left", () => {
+  const fixture = sourceHistoryCoverage()
+  assert.equal(parseHistoryCoverage(fixture, scope).importProgress, null)
+  const known = parseHistoryCoverage({ ...fixture, importProgress: { imported: 2, blocked: 1, datasets: [{ id: "11", imported: 2, blocked: 1 }] } }, scope).importProgress
+  assert.equal(known?.imported, 2)
+  assert.deepEqual(known?.datasets.get("11"), { imported: 2, blocked: 1 })
+  assert.throws(() => parseHistoryCoverage({ ...fixture, importProgress: { imported: -1, blocked: 0, datasets: [] } }, scope))
+  const states = { needs_review: 3, confirmed: 5, excluded: 1 }
+  assert.deepEqual(historyNextStep(states, { imported: 2, blocked: 1 }), { step: "blocked", count: 1 })
+  assert.deepEqual(historyNextStep(states, { imported: 2, blocked: 0 }), { step: "review", count: 3 })
+  assert.deepEqual(historyNextStep({ ...states, needs_review: 0 }, { imported: 2, blocked: 0 }), { step: "import", count: 3 })
+  assert.deepEqual(historyNextStep({ ...states, needs_review: 0 }, { imported: 5, blocked: 0 }), { step: "done" })
 })
 
 test("coverage distinguishes full aggregates from an incomplete dataset page", () => {

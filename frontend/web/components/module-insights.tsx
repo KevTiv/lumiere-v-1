@@ -132,7 +132,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
             <div
               role="group"
               aria-labelledby={sectionId("queues")}
-              className="grid gap-1 border-b border-divider p-1.5 @min-[32rem]/insights:grid-cols-2 @min-[48rem]/insights:grid-cols-3"
+              className="flex flex-wrap border-b border-divider px-2"
             >
               {model.queues.value.map((queue) => {
                 const selected = shownQueue?.key === queue.key
@@ -140,15 +140,16 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
                   <Button
                     key={queue.key}
                     type="button"
-                    variant={selected ? "default" : "ghost"}
+                    variant="ghost"
+                    data-active={selected || undefined}
                     aria-pressed={selected}
                     aria-controls={sectionId("queue-records")}
                     data-testid={sectionId(`queue-${queue.key}`)}
                     onClick={() => setQueueKey(queue.key)}
-                    className="h-auto min-h-(--control-height) min-w-0 justify-between gap-2 whitespace-normal px-3 py-1.5 text-start text-[13px] leading-[1.125rem] shadow-none @min-[32rem]/insights:justify-center"
+                    className={`${workspaceStyles.tabTrigger} justify-start gap-2 text-start hover:bg-transparent aria-pressed:bg-transparent`}
                   >
                     <span className="min-w-0 [overflow-wrap:anywhere]">{status(queue.key)}</span>
-                    <span className="min-w-5 shrink-0 rounded-sm bg-muted px-1 text-center text-xs font-semibold tabular-nums group-aria-pressed/button:bg-primary-foreground/15">
+                    <span className="min-w-5 shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums group-aria-pressed/button:bg-primary/15 group-aria-pressed/button:text-primary">
                       {queue.records.length}
                     </span>
                   </Button>

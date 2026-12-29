@@ -6383,7 +6383,26 @@
     "emptyPage": "Nta mpinduka zigaragara kuri iyi paji. Reba ipaji ikurikira.",
     "recordedOperation": "Byabitswe: {{operation}}",
     "recordReference": "{{resource}} · {{id}}",
-    "noComparisons": "Nta gaciro ka mbere na nyuma kaboneka ku burenganzira ufite ubu.",
+    "noComparisons": "Nta bisobanuro bya buri mwanya biboneka kuri iki gikorwa.",
+    "you": "Wowe",
+    "operations": {
+      "add": "Byongeweho",
+      "approve": "Byemejwe",
+      "archive": "Byabitswe mu bubiko",
+      "cancel": "Byahagaritswe",
+      "confirm": "Byemejwe",
+      "create": "Byaremwe",
+      "delete": "Byasibwe",
+      "import": "Byinjijwe",
+      "post": "Byanditswe mu bitabo",
+      "receive": "Byakiriwe",
+      "reject": "Byanzwe",
+      "remove": "Byakuweho",
+      "restore": "Byagaruwe",
+      "submit": "Byatanzwe",
+      "update": "Byavuguruwe",
+      "validate": "Byagenzuwe"
+    },
     "sources": "Inkomoko",
     "sourcesLoading": "Inkomoko irimo gufungurwa…",
     "sourcesDenied": "Inkomoko ntiboneka ku burenganzira cyangwa ikigo byatoranyijwe.",
@@ -6419,6 +6438,17 @@
     "coverageWorkflows": "Reba igihe buri verisiyo y’inzira y’akazi yatangarijwe cyangwa yahagarikiwe n’impinduka zanditswe mu gihe cyo kuyikoresha."
   },
   "availableHistory": {
+    "imported": "Byinjijwe",
+    "importedHint": "Habarwa imirongo yemejwe kandi igenzuwe hano. Ibyanditswe n'intoki cyangwa byinjijwe mbere ntibibarwa; banza ugereranye n'igice bireba mbere yo kongera kwinjiza.",
+    "nextStep": {
+      "review_one": "Umurongo {{count}} wo gusuzuma",
+      "review_other": "Imirongo {{count}} yo gusuzuma",
+      "blocked_one": "Umurongo {{count}} wahagaze mu kwinjiza: fungura iyinjizwa ryabitswe uwukosore",
+      "blocked_other": "Imirongo {{count}} yahagaze mu kwinjiza: fungura iyinjizwa ryabitswe uyikosore",
+      "import_one": "Umurongo {{count}} wemejwe nta gisubizo cyo kwinjiza ufite",
+      "import_other": "Imirongo {{count}} yemejwe nta gisubizo cyo kwinjiza ifite",
+      "done": "Nta gisigaye gukorwa"
+    },
     "showDataset": "Erekana imirongo yose muri iri tsinda ry'amakuru",
     "verifiedOnly": "Imirongo ifite amakuru yemejwe gusa",
     "verifiedHint": "Bishyiramo imirongo yasuzumwe igice ifite ibice byemejwe. Ibisobanuro bitaremezwa biguma bihishwe; inyandiko y'umwimerere, amatariki n'amazina y'imirongo biguma ari umusingi w'inkomoko. Ibi byitegerezo ntibihindura inyandiko zashyizwe mu bitabo cyangwa imisigire ya none.",
@@ -8087,7 +8117,7 @@
           "metadataPlaceholder": "Umwandiko wa JSON ufunganye ku bw’ihuza ryawe",
           "documentId": "ID y'inyandiko",
           "documentIdHint": "ID y’umurongo w’inyandiko ya DMS itari itegeko yo guhuza na OCR",
-          "documentVersionId": "ID ya verisiyo y’inyandiko",
+          "documentVersionId": "Verisiyo y’inyandiko (si ngombwa)",
           "documentVersionIdHint": "ID y’umurongo wa verisiyo itari itegeko"
         }
       },
@@ -8131,7 +8161,7 @@
         "fields": {
           "retentionDays": "Iminsi yo kubika",
           "retentionDaysHint": "Iminsi nyuma yo gukura mu nyandiko mbere yo gusiba burundu",
-          "classificationId": "ID y'icyiciro",
+          "classificationId": "Icyiciro",
           "classificationIdHint": "ID y'umurongo wa data_classification (si itegeko)"
         }
       },
@@ -9195,7 +9225,7 @@
           "rate": "Ibisobanuro by'igipimo"
         },
         "fields": {
-          "rateId": "ID y'igipimo gisanzweho (si ngombwa)",
+          "rateId": "Igipimo cyo guhindura (reka ubusa wongereho gishya)",
           "name": "Izina",
           "currencyId": "ID y’ifaranga",
           "ratePerUnit": "Igiciro ku gipimo kimwe",
@@ -9212,7 +9242,7 @@
           "rate": "Ibisobanuro by'igipimo"
         },
         "fields": {
-          "rateId": "ID y'igipimo gisanzweho (si ngombwa)",
+          "rateId": "Igipimo cyo guhindura (reka ubusa wongereho gishya)",
           "name": "Izina",
           "locationCode": "Kode y'ahantu",
           "currencyId": "ID y’ifaranga",
@@ -11902,14 +11932,14 @@
         "bomParamsHint": "Umubare ukoreshwa kuri “Kuvugurura umubare”. Banza ushyire akamenyetso mu kazu mbere yo gusiba BOM.",
         "confirmDeleteBom": "Ndabyumva ko iyi BOM n'imirongo yayo bizasibwa",
         "byproductProduct": "Igicuruzwa cyunganiye",
-        "byproductUom": "ID y'igipimo cy'igicuruzwa cyunganiye",
+        "byproductUom": "Igipimo cy'umusaruro w'inyongera",
         "byproductQuantity": "Umubare w'igicuruzwa cyunganiye",
         "byproductCostShare": "Uruhare rw'ikiguzi (%)",
         "woDescription": "Komande y'imirimo #{{id}} — imimerere: {{state}}",
         "noActionsAvailable": "Nta bikorwa biboneka kuri iyi mimerere",
         "wcDescription": "Ikigo cy'imirimo #{{id}}",
         "wcParamsHint": "Izina rikoreshwa kuri “Bika izina”. Impamvu ikoreshwa kuri “Hagarika”. Komande y'imirimo / igihe / igihombo bikoreshwa kuri “Andika umusaruro”. ID y'inyandiko ikoreshwa kuri “Rangiza inyandiko y'umusaruro”. Ibisabwa by'inzira y'imirimo bikoreshwa kuri “Ongeraho igikorwa cy'inzira”. Igikoresho gikoreshwa kuri “Huza igikoresho cya IoT”.",
-        "workorderId": "ID ya komande y'imirimo",
+        "workorderId": "Komande y'imirimo",
         "routingOpName": "Izina ry'igikorwa",
         "routingWorksheetType": "Ubwoko bw'urupapuro rw'imirimo",
         "routingTimeMode": "Uburyo bw'igihe",
@@ -11919,8 +11949,8 @@
         "routingSequence": "Urukurikirane",
         "routingWorksheetBody": "Umwandiko w'urupapuro rw'imirimo (si itegeko)",
         "routingWorksheetUrl": "URL y'urupapuro rw'imirimo (si itegeko)",
-        "routingBlockedByIds": "Bihagaritswe na ID z'ibikorwa (bitandukanijwe n'akitso, si itegeko)",
-        "routingBlockedByIdsHint": "Ibikorwa by'inzira y'imirimo ntibiragira urutonde rwo guhitamo hano; injiza ID z'imibare z'ibikorwa bigomba kurangira mbere.",
+        "routingBlockedByIds": "Ibikorwa bigomba kurangira mbere (si itegeko)",
+        "routingBlockedByIdsHint": "Hitamo ibikorwa bigomba kurangira mbere.",
         "completeLogId": "ID y'inyandiko y'umusaruro ifunguye",
         "logDescription": "Ibisobanuro",
         "logDescriptionPlaceholder": "Ni iki cyabaye muri iki gihe cyanditswe?",
@@ -12125,6 +12155,18 @@
     }
   },
   "farmBatches": {
+    "chooseRecord": "Hitamo…",
+    "searchRecords": "Shakisha ku izina",
+    "noMatchingRecords": "Nta nyandiko zihuye",
+    "recordsUnavailable": "Izi nyandiko ntizashoboye gufungurwa. Genzura uburenganzira bwawe wongere ugerageze.",
+    "useNewValue": "Koresha",
+    "speciesOptions": {
+      "chicken": "Inkoko",
+      "broilers": "Inkoko z’inyama",
+      "layers": "Inkoko zitera amagi",
+      "turkeys": "Dendo",
+      "ducks": "Imbata"
+    },
     "farmBatches": "Umusaruro n’imirimo",
     "events": "Ibyabaye",
     "processing": "Gutunganya umusaruro",
@@ -12262,19 +12304,19 @@
     "amount": "Umubare w’amafaranga",
     "linkCompletedProcessing": "Huza igikorwa cyarangiye cyo gutunganya umusaruro",
     "useTheMeasuredRunItsPreparedManufacturing": "Koresha ibipimo by’igikorwa, itegeko ry’umusaruro ryateguwe n’amatsinda nyayo y’ibyinjiye n’ibyasohotse. Kwemeza bishobora kwimura ibiri mu bubiko.",
-    "chooseAMeasuredFarmEventAndEnter": "Hitamo icyabaye cyapimwe maze winjize inyandiko zihuye na cyo zarangiye z’umusaruro n’iz’ububiko.",
+    "chooseAMeasuredFarmEventAndEnter": "Hitamo icyabaye cyapimwe, hanyuma uhitemo itegeko ry’umusaruro ryarangiye n’amatsinda ahuye na cyo.",
     "confirmProcessing": "Emeza gutunganya umusaruro",
     "linkProcessing": "Huza igikorwa cyo gutunganya umusaruro",
     "chooseARecordedProcessingEvent": "Hitamo igikorwa cyo gutunganya umusaruro cyanditswe.",
-    "manufacturingOrderID": "Ikiranga itegeko ry’umusaruro",
+    "manufacturingOrderID": "Itegeko ry’umusaruro",
     "processingEvent": "Igikorwa cyo gutunganya umusaruro",
-    "liveLotID": "Ikiranga itsinda ry’amatungo mazima",
-    "primaryOutputLotID": "Ikiranga itsinda ry’ibyasohotse ry’ibanze",
+    "liveLotID": "Itsinda ry’amatungo mazima",
+    "primaryOutputLotID": "Itsinda ry’ibyasohotse ry’ibanze",
     "useThePostedJournalLineThatCarries": "Koresha umurongo w’ibaruramari wanditsweho ikiguzi cyagenewe iri tsinda.",
     "linkCost": "Huza ikiguzi",
     "costSource": "Inkomoko y’ikiguzi",
-    "postedJournalLineID": "Ikiranga umurongo wanditswe mu ibaruramari",
-    "expenseReportID": "Ikiranga raporo y’amafaranga yakoreshejwe",
+    "postedJournalLineID": "Umurongo w’ikiguzi wanditswe mu ibaruramari",
+    "expenseReportID": "Raporo y’amafaranga yakoreshejwe",
     "loadingFarmOperations": "Ibikorwa by’ubworozi birimo gufunguka…",
     "selectAnOperatingCompanyToImportFarm": "Hitamo ikigo gikora kugira ngo utumize ibyabaye mu bworozi.",
     "checkingFarmOperations": "Ibikorwa by’ubworozi birimo kugenzurwa…",
@@ -12311,7 +12353,7 @@
     "kgPerAnimal": "Ibiro {{value}} kuri buri tungo",
     "feedPerKg": "Ibiro {{value}} by’ibiryo kuri buri kilo yiyongereye",
     "growthWindow": "Ibipimo kuva ku wa {{openingDate}} (amatungo {{openingSample}}, impuzandengo {{openingMean}}) kugeza ku wa {{closingDate}} (amatungo {{closingSample}}, impuzandengo {{closingMean}}).",
-    "invalidRecordId": "Andika ikiranga cyemewe kuri « {{label}} ».",
+    "invalidRecordId": "Hitamo agaciro ka « {{label}} ».",
     "lotIdLabel": "Itsinda nimero {{id}}",
     "unverifiedJournalLine": "Umurongo w’ibaruramari nimero {{id}} ntiwashoboye kugenzurwa.",
     "loadBatchListFailed": "Amatsinda y’amatungo ntiyashoboye gufunguka.",
@@ -14216,7 +14258,7 @@
         "title": "Andikisha igikoresho",
         "description": "Huzanya igikoresho na hub isanzweho.",
         "section": "Igikoresho",
-        "hubId": "ID ya hub",
+        "hubId": "Hub",
         "identifier": "Indangamubare y'igikoresho nyakuri"
       },
       "claimHub": {
@@ -14226,7 +14268,7 @@
       "syncDevices": {
         "title": "Huza ibikoresho bya hub (umutezimbere wa porogaramu)",
         "description": "Ohereza muri POST amakuru amwe n'ayo pasereri yohereza kuri sync_hub_devices.",
-        "hubId": "ID ya hub",
+        "hubId": "Hub",
         "json": "Ibikoresho byabonetse (urutonde rwa JSON)",
         "jsonHint": "Buri ngingo: identifier, name, device_type, capabilities[]"
       },
@@ -14305,7 +14347,7 @@
       "pickLocation": "Hitamo ahantu…",
       "applyLocation": "Huza n'ahantu",
       "linkedLocation": "Ahantu hahujwe.",
-      "posConfigId": "ID y'igenamiterere ya POS",
+      "posConfigId": "Aho bagurishiriza (POS)",
       "applyPos": "Huza na POS",
       "linkedPos": "POS yahujwe.",
       "applyStatus": "Vugurura imiterere",
@@ -15943,8 +15985,8 @@
         "request": "Icyifuzo cyo kugura",
         "requestedItem": "Ikintu gisabwe n'umubare",
         "requestDates": "Amatariki y'icyifuzo",
-        "lotReference": "Referansi ya lot / nimero y'uruhererekane",
-        "lotHelp": "Ku bicuruzwa bikurikiranwa, injiza referansi ya lot cyangwa nimero y'uruhererekane isanzweho. Siga ubusa ku bicuruzwa bidakurikiranwa.",
+        "lotReference": "Itsinda cyangwa nimero y'uruhererekane",
+        "lotHelp": "Ku bicuruzwa bikurikiranwa, hitamo itsinda cyangwa nimero isanzweho. Reka ubusa ku bindi.",
         "createDraftBill": "Kora fagitire y'ibicuruzwa y'agateganyo",
         "billDetails": "Itariki ya fagitire n'ibikosorwa",
         "billDetailsHelp": "Bikora fagitire y'agateganyo y'umucuruzi kuri iyi komande yo kugura. Suzuma itariki, umusoro n'igabanyirizwa mbere yo kuyikora.",
@@ -19296,7 +19338,7 @@
         "roleName": "Izina ry'inshingano",
         "userOrgId": "ID y'ubunyamuryango bw'umukoresha mu kigo",
         "employeeId": "ID y'umukozi",
-        "companyId": "ID y'ikigo (bitari itegeko)",
+        "companyId": "Ikigo (bitari itegeko)",
         "temporarySetupAccess": "Uburenganzira bw'agateganyo bwo gutunganya (isaha imwe)",
         "isDefault": "Ikigo fatizo",
         "updateDetailsTitle": "Vugurura amakuru y'umunyamuryango w'ikigo",
@@ -21602,9 +21644,9 @@
         "title": "Gahunda nshya yo kwimura",
         "description": "Huza verisiyo y'urukurikirane yatangajwe n'iyisimbura.",
         "fields": {
-          "workflowId": "ID y'urukurikirane rw'ibikorwa",
-          "sourceVersionId": "ID ya verisiyo fatizo",
-          "targetVersionId": "ID ya verisiyo igamijwe"
+          "workflowId": "Uruhererekane rw'akazi",
+          "sourceVersionId": "Verisiyo iriho",
+          "targetVersionId": "Verisiyo nshya"
         }
       },
       "newWorkflow": {

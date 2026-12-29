@@ -6383,7 +6383,26 @@
     "emptyPage": "Aucune modification visible sur cette page. Consultez la page suivante.",
     "recordedOperation": "Enregistré : {{operation}}",
     "recordReference": "{{resource}} · {{id}}",
-    "noComparisons": "Aucune valeur avant et après cette opération n’est disponible avec vos droits actuels.",
+    "noComparisons": "Aucun détail champ par champ n’est disponible pour cet événement.",
+    "you": "Vous",
+    "operations": {
+      "add": "Ajouté",
+      "approve": "Approuvé",
+      "archive": "Archivé",
+      "cancel": "Annulé",
+      "confirm": "Confirmé",
+      "create": "Créé",
+      "delete": "Supprimé",
+      "import": "Importé",
+      "post": "Comptabilisé",
+      "receive": "Reçu",
+      "reject": "Rejeté",
+      "remove": "Retiré",
+      "restore": "Restauré",
+      "submit": "Soumis",
+      "update": "Mis à jour",
+      "validate": "Validé"
+    },
     "sources": "Sources",
     "sourcesLoading": "Chargement des sources…",
     "sourcesDenied": "Les sources sont indisponibles pour vos droits ou votre société actuels.",
@@ -6419,6 +6438,17 @@
     "coverageWorkflows": "Consultez la publication et le retrait des versions de processus ainsi que les changements enregistrés pendant leur exécution."
   },
   "availableHistory": {
+    "imported": "Importées",
+    "importedHint": "Compte les lignes dont l'importation a été approuvée et vérifiée ici. Les enregistrements saisis à la main ou par une importation antérieure ne sont pas comptés : comparez avec le module avant d'importer à nouveau.",
+    "nextStep": {
+      "review_one": "{{count}} ligne à vérifier",
+      "review_other": "{{count}} lignes à vérifier",
+      "blocked_one": "{{count}} ligne arrêtée pendant l'importation : ouvrez l'importation enregistrée pour la corriger",
+      "blocked_other": "{{count}} lignes arrêtées pendant l'importation : ouvrez l'importation enregistrée pour les corriger",
+      "import_one": "{{count}} ligne confirmée sans résultat d'importation",
+      "import_other": "{{count}} lignes confirmées sans résultat d'importation",
+      "done": "Plus rien à faire"
+    },
     "showDataset": "Afficher toutes les lignes de ce jeu de données",
     "verifiedOnly": "Uniquement les lignes avec faits confirmés",
     "verifiedHint": "Inclut les lignes partiellement révisées contenant des champs confirmés. Les interprétations non confirmées restent masquées ; le texte d'origine, les dates et les libellés de ligne restent le contexte source. Ces observations ne modifient ni les documents comptabilisés ni les soldes actuels.",
@@ -8087,7 +8117,7 @@
           "metadataPlaceholder": "Chaîne JSON opaque pour votre intégration",
           "documentId": "ID du document",
           "documentIdHint": "ID de ligne de document DMS facultatif pour la liaison OCR",
-          "documentVersionId": "ID de version du document",
+          "documentVersionId": "Version du document (facultatif)",
           "documentVersionIdHint": "ID de ligne de version facultatif"
         }
       },
@@ -8131,7 +8161,7 @@
         "fields": {
           "retentionDays": "Jours de conservation",
           "retentionDaysHint": "Jours après suppression logique avant purge",
-          "classificationId": "ID de classification",
+          "classificationId": "Classification",
           "classificationIdHint": "ID de ligne data_classification facultatif"
         }
       },
@@ -9195,7 +9225,7 @@
           "rate": "Détails du barème"
         },
         "fields": {
-          "rateId": "ID du barème existant (facultatif)",
+          "rateId": "Barème à modifier (vide pour en ajouter un)",
           "name": "Nom",
           "currencyId": "ID de devise",
           "ratePerUnit": "Taux par unité",
@@ -9212,7 +9242,7 @@
           "rate": "Détails du barème"
         },
         "fields": {
-          "rateId": "ID du barème existant (facultatif)",
+          "rateId": "Barème à modifier (vide pour en ajouter un)",
           "name": "Nom",
           "locationCode": "Code de lieu",
           "currencyId": "ID de devise",
@@ -11902,14 +11932,14 @@
         "bomParamsHint": "La quantité s'applique à « Mettre à jour la quantité ». Cochez la case avant de supprimer une BOM.",
         "confirmDeleteBom": "Je comprends que cette BOM et ses lignes seront supprimées",
         "byproductProduct": "Sous-produit",
-        "byproductUom": "ID d'unité de mesure du sous-produit",
+        "byproductUom": "Unité du sous-produit",
         "byproductQuantity": "Quantité de sous-produit",
         "byproductCostShare": "Part du coût (%)",
         "woDescription": "Ordre de travail n° {{id}} — statut : {{state}}",
         "noActionsAvailable": "Aucune action disponible pour ce statut",
         "wcDescription": "Poste de travail n° {{id}}",
         "wcParamsHint": "Le nom s'applique à « Enregistrer le nom ». Le motif s'applique à « Bloquer ». L'ordre de travail / la durée / la perte s'appliquent à « Enregistrer la productivité ». L'ID du journal s'applique à « Terminer le journal de productivité ». Les champs de gamme s'appliquent à « Ajouter une opération de gamme ». L'appareil s'applique à « Associer un appareil IoT ».",
-        "workorderId": "ID de l'ordre de travail",
+        "workorderId": "Ordre de travail",
         "routingOpName": "Nom de l'opération",
         "routingWorksheetType": "Type de feuille de travail",
         "routingTimeMode": "Mode temporel",
@@ -11919,8 +11949,8 @@
         "routingSequence": "Séquence",
         "routingWorksheetBody": "Texte de la feuille de travail (facultatif)",
         "routingWorksheetUrl": "URL de la feuille de travail (facultatif)",
-        "routingBlockedByIds": "Bloqué par les ID d'opérations (séparés par des virgules, facultatif)",
-        "routingBlockedByIdsHint": "Il n'existe pas encore de liste déroulante pour les opérations de gamme ici ; saisissez les ID numériques des opérations qui doivent se terminer en premier.",
+        "routingBlockedByIds": "Opérations à terminer avant (facultatif)",
+        "routingBlockedByIdsHint": "Choisissez les opérations qui doivent se terminer en premier.",
         "completeLogId": "ID du journal de productivité ouvert",
         "logDescription": "Description",
         "logDescriptionPlaceholder": "Que s'est-il passé pendant cette saisie de temps ?",
@@ -12125,6 +12155,18 @@
     }
   },
   "farmBatches": {
+    "chooseRecord": "Choisir…",
+    "searchRecords": "Rechercher par nom",
+    "noMatchingRecords": "Aucun enregistrement correspondant",
+    "recordsUnavailable": "Ces enregistrements n’ont pas pu être chargés. Vérifiez vos droits et réessayez.",
+    "useNewValue": "Utiliser",
+    "speciesOptions": {
+      "chicken": "Poulets",
+      "broilers": "Poulets de chair",
+      "layers": "Pondeuses",
+      "turkeys": "Dindes",
+      "ducks": "Canards"
+    },
     "farmBatches": "Production et interventions",
     "events": "Événements",
     "processing": "Transformation",
@@ -12262,19 +12304,19 @@
     "amount": "Montant",
     "linkCompletedProcessing": "Associer une transformation terminée",
     "useTheMeasuredRunItsPreparedManufacturing": "Utilisez les mesures de l’opération, l’ordre de fabrication préparé et les lots exacts d’entrée et de sortie. La confirmation peut déplacer du stock.",
-    "chooseAMeasuredFarmEventAndEnter": "Choisissez un événement mesuré et saisissez les enregistrements terminés correspondants en fabrication et en entrepôt.",
+    "chooseAMeasuredFarmEventAndEnter": "Choisissez un événement mesuré, puis l’ordre de fabrication terminé et les lots correspondants.",
     "confirmProcessing": "Confirmer la transformation",
     "linkProcessing": "Associer la transformation",
     "chooseARecordedProcessingEvent": "Choisissez un événement de transformation enregistré.",
-    "manufacturingOrderID": "Identifiant de l’ordre de fabrication",
+    "manufacturingOrderID": "Ordre de fabrication",
     "processingEvent": "Événement de transformation",
-    "liveLotID": "Identifiant du lot vif",
-    "primaryOutputLotID": "Identifiant du lot de sortie principal",
+    "liveLotID": "Lot vif",
+    "primaryOutputLotID": "Lot de sortie principal",
     "useThePostedJournalLineThatCarries": "Utilisez la ligne comptabilisée qui porte le coût imputé à ce lot.",
     "linkCost": "Associer le coût",
     "costSource": "Source du coût",
-    "postedJournalLineID": "Identifiant de la ligne de journal comptabilisée",
-    "expenseReportID": "Identifiant de la note de frais",
+    "postedJournalLineID": "Ligne de coût comptabilisée",
+    "expenseReportID": "Note de frais",
     "loadingFarmOperations": "Chargement des opérations d’élevage…",
     "selectAnOperatingCompanyToImportFarm": "Sélectionnez une entreprise d’exploitation pour importer des événements d’élevage.",
     "checkingFarmOperations": "Vérification des opérations d’élevage…",
@@ -12311,7 +12353,7 @@
     "kgPerAnimal": "{{value}} kg par animal",
     "feedPerKg": "{{value}} kg d’aliments par kg gagné",
     "growthWindow": "Pesées du {{openingDate}} ({{openingSample}} animaux, {{openingMean}} en moyenne) au {{closingDate}} ({{closingSample}} animaux, {{closingMean}} en moyenne).",
-    "invalidRecordId": "Saisissez un identifiant valide pour le champ « {{label}} ».",
+    "invalidRecordId": "Choisissez une valeur pour le champ « {{label}} ».",
     "lotIdLabel": "Lot n° {{id}}",
     "unverifiedJournalLine": "La ligne de journal n° {{id}} n’a pas pu être vérifiée.",
     "loadBatchListFailed": "Les lots d’élevage n’ont pas pu être chargés.",
@@ -14216,7 +14258,7 @@
         "title": "Enregistrer un appareil",
         "description": "Associer un appareil à un hub existant.",
         "section": "Appareil",
-        "hubId": "ID du hub",
+        "hubId": "Hub",
         "identifier": "Identifiant matériel"
       },
       "claimHub": {
@@ -14226,7 +14268,7 @@
       "syncDevices": {
         "title": "Synchroniser les appareils du hub (développeur)",
         "description": "Envoie en POST la même charge utile que celle envoyée par la passerelle à sync_hub_devices.",
-        "hubId": "ID du hub",
+        "hubId": "Hub",
         "json": "Appareils détectés (tableau JSON)",
         "jsonHint": "Chaque entrée : identifier, name, device_type, capabilities[]"
       },
@@ -14305,7 +14347,7 @@
       "pickLocation": "Sélectionner un emplacement…",
       "applyLocation": "Associer un emplacement",
       "linkedLocation": "Emplacement associé.",
-      "posConfigId": "ID de configuration POS",
+      "posConfigId": "Point de vente",
       "applyPos": "Associer un POS",
       "linkedPos": "POS associé.",
       "applyStatus": "Mettre à jour le statut",
@@ -15943,8 +15985,8 @@
         "request": "Demande d'achat",
         "requestedItem": "Article demandé et quantité",
         "requestDates": "Dates de la demande",
-        "lotReference": "Référence de lot / numéro de série",
-        "lotHelp": "Pour les produits suivis, saisissez la référence de lot ou de numéro de série existante. Laissez vide pour les articles non suivis.",
+        "lotReference": "Lot ou numéro de série",
+        "lotHelp": "Pour les produits suivis, choisissez le lot ou le numéro de série existant. Laissez vide pour les autres articles.",
         "createDraftBill": "Créer une facture fournisseur brouillon",
         "billDetails": "Date de facture et ajustements",
         "billDetailsHelp": "Crée une facture fournisseur brouillon pour ce bon de commande. Vérifiez la date, les taxes et la remise avant la création.",
@@ -19296,7 +19338,7 @@
         "roleName": "Nom du rôle",
         "userOrgId": "ID d'appartenance de l'utilisateur à l'organisation",
         "employeeId": "ID du salarié",
-        "companyId": "ID de la société (facultatif)",
+        "companyId": "Société (facultatif)",
         "temporarySetupAccess": "Accès temporaire de configuration (une heure)",
         "isDefault": "Organisation par défaut",
         "updateDetailsTitle": "Mettre à jour les informations du membre de l'organisation",
@@ -21602,9 +21644,9 @@
         "title": "Nouveau plan de migration",
         "description": "Associez une version publiée du workflow à sa version de remplacement.",
         "fields": {
-          "workflowId": "ID du workflow",
-          "sourceVersionId": "ID de la version source",
-          "targetVersionId": "ID de la version cible"
+          "workflowId": "Processus",
+          "sourceVersionId": "Version actuelle",
+          "targetVersionId": "Nouvelle version"
         }
       },
       "newWorkflow": {
