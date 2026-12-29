@@ -49,7 +49,7 @@ export function AutomationSetup({ stepKey, companyId, action, onChange }: {
       options={[["off", t("batchFlow.off")], ["consume", t("batchFlow.auto_consume")],
         ["invoice", t("batchFlow.auto_invoice")], ["payroll", t("batchFlow.auto_payroll")]]}
       onChange={(kind) => onChange(kind === "off" ? undefined : { kind: kind as AutomationKind })} />
-    {action && <div key={action.kind} className="space-y-3 rounded-md border bg-muted/30 p-3">
+    {action && <div key={action.kind} className="space-y-3 rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding)">
       <p className="text-muted-foreground">{t(`batchFlow.explain_${action.kind}`)}</p>
       {mappings[action.kind].map(([field, role]) => (
         <CompanyRecordPicker key={field} name={field + "-" + stepKey} label={t(`batchFlow.${field}`)}
@@ -105,7 +105,7 @@ export function AutomationStatus({ action, companyId, batchId, stepNumber, canRe
       setBusy(false)
     }
   }
-  return <div className="mt-2 space-y-2 rounded-md border bg-muted/40 p-3">
+  return <div className="mt-2 space-y-2 rounded-(--panel-radius) border bg-muted/40 p-(--panel-padding)">
     <p role="status">{t(`batchFlow.status_${action.status}`)}</p>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {canRetry && <Button size="sm" variant="outline" type="button" disabled={busy} onClick={retry}>

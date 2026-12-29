@@ -114,7 +114,7 @@ function FarmLoading() {
 function FarmNotice({ message, retry }: { message: string; retry?: () => void }) {
   const { t } = useTranslation()
   return (
-    <div role="status" className={`${workspaceStyles.surface} space-y-3 p-4 text-sm text-muted-foreground`}>
+    <div role="status" className={`${workspaceStyles.surface} space-y-3 px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground`}>
       <p>{message}</p>
       {retry && (
         <Button size="sm" variant="outline" onClick={retry}>

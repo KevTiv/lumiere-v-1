@@ -76,7 +76,7 @@ export function FarmEventHistory({
   }, [])
   if (events.length === 0)
     return (
-      <p className={`${workspaceStyles.surface} p-4 text-sm text-muted-foreground`}>
+      <p className={`${workspaceStyles.surface} px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground`}>
         {t("farmBatches.noFarmEventsAreRecordedForThis")}
       </p>
     )
@@ -143,7 +143,7 @@ function Revisions({ scopeKey, companyId, batchId, selected, locale }: Scope & {
       </p>
     )
   return (
-    <section className={`${workspaceStyles.surface} min-w-0 space-y-2 p-4 wrap-anywhere`}>
+    <section className={`${workspaceStyles.surface} min-w-0 space-y-2 p-(--panel-padding) wrap-anywhere`}>
       <h2 className={workspaceStyles.sectionTitle}>{t("farmBatches.eventRevisions", { id: eventId })}</h2>
       <ol className="divide-y divide-divider text-sm">
         {result.data.map(({ event, reason, recordedAt }, index) => (
