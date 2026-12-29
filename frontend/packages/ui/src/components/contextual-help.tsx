@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertCircle, ArrowUpRight, HelpCircle, Info, Lock } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, HelpCircle, Info, Lock } from "lucide-react"
 
 import { cn } from "../lib/utils"
 import { Kbd, KbdGroup } from "./kbd"
@@ -270,7 +270,7 @@ export function BlockerPopover({
   align = "center",
   className,
 }: BlockerPopoverProps) {
-  const Icon = tone === "warning" ? AlertCircle : Lock
+  const Icon = tone === "warning" ? AlertTriangle : Lock
   const triggerEl = children ? (
     <span
       tabIndex={0}

@@ -9,7 +9,7 @@ import {
   type ImportJobErrorRow,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs"
-import { AlertCircle, CheckCircle2, RotateCcw } from "lucide-react"
+import { AlertCircle, AlertTriangle, CheckCircle2, RotateCcw } from "lucide-react"
 import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { Badge } from "../components/badge"
@@ -84,7 +84,7 @@ export function ImportJobStatusPanel({
         {isSuccess ? (
           <CheckCircle2 className="h-5 w-5 text-success" />
         ) : isPartial ? (
-          <AlertCircle className="h-5 w-5 text-warning" />
+          <AlertTriangle className="h-5 w-5 text-warning" />
         ) : status === "failed" ? (
           <AlertCircle className="h-5 w-5 text-destructive" />
         ) : isRolledBack ? (

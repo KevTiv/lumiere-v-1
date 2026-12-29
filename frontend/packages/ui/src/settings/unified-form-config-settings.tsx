@@ -61,6 +61,7 @@ import {
   Search,
   ChevronRight,
   AlertCircle,
+  AlertTriangle,
   RefreshCw,
   LayoutGrid,
   List,
@@ -577,7 +578,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
 
       {dbConfigurationId === 0 && organizationId ? (
         <div className="flex items-center gap-2 p-3 bg-warning/10 border border-warning/25 rounded-md text-sm">
-          <AlertCircle className="h-4 w-4 text-warning shrink-0" />
+          <AlertTriangle className="h-4 w-4 text-warning shrink-0" />
           {t("settings.formConfig.registryOnlyHint")}
         </div>
       ) : null}

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CircleAlert, CircleCheck, LayoutTemplate, Play, RotateCw, Save, RotateCcw, Workflow } from "lucide-react"
+import { CircleAlert, CircleCheck, LayoutTemplate, Play, RotateCw, Save, RotateCcw, TriangleAlert, Workflow } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
@@ -203,7 +203,7 @@ function Editor({
           <Button variant="destructive" onClick={() => { clearBackup(); onClose() }}>Discard</Button>
         </> : <>
           <p role={error ? "alert" : "status"} className={`me-auto flex max-h-14 min-w-0 basis-full items-center gap-2 overflow-auto text-xs sm:flex-1 ${error ? "text-destructive" : "text-muted-foreground"}`}>
-            {(error || (onSave && !preview && problem)) ? <CircleAlert className="size-4 shrink-0 text-warning" /> :
+            {(error || (onSave && !preview && problem)) ? (error ? <CircleAlert className="size-4 shrink-0 text-destructive" /> : <TriangleAlert className="size-4 shrink-0 text-warning" />) :
               <CircleCheck className="size-4 shrink-0 text-success" />}
             {error || (preview ? "Preview only" : onSave ? problem ?? "Ready to save. Publish separately from Versions." : "Clone this version to edit it.")}
           </p>
