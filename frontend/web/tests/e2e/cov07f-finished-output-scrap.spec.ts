@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { stdbBffCallUrl } from "@lumiere/stdb/commands"
-import { scalarQueryId, signIn, submitForm } from "./helpers"
+import { chooseSelectOptionByValue, scalarQueryId, signIn, submitForm } from "./helpers"
 import { command, exact, id, location, manufacturingFixture, openRow, password, prepareOutput, quantQuantity, rows, tag, value } from "./cov-scheduler-manufacturing-fixtures"
 import { expectExactRecordFocus } from "./cov25-link-navigation"
 import { moduleTabHref } from "@lumiere/erp-shared/record-links"
@@ -28,7 +28,7 @@ test.describe("COV-07f operator finished-output scrap", {
       await signIn(warehousePage, "fixture.warehouse@example.test", password)
       const formId = await openRow(warehousePage, "orders", moId)
       await warehousePage.getByTestId("form-field-moAction-scrap_output").click()
-      await warehousePage.getByTestId("form-field-scrapLocationId").fill(String(id(scrap)))
+      await chooseSelectOptionByValue(warehousePage, "scrapLocationId", id(scrap))
       await warehousePage.getByTestId("form-field-scrapQuantity").fill("0.5")
       // Capture the generated operator request identity, not a guessed/newest effect row.
       const requestPromise = warehousePage.waitForRequest(request =>

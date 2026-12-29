@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
-import { chooseSelectOptionByLabel, signIn, submitForm } from "./helpers"
+import { chooseSelectOptionByLabel, chooseSelectOptionByValue, signIn, submitForm } from "./helpers"
 import { command, exact, finishViaUi, id, manufacturingFixture, openRow, password, prepareOutput, product, quantQuantity, rows, tag, value } from "./cov-scheduler-manufacturing-fixtures"
 import { canonicalRow } from "./sod-evidence"
 import { expectExactRecordFocus } from "./cov25-link-navigation"
@@ -31,8 +31,7 @@ test.describe("COV-07g operator BOM byproduct definition and output", {
       const formId = await openRow(warehousePage, "boms", bomId)
       await warehousePage.getByTestId("form-field-bomAction-add_byproduct").click()
       await chooseSelectOptionByLabel(warehousePage, "byproductProductId", String(byproduct.name))
-      // UOM is a scalar field in the accepted row form, not a lookup-select.
-      await warehousePage.getByTestId("form-field-byproductUomId").fill(String(id(uom)))
+      await chooseSelectOptionByValue(warehousePage, "byproductUomId", id(uom))
       await warehousePage.getByTestId("form-field-byproductQuantity").fill("0.5")
       await warehousePage.getByTestId("form-field-byproductCostShare").fill("20")
       await submitForm(warehousePage, formId)
