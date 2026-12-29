@@ -1,8 +1,6 @@
 import io
 import os
 from pathlib import Path
-
-from circleci_pipeline import PIPELINE, catalog, command, step, text
 import shutil
 import subprocess
 import tarfile
@@ -187,21 +185,20 @@ class E2eCiArtifactTests(unittest.TestCase):
         self.assertIn("restricted to CI workspaces", result.stderr)
 
     def test_workflow_builds_once_and_fans_out_verified_artifact(self):
-        jobs = catalog()
-        self.assertEqual(jobs["e2e-build"][1]["requires"], ["e2e-module", "e2e-api"])
-        pack = command("e2e-build", "Pack exact-commit E2E artifacts")
-        self.assertIn('scripts/e2e-ci-artifact.sh pack "$GITHUB_SHA"', pack)
-        self.assertIn('scripts/e2e-ci-artifact.sh verify-archive "$GITHUB_SHA"', pack)
-        self.assertNotIn("e2e-ci-artifact.sh install", text("e2e-build"))
-        for consumer in ("e2e-smoke", "guide-lifecycle", "assistant-history"):
-            with self.subTest(consumer=consumer):
-                self.assertEqual(jobs[consumer][1]["requires"], ["e2e-build"])
-                self.assertIn('e2e-ci-artifact.sh install \\"$GITHUB_SHA\\"', text(consumer))
+        workflow = (ROOT / ".github/workflows/e2e-smoke.yml").read_text()
+        self.assertIn("  build-e2e:\n", workflow)
+        self.assertIn("key: e2e-build-v1-${{ runner.os }}-${{ github.sha }}", workflow)
+        self.assertIn("needs: [scope, plan, build-e2e]", workflow)
+        self.assertIn("name: e2e-build-${{ github.sha }}", workflow)
+        self.assertIn('run: scripts/e2e-ci-artifact.sh install "$GITHUB_SHA"', workflow)
+        build_job = workflow.split("  build-e2e:\n", 1)[1].split("\n  e2e-smoke:\n", 1)[0]
+        self.assertIn('scripts/e2e-ci-artifact.sh verify-archive "$GITHUB_SHA"', build_job)
+        self.assertNotIn('scripts/e2e-ci-artifact.sh install "$GITHUB_SHA"', build_job)
+        self.assertIn("E2E_PREBUILT: '1'", workflow)
         self.assertEqual(
-            step("e2e-smoke", "Run make e2e-smoke")["environment"]["E2E_PREBUILT"], "1")
-        builds = [name for name in PIPELINE["jobs"]
-                  if "spacetime build --module-path ./spacetimedb" in text(name)]
-        self.assertEqual(builds, ["e2e-module"])
+            workflow.count("LUMIERE_ENABLE_DEV_REDUCERS=1 spacetime build --module-path ./spacetimedb"),
+            1,
+        )
 
 
 if __name__ == "__main__":

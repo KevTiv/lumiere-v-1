@@ -1,20 +1,23 @@
 # Railway releases from main
 
-Every CircleCI pipeline on `main` ends with the production release. Its jobs
-require `ci-gate` and `e2e-gate`, so they start only after all validation of
-that exact commit has passed in the same pipeline. A failed, cancelled or
-missing check keeps the release from starting. See the
-[CircleCI guide](guides/circleci.md) for contexts and parameters.
+`Release main to Railway` starts after a successful push run of **both** `CI`
+and `E2E smoke` on `main`. Because those workflows run in parallel, either
+completion triggers `Release main to Railway`, and `scripts/verify-release-gates.py`
+confirms that the latest `push` run of **both** `ci.yml` and `e2e-smoke.yml` on
+`main` completed with `conclusion == "success"` for the exact candidate commit.
+If the other workflow is still running, or if a browser E2E run failed, was
+cancelled, is missing, or belongs to an older commit, the release does not
+proceed.
 
-Superseded commits are skipped. The shared Rust runtime, production SpacetimeDB
-publisher, Chromium worker, web, and API gateway are built from the tested
-revision. Existing immutable commit images are reused on retries. Pull requests
-validate images without publishing or deploying them.
+It selects that tested commit, skips superseded commits, and builds the
+shared Rust runtime, production SpacetimeDB publisher, Chromium worker, web,
+and API gateway from that revision. Existing immutable commit images are reused
+on retries. Pull requests validate images without publishing or deploying them.
 
 Before any production writes (after image resolution, preflight, and Phase 1
-infrastructure gating), the `release-stack` job re-fetches `origin/main` to
-confirm no newer commit superseded the automatic release. A manual release
-instead runs `scripts/verify-release-gates.py` for the exact `RELEASE_SHA`.
+infrastructure gating), `Release Railway stack` re-fetches `origin/main` to
+confirm no newer commit superseded the automatic release and re-enforces
+`scripts/verify-release-gates.py --mode enforce` for the exact `RELEASE_SHA`.
 The ordered stack release then:
 
 1. Gates PostgreSQL, SpacetimeDB, Kong PostgreSQL, and the AI vector store.
@@ -38,15 +41,15 @@ replacing a newer release. Source promotions within a phase are serialized.
 
 ## Configuration and activation
 
-The CircleCI `railway-production` context must contain `RAILWAY_TOKEN`, a Railway
-project token scoped to the production environment. Restrict that context to
-`main`. Its `RAILWAY_*_READINESS_URL` variables supply additional probes;
+The GitHub `production` environment must contain `RAILWAY_TOKEN`, a Railway
+project token scoped to the production environment. Keep any environment review
+requirements. Existing `RAILWAY_*_READINESS_URL` secrets supply additional probes;
 Railway's service healthchecks and one-shot completion markers remain gates.
-The public edge readiness URL is specified in the `release-stack` job.
+The public edge readiness URL is specified in the main release workflow.
 
 AI is included because it is already active in production. Owner-report and
 integration workers remain off until their credentials, automatic tenant
-enrollment, and readiness endpoints are provisioned. Enable them using the context
+enrollment, and readiness endpoints are provisioned. Enable them using repository
 variables `RAILWAY_ENABLE_OWNER_REPORTS=true` and `RAILWAY_ENABLE_INTEGRATIONS=true`.
 
 ### Automatic enrollment for signed-up tenants
@@ -91,7 +94,7 @@ provider connection or credentials are created by tenant enrollment.
 
 Roll out the registry module and shared runtime together through the ordered
 release. Configure the API identity map and worker credentials before enabling
-the context variables. Release preflight requires the map to contain every
+the repository gates. Release preflight requires the map to contain every
 selected integration/owner-report service and no longer requires a static tenant
 list. Verify terminal deployment success, each worker's readiness and the
 per-tenant `cold_tier_service_identity` bindings after rollout.
@@ -114,9 +117,9 @@ Railway before treating the stack as synchronized. If Railway requires
 two-factor verification for pending configuration changes, apply those changes
 in its dashboard; an API or MCP token cannot perform that verification.
 
-`action=release-stack` remains available for explicit releases or recovery.
+`Release Railway stack` remains available for explicit releases or recovery.
 It accepts a main commit (or ancestor), resolves the complete image set for that
-commit, verifies its exact-commit CI and E2E gates (`require-release-gates=true`
+commit, verifies its exact-commit CI and E2E gates (`require_release_gates=true`
 by default), and follows the same order. It fails before writes if any image is
 missing, private, or from another revision. A rollback needs the complete
 compatible image set and must preserve schema compatibility with live data.
@@ -155,8 +158,8 @@ losing data:
    migration catalog is verified.
 3. **Decide roll-forward vs. compatible rollback:**
    - **Roll-forward (preferred when a small fix restores the failing worker):**
-     merge the fix to `main`, wait for `ci-gate` and `e2e-gate` to pass on the
-     exact fix SHA, and let the automatic release bring all services to the
+     merge the fix to `main`, wait for both `CI` and `E2E smoke` to pass on the
+     exact fix SHA, and let `Release main to Railway` bring all services to the
      new coherent digest.
    - **Restore last compatible service set (when the failing candidate must be
      evicted immediately):** resolve the last known-good ancestor `GOOD_SHA`
