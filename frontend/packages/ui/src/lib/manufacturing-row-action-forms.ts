@@ -470,6 +470,8 @@ export interface ManufacturingWorkcenterRowFormParams {
   /** Device currently linked to this work center (for default select value). */
   linkedDeviceId?: string
   defaultHourlyRate?: number
+  /** Routing operations that can be chosen as steps to finish first. */
+  routingOperationOptions?: Array<{ value: string; label: string }>
 }
 
 export function manufacturingWorkcenterRowActionForm(
@@ -683,7 +685,8 @@ export function manufacturingWorkcenterRowActionForm(
             width: "full",
           },
           {
-            type: "textarea",
+            type: "multiselect",
+            options: p.routingOperationOptions ?? [],
             id: "routingBlockedByIds",
             name: "routingBlockedByIds",
             label: t("manufacturing.rowActions.form.routingBlockedByIds"),

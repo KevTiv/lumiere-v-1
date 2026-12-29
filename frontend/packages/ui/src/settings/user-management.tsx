@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { Role } from "@/lib/rbac-types"
 import { useTranslation } from "@lumiere/i18n"
+import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { rolePillClassForColor, userStatusPillClass } from "@/lib/theme-colors"
 import { FormModal } from "../forms/form-modal"
@@ -93,6 +94,8 @@ export function UserManagement() {
   const [memberModal, setMemberModal] = useState<"addByName" | "addById" | "updateDetails" | "updateRole" | null>(null)
   const [memberError, setMemberError] = useState<string | null>(null)
   const { data: employees = [] } = useEmployees(orgBigInt)
+  const { data: companies = [] } = useCompanies(orgReady ? organizationId : 0, memberModal === "addByName" || memberModal === "addById")
+  const companyOptions = companies.map((company) => ({ value: String(company.id), label: String(company.name ?? company.id) }))
 
   const memberSelectOptions = useMemo(
     () =>
@@ -520,9 +523,9 @@ export function UserManagement() {
           }}
           config={
             memberModal === "addByName"
-              ? addOrgMemberForm(t, roleNameOptions)
+              ? addOrgMemberForm(t, roleNameOptions, companyOptions)
               : memberModal === "addById"
-                ? addUserToOrganizationForm(t, roleOptions)
+                ? addUserToOrganizationForm(t, roleOptions, companyOptions)
                 : memberModal === "updateRole"
                   ? updateOrgMemberRoleForm(t, roleNameOptions, memberSelectOptions)
                   : updateOrgMemberDetailsForm(t, memberSelectOptions, employeeSelectOptions)

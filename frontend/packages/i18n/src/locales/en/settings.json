@@ -857,7 +857,7 @@
         "roleName": "Role name",
         "userOrgId": "User organization membership ID",
         "employeeId": "Employee ID",
-        "companyId": "Company ID (optional)",
+        "companyId": "Company (optional)",
         "temporarySetupAccess": "Temporary setup access (one hour)",
         "isDefault": "Default organization",
         "updateDetailsTitle": "Update org member details",

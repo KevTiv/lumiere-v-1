@@ -14,6 +14,7 @@ vi.mock("@lumiere/i18n", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("@lumiere/erp-session", () => ({ useErpSession: () => ({ organizationId: 9 }) }))
 vi.mock("@/lib/rbac-context", () => ({ useRBAC: () => ({ checkPermission: () => ({ allowed: true }) }) }))
 vi.mock("@lumiere/query-hooks/hooks/hr", () => ({ useEmployees: () => ({ data: [] }) }))
+vi.mock("@lumiere/query-hooks/hooks/organization-company", () => ({ useCompanies: () => ({ data: [] }) }))
 vi.mock("@lumiere/query-hooks/hooks/auth", async (importOriginal) => ({
   ...await importOriginal<typeof import("@lumiere/query-hooks/hooks/auth")>(),
   useSettingsRoles: () => ({ data: roles, refetch: vi.fn() }),

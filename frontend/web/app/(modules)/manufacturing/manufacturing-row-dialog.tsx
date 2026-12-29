@@ -34,6 +34,8 @@ export interface ManufacturingRowDialogProps {
   iotReferenceStatus?: string;
   qualityChecks: QualityCheck[];
   productOptions: Array<{ value: string; label: string; disabled?: boolean }>;
+  /** Routing operations of the active company, for the steps that must finish first. */
+  routingOperationOptions?: Array<{ value: string; label: string }>;
   /** Records to choose from for the fields that store an ID, keyed by field name. */
   linkedOptions?: Parameters<typeof withLinkedPickers>[1];
   mutations: ManufacturingMutations;
@@ -63,6 +65,7 @@ export function ManufacturingRowDialog({
   iotReferenceStatus,
   qualityChecks,
   productOptions,
+  routingOperationOptions,
   linkedOptions,
   mutations,
   t,
@@ -161,6 +164,7 @@ export function ManufacturingRowDialog({
         recordId: id,
         defaultName: String(row.name ?? ""),
         iotDeviceOptions,
+        routingOperationOptions,
         linkedDeviceId: linkedDeviceIdForWc || undefined,
         defaultHourlyRate: workcenterCostRates?.find(rate => String(rate.workcenterId) === id)?.hourlyRate,
       })
@@ -178,6 +182,7 @@ export function ManufacturingRowDialog({
     linkedDeviceIdForWc,
     qualityChecks,
     productOptions,
+    routingOperationOptions,
   ]);
 
   if (!formConfig || !tabId) return null

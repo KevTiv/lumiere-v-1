@@ -1,7 +1,17 @@
 import type { TFunction } from "i18next"
-import type { FormConfig } from "./form-types"
+import type { FormConfig, FormField } from "./form-types"
 
-export function addOrgMemberForm(t: TFunction, roleOptions: { value: string; label: string }[]): FormConfig {
+type Option = { value: string; label: string }
+
+/** Companies are listed when the caller can read them; otherwise the company is typed as before. */
+function memberCompanyField(t: TFunction, companyOptions: Option[]): FormField {
+  const base = { id: "companyId", name: "companyId", label: t("settings.adminOps.members.companyId"), width: "1/2" as const }
+  return companyOptions.length > 0
+    ? { ...base, type: "select", options: [{ value: "", label: "—" }, ...companyOptions] }
+    : { ...base, type: "number" }
+}
+
+export function addOrgMemberForm(t: TFunction, roleOptions: Option[], companyOptions: Option[] = []): FormConfig {
   return {
     id: "settings-add-org-member",
     title: t("settings.adminOps.members.addByRoleNameTitle"),
@@ -43,13 +53,7 @@ export function addOrgMemberForm(t: TFunction, roleOptions: { value: string; lab
             defaultValue: true,
             width: "1/2",
           },
-          {
-            id: "companyId",
-            name: "companyId",
-            type: "number",
-            label: t("settings.adminOps.members.companyId"),
-            width: "1/2",
-          },
+          memberCompanyField(t, companyOptions),
           {
             id: "temporarySetupAccess",
             name: "temporarySetupAccess",
@@ -73,7 +77,8 @@ export function addOrgMemberForm(t: TFunction, roleOptions: { value: string; lab
 
 export function addUserToOrganizationForm(
   t: TFunction,
-  roleOptions: { value: string; label: string }[],
+  roleOptions: Option[],
+  companyOptions: Option[] = [],
 ): FormConfig {
   return {
     id: "settings-add-user-to-organization",
@@ -116,13 +121,7 @@ export function addUserToOrganizationForm(
             defaultValue: true,
             width: "1/2",
           },
-          {
-            id: "companyId",
-            name: "companyId",
-            type: "number",
-            label: t("settings.adminOps.members.companyId"),
-            width: "1/2",
-          },
+          memberCompanyField(t, companyOptions),
           {
             id: "temporarySetupAccess",
             name: "temporarySetupAccess",

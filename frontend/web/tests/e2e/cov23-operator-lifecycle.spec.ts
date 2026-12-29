@@ -123,7 +123,7 @@ async function addMemberInSettings(page: Page, identityHex: string, roleId: numb
   const dialog = page.getByRole("dialog")
   await dialog.getByLabel("User identity (hex)").fill(identityHex)
   await chooseSelectOptionByTriggerValue(page, dialog.getByRole("combobox", { name: "Roles" }), roleId)
-  await dialog.getByLabel("Company ID (optional)", { exact: true }).fill(String(companyId))
+  await chooseSelectOptionByTriggerValue(page, dialog.getByRole("combobox", { name: "Company (optional)" }), companyId)
   await dialog.getByRole("switch", { name: "Default organization", exact: true }).check()
   const [response] = await Promise.all([
     page.waitForResponse((reply) => matchesOperationResponse(reply, "erp.add_user_to_organization")),

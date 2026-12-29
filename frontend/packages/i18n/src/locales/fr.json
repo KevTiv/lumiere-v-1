@@ -8161,7 +8161,7 @@
         "fields": {
           "retentionDays": "Jours de conservation",
           "retentionDaysHint": "Jours après suppression logique avant purge",
-          "classificationId": "ID de classification",
+          "classificationId": "Classification",
           "classificationIdHint": "ID de ligne data_classification facultatif"
         }
       },
@@ -11949,8 +11949,8 @@
         "routingSequence": "Séquence",
         "routingWorksheetBody": "Texte de la feuille de travail (facultatif)",
         "routingWorksheetUrl": "URL de la feuille de travail (facultatif)",
-        "routingBlockedByIds": "Bloqué par les ID d'opérations (séparés par des virgules, facultatif)",
-        "routingBlockedByIdsHint": "Il n'existe pas encore de liste déroulante pour les opérations de gamme ici ; saisissez les ID numériques des opérations qui doivent se terminer en premier.",
+        "routingBlockedByIds": "Opérations à terminer avant (facultatif)",
+        "routingBlockedByIdsHint": "Choisissez les opérations qui doivent se terminer en premier.",
         "completeLogId": "ID du journal de productivité ouvert",
         "logDescription": "Description",
         "logDescriptionPlaceholder": "Que s'est-il passé pendant cette saisie de temps ?",
@@ -14258,7 +14258,7 @@
         "title": "Enregistrer un appareil",
         "description": "Associer un appareil à un hub existant.",
         "section": "Appareil",
-        "hubId": "ID du hub",
+        "hubId": "Hub",
         "identifier": "Identifiant matériel"
       },
       "claimHub": {
@@ -14268,7 +14268,7 @@
       "syncDevices": {
         "title": "Synchroniser les appareils du hub (développeur)",
         "description": "Envoie en POST la même charge utile que celle envoyée par la passerelle à sync_hub_devices.",
-        "hubId": "ID du hub",
+        "hubId": "Hub",
         "json": "Appareils détectés (tableau JSON)",
         "jsonHint": "Chaque entrée : identifier, name, device_type, capabilities[]"
       },
@@ -14347,7 +14347,7 @@
       "pickLocation": "Sélectionner un emplacement…",
       "applyLocation": "Associer un emplacement",
       "linkedLocation": "Emplacement associé.",
-      "posConfigId": "ID de configuration POS",
+      "posConfigId": "Point de vente",
       "applyPos": "Associer un POS",
       "linkedPos": "POS associé.",
       "applyStatus": "Mettre à jour le statut",
@@ -19338,7 +19338,7 @@
         "roleName": "Nom du rôle",
         "userOrgId": "ID d'appartenance de l'utilisateur à l'organisation",
         "employeeId": "ID du salarié",
-        "companyId": "ID de la société (facultatif)",
+        "companyId": "Société (facultatif)",
         "temporarySetupAccess": "Accès temporaire de configuration (une heure)",
         "isDefault": "Organisation par défaut",
         "updateDetailsTitle": "Mettre à jour les informations du membre de l'organisation",

@@ -816,7 +816,7 @@
         "title": "Register device",
         "description": "Attach a device to an existing hub.",
         "section": "Device",
-        "hubId": "Hub ID",
+        "hubId": "Hub",
         "identifier": "Hardware identifier"
       },
       "claimHub": {
@@ -826,7 +826,7 @@
       "syncDevices": {
         "title": "Sync hub devices (developer)",
         "description": "POST the same payload the gateway sends to sync_hub_devices.",
-        "hubId": "Hub ID",
+        "hubId": "Hub",
         "json": "Detected devices (JSON array)",
         "jsonHint": "Each entry: identifier, name, device_type, capabilities[]"
       },
@@ -905,7 +905,7 @@
       "pickLocation": "Select location…",
       "applyLocation": "Link location",
       "linkedLocation": "Location linked.",
-      "posConfigId": "POS config ID",
+      "posConfigId": "Point of sale",
       "applyPos": "Link POS",
       "linkedPos": "POS linked.",
       "applyStatus": "Update status",

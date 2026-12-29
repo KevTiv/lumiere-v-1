@@ -101,7 +101,7 @@ import {
   locationOptionsFromQuantsAndTransfers,
   mrpBomRowsToSelectOptions,
 } from "@/lib/form-lookup"
-import { recordOptions } from "@/lib/linked-options"
+import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 
 interface ManufacturingClientProps {
   initialProductions?: MrpProduction[]
@@ -289,9 +289,19 @@ function ManufacturingClientLoaded({
     return { picking: emptyPicking, locs: emptyLocs }
   }, [transfers, stockQuants, t])
 
+  // Orders, BOMs and blocking steps may only use routing operations of the active company.
+  const routingOperationOptions = useMemo(
+    () => recordOptions(
+      routingOperations.filter((operation) => String(operation.companyId) === String(operatingCompanyId)),
+      (operation) => [operation.name, workcenters.find((center) => center.id === operation.workcenterId)?.name].filter(Boolean).join(" · "),
+    ),
+    [routingOperations, workcenters, operatingCompanyId],
+  )
+  const routingLoaded = canUseModuleData(routingOperationsRead.state)
+
   const moFormConfig = useMemo(
     () =>
-      withFormChoiceSetup(mergeSelectOptionsForFields(newManufacturingOrderForm(t), {
+      withFormChoiceSetup(mergeSelectOptionsForFields(withLinkedPickers(newManufacturingOrderForm(t), routingLoaded ? { routingId: routingOperationOptions } : {}), {
         productId: productFieldOptions,
         bomId: bomFieldOptions,
         warehouseId: warehouseFieldOptions,
@@ -299,12 +309,12 @@ function ManufacturingClientLoaded({
         locationSrcId: pickingAndLocations.locs,
         locationDestId: pickingAndLocations.locs,
       }), { warehouseId: warehouseChoiceHelp }),
-    [t, productFieldOptions, bomFieldOptions, warehouseFieldOptions, warehouseChoiceHelp, pickingAndLocations],
+    [t, productFieldOptions, bomFieldOptions, warehouseFieldOptions, warehouseChoiceHelp, pickingAndLocations, routingLoaded, routingOperationOptions],
   )
 
   const bomFormConfig = useMemo(
     () => {
-      const config = mergeSelectOptionsForFields(newBomForm(t), {
+      const config = mergeSelectOptionsForFields(withLinkedPickers(newBomForm(t), routingLoaded ? { routingId: routingOperationOptions } : {}), {
         productTmplId: productFieldOptions,
       })
       const component = createBomComponentsField(bomComponentOptions(products))
@@ -313,7 +323,7 @@ function ManufacturingClientLoaded({
         fields: [{ type: "custom" as const, id: "bomLines", name: "bomLines", width: "full" as const, component }],
       }] }
     },
-    [t, productFieldOptions, products],
+    [t, productFieldOptions, products, routingLoaded, routingOperationOptions],
   )
 
   const workcenterFormConfig = useMemo(() => newWorkcenterForm(t), [t])
@@ -820,6 +830,7 @@ function ManufacturingClientLoaded({
         iotReferenceStatus={iotReferenceStatus}
         qualityChecks={qualityChecks}
         productOptions={productFieldOptions}
+        routingOperationOptions={routingOperationOptions}
         linkedOptions={{
           scrapLocationId: recordOptions(
             stockLocations.filter((row) => row.scrapLocation && String(row.companyId) === String(operatingCompanyId)),

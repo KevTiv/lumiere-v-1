@@ -8161,7 +8161,7 @@
         "fields": {
           "retentionDays": "Iminsi yo kubika",
           "retentionDaysHint": "Iminsi nyuma yo gukura mu nyandiko mbere yo gusiba burundu",
-          "classificationId": "ID y'icyiciro",
+          "classificationId": "Icyiciro",
           "classificationIdHint": "ID y'umurongo wa data_classification (si itegeko)"
         }
       },
@@ -11949,8 +11949,8 @@
         "routingSequence": "Urukurikirane",
         "routingWorksheetBody": "Umwandiko w'urupapuro rw'imirimo (si itegeko)",
         "routingWorksheetUrl": "URL y'urupapuro rw'imirimo (si itegeko)",
-        "routingBlockedByIds": "Bihagaritswe na ID z'ibikorwa (bitandukanijwe n'akitso, si itegeko)",
-        "routingBlockedByIdsHint": "Ibikorwa by'inzira y'imirimo ntibiragira urutonde rwo guhitamo hano; injiza ID z'imibare z'ibikorwa bigomba kurangira mbere.",
+        "routingBlockedByIds": "Ibikorwa bigomba kurangira mbere (si itegeko)",
+        "routingBlockedByIdsHint": "Hitamo ibikorwa bigomba kurangira mbere.",
         "completeLogId": "ID y'inyandiko y'umusaruro ifunguye",
         "logDescription": "Ibisobanuro",
         "logDescriptionPlaceholder": "Ni iki cyabaye muri iki gihe cyanditswe?",
@@ -14258,7 +14258,7 @@
         "title": "Andikisha igikoresho",
         "description": "Huzanya igikoresho na hub isanzweho.",
         "section": "Igikoresho",
-        "hubId": "ID ya hub",
+        "hubId": "Hub",
         "identifier": "Indangamubare y'igikoresho nyakuri"
       },
       "claimHub": {
@@ -14268,7 +14268,7 @@
       "syncDevices": {
         "title": "Huza ibikoresho bya hub (umutezimbere wa porogaramu)",
         "description": "Ohereza muri POST amakuru amwe n'ayo pasereri yohereza kuri sync_hub_devices.",
-        "hubId": "ID ya hub",
+        "hubId": "Hub",
         "json": "Ibikoresho byabonetse (urutonde rwa JSON)",
         "jsonHint": "Buri ngingo: identifier, name, device_type, capabilities[]"
       },
@@ -14347,7 +14347,7 @@
       "pickLocation": "Hitamo ahantu…",
       "applyLocation": "Huza n'ahantu",
       "linkedLocation": "Ahantu hahujwe.",
-      "posConfigId": "ID y'igenamiterere ya POS",
+      "posConfigId": "Aho bagurishiriza (POS)",
       "applyPos": "Huza na POS",
       "linkedPos": "POS yahujwe.",
       "applyStatus": "Vugurura imiterere",
@@ -19338,7 +19338,7 @@
         "roleName": "Izina ry'inshingano",
         "userOrgId": "ID y'ubunyamuryango bw'umukoresha mu kigo",
         "employeeId": "ID y'umukozi",
-        "companyId": "ID y'ikigo (bitari itegeko)",
+        "companyId": "Ikigo (bitari itegeko)",
         "temporarySetupAccess": "Uburenganzira bw'agateganyo bwo gutunganya (isaha imwe)",
         "isDefault": "Ikigo fatizo",
         "updateDetailsTitle": "Vugurura amakuru y'umunyamuryango w'ikigo",

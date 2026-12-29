@@ -461,7 +461,7 @@
         "fields": {
           "retentionDays": "Retention days",
           "retentionDaysHint": "Days after soft-delete before purge",
-          "classificationId": "Classification ID",
+          "classificationId": "Classification",
           "classificationIdHint": "Optional data_classification row id"
         }
       },

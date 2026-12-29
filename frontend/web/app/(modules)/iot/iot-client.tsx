@@ -23,8 +23,10 @@ import {
 import type { EntityViewConfig, EntityAction, FormConfig } from '@lumiere/ui';
 import { iotModuleConfig } from '@/lib/module-dashboard-configs';
 import { useIotModuleSubscription } from '@/lib/module-subscription-hooks';
+import { recordOptions, withLinkedPickers } from '@/lib/linked-options';
 import { hasValidOrganizationId, orgBigInts } from '@/lib/org-scoped';
 import { useStockLocations } from '@lumiere/query-hooks/hooks/inventory';
+import { usePosConfigs } from '@lumiere/query-hooks/hooks/pos';
 import { useOperatingCompanyBigInt } from '@lumiere/query-hooks/hooks/use-operating-company';
 import {
   useIotActions,
@@ -358,6 +360,7 @@ function IotClientLoaded({
   const devices = devicesRead.rows;
   const hubsRead = moduleCollection(useIotHubs(orgId, initialHubs));
   const hubs = hubsRead.rows;
+  const { data: posConfigs } = usePosConfigs(orgId);
   const pairingTokensRead = moduleCollection(useIotPairingTokens(orgId, initialPairingTokens));
   const pairingTokens = pairingTokensRead.rows;
   const actionsRead = moduleCollection(useIotActions(orgId, initialActions));
@@ -427,9 +430,21 @@ function IotClientLoaded({
 
   const deviceRowFormConfig = useMemo((): FormConfig | null => {
     if (!deviceIdStr) return null;
-    const base = iotDeviceRowForm(t, deviceIdStr);
+    // People without access to the POS list keep the typed field; only shops of the device's company are accepted.
+    const base = withLinkedPickers(iotDeviceRowForm(t, deviceIdStr), posConfigs ? {
+      pos_config_id: recordOptions(
+        posConfigs.filter((config) => String(config.companyId) === String(deviceRow?.companyId)),
+        (config) => config.name,
+      ),
+    } : {});
     return mergeSelectOptionsForFields(base, { location_id: locationOptions });
-  }, [t, deviceIdStr, locationOptions]);
+  }, [t, deviceIdStr, deviceRow?.companyId, posConfigs, locationOptions]);
+
+  const hubPicker = useMemo(
+    () => ({ hub_id: recordOptions(hubs, (hub) => [hub.name, hub.serial].filter(Boolean).join(' · ')) }),
+    [hubs],
+  );
+  const deviceForm = useMemo(() => withLinkedPickers(newIotDeviceForm(t), hubPicker), [t, hubPicker]);
 
   const pendingActions = useMemo(
     () =>
@@ -500,7 +515,7 @@ function IotClientLoaded({
           register_device: () => {
             setDashFormError(null);
             setDashForm({
-              form: newIotDeviceForm(t),
+              form: deviceForm,
               action: 'registerIotDevice',
             });
           },
@@ -537,6 +552,7 @@ function IotClientLoaded({
       ...moduleConfigBase,
       tabs: withDashboardSections(moduleConfigBase, liveSections).tabs.map(
         (tab) => {
+          if (tab.id === 'iot-devices') return { ...tab, createForm: deviceForm };
           if (tab.id === 'iot-hubs' && tab.entityConfig) {
             return {
               ...tab,
@@ -780,6 +796,7 @@ function IotClientLoaded({
     [
       moduleConfigBase,
       liveSections,
+      deviceForm,
       t,
       actionsRead.state.status,
       alertsRead.state.status,
@@ -1084,7 +1101,7 @@ function IotClientLoaded({
       <FormModal
         open={syncOpen && hubsUsable}
         onOpenChange={setSyncOpen}
-        config={syncIotHubDevicesForm(t)}
+        config={withLinkedPickers(syncIotHubDevicesForm(t), hubPicker)}
         isPending={isIotMutationPending}
         closeOnSubmit={false}
         onSubmit={async (fd) => {

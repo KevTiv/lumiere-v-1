@@ -102,7 +102,7 @@ test("Settings creates a company-scoped setup lease through the member form", { 
     const dialog = page.getByRole("dialog")
     await dialog.getByLabel("User identity (hex)").fill(identity)
     await chooseSelectOptionByTriggerValue(page, dialog.getByRole("combobox", { name: "Roles" }), roleId)
-    await dialog.getByLabel("Company ID (optional)", { exact: true }).fill(String(companyId))
+    await chooseSelectOptionByTriggerValue(page, dialog.getByRole("combobox", { name: "Company (optional)" }), companyId)
     await dialog.getByRole("switch", { name: "Temporary setup access (one hour)", exact: true }).check()
     const [response] = await Promise.all([
       page.waitForResponse(reply => matchesOperationResponse(reply, "erp.add_user_to_organization")),

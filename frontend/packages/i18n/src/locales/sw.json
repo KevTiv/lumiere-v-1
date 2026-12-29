@@ -8161,7 +8161,7 @@
         "fields": {
           "retentionDays": "Siku za uhifadhi",
           "retentionDaysHint": "Siku baada ya kufuta kwa muda kabla ya kufuta kabisa",
-          "classificationId": "ID ya uainishaji",
+          "classificationId": "Uainishaji",
           "classificationIdHint": "ID ya hiari ya mstari wa data_classification"
         }
       },
@@ -11949,8 +11949,8 @@
         "routingSequence": "Mfuatano",
         "routingWorksheetBody": "Maandishi ya karatasi ya kazi (si lazima)",
         "routingWorksheetUrl": "URL ya karatasi ya kazi (si lazima)",
-        "routingBlockedByIds": "Imezuiwa na ID za shughuli (zilizotenganishwa kwa koma, si lazima)",
-        "routingBlockedByIdsHint": "Shughuli za njia bado hazina orodha ya kuchagua hapa; weka ID za nambari za shughuli zinazopaswa kukamilika kwanza.",
+        "routingBlockedByIds": "Shughuli zinazopaswa kukamilika kwanza (si lazima)",
+        "routingBlockedByIdsHint": "Chagua shughuli zinazopaswa kukamilika kwanza.",
         "completeLogId": "ID ya kumbukumbu ya tija iliyo wazi",
         "logDescription": "Maelezo",
         "logDescriptionPlaceholder": "Nini kilitokea wakati wa rekodi hii ya muda?",
@@ -14258,7 +14258,7 @@
         "title": "Sajili kifaa",
         "description": "Unganisha kifaa kwenye kituo kikuu kilichopo.",
         "section": "Kifaa",
-        "hubId": "ID ya kituo kikuu",
+        "hubId": "Kituo kikuu",
         "identifier": "Kitambulishi cha maunzi"
       },
       "claimHub": {
@@ -14268,7 +14268,7 @@
       "syncDevices": {
         "title": "Sawazisha vifaa vya kituo kikuu (msanidi)",
         "description": "Tuma kwa POST mzigo uleule ambao lango hutuma kwa sync_hub_devices.",
-        "hubId": "ID ya kituo kikuu",
+        "hubId": "Kituo kikuu",
         "json": "Vifaa vilivyotambuliwa (safu ya JSON)",
         "jsonHint": "Kila ingizo: identifier, name, device_type, capabilities[]"
       },
@@ -14347,7 +14347,7 @@
       "pickLocation": "Chagua eneo…",
       "applyLocation": "Unganisha eneo",
       "linkedLocation": "Eneo limeunganishwa.",
-      "posConfigId": "ID ya usanidi wa POS",
+      "posConfigId": "Sehemu ya mauzo (POS)",
       "applyPos": "Unganisha POS",
       "linkedPos": "POS imeunganishwa.",
       "applyStatus": "Sasisha hali",
@@ -19338,7 +19338,7 @@
         "roleName": "Jina la jukumu",
         "userOrgId": "ID ya uanachama wa mtumiaji katika shirika",
         "employeeId": "ID ya mfanyakazi",
-        "companyId": "ID ya Kampuni (si lazima)",
+        "companyId": "Kampuni (si lazima)",
         "temporarySetupAccess": "Ufikiaji wa muda wa usanidi (saa moja)",
         "isDefault": "Shirika chaguo-msingi",
         "updateDetailsTitle": "Sasisha maelezo ya mwanachama wa shirika",
