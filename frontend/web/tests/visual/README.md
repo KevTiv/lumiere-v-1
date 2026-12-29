@@ -34,7 +34,7 @@ The suite combines interaction tests with 47 reference images. The fixture helpe
 | HR and Projects | Queue labels, nested departments, keyboard scrolling, task status labels and progress |
 | Tasks, CRM and Expenses | List filters and recovery, disabled actions and setup links, selecting a named employee |
 | Purchasing and Helpdesk | Ordered, received and billed quantities, ticket actions, cancellation and unsaved edit protection |
-| CRM, Purchasing and Expenses navigation | Active workspace and wrapped links at 320 px |
+| CRM, Purchasing and Expenses navigation | Active workspace and one scrolling line of links at 320 px |
 
 ## Run a focused check
 
