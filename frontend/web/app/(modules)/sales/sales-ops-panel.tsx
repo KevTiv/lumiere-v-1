@@ -978,7 +978,7 @@ export function SalesOpsPanel({
       }
       <details className="rounded-(--panel-radius) border p-(--panel-padding)" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-(--section-gap)">
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding).5"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)"
         data-testid="sales-ops-promise-atp"
       >
         <div>
@@ -1025,7 +1025,7 @@ export function SalesOpsPanel({
       </div>
 
       <div
-        className="space-y-2.5 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding).5"
+        className="space-y-2.5 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)"
         data-testid="sales-ops-advanced-oms"
       >
         <h3 className="text-sm font-medium text-foreground">
