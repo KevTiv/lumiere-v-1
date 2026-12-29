@@ -1,19 +1,49 @@
-"""Verify the E2E lane planner's suite and changed-spec coverage."""
+"""Execute the workflow's real Bash planner to verify suite and changed-spec coverage."""
 
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
-from circleci_pipeline import CI, ROOT, load
 
-
-plan = load(CI / "scripts/plan.py")
-selector = load(ROOT / "scripts/ci-e2e-targets.py")
+WORKFLOW = Path(__file__).resolve().parents[2] / ".github/workflows/e2e-smoke.yml"
+SELECTOR_SPEC = importlib.util.spec_from_file_location(
+    "ci_e2e_targets", Path(__file__).parents[1] / "ci-e2e-targets.py")
+selector = importlib.util.module_from_spec(SELECTOR_SPEC)
+SELECTOR_SPEC.loader.exec_module(selector)
 E2E = "frontend/web/tests/e2e"
-PRETENANT = "codex/base05-pretenant-integrated-certification"
+
+
+def planner_script():
+    workflow = WORKFLOW.read_text()
+    step = workflow.split("      - id: plan\n", 1)[1]
+    body = step.split("        run: |\n", 1)[1]
+    lines = []
+    for line in body.splitlines():
+        if line.strip() and not line.startswith("          "):
+            break
+        lines.append(line)
+    return textwrap.dedent("\n".join(lines))
 
 
 class E2eWorkflowPlanTests(unittest.TestCase):
-    def plan(self, event="pull_request", **options):
-        return plan.e2e_configs(event, **{"branch": "feature", **options})
+    def plan(self, **overrides):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            env = dict(os.environ, EVENT_NAME="pull_request", HEAD_REF="feature",
+                       RELEASE_CANDIDATE="false", TARGET_SPECS="", DISPATCH_SPECS="",
+                       FALLBACK_CONFIGS="[]",
+                       DISPATCH_SUITE="p0", DISPATCH_CLEAR_DB="false",
+                       GITHUB_OUTPUT=str(output))
+            env.update(overrides)
+            result = subprocess.run(["bash", "-euo", "pipefail", "-c", planner_script()],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(output.read_text().removeprefix("configs="))
 
     def assert_shards(self, matrix, suite, clear_db, count=3):
         self.assertEqual(len(matrix), count)
@@ -25,20 +55,21 @@ class E2eWorkflowPlanTests(unittest.TestCase):
                             for entry in matrix))
 
     def plan_changed(self, changed, sources):
-        return self.plan(targets=selector.plan_targets(changed, sources))
+        selected = selector.plan_targets(changed, sources)
+        return self.plan(TARGET_SPECS=selected["specs"],
+                         FALLBACK_CONFIGS=json.dumps(selected["fallback_configs"]))
 
     def test_release_candidate_runs_complete_fresh_suite(self):
-        self.assert_shards(self.plan(labels=["e2e:release"]), "full", "1", count=6)
+        self.assert_shards(self.plan(RELEASE_CANDIDATE="true"), "full", "1", count=6)
 
     def test_release_candidate_cannot_be_narrowed_to_changed_specs(self):
-        self.assert_shards(self.plan(labels=["e2e:release"], targets={"specs": "one.spec.ts"}),
+        self.assert_shards(self.plan(RELEASE_CANDIDATE="true", TARGET_SPECS="one.spec.ts"),
                            "full", "1", count=6)
 
     def test_release_candidate_takes_precedence_over_special_pretenant_branch(self):
-        self.assert_shards(self.plan(labels=["e2e:release"], branch=PRETENANT), "full", "1", count=6)
-
-    def test_full_label_ignores_changed_specs(self):
-        self.assert_shards(self.plan(labels=["e2e:full"], targets={"specs": "one.spec.ts"}), "p0", "0")
+        self.assert_shards(self.plan(RELEASE_CANDIDATE="true",
+                                    HEAD_REF="codex/base05-pretenant-integrated-certification"),
+                           "full", "1", count=6)
 
     def test_provider_only_edit_still_runs_all_three_p0_shards(self):
         path = f"{E2E}/gov00-governed-execution.spec.ts"
@@ -49,7 +80,7 @@ class E2eWorkflowPlanTests(unittest.TestCase):
 
     def test_changed_spec_pr_retains_targeted_matrix(self):
         specs = "one.spec.ts two.spec.ts"
-        self.assertEqual(self.plan(targets={"specs": specs}),
+        self.assertEqual(self.plan(TARGET_SPECS=specs),
                          [{"suite": "targeted", "clear_db": "0", "specs": specs}])
 
     def test_broad_helper_plus_explicit_board_specs_keeps_p0_and_fixtures(self):
@@ -89,37 +120,36 @@ class E2eWorkflowPlanTests(unittest.TestCase):
         self.assertEqual(len(identities), len(set(identities)))
 
     def test_special_pretenant_branch_retains_additional_lane(self):
-        matrix = self.plan(branch=PRETENANT)
+        matrix = self.plan(HEAD_REF="codex/base05-pretenant-integrated-certification")
         self.assert_shards(matrix[:3], "p0", "0")
         self.assertEqual(matrix[3:], [{"suite": "pretenant", "clear_db": "1"}])
 
-    def test_main_retains_complete_suite(self):
-        self.assert_shards(self.plan("push"), "full", "1", count=6)
+    def test_main_and_scheduled_runs_retain_complete_suite(self):
+        for event in ("push", "schedule"):
+            with self.subTest(event=event):
+                self.assert_shards(self.plan(EVENT_NAME=event), "full", "1", count=6)
 
-    def test_explicit_run_retains_selected_suite(self):
-        self.assert_shards(self.plan("workflow_dispatch", suite="full", clear_db=True),
-                           "full", "1", count=6)
-        self.assertEqual(self.plan("workflow_dispatch", suite="targeted", specs="a.spec.ts"),
-                         [{"suite": "targeted", "clear_db": "0", "specs": "a.spec.ts"}])
-        with self.assertRaises(SystemExit):
-            self.plan("workflow_dispatch", suite="targeted")
+    def test_explicit_dispatch_retains_selected_suite(self):
+        self.assert_shards(self.plan(EVENT_NAME="workflow_dispatch", DISPATCH_SUITE="full",
+                                    DISPATCH_CLEAR_DB="true"), "full", "1", count=6)
 
     def test_supplemental_configs_do_not_override_other_planning_paths(self):
-        fallback = [{"suite": "targeted", "clear_db": "0", "slot": "changed-1",
-                     "specs": "tests/e2e/fixture.spec.ts"}]
+        fallback = json.dumps([{"suite": "targeted", "clear_db": "0", "slot": "changed-1",
+                                "specs": "tests/e2e/fixture.spec.ts"}])
         cases = [
-            ("pull_request", {}, "tests/e2e/selected.spec.ts"),
-            ("pull_request", {"labels": ["e2e:release"]}, ""),
-            ("pull_request", {"branch": PRETENANT}, ""),
-            ("push", {}, ""),
-            ("workflow_dispatch", {"suite": "p0"}, ""),
-            ("workflow_dispatch", {"suite": "full", "clear_db": True}, ""),
+            {"TARGET_SPECS": "tests/e2e/selected.spec.ts"},
+            {"RELEASE_CANDIDATE": "true"},
+            {"HEAD_REF": "codex/base05-pretenant-integrated-certification"},
+            {"EVENT_NAME": "push"},
+            {"EVENT_NAME": "schedule"},
+            {"EVENT_NAME": "workflow_dispatch", "DISPATCH_SUITE": "p0"},
+            {"EVENT_NAME": "workflow_dispatch", "DISPATCH_SUITE": "full", "DISPATCH_CLEAR_DB": "true"},
+            {"EVENT_NAME": "workflow_dispatch", "DISPATCH_SUITE": "targeted",
+             "DISPATCH_SPECS": "tests/e2e/dispatched.spec.ts"},
         ]
-        for event, options, specs in cases:
-            with self.subTest(event=event, options=options):
-                self.assertEqual(
-                    self.plan(event, **options, targets={"specs": specs, "fallback_configs": fallback}),
-                    self.plan(event, **options, targets={"specs": specs}))
+        for overrides in cases:
+            with self.subTest(overrides=overrides):
+                self.assertEqual(self.plan(**overrides, FALLBACK_CONFIGS=fallback), self.plan(**overrides))
 
 
 if __name__ == "__main__":

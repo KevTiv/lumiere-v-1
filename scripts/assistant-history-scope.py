@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 EXACT = {
-    ".circleci/pipeline.yml",
+    ".github/workflows/e2e-smoke.yml",
     "ai-gateway/src/orchestrator/intelligence_router.rs",
     "ai-gateway/src/orchestrator/model_configuration.rs",
     "ai-gateway/src/providers/llm.rs",

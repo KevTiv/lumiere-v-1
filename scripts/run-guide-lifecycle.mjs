@@ -27,7 +27,7 @@ let stdb
 
 export function requireIsolatedCi(env) {
   assert.equal(env.CI, 'true', 'Guide lifecycle requires an isolated CI runner')
-  assert.equal(env.CIRCLECI, 'true', 'Guide lifecycle is restricted to hosted CI')
+  assert.equal(env.GITHUB_ACTIONS, 'true', 'Guide lifecycle is restricted to hosted CI')
   for (const [key, expected] of Object.entries({
     STDB_HOST: stdbBase, LUMIERE_API_SERVER_URL: apiBase,
     STDB_MODULE: moduleName, PG_HOST: '127.0.0.1', PG_DATABASE: 'lumiere',

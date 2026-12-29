@@ -113,11 +113,21 @@ Avoid running competing Cargo jobs in the same checkout. A filtered Rust test
 still compiles its library; use `--lib` where appropriate to avoid extra test
 targets, not as a promise of per-module compilation.
 
-## Reusable CI setup
+## Reusable CI setup actions
 
-Shared setup steps are `commands` in `.circleci/pipeline.yml`, backed by scripts
-in `.circleci/scripts/`. The [CircleCI guide](circleci.md) covers contexts,
-parameters, schedules and manual runs.
+Three composite actions under `.github/actions/` consolidate setup that was
+previously inlined in every workflow job:
+
+| Action | Purpose | Replaces |
+| --- | --- | --- |
+| `setup-contracts-ssh` | Read-only SSH key + known_hosts for the private lumiere-contracts git dependency | 8 identical 11-line inline blocks across all workflows |
+| `setup-frontend` | Pinned pnpm 10.31.0 + Node 26 from `.nvmrc`, with lockfile-based cache | 5 identical pnpm/Node setup blocks |
+| `setup-spacetime-cli` | Cache + install + PATH for the pinned SpacetimeDB CLI | 2 identical cache/install/PATH blocks (ci.yml, e2e-smoke.yml) |
+
+Each workflow passes its own `secrets.LUMIERE_CONTRACTS_DEPLOY_KEY` and
+`SPACETIME_CLI_VERSION` as inputs. Permissions, event selection, job
+dependencies, and required-gate logic remain at the workflow level. The
+composite actions contain only setup steps — no build, test, or deployment.
 
 ## CI selection and gates
 
@@ -131,11 +141,12 @@ classifier always run before heavy jobs.
 | Frontend-only source plus optional docs | Frontend checks, Playwright test listing | P0 on PR; full on main |
 | Service Rust source plus optional docs | Service checks/codegen audits/selected tests | P0 on PR; full on main |
 | STDB, shared crates, contracts, codegen, manifests, lockfiles, workflows, scripts, unknown or mixed application changes | Full validation | P0 on PR; full on main |
-| Scheduled/manual E2E (`action=e2e`) | None | Full schedule; manual suite choice |
+| Scheduled/manual E2E | Separate workflows retain their triggers | Full schedule; manual suite choice |
 
 The standalone SpacetimeDB check runs independently of service compilation.
 API library tests do not build every worker test harness. Playwright test
-listing shares the frontend dependency installation.
+listing shares the frontend dependency installation; the historical
+`Playwright (compile smoke)` name remains as a lightweight compatibility gate.
 
 Main runs full E2E once, not overlapping P0 and full jobs. The full suite still
 includes P0. PR E2E now considers frontend/shared changes previously excluded
@@ -143,10 +154,11 @@ by workflow path filters. Next compiler intermediates are cached separately
 from completed build artifacts. Existing Rust, pnpm, browser, and renderer
 caches remain; no untrusted cross-run application artifacts are introduced.
 
-**Branch protection requires an administrator action:** require
-`ci/circleci: ci-gate` and `ci/circleci: e2e-gate`. The planner lists every
-selected job as a requirement of its gate, so a failure or cancellation keeps
-the gate from starting.
+**Branch protection requires an administrator action:** prefer the stable
+`CI gate` and `E2E gate` checks instead of only a dynamic matrix check. Both
+require exact success for selected jobs and exact skipped status for unselected
+jobs, rejecting failures, cancellations, and missing outputs. This change does
+not edit GitHub branch protection or remove any existing requirement.
 
 ## Focused validation
 
@@ -164,9 +176,9 @@ It does not replace a full API compiler check.
 
 ## E2E build reuse and cache correctness
 
-`e2e-module` and `e2e-api` compile side by side; `e2e-build` adds the frontend
-and packs one exact-commit archive for all isolated shards. Shards verify that
-commit and the packaged file checksums before starting services.
+The E2E builder produces one exact-commit archive for all isolated shards. Its
+whole-build cache remains keyed by `github.sha`; shards verify that commit and
+the packaged file checksums before starting services.
 
 The October 2026 follow-up adds reuse below that archive boundary:
 
@@ -198,20 +210,21 @@ The October 2026 follow-up adds reuse below that archive boundary:
   or stale files. Archive provenance and IR validations still run each time.
 - The builder verifies its archive in a temporary directory with
   `scripts/e2e-ci-artifact.sh verify-archive`. This preserves `.next/cache` for
-  the cache save that follows. CI also explicitly enables
+  the existing post-job cache save. GitHub Actions also explicitly enables
   production filesystem caching in the pinned Next 16.1 release, which writes
   `.next/cache/turbopack`. The frontend build helper rejects missing or empty
   compiler-cache output before recording a successful build. Shards still
   install the archive normally and do not require compiler caches.
-- With auto-cancel enabled in CircleCI, a new PR commit cancels the superseded
-  workflow, including older shards.
+- A new PR commit or branch push cancels the entire superseded E2E run,
+  including older shards. Explicit manual runs have independent concurrency
+  groups. Suite selection, worker counts, and required gates are unchanged.
 
 The form-configuration helper also waits for the actual
 `publish_form_configuration` response and canonical configuration readback.
 Publication/query failures surface directly instead of becoming swallowed
 timeouts and refresh loops.
 
-Under GitHub Actions, the first PR run's [E2E builder](https://github.com/KevTiv/lumiere-v-1/actions/runs/39259934323/job/118084757463)
+The first PR run's [E2E builder](https://github.com/KevTiv/lumiere-v-1/actions/runs/39259934323/job/118084757463)
 took 16m24s. The [subsequent builder](https://github.com/KevTiv/lumiere-v-1/actions/runs/39273733081/job/118132599785)
 took 7m08s after restoring the compiled WASM module, validating it, and skipping
 module compilation. That builder also successfully saved the Next compiler
@@ -229,19 +242,27 @@ had published that cache before reaching native compilation. Later exact hits
 left the incomplete snapshot unchanged. CI also used Ubuntu 26 through
 `ubuntu-latest`, while E2E used Ubuntu 24, so their dependency keys differed.
 
-Each dependency snapshot has one publishing job and one workspace: `native-dev`
-(the `rust` job, reused by the lifecycle jobs), `native-dev-nodebug` (`e2e-api`)
-and `wasm-release` (`e2e-module`). Compiler, machine image, profile flags and
-the lockfile are cache inputs; Cargo still checks feature and profile
-compatibility.
+Native Rust CI and the E2E builder now both use `ubuntu-24.04` and the
+`workspace-native-dev-deps-v2` namespace. The root Cargo workspace is cached
+separately from the standalone module's `workspace-wasm-deps-v2` cache. Compiler,
+runner image, flags, Cargo configuration and dependency hashes remain cache
+inputs; Cargo still checks feature and profile compatibility.
 
-A job that reused its executable never publishes a snapshot. Dependency
-snapshots are published only when the owning job succeeds. A cancelled or failed build cannot reserve
+E2E restores each dependency snapshot only after the corresponding executable
+cache misses and its compilation will run. Dependency snapshots are published
+only when the owning job succeeds. A cancelled or failed build cannot reserve
 a new exact dependency entry. Verified API executables and WASM modules are
 still saved immediately after validation, before a later frontend failure.
+No existing cache entries need to be deleted: the new namespaces exclude the
+old mixed snapshots.
 
-Run `python3 -B -m unittest discover -s scripts/tests` for the pipeline
-regressions.
+Run `python3 -B -m unittest discover -s scripts/tests` for the workflow and
+measurement regressions. The **Measure CI builds** report distinguishes exact,
+fallback and missed dependency lookups, and separately counts native API
+third-party and local crate compilations. An exact hit with third-party
+recompilation is a diagnostic; legitimate feature/profile differences can also
+require compilation. Raw logs and environment values are not retained.
+Missing timestamped Cargo evidence is reported as unobserved rather than zero.
 
 The first build with the new namespaces and workflow fingerprint can be cold.
 Compare a successful cold build with a later application-only change, checking

@@ -376,16 +376,16 @@ Other modules are reachable in UI but may lack E2E proof, incomplete audit cover
 
 ### 7.1 CI — E2E smoke (recommended merge gate)
 
-The CircleCI **`e2e-smoke`** job ([pipeline](../.circleci/pipeline.yml)) runs browser smoke against local SpacetimeDB + api-server + Next.js.
+GitHub Actions workflow **[E2E smoke](../.github/workflows/e2e-smoke.yml)** runs browser smoke against local SpacetimeDB + api-server + Next.js.
 
 | Trigger | Suite | Clear DB |
 |---------|-------|----------|
 | **Pull request** (classifier-selected application/shared/build changes, including frontend) | `p0` only | no |
 | **Push to `main`** (classifier-selected changes) | `full` once, includes P0 | yes |
 | **Weekly schedule** (Mon 08:00 UTC) | `full` | yes |
-| **Trigger Pipeline**, `action=e2e` | operator choice | configurable |
+| **workflow_dispatch** | operator choice | configurable |
 
-**Required checks for merge (operator action):** require **`ci/circleci: ci-gate`** and **`ci/circleci: e2e-gate`**. They run only after every selected job has passed; jobs the change does not need are left out. See the [CircleCI guide](guides/circleci.md).
+**Required checks for merge (operator action):** prefer the stable **`CI gate`** and **`E2E gate`** job checks from the corresponding workflows. These reject failed/cancelled/missing selected jobs and accept deliberate classifier skips. Existing branch-protection settings are not changed by this branch; migrate any dynamic `Playwright smoke (p0)` requirement through GitHub settings. See the [build and CI guide](guides/build-and-ci-dx.md).
 
 **P0 scope:** tests tagged `@p0`, excluding `@dev-fixture`. Covers auth shell, module smoke, MVP golden paths, and core mutation suites. Use `pnpm --dir frontend/web exec playwright test --list --grep @p0 --grep-invert @dev-fixture` for the current inventory; counts change as tests are added.
 
@@ -398,7 +398,7 @@ E2E_SUITE=p0 make e2e-smoke-test
 
 Full stack in one command: `E2E_SUITE=p0 make e2e-smoke`. See [`frontend/web/tests/e2e/README.md`](../frontend/web/tests/e2e/README.md).
 
-The `frontend` job only validates that Playwright tests compile (`playwright test --list`); `e2e-smoke` is the browser gate.
+Default CI (`ci.yml`) only validates that Playwright tests compile (`playwright test --list`); **E2E smoke** is the browser gate.
 
 ### 7.2 Pilot golden path (pre-pilot sign-off)
 

@@ -1,0 +1,39 @@
+name: Params cohesion
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - "spacetimedb/src/**"
+      - "crates/stdb-auth/assets/resource_registry.json"
+      - "lumiere-codegen/**"
+      - "frontend/web/lib/**"
+      - "frontend/packages/erp-shared/src/**"
+      - "frontend/packages/stdb/src/generated/query-registry.ts"
+      - "scripts/check-params-mapper-coverage.ts"
+      - ".github/workflows/params-cohesion.yml"
+
+concurrency:
+  group: params-cohesion-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mapper-coverage:
+    name: Create*Params mapper coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/prepare-contracts
+
+      - uses: ./.github/actions/setup-frontend
+
+      - name: Install frontend dependencies (tsx)
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Params mapper coverage
+        working-directory: frontend/web
+        run: pnpm exec tsx ../../scripts/check-params-mapper-coverage.ts --min-coverage 100 --warn-coverage 100

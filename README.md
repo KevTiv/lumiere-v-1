@@ -117,7 +117,7 @@ docker compose config -q
 
 ### Changing SpacetimeDB Schemas or Reducer Exposure
 1. Body-only edits to existing reducers/tables do **not** change the schema hash and do not need a contract release.
-2. Adding/changing a table, reducer signature, `SpacetimeType`, `lumiere-codegen/reducer-exposure.json`, or `lumiere-codegen/operation-contracts/*.json` requires publishing and pinning a new `lumiere-contracts` tag with the CircleCI [`release-contracts` action](docs/guides/circleci.md#running-something-by-hand) (serialized globally and guarded against published migration lineage by `scripts/verify-published-migrations.py`).
+2. Adding/changing a table, reducer signature, `SpacetimeType`, `lumiere-codegen/reducer-exposure.json`, or `lumiere-codegen/operation-contracts/*.json` requires publishing and pinning a new `lumiere-contracts` tag via [`.github/workflows/release-contracts.yml`](.github/workflows/release-contracts.yml) (serialized globally and guarded against published migration lineage by `scripts/verify-published-migrations.py`).
 3. New durable PostgreSQL tables must be promoted sequentially in [`lumiere-codegen/pg-migration-ledger/`](lumiere-codegen/pg-migration-ledger/README.md) before release.
 
 ---

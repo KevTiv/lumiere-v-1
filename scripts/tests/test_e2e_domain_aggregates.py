@@ -1,10 +1,9 @@
 import os
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
-
-from circleci_pipeline import command
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -121,8 +120,10 @@ class DomainAggregateTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), f"FAST_PATH={expected}")
 
     def test_ci_rejects_missing_execution_evidence(self):
-        script = command("e2e-smoke", "Run make e2e-smoke")
-        verification = script[script.index('if [ "${E2E_RUN_DOMAIN_AGGREGATES:-0}" = "1" ]; then'):]
+        workflow = (ROOT / ".github/workflows/e2e-smoke.yml").read_text()
+        start = workflow.index('          if [ "${E2E_RUN_DOMAIN_AGGREGATES:-0}" = "1" ]; then')
+        end = workflow.index("\n          fi\n", start) + len("\n          fi\n")
+        verification = textwrap.dedent(workflow[start:end])
         markers = [f"[e2e] Calling {reducer} aggregate..." for reducer in REDUCERS] + [SUCCESS]
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "e2e-smoke.log"
@@ -141,7 +142,13 @@ class DomainAggregateTests(unittest.TestCase):
                     self.assertEqual(result.returncode == 0, omitted is None, result.stdout)
 
     def test_ci_pipeline_preserves_make_failure(self):
-        script = command("e2e-smoke", "Run make e2e-smoke")
+        workflow = (ROOT / ".github/workflows/e2e-smoke.yml").read_text()
+        step = workflow.index("      - name: Run make e2e-smoke\n")
+        start = workflow.index("        run: |\n", step) + len("        run: |\n")
+        # Stop at the next sibling step, regardless of which cleanup or artifact
+        # step follows. Including its YAML would execute it as part of the shell.
+        end = workflow.index("\n      - ", start)
+        script = textwrap.dedent(workflow[start:end])
         with tempfile.TemporaryDirectory() as directory:
             make = Path(directory) / "make"
             # Even convincing markers cannot hide a failed make behind tee.
@@ -155,9 +162,8 @@ class DomainAggregateTests(unittest.TestCase):
             env = {
                 **os.environ, "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
                 "RUNNER_TEMP": directory, "PNPM_HOME": directory,
-                "E2E_RUN_DOMAIN_AGGREGATES": "1", "GITHUB_SHA": "a" * 40,
-                "LANE_SUITE": "targeted", "LANE_CLEAR_DB": "0", "LANE_SHARD": "",
-                "LANE_SPECS": "", "LANE_PARTITION": "1/1", "LANE_FIRST_SALE_FIXTURE": "0",
+                "E2E_RUN_DOMAIN_AGGREGATES": "1", "E2E_SUITE": "targeted",
+                "E2E_CLEAR_DB": "0", "E2E_SHARD": "", "E2E_SPEC_FILES": "",
             }
             for exit_code in (0, 9):
                 with self.subTest(make_exit=exit_code):
