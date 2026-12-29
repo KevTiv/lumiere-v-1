@@ -178,13 +178,13 @@ describe("accounting document lists", () => {
     expect(dollars.textContent).toContain("$30.00")
     expect(screen.getByRole("table").compareDocumentPosition(totals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByLabelText("Totals by currency").textContent).toContain(
-      "EUR"
+      "€"
     )
     expect(screen.getByLabelText("Totals by currency").textContent).toContain(
-      "USD"
+      "$"
     )
     expect(
-      within(screen.getByTestId("entity-row-1")).getAllByText(/EUR/)
+      within(screen.getByTestId("entity-row-1")).getAllByText(/€/)
     ).toHaveLength(2)
   })
 
