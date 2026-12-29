@@ -53,7 +53,7 @@
   --header-muted: 210 14% 93%;
   --sidebar: 204 14% 95%;
   --sidebar-foreground: 204 24% 20%;
-  --sidebar-muted-foreground: 204 14% 44%;
+  --sidebar-muted-foreground: 204 14% 42%;
   --sidebar-primary: 174 84% 24%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 200 16% 89%;
@@ -145,7 +145,7 @@
   --divider: 210 14% 20%;
   --ctl-border: var(--border);
   --border: 210 14% 22%;
-  --input: 210 14% 41%;
+  --input: 210 14% 43%;
 
   --header: 210 18% 11%;
   --header-foreground: 204 20% 92%;
