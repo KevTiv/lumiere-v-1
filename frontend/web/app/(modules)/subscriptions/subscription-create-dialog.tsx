@@ -61,7 +61,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
     const customer = customers.find((row) => String(row.id) === String(order?.partnerId) && String(row.organizationId ?? row.organization_id) === String(scope.organizationId));
     const currency = currencies.find((row) => String(row.id) === String(order?.currencyId));
     const orderLabel = order ? String(order.reference ?? order.id) : t('subscriptions.workflow.notSelected');
-    return <section className="space-y-4 rounded-lg border p-4" aria-label={t('subscriptions.workflow.review')}>
+    return <section className="space-y-4 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t('subscriptions.workflow.review')}>
       <h3 className="font-medium">{t('subscriptions.workflow.review')}</h3>
       <dl className="space-y-3 text-sm [&_dd]:break-words [&_dt]:text-muted-foreground">
         <div><dt>{t('subscriptions.workflow.steps.order')}</dt><dd>{orderLabel}</dd></div>

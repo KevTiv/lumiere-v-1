@@ -314,7 +314,7 @@ export function POSPage({
   return (
     <div
       className={cn(
-        "@container/register flex h-full min-h-0 flex-col overflow-hidden rounded-xl border bg-muted/20",
+        "@container/register flex h-full min-h-0 flex-col overflow-hidden rounded-(--panel-radius) border bg-muted/20",
         className
       )}
     >
@@ -344,7 +344,7 @@ export function POSPage({
       </div>
       <div className="flex min-h-0 flex-1">
         <div className={cn("min-w-0 flex-1 flex-col @3xl/register:flex", cartVisible ? "hidden" : "flex")}>
-          <div className="flex shrink-0 items-center gap-2 border-b bg-background p-3">
+          <div className="flex shrink-0 items-center gap-2 border-b bg-background p-(--panel-padding)">
             <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -397,21 +397,21 @@ export function POSPage({
           </div>
 
           {/* Products */}
-          <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="pos-catalog">
+          <div className="min-h-0 flex-1 overflow-y-auto p-(--panel-padding)" data-testid="pos-catalog">
             {!register.sessions.length && setupPrompt ? (
               <div className="mx-auto max-w-sm py-6 text-center">{setupPrompt}</div>
             ) : needsSession ? (
               <p className="text-sm text-muted-foreground">{t("pos.register.chooseSession")}</p>
             ) : register.productsError ? (
-              <p role="alert" className="p-4 text-sm text-destructive">
+              <p role="alert" className="px-(--panel-padding) py-(--item-padding) text-sm text-destructive">
                 {register.productsError}
               </p>
             ) : register.productsLoading ? (
-              <p role="status" className="p-4 text-sm text-muted-foreground">
+              <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
                 {t("common.loading", { defaultValue: "Loading…" })}
               </p>
             ) : filteredProducts.length === 0 ? (
-              <p className="p-4 text-sm text-muted-foreground">
+              <p className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
                 {t("pos.register.noProducts", { defaultValue: "No products match this view." })}
               </p>
             ) : gridMode === "grid" ? (
@@ -422,7 +422,7 @@ export function POSPage({
                     key={product.id}
                     disabled={!register.sessionId || cartLocked}
                     onClick={() => addToCart(product)}
-                    className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-2 text-left text-card-foreground transition-colors [overflow-wrap:anywhere] hover:border-primary/60 hover:shadow-md @lg/register:p-3"
+                    className="flex min-w-0 flex-col rounded-(--control-radius) border border-border bg-card p-2 text-left text-card-foreground transition-colors [overflow-wrap:anywhere] hover:border-primary/60 hover:shadow-md @lg/register:p-3"
                   >
                     <ProductThumbnail
                       product={product}
@@ -447,7 +447,7 @@ export function POSPage({
                     key={product.id}
                     disabled={!register.sessionId || cartLocked}
                     onClick={() => addToCart(product)}
-                    className="w-full flex items-center gap-3 p-3 rounded-lg border border-border bg-card text-card-foreground hover:border-primary/60 text-left transition-colors active:scale-[0.99]"
+                    className="w-full flex items-center gap-3 px-(--panel-padding) py-(--item-padding) rounded-(--control-radius) border border-border bg-card text-card-foreground hover:border-primary/60 text-left transition-colors active:scale-[0.99]"
                   >
                     <ProductThumbnail product={product} className="size-10 rounded-lg" />
                     <div className="flex-1 min-w-0">
@@ -502,7 +502,7 @@ export function POSPage({
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="space-y-2 border-b p-3">
+            <div className="space-y-2 border-b p-(--panel-padding)">
               <label className="block space-y-1 text-sm font-medium">
                 <span>{t("pos.register.session", { defaultValue: "Session" })}</span>
                 <Select
@@ -655,7 +655,7 @@ export function POSPage({
           </div>
 
           {/* Totals */}
-          <div className="shrink-0 space-y-1.5 border-t p-3 tabular-nums">
+          <div className="shrink-0 space-y-1.5 border-t p-(--panel-padding) tabular-nums">
             <div className="flex justify-between text-sm text-muted-foreground">
               <span>{t("pos.cart.subtotal")}</span>
               <span>{fmt(subtotal)}</span>

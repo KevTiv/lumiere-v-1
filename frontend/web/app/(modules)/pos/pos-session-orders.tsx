@@ -74,7 +74,7 @@ export function PosSessionOrders({ orderIds, orderCount, scope, currencyId, show
       ) : (
         buckets.length > 0 && (
           <details
-            className="rounded-lg border px-3"
+            className="rounded-(--panel-radius) border px-3"
             data-testid="pos-hourly-sales"
             open={hourlyOpen}
             onToggle={(event) => setHourlyOpen(event.currentTarget.open)}
