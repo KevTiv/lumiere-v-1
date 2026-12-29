@@ -173,7 +173,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
             <TableCell className="min-w-64 max-w-sm whitespace-normal">
               <p className="font-medium [overflow-wrap:anywhere]">{dataset.title}</p>
               <FileIdentity fileName={dataset.sourceFile} />
-              {importProgress ? <p className="mt-1 text-xs text-muted-foreground">{nextStep(dataset.states, importProgress.datasets.get(dataset.id) ?? { imported: 0, blocked: 0 })}</p> : null}
+              {importProgress ? <p className="mt-1 text-xs text-muted-foreground">{nextStep(dataset.states, importProgress.datasets.get(dataset.id) ?? { imported: 0, blocked: 0, pending: 0 })}</p> : null}
             </TableCell>
             <TableCell className="whitespace-normal">{rangeLabel(dataset.minDate, dataset.maxDate)}</TableCell>
             <TableCell>{dataset.total}</TableCell><TableCell>{dataset.states.needs_review}</TableCell><TableCell>{dataset.states.confirmed}</TableCell><TableCell>{dataset.states.excluded}</TableCell><TableCell>{dataset.undated}</TableCell>

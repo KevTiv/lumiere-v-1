@@ -479,8 +479,9 @@ async fn coverage_data(
     )
 }
 
-/// Rows whose import has a verified receipt, and rows whose last approved import
-/// stopped. Records entered by hand or by older imports leave no receipt.
+/// Rows with a verified import or a saved record that names them, rows whose import
+/// stopped, and rows sent for import whose result is not saved here. Records entered
+/// by hand, and CSV imports made outside saved reviews, cannot be matched to a row.
 async fn import_progress(
     tx: &Transaction<'_>,
     org: &str,
@@ -503,13 +504,33 @@ async fn import_progress(
                     AND proposal.id=claim.proposal_id
                 WHERE claim.organization_id=$1::text::numeric AND claim.company_id=$2::text::numeric
                     AND claim.released_at IS NULL
+                UNION ALL
+                SELECT item_id, true, false FROM lumiere_platform.module_backfill_record
+                WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+                UNION ALL
+                SELECT item_id, true, false FROM lumiere_platform.module_backfill_review_match
+                WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+                UNION ALL
+                SELECT item_id, true, false FROM lumiere_platform.import_changeset_observation
+                WHERE organization_id=$1::text::numeric AND company_id=$2::text::numeric
+                UNION ALL
+                SELECT COALESCE(source->'origin'->>'itemId', source->>'itemId')::bigint, true, false
+                FROM lumiere_platform.import_changeset_finance finance
+                CROSS JOIN LATERAL jsonb_array_elements(finance.evidence->'sources') source
+                WHERE finance.organization_id=$1::text::numeric AND finance.company_id=$2::text::numeric
+                UNION ALL
+                SELECT (source->>'itemId')::bigint, false, false
+                FROM lumiere_platform.import_task_native_request request
+                CROSS JOIN LATERAL jsonb_array_elements(request.review_rows) source
+                WHERE request.organization_id=$1::text::numeric AND request.company_id=$2::text::numeric
             ), progress AS (
                 SELECT item_id, bool_or(verified) AS verified, bool_or(stopped) AS stopped
                 FROM attempt GROUP BY item_id
             )
             SELECT item.batch_id,
                 count(*) FILTER (WHERE progress.verified)::bigint AS imported,
-                count(*) FILTER (WHERE progress.stopped AND NOT progress.verified)::bigint AS blocked
+                count(*) FILTER (WHERE progress.stopped AND NOT progress.verified)::bigint AS blocked,
+                count(*) FILTER (WHERE NOT progress.stopped AND NOT progress.verified)::bigint AS pending
             FROM progress JOIN lumiere_platform.import_review_item item
                 ON item.organization_id=$1::text::numeric AND item.company_id=$2::text::numeric AND item.id=progress.item_id
             WHERE item.state='confirmed'
@@ -518,15 +539,17 @@ async fn import_progress(
         )
         .await
         .map_err(storage_error)?;
-    let (mut imported, mut blocked) = (0, 0);
+    let (mut imported, mut blocked, mut pending) = (0, 0, 0);
     let mut datasets = Vec::with_capacity(rows.len());
     for row in &rows {
         let (done, stopped) = (count(row, "imported")?, count(row, "blocked")?);
+        let unconfirmed = count(row, "pending")?;
         imported += done;
         blocked += stopped;
-        datasets.push(json!({"id":row.get::<_,i64>("batch_id").to_string(),"imported":done,"blocked":stopped}));
+        pending += unconfirmed;
+        datasets.push(json!({"id":row.get::<_,i64>("batch_id").to_string(),"imported":done,"blocked":stopped,"pending":unconfirmed}));
     }
-    Ok(json!({"imported":imported,"blocked":blocked,"datasets":datasets}))
+    Ok(json!({"imported":imported,"blocked":blocked,"pending":pending,"datasets":datasets}))
 }
 
 pub(super) async fn coverage(

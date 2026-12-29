@@ -6445,6 +6445,8 @@
       "review_other": "Imirongo {{count}} yo gusuzuma",
       "blocked_one": "Umurongo {{count}} wahagaze mu kwinjiza: fungura iyinjizwa ryabitswe uwukosore",
       "blocked_other": "Imirongo {{count}} yahagaze mu kwinjiza: fungura iyinjizwa ryabitswe uyikosore",
+      "check_one": "Umurongo {{count}} woherejwe kwinjizwa: fungura iyinjizwa ryabitswe urebe igisubizo mbere yo kongera kwinjiza",
+      "check_other": "Imirongo {{count}} yoherejwe kwinjizwa: fungura iyinjizwa ryabitswe urebe igisubizo mbere yo kongera kwinjiza",
       "import_one": "Umurongo {{count}} wemejwe nta gisubizo cyo kwinjiza ufite",
       "import_other": "Imirongo {{count}} yemejwe nta gisubizo cyo kwinjiza ifite",
       "done": "Nta gisigaye gukorwa"
