@@ -279,16 +279,17 @@ for exact outcomes and manual recovery.
 
 ## Ordered Railway release
 
-For the initial empty production database, leave `enable-integrations=false`.
+For the initial empty production database, leave `enable_integrations=false`.
 Expense, HR, and project integration services can be configured in advance,
 but activation requires real organization IDs and the matching registered
 service identities. After onboarding, register those bindings with an authorized
 platform superuser, set each worker's organization allowlist, then release with
-`enable-integrations=true`. Never invent tenant IDs to satisfy a readiness gate.
-`enable-ai` defaults to `false` for a manual release, while the automatic release
-of `main` enables it (AI is already active in production).
+`enable_integrations=true`. Never invent tenant IDs to satisfy a readiness gate.
+`enable_ai` defaults to `false` in the reusable release workflow when dispatched
+directly, while `release-main.yml` currently passes `enable_ai: true` (AI is
+already active in production).
 
-Use the CircleCI [`release-stack` action](guides/circleci.md#running-something-by-hand) for monorepo releases. It accepts an
+Use the **Release Railway stack** workflow for monorepo releases. It accepts an
 immutable full commit SHA and serializes releases per Railway environment. The
 workflow fails closed between these phases:
 
@@ -328,9 +329,9 @@ and does not depend on an SSH key or account-scoped token. It does not move volu
    `CHROMIUM_IDLE_TIMEOUT_MS` (60 seconds by default).
 5. `api-server` deploys and reaches readiness against the published schema and
    migrated PostgreSQL catalog.
-6. `ai-gateway` deploys only when the explicit `enable-ai` parameter is true (it
-   defaults to `false` for a manual release, while the automatic release of
-   `main` enables it — AI is already active in production). AI never
+6. `ai-gateway` deploys only when the explicit `enable_ai` input is true (it
+   defaults to `false` on manual dispatch, while `release-main.yml` currently
+   passes `enable_ai: true` — AI is already active in production). AI never
    gates the ERP phases when that input is false.
 7. `projection-worker` deploys and reaches readiness before downstream workers.
 8. `workflow-worker` and `owner-report-worker` may then deploy concurrently;
@@ -342,14 +343,14 @@ and does not depend on an SSH key or account-scoped token. It does not move volu
 11. `api-gateway` deploys last. Production dispatches require a public edge
    readiness URL and do not complete until it returns HTTP 2xx.
 
-Configure the matching `RAILWAY_*_READINESS_URL` variables in the CircleCI context to
+Configure the matching `RAILWAY_*_READINESS_URL` GitHub Environment secrets to
 add explicit HTTP readiness probes after each service deployment. Railway
 terminal deployment success remains mandatory even when no external probe URL
 is configured.
 
 `RAILWAY_API_READINESS_URL` is required: phase 5 reads the served migration
 catalog version from it before lifting the import pause. The probes run on
-CircleCI machines, and `api-server` has no public domain, so point it at the
+GitHub's runners, and `api-server` has no public domain, so point it at the
 gateway's single admitted readiness path, `https://<api-gateway domain>/health/api`.
 Kong forwards only `GET /health/api` to `api-server` `/health/ready`. The
 gateway's own `/health` and `/health/ready` never reach `api-server`, so they
@@ -362,8 +363,8 @@ Terminal failures print recent deployment metadata and logs. A failed phase
 prevents every downstream phase; successfully started deployments are not
 automatically rolled back.
 
-The release uses service names rather than dashboard UUIDs. Keep those names
-stable or update [the `release-stack` job](../.circleci/pipeline.yml)
+The workflow uses service names rather than dashboard UUIDs. Keep those names
+stable or update [the workflow](../.github/workflows/release-railway-stack.yml)
 and the Railway canvas together.
 
 ## Production integration workers
@@ -385,7 +386,7 @@ Organization lists are comma-separated positive numeric IDs; an empty list
 leaves the worker permanently unready and is rejected by the production
 preflight. Do not commit token or organization values to this manifest.
 
-Configure all three CircleCI context variables
+Configure all three GitHub Environment secrets
 `RAILWAY_EXPENSE_INTEGRATION_READINESS_URL`,
 `RAILWAY_HR_INTEGRATION_READINESS_URL`, and
 `RAILWAY_PROJECT_INTEGRATION_READINESS_URL`. Production release validation

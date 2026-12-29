@@ -1,113 +1,231 @@
-import os
+import importlib.util
+import json
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
-from circleci_pipeline import ROOT, catalog, load
 
-
+ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/verify-release-gates.py"
-gates = load(SCRIPT)
+
+SPEC = importlib.util.spec_from_file_location("verify_release_gates", SCRIPT)
+assert SPEC and SPEC.loader
+MOD = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MOD)
+
 SHA = "a" * 40
 STALE_SHA = "b" * 40
+REPO = "KevTiv/lumiere-v-1"
 
 
-class CircleCI:
-    """Fixture pipelines: (sha, branch, [(workflow, status, created, {job: status})])."""
-
-    def __init__(self, *pipelines):
-        self.responses = {"/project/gh/o/r/pipeline?branch=main": [
-            {"id": f"p{index}", "vcs": {"revision": sha, "branch": branch}}
-            for index, (sha, branch, _) in enumerate(pipelines)]}
-        for index, (_, _, workflows) in enumerate(pipelines):
-            self.responses[f"/pipeline/p{index}/workflow"] = [
-                {"id": f"w{index}-{number}", "name": name, "status": status, "created_at": created}
-                for number, (name, status, created, _) in enumerate(workflows)]
-            for number, (*_, jobs) in enumerate(workflows):
-                self.responses[f"/workflow/w{index}-{number}/job"] = [
-                    {"name": name, "status": status} for name, status in jobs.items()]
-
-    def __call__(self, path):
-        return {"items": self.responses[path], "next_page_token": None}
-
-
-def validate(ci="success", e2e="success", status="success", created="2026-12-20T17:00:00Z"):
-    return ("validate", status, created, {"ci-gate": ci, "e2e-gate": e2e})
-
-
-def evaluate(*pipelines):
-    return gates.evaluate_gates(CircleCI(*pipelines), project="gh/o/r", sha=SHA, branch="main")
+def make_run(
+    *,
+    run_id: int = 100,
+    run_number: int = 1,
+    sha: str = SHA,
+    branch: str = "main",
+    event: str = "push",
+    status: str = "completed",
+    conclusion: str | None = "success",
+    repo: str = REPO,
+    created_at: str = "2026-12-20T17:00:00Z",
+):
+    return {
+        "id": run_id,
+        "run_number": run_number,
+        "head_sha": sha,
+        "head_branch": branch,
+        "event": event,
+        "status": status,
+        "conclusion": conclusion,
+        "created_at": created_at,
+        "html_url": f"https://github.com/{repo}/actions/runs/{run_id}",
+        "head_repository": {"full_name": repo},
+    }
 
 
 class VerifyReleaseGatesTests(unittest.TestCase):
-    def test_both_gates_on_the_exact_commit_are_ready(self):
-        self.assertTrue(evaluate((SHA, "main", [validate()]))["ready"])
+    def test_both_ci_and_e2e_success_on_exact_sha_is_ready(self):
+        result = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, status="completed", conclusion="success")],
+                "e2e-smoke.yml": [make_run(run_id=2, status="completed", conclusion="success")],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
+        self.assertEqual(result["state"], "ready")
+        self.assertTrue(result["ready"])
 
-    def test_a_failed_release_after_passing_gates_can_be_retried_by_hand(self):
-        self.assertTrue(evaluate((SHA, "main", [validate(status="failed")]))["ready"])
-
-    def test_gate_that_never_ran_in_a_finished_workflow_is_blocked(self):
-        for status in ("blocked", "failed", "canceled", "not_run", "unknown"):
-            with self.subTest(status=status):
-                result = evaluate((SHA, "main", [validate(e2e=status, status="failed")]))
-                self.assertEqual(result["state"], "blocked")
-                self.assertIn(f"e2e-gate is {status}", result["summary"])
-
-    def test_missing_gate_job_is_blocked(self):
-        result = evaluate((SHA, "main", [("validate", "success", "1", {"ci-gate": "success"})]))
+    def test_passing_ci_with_failed_e2e_is_blocked(self):
+        result = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, status="completed", conclusion="success")],
+                "e2e-smoke.yml": [make_run(run_id=2, status="completed", conclusion="failure")],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
         self.assertEqual(result["state"], "blocked")
+        self.assertFalse(result["ready"])
+        self.assertIn("e2e-smoke.yml concluded failure", result["summary"])
 
-    def test_running_gates_wait(self):
-        for jobs in ({"e2e": "running"}, {"ci": "blocked"}):
-            with self.subTest(jobs=jobs):
-                result = evaluate((SHA, "main", [validate(status="running", **jobs)]))
-                self.assertEqual(result["state"], "waiting")
-                self.assertFalse(result["ready"])
+    def test_passing_ci_with_missing_e2e_cannot_deploy(self):
+        result = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, status="completed", conclusion="success")],
+                "e2e-smoke.yml": [],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
+        self.assertEqual(result["state"], "waiting")
+        self.assertFalse(result["ready"])
 
-    def test_other_commits_branches_and_workflows_do_not_count(self):
-        for pipeline in ((STALE_SHA, "main", [validate()]), (SHA, "feature", [validate()]),
-                         (SHA, "main", [("e2e", "success", "1", {"ci-gate": "success", "e2e-gate": "success"})])):
-            with self.subTest(pipeline=pipeline):
-                self.assertFalse(evaluate(pipeline)["ready"])
+    def test_passing_ci_with_stale_sha_e2e_cannot_deploy(self):
+        result = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, sha=SHA, status="completed", conclusion="success")],
+                "e2e-smoke.yml": [make_run(run_id=2, sha=STALE_SHA, status="completed", conclusion="success")],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
+        self.assertEqual(result["state"], "waiting")
+        self.assertFalse(result["ready"])
 
-    def test_latest_validation_wins(self):
-        failed, passed = (validate(e2e="failed", status="failed", created="2026-12-20T16:00:00Z"),
-                          validate(created="2026-12-20T17:00:00Z"))
-        self.assertTrue(evaluate((SHA, "main", [passed, failed]))["ready"])
-        regressed = (*validate(e2e="failed", status="failed")[:2], "2026-12-20T18:00:00Z",
-                     {"ci-gate": "success", "e2e-gate": "failed"})
-        self.assertFalse(evaluate((SHA, "main", [passed, regressed]))["ready"])
-        # Newest pipeline first; a release pipeline in front does not hide it.
-        self.assertFalse(evaluate((SHA, "main", [failed]), (SHA, "main", [passed]))["ready"])
-        self.assertTrue(evaluate((SHA, "main", [("release-stack", "running", "9", {})]),
-                                 (SHA, "main", [passed]))["ready"])
+    def test_pr_or_dispatch_e2e_run_does_not_satisfy_push_main_gate(self):
+        result = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, event="push", status="completed", conclusion="success")],
+                "e2e-smoke.yml": [
+                    make_run(run_id=2, event="pull_request", status="completed", conclusion="success"),
+                    make_run(run_id=3, event="workflow_dispatch", status="completed", conclusion="success"),
+                ],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
+        self.assertFalse(result["ready"])
 
-    def test_pages_until_the_commit_is_found(self):
-        source = CircleCI((SHA, "main", [validate()]))
-        path = "/project/gh/o/r/pipeline?branch=main"
-        found = source.responses[path]
+    def test_ci_finishes_first_or_e2e_finishes_first_both_wait_cleanly(self):
+        ci_first = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, status="completed", conclusion="success")],
+                "e2e-smoke.yml": [make_run(run_id=2, status="in_progress", conclusion=None)],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
+        e2e_first = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, status="in_progress", conclusion=None)],
+                "e2e-smoke.yml": [make_run(run_id=2, status="completed", conclusion="success")],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
+        self.assertEqual(ci_first["state"], "waiting")
+        self.assertEqual(e2e_first["state"], "waiting")
 
-        def fetch(requested):
-            if requested == path:
-                return {"items": [], "next_page_token": "next"}
-            if requested == f"{path}&page-token=next":
-                return {"items": found}
-            return source(requested)
+    def test_latest_run_wins_when_earlier_run_passed_or_failed(self):
+        # Earlier failure followed by successful rerun -> ready
+        recovered = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, run_number=1, conclusion="success")],
+                "e2e-smoke.yml": [
+                    make_run(run_id=2, run_number=1, conclusion="failure", created_at="2026-12-20T16:00:00Z"),
+                    make_run(run_id=3, run_number=2, conclusion="success", created_at="2026-12-20T17:00:00Z"),
+                ],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
+        self.assertTrue(recovered["ready"])
 
-        self.assertTrue(gates.evaluate_gates(
-            fetch, project="gh/o/r", sha=SHA, branch="main")["ready"])
+        # Earlier success followed by failed rerun -> blocked
+        regressed = MOD.evaluate_gates(
+            {
+                "ci.yml": [make_run(run_id=1, run_number=1, conclusion="success")],
+                "e2e-smoke.yml": [
+                    make_run(run_id=2, run_number=1, conclusion="success", created_at="2026-12-20T16:00:00Z"),
+                    make_run(run_id=3, run_number=2, conclusion="failure", created_at="2026-12-20T17:00:00Z"),
+                ],
+            },
+            repo=REPO,
+            sha=SHA,
+            branch="main",
+        )
+        self.assertEqual(regressed["state"], "blocked")
+        self.assertFalse(regressed["ready"])
 
-    def test_missing_credentials_fail_closed(self):
-        env = {key: value for key, value in os.environ.items()
-               if key not in {"CIRCLECI_API_TOKEN", "CIRCLE_PROJECT_SLUG"}}
-        for arguments in (["--sha", SHA], ["--sha", "main", "--project", "gh/o/r"]):
-            result = subprocess.run([sys.executable, str(SCRIPT), *arguments], env=env,
-                                    capture_output=True, text=True, timeout=30)
-            self.assertEqual(result.returncode, 2)
+    def test_cli_enforce_vs_wait_ready_modes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "runs.json"
+            output = Path(directory) / "github_output"
+            summary = Path(directory) / "summary.md"
+            fixture.write_text(
+                json.dumps(
+                    {
+                        "ci.yml": [make_run(run_id=1, conclusion="success")],
+                        "e2e-smoke.yml": [make_run(run_id=2, conclusion="failure")],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            wait_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--repo",
+                    REPO,
+                    "--sha",
+                    SHA,
+                    "--mode",
+                    "wait-ready",
+                    "--fixture-json",
+                    str(fixture),
+                    "--github-output",
+                    str(output),
+                    "--github-step-summary",
+                    str(summary),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(wait_proc.returncode, 0, wait_proc.stderr)
+            self.assertIn("ready=false", output.read_text())
+            self.assertIn("state=blocked", output.read_text())
+            self.assertIn("e2e-smoke.yml", summary.read_text())
 
-    def test_the_pipeline_defines_both_gates(self):
-        for gate in gates.GATES:
-            self.assertIn(gate, catalog())
+            enforce_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--repo",
+                    REPO,
+                    "--sha",
+                    SHA,
+                    "--mode",
+                    "enforce",
+                    "--fixture-json",
+                    str(fixture),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(enforce_proc.returncode, 1)
+            self.assertIn("Release gate blocked", enforce_proc.stderr)
 
 
 if __name__ == "__main__":

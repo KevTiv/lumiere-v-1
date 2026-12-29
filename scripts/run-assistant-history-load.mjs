@@ -36,7 +36,7 @@ const some = (value) => ({ some: value })
 
 function requireIsolatedRunner(env) {
   assert.equal(env.CI, "true", "Requires hosted CI")
-  assert.equal(env.CIRCLECI, "true", "Requires hosted CI")
+  assert.equal(env.GITHUB_ACTIONS, "true", "Requires hosted CI")
   assert.match(env.GITHUB_SHA ?? "", /^[0-9a-f]{40}$/)
   for (const [name, value] of Object.entries({
     STDB_HOST: stdb,
