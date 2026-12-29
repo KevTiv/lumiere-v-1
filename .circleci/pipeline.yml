@@ -1039,6 +1039,10 @@ jobs:
                 name: Accounting, forms and shared usability browser regressions
                 no_output_timeout: 30m
                 working_directory: frontend/web
+                environment:
+                  # The dev server drops pages it has not served recently: warm
+                  # the routes these specs open, ending with the first one tested.
+                  ACCOUNTING_UI_WARMUP_ROUTES: /,/style-templates,/personalization,/workflows,/usability-forms,/harness-inspector,/chat-cash-review,/list-toolbar,/authoring-refinement,/guided-workflows
                 command: >-
                   pnpm exec playwright test --config playwright.accounting-ui.config.ts
                   accounting-guided-actions.spec.ts alpha-authoring-refinement.spec.ts harness-inspector-ui.spec.ts list-toolbar-ui.spec.ts accounting-ui.spec.ts accounting-workflow-ui.spec.ts invoice-personalization-ui.spec.ts style-templates-ui.spec.ts page-composition-ui.spec.ts
