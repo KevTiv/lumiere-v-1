@@ -71,7 +71,7 @@ for (const width of [320, 390, 768, 1440]) {
             page.getByLabel("Analysis currency", { exact: true }),
             "2",
           )
-          await expect(page.getByTestId(`${module}-insights-periodValue`)).toContainText("250.00 USD")
+          await expect(page.getByTestId(`${module}-insights-periodValue`)).toContainText("$250.00")
           await chooseSelectOptionByTriggerValue(
             page,
             page.getByLabel("Analysis currency", { exact: true }),
@@ -96,7 +96,7 @@ for (const width of [320, 390, 768, 1440]) {
           await expect(overview.locator(".recharts-wrapper")).toHaveCount(0)
           await expect(overview.getByRole("button", { name: /Export/ })).toHaveCount(0)
           await expect(page.getByTestId(`${module}-insights-queue-records`)).toHaveCount(0)
-          await expect(page.getByTestId(`${module}-insights-periodValue`)).not.toContainText("EUR")
+          await expect(page.getByTestId(`${module}-insights-periodValue`)).not.toContainText("€")
         }
         await page.getByLabel("Synthetic source", { exact: true }).selectOption("ready")
         await page.getByRole("button", { name: "Synthetic dark theme", exact: true }).click()
@@ -117,7 +117,7 @@ for (const width of [320, 390, 768, 1440]) {
         if (module !== "reports") {
           await expect(page.getByLabel("Analysis currency", { exact: true })).toContainText("USD")
           await expect(page.getByLabel("Analysis period", { exact: true })).toContainText("30")
-          await expect(page.getByTestId(`${module}-insights-periodValue`)).toContainText("375.00 USD")
+          await expect(page.getByTestId(`${module}-insights-periodValue`)).toContainText("$375.00")
           await expect(overview).not.toContainText("Synthetic exact u64 record")
         } else await expect(page.getByTestId(`${module}-insights-periodValue`)).toContainText("1")
         await page.getByRole("button", { name: "Toggle synthetic currency access", exact: true }).click()

@@ -58,7 +58,7 @@ for (const width of [320, 390, 768, 1440]) {
         page.getByLabel("Analysis currency", { exact: true }),
         "2",
       )
-      await expect(page.getByTestId("insight-open-invoices")).toContainText("800.00 USD")
+      await expect(page.getByTestId("insight-open-invoices")).toContainText("$800.00")
       await expect(page.getByTestId("insight-budgets")).toContainText("Select the company currency (EUR)")
       await expect(page.getByTestId("insight-budgets").getByRole("button", { name: /Export/ })).toHaveCount(0)
       await expect(insights).not.toContainText("OTHER COMPANY MUST STAY HIDDEN")
@@ -183,7 +183,7 @@ for (const width of [320, 390, 768, 1440]) {
       )
       await page.getByRole("button", { name: "Switch synthetic company", exact: true }).click()
       await expect(page.getByLabel("Analysis currency", { exact: true })).toContainText("USD")
-      await expect(page.getByTestId("insight-open-invoices")).toContainText("250.00 USD")
+      await expect(page.getByTestId("insight-open-invoices")).toContainText("$250.00")
       await expect(page.getByTestId("insight-open-invoices")).not.toContainText("1,200.00")
     })
   })
@@ -197,8 +197,11 @@ test("on a phone the first queue is near the top and the tabs scroll on one line
   expect((await queue.boundingBox())!.y).toBeLessThan(450)
 
   const strip = page.getByRole("navigation", { name: "Accounting workspaces" })
-  const tops = await strip.locator(":scope > *").evaluateAll((tabs) => tabs.map((tab) => Math.round(tab.getBoundingClientRect().top)))
-  expect(new Set(tops).size).toBe(1)
+  const middles = await strip.locator(":scope > *").evaluateAll((tabs) => tabs.map((tab) => {
+    const box = tab.getBoundingClientRect()
+    return box.top + box.height / 2
+  }))
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2)
   await expect(strip).toHaveAttribute("data-more-end", "")
   await expect(strip).not.toHaveAttribute("data-more-start", "")
 
