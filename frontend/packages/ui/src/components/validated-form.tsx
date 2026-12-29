@@ -128,6 +128,8 @@ export function ValidatedForm({ onSubmit, children, ref, ...props }: Omit<React.
       control.setAttribute("aria-invalid", "true")
       control.setAttribute("aria-describedby", [described, id].filter(Boolean).join(" "))
       messageAnchor(form.current!, control, labelsOf(field, control)[0]).after(host)
+      // Add space only where the surrounding layout has none of its own.
+      host.classList.toggle("mt-1.5", !Number.parseFloat(getComputedStyle(host.parentElement!).rowGap))
       return () => {
         if (invalid === null) control.removeAttribute("aria-invalid")
         else control.setAttribute("aria-invalid", invalid)
@@ -173,7 +175,7 @@ export function ValidatedForm({ onSubmit, children, ref, ...props }: Omit<React.
     >
       {children}
       {problems.map(({ host, id, message }) => createPortal(
-        <p id={id} role="alert" className="mt-1.5 flex items-center gap-1 text-xs leading-5 font-normal text-destructive">
+        <p id={id} role="alert" className="flex items-center gap-1 text-xs leading-5 font-normal text-destructive">
           <span aria-hidden="true" className="inline-block size-1 shrink-0 rounded-full bg-destructive" />
           {message}
         </p>,
