@@ -218,7 +218,7 @@ commands:
   restore-rust-cache:
     description: Restore third-party Cargo dependencies; local crates always rebuild
     parameters: &rust-cache-parameters
-      name:
+      cache:
         description: Cache namespace. Jobs may share one only with the same workspace, profile and target.
         type: string
       workspace:
@@ -231,8 +231,8 @@ commands:
       - restore_cache:
           name: Restore Rust dependencies
           keys:
-            - rust-<< parameters.name >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-dependencies" }}
-            - rust-<< parameters.name >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-
+            - rust-<< parameters.cache >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-dependencies" }}
+            - rust-<< parameters.cache >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-
 
   save-rust-cache:
     description: Publish dependencies after a successful build. Must be the job's last use of target/.
@@ -243,7 +243,7 @@ commands:
           command: bash .circleci/scripts/prune-rust-cache.sh << parameters.workspace >>
       - save_cache:
           name: Save Rust dependencies
-          key: rust-<< parameters.name >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-dependencies" }}
+          key: rust-<< parameters.cache >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-dependencies" }}
           paths:
             - ~/.cargo/registry/cache
             - ~/.cargo/registry/index
@@ -401,14 +401,14 @@ jobs:
           environment:
             RUSTFMT_BASE_SHA: << pipeline.parameters.base-sha >>
           command: bash scripts/check-changed-rustfmt.sh spacetimedb
-      - restore-rust-cache: {name: stdb-check, workspace: spacetimedb}
+      - restore-rust-cache: {cache: stdb-check, workspace: spacetimedb}
       - run:
           name: Check standalone module and tests
           no_output_timeout: 30m
           working_directory: spacetimedb
           command: cargo check --locked --tests
 
-      - save-rust-cache: {name: stdb-check, workspace: spacetimedb}
+      - save-rust-cache: {cache: stdb-check, workspace: spacetimedb}
 
   rust:
     executor: linux
@@ -424,7 +424,7 @@ jobs:
       - prepare-contracts
       # Shared with the E2E lifecycle jobs; Cargo validates feature and
       # profile fingerprints.
-      - restore-rust-cache: {name: native-dev, workspace: .}
+      - restore-rust-cache: {cache: native-dev, workspace: .}
       # No `spacetime` CLI in this runner, so bindings can't be regenerated
       # from the live module here — populate .contracts-staging/ from the
       # currently pinned lumiere-contracts release instead. Schema-affecting
@@ -671,7 +671,7 @@ jobs:
           command: python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway wire_contract_tests -- --ignored
 
 
-      - save-rust-cache: {name: native-dev, workspace: .}
+      - save-rust-cache: {cache: native-dev, workspace: .}
 
   contracts-drift:
     executor: linux
@@ -679,7 +679,7 @@ jobs:
       - checkout-repo
       - setup-rust
       - prepare-contracts
-      - restore-rust-cache: {name: contracts-tools, workspace: .}
+      - restore-rust-cache: {cache: contracts-tools, workspace: .}
       - attach_workspace: {at: .}
       - run:
           name: Select the development module
@@ -765,7 +765,7 @@ jobs:
             STDB_GENERATE_WASM: .ci/contracts-module.wasm
           command: make check-contracts-drift STDB_MODULE=lumiere-ci-contracts
 
-      - save-rust-cache: {name: contracts-tools, workspace: .}
+      - save-rust-cache: {cache: contracts-tools, workspace: .}
 
   frontend:
     executor: linux
@@ -1191,7 +1191,7 @@ jobs:
       - start-qdrant
       - setup-rust
       - prepare-contracts
-      - restore-rust-cache: {name: semantic-index, workspace: .}
+      - restore-rust-cache: {cache: semantic-index, workspace: .}
       - run:
           name: Semantic index unit tests
           no_output_timeout: 30m
@@ -1211,7 +1211,7 @@ jobs:
           command: cargo test -p ai-gateway qdrant_client::tests -- --include-ignored
 
 
-      - save-rust-cache: {name: semantic-index, workspace: .}
+      - save-rust-cache: {cache: semantic-index, workspace: .}
 
   semantic-index-frontend:
     executor: linux
@@ -1426,7 +1426,7 @@ jobs:
       - setup-spacetime
       - setup-rust
       - prepare-contracts
-      - restore-rust-cache: {name: native-dev, workspace: .}
+      - restore-rust-cache: {cache: native-dev, workspace: .}
       - run:
           name: Prepare pinned contracts and compile actual guide retrieval probe
           no_output_timeout: 30m
@@ -1467,7 +1467,7 @@ jobs:
       - setup-spacetime
       - setup-rust
       - prepare-contracts
-      - restore-rust-cache: {name: native-dev, workspace: .}
+      - restore-rust-cache: {cache: native-dev, workspace: .}
       - run:
           name: Build Gateway and verify bounded context assembly
           no_output_timeout: 30m
@@ -2068,7 +2068,7 @@ jobs:
       - run:
           name: Identify exact module sources
           command: bash .circleci/scripts/contracts-module.sh key << parameters.flavour >>
-      - restore-rust-cache: {name: contracts-module-<< parameters.flavour >>, workspace: spacetimedb}
+      - restore-rust-cache: {cache: contracts-module-<< parameters.flavour >>, workspace: spacetimedb}
       - restore_cache:
           name: Restore compiled contracts module
           key: contracts-module-v6-<< parameters.flavour >>-{{ checksum "/tmp/lumiere-ci/cache-keys/contracts-module" }}
@@ -2084,7 +2084,7 @@ jobs:
           root: .
           paths: [.ci/contracts-module-<< parameters.flavour >>.wasm]
       - stop-unless-compiled
-      - save-rust-cache: {name: contracts-module-<< parameters.flavour >>, workspace: spacetimedb}
+      - save-rust-cache: {cache: contracts-module-<< parameters.flavour >>, workspace: spacetimedb}
 
   # The exact-commit E2E archive is built in three jobs: the module and the API
   # compile side by side, then e2e-build adds the frontend and packs all three.
@@ -2113,7 +2113,7 @@ jobs:
           command: |
             mkdir -p "$RUNNER_TEMP/cache-keys"
             python3 scripts/build-fingerprint.py stdb-wasm > "$RUNNER_TEMP/cache-keys/e2e-module"
-      - restore-rust-cache: {name: wasm-release, workspace: spacetimedb}
+      - restore-rust-cache: {cache: wasm-release, workspace: spacetimedb}
       # Exact inputs only: there are no fallback keys.
       - restore_cache:
           name: Restore compiled E2E module
@@ -2138,7 +2138,7 @@ jobs:
           root: .
           paths: [.ci/e2e-module]
       - stop-unless-compiled
-      - save-rust-cache: {name: wasm-release, workspace: spacetimedb}
+      - save-rust-cache: {cache: wasm-release, workspace: spacetimedb}
 
   e2e-api:
     executor: linux
@@ -2162,7 +2162,7 @@ jobs:
             mkdir -p .ci "$RUNNER_TEMP/cache-keys"
             python3 scripts/build-fingerprint.py api-ci > .ci/e2e-api-fingerprint
             cp .ci/e2e-api-fingerprint "$RUNNER_TEMP/cache-keys/e2e-api"
-      - restore-rust-cache: {name: native-dev-nodebug}
+      - restore-rust-cache: {cache: native-dev-nodebug}
       # Exact inputs only: there are no fallback keys.
       - restore_cache:
           name: Restore compiled E2E API binaries
@@ -2195,7 +2195,7 @@ jobs:
           root: .
           paths: [.ci/e2e-api, .ci/e2e-api-fingerprint]
       - stop-unless-compiled
-      - save-rust-cache: {name: native-dev-nodebug}
+      - save-rust-cache: {cache: native-dev-nodebug}
 
   e2e-build:
     executor: linux
@@ -2408,7 +2408,7 @@ jobs:
       - run:
           name: Resolve versions
           command: bash .circleci/scripts/release-contracts.sh resolve-versions
-      - restore-rust-cache: {name: contracts-tools}
+      - restore-rust-cache: {cache: contracts-tools}
       - setup-spacetime
       - attach_workspace: {at: .}
       - run:

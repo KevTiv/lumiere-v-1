@@ -6,12 +6,12 @@ from circleci_pipeline import CI, PIPELINE, command, index, step, steps
 
 
 def caches(kind):
-    """{(name, workspace): [jobs]} for restore-rust-cache or save-rust-cache."""
+    """{(cache, workspace): [jobs]} for restore-rust-cache or save-rust-cache."""
     found = {}
     for job in PIPELINE["jobs"]:
         for item in steps(job):
             if isinstance(item, dict) and kind in item:
-                key = (item[kind]["name"], item[kind].get("workspace", "."))
+                key = (item[kind]["cache"], item[kind].get("workspace", "."))
                 found.setdefault(key, []).append(job)
     return found
 

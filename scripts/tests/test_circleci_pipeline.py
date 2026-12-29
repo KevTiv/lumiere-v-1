@@ -60,6 +60,11 @@ class ConfigurationTests(unittest.TestCase):
                     elif scope == "pipeline.parameters":
                         self.assertIn(key, parameters, name)
 
+    def test_parameters_avoid_reserved_names(self):
+        for kind in ("jobs", "commands"):
+            for name, body in PIPELINE[kind].items():
+                self.assertNotIn("name", body.get("parameters", {}), name)
+
     def test_steps_use_defined_commands_with_their_parameters(self):
         for kind in ("jobs", "commands"):
             for name, body in PIPELINE[kind].items():
