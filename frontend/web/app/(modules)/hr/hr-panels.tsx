@@ -144,7 +144,7 @@ export function OrgChartPanel({
       {tree.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("hr.orgChart.emptyMessage")}</p>
       ) : (
-        <ul className="rounded-(--panel-radius) border border-border p-(--panel-padding)">
+        <ul>
           {tree.map((node) => (
             <OrgChartRow key={node.id} node={node} depth={0} />
           ))}
