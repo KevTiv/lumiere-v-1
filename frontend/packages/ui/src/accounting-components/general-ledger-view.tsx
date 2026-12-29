@@ -322,7 +322,7 @@ export function GeneralLedgerView({
                   onClick={() => clearUrlFilter(key)}
                 >
                   {key}: {value}
-                  <X className="ml-2 h-3 w-3" />
+                  <X className="ml-2 size-3.5" />
                 </Button>
               ))}
             </div>

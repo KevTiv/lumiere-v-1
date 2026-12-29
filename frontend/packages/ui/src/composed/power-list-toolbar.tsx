@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useRef, useState, type ReactNode } from "react"
-import { Bookmark, Check, ChevronDown, Columns3, ListFilter, LockKeyhole, Trash2, X } from "lucide-react"
+import { Bookmark, Check, ChevronDown, Columns3, Filter, LockKeyhole, Trash2, X } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Checkbox } from "../components/checkbox"
@@ -99,7 +99,7 @@ export function PowerListToolbar({
     filters && {
       key: "filters" as const,
       label: t("common.listToolbar.filters", { defaultValue: "Filters" }),
-      icon: ListFilter,
+      icon: Filter,
       detail: activeFilterCount || null,
     },
     saved && {
@@ -479,7 +479,7 @@ function ColumnsPanel({
                     onCheckedChange={() => onChange(toggleHiddenColumn(hidden, key, keys))}
                   />
                   <span className="min-w-0">{label}</span>
-                  {locked && <LockKeyhole className="size-3 shrink-0" aria-hidden />}
+                  {locked && <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}
                 </label>
               )
             })}

@@ -96,11 +96,11 @@ export function WorkflowProgressBar({
               )}
             >
               {isCompleted ? (
-                <Check className="size-3 shrink-0" aria-hidden="true" />
+                <Check className="size-3.5 shrink-0" aria-hidden="true" />
               ) : inferred === "blocked" ? (
-                <Lock className="size-3 shrink-0" aria-hidden="true" />
+                <Lock className="size-3.5 shrink-0" aria-hidden="true" />
               ) : inferred === "current" ? (
-                <CircleDot className="size-3 shrink-0" aria-hidden="true" />
+                <CircleDot className="size-3.5 shrink-0" aria-hidden="true" />
               ) : (
                 <span
                   className="size-1.5 shrink-0 rounded-full bg-muted-foreground/40"
@@ -152,7 +152,7 @@ export function WorkflowProgressBar({
 
       {cancelledLabel ? (
         <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-medium text-destructive">
-          <XCircle className="size-3 shrink-0" aria-hidden="true" />
+          <XCircle className="size-3.5 shrink-0" aria-hidden="true" />
           {cancelledLabel}
         </span>
       ) : null}

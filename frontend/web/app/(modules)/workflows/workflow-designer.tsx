@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CircleAlert, CircleCheck, LayoutTemplate, Play, Redo2, Save, Undo2, Workflow } from "lucide-react"
+import { CircleAlert, CircleCheck, LayoutTemplate, Play, RotateCw, Save, RotateCcw, Workflow } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
@@ -165,8 +165,8 @@ function Editor({
                 { value: "reset", label: "Start over" },
               ]} />
           </div>}
-          <Button size="icon-sm" variant="ghost" aria-label="Undo" title="Undo" onClick={() => restore(false)} disabled={!past.length}><Undo2 /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Redo" title="Redo" onClick={() => restore(true)} disabled={!future.length}><Redo2 /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Undo" title="Undo" onClick={() => restore(false)} disabled={!past.length}><RotateCcw /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Redo" title="Redo" onClick={() => restore(true)} disabled={!future.length}><RotateCw /></Button>
         </div>}
       </ErpModalHeader>
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[45%_55%] md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_22rem]">

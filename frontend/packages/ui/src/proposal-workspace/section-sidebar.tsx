@@ -232,10 +232,10 @@ export function SectionSidebar({
  className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted transition-colors"
         >
           <span className="flex items-center gap-1.5">
-            <FileText className="h-3 w-3" />
+            <FileText className="size-3.5" />
             {t("proposalWorkspace.sectionSidebar.sourceDocs", { count: sourceDocs.length })}
           </span>
-          {showDocs ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+          {showDocs ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
         {showDocs && (
           <div className="px-2 pb-2 space-y-1">
@@ -247,7 +247,7 @@ export function SectionSidebar({
                   onClick={() => onDeleteSourceDoc(rowBigint(doc.id))}
                   className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:text-destructive transition-all"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="size-3.5" />
                 </button>
               </div>
             ))}
@@ -257,7 +257,7 @@ export function SectionSidebar({
               className="w-full justify-start gap-1.5 text-xs h-7 text-muted-foreground"
               onClick={onAddSourceDoc}
             >
-              <Upload className="h-3 w-3" />
+              <Upload className="size-3.5" />
               {t("proposalWorkspace.sectionSidebar.addDocument")}
             </Button>
           </div>

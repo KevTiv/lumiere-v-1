@@ -8,7 +8,7 @@ export function AccountingListFilters({ initialFilters = {}, onInitialFilterClea
   return Object.keys(initialFilters).length ? <div className="flex flex-wrap items-center gap-2" aria-label="Linked record filters">
     {Object.entries(initialFilters).map(([key, value]) => <span key={key} className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs">
       <span className="break-all">{key}: {value}</span>
-      {onInitialFilterClear ? <Button variant="ghost" size="icon" className="size-5" aria-label={`Clear ${key} filter`} onClick={() => onInitialFilterClear(key)}><X className="size-3" /></Button> : null}
+      {onInitialFilterClear ? <Button variant="ghost" size="icon" className="size-5" aria-label={`Clear ${key} filter`} onClick={() => onInitialFilterClear(key)}><X className="size-3.5" /></Button> : null}
     </span>)}
   </div> : null
 }

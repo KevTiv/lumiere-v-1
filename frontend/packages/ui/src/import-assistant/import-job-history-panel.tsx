@@ -6,7 +6,8 @@ import {
   importJobCounts,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs"
-import { Loader2, Undo2 } from "lucide-react"
+import { RotateCcw } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
@@ -59,9 +60,9 @@ export function ImportJobHistoryPanel({
                   onClick={() => onRollback(job)}
                 >
                   {isRollingBack ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner aria-hidden="true" className="mr-2" />
                   ) : (
-                    <Undo2 className="mr-2 h-4 w-4" />
+                    <RotateCcw className="mr-2 h-4 w-4" />
                   )}
                   {t("common.importAssistant.rollbackImport")}
                 </Button>

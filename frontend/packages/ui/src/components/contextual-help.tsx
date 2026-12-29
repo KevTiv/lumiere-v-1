@@ -173,7 +173,7 @@ export function ExplainPopover({
               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               {learnMoreLabel}
-              <ArrowUpRight className="size-3" aria-hidden="true" />
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </Link>
           </div>
         )}
@@ -332,7 +332,7 @@ export function BlockerPopover({
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
                 {actionLabel}
-                <ArrowUpRight className="size-3" aria-hidden="true" />
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
               </Link>
             ) : (
               <button

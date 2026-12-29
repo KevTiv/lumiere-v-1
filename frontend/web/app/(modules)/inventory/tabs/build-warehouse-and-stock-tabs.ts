@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import {
-  CheckCircle,
+  CheckCircle2,
   ClipboardList,
   ListChecks,
   Package,
@@ -213,7 +213,7 @@ export function configureWarehouseAndStockTab(
                 cancel: (rows) => runRecordActionForRows(pickingWorkflow.cancel, rows),
               },
               {
-                confirm: CheckCircle,
+                confirm: CheckCircle2,
                 assign: UserCircle2,
                 'assign-user': UserPlus,
                 pack: Package,
@@ -347,7 +347,7 @@ export function configureWarehouseAndStockTab(
             {
               id: 'reserve-qty',
               label: t('inventory.stockActions.reserve'),
-              icon: CheckCircle,
+              icon: CheckCircle2,
               requiresSelection: true,
               onClick: async (rows) => {
                 const id = rows[0]?.id as ScalarId | undefined;

@@ -36,13 +36,13 @@ import {
   Eye,
   Smartphone,
   Monitor,
-  Loader2,
   Pencil,
   Plus,
-  Redo2,
+  RotateCw,
+  ListRestart,
   RotateCcw,
-  Undo2,
 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { Button } from "../components/button"
 import { useUnsavedChangesGuard } from "../forms/use-unsaved-changes-guard"
 import { cn } from "../lib/utils"
@@ -999,7 +999,7 @@ export function PageComposition({
                     disabled={controlsDisabled || history.past.length === 0}
                     onClick={() => dispatch({ type: "undo" })}
                   >
-                    <Undo2 aria-hidden="true" />
+                    <RotateCcw aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
@@ -1012,7 +1012,7 @@ export function PageComposition({
                     disabled={controlsDisabled || history.future.length === 0}
                     onClick={() => dispatch({ type: "redo" })}
                   >
-                    <Redo2 aria-hidden="true" />
+                    <RotateCw aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
@@ -1028,7 +1028,7 @@ export function PageComposition({
                     disabled={controlsDisabled || history.present === null}
                     onClick={() => change(null)}
                   >
-                    <RotateCcw aria-hidden="true" />
+                    <ListRestart aria-hidden="true" />
                     <span className="hidden xl:inline">
                       {t("pageComposition.reset", {
                         defaultValue: "Reset to default",
@@ -1082,7 +1082,7 @@ export function PageComposition({
                   onClick={() => void save()}
                 >
                   {operation === "save" ? (
-                    <Loader2 aria-hidden="true" className="animate-spin" />
+                    <Spinner aria-hidden="true" />
                   ) : (
                     <Check aria-hidden="true" />
                   )}

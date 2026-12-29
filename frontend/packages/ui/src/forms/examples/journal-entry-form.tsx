@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { ConfigurableForm, useFormConfiguration } from "@lumiere/ui/forms"
-import { Loader2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 interface JournalEntryFormProps {
   organizationId: number
@@ -50,7 +50,7 @@ export function JournalEntryForm({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-8">
-        <Loader2 className="h-8 w-8 animate-spin" />
+        <Spinner aria-hidden="true" className="size-8" />
       </div>
     )
   }

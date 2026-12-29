@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDown, ArrowUp, ArrowUpDown, Loader2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { cn } from "../lib/utils"
 import { Checkbox } from "../components/checkbox"
 import { Button } from "../components/button"
@@ -384,7 +385,7 @@ export function ErpDataGrid<T>({
                     >
                       {pending && colIdx === 0 ? (
                         <span className="inline-flex items-center gap-1.5">
-                          <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+                          <Spinner aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                           <span className="min-w-0">{content}</span>
                         </span>
                       ) : (

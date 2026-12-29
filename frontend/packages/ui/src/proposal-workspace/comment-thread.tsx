@@ -58,7 +58,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
             <span className="text-xs text-muted-foreground">{formatDate(comment.createDate)}</span>
             {isResolved && (
               <span className="text-xs text-success flex items-center gap-0.5">
-                <CheckCheck className="h-2.5 w-2.5" /> {t("proposalWorkspace.commentThread.resolved")}
+                <CheckCheck className="size-3.5" /> {t("proposalWorkspace.commentThread.resolved")}
               </span>
             )}
           </div>
@@ -72,7 +72,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
                 onClick={() => onReply(rowBigint(comment.id))}
                 className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-0.5 transition-colors"
               >
-                <Reply className="h-2.5 w-2.5" />
+                <Reply className="size-3.5" />
                 {t("proposalWorkspace.commentThread.reply")}
               </button>
               {(userId === currentUserId || !currentUserId) && (
@@ -80,7 +80,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
                   onClick={() => onResolve(rowBigint(comment.id))}
                   className="text-xs text-muted-foreground hover:text-success flex items-center gap-0.5 transition-colors"
                 >
-                  <CheckCheck className="h-2.5 w-2.5" />
+                  <CheckCheck className="size-3.5" />
                   {t("proposalWorkspace.commentThread.resolve")}
                 </button>
               )}

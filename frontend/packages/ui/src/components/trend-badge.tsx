@@ -22,9 +22,9 @@ export function TrendBadge({ change, label = "vs prior period", invertChange = f
       }`}
     >
       {isPositive ? (
-        <TrendingUp className="h-3 w-3" />
+        <TrendingUp className="size-3.5" />
       ) : isNegative ? (
-        <TrendingDown className="h-3 w-3" />
+        <TrendingDown className="size-3.5" />
       ) : null}
       <span>
         {change > 0 ? "+" : ""}

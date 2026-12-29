@@ -53,7 +53,8 @@ import {
   useSaveImportMappingTemplate,
   type ImportMappingTemplateRow,
 } from "@lumiere/query-hooks/hooks/import-mapping-templates"
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
+import { AlertCircle, CheckCircle2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
@@ -844,7 +845,7 @@ export function ImportAssistantWizard({
               >
                 {analyze.isPending ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner aria-hidden="true" className="mr-2" />
                     {t("common.importAssistant.analyzing")}
                   </>
                 ) : (
@@ -857,7 +858,7 @@ export function ImportAssistantWizard({
               <Button type="button" onClick={() => void runPreview()} disabled={!sourceReady || importBusy || needsChoice || preview.isPending}>
                 {preview.isPending ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner aria-hidden="true" className="mr-2" />
                     {t("common.importAssistant.previewing")}
                   </>
                 ) : (
@@ -870,7 +871,7 @@ export function ImportAssistantWizard({
               <Button type="button" onClick={() => void runImport()} disabled={!canImport}>
                 {importBusy ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner aria-hidden="true" className="mr-2" />
                     {t("common.csvImport.submit")}
                   </>
                 ) : (

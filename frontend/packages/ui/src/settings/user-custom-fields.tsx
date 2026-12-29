@@ -33,8 +33,8 @@ import {
   Hash,
   Star,
   Type,
-  Loader2,
 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import type { FieldType, CreateFormFieldParams } from "../forms/config/types"
 import { generateCustomFieldId } from "../forms/config/types"
 import { useUserCustomFields } from "../forms/hooks/use-form-config"
@@ -291,7 +291,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
 
           {formsLoading || isLoading ? (
             <div className="flex items-center justify-center py-10 text-muted-foreground gap-2">
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Spinner aria-hidden="true" />
               <span className="text-sm">{t("common.loading")}</span>
             </div>
           ) : formOptions.length === 0 ? (
@@ -462,7 +462,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
             </Button>
             <Button onClick={() => void handleSaveField()} disabled={!newField.label || isSaving}>
               {isSaving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Spinner aria-hidden="true" />
               ) : (
                 t("settings.customFields.addField")
               )}

@@ -56,15 +56,14 @@ import {
   Trash2,
   Eye,
   EyeOff,
-  MoreVertical,
+  MoreHorizontal,
   Save,
   Search,
   ChevronRight,
   AlertCircle,
-  RotateCcw,
+  RefreshCw,
   LayoutGrid,
   List,
-  // Module icons
   BookMarked,
   FileSearch,
   Users,
@@ -78,12 +77,10 @@ import {
   LifeBuoy,
   Receipt,
   Calendar,
-  RefreshCw,
   FileText,
   BarChart,
-  // Form icons
   UserPlus,
-  Settings2,
+  Settings,
 } from "lucide-react"
 
 // ── Icon map — module-level constant (never re-created on render) ────────────
@@ -105,11 +102,11 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   FileText,
   BarChart,
   UserPlus,
-  Settings2,
+  Settings2: Settings,
 }
 
 function getIcon(name: string) {
-  return ICON_MAP[name] ?? Settings2
+  return ICON_MAP[name] ?? Settings
 }
 
 interface UnifiedFormConfigSettingsProps {
@@ -558,7 +555,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
             </>
           )}
           <Button variant="outline" size="sm" className="gap-2" onClick={() => refetch()}>
-            <RotateCcw className="h-4 w-4" />
+            <RefreshCw className="h-4 w-4" />
             {t("settings.formConfig.refresh")}
           </Button>
         </div>
@@ -877,7 +874,7 @@ function FieldConfigCard({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon">
-                  <MoreVertical className="h-4 w-4" />
+                  <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

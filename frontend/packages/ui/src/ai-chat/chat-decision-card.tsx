@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { Loader2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { useTranslation } from "@lumiere/i18n"
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
@@ -86,7 +86,7 @@ function ScopedChatDecisionCard({ request, onSubmit, disabled = false, submitLab
       {otherSelected ? <div className="space-y-1.5"><label htmlFor={`${id}-other-text`} className="text-sm font-medium">{t("aiChat.decision.otherText", { defaultValue: "Tell us what you want to do" })}</label><Textarea variant="plain" id={`${id}-other-text`} value={otherText} disabled={unavailable} maxLength={CHAT_DECISION_MAX_OTHER_TEXT} rows={3} onChange={event => setOtherText(event.target.value)} aria-describedby={`${id}-other-hint`} aria-invalid={otherText.length > CHAT_DECISION_MAX_OTHER_TEXT} /><p id={`${id}-other-hint`} className="text-xs text-muted-foreground">{t("aiChat.decision.otherHint", { defaultValue: "Describe your choice in up to 2,000 characters." })}</p></div> : null}
       {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
       {submitted ? <p role="status" className="text-sm text-muted-foreground">{t("aiChat.decision.saved", { defaultValue: "Answer saved." })}</p> : null}
-      <Button type="submit" disabled={!canSubmit} className="h-auto min-h-(--control-height) max-w-full whitespace-normal">{pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}{pending ? t("aiChat.decision.submitting", { defaultValue: "Saving answer…" }) : (optionId && submitLabels?.[optionId]) || t("aiChat.decision.submit", { defaultValue: "Submit answer" })}</Button>
+      <Button type="submit" disabled={!canSubmit} className="h-auto min-h-(--control-height) max-w-full whitespace-normal">{pending ? <Spinner aria-hidden="true" /> : null}{pending ? t("aiChat.decision.submitting", { defaultValue: "Saving answer…" }) : (optionId && submitLabels?.[optionId]) || t("aiChat.decision.submit", { defaultValue: "Submit answer" })}</Button>
     </>}
   </form>
 }

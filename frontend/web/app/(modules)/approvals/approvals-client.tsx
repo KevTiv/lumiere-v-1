@@ -45,7 +45,8 @@ import { apiFetch } from "@lumiere/query-hooks/http"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryKey, workBoardQueryPath, type WorkBoardScope, type WorkTaskRow } from "@lumiere/query-hooks/hooks/work-board-model"
 import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
 import { canReadWorkflowWork } from "../../../components/work-board/work-board-permissions"
-import { CheckCircle2, ExternalLink, FilePenLine, Hand, Loader2, XCircle } from "lucide-react"
+import { CheckCircle2, ExternalLink, FilePenLine, Hand, XCircle } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { approvalInboxTarget, approvalRequestTarget, approvalTaskMatchesTarget, approvalSubjectKind } from "./approval-inbox-view"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { PaymentReviewButton } from "../../../components/payment-review-button"
@@ -302,7 +303,7 @@ function ApprovalsLoaded({
                 {aiDraftCount} AI draft{aiDraftCount === 1 ? "" : "s"}
               </Badge>
             ) : null}
-            {read.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {read.isFetching ? <Spinner aria-hidden="true" /> : null}
             {recordFilterRequested && (
               <Link href="/approvals" className="text-primary underline-offset-4 hover:underline">
                 {t("approvals.review.clearRecordFilter", { defaultValue: "Show all requests" })}
@@ -396,7 +397,7 @@ function ApprovalsLoaded({
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
                             <Badge variant="secondary" className="gap-1 font-normal">
-                              <FilePenLine className="h-3 w-3" aria-hidden="true" />
+                              <FilePenLine className="size-3.5" aria-hidden="true" />
                               AI draft
                             </Badge>
                           ) : null}

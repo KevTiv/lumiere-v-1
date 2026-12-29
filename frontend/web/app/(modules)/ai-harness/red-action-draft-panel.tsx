@@ -22,7 +22,8 @@ import {
   SelectValue,
 } from "@lumiere/ui/components/select"
 import { Textarea } from "@lumiere/ui/components/textarea"
-import { AlertCircle, Building2, FilePenLine, Loader2, ShieldAlert } from "lucide-react"
+import { AlertCircle, Building2, FilePenLine, ShieldAlert } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { useAiActionDraftBridge } from "@lumiere/query-hooks/hooks/ai-harness"
 import type { ChatActionDraftPayload } from "@lumiere/ui"
@@ -245,7 +246,7 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
             onClick={handleCreateDraft}
           >
             {createDraft.isPending ? (
-              <Loader2 data-icon="inline-start" className="animate-spin" />
+              <Spinner aria-hidden="true" data-icon="inline-start" />
             ) : (
               <FilePenLine data-icon="inline-start" />
             )}

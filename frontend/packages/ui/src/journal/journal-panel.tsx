@@ -33,7 +33,7 @@ import {
   MicOff,
   Send,
   Eye,
-  CheckCircle,
+  CheckCircle2,
   AlertTriangle,
   Lightbulb,
   Users,
@@ -48,7 +48,6 @@ import {
   Tag,
   Link2,
   Archive,
-  CheckCircle2,
   Circle,
   Trash2,
   StickyNote,
@@ -138,7 +137,7 @@ interface JournalPanelProps {
 
 const noteTypeIcons: Record<NoteType, React.ReactNode> = {
   observation: <Eye className="h-4 w-4" />,
-  "task-update": <CheckCircle className="h-4 w-4" />,
+  "task-update": <CheckCircle2 className="h-4 w-4" />,
   blocker: <AlertTriangle className="h-4 w-4" />,
   idea: <Lightbulb className="h-4 w-4" />,
   "meeting-note": <Users className="h-4 w-4" />,
@@ -597,7 +596,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                   onClick={() => setIsComposing(true)}
                   className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border border-dashed border-border hover:border-primary/50 hover:bg-muted/50 transition-colors"
                 >
-                  <Plus className="h-3 w-3" />
+                  <Plus className="size-3.5" />
                   <span>{t("ui.journal.other")}</span>
                 </button>
               </div>
@@ -617,14 +616,14 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-                    <Filter className="h-3 w-3" />
+                    <Filter className="size-3.5" />
                     {t("ui.journal.filter")}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
                   <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{t("ui.journal.type")}</div>
                   <DropdownMenuItem onClick={() => setFilterType("all")}>
-                    <Circle className={cn("h-3 w-3 mr-2", filterType === "all" && "text-primary")} />
+                    <Circle className={cn("size-3.5 mr-2", filterType === "all" && "text-primary")} />
                     {t("ui.journal.allTypes")}
                   </DropdownMenuItem>
                   {Object.entries(noteTypeConfig).map(([type, config]) => (
@@ -636,15 +635,15 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                   <DropdownMenuSeparator />
                   <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{t("ui.journal.status")}</div>
                   <DropdownMenuItem onClick={() => setFilterStatus("all")}>
-                    <Circle className={cn("h-3 w-3 mr-2", filterStatus === "all" && "text-primary")} />
+                    <Circle className={cn("size-3.5 mr-2", filterStatus === "all" && "text-primary")} />
                     {t("ui.journal.allStatuses")}
                   </DropdownMenuItem>
                   {Object.entries(noteStatusConfig).map(([status, config]) => (
                     <DropdownMenuItem key={status} onClick={() => setFilterStatus(status as NoteStatus)}>
                       <span className={cn("h-3 w-3 mr-2", config.color)}>
-                        {status === "active" ? <Circle className="h-3 w-3" /> :
-                          status === "resolved" ? <CheckCircle2 className="h-3 w-3" /> :
-                            <Archive className="h-3 w-3" />}
+                        {status === "active" ? <Circle className="size-3.5" /> :
+                          status === "resolved" ? <CheckCircle2 className="size-3.5" /> :
+                            <Archive className="size-3.5" />}
                       </span>
                       {noteStatusLabels[status as NoteStatus]}
                     </DropdownMenuItem>
@@ -738,7 +737,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
 
                     {/* Tags */}
                     <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                      <Tag className="h-3 w-3 shrink-0 text-muted-foreground" />
+                      <Tag className="size-3.5 shrink-0 text-muted-foreground" />
                       <div className="flex min-w-0 flex-wrap items-center gap-1">
                         {tags.map((tag) => (
                           <Badge
@@ -748,7 +747,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                             onClick={() => handleRemoveTag(tag)}
                           >
                             #{tag}
-                            <X className="h-2.5 w-2.5 shrink-0" />
+                            <X className="size-3.5 shrink-0" />
                           </Badge>
                         ))}
                         <Input
@@ -785,7 +784,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                   {/* Link to task */}
                   {config.enableTaskLinking && (
                     <div className="flex items-center gap-2">
-                      <Link2 className="h-3 w-3 text-muted-foreground" />
+                      <Link2 className="size-3.5 text-muted-foreground" />
                       <Input
                         value={linkedTaskId}
                         onChange={(e) => setLinkedTaskId(e.target.value)}
@@ -801,7 +800,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                       {t("common.cancel")}
                     </Button>
                     <Button size="sm" onClick={handleSubmit} disabled={!content.trim() || !scope || !storageReady} className="h-7 text-xs gap-1.5">
-                      <Send className="h-3 w-3" />
+                      <Send className="size-3.5" />
                       {t("ui.journal.actions.saveNote")}
                     </Button>
                   </div>
@@ -846,12 +845,12 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                         )}
                         {note.linkedTaskId && (
                           <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                            <Link2 className="h-3 w-3 shrink-0" />
+                            <Link2 className="size-3.5 shrink-0" />
                             {note.linkedTaskId}
                           </span>
                         )}
                         <span className="text-xs text-muted-foreground ml-auto flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
+                          <Clock className="size-3.5" />
                           {formatTimeAgo(note.createdAt, t, i18n.resolvedLanguage ?? i18n.language)}
                         </span>
                       </div>

@@ -281,7 +281,7 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
                     aria-hidden="true"
                     className={`flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${isDone ? "bg-primary text-primary-foreground" : isNext ? "border border-primary text-primary" : "border border-border text-muted-foreground"}`}
                   >
-                    {isDone ? <Check className="size-3" /> : step.number}
+                    {isDone ? <Check className="size-3.5" /> : step.number}
                   </span>
                   <span className={`min-w-0 flex-1 ${isDone ? "text-muted-foreground" : "font-medium"}`}>
                     {taskLabels[step.task]}

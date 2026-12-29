@@ -186,9 +186,9 @@ export function AiActionDraftDiffPanel({
           >
             <span>Raw JSON</span>
             {showRawJson ? (
-              <ChevronUp className="h-3 w-3" />
+              <ChevronUp className="size-3.5" />
             ) : (
-              <ChevronDown className="h-3 w-3" />
+              <ChevronDown className="size-3.5" />
             )}
           </button>
           {showRawJson ? (

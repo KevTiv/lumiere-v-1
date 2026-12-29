@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type MouseEvent } from "react"
-import { Check, ChevronDown, Settings2 } from "lucide-react"
+import { Check, ChevronDown, Settings } from "lucide-react"
 import { Button } from "../components/button"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
@@ -69,7 +69,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 aria-current={activeOverflow ? "page" : undefined}
                 data-testid={`module-workspace-${moduleId}-overflow`}
               >
-                <Settings2 className="size-3.5" aria-hidden />
+                <Settings className="size-3.5" aria-hidden />
                 <span className="min-w-0 whitespace-normal text-start [overflow-wrap:anywhere]">
                   {config.overflowLabel ?? "Advanced / Configuration"}
                   {activeOverflow && selectedTab ? <span className="ml-1.5 text-foreground"><span aria-hidden="true" className="mr-1 opacity-70">/</span>{selectedTab.label}</span> : null}

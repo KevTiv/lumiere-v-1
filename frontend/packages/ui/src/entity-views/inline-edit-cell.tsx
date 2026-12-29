@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, type ReactNode } from "react"
-import { Loader2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import type { EntityInlineEdit, EntityRow } from "../lib/entity-view-types"
 import { isMultilineInlineKind } from "../lib/inline-edit"
@@ -125,7 +125,7 @@ export function InlineEditCell({ edit, row, columnKey, label, value, children }:
             onChange={(event) => setDraft(event.target.value)}
           />
         )}
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+        {pending ? <Spinner aria-hidden="true" /> : null}
       </span>
       {error ? (
         <span className="text-xs text-destructive" role="alert">

@@ -25,7 +25,7 @@ import {
   Users,
   Shield,
   ScrollText,
-  Settings2,
+  Settings,
   BookMarked,
   Building,
   KeyRound,
@@ -46,7 +46,7 @@ const iconMap: Record<string, ComponentType<{ className?: string }>> = {
   users: Users,
   shield: Shield,
   scroll: ScrollText,
-  settings2: Settings2,
+  settings2: Settings,
   bookmarked: BookMarked,
   building: Building,
   sparkles: Bot,
@@ -154,7 +154,7 @@ export function SettingsModule({
     groupId: section.groupId,
     title: section.title,
     description: section.description,
-    Icon: section.icon ?? Settings2,
+    Icon: section.icon ?? Settings,
   }))
 
   const groups = settingsGroups
@@ -257,7 +257,7 @@ export function SettingsModule({
           ) : null}
           {isAdmin() && (
             <Badge variant="outline" className="mb-3 hidden gap-1 border-border text-muted-foreground @min-[56rem]/settings:inline-flex">
-              <Shield className="h-3 w-3" />
+              <Shield className="size-3.5" />
               {t("settings.adminAccess")}
             </Badge>
           )}

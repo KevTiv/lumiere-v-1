@@ -1,4 +1,4 @@
-import { ArrowUp, Check, CircleDot, Clock3, GitBranch, ListChecks, Play, Webhook, X } from "lucide-react"
+import { ArrowUp, Check, CircleDot, Clock, GitBranch, ListChecks, Play, Webhook, X } from "lucide-react"
 import { executionTrace, type ExecutionInput } from "./workflow-execution-model"
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -18,7 +18,7 @@ function marker(label: string) {
     case "Task escalated": return { Icon: ArrowUp, color: "bg-warning/12 text-warning" }
     case "Rejected": case "Run cancelled": case "Permission denied":
       return { Icon: X, color: "bg-destructive/12 text-destructive" }
-    case "Delay elapsed": return { Icon: Clock3, color: "bg-warning/12 text-warning" }
+    case "Delay elapsed": return { Icon: Clock, color: "bg-warning/12 text-warning" }
     default: return { Icon: CircleDot, color: "bg-muted text-muted-foreground" }
   }
 }
@@ -32,7 +32,7 @@ export function WorkflowExecutionTrace({ versionName, ...input }: ExecutionInput
     </div>
     {versionName && <p className="break-words text-sm text-muted-foreground">{versionName}</p>}
     {waiting && <div className="flex items-center gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
-      <Clock3 aria-hidden className="size-4 shrink-0 text-warning" />
+      <Clock aria-hidden className="size-4 shrink-0 text-warning" />
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{waiting.status}</p>
         <p className="break-words font-medium">{waiting.name}</p>

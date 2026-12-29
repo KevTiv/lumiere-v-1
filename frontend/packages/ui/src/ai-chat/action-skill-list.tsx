@@ -280,9 +280,9 @@ export function SelectedSkills({ selected, disabled, unavailable, onRemove }: Se
             aria-label={t("aiChat.deck.remove", { label: item.label })}
             className="flex max-w-full items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
-            <Check className="size-3 shrink-0 text-primary" aria-hidden="true" />
+            <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate">{item.label}</span>
-            <X className="size-3 shrink-0" aria-hidden="true" />
+            <X className="size-3.5 shrink-0" aria-hidden="true" />
           </button>
         ))}
       </div>

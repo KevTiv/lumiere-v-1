@@ -6,7 +6,8 @@ import {
   canCleanupAbandonedAccountMoveImport,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs";
-import { Loader2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { Spinner } from "@lumiere/ui/components/spinner";
 
 import {
   AlertDialog,
@@ -134,7 +135,7 @@ export function AbandonedAccountingImportCleanup({
                 }}
               >
                 {isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Spinner aria-hidden="true" className="mr-2" />
                 ) : (
                   <Trash2 className="mr-2 h-4 w-4" />
                 )}
@@ -186,7 +187,7 @@ export function AbandonedAccountingImportCleanup({
               onClick={() => void runCleanup()}
             >
               {isConfirmingPending ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Spinner aria-hidden="true" className="mr-2" />
               ) : null}
               {t("common.importAssistant.cleanupConfirmAction", {
                 defaultValue: "Clean up drafts",

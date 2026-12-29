@@ -21,7 +21,7 @@ import {
   CheckCircle2,
   X,
   Receipt,
-  RotateCcw,
+  Trash2,
   Grid3x3,
   LayoutList,
 } from "lucide-react"
@@ -495,7 +495,7 @@ export function POSPage({
                   disabled={cartLocked}
                   onClick={clearCart}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
             </div>
@@ -594,7 +594,7 @@ export function POSPage({
             {/* Cart items */}
             {cart.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-40 text-muted-foreground gap-2">
-                <ShoppingCart className="h-8 w-8 opacity-30" />
+                <ShoppingCart className="size-5 opacity-30" />
                 <p className="text-sm">{t("pos.cart.empty")}</p>
                 <p className="text-xs">{t("pos.cart.emptyHint")}</p>
               </div>
@@ -618,7 +618,7 @@ export function POSPage({
                           onClick={() => updateQty(item.product.id, -1)}
                           className="size-8 rounded-md border bg-background pointer-coarse:size-11 flex items-center justify-center hover:bg-muted transition-colors"
                         >
-                          <Minus className="h-3 w-3" />
+                          <Minus className="size-3.5" />
                         </button>
                         <span className="min-w-5 text-center text-sm font-semibold tabular-nums">
                           {item.quantity}
@@ -630,7 +630,7 @@ export function POSPage({
                           onClick={() => updateQty(item.product.id, 1)}
                           className="size-8 rounded-md border bg-background pointer-coarse:size-11 flex items-center justify-center hover:bg-muted transition-colors"
                         >
-                          <Plus className="h-3 w-3" />
+                          <Plus className="size-3.5" />
                         </button>
                       </div>
                     </div>

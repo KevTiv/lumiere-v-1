@@ -50,7 +50,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ProviderLogo, type ProviderId } from "../components/provider-logo"
-import { Bot, Database, Loader2, Plus, RefreshCw, Search, Shield, Trash2 } from "lucide-react"
+import { Bot, Database, Plus, RefreshCw, Search, Shield, Trash2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { hasCompleteAiAgentConfiguration } from "./ai-agent-configuration"
 
 type Row = Record<string, unknown>
@@ -390,7 +391,7 @@ export function AiSettings() {
           onClick={() => void refreshAll()}
           disabled={listLoading}
         >
-          {listLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+          {listLoading ? <Spinner aria-hidden="true" /> : <RefreshCw className="h-4 w-4" />}
           {t("settings.formConfig.refresh")}
         </Button>
       </div>
@@ -548,7 +549,7 @@ export function AiSettings() {
               }}
             >
               {gatewayHealthMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Spinner aria-hidden="true" />
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
@@ -602,7 +603,7 @@ export function AiSettings() {
               }}
             >
               {memoryIngestMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                <Spinner aria-hidden="true" className="mr-1" />
               ) : (
                 <Database className="h-4 w-4 mr-1" />
               )}
@@ -659,7 +660,7 @@ export function AiSettings() {
               }
             >
               {memorySearchMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                <Spinner aria-hidden="true" className="mr-1" />
               ) : (
                 <Search className="h-4 w-4 mr-1" aria-hidden="true" />
               )}
@@ -697,7 +698,7 @@ export function AiSettings() {
         <CardContent className="space-y-4">
           {listLoading ? (
             <div className="flex justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
             </div>
           ) : agents.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.noAgents")}</p>
@@ -1037,7 +1038,7 @@ export function AiSettings() {
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleCreateMember()} disabled={mutating}>
-              {mutating ? <Loader2 className="h-4 w-4 animate-spin" /> : t("settings.ai.create")}
+              {mutating ? <Spinner aria-hidden="true" /> : t("settings.ai.create")}
             </Button>
           </ErpModalFooter>
         </ErpModalContent>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { CheckCircle2, ChevronRight, RotateCcw } from "lucide-react"
+import { CheckCircle2, ChevronRight, RefreshCw } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { amountField, amountMinor, amountText, conditionMatches, eventLabels, needsApproval, previewNext, stateLabels, type Draft, type Step } from "./workflow-design"
@@ -181,7 +181,7 @@ export function PreviewInspector({ draft, options, preview, update }: {
     </>}
     {selected === "end" && <>
       <p className="font-medium">{draft.purchase_gate && !path.includes("confirm") ? "Rejected. The order stays unconfirmed." : "Run finished"}</p>
-      <Button variant="outline" onClick={() => update(startPreview(draft))}><RotateCcw />Restart preview</Button>
+      <Button variant="outline" onClick={() => update(startPreview(draft))}><RefreshCw />Restart preview</Button>
     </>}
   </div>
 }

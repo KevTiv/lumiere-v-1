@@ -210,7 +210,7 @@ export function ReviewedPlanCard({
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                     >
                       <span>{link.label}</span>
-                      <ExternalLink className="h-3 w-3" />
+                      <ExternalLink className="size-3.5" />
                     </a>
                   ))}
                 </div>

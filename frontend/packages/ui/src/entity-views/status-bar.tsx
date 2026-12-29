@@ -73,7 +73,7 @@ export function StatusBar({ steps, current, terminal, className }: StatusBarProp
             >
               {state === "done" ? (
                 <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                  <Check className="size-3" aria-hidden="true" />
+                  <Check className="size-3.5" aria-hidden="true" />
                 </span>
               ) : state === "current" ? (
                 <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-primary bg-card ring-3 ring-primary/20">

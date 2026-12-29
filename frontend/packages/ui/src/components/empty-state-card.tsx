@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { PenLine } from "lucide-react"
+import { Pencil } from "lucide-react"
 
 import { cn } from "@lumiere/ui/lib/utils"
 import { workspaceStyles } from "../lib/workspace-styles"
@@ -126,7 +126,7 @@ export function EmptyStateCard({
               className="h-auto px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
               data-testid={assistantAction.testId ?? "entity-empty-assistant-cta"}
             >
-              <PenLine className="size-3.5" aria-hidden="true" />
+              <Pencil className="size-3.5" aria-hidden="true" />
               <span>{assistantAction.label ?? "Or let the assistant draft one"}</span>
             </Button>
           ) : null}

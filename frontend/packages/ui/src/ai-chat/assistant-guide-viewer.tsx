@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import DOMPurify from "dompurify"
-import { BookOpen, Download, ExternalLink, FileText, Loader2, Pencil, Save } from "lucide-react"
+import { BookOpen, Download, ExternalLink, FileText, Pencil, Save } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Textarea } from "../components/textarea"
@@ -329,7 +330,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
         <label className="min-w-0 flex-1" htmlFor={`${id}-question`}><span className="sr-only">{t("aiChat.guide.ask", { defaultValue: "Ask about this document" })}</span><Textarea variant="plain" id={`${id}-question`} placeholder={t("aiChat.guide.ask", { defaultValue: "Ask about this document" })} rows={2} value={question} disabled={disabled} onChange={(event) => setQuestion(event.target.value)} className="max-h-28 min-h-16 resize-none bg-background" /></label>
         <div className="flex shrink-0 flex-col gap-1">
         {canSave && question.trim() && <Button size="sm" variant="outline" type="button" disabled={disabled || verificationUnavailable} onClick={() => void ask(true)}>{t("aiChat.output.refine")}</Button>}
-        <Button type="submit" disabled={disabled || verificationUnavailable || !question.trim()}>{pending === "ask" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}{t("aiChat.guide.send", { defaultValue: "Send" })}</Button>
+        <Button type="submit" disabled={disabled || verificationUnavailable || !question.trim()}>{pending === "ask" ? <Spinner aria-hidden="true" /> : null}{t("aiChat.guide.send", { defaultValue: "Send" })}</Button>
         </div>
       </form> : null}
       {onArchive && <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -337,7 +338,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
           ? <a href={`/documents/${filedId}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("aiChat.output.openFile")}</a>
           : <Button size="sm" variant="outline" disabled={disabled || verificationUnavailable || !title.trim() || !markdown.trim()} onClick={() => void exportFile("archive")}>{t("aiChat.output.archive")}</Button>}
       </div>}
-      {canSave ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-muted-foreground">{t("aiChat.guide.saveScope", { defaultValue: "Save to {{module}} · current company", module: filingLabel })}</span><Button disabled={disabled || verificationUnavailable || !title.trim() || !module.trim() || !markdown.trim() || (saved && !dirty)} onClick={() => void save()}>{pending === "save" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}{saved ? t("aiChat.guide.saveRevision", { defaultValue: "Save new revision" }) : t("aiChat.guide.save", { defaultValue: "Save guide" })}</Button></div> : null}
+      {canSave ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-muted-foreground">{t("aiChat.guide.saveScope", { defaultValue: "Save to {{module}} · current company", module: filingLabel })}</span><Button disabled={disabled || verificationUnavailable || !title.trim() || !module.trim() || !markdown.trim() || (saved && !dirty)} onClick={() => void save()}>{pending === "save" ? <Spinner aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}{saved ? t("aiChat.guide.saveRevision", { defaultValue: "Save new revision" }) : t("aiChat.guide.save", { defaultValue: "Save guide" })}</Button></div> : null}
     </footer>
   </section>
 }

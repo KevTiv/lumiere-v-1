@@ -14,7 +14,7 @@ import {
   Plus,
   Save,
   Download,
-  RotateCcw,
+  Eraser,
   Code,
   FileText,
   X,
@@ -313,7 +313,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
               kernel.status === "idle" && "border-success/40 bg-success/15 text-success"
             )}
           >
-            <Cpu className="mr-1 h-2.5 w-2.5" />
+            <Cpu className="mr-1 size-3.5" />
             {t("ui.notebook.editorOnly", { defaultValue: "Editor only" })}
           </Badge>
         </div>
@@ -323,7 +323,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
             <Play className="h-3.5 w-3.5" />
           </Button>
           <Button variant="ghost" size="icon-sm" onClick={clearAllOutputs} title="Clear Outputs">
-            <RotateCcw className="h-3.5 w-3.5" />
+            <Eraser className="h-3.5 w-3.5" />
           </Button>
           <Button variant="ghost" size="icon-sm" onClick={handleSave} disabled={!scope || !storageReady} title={t("ui.notebook.save", { defaultValue: "Save notebook in this browser" })} aria-label={t("ui.notebook.save", { defaultValue: "Save notebook in this browser" })}>
             <Save className="h-3.5 w-3.5" />
@@ -367,8 +367,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           className="gap-1.5 text-xs"
           onClick={() => addCell("code", selectedCellId || undefined)}
         >
-          <Plus className="h-3 w-3" />
-          <Code className="h-3 w-3" />
+          <Plus className="size-3.5" />
+          <Code className="size-3.5" />
           Code
         </Button>
         <Button
@@ -377,8 +377,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           className="gap-1.5 text-xs"
           onClick={() => addCell("markdown", selectedCellId || undefined)}
         >
-          <Plus className="h-3 w-3" />
-          <FileText className="h-3 w-3" />
+          <Plus className="size-3.5" />
+          <FileText className="size-3.5" />
           Markdown
         </Button>
 
@@ -387,7 +387,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-              <Layers className="h-3 w-3" />
+              <Layers className="size-3.5" />
               Templates
             </Button>
           </DropdownMenuTrigger>
@@ -407,7 +407,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-              <Terminal className="h-3 w-3" />
+              <Terminal className="size-3.5" />
               Snippets
             </Button>
           </DropdownMenuTrigger>
@@ -427,7 +427,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         <div className="flex-1" />
 
         <Badge variant="outline" className="h-5 text-[11px]">
-          <Database className="mr-1 h-2.5 w-2.5" />
+          <Database className="mr-1 size-3.5" />
           {t("ui.notebook.noDataConnection", { defaultValue: "No live data connection" })}
         </Badge>
       </div>
@@ -494,8 +494,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
                     className="h-8 text-xs gap-1.5"
                     onClick={() => addCell("code")}
                   >
-                    <Plus className="h-3 w-3" />
-                    <Code className="h-3 w-3" />
+                    <Plus className="size-3.5" />
+                    <Code className="size-3.5" />
                     Code
                   </Button>
                   <Button
@@ -504,8 +504,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
                     className="h-8 text-xs gap-1.5"
                     onClick={() => addCell("markdown")}
                   >
-                    <Plus className="h-3 w-3" />
-                    <FileText className="h-3 w-3" />
+                    <Plus className="size-3.5" />
+                    <FileText className="size-3.5" />
                     Markdown
                   </Button>
                 </div>
@@ -547,7 +547,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         </div>
         <div className="flex items-center gap-3">
           <span role="status" data-testid="notebook-save-status" className="flex items-center gap-1">
-            <Clock className="h-2.5 w-2.5" />
+            <Clock className="size-3.5" />
             {saveError ? t("ui.notebook.saveFailed", { defaultValue: "Save failed" }) : savedNotebook === notebook ? t("ui.notebook.savedLocally", { defaultValue: "Saved in this browser" }) : savedNotebook ? t("ui.notebook.unsavedChanges", { defaultValue: "Unsaved changes" }) : t("ui.notebook.notSaved", { defaultValue: "Not saved" })}
           </span>
         </div>

@@ -6,7 +6,8 @@ import type { CompanyQueryRow } from "@lumiere/stdb/resource-reads"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useOperatingCompanyId } from "@lumiere/query-hooks/hooks/use-operating-company"
 import { useTranslation } from "@lumiere/i18n"
-import { Building2, Check, ChevronsUpDown, Loader2 } from "lucide-react"
+import { Building2, Check, ChevronsUpDown } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { NavigationEditorContext } from "../forms/navigation-guard-context"
@@ -137,7 +138,7 @@ export function CompanySwitcher({
         data-testid="company-switcher-loading"
       >
         <span className={cn("flex shrink-0 items-center justify-center rounded-md", isTopHeader ? "size-5 text-header-foreground/70" : "size-7 bg-muted text-muted-foreground")}>
-          <Loader2 className="size-3.5 animate-spin" />
+          <Spinner aria-hidden="true" className="size-3.5" />
         </span>
         {!collapsed ? <span className={cn("truncate", isTopHeader ? "text-xs" : "text-[13px]")}>{t("nav.companySwitcher.loading")}</span> : null}
       </div>

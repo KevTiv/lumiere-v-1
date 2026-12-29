@@ -2,13 +2,8 @@
 
 import { useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import {
-  ChevronDown,
-  FileDown,
-  Loader2,
-  Search,
-  X,
-} from "lucide-react"
+import { ChevronDown, FileDown, Search, X } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import type { TableDensity } from "../../hooks/use-table-density"
 import {
   ListToolbar,
@@ -104,7 +99,7 @@ export function EntityActionButton({
       data-testid={`entity-action-${action.id}`}
     >
       {isPending ? (
-        <Loader2 className="size-4 motion-safe:animate-spin" />
+        <Spinner aria-hidden="true" />
       ) : (
         Icon && <Icon className="size-4" />
       )}
@@ -442,7 +437,7 @@ export function EntityTableToolbar({
                   onSelect={() => { pendingToolbarActionRef.current = action }}
                   data-testid={`entity-action-${action.id}`}
                 >
-                  {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : Icon ? <Icon className="h-4 w-4" /> : null}
+                  {pending ? <Spinner aria-hidden="true" /> : Icon ? <Icon className="h-4 w-4" /> : null}
                   <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{action.label}</span>
                 </DropdownMenuItem>
               )
@@ -467,7 +462,7 @@ export function EntityTableToolbar({
               className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-dashed border-primary/50 bg-accent/50 px-2 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
             >
               <span className="min-w-0 truncate [overflow-wrap:anywhere]">{chip.label}</span>
-              <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <X className="size-3.5 shrink-0" aria-hidden="true" />
             </button>
           ))}
         </div>

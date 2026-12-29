@@ -18,7 +18,8 @@ import type { ChatActionDraftPayload } from "@lumiere/ui"
 import { assistantAllows, draftPermissions } from "@/lib/assistant-permissions"
 import { useAssistantDraftActions } from "@/lib/use-assistant-draft-actions"
 import { phCapture } from "@/lib/posthog-browser"
-import { GitBranch, Loader2 } from "lucide-react"
+import { GitBranch } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 function hasValidOrganizationId(value?: number): value is number {
   return value != null && value > 0
@@ -110,7 +111,7 @@ function AiActionDraftsLoaded({ organizationId, draftId }: { organizationId: num
             {pendingCount} pending draft{pendingCount === 1 ? "" : "s"}
           </span>
         ) : null}
-        {canLoad && inboxQuery.isFetching ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+        {canLoad && inboxQuery.isFetching ? <Spinner aria-hidden="true" /> : null}
         {canRead && canReadWorkflows ? (
           <Link
             href="/workflows"
