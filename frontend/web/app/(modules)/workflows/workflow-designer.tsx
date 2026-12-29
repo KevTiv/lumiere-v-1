@@ -142,7 +142,7 @@ function Editor({
         }
       }}>
       <ErpModalHeader className="flex-row items-center gap-3 p-3 sm:px-5">
-        <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary sm:grid"><Workflow className="size-5" /></span>
+        <span className="hidden size-10 shrink-0 place-items-center rounded-(--panel-radius) bg-primary/10 text-primary sm:grid"><Workflow className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <DialogTitle className="w-fit focus:outline-none">Workflow builder</DialogTitle>
           <DialogDescription className="mt-1 truncate text-xs">

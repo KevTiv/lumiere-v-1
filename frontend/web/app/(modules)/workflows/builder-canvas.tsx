@@ -107,7 +107,7 @@ export default function BuilderCanvas({ scope, draft, active, select, connect }:
     },
   }))
   return (
-    <div className="relative h-[420px] min-w-0 overflow-hidden rounded-lg border bg-muted/20">
+    <div className="relative h-[420px] min-w-0 overflow-hidden rounded-(--panel-radius) border bg-muted/20">
       <ReactFlow
         key={fit}
         nodes={nodes}

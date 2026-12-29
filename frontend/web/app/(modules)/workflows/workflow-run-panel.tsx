@@ -95,7 +95,7 @@ function ConfirmRecovery({
   }
 
   return (
-    <div className="w-full space-y-2 rounded-md border p-3">
+    <div className="w-full space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
       <strong>{label}</strong>
       <p>{preview}</p>
       {destructive ? (
@@ -192,7 +192,7 @@ export function PendingTimer({
   const disabled = mutations.fireTimer.isPending || mutations.cancelTimer.isPending
   const key = `${params.companyId}/${params.timerId}/${params.expectedTimerRevision}/${instanceRevision}`
   return (
-    <div className="space-y-2 rounded-md border p-3" data-testid="workflow-pending-timer">
+    <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="workflow-pending-timer">
       <p className="font-medium">
         {t("workflowRun.timer", { id: String(params.timerId), run: String(instanceId) })}
         {node ? ` · ${node}` : ""}
@@ -263,7 +263,7 @@ export function DeliveryProblem({
     : ""
   return (
     <section
-      className="space-y-2 rounded-md border border-destructive/40 p-3 [overflow-wrap:anywhere]"
+      className="space-y-2 rounded-(--panel-radius) border border-destructive/40 p-(--panel-padding) [overflow-wrap:anywhere]"
       data-testid="workflow-delivery-problem"
     >
       <h4 className="font-medium">

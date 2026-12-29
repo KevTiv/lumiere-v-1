@@ -342,7 +342,7 @@ export function WorkflowsRowDialog({
           )}
           {error ? (
             <p
-              className="rounded border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive"
+              className="rounded-(--panel-radius) border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive"
               data-testid="workflow-row-dialog-error"
               role="alert"
             >
@@ -371,7 +371,7 @@ export function WorkflowsRowDialog({
                 <dt className="text-muted-foreground">Draft revision</dt>
                 <dd>{String(row.draftRevision ?? row.draft_revision ?? "—")}</dd>
               </dl>
-              {design?.schedule && <div className="space-y-1 rounded-lg border p-3">
+              {design?.schedule && <div className="space-y-1 rounded-(--panel-radius) border p-(--panel-padding)">
                 <p className="font-medium">Scheduled review · {design.schedule.subject_id ? `${subjectModel} #${design.schedule.subject_id}` : "All overdue customer invoices"}</p>
                 <p className="font-mono text-xs">{design.schedule.cron} · {design.schedule.timezone}</p>
                 <p className="text-xs text-muted-foreground">{isDraft ? "Publishing activates this schedule." : isPublished
@@ -382,7 +382,7 @@ export function WorkflowsRowDialog({
                   revision={Number(row.scheduleRevision ?? 0)} paused={row.schedulePaused === true}
                   onComplete={() => onOpenChange(false)} />}
               </div>}
-              {eventDriven && <div className="space-y-1 rounded-lg border p-3 text-sm">
+              {eventDriven && <div className="space-y-1 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
                 <p className="font-medium">{design?.purchase_gate ? "Purchase confirmation policy"
                   : design?.sales_shortage ? "Sales order follow-up" : "Record automation"}</p>
                 <p className="text-muted-foreground">{design?.purchase_gate
@@ -420,7 +420,7 @@ export function WorkflowsRowDialog({
               workflowId &&
               workflowVersionId &&
               subjectModel ? (
-                <div className="space-y-3 rounded border p-3">
+                <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
                   <p className="font-medium">Start workflow</p>
                   {design ? (
                     <div className="space-y-2">
@@ -491,7 +491,7 @@ export function WorkflowsRowDialog({
                 </div>
               ) : null}
               {isDraft && canReadWorkflows && !design ? (
-                <details className="rounded border p-3">
+                <details className="rounded-(--panel-radius) border p-(--panel-padding)">
                   <summary className="cursor-pointer font-medium">Draft test inputs</summary>
                   <div className="mt-3 space-y-2">
                     <Label htmlFor="workflow-draft-sample">Sample fields (optional)</Label>
@@ -655,7 +655,7 @@ export function WorkflowsRowDialog({
               />
 
               {target && !designerInstance && canEditInstance && workflowVersionId && subjectId && signalKeys.length > 0 ? (
-                <div className="space-y-3 rounded border p-3">
+                <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
                   <p className="font-medium">Signal instance</p>
                   <div className="space-y-2">
                     <Label htmlFor="workflow-instance-signal-key">Signal</Label>
@@ -698,7 +698,7 @@ export function WorkflowsRowDialog({
               ) : null}
 
               {target && canEditWorkflows && compatiblePlans.length > 0 ? (
-                <div className="space-y-3 rounded border p-3">
+                <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
                   <p className="font-medium">Migrate instance</p>
                   <div className="space-y-2">
                     <Label htmlFor="mig-plan">Active plan id</Label>
