@@ -107,7 +107,7 @@ class FingerprintTests(unittest.TestCase):
             "crates/stdb-auth/assets/resource_registry.json",
             "lumiere-codegen/storage-policy-manifest.json", "Cargo.toml", "Cargo.lock",
             ".cargo/config.toml", "rust-toolchain.toml", "spacetime.json",
-            ".github/workflows/e2e-smoke.yml", ".github/actions/setup-spacetime-cli/action.yml",
+            ".circleci/pipeline.yml", ".circleci/scripts/setup-spacetime.sh",
         )
         for name in inputs:
             with self.subTest(input=name):
@@ -227,7 +227,7 @@ class ApiCiFingerprintTests(unittest.TestCase):
                      "vendor/lumiere-contracts/manifests/storage-policy-manifest.json",
                      ".contracts-staging/bindings/row_type.rs", ".contracts-staging/ir/PIN.json",
                      "scripts/e2e-dx.sh", "scripts/e2e-api-cache.py", "Makefile",
-                     ".github/workflows/e2e-smoke.yml", ".github/actions/prepare-contracts/action.yml"):
+                     ".circleci/pipeline.yml", ".circleci/scripts/prepare-contracts.sh"):
             with self.subTest(input=name):
                 path = self.root / name
                 original = path.read_bytes()
@@ -384,7 +384,7 @@ echo "compiler-cache" > .next/cache/turbopack/chunk
 ''')
         self.env = os.environ | {"PATH": f"{self.bin}:{os.environ['PATH']}", "E2E_DX_ROOT": str(self.root), "MOCK_LOG": str(self.root / "cargo.log"), "MOCK_COUNT": str(self.root / "count")}
         self.env.pop("CI", None)
-        self.env.pop("GITHUB_ACTIONS", None)
+        self.env.pop("CIRCLECI", None)
         self.env.pop("E2E_FORCE_REBUILD", None)
 
     def tearDown(self):
@@ -414,7 +414,7 @@ echo "compiler-cache" > .next/cache/turbopack/chunk
             binary.write_text("#!/bin/sh\nexit 0\n")
             binary.chmod(0o755)
         (self.root / "frontend/web/.next/BUILD_ID").write_text("artifact-build")
-        env = self.env | {"E2E_PREBUILT": "1", "CI": "true", "GITHUB_ACTIONS": "true"}
+        env = self.env | {"E2E_PREBUILT": "1", "CI": "true", "CIRCLECI": "true"}
         (self.root / "scripts/prepare-vendored-contracts-rust.sh").write_text("#!/bin/sh\nexit 99\n")
 
         self.invoke("api-build", env=env)
@@ -425,7 +425,7 @@ echo "compiler-cache" > .next/cache/turbopack/chunk
         self.assertFalse((self.root / "count").exists())
 
     def test_github_actions_build_preserves_compiler_cache_and_writes_stamp(self):
-        self.invoke("frontend-build", env=self.env | {"CI": "true", "GITHUB_ACTIONS": "true"})
+        self.invoke("frontend-build", env=self.env | {"CI": "true", "CIRCLECI": "true"})
 
         cache = self.root / "frontend/web/.next/cache/turbopack/chunk"
         self.assertEqual(cache.read_text().strip(), "compiler-cache")
@@ -445,7 +445,7 @@ echo "compiler-cache" > .next/cache/turbopack/chunk
                 stamp.write_text("previous-build")
 
                 with self.assertRaises(subprocess.CalledProcessError) as error:
-                    self.invoke("frontend-build", env=self.env | {"CI": "true", "GITHUB_ACTIONS": "true"})
+                    self.invoke("frontend-build", env=self.env | {"CI": "true", "CIRCLECI": "true"})
 
                 self.assertIn("without a nonempty Turbopack compiler cache", error.exception.stderr)
                 self.assertFalse(stamp.exists())

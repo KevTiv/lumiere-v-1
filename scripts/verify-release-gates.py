@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Verify that all required GitHub Actions workflows succeeded for an exact revision.
+"""Verify that the required CircleCI gate jobs passed for an exact main revision.
 
-Used by Release main to Railway (wait-ready mode) and Release Railway stack
-(enforce mode, right before production writes) so a passing CI build with a
-failed, missing, in-progress, or stale-SHA browser E2E run can never deploy.
+Used by manual production releases right before production writes, so a revision
+with a failed, missing, running, or partial validation can never deploy.
+Automatic releases run in the validating pipeline and require the gates there.
 """
 
 from __future__ import annotations
@@ -17,294 +17,116 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
 
-DEFAULT_WORKFLOWS = ("ci.yml", "e2e-smoke.yml")
-IN_PROGRESS_STATUSES = {
-    "queued",
-    "in_progress",
-    "waiting",
-    "requested",
-    "pending",
-}
+GATES = ("ci-gate", "e2e-gate")
+WORKFLOW = "validate"
+MAX_PIPELINE_PAGES = 50
+WAITING = {"blocked", "not_running", "on_hold", "queued", "running", "retried"}
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+Fetch = Callable[[str], dict[str, Any]]
 
 
-def fetch_workflow_runs(
-    repo: str,
-    workflow: str,
-    sha: str,
-    branch: str,
-    token: str,
-    api_base: str = "https://api.github.com",
-) -> list[dict[str, Any]]:
-    query = urllib.parse.urlencode(
-        {
-            "head_sha": sha,
-            "branch": branch,
-            "event": "push",
-            "per_page": "50",
-        }
-    )
-    url = (
-        f"{api_base.rstrip('/')}/repos/{repo}/actions/workflows/"
-        f"{urllib.parse.quote(workflow, safe='')}/runs?{query}"
-    )
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "lumiere-release-gate",
-        },
-    )
-    with urllib.request.urlopen(req, timeout=30) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    runs = payload.get("workflow_runs")
-    if not isinstance(runs, list):
-        raise ValueError(f"Unexpected GitHub Actions response for {workflow}")
-    return runs
+def circleci(token: str, api_base: str = "https://circleci.com/api/v2") -> Fetch:
+    def fetch(path: str) -> dict[str, Any]:
+        request = urllib.request.Request(
+            api_base + path,
+            headers={"Accept": "application/json", "Circle-Token": token,
+                     "User-Agent": "lumiere-release-gate"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
+            raise ValueError(f"Unexpected CircleCI response for {path}")
+        return payload
+    return fetch
 
 
-def select_latest_matching_run(
-    runs: list[dict[str, Any]],
-    *,
-    repo: str,
-    sha: str,
-    branch: str,
-    event: str = "push",
-) -> dict[str, Any] | None:
-    """Filter strictly to the exact commit, branch, event, and repository."""
-    matched: list[dict[str, Any]] = []
-    for run in runs:
-        if not isinstance(run, dict):
+def items(fetch: Fetch, path: str, max_pages: int = MAX_PIPELINE_PAGES) -> Iterator[dict[str, Any]]:
+    token = None
+    for _ in range(max_pages):
+        separator = "&" if "?" in path else "?"
+        page = fetch(path + (f"{separator}page-token={urllib.parse.quote(token)}" if token else ""))
+        yield from page["items"]
+        token = page.get("next_page_token")
+        if not token:
+            return
+
+
+def find_workflow(fetch: Fetch, project: str, sha: str, branch: str) -> dict[str, Any] | None:
+    """The newest validation of exactly this commit on this branch."""
+    path = f"/project/{project}/pipeline?branch={urllib.parse.quote(branch, safe='')}"
+    for pipeline in items(fetch, path):
+        vcs = pipeline.get("vcs") or {}
+        if vcs.get("revision") != sha or vcs.get("branch") != branch:
             continue
-        if run.get("head_sha") != sha:
-            continue
-        if run.get("head_branch") != branch:
-            continue
-        if run.get("event") != event:
-            continue
-        head_repo = run.get("head_repository")
-        if isinstance(head_repo, dict):
-            full_name = head_repo.get("full_name")
-            if full_name and full_name != repo:
-                continue
-        matched.append(run)
-    if not matched:
-        return None
-    matched.sort(
-        key=lambda r: (
-            int(r.get("run_number") or 0),
-            str(r.get("created_at") or ""),
-            int(r.get("id") or 0),
-        ),
-        reverse=True,
-    )
-    return matched[0]
+        workflows = [workflow for workflow in items(fetch, f"/pipeline/{pipeline['id']}/workflow")
+                     if workflow.get("name") == WORKFLOW]
+        # Pipelines are listed newest first. A rerun adds a workflow to its
+        # pipeline. Release and E2E-only pipelines have no such workflow.
+        if workflows:
+            return max(workflows, key=lambda workflow: str(workflow.get("created_at") or ""))
+    return None
 
 
-def evaluate_gates(
-    runs_by_workflow: dict[str, list[dict[str, Any]]],
-    *,
-    repo: str,
-    sha: str,
-    branch: str,
-    workflows: tuple[str, ...] = DEFAULT_WORKFLOWS,
-) -> dict[str, Any]:
-    """Evaluate exact-revision workflow gate readiness.
-
-    Returns:
-      {
-        "state": "ready" | "waiting" | "blocked",
-        "ready": bool,
-        "sha": str,
-        "branch": str,
-        "workflows": [
-          {"workflow": str, "state": "passed" | "waiting" | "blocked", ...}
-        ],
-        "summary": str,
-      }
-    """
-    results: list[dict[str, Any]] = []
-    any_blocked = False
-    any_waiting = False
-
-    for workflow in workflows:
-        runs = runs_by_workflow.get(workflow, [])
-        latest = select_latest_matching_run(
-            runs, repo=repo, sha=sha, branch=branch
-        )
-        if latest is None:
-            any_waiting = True
-            results.append(
-                {
-                    "workflow": workflow,
-                    "state": "missing",
-                    "status": "missing",
-                    "conclusion": None,
-                    "run_id": None,
-                    "html_url": None,
-                    "reason": f"{workflow} has no push run on {branch} for {sha}",
-                }
-            )
-            continue
-
-        status = str(latest.get("status") or "")
-        conclusion = latest.get("conclusion")
-        run_id = latest.get("id")
-        html_url = latest.get("html_url")
-
-        if status == "completed" and conclusion == "success":
-            results.append(
-                {
-                    "workflow": workflow,
-                    "state": "passed",
-                    "status": status,
-                    "conclusion": conclusion,
-                    "run_id": run_id,
-                    "html_url": html_url,
-                    "reason": f"{workflow} succeeded on {sha}",
-                }
-            )
-        elif status in IN_PROGRESS_STATUSES or (status != "completed" and conclusion is None):
-            any_waiting = True
-            results.append(
-                {
-                    "workflow": workflow,
-                    "state": "waiting",
-                    "status": status,
-                    "conclusion": conclusion,
-                    "run_id": run_id,
-                    "html_url": html_url,
-                    "reason": f"{workflow} is {status or 'pending'} on {sha}",
-                }
-            )
+def evaluate_gates(fetch: Fetch, *, project: str, sha: str, branch: str) -> dict[str, Any]:
+    """Return {"state": ready|waiting|blocked, "ready", "gates", "summary", ...}."""
+    workflow = find_workflow(fetch, project, sha, branch)
+    jobs = {} if workflow is None else {
+        job["name"]: job for job in items(fetch, f"/workflow/{workflow['id']}/job")}
+    gates = []
+    for name in GATES:
+        status = str((jobs.get(name) or {}).get("status") or "missing")
+        if status == "success":
+            state, reason = "passed", f"{name} succeeded on {sha}"
+        elif workflow is None:
+            state, reason = "waiting", f"{name} has no {WORKFLOW} run on {branch} for {sha}"
+        elif status in WAITING and workflow.get("status") in {"running", "on_hold"}:
+            state, reason = "waiting", f"{name} is {status} on {sha}"
         else:
-            any_blocked = True
-            results.append(
-                {
-                    "workflow": workflow,
-                    "state": "blocked",
-                    "status": status,
-                    "conclusion": conclusion,
-                    "run_id": run_id,
-                    "html_url": html_url,
-                    "reason": f"{workflow} concluded {conclusion or status} on {sha}",
-                }
-            )
+            # A gate stays blocked when a job it requires has failed.
+            state, reason = "blocked", f"{name} is {status} in a {workflow.get('status')} workflow on {sha}"
+        gates.append({"gate": name, "state": state, "status": status, "reason": reason})
 
-    if any_blocked:
-        state = "blocked"
-    elif any_waiting:
-        state = "waiting"
-    else:
-        state = "ready"
-
-    reasons = [item["reason"] for item in results if item["state"] != "passed"]
-    summary = (
-        f"All required release gates ({', '.join(workflows)}) succeeded for {sha}."
-        if state == "ready"
-        else "; ".join(reasons)
-    )
-    return {
-        "state": state,
-        "ready": state == "ready",
-        "sha": sha,
-        "branch": branch,
-        "workflows": results,
-        "summary": summary,
-    }
+    states = {gate["state"] for gate in gates}
+    state = "blocked" if "blocked" in states else "waiting" if "waiting" in states else "ready"
+    summary = (f"All required release gates ({', '.join(GATES)}) succeeded for {sha}."
+               if state == "ready"
+               else "; ".join(gate["reason"] for gate in gates if gate["state"] != "passed"))
+    return {"state": state, "ready": state == "ready", "sha": sha, "branch": branch,
+            "workflow": workflow and workflow["id"], "gates": gates, "summary": summary}
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Verify exact-commit CI and E2E release gates before deployment."
-    )
-    parser.add_argument("--repo", required=True, help="owner/name repository")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", default=os.environ.get("CIRCLE_PROJECT_SLUG"),
+                        help="CircleCI project slug (default: CIRCLE_PROJECT_SLUG)")
     parser.add_argument("--sha", required=True, help="40-character lowercase commit SHA")
-    parser.add_argument("--branch", default="main", help="required branch (default: main)")
-    parser.add_argument(
-        "--workflow",
-        action="append",
-        dest="workflows",
-        help="workflow filename to require (repeatable; defaults to ci.yml and e2e-smoke.yml)",
-    )
-    parser.add_argument(
-        "--mode",
-        choices=("wait-ready", "enforce"),
-        default="enforce",
-        help="wait-ready exits 0 with ready=false when waiting/blocked; enforce exits 1 unless ready",
-    )
-    parser.add_argument("--api-base", default=os.environ.get("GITHUB_API_URL", "https://api.github.com"))
-    parser.add_argument(
-        "--fixture-json",
-        type=Path,
-        help="optional JSON file mapping workflow filename -> list of workflow_run objects (for tests)",
-    )
-    parser.add_argument("--github-output", type=Path)
-    parser.add_argument("--github-step-summary", type=Path)
+    parser.add_argument("--branch", default="main")
+    parser.add_argument("--summary", type=Path, help="append a Markdown summary to this file")
     args = parser.parse_args(argv)
 
     if not SHA_RE.match(args.sha):
         print(f"Invalid release SHA: {args.sha}", file=sys.stderr)
         return 2
-
-    workflows = tuple(args.workflows) if args.workflows else DEFAULT_WORKFLOWS
-
-    if args.fixture_json:
-        raw = json.loads(args.fixture_json.read_text(encoding="utf-8"))
-        runs_by_workflow = {wf: raw.get(wf, []) for wf in workflows}
-    else:
-        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
-        if not token:
-            print("GH_TOKEN or GITHUB_TOKEN is required to query workflow runs", file=sys.stderr)
-            return 2
-        runs_by_workflow = {}
-        try:
-            for wf in workflows:
-                runs_by_workflow[wf] = fetch_workflow_runs(
-                    args.repo, wf, args.sha, args.branch, token, args.api_base
-                )
-        except (urllib.error.URLError, ValueError) as exc:
-            print(f"Failed to query GitHub Actions gates: {exc}", file=sys.stderr)
-            return 1
-
-    evaluation = evaluate_gates(
-        runs_by_workflow,
-        repo=args.repo,
-        sha=args.sha,
-        branch=args.branch,
-        workflows=workflows,
-    )
+    token = os.environ.get("CIRCLECI_API_TOKEN")
+    if not args.project or not token:
+        print("CIRCLE_PROJECT_SLUG and CIRCLECI_API_TOKEN are required to verify release gates",
+              file=sys.stderr)
+        return 2
+    try:
+        evaluation = evaluate_gates(circleci(token), project=args.project, sha=args.sha,
+                                    branch=args.branch)
+    except (urllib.error.URLError, ValueError, KeyError) as error:
+        print(f"Failed to query CircleCI gates: {error}", file=sys.stderr)
+        return 1
 
     print(json.dumps(evaluation, indent=2))
-
-    if args.github_output:
-        with args.github_output.open("a", encoding="utf-8") as out:
-            out.write(f"ready={'true' if evaluation['ready'] else 'false'}\n")
-            out.write(f"state={evaluation['state']}\n")
-
-    if args.github_step_summary:
-        lines = [
-            f"### Release gate check for `{args.sha}` (`{args.branch}`)",
-            "",
-            f"**Result:** `{evaluation['state']}` — {evaluation['summary']}",
-            "",
-            "| Workflow | State | Status | Conclusion | Run |",
-            "| --- | --- | --- | --- | --- |",
-        ]
-        for item in evaluation["workflows"]:
-            run_cell = f"[{item['run_id']}]({item['html_url']})" if item["run_id"] and item["html_url"] else "—"
-            lines.append(
-                f"| `{item['workflow']}` | `{item['state']}` | `{item['status']}` | `{item['conclusion'] or '—'}` | {run_cell} |"
-            )
-        lines.append("")
-        with args.github_step_summary.open("a", encoding="utf-8") as summary:
+    if args.summary:
+        lines = [f"### Release gate check for `{args.sha}` (`{args.branch}`)", "",
+                 f"**Result:** `{evaluation['state']}` — {evaluation['summary']}", ""]
+        with args.summary.open("a", encoding="utf-8") as summary:
             summary.write("\n".join(lines) + "\n")
-
-    if args.mode == "enforce" and not evaluation["ready"]:
+    if not evaluation["ready"]:
         print(f"Release gate blocked: {evaluation['summary']}", file=sys.stderr)
         return 1
     return 0

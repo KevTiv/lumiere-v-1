@@ -370,7 +370,7 @@ async function assertReloadedSettlement(
 
 const runRemoteFirstSale = process.env.E2E_ALPHA_FIRST_SALE === "1"
 const runCiFixtureFirstSale = process.env.E2E_ALPHA_FIRST_SALE_CI_FIXTURE === "1" &&
-  process.env.GITHUB_ACTIONS === "true" && process.env.GITHUB_EVENT_NAME === "pull_request"
+  process.env.CIRCLECI === "true" && process.env.GITHUB_EVENT_NAME === "pull_request"
 
 test.describe("Alpha native first-sale rehearsal", { tag: "@p0" }, () => {
   test.skip(!runRemoteFirstSale && !runCiFixtureFirstSale, "Requires the disposable PR fixture or an explicitly selected isolated stack")

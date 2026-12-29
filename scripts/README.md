@@ -1,6 +1,6 @@
 # `scripts/` — Build, Contract, CI & Operations Tooling
 
-Automation scripts invoked by [`../Makefile`](../Makefile) and [`.github/workflows/`](../.github/workflows/). Helper libraries live in [`lib/`](lib/), PostgreSQL role init in [`postgres/`](postgres/), and script unit/contract tests in [`tests/`](tests/).
+Automation scripts invoked by [`../Makefile`](../Makefile) and [CircleCI](../docs/guides/circleci.md). Helper libraries live in [`lib/`](lib/), PostgreSQL role init in [`postgres/`](postgres/), and script unit/contract tests in [`tests/`](tests/).
 
 ## Script Categories
 

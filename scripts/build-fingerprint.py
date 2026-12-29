@@ -26,8 +26,8 @@ API_CI_RECIPE = (
     "scripts/sync-directory.py",
     "scripts/verify-contract-ir.py",
     "scripts/verify-agent-capability-artifact.py",
-    ".github/workflows/e2e-smoke.yml",
-    ".github/actions/prepare-contracts/action.yml",
+    ".circleci/pipeline.yml",
+    ".circleci/scripts/prepare-contracts.sh",
 )
 API_CI_ENV = {
     "RUNNER_OS", "RUNNER_ARCH", "ImageOS", "ImageVersion", "CONTRACTS_STAGING_DIR",
@@ -165,8 +165,8 @@ def fingerprint(root: Path, kind: str, environ: dict, tool_version: str = "") ->
         inputs = (*RUST, "scripts/build-fingerprint.py", "spacetimedb", "crates",
                   "lumiere-codegen/storage-policy-manifest.json",
                   "spacetime.json", "spacetime.local.json",
-                  ".github/workflows/e2e-smoke.yml",
-                  ".github/actions/setup-spacetime-cli/action.yml")
+                  ".circleci/pipeline.yml",
+                  ".circleci/scripts/setup-spacetime.sh")
         prefixes = ("CARGO_", "RUST", "SPACETIME_", "LUMIERE_", "WASM_", "BINARYEN_")
     elif kind == "stdb":
         inputs = (*COMMON, "spacetimedb", *root.glob("scripts/e2e*"),

@@ -41,7 +41,7 @@ const nextConfig = {
     // Preserve the base64 JSON body of a bounded 20 MB chat import through AuthKit proxying.
     proxyClientMaxBodySize: '28mb',
     // Next 16.1 requires opt-in to write the compiler cache restored by Actions.
-    turbopackFileSystemCacheForBuild: process.env.GITHUB_ACTIONS === 'true',
+    turbopackFileSystemCacheForBuild: process.env.CIRCLECI === 'true',
   },
   skipTrailingSlashRedirect: true,
   async headers() {
