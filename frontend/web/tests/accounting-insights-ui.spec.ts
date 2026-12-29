@@ -30,15 +30,15 @@ for (const width of [320, 390, 768, 1440]) {
 
     test("real shared charts render, currency and period controls retain correct balances and queues", async ({ page }) => {
       const insights = page.getByTestId("accountant-insights")
-      await expect(page.getByTestId("insight-open-invoices")).toContainText("1,200.00 EUR")
-      await expect(page.getByTestId("insight-posted-invoices")).toContainText("2,775.00 EUR")
+      await expect(page.getByTestId("insight-open-invoices")).toContainText("€1,200.00")
+      await expect(page.getByTestId("insight-posted-invoices")).toContainText("€2,775.00")
       await expect(page.getByTestId("insight-posted-invoices")).toContainText("No prior period for all history")
       await expect(page.getByTestId("insight-dso")).toContainText("All history has no finite duration")
       await expect(page.getByTestId("insight-dso")).not.toContainText("No posted")
       await expect(page.getByTestId("insight-aging").locator(".recharts-bar")).toHaveCount(2)
       const aging = page.getByTestId("insight-aging")
       await aging.getByText("View chart data", { exact: true }).click()
-      await aging.getByRole("button", { name: /1,200\.00 EUR/ }).click()
+      await aging.getByRole("button", { name: /€1,200\.00/ }).click()
       const contributors = page.getByTestId("accounting-aging-records")
       await expect(contributors.getByRole("link", { name: "INV/2026/0101" })).toHaveAttribute("href", "/accounting/invoices/101")
       await expect(contributors.getByRole("link")).toHaveCount(1)
@@ -50,9 +50,9 @@ for (const width of [320, 390, 768, 1440]) {
         page.getByLabel("Analysis period", { exact: true }),
         "30d",
       )
-      await expect(page.getByTestId("insight-posted-invoices")).toContainText("0.00 EUR")
-      await expect(page.getByTestId("insight-posted-invoices")).toContainText("2,400.00 EUR") // Previous period, not current.
-      await expect(page.getByTestId("insight-open-invoices")).toContainText("1,200.00 EUR")
+      await expect(page.getByTestId("insight-posted-invoices")).toContainText("€0.00")
+      await expect(page.getByTestId("insight-posted-invoices")).toContainText("€2,400.00") // Previous period, not current.
+      await expect(page.getByTestId("insight-open-invoices")).toContainText("€1,200.00")
       await chooseSelectOptionByTriggerValue(
         page,
         page.getByLabel("Analysis currency", { exact: true }),
@@ -137,8 +137,8 @@ for (const width of [320, 390, 768, 1440]) {
       await page.getByLabel("Through", { exact: true }).fill("2024-03-10")
       await page.getByRole("button", { name: "Apply dates", exact: true }).click()
       await expect(page).toHaveURL(/period=custom%3A2024-03-10%3A2024-03-10/)
-      await expect(page.getByTestId("insight-posted-invoices")).toContainText("250.00 EUR")
-      await expect(page.getByTestId("insight-open-invoices")).toContainText("1,200.00 EUR")
+      await expect(page.getByTestId("insight-posted-invoices")).toContainText("€250.00")
+      await expect(page.getByTestId("insight-open-invoices")).toContainText("€1,200.00")
       const activity = page.locator("section", { has: page.locator("#accountant-activity-title") })
       await activity.getByText("View period counts", { exact: true }).click()
       await expect(activity.getByRole("table")).toContainText("Mar 10, 2024")
@@ -153,14 +153,14 @@ for (const width of [320, 390, 768, 1440]) {
       expect(provenance.endMs).toBe(Date.parse("2024-03-11T04:00:00Z"))
       await page.reload()
       await expect(page.getByLabel("Analysis period", { exact: true })).toContainText("Custom dates")
-      await expect(page.getByTestId("insight-posted-invoices")).toContainText("250.00 EUR")
+      await expect(page.getByTestId("insight-posted-invoices")).toContainText("€250.00")
     })
 
     test("accessible tables, dark identity and company switching preserve scope without horizontal overflow", async ({ page }) => {
       const budgets = page.getByTestId("insight-budgets")
       await budgets.getByText("View chart data", { exact: true }).click()
       await expect(budgets.getByRole("table")).toContainText("Synthetic operating budget")
-      await expect(budgets.getByRole("table")).toContainText("12,000.00 EUR")
+      await expect(budgets.getByRole("table")).toContainText("€12,000.00")
       const exportButton = budgets.getByRole("button", { name: /as CSV/ })
       expect(await exportButton.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
       await page.getByRole("button", { name: "Synthetic dark theme", exact: true }).click()
@@ -188,3 +188,25 @@ for (const width of [320, 390, 768, 1440]) {
     })
   })
 }
+
+test("on a phone the first queue is near the top and the tabs scroll on one line", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/", { waitUntil: "domcontentloaded" })
+  await expect(page.getByTestId("fixture-disclosure")).toHaveAttribute("data-hydrated", "true", { timeout: 30_000 })
+  const queue = page.getByRole("region", { name: "Needs attention", exact: true })
+  expect((await queue.boundingBox())!.y).toBeLessThan(450)
+
+  const strip = page.getByRole("navigation", { name: "Accounting workspaces" })
+  const tops = await strip.locator(":scope > *").evaluateAll((tabs) => tabs.map((tab) => Math.round(tab.getBoundingClientRect().top)))
+  expect(new Set(tops).size).toBe(1)
+  await expect(strip).toHaveAttribute("data-more-end", "")
+  await expect(strip).not.toHaveAttribute("data-more-start", "")
+
+  // Focus alone brings a hidden tab into view.
+  const last = page.getByTestId("module-workspace-accounting-overflow")
+  await expect(last).not.toBeInViewport({ ratio: 1 })
+  await last.focus()
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect(strip).toHaveAttribute("data-more-start", "")
+  await expect(strip).not.toHaveAttribute("data-more-end", "")
+})
