@@ -65,7 +65,7 @@ export function EntityTableFooter({
         <div
           role="region"
           aria-label={t("common.entityView.bulkActions", { defaultValue: "Bulk actions" })}
-          className="sticky bottom-4 z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-lg bg-foreground px-3 py-2 text-background shadow-lg ring-1 ring-border/20"
+          className="sticky bottom-4 z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-(--panel-radius) bg-foreground px-3 py-2 text-background shadow-lg ring-1 ring-border/20"
           data-testid="entity-selection-actions"
         >
           <span className="mr-1 text-xs font-medium tabular-nums text-background">

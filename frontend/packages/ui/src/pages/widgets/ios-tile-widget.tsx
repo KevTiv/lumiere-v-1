@@ -95,10 +95,10 @@ function SingleTile({ tile }: { tile: IosTile }) {
   return (
     <div
       className={cn(
-        "group relative flex flex-col justify-between rounded-(--panel-radius) p-4 transition-[background-color,border-color,box-shadow] duration-150",
+        "group relative flex flex-col justify-between rounded-(--panel-radius) p-(--panel-padding) transition-[background-color,border-color,box-shadow] duration-150",
         "border border-border bg-card",
-        "hover:border-border/90 hover:bg-muted/20",
-        isLarge ? "col-span-2 row-span-2 p-5" : "",
+        "hover:border-divider hover:bg-muted/20",
+        isLarge ? "col-span-2 row-span-2 p-(--panel-padding)" : "",
         isMedium ? "col-span-2" : ""
       )}
     >
@@ -151,7 +151,7 @@ function SingleTile({ tile }: { tile: IosTile }) {
 export function IosTileWidget({ data }: { data: IosTileData }) {
   if (data.tiles.length === 0) {
     return (
-      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+      <div className="flex min-h-24 items-center justify-center rounded-(--panel-radius) border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
         No items to display yet.
       </div>
     )

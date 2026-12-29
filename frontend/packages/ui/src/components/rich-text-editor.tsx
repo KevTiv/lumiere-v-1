@@ -228,7 +228,7 @@ function RichTextToolbar({
     <div
       role="toolbar"
       aria-label="Text formatting"
-      className="flex min-h-10 min-w-0 items-center gap-0.5 overflow-x-auto border-b border-border/60 bg-muted/20 px-2 py-1"
+      className="flex min-h-10 min-w-0 items-center gap-0.5 overflow-x-auto border-b border-divider bg-muted/20 px-2 py-1"
     >
       <RichTextTemplatePicker
         editor={editor}
@@ -425,7 +425,7 @@ function RichTextEditor({
       data-slot="rich-text-panel"
       data-disabled={disabled || undefined}
       className={cn(
-        "group/rich-text w-full min-w-0 overflow-hidden rounded-xl border border-border/80 bg-background shadow-xs transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 data-disabled:cursor-not-allowed data-disabled:bg-input/30 data-disabled:opacity-60 has-[[aria-invalid=true]]:border-destructive has-[[aria-invalid=true]]:ring-3 has-[[aria-invalid=true]]:ring-destructive/20 dark:bg-input/20 dark:data-disabled:bg-input/50 dark:has-[[aria-invalid=true]]:border-destructive/50 dark:has-[[aria-invalid=true]]:ring-destructive/40",
+        "group/rich-text w-full min-w-0 overflow-hidden rounded-(--control-radius) border border-border bg-background shadow-xs transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 data-disabled:cursor-not-allowed data-disabled:bg-input/30 data-disabled:opacity-60 has-[[aria-invalid=true]]:border-destructive has-[[aria-invalid=true]]:ring-3 has-[[aria-invalid=true]]:ring-destructive/20 dark:bg-input/20 dark:data-disabled:bg-input/50 dark:has-[[aria-invalid=true]]:border-destructive/50 dark:has-[[aria-invalid=true]]:ring-destructive/40",
         className
       )}
     >

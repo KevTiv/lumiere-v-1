@@ -761,7 +761,7 @@ export function ModuleView({
                       {activeTab === tab.id && historyFilter.status !== "inactive" && (
                         <div
                           className={cn(
-                            "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3",
+                            "flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border px-3",
                             historyFilter.status === "invalid"
                               ? "border-destructive/30 bg-destructive/5 py-2 text-sm text-destructive"
                               : "border-border bg-muted/40 py-1.5 text-xs text-muted-foreground",
@@ -804,7 +804,7 @@ export function ModuleView({
                       )}
                       {activeTab === tab.id && isEmptyPeriod && historyFilter.status === "active" && (
                         <div
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) border border-border bg-muted/30 px-4 py-3"
                           role="status"
                           data-testid="module-history-empty-period"
                         >

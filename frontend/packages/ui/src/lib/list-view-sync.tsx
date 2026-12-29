@@ -178,7 +178,7 @@ function ConnectedList({
   }
   if (!ready)
     return (
-      <p role="status" className="p-3 text-sm text-muted-foreground">
+      <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
         {t("common.loading", { defaultValue: "Loading…" })}
       </p>
     )

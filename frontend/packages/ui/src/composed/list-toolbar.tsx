@@ -25,7 +25,7 @@ export function ListToolbar({
         if (!details.isCanceled) setExpanded(value)
       }}
       className={cn(
-        "@container/list-toolbar ui-list-toolbar flex min-w-0 flex-col gap-2 rounded-(--panel-radius) border border-border/60 p-2.5 [overflow-wrap:anywhere]",
+        "@container/list-toolbar ui-list-toolbar flex min-w-0 flex-col gap-2 rounded-(--panel-radius) border border-border p-2.5 [overflow-wrap:anywhere]",
         className,
       )}
       {...props}
@@ -363,7 +363,7 @@ export function ListToolbarSettings({
       keepMounted
       role="region"
       aria-label={t("common.listToolbar.viewSettings", { defaultValue: "View settings" })}
-      className={cn("flex min-w-0 flex-col gap-3 rounded-lg border bg-muted/20 p-3", className)}
+      className={cn("flex min-w-0 flex-col gap-3 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)", className)}
       {...props}
     />
   )

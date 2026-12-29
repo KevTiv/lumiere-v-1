@@ -24,7 +24,7 @@ export interface ActivityRing {
 export function ActivityRingWidget({ data }: { data: ActivityRingData }) {
   if (data.rings.length === 0) {
     return (
-      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+      <div className="flex min-h-24 items-center justify-center rounded-(--panel-radius) border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
         No activity data yet.
       </div>
     )
