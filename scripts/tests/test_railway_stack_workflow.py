@@ -3,18 +3,25 @@ import os
 import re
 import subprocess
 import tempfile
-import textwrap
 import unittest
 from pathlib import Path
+
+from circleci_pipeline import PIPELINE, command, index, steps
 
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def release_text(job):
+    """Step names and shell commands, in order."""
+    options = [next(iter(step.values())) for step in steps(job) if isinstance(step, dict)]
+    return "\n".join(f"{option.get('name', '')}\n{option.get('command', '')}"
+                     for option in options if isinstance(option, dict))
+
+
 class RailwayStackWorkflowTests(unittest.TestCase):
     def test_project_token_access_uses_explicit_scope_without_account_linking(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
-        access = workflow.split("- name: Verify Railway access and context", 1)[1].split("- name:", 1)[0]
+        access = command("release-stack", "Verify Railway access and context")
         self.assertNotIn("railway link", access)
         self.assertNotIn("railway whoami", access)
         self.assertIn("railway service list", access)
@@ -23,9 +30,7 @@ class RailwayStackWorkflowTests(unittest.TestCase):
         self.assertIn("set -euo pipefail", access)
 
     def test_project_access_inventory_preserves_authorization_failures(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
-        access = workflow.split("- name: Verify Railway access and context", 1)[1].split("- name:", 1)[0]
-        script = textwrap.dedent(access.split("run: |", 1)[1])
+        script = command("release-stack", "Verify Railway access and context")
         with tempfile.TemporaryDirectory() as directory:
             railway = Path(directory) / "railway"
             railway.write_text('''#!/usr/bin/env bash
@@ -52,7 +57,7 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
                         self.assertEqual(json.loads(result.stdout), [{"id": "service-test", "name": "api-server"}])
 
     def test_release_phases_remain_ordered(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        workflow = release_text("release-stack")
         phases = [
             "Phase 1 — gate EU infrastructure",
             "Pre-write gate — recheck superseded main and exact-commit CI + E2E",
@@ -79,19 +84,18 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         self.assertEqual(offsets, sorted(offsets))
 
     def test_prewrite_gate_rechecks_superseded_main_and_enforces_exact_commit_gates(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
-        self.assertIn("actions: read", workflow)
-        self.assertIn("require_release_gates:", workflow)
-        prewrite = workflow.split(
-            "- name: Pre-write gate — recheck superseded main and exact-commit CI + E2E", 1
-        )[1].split("- name: Phase 2", 1)[0]
+        self.assertEqual(PIPELINE["parameters"]["require-release-gates"]["default"], "true")
+        gate = "Pre-write gate — recheck superseded main and exact-commit CI + E2E"
+        prewrite = command("release-stack", gate)
         self.assertIn("git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main", prewrite)
-        self.assertIn('inputs.require_current_main', prewrite)
-        self.assertIn('scripts/verify-release-gates.py', prewrite)
-        self.assertIn('--mode enforce', prewrite)
+        self.assertIn('"$REQUIRE_CURRENT_MAIN" == true', prewrite)
+        self.assertIn('"$REQUIRE_RELEASE_GATES" == true', prewrite)
+        self.assertIn("scripts/verify-release-gates.py", prewrite)
+        self.assertEqual(index("release-stack", gate) + 1, index(
+            "release-stack", "Phase 2 — publish and verify SpacetimeDB module"))
 
     def test_all_topology_services_are_explicit(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        workflow = release_text("release-stack")
         for service in (
             "Postgres",
             "kong-postgres",
@@ -122,7 +126,7 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         self.assertNotIn("sleep infinity", publisher)
 
     def test_downstream_services_are_not_deployed_in_the_same_phase(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        workflow = release_text("release-stack")
         self.assertIn("Postgres spacetimedb kong-postgres", workflow)
         self.assertIn("gate qdrant", workflow)
         self.assertNotIn("deploy api-server ai-gateway", workflow)
@@ -151,12 +155,10 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         marker = "PostgreSQL storage migrations applied and verified successfully"
         self.assertIn(marker, binary)
         self.assertIn(marker, orchestrator)
-        self.assertIn("redeploy-storage storage-migrate", (
-            ROOT / ".github/workflows/release-railway-stack.yml"
-        ).read_text())
+        self.assertIn("redeploy-storage storage-migrate", release_text("release-stack"))
 
     def test_runtime_image_is_pull_gated_and_promoted_atomically(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        workflow = release_text("release-stack")
         orchestrator = (ROOT / "scripts/railway-stack-release.sh").read_text()
 
         resolver = (ROOT / "scripts/railway-release-images.sh").read_text()
@@ -173,10 +175,9 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         self.assertIn("upstreamUrl: null", orchestrator)
 
     def test_ai_is_explicitly_disabled_by_default(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
-        self.assertIn("enable_ai:", workflow)
-        self.assertIn("default: false", workflow)
-        self.assertIn("if: inputs.enable_ai", workflow)
+        self.assertEqual(PIPELINE["parameters"]["enable-ai"]["default"], "false")
+        deploy = command("release-stack", "Phase 6 — deploy AI gateway from shared runtime image")
+        self.assertIn('[[ "$RAILWAY_ENABLE_AI" == true ]] || exit 0', deploy)
 
         topology = json.loads((ROOT / "infra/railway/production-eu-services.json").read_text())
         qdrant = next(service for service in topology["services"] if service["name"] == "qdrant")
@@ -184,10 +185,11 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         self.assertFalse(qdrant["required"])
 
     def test_integration_activation_remains_an_explicit_release_gate(self):
-        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
-        self.assertIn("enable_integrations:", workflow)
-        self.assertIn("RAILWAY_ENABLE_INTEGRATIONS: ${{ inputs.enable_integrations }}", workflow)
-        self.assertIn("if: inputs.environment == 'production' && inputs.enable_integrations", workflow)
+        self.assertEqual(PIPELINE["parameters"]["enable-integrations"]["default"], "false")
+        deploy = command("release-stack",
+                         "Phase 9 — deploy production integration workers from shared runtime image")
+        self.assertIn('[[ "$RAILWAY_ENVIRONMENT:$RAILWAY_ENABLE_INTEGRATIONS" == production:true ]] || exit 0',
+                      deploy)
 
     def test_production_manifest_covers_exact_runtime_workers(self):
         manifest = json.loads(
@@ -234,9 +236,10 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         self.assertIn("  document-blobs:\n", compose.split("\nvolumes:\n", 1)[1])
 
     def test_web_release_resolves_production_service_by_name(self):
-        workflow = (ROOT / ".github/workflows/release-railway-web.yml").read_text()
-        self.assertIn("RAILWAY_ENVIRONMENT: production", workflow)
-        self.assertIn("RAILWAY_SERVICE_NAME: web", workflow)
+        workflow = release_text("release-web")
+        environment = PIPELINE["jobs"]["release-web"]["environment"]
+        self.assertEqual(environment["RAILWAY_ENVIRONMENT"], "production")
+        self.assertEqual(environment["RAILWAY_SERVICE_NAME"], "web")
         self.assertIn("railway service list", workflow)
         self.assertNotIn("23ee8acf-1b14-4b1c-b6f5-ce8fd2ed683c", workflow)
 

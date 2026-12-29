@@ -309,7 +309,7 @@ cd frontend/web && pnpm exec tsx ../../scripts/check-params-mapper-coverage.ts -
 }
 ```
 
-**CI:** `.github/workflows/params-cohesion.yml` runs on PR/push when Rust or mapper paths change. Floor **100%** (2026-07-08); `--warn-coverage 100` aligned with floor.
+**CI:** the CircleCI `params-cohesion` job runs on PR/push when Rust or mapper paths change. Floor **100%** (2026-07-08); `--warn-coverage 100` aligned with floor.
 
 **Thresholds ([params-cohesion-v2 mission](../.cursor/plans/params-cohesion-v2-mission.md)):**
 

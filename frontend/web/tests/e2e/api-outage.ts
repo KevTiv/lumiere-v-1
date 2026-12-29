@@ -9,11 +9,11 @@ export function readApiOutageControl(
 ): { stop: () => void; start: () => void } {
   if (env.E2E_API_OUTAGE_MODE === "loopback-reject") {
     if (
-      env.GITHUB_ACTIONS !== "true" ||
+      env.CIRCLECI !== "true" ||
       env.CI !== "true" ||
       env.LUMIERE_API_SERVER_URL !== "http://127.0.0.1:8082"
     ) {
-      throw new Error("Loopback API outage requires the disposable GitHub CI API at http://127.0.0.1:8082")
+      throw new Error("Loopback API outage requires the disposable CI API at http://127.0.0.1:8082")
     }
     // Reject only this runner's native API traffic. The exact same rule is
     // removed in finally; no service restart, route mock or global flush occurs.
