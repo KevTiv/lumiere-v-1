@@ -12,7 +12,9 @@ import sys
 root = Path(sys.argv[1])
 dockerfile = (root / "Dockerfile.rust-runtime").read_text(encoding="utf-8")
 entrypoint = (root / "scripts/lumiere-runtime-entrypoint.sh").read_text(encoding="utf-8")
-workflow = (root / ".github/workflows/build-rust-runtime-image.yml").read_text(encoding="utf-8")
+plan = (root / ".circleci/scripts/plan.py").read_text(encoding="utf-8")
+image_inputs = plan.split('"check-image-rust-runtime": (', 1)[1].split("\n    ),", 1)[0]
+builder = (root / ".circleci/scripts/build-image.sh").read_text(encoding="utf-8")
 
 expected = {
     "api-server",
@@ -70,7 +72,7 @@ if selected_targets(dependencies, "cargo chef cook ") != selected_targets(applic
     raise SystemExit("dependency recipe and application must build the same packages and binaries")
 
 # Compile-time certification inputs outside the gateway tree must be present
-# before compilation, and their changes must rebuild the image on push and PR.
+# before compilation, and their changes must rebuild the image before merging.
 application_inputs = application.split("RUN cargo build ", 1)[0]
 external_inputs = set()
 for source in [
@@ -88,8 +90,8 @@ for path in external_inputs:
     if not any(f"COPY {parent} ./{parent}" in application_inputs for parent in [path, *parents]):
         raise SystemExit(f"runtime application stage omits gateway compile-time input: {path}")
     patterns = [path, *[parent + "/**" for parent in parents]]
-    if not any(workflow.count(f"      - {pattern}\n") == 2 for pattern in patterns):
-        raise SystemExit(f"runtime image must rebuild on push and PR changes to: {path}")
+    if not any(f'"{pattern}"' in image_inputs for pattern in patterns):
+        raise SystemExit(f"runtime image must rebuild on pull request changes to: {path}")
 if (
     "ENV ERP_SKILLS_DIR=/app/erp-skills" not in runtime_commands
     or "COPY --from=builder /app/erp-skills/ /app/erp-skills/" not in runtime_commands
@@ -133,20 +135,16 @@ allowed = set(case_match.group(1).strip().split("|"))
 if allowed != expected:
     raise SystemExit(f"runtime dispatcher allows {sorted(allowed)}, expected {sorted(expected)}")
 
-required_workflow_fragments = (
-    "cache-from: type=gha,scope=lumiere-rust-runtime",
-    "cache-to: type=gha,mode=max,scope=lumiere-rust-runtime",
-    "provenance: mode=max",
-    "sbom: true",
-    "subject-digest: ${{ steps.build.outputs.digest }}",
+for fragment in (
+    '--cache-from "type=registry,ref=$repository:buildcache"',
+    "--provenance mode=max",
+    "--sbom true",
     "Reusing immutable image",
-    "if: steps.existing.outputs.digest == ''",
-    "push: ${{ github.event_name != 'pull_request' }}",
-)
-for fragment in required_workflow_fragments:
-    if fragment not in workflow:
-        raise SystemExit(f"runtime image workflow is missing: {fragment}")
+    '"$IMAGE_PUSH" != true',
+):
+    if fragment not in builder:
+        raise SystemExit(f"image builder is missing: {fragment}")
 
-if re.search(r"(?:^|\s)(?:latest|stable)(?:\s|$)", workflow):
-    raise SystemExit("runtime image workflow must not publish a mutable release tag")
+if set(re.findall(r'--tag "([^"]+)"', builder)) != {"$tag"} or 'tag="$repository:$GITHUB_SHA"' not in builder:
+    raise SystemExit("image builder must publish only the immutable commit tag")
 PY

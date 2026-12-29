@@ -42,7 +42,7 @@ class ChangeScopeTests(unittest.TestCase):
     def test_shared_schema_and_unknown_are_full(self):
         for path in ["spacetimedb/src/lib.rs", "lumiere-codegen/src/main.rs", "crates/stdb-auth/src/lib.rs",
                      "api-server/build.rs", "frontend/pnpm-lock.yaml", "frontend/web/package.json",
-                     "Cargo.toml", "Cargo.lock", "Makefile", ".github/workflows/ci.yml",
+                     "Cargo.toml", "Cargo.lock", "Makefile", ".circleci/pipeline.yml",
                      "scripts/ci-change-scope.py", "chromium-worker/src/main.rs", "assets/logo.svg",
                      "docs/data.txt", "docs/executable.mdx", "unknown.rs"]:
             with self.subTest(path=path):
@@ -63,7 +63,7 @@ class ChangeScopeTests(unittest.TestCase):
         fleet = "frontend/web/app/(modules)/fleet/page.tsx"
         sales = "frontend/web/app/(modules)/sales/orders/page.tsx"
         self.assertEqual(module.preview_browser_groups([fleet, sales]), "operations, work-board")
-        for path in ["frontend/packages/ui/src/table.tsx", ".github/workflows/ci.yml",
+        for path in ["frontend/packages/ui/src/table.tsx", ".circleci/pipeline.yml",
                      "frontend/web/app/(modules)/layout.tsx", "frontend/web/app/api/auth/route.ts",
                      "frontend/web/app/(modules)/fleet/package.json"]:
             with self.subTest(path=path):

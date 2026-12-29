@@ -2,6 +2,8 @@
 import unittest
 from pathlib import Path
 
+from circleci_pipeline import CI, catalog, text
+
 ROOT = Path(__file__).parents[2]
 
 
@@ -36,18 +38,21 @@ class CountryCatalogProvisioningTests(unittest.TestCase):
         self.assertIn("no privileged fallback attempted", migration)
 
     def test_publisher_is_build_only_with_production_module_runtime_tests(self):
-        workflow = (ROOT / ".github/workflows/build-production-stdb-image.yml").read_text()
-        self.assertIn("uses: ./.github/workflows/build-contracts-module.yml", workflow)
-        self.assertIn("production: true", workflow)
-        self.assertIn("test_bootstrap_new_tenant_records_complete_commit", workflow)
-        self.assertIn("dev_promote_caller_superuser", workflow)
-        self.assertIn("Production module must not expose test reducers", workflow)
-        self.assertNotIn("RAILWAY_TOKEN", workflow)
-        self.assertNotIn("railway up", workflow)
-        shared = (ROOT / ".github/workflows/build-contracts-module.yml").read_text()
-        self.assertIn("LUMIERE_ENABLE_DEV_REDUCERS: '0'", shared)
-        self.assertIn("make contracts-module-production-ci", shared)
-        self.assertIn("'spacetimedb/tests/**'", shared)
+        jobs = catalog()
+        for release, module in (("check-image-stdb-publisher", "check-production-module"),
+                                ("release-image-stdb-publisher", "release-production-module")):
+            self.assertEqual(jobs[release][1]["requires"], [module])
+            self.assertEqual(jobs[module][0], "contracts-module")
+            self.assertEqual(jobs[module][1]["flavour"], "production")
+        publisher = text("image-stdb-publisher")
+        self.assertIn("test_bootstrap_new_tenant_records_complete_commit", publisher)
+        self.assertIn("dev_promote_caller_superuser", publisher)
+        self.assertIn("Production module must not expose test reducers", publisher)
+        self.assertNotIn("RAILWAY_TOKEN", publisher)
+        self.assertNotIn("railway up", publisher)
+        module = (CI / "scripts/contracts-module.sh").read_text()
+        self.assertIn("LUMIERE_ENABLE_DEV_REDUCERS=0 make contracts-module-production-ci", module)
+        self.assertIn("spacetimedb/tests", module)
 
 
 if __name__ == "__main__":

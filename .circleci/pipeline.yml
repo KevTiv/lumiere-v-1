@@ -1,0 +1,2610 @@
+version: 2.1
+
+# Every CI, E2E and release job. This file is a catalog, not a runnable
+# pipeline: .circleci/scripts/plan.py keeps the jobs a change needs, removes
+# the rest (also from `requires`), names the workflow, and submits the result.
+# A gate therefore requires every job that was selected, and never starts if
+# one of them fails.
+#
+# Do not write shell here-documents or here-strings here. CircleCI reads any
+# double less-than sign as a parameter; put such code in .circleci/scripts.
+
+parameters:
+  # `auto` is every push. The others are started by hand or by a schedule:
+  # Trigger Pipeline in the CircleCI app, with `action` set.
+  action:
+    type: enum
+    enum: [auto, e2e, publish-recovery-image, release-contracts, release-stack, release-web]
+    default: auto
+  # action: e2e
+  e2e-suite:
+    description: p0 = critical smoke, pretenant = adversarial certification, full = all tests, targeted = only e2e-specs
+    type: enum
+    enum: [p0, pretenant, full, targeted]
+    default: p0
+  e2e-specs:
+    description: "targeted only: space-separated spec paths relative to frontend/web"
+    type: string
+    default: ""
+  e2e-clear-db:
+    description: Wipe local module data before publish
+    type: enum
+    enum: ["true", "false"]
+    default: "true"
+  # action: release-stack and release-web
+  release-sha:
+    description: Full 40-character commit SHA to deploy
+    type: string
+    default: ""
+  # action: release-stack
+  release-environment:
+    type: enum
+    enum: [dev, production]
+    default: production
+  expected-region:
+    description: Required Railway runtime region for infrastructure services
+    type: string
+    default: europe-west4-drams3a
+  rust-runtime-image:
+    description: Immutable shared Rust image (defaults to the release SHA tag)
+    type: string
+    default: ""
+  enable-ai:
+    description: Promote the optional AI gateway
+    type: enum
+    enum: ["true", "false"]
+    default: "false"
+  enable-integrations:
+    description: Activate integration workers after real organization IDs and service bindings are configured
+    type: enum
+    enum: ["true", "false"]
+    default: "false"
+  enable-owner-reports:
+    description: Activate the provisioned owner-report worker
+    type: enum
+    enum: ["true", "false"]
+    default: "false"
+  edge-readiness-url:
+    description: Public API-gateway URL to probe after cutover (required for production)
+    type: string
+    default: ""
+  require-release-gates:
+    description: Require passing exact-commit ci-gate and e2e-gate jobs on main before production writes
+    type: enum
+    enum: ["true", "false"]
+    default: "true"
+  # action: release-contracts
+  contracts-version:
+    description: Explicit x.y.z version (leave empty for the next free version)
+    type: string
+    default: ""
+  contracts-reason:
+    description: Operation-history revision reason (defaults to a generated summary)
+    type: string
+    default: ""
+  # Computed by plan.py. Not declared in config.yml, so a trigger cannot set them.
+  event-name:
+    type: string
+    default: push
+  base-sha:
+    type: string
+    default: ""
+
+executors:
+  linux:
+    # A full VM: jobs use Docker, loopback services and iptables. 4 vCPU, 15 GB.
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+    environment:
+      SPACETIME_CLI_VERSION: "2.8.2"
+      WASM_TOOLS_VERSION: "1.258.0"
+      BINARYEN_VERSION: "132"
+
+commands:
+  checkout-repo:
+    description: Check out with history and prepare the shared job environment
+    parameters:
+      revision:
+        description: Commit to build instead of the pipeline's own
+        type: string
+        default: ""
+    steps:
+      - checkout:
+          method: full
+      - run:
+          name: Prepare CI environment
+          environment:
+            CI_EVENT_NAME: << pipeline.parameters.event-name >>
+            CI_BASE_SHA: << pipeline.parameters.base-sha >>
+            CI_REVISION: << parameters.revision >>
+          command: |
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            if [[ -n "$CI_BASE_SHA" ]] && ! git cat-file -e "$CI_BASE_SHA^{commit}" 2>/dev/null; then
+              git fetch --no-tags origin "$CI_BASE_SHA"
+            fi
+            bash .circleci/scripts/ci-env.sh "$CI_REVISION"
+
+  stop-if-superseded:
+    description: End an automatic release quietly once main has moved on
+    steps:
+      - run:
+          name: Check that main still points at this commit
+          command: |
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            if [[ "$GITHUB_SHA" != "$(git rev-parse origin/main)" ]]; then
+              echo "A newer main commit superseded this release."
+              circleci-agent step halt
+            fi
+
+  show-summary:
+    steps:
+      - run:
+          name: Summary
+          when: always
+          command: cat "$GITHUB_STEP_SUMMARY"
+
+  setup-node:
+    parameters:
+      version:
+        description: Node.js major version (defaults to .nvmrc)
+        type: string
+        default: ""
+    steps:
+      - run:
+          name: Install Node.js
+          environment:
+            NODE_MAJOR: << parameters.version >>
+          command: bash "$CI_DIR/scripts/setup-node.sh" "${NODE_MAJOR:-$(cat .nvmrc)}"
+
+  setup-frontend:
+    description: Install pinned Node.js, pnpm and the locked frontend dependencies
+    steps:
+      - setup-node
+      - restore_cache:
+          name: Restore pnpm store
+          keys:
+            - pnpm-store-v1-{{ checksum "frontend/pnpm-lock.yaml" }}
+            - pnpm-store-v1-
+      - run:
+          name: Install frontend dependencies
+          no_output_timeout: 30m
+          command: |
+            npm install --global pnpm@10.31.0
+            pnpm config set store-dir "$HOME/.pnpm-store" --global
+            cd frontend
+            pnpm install --frozen-lockfile
+      - save_cache:
+          name: Save pnpm store
+          key: pnpm-store-v1-{{ checksum "frontend/pnpm-lock.yaml" }}
+          paths: [~/.pnpm-store]
+
+  setup-rust:
+    parameters:
+      targets:
+        type: string
+        default: ""
+    steps:
+      - run:
+          name: Install stable Rust
+          environment:
+            RUST_TARGETS: << parameters.targets >>
+          command: bash .circleci/scripts/setup-rust.sh "$RUST_TARGETS"
+
+  prepare-contracts:
+    steps:
+      - run:
+          name: Prepare checksum-verified contracts release
+          command: bash .circleci/scripts/prepare-contracts.sh
+
+  setup-spacetime:
+    steps:
+      - restore_cache:
+          name: Restore SpacetimeDB CLI
+          # Keep in step with SPACETIME_CLI_VERSION on the executor.
+          key: spacetime-cli-v1-2.8.2
+      - run:
+          name: Select pinned SpacetimeDB CLI
+          command: bash .circleci/scripts/setup-spacetime.sh
+      - save_cache:
+          name: Save SpacetimeDB CLI
+          key: spacetime-cli-v1-2.8.2
+          paths: [~/.local/bin/spacetime, ~/.local/share/spacetime/bin]
+
+  restore-rust-cache:
+    description: Restore third-party Cargo dependencies; local crates always rebuild
+    parameters: &rust-cache-parameters
+      cache:
+        description: Cache namespace. Jobs may share one only with the same workspace, profile and target.
+        type: string
+      workspace:
+        type: string
+        default: .
+    steps:
+      - run:
+          name: Identify Rust dependency snapshot
+          command: bash .circleci/scripts/rust-cache-key.sh << parameters.workspace >>
+      - restore_cache:
+          name: Restore Rust dependencies
+          keys:
+            - rust-<< parameters.cache >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-dependencies" }}
+            - rust-<< parameters.cache >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-
+
+  save-rust-cache:
+    description: Publish dependencies after a successful build. Must be the job's last use of target/.
+    parameters: *rust-cache-parameters
+    steps:
+      - run:
+          name: Drop local crates from the snapshot
+          command: bash .circleci/scripts/prune-rust-cache.sh << parameters.workspace >>
+      - save_cache:
+          name: Save Rust dependencies
+          key: rust-<< parameters.cache >>-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-toolchain" }}-{{ checksum "/tmp/lumiere-ci/cache-keys/rust-dependencies" }}
+          paths:
+            - ~/.cargo/registry/cache
+            - ~/.cargo/registry/index
+            - << parameters.workspace >>/target
+
+  install-playwright-chromium:
+    steps:
+      - run:
+          name: Identify installed Playwright browser revisions
+          command: |
+            mkdir -p "$RUNNER_TEMP/cache-keys"
+            cd frontend/web
+            node scripts/playwright-browser-cache-key.test.mjs
+            GITHUB_OUTPUT="$RUNNER_TEMP/cache-keys/playwright" node scripts/playwright-browser-cache-key.mjs
+      - restore_cache:
+          name: Restore Playwright browsers
+          key: playwright-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/playwright" }}
+      - run:
+          name: Install Playwright Chromium
+          no_output_timeout: 12m
+          command: bash .circleci/scripts/install-playwright-chromium.sh
+      - save_cache:
+          name: Save Playwright browsers
+          key: playwright-v1-{{ checksum "/tmp/lumiere-ci/cache-keys/playwright" }}
+          paths: [~/.cache/ms-playwright]
+
+  start-postgres:
+    steps:
+      - run:
+          name: Start PostgreSQL
+          command: bash .circleci/scripts/start-postgres.sh
+
+  start-qdrant:
+    steps:
+      - run:
+          name: Start Qdrant
+          command: bash .circleci/scripts/start-qdrant.sh
+
+  start-stdb:
+    steps:
+      - run:
+          name: Start standalone SpacetimeDB
+          background: true
+          command: exec spacetime start --listen-addr 127.0.0.1:3000 > "$RUNNER_TEMP/stdb.log" 2>&1
+      - run:
+          name: Wait for standalone SpacetimeDB
+          command: bash .circleci/scripts/wait-for-stdb.sh
+
+  # The browser suites and the module they publish must be built with the same
+  # build-time configuration.
+  e2e-build-environment:
+    steps:
+      - run:
+          name: Select E2E build configuration
+          command: |
+            {
+              echo 'export NEXT_PUBLIC_DEV_ADMIN=false'
+              echo 'export LUMIERE_API_SERVER_URL=http://127.0.0.1:8082'
+              echo 'export STDB_SERVER_TOKEN=e2e-build-placeholder'
+              echo 'export STDB_CREDENTIAL_ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000'
+              echo 'export STDB_MODULE=lumiere-v1-local-e2e NEXT_PUBLIC_STDB_MODULE=lumiere-v1-local-e2e'
+              echo 'export STDB_HOST=http://127.0.0.1:3000 NEXT_PUBLIC_STDB_HOST=http://127.0.0.1:3000'
+              echo 'export NEXT_PUBLIC_API_GATEWAY_URL='
+            } >> "$BASH_ENV"
+
+  stop-unless-compiled:
+    description: Never publish a dependency snapshot from a job that reused its outputs
+    steps:
+      - run:
+          name: Check whether anything was compiled
+          command: |
+            if [[ ! -e "$RUNNER_TEMP/compiled" ]]; then circleci-agent step halt; fi
+
+jobs:
+  scope-checks:
+    # Repository policy and script tests that run whatever the diff touches.
+    executor: linux
+    steps:
+      - checkout-repo
+      - run:
+          name: Rehearse the candidate against the actual PR base
+          environment:
+            BASE_SHA: << pipeline.parameters.base-sha >>
+          command: |
+            if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+              echo "Not a pull request."
+              exit 0
+            fi
+            python3 -B scripts/pr-integration-preflight.py --base "$BASE_SHA" "$GITHUB_SHA"
+      - run:
+          name: Install test dependencies
+          command: python3 -m pip install --disable-pip-version-check PyYAML==6.0.2
+      - run:
+          name: Test change classifier
+          command: python3 -B -m unittest discover -s scripts/tests
+      - run:
+          name: Verify finance change review inventory
+          command: python3 -B scripts/generate-finance-change-review-inventory.py --check
+      - run:
+          name: Verify alpha history coverage inventory
+          command: python3 -B scripts/generate-alpha-history-inventory.py --check
+      - run:
+          name: Validate repository-owned ERP skill contracts
+          command: python3 -B scripts/erp_skill_catalog.py --check
+      - run:
+          name: Verify retired skill certification steps are marked superseded
+          command: python3 -B scripts/check-retired-skill-steps.py
+      - setup-node
+      - run:
+          name: Verify Finance Alpha import coverage
+          command: node --test scripts/tests/alpha-import-coverage.test.mjs
+      - run:
+          name: Verify midmarket acceptance scenarios
+          command: node --test scripts/tests/midmarket-acceptance.test.mjs
+      - run:
+          name: Test external readiness probe
+          command: node scripts/tests/test-compose-readiness.mjs
+      - run:
+          name: Test operational Node scripts
+          command: node --test scripts/tests/test_production_identity_bootstrap.mjs scripts/tests/inventory-workflow-cancellations.test.mjs scripts/tests/test_mistral_alpha_preflight.mjs scripts/tests/test-provision-ai-harness.mjs scripts/tests/test-provision-mistral-capabilities.mjs
+      - run:
+          name: Test chat rollout, upgrade and release acceptance
+          command: node --test scripts/tests/configure-ai-platform.test.mjs scripts/tests/verify-grounded-chat.test.mjs
+      - run:
+          name: Test local runner protocol and replay
+          command: node --test 'local-runner/**/*.test.mjs' scripts/tests/local-runner-replay.test.mjs
+      - run:
+          name: Test ordered Railway release orchestration
+          no_output_timeout: 30m
+          command: |
+            bash scripts/tests/test-railway-stack-release.sh
+            bash scripts/tests/test-railway-production-preflight.sh
+
+  sandbox-controller:
+    executor: linux
+    steps:
+      - checkout-repo
+      - setup-node: {version: "24"}
+      - run:
+          name: Install pinned sandbox dependencies
+          working_directory: sandbox-controller
+          command: npm ci --ignore-scripts
+      - run:
+          name: Test broker, lifecycle recovery, and actual JavaScript execution
+          working_directory: sandbox-controller
+          command: npm test
+
+  stdb-check:
+    executor: linux
+    steps:
+      - checkout-repo
+      - setup-rust
+      - run:
+          name: Check standalone module formatting
+          environment:
+            RUSTFMT_BASE_SHA: << pipeline.parameters.base-sha >>
+          command: bash scripts/check-changed-rustfmt.sh spacetimedb
+      - restore-rust-cache: {cache: stdb-check, workspace: spacetimedb}
+      - run:
+          name: Check standalone module and tests
+          no_output_timeout: 30m
+          working_directory: spacetimedb
+          command: cargo check --locked --tests
+
+      - save-rust-cache: {cache: stdb-check, workspace: spacetimedb}
+
+  rust:
+    executor: linux
+    steps:
+      - checkout-repo
+      - start-postgres
+      - setup-rust
+      - run:
+          name: Check workspace formatting
+          environment:
+            RUSTFMT_BASE_SHA: << pipeline.parameters.base-sha >>
+          command: bash scripts/check-changed-rustfmt.sh workspace
+      - prepare-contracts
+      # Shared with the E2E lifecycle jobs; Cargo validates feature and
+      # profile fingerprints.
+      - restore-rust-cache: {cache: native-dev, workspace: .}
+      # No `spacetime` CLI in this runner, so bindings can't be regenerated
+      # from the live module here — populate .contracts-staging/ from the
+      # currently pinned lumiere-contracts release instead. Schema-affecting
+      # changes are verified locally via `make check-contracts-drift`
+      # (requires the spacetime CLI) before publishing a new contracts tag.
+      - run:
+          name: Populate .contracts-staging from pinned lumiere-contracts
+          no_output_timeout: 30m
+          command: make contracts-staging-from-pinned
+      - run:
+          name: Workspace members (api-server, ai-gateway, lumiere-codegen, stdb-auth)
+          no_output_timeout: 30m
+          command: cargo check --locked -p api-server -p ai-gateway -p lumiere-codegen -p stdb-auth
+      - run:
+          name: Offline category authorization, grants and feed replay
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib offline::
+      - run:
+          name: Query authorization and field projection tests
+          no_output_timeout: 30m
+          command: cargo test --locked -p stdb-auth --lib
+      - run:
+          name: Assistant history pagination and context checkpoint tests
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p stdb-client --lib chat_history::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::chat_history::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::chat_context::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::assistant_chat_references::tests
+      - run:
+          name: WorkOS session and profile synchronization regressions
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib session::workos::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib session::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::ai_chat_acceptance::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::bootstrap::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib tenant_services::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib integration_worker::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib project_integration_worker::
+      - run:
+          name: Work board authorization and pagination tests
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib workflow_reads
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::activity_work
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::task_assignees
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::general::
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::sources::
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_search::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::authoritative_workspace::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::tests::only_workflow_versions_add_private_authoritative_reads
+            python3 scripts/run-required-cargo-tests.py --locked -p lumiere-policy-core --lib assistant_records::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::private_workflow_reads
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib realtime::
+      - run:
+          name: Presentation contracts and draft validator
+          no_output_timeout: 30m
+          command: cargo test --locked -p lumiere-presentation-core
+      - run:
+          name: Owner report wall-clock scheduling
+          no_output_timeout: 30m
+          command: |
+            cargo test --locked -p lumiere-report-schedule
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::reports::owner_schedule_tests
+      - run:
+          name: Presentation discovery and authorized preview
+          no_output_timeout: 30m
+          command: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib presentation
+      - run:
+          name: Quotation templates, scoped output, and immutable PDF storage
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib quotation
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib generated_pdf
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::documents::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::company_scope::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::inventory_resource_classification
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib query_exec::tests::domain_postfilters
+      - run:
+          name: Complete-file admission and source identity
+          no_output_timeout: 30m
+          command: |
+            cargo test --locked -p lumiere-file-inspection
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib file_extraction::
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib import_admissions::
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_inspection::
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::import_jobs::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway skills::import::
+      - run:
+          name: Saved import chat context and authority freshness
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::import_tasks::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_authority_changes_before_or_during_provenance_withhold_the_answer
+            python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::tests::import_task_references_do_not_bypass_generated_claim_review
+      - run:
+          name: WhatsApp transport, policy, and PostgreSQL recovery
+          no_output_timeout: 30m
+          environment:
+            WHATSAPP_TEST_PG: "1"
+            PG_HOST: 127.0.0.1
+            PG_PORT: "5432"
+            PG_DATABASE: lumiere_whatsapp_test
+            PG_USER: lumiere
+            PG_PASSWORD: lumiere
+            PGPASSWORD: lumiere
+            PG_TLS_MODE: disable
+          command: |
+            psql -h 127.0.0.1 -p 5432 -U lumiere -d lumiere -v ON_ERROR_STOP=1 -c 'CREATE DATABASE lumiere_whatsapp_test'
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::whatsapp_meta -- --include-ignored --test-threads=1
+      - run:
+          name: Managed document storage and scoped byte access
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_blob
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib spreadsheet
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::selection_evidence::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::spreadsheet::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib config::tests::document_
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --bin document-blob-migrate
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_pdf_preview::tests
+            cargo build --locked -p api-server --bin document-blob-migrate
+            DOCUMENT_BLOB_MIGRATE_BIN="${CARGO_TARGET_DIR:-target}/debug/document-blob-migrate" bash scripts/tests/test-document-archive.sh
+            python3 -m unittest discover -s scripts/tests -p test_document_recovery_drill.py
+      - run:
+          name: Alpha saved-effect readback and retention authorization
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::record_creations::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::queries::expense_allocations::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::retention::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::messaging::exclusions::tests
+      - run:
+          name: C3 PostgreSQL projection matrix
+          no_output_timeout: 30m
+          environment:
+            C3_TEST_PG: "1"
+            PG_HOST: 127.0.0.1
+            PG_PORT: "5432"
+            PG_DATABASE: lumiere
+            PG_USER: lumiere
+            PG_PASSWORD: lumiere
+            PG_TLS_MODE: disable
+          command: python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::commit_projection::tests::postgres_manifest_matrix -- --nocapture
+      - run:
+          name: C4 PostgreSQL migration compatibility
+          no_output_timeout: 30m
+          environment:
+            C4_TEST_PG: "1"
+            PG_HOST: 127.0.0.1
+            PG_PORT: "5432"
+            PG_DATABASE: lumiere
+            PG_USER: lumiere
+            PG_PASSWORD: lumiere
+            PG_TLS_MODE: disable
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::migrate::postgres_compatibility_tests:: -- --nocapture --test-threads=1
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::import_reviews:: -- --nocapture --test-threads=1
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::history::source_links::tests -- --nocapture --test-threads=1
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::documents::workbook_remote::automation::tests:: -- --nocapture
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib document_blobs::publications::tests -- --nocapture --test-threads=1
+            PGPASSWORD="$PG_PASSWORD" createdb -h "$PG_HOST" -U "$PG_USER" lumiere_document_workflow_test
+            PG_DATABASE=lumiere_document_workflow_test python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib postgres_document_publication_workflow -- --nocapture
+            bash scripts/tests/test-ai-index-migration.sh
+      - run:
+          name: C5 manifest-driven finalization
+          no_output_timeout: 30m
+          environment:
+            C5_TEST_PG: "1"
+            PG_HOST: 127.0.0.1
+            PG_PORT: "5432"
+            PG_DATABASE: lumiere
+            PG_USER: lumiere
+            PG_PASSWORD: lumiere
+            PG_TLS_MODE: disable
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::finalization_worker:: -- --nocapture
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib cold_tier::ledger:: -- --nocapture --test-threads=1
+      - run:
+          name: lumiere-codegen unit tests
+          no_output_timeout: 30m
+          command: cargo test --locked -p lumiere-codegen
+      - run:
+          name: Realtime build generation regression
+          command: bash scripts/test-build-rs-generation.sh
+      - run:
+          name: SpacetimeDB Rust generator recovery test
+          command: bash scripts/test-generate-spacetimedb-rust-sdk.sh
+      - run:
+          name: SDK generation preserves unchanged outputs and failed snapshots
+          command: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p '*sdk_generation.py'
+      - run:
+          name: Verify pinned generated contracts and source policy
+          no_output_timeout: 30m
+          command: make check-codegen-pinned
+      - run:
+          name: Ownership and required-test guardrails
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/test-code-ownership.py
+            python3 scripts/check-code-ownership.py
+            python3 scripts/test-required-cargo-tests.py
+      - run:
+          name: api-server reducer contract tests
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib commands::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::operations::tests
+      - run:
+          name: Document evidence ingestion tests
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib evidence_ingestion::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::record_reply::tests
+      - run:
+          name: Assistant guide access, evidence review and save transport
+          no_output_timeout: 30m
+          command: |
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::ai_evidence::tests
+            python3 scripts/run-required-cargo-tests.py --locked -p api-server --lib routes::knowledge_guides::
+            python3 scripts/run-required-cargo-tests.py --locked -p stdb-auth detail_field_access_honors
+      - run:
+          name: Deterministic graduation conformance
+          no_output_timeout: 30m
+          command: cargo test --locked -p ai-gateway --bin gateway deterministic_graduation_conformance_suite
+      - run:
+          name: ai-gateway unit tests
+          no_output_timeout: 30m
+          command: cargo test --locked -p ai-gateway --bin gateway
+      - run:
+          name: Local runner gateway admission
+          no_output_timeout: 30m
+          command: python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --lib local_runner
+      - setup-node
+      - run:
+          name: AI gateway web wire contract
+          no_output_timeout: 30m
+          command: python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway wire_contract_tests -- --ignored
+
+
+      - save-rust-cache: {cache: native-dev, workspace: .}
+
+  contracts-drift:
+    executor: linux
+    steps:
+      - checkout-repo
+      - setup-rust
+      - prepare-contracts
+      - restore-rust-cache: {cache: contracts-tools, workspace: .}
+      - attach_workspace: {at: .}
+      - run:
+          name: Select the development module
+          command: cp .ci/contracts-module-development.wasm .ci/contracts-module.wasm
+      - setup-spacetime
+      - start-stdb
+      - run:
+          name: Publish module to standalone SpacetimeDB
+          no_output_timeout: 30m
+          command: spacetime publish lumiere-ci-contracts --bin-path .ci/contracts-module.wasm --server local --delete-data=always -y --no-config
+      - run:
+          name: Persisted presentation draft revision and isolation proof
+          command: spacetime call lumiere-ci-contracts run_presentation_draft_tests --server local -y --no-config
+      - run:
+          name: Runtime reader tenant isolation and retirement proof
+          command: spacetime call lumiere-ci-contracts run_ai_spend_recovery_tests --server local -y --no-config
+      - run:
+          name: Owner allowance and prepaid native invariants
+          command: |
+            spacetime call lumiere-ci-contracts run_ai_owner_configuration_tests --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_ai_prepaid_tests --server local -y --no-config
+      - run:
+          name: CRM qualification replay and tenant isolation proof
+          command: spacetime call lumiere-ci-contracts run_crm_relational_fk_test --server local -y --no-config
+      - run:
+          name: Farm import source trace and document receipt replay
+          command: |
+            spacetime call lumiere-ci-contracts run_data_ops_commit_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_documents_wave_a_tests --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_documents_wave_b_tests --server local -y --no-config
+      - run:
+          name: Alpha capability saved-effect regressions
+          command: |
+            spacetime call lumiere-ci-contracts run_configured_record_creation_tests --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_accounting_post_invoice_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_all_expenses_tests --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_all_subscriptions_tests --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_documents_wave_c_tests --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_documents_wave_d_tests --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_documents_wave_e_tests --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_core_operational_messaging_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_knowledge_guide_tests --server local -y --no-config
+      - run:
+          name: Register, production, project and period close regressions
+          command: |
+            spacetime call lumiere-ci-contracts run_pos_order_finalize_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_hr_wave_a_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_manufacturing_actual_cost_valuation_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_manufacturing_tracked_output_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_projects_wave_c_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_projects_wave_e_test --server local -y --no-config
+            spacetime call lumiere-ci-contracts run_accounting_period_lock_test --server local -y --no-config
+      - run:
+          name: Native history and complete outcome regression suites
+          no_output_timeout: 30m
+          command: |
+            # Keep these fixtures isolated from the other module acceptance data.
+            spacetime publish lumiere-ci-history --bin-path .ci/contracts-module.wasm --server local --delete-data=always -y --no-config
+            trap 'spacetime delete lumiere-ci-history --server local -y --no-config >/dev/null 2>&1 || true' EXIT
+            spacetime call lumiere-ci-history run_all_core_tests --server local -y --no-config
+            spacetime call lumiere-ci-history run_data_ops_commit_test --server local -y --no-config
+            spacetime call lumiere-ci-history run_inventory_stock_quant_test --server local -y --no-config
+            spacetime call lumiere-ci-history run_all_analytics_tests --server local -y --no-config
+            spacetime call lumiere-ci-history run_crm_opportunity_convert_test --server local -y --no-config
+            spacetime call lumiere-ci-history run_fleet_gap_fixes_test --server local -y --no-config
+            spacetime call lumiere-ci-history run_subscriptions_wave_a_test --server local -y --no-config
+            spacetime call lumiere-ci-history run_accounting_post_invoice_test --server local -y --no-config
+            spacetime call lumiere-ci-history run_all_sales_tests --server local -y --no-config
+            spacetime call lumiere-ci-history run_all_purchasing_tests --server local -y --no-config
+            spacetime call lumiere-ci-history run_all_fleet_tests --server local -y --no-config
+            spacetime call lumiere-ci-history run_all_subscriptions_tests --server local -y --no-config
+            spacetime call lumiere-ci-history run_all_expenses_tests --server local -y --no-config
+      # Full source/schema/manifest comparison against an isolated database;
+      # CI correctness does not depend on a mutable Maincloud deployment.
+      - run:
+          name: Verify standalone STDB matches pinned lumiere-contracts release
+          no_output_timeout: 30m
+          environment:
+            STDB_SCHEMA_SERVER: local
+            STDB_SCHEMA_HOST: http://127.0.0.1:3000
+            # Reuse the exact module published above. The generator otherwise
+            # rebuilds an equivalent release WASM and needlessly adds ~10 min.
+            STDB_GENERATE_WASM: .ci/contracts-module.wasm
+          command: make check-contracts-drift STDB_MODULE=lumiere-ci-contracts
+
+      - save-rust-cache: {cache: contracts-tools, workspace: .}
+
+  frontend:
+    executor: linux
+    steps:
+      - checkout-repo
+      - prepare-contracts
+      - setup-frontend
+      - run:
+          name: Validate frontend build-cache graph
+          working_directory: frontend
+          command: node ../scripts/test-frontend-build-cache.mjs
+      - run:
+          name: Check compact browser operation contracts
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm contracts:check-browser-operations
+      - run:
+          name: Check dashboard source company scope
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm contracts:check-dashboard-scope
+      - run:
+          name: Check accounting double-cast rationales
+          working_directory: frontend
+          command: bash ../scripts/lint-accounting-as-unknown-as.sh
+      - run:
+          name: Opaque record type-debt ratchet
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm type-debt:check
+      - run:
+          name: Enforce shared select controls
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm selects:check
+      - run:
+          name: Enforce shared ERP modals
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm modals:check
+      - run:
+          name: Enforce immutable browser operation transport
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm operation-transport:check
+      - run:
+          name: Enforce COV correctness ownership census
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm cov-correctness:check
+      - run:
+          name: Enforce COV lifecycle evidence matrix
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: |
+            pnpm cov-evidence:check --require-complete
+            pnpm cov-launch-manifest:check
+            (cd .. && python3 -B -m unittest scripts.tests.test_lifecycle_evidence scripts.tests.test_operation_census)
+      - run:
+          name: Verify operation ownership against the current contracts and UI
+          working_directory: frontend/web
+          command: |
+            node --import tsx scripts/track-reducer-coverage.ts --check --census-only
+            python3 -B ../../scripts/generate-operation-census.py --check
+      - run:
+          name: Enforce COV seed and persona inventory
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm cov-seed-inventory:check
+      - run:
+          name: Validate Playwright tests load
+          no_output_timeout: 30m
+          working_directory: frontend/web
+          command: pnpm exec playwright test --list
+      - run:
+          name: Enforce mobile API boundary
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --filter mobile lint
+      - run:
+          name: Unit tests (erp-shared)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir packages/erp-shared test
+      - run:
+          name: Unit tests (offline SQLite projection)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir packages/offline test
+      - run:
+          name: Offline projection emitter tests
+          working_directory: .
+          command: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/tests/test_offline_projection.py
+      - run:
+          name: Unit tests (query-hooks params)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir packages/query-hooks test
+      - run:
+          name: Unit tests (stdb query policies and transport)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir packages/stdb test
+      - run:
+          name: Unit tests (ui)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir packages/ui test
+      - run:
+          name: Unit tests (presentation core)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir packages/presentation-core test
+      - run:
+          name: Automation capability evidence
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir web test:automation
+      - run:
+          name: Unit tests (web BFF helpers)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir web test:unit
+      - run:
+          name: Unit tests (assistant review brief and browser navigation)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: >-
+            pnpm --dir web exec node --import tsx --test
+            lib/changeset-review/import-review-brief.test.ts lib/assistant-webmcp.test.ts
+      - run:
+          name: Unit tests (assistant guide references and persistence helpers)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir web test:assistant-guides
+      - run:
+          name: Reviewed ERP execution and Sales settlement tests
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir web test:reviewed-execution
+      - run:
+          name: Unit tests (accounting and cross-module overview models)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: |
+            pnpm --dir web test:accounting-ui:models
+            pnpm --dir web exec node --import tsx --test 'app/(modules)/accounting/ledger-source-links.test.ts'
+      - run:
+          name: Unit tests (full-history dashboard ranges)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir web test:history-ranges
+      - run:
+          name: Unit tests (productivity workspace models)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir web test:productivity:models
+      - run:
+          name: Verify vendored frontend contracts pin
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm contracts:verify-vendored
+
+  frontend-browser:
+    parameters:
+      group:
+        type: enum
+        enum: [work-board, operations, finance, workspace, visual]
+    executor: linux
+    steps:
+      - checkout-repo
+      - prepare-contracts
+      - setup-frontend
+      - install-playwright-chromium
+      - when:
+          condition: {equal: [<< parameters.group >>, work-board]}
+          steps:
+            - run:
+                name: Offline reader, OPFS recovery and signed grant browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir packages/offline test:browser
+      - when:
+          condition: {equal: [<< parameters.group >>, visual]}
+          steps:
+            - run:
+                name: Web visual and accessibility regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:visual
+      - when:
+          condition: {equal: [<< parameters.group >>, work-board]}
+          steps:
+            - run:
+                name: Shared controls and work-board browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:work-board
+      - when:
+          condition: {equal: [<< parameters.group >>, operations]}
+          steps:
+            - run:
+                name: Chat file import and recovery browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:chat-import
+      - when:
+          condition: {equal: [<< parameters.group >>, operations]}
+          steps:
+            - run:
+                name: Import preview, approval and result recovery browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:import-workflow
+      - when:
+          condition: {equal: [<< parameters.group >>, work-board]}
+          steps:
+            - run:
+                name: Sales workflow browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:sales-workflow
+      - when:
+          condition: {equal: [<< parameters.group >>, finance]}
+          steps:
+            - run:
+                name: Reports workflow browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:reports-ui
+      - when:
+          condition: {equal: [<< parameters.group >>, finance]}
+          steps:
+            - run:
+                name: Payment Operations read-state browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:accounting-operations --grep "payment operations distinguish"
+      - when:
+          condition: {equal: [<< parameters.group >>, finance]}
+          steps:
+            - run:
+                name: Report readiness browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:report-readiness
+      - when:
+          condition: {equal: [<< parameters.group >>, workspace]}
+          steps:
+            - run:
+                name: Productivity workspace browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:productivity-ui
+      - when:
+          condition: {equal: [<< parameters.group >>, workspace]}
+          steps:
+            - run:
+                name: Workspace docks and navigation browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend/web
+                command: pnpm exec playwright test --config playwright.ai-chat.config.ts
+      - when:
+          condition: {equal: [<< parameters.group >>, operations]}
+          steps:
+            - run:
+                name: Product, Fleet and Warehouse browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:product-fleet-warehouse
+      - when:
+          condition: {equal: [<< parameters.group >>, finance]}
+          steps:
+            - run:
+                name: Accounting, forms and shared usability browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend/web
+                environment:
+                  # The dev server drops pages it has not served recently: warm
+                  # the routes these specs open, ending with the first one tested.
+                  ACCOUNTING_UI_WARMUP_ROUTES: /,/style-templates,/personalization,/workflows,/usability-forms,/harness-inspector,/chat-cash-review,/list-toolbar,/authoring-refinement,/guided-workflows
+                command: >-
+                  pnpm exec playwright test --config playwright.accounting-ui.config.ts
+                  accounting-guided-actions.spec.ts alpha-authoring-refinement.spec.ts harness-inspector-ui.spec.ts list-toolbar-ui.spec.ts accounting-ui.spec.ts accounting-workflow-ui.spec.ts invoice-personalization-ui.spec.ts style-templates-ui.spec.ts page-composition-ui.spec.ts
+                  --grep 'accounting-guided-actions\.spec\.ts|alpha-authoring-refinement\.spec\.ts|harness-inspector-ui\.spec\.ts|list-toolbar-ui\.spec\.ts|@dialog-fit|@aside-fit'
+      - when:
+          condition: {equal: [<< parameters.group >>, workspace]}
+          steps:
+            - run:
+                name: Shared overflow and dialog layout browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend/web
+                command: >-
+                  pnpm exec playwright test --config playwright.overflow.config.ts
+      - when:
+          condition: {equal: [<< parameters.group >>, operations]}
+          steps:
+            - run:
+                name: History ranges and company-remount browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                environment:
+                  ACCOUNTING_UI_WARMUP_ROUTES: /insights,/module-insights
+                command: pnpm --dir web test:e2e:history-ranges
+      - when:
+          condition: {equal: [<< parameters.group >>, workspace]}
+          steps:
+            - run:
+                name: Assistant document modal and dedicated-page browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:assistant-guides
+      - when:
+          condition: {equal: [<< parameters.group >>, workspace]}
+          steps:
+            - run:
+                name: Assistant native actions browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:assistant-actions
+      - when:
+          condition: {equal: [<< parameters.group >>, workspace]}
+          steps:
+            - run:
+                name: Overview activation browser regressions
+                no_output_timeout: 30m
+                working_directory: frontend
+                command: pnpm --dir web test:e2e:activation-ui
+      - store_artifacts: {path: frontend/web/test-results}
+
+  frontend-typecheck:
+    # Runs beside the frontend checks rather than after them. Turbo's task cache
+    # and tsc incremental state replay packages a change does not touch.
+    executor: linux
+    steps:
+      - checkout-repo
+      - prepare-contracts
+      - setup-frontend
+      - restore_cache:
+          name: Restore typecheck cache
+          keys:
+            - typecheck-v1-{{ checksum "frontend/pnpm-lock.yaml" }}-{{ checksum "frontend/turbo.json" }}-
+      - run:
+          name: Restore incremental TypeScript state
+          command: |
+            archive=frontend/.turbo/cache/tsbuildinfo.tar
+            if [[ -f "$archive" ]]; then tar -xf "$archive"; fi
+            mkdir -p frontend/.turbo/cache
+      - run:
+          name: Typecheck
+          no_output_timeout: 30m
+          working_directory: frontend
+          # @lumiere/ui's tsc peaks near Node's default ~4 GB heap; give each
+          # process headroom and cap parallelism so two fit in runner memory.
+          environment:
+            NODE_OPTIONS: --max-old-space-size=6144
+          command: pnpm exec turbo run typecheck --cache-dir=.turbo/cache --concurrency=2
+
+
+      - run:
+          name: Collect typecheck state
+          command: |
+            # save_cache paths cannot be globs.
+            find frontend/web frontend/packages -maxdepth 2 -name '*.tsbuildinfo' -not -path '*/node_modules/*' \
+              -print0 | tar --null --files-from=- -cf frontend/.turbo/cache/tsbuildinfo.tar
+      - save_cache:
+          key: typecheck-v1-{{ checksum "frontend/pnpm-lock.yaml" }}-{{ checksum "frontend/turbo.json" }}-{{ .Revision }}
+          paths: [frontend/.turbo/cache]
+
+  owner-report-pdf:
+    executor: linux
+    steps:
+      - checkout-repo
+      - setup-node
+      - run:
+          name: Build Chromium renderer image
+          no_output_timeout: 30m
+          command: docker build --tag lumiere-chromium-worker ./chromium-worker
+      - run:
+          name: Start trusted Chromium renderer
+          command: docker run -d --name chromium-worker -p 8090:8090 lumiere-chromium-worker
+      - run:
+          name: Validate Chromium readiness helper
+          command: node --test chromium-worker/src/readiness.test.mjs chromium-worker/src/print-assets.test.mjs
+      - run:
+          name: Install PDF text extractor
+          command: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run:
+          name: Validate deterministic report fixtures
+          command: PDF_STRUCTURAL_OUTPUT="$GITHUB_WORKSPACE/artifacts/owner-report-pdf" node chromium-worker/scripts/structural-pdf-check.mjs
+      - run:
+          name: Capture renderer logs on failure
+          command: docker logs chromium-worker
+          when: on_fail
+      - store_artifacts: {path: artifacts/owner-report-pdf}
+
+  frontend-i18n:
+    executor: linux
+    steps:
+      - checkout-repo
+      - prepare-contracts
+      - setup-frontend
+      - run:
+          name: i18n (duplicate keys + usage)
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm i18n:check
+
+  params-cohesion:
+    executor: linux
+    steps:
+      - checkout-repo
+      - prepare-contracts
+      - setup-frontend
+      - run:
+          name: Params mapper coverage
+          no_output_timeout: 30m
+          working_directory: frontend/web
+          command: pnpm exec tsx ../../scripts/check-params-mapper-coverage.ts --min-coverage 100 --warn-coverage 100
+
+  semantic-index-q0:
+    executor: linux
+    environment:
+      QDRANT_TEST_URL: http://127.0.0.1:6334
+    steps:
+      - checkout-repo
+      - start-qdrant
+      - setup-rust
+      - prepare-contracts
+      - restore-rust-cache: {cache: semantic-index, workspace: .}
+      - run:
+          name: Semantic index unit tests
+          no_output_timeout: 30m
+          command: |
+            cargo test -p ai-gateway rig_agent::tests
+            cargo test -p ai-gateway tests::semantic_index_startup_failure_is_non_fatal
+            cargo test -p ai-gateway retrieval_policy::tests
+            cargo test -p ai-gateway harness::snapshot::tests
+            cargo test -p ai-gateway harness::daily_briefing::tests
+            cargo test -p ai-gateway routes::context::tests
+            cargo test -p ai-gateway routes::rag::tests
+            cargo test -p ai-gateway skills::briefing::tests
+            cargo test -p ai-gateway tools::erp_search::tests
+      - run:
+          name: Two-organization Qdrant isolation
+          no_output_timeout: 30m
+          command: cargo test -p ai-gateway qdrant_client::tests -- --include-ignored
+
+
+      - save-rust-cache: {cache: semantic-index, workspace: .}
+
+  semantic-index-frontend:
+    executor: linux
+    environment:
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - checkout-repo
+      - prepare-contracts
+      - setup-frontend
+      - run:
+          name: Indexing gate unit test
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --dir web test:unit
+      - run:
+          name: Frontend typecheck
+          no_output_timeout: 30m
+          working_directory: frontend
+          # This job has no incremental-state cache. Check the full project without
+          # retaining build metadata on each cold checkout; CI owns the cached check.
+          command: pnpm --filter ./web exec tsc --noEmit --incremental false
+
+  storage-operator:
+    executor: linux
+    steps:
+      - checkout-repo
+      - run:
+          name: Storage operator tests
+          command: python3 -B -m unittest discover -s scripts/p7 -p '*_test.py' -v
+      - run:
+          name: Validate alerts
+          command: docker run --rm --entrypoint /bin/promtool -v "$PWD/scripts/p7:/rules:ro" prom/prometheus:v3.5.0 check rules /rules/alerts.yml
+
+  stdb-recovery-drill:
+    executor: linux
+    steps:
+      - checkout-repo
+      - setup-rust: {targets: wasm32-unknown-unknown}
+      - run:
+          name: Build the synthetic database module
+          no_output_timeout: 30m
+          command: cargo build --locked --release --target wasm32-unknown-unknown --manifest-path scripts/tests/fixtures/stdb-production-upgrade/Cargo.toml
+      - run:
+          name: Build the opt-in recovery image
+          no_output_timeout: 30m
+          command: docker build --file Dockerfile.spacetimedb-recovery --tag lumiere-stdb-recovery-test .
+      - run:
+          name: Exercise S3 capture and isolated restore
+          no_output_timeout: 30m
+          command: |
+            bash scripts/tests/test-railway-stdb-recovery-engine.sh \
+              lumiere-stdb-recovery-test \
+              scripts/tests/fixtures/stdb-production-upgrade/target/wasm32-unknown-unknown/release/lumiere_upgrade_baseline.wasm
+
+  e2e-smoke:
+    # The setup job sets `parallelism` and E2E_CONFIGS_BASE64: one lane per
+    # container, each with its own SpacetimeDB, PostgreSQL and seed data.
+    executor: linux
+    parallelism: 1
+    environment:
+      E2E_CONFIGS_BASE64: ""
+      STDB_MODULE: lumiere-v1-j1uo0
+      STDB_HOST: http://127.0.0.1:3000
+      E2E_WEB_PORT: "3100"
+      E2E_API_PORT: "8082"
+    steps:
+      - checkout-repo
+      - run:
+          name: Select this container's lane
+          command: python3 .circleci/scripts/e2e-lane.py
+      - start-postgres
+      - setup-spacetime
+      - setup-frontend
+      - run:
+          name: Test Playwright performance helpers
+          no_output_timeout: 30m
+          working_directory: frontend/web
+          command: |
+            [[ "$LANE_FIRST" == 1 ]] || exit 0
+            node --import tsx scripts/playwright-timing-reporter.test.ts
+      - run:
+          name: Verify planned coverage against Playwright discovery
+          no_output_timeout: 30m
+          command: |
+            [[ "$LANE_BALANCED:$LANE_FIRST" == 1:1 ]] || exit 0
+            python3 scripts/verify-playwright-shards.py --matrix "$MATRIX_CONFIGS"
+      - install-playwright-chromium
+      - run:
+          name: Install quotation PDF renderer
+          environment:
+            PUPPETEER_SKIP_DOWNLOAD: "true"
+          command: |
+            pnpm --dir chromium-worker install --frozen-lockfile
+            mkdir -p .tmp/e2e
+      - run:
+          name: Start the quotation PDF renderer
+          background: true
+          command: |
+            browser_path="$(pnpm --dir frontend/web exec node -e 'process.stdout.write(require("@playwright/test").chromium.executablePath())')"
+            PORT=8090 PUPPETEER_EXECUTABLE_PATH="$browser_path" \
+              exec node chromium-worker/src/server.ts >.tmp/e2e/pdf-renderer.log 2>&1
+      - run:
+          name: Wait for the quotation PDF renderer
+          command: |
+            for attempt in {1..60}; do
+              if curl --fail --silent http://127.0.0.1:8090/health/ready >/dev/null; then
+                echo 'LUMIERE_REPORT_RENDERER_URL=http://127.0.0.1:8090' >>"$GITHUB_ENV"
+                exit 0
+              fi
+              sleep 1
+            done
+            cat .tmp/e2e/pdf-renderer.log
+            exit 1
+      - run:
+          name: Run BASE-05 pretenant static/native gates
+          no_output_timeout: 30m
+          command: |
+            [[ "$LANE_SUITE" == pretenant ]] || exit 0
+            bash .circleci/scripts/setup-rust.sh
+            bash .circleci/scripts/prepare-contracts.sh
+            export PATH="$RUNNER_TEMP/contracts-ripgrep:$PATH"
+            make contracts-staging-from-pinned
+            cargo check --locked --manifest-path spacetimedb/Cargo.toml --tests
+            make pretenant-cert-native
+            make check-codegen-pinned
+            cd frontend/web
+            pnpm typecheck
+      # Install after optional native gates. Cargo cache restoration and checks
+      # can write target directories, so the verified E2E WASM must win last.
+      - attach_workspace: {at: .}
+      - run:
+          name: Install and verify exact-commit E2E artifacts
+          command: scripts/e2e-ci-artifact.sh install "$GITHUB_SHA"
+      - run:
+          name: Verify API outage control prerequisites
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            pnpm --dir frontend/web exec node --import tsx tests/e2e/api-outage.unit.ts
+            sudo -n iptables --version
+      - run:
+          name: Run make e2e-smoke
+          no_output_timeout: 30m
+          environment:
+            # One worker preserves shared-fixture ordering within each isolated DB.
+            E2E_WORKERS: "1"
+            E2E_BROWSER_READY: "1"
+            PLAYWRIGHT_TIMINGS_OUTPUT: playwright-timings.json
+            E2E_PREBUILT: "1"
+            # This lane owns a native loopback API, not the local Compose service.
+            E2E_API_OUTAGE_MODE: loopback-reject
+            NEXT_PUBLIC_STDB_MODULE: lumiere-v1-j1uo0
+            NEXT_PUBLIC_STDB_HOST: http://127.0.0.1:3000
+            PG_HOST: 127.0.0.1
+            PG_PORT: "5432"
+            PG_DATABASE: lumiere
+            PG_USER: lumiere
+            PG_PASSWORD: lumiere
+            PG_TLS_MODE: disable
+          command: |
+            set -euo pipefail
+            export E2E_SUITE="$LANE_SUITE" E2E_CLEAR_DB="$LANE_CLEAR_DB" E2E_SHARD="$LANE_SHARD"
+            export E2E_SPEC_FILES="$LANE_SPECS" E2E_PARTITION="$LANE_PARTITION"
+            export E2E_ALPHA_FIRST_SALE_CI_FIXTURE="$LANE_FIRST_SALE_FIXTURE"
+            export E2E_ARTIFACT_EXPECTED_SHA="$GITHUB_SHA"
+            # Makefile defaults to a macOS dev PATH; use the runner PATH in CI.
+            export E2E_PATH="$PATH"
+            echo "E2E_SUITE=${E2E_SUITE} E2E_CLEAR_DB=${E2E_CLEAR_DB} E2E_SHARD=${E2E_SHARD} E2E_SPEC_FILES=${E2E_SPEC_FILES}"
+            make e2e-smoke | tee "$RUNNER_TEMP/e2e-smoke.log"
+            if [ "${E2E_RUN_DOMAIN_AGGREGATES:-0}" = "1" ]; then
+              for marker in \
+                "[e2e] Calling run_all_inventory_tests aggregate..." \
+                "[e2e] Calling run_all_analytics_tests aggregate..." \
+                "[e2e] Inventory and Analytics aggregate tests passed."; do
+                if ! grep -Fxq "$marker" "$RUNNER_TEMP/e2e-smoke.log"; then
+                  echo "Requested domain certification missing: $marker"
+                  exit 1
+                fi
+              done
+            fi
+      - run:
+          name: Collect Playwright timings
+          when: always
+          command: |
+            mkdir -p ".ci/lifecycle-timings/$LANE_NAME"
+            if [[ -f frontend/web/playwright-timings.json ]]; then
+              cp frontend/web/playwright-timings.json ".ci/lifecycle-timings/$LANE_NAME/"
+            fi
+      - store_artifacts: {path: .ci/lifecycle-timings}
+      - store_artifacts: {path: frontend/web/playwright-report}
+      - store_artifacts: {path: .tmp/e2e}
+      - persist_to_workspace:
+          root: .
+          paths: [.ci/lifecycle-timings]
+
+  guide-lifecycle:
+    executor: linux
+    environment:
+      STDB_HOST: http://127.0.0.1:3000
+      STDB_MODULE: lumiere-v1-local-e2e
+      LUMIERE_API_SERVER_URL: http://127.0.0.1:8082
+      PG_HOST: 127.0.0.1
+      PG_PORT: "5432"
+      PG_DATABASE: lumiere
+      PG_USER: lumiere
+      PG_PASSWORD: lumiere
+      PG_TLS_MODE: disable
+    steps:
+      - checkout-repo
+      - start-postgres
+      - setup-node: {version: "22"}
+      - setup-spacetime
+      - setup-rust
+      - prepare-contracts
+      - restore-rust-cache: {cache: native-dev, workspace: .}
+      - run:
+          name: Prepare pinned contracts and compile actual guide retrieval probe
+          no_output_timeout: 30m
+          command: |
+            make contracts-staging-from-pinned
+            cargo test --locked -p ai-gateway --bin gateway real_authority_guides_lifecycle --no-run
+      - attach_workspace: {at: .}
+      - run:
+          name: Install and verify exact-commit E2E artifacts
+          command: scripts/e2e-ci-artifact.sh install "$GITHUB_SHA"
+      - run:
+          name: Run actual authenticated save, retrieval, revocation and restart lifecycle
+          command: |
+            node --test scripts/tests/test-guide-lifecycle.mjs
+            node scripts/run-guide-lifecycle.mjs
+      - store_artifacts: {path: .tmp/guide-lifecycle}
+
+  assistant-history:
+    executor: linux
+    environment:
+      STDB_HOST: http://127.0.0.1:3000
+      STDB_MODULE: lumiere-v1-local-e2e
+      LUMIERE_API_SERVER_URL: http://127.0.0.1:8082
+      LUMIERE_AI_GATEWAY_URL: http://127.0.0.1:8080
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3100
+      PG_HOST: 127.0.0.1
+      PG_PORT: "5432"
+      PG_DATABASE: lumiere
+      PG_USER: lumiere
+      PG_PASSWORD: lumiere
+      PG_TLS_MODE: disable
+      QDRANT_URL: http://127.0.0.1:6334
+    steps:
+      - checkout-repo
+      - start-postgres
+      - start-qdrant
+      - setup-frontend
+      - setup-spacetime
+      - setup-rust
+      - prepare-contracts
+      - restore-rust-cache: {cache: native-dev, workspace: .}
+      - run:
+          name: Build Gateway and verify bounded context assembly
+          no_output_timeout: 30m
+          command: |
+            make contracts-staging-from-pinned
+            cargo build --locked -p ai-gateway --bin gateway
+            python3 scripts/run-required-cargo-tests.py --locked -p ai-gateway --bin gateway routes::rag::conversation::tests
+      - install-playwright-chromium
+      - attach_workspace: {at: .}
+      - run:
+          name: Verify the exact-commit E2E artifacts
+          command: scripts/e2e-ci-artifact.sh install "$GITHUB_SHA"
+      - run:
+          name: Measure the authenticated long-thread lifecycle
+          command: node scripts/run-assistant-history-load.mjs
+      - run:
+          name: Collect acceptance evidence
+          when: always
+          command: |
+            mkdir -p .ci/assistant-history
+            find .tmp/assistant-history frontend/web/test-results/assistant-history -type f \
+              \( -name acceptance.json -o -name browser-heap.json -o -name alpha-history-surfaces.json \) \
+              -exec cp --parents {} .ci/assistant-history/ \; || true
+      - store_artifacts: {path: .ci/assistant-history}
+
+  image-stdb-publisher:
+    parameters: &image-parameters
+      push:
+        type: enum
+        enum: ["true", "false"]
+        default: "false"
+      automatic-release:
+        type: boolean
+        default: false
+    executor: linux
+    steps:
+      - checkout-repo
+      - when:
+          condition: << parameters.automatic-release >>
+          steps: [stop-if-superseded]
+      - attach_workspace: {at: .}
+      - run:
+          name: Select the production module
+          command: cp .ci/contracts-module-production.wasm .ci/contracts-module.wasm
+      - setup-spacetime
+      - setup-rust: {targets: wasm32-unknown-unknown}
+      - run:
+          name: Verify populated production schema upgrade
+          command: python3 scripts/test-stdb-production-upgrade.py .ci/contracts-module.wasm
+      - run:
+          name: Verify production module provisioning in an isolated database
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            spacetime start --listen-addr 127.0.0.1:3000 > "$RUNNER_TEMP/stdb-provisioning.log" 2>&1 &
+            task_server_pid=$!
+            trap 'kill "$task_server_pid" 2>/dev/null || true' EXIT
+            for attempt in {1..60}; do
+              if curl -fsS -X POST http://127.0.0.1:3000/v1/identity >/dev/null; then break; fi
+              sleep 1
+            done
+            spacetime publish lumiere-provisioning-test --bin-path .ci/contracts-module.wasm --server local -y --no-config
+            if spacetime call lumiere-provisioning-test dev_promote_caller_superuser --server local -y --no-config; then
+              echo 'Production module must reject dev privilege escalation' >&2
+              exit 1
+            fi
+            if spacetime call lumiere-provisioning-test test_bootstrap_new_tenant_records_complete_commit --server local -y --no-config; then
+              echo 'Production module must not expose test reducers' >&2
+              exit 1
+            fi
+      - run:
+          name: Build publisher image
+          no_output_timeout: 30m
+          environment:
+            IMAGE_SERVICE: spacetimedb-publisher
+            IMAGE_CONTEXT: .
+            IMAGE_FILE: Dockerfile.spacetimedb-publisher-artifact
+            IMAGE_PUSH: << parameters.push >>
+            IMAGE_VERIFY: .circleci/scripts/verify-publisher-image.sh
+          command: |
+            read -r module_sha _ < <(sha256sum .ci/contracts-module.wasm)
+            bash .circleci/scripts/build-image.sh \
+              --label "io.lumiere.spacetimedb.module-sha256=$module_sha"
+      - show-summary
+
+  release-stack:
+    # One ordered release of the whole stack. The workflow entries hold the
+    # production lock (`serial-group`) for the duration of the job.
+    parameters:
+      automatic:
+        description: Release of the current main revision, gated by this pipeline
+        type: boolean
+        default: false
+      environment:
+        type: string
+        default: production
+    executor: linux
+    environment:
+      RAILWAY_PROJECT_ID: cc695d4b-030c-43e3-bbd6-a41095b09257
+      RAILWAY_CLI_VERSION: 5.67.1
+      RAILWAY_NO_AUTO_UPDATE: "1"
+      RAILWAY_CALLER: circleci:release-stack
+      CIRCLE_PROJECT_SLUG: << pipeline.project.slug >>
+      RELEASE_ROOT: .
+    steps:
+      - checkout-repo:
+          revision: << pipeline.parameters.release-sha >>
+      - when:
+          condition: << parameters.automatic >>
+          steps:
+            - stop-if-superseded
+            - run:
+                name: Resolve automatic release inputs
+                command: |
+                  # AI is already active in production and must receive shared
+                  # auth updates. Worker activation comes from the context.
+                  {
+                    echo 'export REQUIRE_CURRENT_MAIN=true'
+                    # `requires: [ci-gate, e2e-gate]` proved this exact commit.
+                    echo 'export REQUIRE_RELEASE_GATES=false'
+                    echo 'export RAILWAY_EXPECTED_REGION=europe-west4-drams3a'
+                    echo 'export RUST_RUNTIME_IMAGE="${RUST_RUNTIME_IMAGE:-}"'
+                    echo 'export RAILWAY_ENABLE_AI=true'
+                    echo 'export RAILWAY_ENABLE_INTEGRATIONS="${RAILWAY_ENABLE_INTEGRATIONS:-false}"'
+                    echo 'export RAILWAY_ENABLE_OWNER_REPORTS="${RAILWAY_ENABLE_OWNER_REPORTS:-false}"'
+                    echo 'export EDGE_READINESS_URL=https://api-gateway-production-d680.up.railway.app/health/ready'
+                  } >> "$BASH_ENV"
+      - unless:
+          condition: << parameters.automatic >>
+          steps:
+            - run:
+                name: Resolve manual release inputs
+                environment:
+                  INPUT_REGION: << pipeline.parameters.expected-region >>
+                  INPUT_IMAGE: << pipeline.parameters.rust-runtime-image >>
+                  INPUT_AI: << pipeline.parameters.enable-ai >>
+                  INPUT_INTEGRATIONS: << pipeline.parameters.enable-integrations >>
+                  INPUT_OWNER_REPORTS: << pipeline.parameters.enable-owner-reports >>
+                  INPUT_EDGE_URL: << pipeline.parameters.edge-readiness-url >>
+                  INPUT_GATES: << pipeline.parameters.require-release-gates >>
+                command: |
+                  {
+                    echo 'export REQUIRE_CURRENT_MAIN=false'
+                    printf 'export REQUIRE_RELEASE_GATES=%q\n' "$INPUT_GATES"
+                    printf 'export RAILWAY_EXPECTED_REGION=%q\n' "$INPUT_REGION"
+                    printf 'export RUST_RUNTIME_IMAGE=%q\n' "$INPUT_IMAGE"
+                    printf 'export RAILWAY_ENABLE_AI=%q\n' "$INPUT_AI"
+                    printf 'export RAILWAY_ENABLE_INTEGRATIONS=%q\n' "$INPUT_INTEGRATIONS"
+                    printf 'export RAILWAY_ENABLE_OWNER_REPORTS=%q\n' "$INPUT_OWNER_REPORTS"
+                    printf 'export EDGE_READINESS_URL=%q\n' "$INPUT_EDGE_URL"
+                  } >> "$BASH_ENV"
+      - run:
+          name: Map context values to release variables
+          environment:
+            TARGET_ENVIRONMENT: << parameters.environment >>
+          command: |
+            {
+              printf 'export RAILWAY_ENVIRONMENT=%q\n' "$TARGET_ENVIRONMENT"
+              echo 'export RELEASE_SHA="$GITHUB_SHA"'
+              # Unset optional URLs must still be defined: scripts run with -u.
+              for name in API AI CHROMIUM OWNER_REPORT WORKFLOW PROJECTION \
+                EXPENSE_INTEGRATION HR_INTEGRATION PROJECT_INTEGRATION WEB; do
+                echo "export ${name}_READINESS_URL=\"\${RAILWAY_${name}_READINESS_URL:-}\""
+              done
+            } >> "$BASH_ENV"
+      - run:
+          name: Validate immutable release input
+          command: |
+            set -euo pipefail
+            [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+              echo "release_sha must be a lowercase full 40-character commit SHA" >&2
+              exit 1
+            }
+            [[ "$RAILWAY_EXPECTED_REGION" =~ ^[a-z0-9-]+$ ]] || {
+              echo "expected_region contains unsupported characters" >&2
+              exit 1
+            }
+            [[ -z "$RUST_RUNTIME_IMAGE" || "$RUST_RUNTIME_IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || {
+              echo "rust_runtime_image must be an immutable lowercase GHCR digest" >&2
+              exit 1
+            }
+            : "${RAILWAY_TOKEN:?Configure RAILWAY_TOKEN in the CircleCI context for this environment}"
+            : "${API_READINESS_URL:?Configure RAILWAY_API_READINESS_URL in the CircleCI context for this environment}"
+            if [[ "$RAILWAY_ENVIRONMENT" == production && -z "$EDGE_READINESS_URL" ]]; then
+              echo "Production releases require edge_readiness_url" >&2
+              exit 1
+            fi
+            if [[ "$RAILWAY_ENVIRONMENT" == production && "$RAILWAY_ENABLE_INTEGRATIONS" == true ]]; then
+              for readiness_name in \
+                EXPENSE_INTEGRATION_READINESS_URL \
+                HR_INTEGRATION_READINESS_URL \
+                PROJECT_INTEGRATION_READINESS_URL; do
+                [[ -n "${!readiness_name}" ]] || {
+                  echo "Production releases require $readiness_name" >&2
+                  exit 1
+                }
+              done
+            fi
+      - setup-node: {version: "26"}
+      - run:
+          name: Verify production ancestry
+          command: |
+            set -euo pipefail
+            test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+            if [[ "$RAILWAY_ENVIRONMENT" == production ]]; then
+              git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+              if [[ "$REQUIRE_CURRENT_MAIN" == true && "$RELEASE_SHA" != "$(git rev-parse origin/main)" ]]; then
+                echo "A newer main revision superseded this automatic release; refusing to roll production back" >&2
+                exit 1
+              fi
+              git merge-base --is-ancestor HEAD origin/main || {
+                echo "Production releases must be main or an ancestor of main" >&2
+                exit 1
+              }
+            fi
+      - run:
+          name: Install pinned Railway CLI
+          no_output_timeout: 30m
+          command: npm install --global "@railway/cli@$RAILWAY_CLI_VERSION"
+      - run:
+          name: Gate anonymous release image pulls and revisions
+          no_output_timeout: 30m
+          command: bash scripts/railway-release-images.sh
+      - run:
+          name: Verify Railway access and context
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            # Project tokens cannot query the account workspaces used by `link`.
+            # Verify access against the explicit release project and environment.
+            railway service list \
+              --project "$RAILWAY_PROJECT_ID" \
+              --environment "$RAILWAY_ENVIRONMENT" \
+              --json | jq '[.[] | {id, name}]'
+      - run:
+          name: Verify production Railway topology and worker configuration
+          no_output_timeout: 30m
+          command: |
+            [[ "$RAILWAY_ENVIRONMENT" == production ]] || exit 0
+            set -euo pipefail
+            bash scripts/railway-production-preflight.sh \
+              infra/railway/production-eu-services.json
+      - run:
+          name: Phase 1 — gate EU infrastructure
+          no_output_timeout: 30m
+          command: >-
+            bash scripts/railway-stack-release.sh gate
+            Postgres spacetimedb kong-postgres
+      - run:
+          name: Phase 1 AI gate — vector store
+          no_output_timeout: 30m
+          command: |
+            [[ "$RAILWAY_ENABLE_AI" == true ]] || exit 0
+            bash scripts/railway-stack-release.sh gate qdrant
+      - run:
+          name: Pre-write gate — recheck superseded main and exact-commit CI + E2E
+          command: |
+            [[ "$RAILWAY_ENVIRONMENT" == production ]] || exit 0
+            set -euo pipefail
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            if [[ "$REQUIRE_CURRENT_MAIN" == true && "$RELEASE_SHA" != "$(git rev-parse origin/main)" ]]; then
+              echo "A newer main revision superseded this automatic release before production writes; aborting." >&2
+              exit 1
+            fi
+            if [[ "$REQUIRE_RELEASE_GATES" == true ]]; then
+              python3 -B "$CI_DIR/scripts/verify-release-gates.py" \
+                --sha "$RELEASE_SHA" \
+                --branch main \
+                --summary "$GITHUB_STEP_SUMMARY"
+            fi
+      - run:
+          name: Phase 2 — publish and verify SpacetimeDB module
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh promote-publisher spacetimedb-publisher
+      # Import writes stay paused from before the schema changes until the new
+      # API server serves the expected catalog. A failure in any step between
+      # these two leaves the pause on; it is only lifted by the step below.
+      - run:
+          name: Phase 2b — pause Sales and Warehouse import writes
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh set-import-pause api-server on
+      - run:
+          name: Phase 3 — apply PostgreSQL storage migrations from shared runtime image
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh redeploy-storage storage-migrate
+      - run:
+          name: Phase 4 — deploy Chromium worker
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh promote-image chromium-worker "$CHROMIUM_IMAGE"
+      - run:
+          name: Phase 4 gate — Chromium readiness
+          no_output_timeout: 30m
+          command: |
+            [[ -n "$CHROMIUM_READINESS_URL" ]] || exit 0
+            bash scripts/railway-stack-release.sh probe "chromium=$CHROMIUM_READINESS_URL"
+      - run:
+          name: Phase 5 — deploy API server from shared runtime image
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh redeploy-source api-server
+      - run:
+          name: Phase 5 gate — API readiness
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh probe "api-server=$API_READINESS_URL"
+      - run:
+          name: Phase 5 gate — served migration catalog version
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            expected="$(jq -er '.durable_postgres.application_catalog_version' release-compatibility-manifest.json)"
+            bash scripts/railway-stack-release.sh verify-catalog "api-server=$API_READINESS_URL" "$expected"
+      - run:
+          name: Phase 5 resume — lift import pause
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh set-import-pause api-server off
+      - run:
+          name: Phase 6 — deploy AI gateway from shared runtime image
+          no_output_timeout: 30m
+          command: |
+            [[ "$RAILWAY_ENABLE_AI" == true ]] || exit 0
+            bash scripts/railway-stack-release.sh redeploy-source ai-gateway
+      - run:
+          name: Phase 6 gate — AI readiness
+          no_output_timeout: 30m
+          command: |
+            [[ "$RAILWAY_ENABLE_AI" == true && -n "$AI_READINESS_URL" ]] || exit 0
+            bash scripts/railway-stack-release.sh probe "ai-gateway=$AI_READINESS_URL"
+      - run:
+          name: Phase 7 — deploy projection worker from shared runtime image
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh redeploy-source projection-worker
+      - run:
+          name: Phase 7 gate — projection readiness
+          no_output_timeout: 30m
+          command: |
+            [[ -n "$PROJECTION_READINESS_URL" ]] || exit 0
+            bash scripts/railway-stack-release.sh probe "projection=$PROJECTION_READINESS_URL"
+      - run:
+          name: Phase 8 — deploy workflow and owner-report workers from shared runtime image
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh redeploy-source workflow-worker
+      - run:
+          name: Phase 8 — deploy provisioned owner-report worker
+          no_output_timeout: 30m
+          command: |
+            [[ "$RAILWAY_ENABLE_OWNER_REPORTS" == true ]] || exit 0
+            bash scripts/railway-stack-release.sh redeploy-source owner-report-worker
+      - run:
+          name: Phase 8 gate — workflow and owner-report readiness
+          no_output_timeout: 30m
+          command: |
+            [[ -n "$WORKFLOW_READINESS_URL" || ( "$RAILWAY_ENABLE_OWNER_REPORTS" == true && -n "$OWNER_REPORT_READINESS_URL" ) ]] || exit 0
+            set -euo pipefail
+            probes=()
+            [[ "$RAILWAY_ENABLE_OWNER_REPORTS" != true || -z "$OWNER_REPORT_READINESS_URL" ]] || probes+=("owner-report=$OWNER_REPORT_READINESS_URL")
+            [[ -z "$WORKFLOW_READINESS_URL" ]] || probes+=("workflow=$WORKFLOW_READINESS_URL")
+            bash scripts/railway-stack-release.sh probe "${probes[@]}"
+      - run:
+          name: Phase 9 — deploy production integration workers from shared runtime image
+          no_output_timeout: 30m
+          command: |
+            [[ "$RAILWAY_ENVIRONMENT:$RAILWAY_ENABLE_INTEGRATIONS" == production:true ]] || exit 0
+            bash scripts/railway-stack-release.sh redeploy-source \
+              expense-integration-worker hr-integration-worker project-integration-worker
+      - run:
+          name: Phase 9 gate — production integration-worker readiness
+          no_output_timeout: 30m
+          command: |
+            [[ "$RAILWAY_ENVIRONMENT:$RAILWAY_ENABLE_INTEGRATIONS" == production:true ]] || exit 0
+            set -euo pipefail
+            bash scripts/railway-stack-release.sh probe \
+              "expense-integration=$EXPENSE_INTEGRATION_READINESS_URL" \
+              "hr-integration=$HR_INTEGRATION_READINESS_URL" \
+              "project-integration=$PROJECT_INTEGRATION_READINESS_URL"
+      - run:
+          name: Phase 10 — deploy web
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh promote-image web "$WEB_IMAGE"
+      - run:
+          name: Phase 10 gate — web readiness
+          no_output_timeout: 30m
+          command: |
+            [[ -n "$WEB_READINESS_URL" ]] || exit 0
+            bash scripts/railway-stack-release.sh probe "web=$WEB_READINESS_URL"
+      - run:
+          name: Phase 11 — deploy API gateway last
+          no_output_timeout: 30m
+          command: bash scripts/railway-stack-release.sh promote-image api-gateway "$API_GATEWAY_IMAGE"
+      - run:
+          name: Phase 11 gate — public edge readiness
+          no_output_timeout: 30m
+          command: |
+            [[ -n "$EDGE_READINESS_URL" ]] || exit 0
+            bash scripts/railway-stack-release.sh probe "api-gateway=$EDGE_READINESS_URL"
+      - run:
+          name: Failure diagnostics
+          no_output_timeout: 30m
+          command: |
+            set +e
+            for service in \
+              Postgres kong-postgres qdrant spacetimedb spacetimedb-publisher storage-migrate \
+              api-server ai-gateway chromium-worker owner-report-worker \
+              workflow-worker projection-worker expense-integration-worker \
+              hr-integration-worker project-integration-worker web api-gateway; do
+              echo "=== $service deployments"
+              railway deployment list \
+                --project "$RAILWAY_PROJECT_ID" \
+                --environment "$RAILWAY_ENVIRONMENT" \
+                --service "$service" \
+                --limit 3 \
+                --json | jq '.'
+              done
+          when: on_fail
+
+  release-web:
+    executor: linux
+    environment:
+      RAILWAY_PROJECT_ID: cc695d4b-030c-43e3-bbd6-a41095b09257
+      RAILWAY_CLI_VERSION: 5.67.1
+      RAILWAY_NO_AUTO_UPDATE: "1"
+      RAILWAY_ENVIRONMENT: production
+      RAILWAY_SERVICE_NAME: web
+    steps:
+      - checkout-repo:
+          revision: << pipeline.parameters.release-sha >>
+      - run:
+          name: Select the release revision
+          command: echo 'export RELEASE_SHA="$GITHUB_SHA"' >> "$BASH_ENV"
+      - run:
+          name: Verify checked-out commit
+          command: |
+            set -euo pipefail
+            test "$(git rev-parse HEAD)" = "${RELEASE_SHA,,}"
+            if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+              git fetch --no-tags --unshallow origin +refs/heads/main:refs/remotes/origin/main
+            else
+              git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            fi
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "Production releases must be the current main commit or an ancestor of main" >&2
+              exit 1
+            fi
+      - setup-frontend
+      - run:
+          name: Build standalone web server
+          no_output_timeout: 30m
+          working_directory: frontend
+          command: pnpm --filter ./web build
+      - run:
+          name: Assemble copy-only Railway context
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            release_root="$RUNNER_TEMP/railway-web-$RELEASE_SHA"
+            runtime_root="$release_root/frontend/runtime"
+            dockerfile="$release_root/frontend/web/Dockerfile"
+
+            rm -rf "$release_root"
+            mkdir -p "$runtime_root" "$(dirname "$dockerfile")"
+            cp -a frontend/web/.next/standalone/. "$runtime_root/"
+            mkdir -p "$runtime_root/frontend/web/.next"
+            cp -a frontend/web/.next/static "$runtime_root/frontend/web/.next/static"
+            if [[ -d frontend/web/public ]]; then
+              cp -a frontend/web/public "$runtime_root/frontend/web/public"
+            fi
+
+            test -f "$runtime_root/frontend/web/server.js"
+            node frontend/web/scripts/write-release-acceptance-manifest.mjs \
+              "$runtime_root/frontend/web/release-acceptance.json" "$(git rev-parse HEAD)"
+            cp "$CI_DIR/railway/web-standalone.Dockerfile" "$dockerfile"
+            cp frontend/web/scripts/doppler-entrypoint.sh "$release_root/frontend/web/doppler-entrypoint.sh"
+
+            # The service is configured with rootDirectory=/frontend and
+            # dockerfilePath=web/Dockerfile, so preserve that archive layout.
+            printf 'export RELEASE_ROOT=%q\n' "$release_root" >> "$BASH_ENV"
+      - run:
+          name: Remove dangling symlinks from release context
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            # Next standalone output can leave pnpm symlinks (e.g. .pnpm/node_modules/semver)
+            # whose targets were not traced; `railway up` aborts indexing on them.
+            find "$RELEASE_ROOT" -xtype l -print -delete
+      - run:
+          name: Add Railway config-as-code to release context
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            # Config-as-code overrides dashboard settings. The web service still carries a
+            # leftover Railpack start command (`pnpm --filter ./web start`) that replaces the
+            # image CMD, and the standalone image has no pnpm. Pin the builder and the start
+            # command to what .circleci/railway/web-standalone.Dockerfile ships.
+            jq -n '{
+              "$schema": "https://railway.com/railway.schema.json",
+              build: {builder: "DOCKERFILE", dockerfilePath: "web/Dockerfile"},
+              deploy: {startCommand: "node frontend/web/server.js"}
+            }' > "$RELEASE_ROOT/railway.json"
+            cp "$RELEASE_ROOT/railway.json" "$RELEASE_ROOT/frontend/railway.json"
+      - run:
+          name: Verify release context contains no credentials
+          command: |
+            set -euo pipefail
+            test ! -e "$RELEASE_ROOT/.git"
+            test ! -e "$RELEASE_ROOT/.ssh"
+            if find "$RELEASE_ROOT" -type f \( -name 'id_ed25519' -o -name '*.pem' \) -print -quit | grep -q .; then
+              echo "credential-like file found in Railway release context" >&2
+              exit 1
+            fi
+      - run:
+          name: Install pinned Railway CLI
+          no_output_timeout: 30m
+          command: npm install --global "@railway/cli@$RAILWAY_CLI_VERSION"
+      - run:
+          name: Deploy and verify terminal success
+          no_output_timeout: 30m
+          command: |
+            set -euo pipefail
+            : "${RAILWAY_TOKEN:?Configure RAILWAY_TOKEN in the railway-production context}"
+
+            services="$(railway service list \
+              --project "$RAILWAY_PROJECT_ID" \
+              --environment "$RAILWAY_ENVIRONMENT" \
+              --json)"
+            service_count="$(jq --arg name "$RAILWAY_SERVICE_NAME" \
+              '[.[] | select(.name == $name)] | length' < <(printf "%s" "$services"))"
+            [[ "$service_count" == 1 ]] || {
+              echo "Expected exactly one production Railway service named $RAILWAY_SERVICE_NAME; found $service_count" >&2
+              exit 1
+            }
+            railway_service_id="$(jq -r --arg name "$RAILWAY_SERVICE_NAME" \
+              '.[] | select(.name == $name) | .id' < <(printf "%s" "$services"))"
+
+            before_ids="$(railway deployment list --service "$railway_service_id" --environment "$RAILWAY_ENVIRONMENT" --limit 100 --json | jq -c 'map(.id)')"
+
+            railway up "$RELEASE_ROOT" \
+              --path-as-root \
+              --detach \
+              --project "$RAILWAY_PROJECT_ID" \
+              --environment "$RAILWAY_ENVIRONMENT" \
+              --service "$railway_service_id" \
+              --message "web release $RELEASE_SHA"
+
+            deployment_id=""
+            for attempt in {1..30}; do
+              deployments="$(railway deployment list --service "$railway_service_id" --environment "$RAILWAY_ENVIRONMENT" --limit 10 --json)"
+              deployment_id="$(jq -r --argjson before_ids "$before_ids" '[.[] | select(.id as $candidate | ($before_ids | index($candidate) | not))][0].id // empty' < <(printf "%s" "$deployments"))"
+              [[ -n "$deployment_id" ]] && break
+              sleep 5
+            done
+            if [[ -z "$deployment_id" ]]; then
+              echo "Railway accepted the upload but no new deployment appeared" >&2
+              exit 1
+            fi
+
+            for attempt in {1..180}; do
+              deployments="$(railway deployment list --service "$railway_service_id" --environment "$RAILWAY_ENVIRONMENT" --limit 20 --json)"
+              status="$(jq -r --arg id "$deployment_id" '.[] | select(.id == $id) | .status' < <(printf "%s" "$deployments"))"
+              echo "Railway deployment $deployment_id: ${status:-not-listed}"
+              case "$status" in
+                SUCCESS)
+                  exit 0
+                  ;;
+                FAILED|CRASHED|REMOVED|CANCELED|CANCELLED|SKIPPED|OOM_KILLED)
+                  echo "Railway deployment ended in $status" >&2
+                  exit 1
+                  ;;
+              esac
+              sleep 10
+            done
+
+            echo "Timed out waiting for Railway deployment $deployment_id" >&2
+            exit 1
+
+  contracts-module:
+    parameters:
+      flavour:
+        type: enum
+        enum: [development, production]
+      automatic-release:
+        type: boolean
+        default: false
+    executor: linux
+    steps:
+      - checkout-repo
+      - when:
+          condition: << parameters.automatic-release >>
+          steps:
+            - stop-if-superseded
+            - run:
+                name: Require the production admission policy
+                command: |
+                  # These are project environment variables. Compiling without
+                  # them would silently ship a module that denies the founders.
+                  : "${LUMIERE_ALPHA_FOUNDER_IDENTITIES:?Add LUMIERE_ALPHA_FOUNDER_IDENTITIES to the project environment variables}"
+                  for name in LUMIERE_ALPHA_ADDITIONAL_TENANT_APPROVAL LUMIERE_PERSISTENT_PLATFORM_OPERATOR; do
+                    if [[ -n "${!name:-}" ]]; then echo "$name: configured"; else echo "$name: not set (denies)"; fi
+                  done
+      - setup-rust: {targets: wasm32-unknown-unknown}
+      - run:
+          name: Identify exact module sources
+          command: bash .circleci/scripts/contracts-module.sh key << parameters.flavour >>
+      - restore-rust-cache: {cache: contracts-module-<< parameters.flavour >>, workspace: spacetimedb}
+      - restore_cache:
+          name: Restore compiled contracts module
+          key: contracts-module-v6-<< parameters.flavour >>-{{ checksum "/tmp/lumiere-ci/cache-keys/contracts-module" }}
+      - run:
+          name: Compile contracts module
+          no_output_timeout: 45m
+          command: bash .circleci/scripts/contracts-module.sh build << parameters.flavour >>
+      - save_cache:
+          name: Save compiled contracts module
+          key: contracts-module-v6-<< parameters.flavour >>-{{ checksum "/tmp/lumiere-ci/cache-keys/contracts-module" }}
+          paths: [.ci/contracts-module-<< parameters.flavour >>.wasm]
+      - persist_to_workspace:
+          root: .
+          paths: [.ci/contracts-module-<< parameters.flavour >>.wasm]
+      - stop-unless-compiled
+      - save-rust-cache: {cache: contracts-module-<< parameters.flavour >>, workspace: spacetimedb}
+
+  # The exact-commit E2E archive is built in three jobs: the module and the API
+  # compile side by side, then e2e-build adds the frontend and packs all three.
+  e2e-module:
+    executor: linux
+    steps:
+      - checkout-repo
+      - e2e-build-environment
+      - setup-rust: {targets: wasm32-unknown-unknown}
+      - prepare-contracts
+      - setup-spacetime
+      - restore_cache:
+          name: Restore WASM tools
+          key: wasm-tools-v1-1.258.0-binaryen-132
+      - run:
+          name: Install pinned WASM validation and optimization tools
+          command: bash .circleci/scripts/setup-wasm-tools.sh
+      - save_cache:
+          name: Save WASM tools
+          key: wasm-tools-v1-1.258.0-binaryen-132
+          paths: [~/.local/bin/wasm-tools, ~/.local/bin/wasm-opt, ~/.local/share/binaryen]
+      - run:
+          name: Fingerprint E2E module inputs
+          environment:
+            LUMIERE_ENABLE_DEV_REDUCERS: "1"
+          command: |
+            mkdir -p "$RUNNER_TEMP/cache-keys"
+            python3 scripts/build-fingerprint.py stdb-wasm > "$RUNNER_TEMP/cache-keys/e2e-module"
+      - restore-rust-cache: {cache: wasm-release, workspace: spacetimedb}
+      # Exact inputs only: there are no fallback keys.
+      - restore_cache:
+          name: Restore compiled E2E module
+          key: e2e-wasm-v2-{{ checksum "/tmp/lumiere-ci/cache-keys/e2e-module" }}
+      - run:
+          name: Compile and validate E2E module
+          no_output_timeout: 45m
+          command: |
+            module=.ci/e2e-module/lumiere_v1.wasm
+            if [[ ! -s "$module" ]]; then
+              LUMIERE_ENABLE_DEV_REDUCERS=1 spacetime build --module-path ./spacetimedb
+              mkdir -p "$(dirname "$module")"
+              cp spacetimedb/target/wasm32-unknown-unknown/release/lumiere_v1.wasm "$module"
+              touch "$RUNNER_TEMP/compiled"
+            fi
+            wasm-tools validate "$module"
+      - save_cache:
+          name: Save compiled E2E module
+          key: e2e-wasm-v2-{{ checksum "/tmp/lumiere-ci/cache-keys/e2e-module" }}
+          paths: [.ci/e2e-module]
+      - persist_to_workspace:
+          root: .
+          paths: [.ci/e2e-module]
+      - stop-unless-compiled
+      - save-rust-cache: {cache: wasm-release, workspace: spacetimedb}
+
+  e2e-api:
+    executor: linux
+    environment:
+      # Browser tests use the dev profile but do not use native debug symbols.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - checkout-repo
+      - e2e-build-environment
+      - setup-rust
+      - prepare-contracts
+      - run:
+          name: Populate .contracts-staging from pinned lumiere-contracts
+          no_output_timeout: 30m
+          command: |
+            cargo fetch --locked
+            make contracts-staging-from-pinned
+      - run:
+          name: Fingerprint E2E API inputs
+          command: |
+            mkdir -p .ci "$RUNNER_TEMP/cache-keys"
+            python3 scripts/build-fingerprint.py api-ci > .ci/e2e-api-fingerprint
+            cp .ci/e2e-api-fingerprint "$RUNNER_TEMP/cache-keys/e2e-api"
+      - restore-rust-cache: {cache: native-dev-nodebug}
+      # Exact inputs only: there are no fallback keys.
+      - restore_cache:
+          name: Restore compiled E2E API binaries
+          key: e2e-api-v2-{{ checksum "/tmp/lumiere-ci/cache-keys/e2e-api" }}
+      - run:
+          name: Compile and validate E2E API binaries
+          no_output_timeout: 45m
+          command: |
+            expected="$(cat "$RUNNER_TEMP/cache-keys/e2e-api")"
+            if [[ -d .ci/e2e-api ]]; then
+              python3 scripts/e2e-api-cache.py verify "$expected"
+              exit 0
+            fi
+            # A changed Cargo output layout must not leave stale restored
+            # binaries available to package.
+            rm -f target/debug/api-server target/debug/storage-migrate
+            scripts/e2e-dx.sh api-build
+            fingerprint="$(python3 scripts/build-fingerprint.py api-ci)"
+            if [[ "$fingerprint" != "$expected" ]]; then
+              echo 'API build inputs changed during compilation; refusing to cache outputs.' >&2
+              exit 1
+            fi
+            python3 scripts/e2e-api-cache.py stage "$expected"
+            touch "$RUNNER_TEMP/compiled"
+      - save_cache:
+          name: Save compiled E2E API binaries
+          key: e2e-api-v2-{{ checksum "/tmp/lumiere-ci/cache-keys/e2e-api" }}
+          paths: [.ci/e2e-api]
+      - persist_to_workspace:
+          root: .
+          paths: [.ci/e2e-api, .ci/e2e-api-fingerprint]
+      - stop-unless-compiled
+      - save-rust-cache: {cache: native-dev-nodebug}
+
+  e2e-build:
+    executor: linux
+    steps:
+      - checkout-repo
+      - e2e-build-environment
+      - prepare-contracts
+      - setup-frontend
+      - restore_cache:
+          name: Restore Next.js compiler output
+          keys:
+            - next-compiler-v1-node26-{{ checksum "frontend/pnpm-lock.yaml" }}-{{ checksum "frontend/web/next.config.mjs" }}-{{ checksum "frontend/web/tsconfig.json" }}-
+      - run:
+          name: Build frontend
+          no_output_timeout: 30m
+          command: scripts/e2e-dx.sh frontend-build
+      # After the frontend build, so nothing can replace the verified outputs.
+      - attach_workspace: {at: .}
+      - run:
+          name: Pack exact-commit E2E artifacts
+          command: |
+            python3 scripts/e2e-api-cache.py install "$(cat .ci/e2e-api-fingerprint)"
+            install -D -m 0644 .ci/e2e-module/lumiere_v1.wasm \
+              spacetimedb/target/wasm32-unknown-unknown/release/lumiere_v1.wasm
+            scripts/e2e-ci-artifact.sh pack "$GITHUB_SHA"
+            scripts/e2e-ci-artifact.sh verify-archive "$GITHUB_SHA"
+      - persist_to_workspace:
+          root: .
+          paths: [.ci/e2e-build.tar.gz]
+      - save_cache:
+          name: Save Next.js compiler output
+          key: next-compiler-v1-node26-{{ checksum "frontend/pnpm-lock.yaml" }}-{{ checksum "frontend/web/next.config.mjs" }}-{{ checksum "frontend/web/tsconfig.json" }}-{{ .Revision }}
+          paths:
+            - frontend/web/.next/cache/webpack
+            - frontend/web/.next/cache/turbopack
+            - frontend/web/.next/cache/swc
+
+  # Only a complete suite certifies operators; a partial PR run cannot vouch
+  # for unrelated modules. The setup job sets E2E_FULL_PARTITIONS.
+  e2e-evidence:
+    docker:
+      - image: cimg/python:3.12
+    environment:
+      E2E_FULL_PARTITIONS: "0"
+    steps:
+      - checkout
+      - attach_workspace: {at: .}
+      - run:
+          name: Verify operator evidence on the tested commit
+          command: |
+            # Only full lanes count towards the planned partitions.
+            mkdir -p .ci/full-timings
+            cp -R .ci/lifecycle-timings/full-* .ci/full-timings/
+            python3 -B scripts/lifecycle_evidence.py --commit "$(git rev-parse HEAD)" \
+              --partitions "$E2E_FULL_PARTITIONS" \
+              --reports .ci/full-timings --output lifecycle-operators.json
+      - store_artifacts: {path: lifecycle-operators.json}
+
+  # The checks to require in branch protection.
+  ci-gate: &gate
+    docker:
+      - image: cimg/base:current
+    resource_class: small
+    steps:
+      - run:
+          name: Every selected job passed
+          command: echo "All jobs selected for this change succeeded."
+  e2e-gate: *gate
+
+  image-rust-runtime:
+    parameters: *image-parameters
+    executor: linux
+    steps:
+      - checkout-repo
+      - when:
+          condition: << parameters.automatic-release >>
+          steps: [stop-if-superseded]
+      - run:
+          name: Validate runtime dispatcher
+          command: |
+            bash scripts/tests/lumiere-runtime-entrypoint.test.sh
+            bash scripts/tests/rust-runtime-image-contract.test.sh
+      - run:
+          name: Build runtime image
+          no_output_timeout: 45m
+          environment:
+            IMAGE_SERVICE: rust-runtime
+            IMAGE_CONTEXT: .
+            IMAGE_FILE: Dockerfile.rust-runtime
+            IMAGE_PUSH: << parameters.push >>
+          command: bash .circleci/scripts/build-image.sh
+      - show-summary
+
+  image-web:
+    parameters: *image-parameters
+    executor: linux
+    steps:
+      - checkout-repo
+      - when:
+          condition: << parameters.automatic-release >>
+          steps: [stop-if-superseded]
+      - setup-node
+      - run:
+          name: Validate pinned frontend contracts
+          command: |
+            python3 -m pip install --disable-pip-version-check PyYAML==6.0.2
+            node frontend/scripts/verify-vendored-contracts.mjs
+            python3 scripts/tests/test_railway_stack_workflow.py -v
+            node --experimental-vm-modules --test scripts/tests/alpha-demo-seed.test.mjs
+            node --experimental-strip-types --test frontend/web/lib/demo-access-policy.test.mjs
+      - run:
+          name: Build web image
+          no_output_timeout: 45m
+          environment:
+            IMAGE_SERVICE: web
+            IMAGE_CONTEXT: frontend
+            IMAGE_FILE: frontend/web/Dockerfile
+            IMAGE_PUSH: << parameters.push >>
+          command: |
+            bash .circleci/scripts/build-image.sh \
+              --build-arg NEXT_PUBLIC_STDB_MODULE=lumiere-v1 \
+              --build-arg NEXT_PUBLIC_API_GATEWAY_URL= \
+              --build-arg NEXT_PUBLIC_REALTIME_WS_URL=wss://api-gateway-production-d680.up.railway.app/v1/realtime/ws \
+              --build-arg "LUMIERE_WEB_RELEASE_SHA=$GITHUB_SHA"
+      - show-summary
+
+  image-api-gateway:
+    parameters: *image-parameters
+    executor: linux
+    steps:
+      - checkout-repo
+      - when:
+          condition: << parameters.automatic-release >>
+          steps: [stop-if-superseded]
+      - run:
+          name: Validate gateway configuration rendering
+          command: |
+            python3 -m pip install --disable-pip-version-check PyYAML==6.0.2
+            sh infra/kong/test-render-config.sh
+            python3 scripts/tests/test_kong_private_release.py -v
+            python3 scripts/tests/test_kong_postgres.py
+      - run:
+          name: Build API gateway image
+          no_output_timeout: 30m
+          environment:
+            IMAGE_SERVICE: api-gateway
+            IMAGE_CONTEXT: .
+            IMAGE_FILE: infra/kong/Dockerfile
+            IMAGE_PUSH: << parameters.push >>
+          command: bash .circleci/scripts/build-image.sh
+      - show-summary
+
+  image-chromium-worker:
+    parameters: *image-parameters
+    executor: linux
+    steps:
+      - checkout-repo
+      - when:
+          condition: << parameters.automatic-release >>
+          steps: [stop-if-superseded]
+      - run:
+          name: Build Chromium worker image
+          no_output_timeout: 30m
+          environment:
+            IMAGE_SERVICE: chromium-worker
+            IMAGE_CONTEXT: chromium-worker
+            IMAGE_FILE: chromium-worker/Dockerfile
+            IMAGE_PUSH: << parameters.push >>
+          command: bash .circleci/scripts/build-image.sh
+      - show-summary
+
+  image-spacetimedb-recovery:
+    executor: linux
+    steps:
+      - checkout-repo
+      - run:
+          name: Publish recovery image
+          no_output_timeout: 30m
+          environment:
+            IMAGE_SERVICE: spacetimedb-recovery
+            IMAGE_CONTEXT: .
+            IMAGE_FILE: Dockerfile.spacetimedb-recovery
+            IMAGE_PUSH: "true"
+          command: bash .circleci/scripts/build-image.sh
+      - show-summary
+
+  # Regenerate from a live module, record the operation-history revision on top
+  # of the pinned release, commit, regenerate from that clean commit, build the
+  # full candidate without pushing, publish the tag, pin it, and verify the pin
+  # against a fresh regeneration.
+  release-contracts:
+    executor: linux
+    environment:
+      STDB_MODULE: lumiere-release-contracts
+      STDB_SCHEMA_SERVER: local
+      STDB_SCHEMA_HOST: http://127.0.0.1:3000
+      STDB_GENERATE_WASM: .ci/contracts-module.wasm
+      # Importing scripts must not leave bytecode for `git add -A` to commit.
+      PYTHONDONTWRITEBYTECODE: "1"
+      CONTRACTS_REMOTE: git@github.com:KevTiv/lumiere-contracts.git
+      REQUESTED_VERSION: << pipeline.parameters.contracts-version >>
+      REVISION_REASON: << pipeline.parameters.contracts-reason >>
+    steps:
+      - checkout-repo
+      - run:
+          name: Configure repository access and select the branch head
+          command: bash .circleci/scripts/release-contracts.sh configure-access
+      - setup-rust
+      - prepare-contracts
+      - run:
+          name: Resolve versions
+          command: bash .circleci/scripts/release-contracts.sh resolve-versions
+      - restore-rust-cache: {cache: contracts-tools}
+      - setup-spacetime
+      - attach_workspace: {at: .}
+      - run:
+          name: Select the development module
+          command: cp .ci/contracts-module-development.wasm .ci/contracts-module.wasm
+      - start-stdb
+      - run:
+          name: Publish module
+          command: spacetime publish "$STDB_MODULE" --bin-path .ci/contracts-module.wasm --server local --delete-data=always -y --no-config
+      - run:
+          name: Regenerate contracts (pass 1)
+          no_output_timeout: 30m
+          command: |
+            make clean-contracts-live-staging
+            make generate-presentation-schemas schema-snapshot generate-stdb-rust-sdk generate-stdb-ts-sdk codegen
+      # Ends the job successfully when there is nothing to release.
+      - run:
+          name: Stop when nothing changed
+          command: bash .circleci/scripts/release-contracts.sh stop-when-unchanged
+      - run:
+          name: Verify published migration lineage
+          command: bash .circleci/scripts/release-contracts.sh verify-migration-lineage
+      - run:
+          name: Record operation-history revision
+          command: bash .circleci/scripts/release-contracts.sh record-history
+      - run:
+          name: Commit regenerated sources
+          command: bash .circleci/scripts/release-contracts.sh commit-sources
+      - run:
+          name: Regenerate from the clean commit (pass 2)
+          no_output_timeout: 30m
+          command: bash .circleci/scripts/release-contracts.sh regenerate-clean
+      - run:
+          name: Require promoted durable migrations
+          command: bash .circleci/scripts/release-contracts.sh require-promoted-migrations
+      # The presentation contract generator imports frontend dev dependencies.
+      - setup-frontend
+      - restore_cache:
+          name: Restore contract release npm cache
+          keys:
+            - contracts-release-npm-v1-{{ checksum "release-compatibility-manifest.json" }}
+            - contracts-release-npm-v1-
+      # The generation passes emit only the presentation schemas, but the
+      # publisher also requires the TypeScript contracts.
+      - run:
+          name: Generate presentation contracts
+          command: make generate-presentation-contracts
+      # Build and check the full candidate first; nothing remote changes if it
+      # fails. Pass 2 already rebuilt and verified the staging tree.
+      - run:
+          name: Prepare contracts release
+          no_output_timeout: 30m
+          command: |
+            export LUMIERE_CONTRACTS_PREPARE_DIR="$RUNNER_TEMP/contracts-release"
+            make publish-contracts-prepared VERSION="$VERSION"
+      - save_cache:
+          name: Save contract release npm cache
+          key: contracts-release-npm-v1-{{ checksum "release-compatibility-manifest.json" }}
+          paths: [target/contracts-release/npm-cache]
+      - run:
+          name: Publish contracts release
+          command: bash .circleci/scripts/release-contracts.sh publish-release
+      - run:
+          name: Pin the release
+          no_output_timeout: 30m
+          command: bash .circleci/scripts/release-contracts.sh pin-release
+      - run:
+          name: Verify the pin matches regeneration
+          no_output_timeout: 30m
+          command: make check-contracts-drift STDB_MODULE="$STDB_MODULE"
+      - run:
+          name: Commit the pin
+          command: bash .circleci/scripts/release-contracts.sh commit-pin
+      # Preserve the exact generated candidate after a failed release gate.
+      # Never archive the workspace, credentials or runtime logs.
+      - run:
+          name: Collect generated durable migration diagnostics
+          when: on_fail
+          command: |
+            mkdir -p "$RUNNER_TEMP/diagnostics"
+            cp .contracts-staging/manifests/durable-pg-schema-manifest.json \
+              .contracts-staging/manifests/pg_ddl/migrations/*.sql "$RUNNER_TEMP/diagnostics/" || true
+      - store_artifacts: {path: /tmp/lumiere-ci/diagnostics}
+
+workflows:
+  catalog:
+    jobs:
+      - scope-checks
+      - sandbox-controller
+      - stdb-check
+      - rust
+      - contracts-module: {name: contracts-module, flavour: development}
+      - contracts-drift: {requires: [contracts-module]}
+      - frontend
+      - frontend-browser:
+          matrix:
+            parameters:
+              group: [work-board, operations, finance, workspace, visual]
+      - frontend-typecheck
+      - owner-report-pdf
+      - ci-gate:
+          requires:
+            - scope-checks
+            - sandbox-controller
+            - stdb-check
+            - rust
+            - contracts-drift
+            - frontend
+            - frontend-browser
+            - frontend-typecheck
+            - owner-report-pdf
+
+      # Independent checks: reported on the commit, not part of a gate.
+      - frontend-i18n
+      - params-cohesion
+      - semantic-index-q0
+      - semantic-index-frontend
+      - storage-operator
+      - stdb-recovery-drill
+      - image-rust-runtime: {name: check-image-rust-runtime}
+      - image-web: {name: check-image-web}
+      - image-api-gateway: {name: check-image-api-gateway}
+      - image-chromium-worker: {name: check-image-chromium-worker}
+      - contracts-module: {name: check-production-module, flavour: production}
+      - image-stdb-publisher: {name: check-image-stdb-publisher, requires: [check-production-module]}
+
+      - e2e-module
+      - e2e-api
+      - e2e-build: {requires: [e2e-module, e2e-api]}
+      - e2e-smoke: {requires: [e2e-build]}
+      - e2e-evidence: {requires: [e2e-smoke]}
+      - guide-lifecycle: {requires: [e2e-build]}
+      - assistant-history: {requires: [e2e-build]}
+      - e2e-gate:
+          requires:
+            - scope-checks
+            - e2e-build
+            - e2e-smoke
+            - e2e-evidence
+            - guide-lifecycle
+            - assistant-history
+
+      # Automatic production release of main, after both gates.
+      - contracts-module:
+          name: release-production-module
+          flavour: production
+          automatic-release: true
+          requires: &release-gates [ci-gate, e2e-gate]
+      - image-stdb-publisher:
+          name: release-image-stdb-publisher
+          push: "true"
+          automatic-release: true
+          context: ghcr-publish
+          requires: [release-production-module]
+      - image-rust-runtime: &release-image
+          name: release-image-rust-runtime
+          push: "true"
+          automatic-release: true
+          context: ghcr-publish
+          requires: *release-gates
+      - image-web:
+          <<: *release-image
+          name: release-image-web
+      - image-api-gateway:
+          <<: *release-image
+          name: release-image-api-gateway
+      - image-chromium-worker:
+          <<: *release-image
+          name: release-image-chromium-worker
+      - release-stack:
+          name: release-main
+          automatic: true
+          context: railway-production
+          serial-group: << pipeline.project.slug >>/railway-stack-production
+          requires:
+            - release-image-rust-runtime
+            - release-image-stdb-publisher
+            - release-image-web
+            - release-image-api-gateway
+            - release-image-chromium-worker
+
+      # Started by hand. plan.py selects the context and lock of the
+      # requested environment for release-stack.
+      - release-stack:
+          environment: << pipeline.parameters.release-environment >>
+          context: railway-production
+          serial-group: << pipeline.project.slug >>/railway-stack-production
+      - release-web:
+          context: railway-production
+          serial-group: << pipeline.project.slug >>/railway-stack-production
+      - image-spacetimedb-recovery:
+          context: ghcr-publish
+          requires: [stdb-recovery-drill]
+      # The contracts repository and migration version space are shared across
+      # branches: serialize publication globally, not by application branch.
+      - release-contracts:
+          context: contracts-release
+          serial-group: << pipeline.project.slug >>/release-contracts-global
+          requires: [contracts-module]
