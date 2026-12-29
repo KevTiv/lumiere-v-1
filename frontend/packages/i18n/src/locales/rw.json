@@ -68,7 +68,6 @@
       "title": "Incamake y’imari",
       "description": "Sobanukirwa imibare, hanyuma ukore ku bikeneye kwitabwaho.",
       "insightsTitle": "Isesengura ry'ibaruramari",
-      "queuesTitle": "Urutonde rw'ibikorwa bikenewe",
       "sections": "Ibice by'incamake y'ibaruramari",
       "currency": "Ifaranga ry'isesengura",
       "currencyUnavailable": "Ifaranga ntiriboneka",
@@ -78,7 +77,7 @@
       "utcHint": "Iminsi ya kalendari ya UTC; uyu munsi uracyakomeza.",
       "openInvoices": "Amadeni ya fagitire z'abakiriya atarishyurwa",
       "openBills": "Amadeni ya fagitire z'abagemuzi atarishyurwa",
-      "currentBalanceHint": "Umwenda uriho ubu w'inyandiko zanditswe mu ibaruramari, utagendera ku gihe cyatoranyijwe.",
+      "currentBalanceHint": "Umwenda utarishyurwa kugeza uyu munsi",
       "postedInvoices": "Igiteranyo cya fagitire zanditswe",
       "postedBills": "Igiteranyo cya fagitire z'abagemuzi zanditswe",
       "cashPosition": "Imiterere y'amafaranga aboneka",
@@ -170,7 +169,6 @@
       "bankSummaryHint": "Suzuma ihuza ry'inyandiko za banki",
       "workspace": "Umwanya w'akazi w'ikigo",
       "title": "Ibaruramari",
-      "deskTitle": "Ibiro byawe by'ibaruramari",
       "currency": "Ifaranga",
       "currencyUnspecified": "Ifaranga ntiryasobanuwe",
       "activityTitle": "Ibikorwa by'inyandiko",
@@ -16542,7 +16540,6 @@
       "rowsLoaded_other": "Imirongo {{count}} yazanywe"
     },
     "ownerReports": {
-      "title": "Raporo za nyir’ubucuruzi",
       "description": "Raporo za buri munsi zisobanutse kandi zigenwe ku banyiri ibigo.",
       "companyLabel": "Ikigo",
       "companyPlaceholder": "Hitamo ikigo…",
@@ -17077,7 +17074,6 @@
       }
     },
     "pivot": {
-      "title": "Isesengura ry’imbonerahamwe",
       "description": "Sesengura amakuru y'igerageza ry'imibare ukoresheje imbonerahamwe zihindagurika zabitswe kandi wohereze muri Excel.",
       "sourceReport": "Raporo y'imari y'isoko",
       "sourceReportPlaceholder": "Hitamo raporo yakozwe",
@@ -22623,7 +22619,7 @@
     "lastDays": "Iminsi {{count}} ishize",
     "comparedWith": "ugereranyije na",
     "utc": "Iminsi ya kalendari ya UTC; uyu munsi uracyakomeza.",
-    "currentHint": "Imiterere iriho ubu, itagendera ku gihe cyahiswemo.",
+    "currentHint": "Kugeza uyu munsi",
     "previous": "Igihe cyashize",
     "noBaseline": "Nta gipimo cy'igihe cyabanjirije",
     "vsPrevious": "ugereranyije n'igihe cyabanjirije",
@@ -22635,7 +22631,7 @@
     "state": "Uko bihagaze",
     "zero": "Amafaranga yose cyangwa imibare iri muri iri hitamo ni zeru.",
     "viewData": "Reba amakuru y'igishushanyo",
-    "distributionHint": "Umubare w'inyandiko ziriho ubu ukurikije imiterere, utagendera ku gihe cyahiswemo. Urwego rw'ikigo n'ihitamo ry'ifaranga iryo ari ryo ryose birakomeza gukurikizwa.",
+    "distributionHint": "Inyandiko muri buri miterere kugeza uyu munsi, z'iki kigo n'iri faranga.",
     "queueHint": "Akazi kariho mu rwego rwahiswemo. Hitamo umurongo kugira ngo urebe inyandiko zawo nyakuri; guhindura igihe cy'isesengura ntibihindura umurongo.",
     "firstFive": "Incamake: kugeza ku nyandiko eshanu, zitondetswe hakurikijwe ID nyakuri y'inyandiko. Shakisha mu rubuga rw'akazi kugira ngo ubone urutonde rwuzuye.",
     "queueEmpty": "Nta nyandiko iri muri iri hitamo.",

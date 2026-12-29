@@ -189,7 +189,7 @@ export function useAccountingModuleConfig({
                 sections: [
                   createPageContentSection({
                     id: "accounting-overview",
-                    title: t("accounting.overview.deskTitle", { defaultValue: "Your accounting desk" }),
+                    title: t("accounting.insights.title"),
                     content: accountantOverview,
                   }),
                   ...financeChartSections,
