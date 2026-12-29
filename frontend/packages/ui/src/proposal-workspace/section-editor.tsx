@@ -43,6 +43,8 @@ interface SectionEditorProps {
   lineItems: ProposalLineItem[]
   comments: ProposalComment[]
   products: Product[]
+  /** ISO 4217 code of the proposal's currency. */
+  currencyCode?: string
   currentUserId?: string
   isSaving?: boolean
   onSaveContent: (content: string, status: SectionStatus) => void
@@ -71,6 +73,7 @@ export function SectionEditor({
   lineItems,
   comments,
   products,
+  currencyCode,
   currentUserId,
   isSaving,
   onSaveContent,
@@ -312,6 +315,7 @@ export function SectionEditor({
       <ProductLineItems
         items={lineItems}
         products={products}
+        currencyCode={currencyCode}
         onUpdate={onUpdateLineItem}
         onDelete={onDeleteLineItem}
         onMove={onMoveLineItem}

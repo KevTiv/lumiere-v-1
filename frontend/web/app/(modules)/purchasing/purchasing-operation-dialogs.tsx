@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@lumiere/ui/components/select"
 import { Textarea } from "@lumiere/ui/components/textarea"
+import { useChangedSinceOpen, useDiscardGuard } from "@lumiere/ui/forms/use-discard-guard"
 import { selectedRfqCurrencyId } from "./purchase-order-forms"
 import {
   buildVendorCreditPreview,
@@ -228,6 +229,8 @@ interface OperationDialogProps {
   title: string
   description: string
   submitLabel: string
+  /** True once the user has changed a field; closing then asks before discarding. */
+  dirty: boolean
   pending: boolean
   submitDisabled?: boolean
   error: string | null
@@ -241,6 +244,7 @@ function OperationDialog({
   title,
   description,
   submitLabel,
+  dirty,
   pending,
   submitDisabled = false,
   error,
@@ -250,13 +254,15 @@ function OperationDialog({
   t,
 }: OperationDialogProps) {
   const formId = useId()
+  const { requestClose, discardPrompt } = useDiscardGuard({ dirty, pending, onClose: onDismiss })
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !pending) onDismiss() }}>
+    <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
       <ErpModalContent size="form">
         <ErpModalHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </ErpModalHeader>
+        {discardPrompt}
         <ErpModalBody>
           <form id={formId} onSubmit={onSubmit}>
             <ModalStack>
@@ -272,7 +278,7 @@ function OperationDialog({
           </form>
         </ErpModalBody>
         <ErpModalFooter>
-          <Button type="button" variant="outline" disabled={pending} onClick={onDismiss}>
+          <Button type="button" variant="outline" disabled={pending} onClick={requestClose}>
             {t("purchasing.forms.common.cancel", { defaultValue: "Cancel" })}
           </Button>
           <Button type="submit" form={formId} disabled={pending || submitDisabled}>
@@ -312,6 +318,7 @@ function ApproveSupplierIntakeDialog({ request, options, t, onDismiss, onSubmit 
   onSubmit: PurchasingOperationDialogsProps["onApproveSupplierIntake"]
 }) {
   const [partnerId, setPartnerId] = useState("")
+  const dirty = useChangedSinceOpen({ partnerId })
   const submission = useAsyncSubmit(onDismiss)
   return (
     <OperationDialog
@@ -320,6 +327,7 @@ function ApproveSupplierIntakeDialog({ request, options, t, onDismiss, onSubmit 
         defaultValue: "Select the vendor to link to this supplier request. Approval requires a different person from the submitter.",
       })}
       submitLabel={t("purchasing.forms.intakeApproval.submit", { defaultValue: "Approve supplier" })}
+      dirty={dirty}
       pending={submission.pending}
       error={submission.error}
       onDismiss={onDismiss}
@@ -366,6 +374,7 @@ function CreateRfqDialog({ request, currencyId, options, t, onDismiss, onSubmit 
   const [quantity, setQuantity] = useState("1")
   const [lineName, setLineName] = useState("")
   const [notes, setNotes] = useState("")
+  const dirty = useChangedSinceOpen({ requisitionId, productId, uomId, quantity, lineName, notes })
   const submission = useAsyncSubmit(onDismiss)
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -393,6 +402,7 @@ function CreateRfqDialog({ request, currencyId, options, t, onDismiss, onSubmit 
       title={t("purchasing.forms.rfq.title", { defaultValue: "Create request for quotation" })}
       description={t("purchasing.forms.rfq.description", { defaultValue: "Create an RFQ with its first requested product line." })}
       submitLabel={t("purchasing.ops.createRfq", { defaultValue: "Create RFQ" })}
+      dirty={dirty}
       pending={submission.pending}
       error={submission.error}
       onDismiss={onDismiss}
@@ -434,6 +444,7 @@ function AddRfqBidDialog({ request, options, t, onDismiss, onSubmit }: AddRfqBid
   const [partnerId, setPartnerId] = useState("")
   const [priceUnit, setPriceUnit] = useState("0")
   const [notes, setNotes] = useState("")
+  const dirty = useChangedSinceOpen({ rfqId, partnerId, priceUnit, notes })
   const submission = useAsyncSubmit(onDismiss)
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -456,6 +467,7 @@ function AddRfqBidDialog({ request, options, t, onDismiss, onSubmit }: AddRfqBid
       title={t("purchasing.forms.rfqBid.title", { defaultValue: "Add RFQ bid" })}
       description={t("purchasing.forms.rfqBid.description", { defaultValue: "Record a vendor's quoted unit price." })}
       submitLabel={t("purchasing.ops.addRfqBid", { defaultValue: "Add RFQ bid" })}
+      dirty={dirty}
       pending={submission.pending}
       error={submission.error}
       onDismiss={onDismiss}
@@ -487,6 +499,7 @@ interface AwardRfqBidDialogProps {
 function AwardRfqBidDialog({ request, options, t, onDismiss, onSubmit }: AwardRfqBidDialogProps) {
   const [rfqId, setRfqId] = useState(request.rfqId ?? "")
   const [bidId, setBidId] = useState(request.bidId ?? "")
+  const dirty = useChangedSinceOpen({ rfqId, bidId })
   const submission = useAsyncSubmit(onDismiss)
   const bidOptions = options.rfqBids.filter((option) => option.rfqId === rfqId)
 
@@ -507,6 +520,7 @@ function AwardRfqBidDialog({ request, options, t, onDismiss, onSubmit }: AwardRf
         defaultValue: "Select an open RFQ and one of its submitted bids.",
       })}
       submitLabel={t("purchasing.ops.awardRfqBid", { defaultValue: "Award RFQ bid" })}
+      dirty={dirty}
       pending={submission.pending}
       error={submission.error}
       onDismiss={onDismiss}
@@ -556,6 +570,7 @@ function CreatePurchaseReturnDialog({ request, options, t, onDismiss, onSubmit }
   const [quantity, setQuantity] = useState("1")
   const [priceUnit, setPriceUnit] = useState("0")
   const [toRefund, setToRefund] = useState(true)
+  const dirty = useChangedSinceOpen({ purchaseOrderId, purchaseOrderLineId, partnerId, reason, productId, uomId, quantity, priceUnit, toRefund })
   const submission = useAsyncSubmit(onDismiss)
 
   const orderLinesForPo = useMemo(
@@ -602,6 +617,7 @@ function CreatePurchaseReturnDialog({ request, options, t, onDismiss, onSubmit }
       title={t("purchasing.forms.purchaseReturn.title", { defaultValue: "Create purchase return" })}
       description={t("purchasing.forms.purchaseReturn.description", { defaultValue: "Record the vendor, source PO line, reason, and quantity being returned." })}
       submitLabel={t("purchasing.ops.createPurchaseReturn", { defaultValue: "Create purchase return" })}
+      dirty={dirty}
       pending={submission.pending}
       error={submission.error}
       onDismiss={onDismiss}
@@ -665,6 +681,11 @@ function CreateVendorCreditDialog({ request, options, t, onDismiss, onSubmit }: 
   const [journalId, setJournalId] = useState("")
   const [expenseAccountId, setExpenseAccountId] = useState("")
   const [payableAccountId, setPayableAccountId] = useState("")
+  // Accounts filled in from the posted bill are not the user's edits.
+  const [prefill, setPrefill] = useState({ journalId: "", expenseAccountId: "", payableAccountId: "" })
+  const selectionChanged = useChangedSinceOpen({ purchaseReturnId, sourceBillId })
+  const dirty = selectionChanged || journalId !== prefill.journalId ||
+    expenseAccountId !== prefill.expenseAccountId || payableAccountId !== prefill.payableAccountId
   const submission = useAsyncSubmit(onDismiss)
 
   const previewContext = options.vendorCreditContext
@@ -689,6 +710,11 @@ function CreateVendorCreditDialog({ request, options, t, onDismiss, onSubmit }: 
     setPayableAccountId(preview.plan.payableAccountId)
     const firstExpense = preview.plan.expenseLines[0]?.expenseAccountId
     if (firstExpense) setExpenseAccountId(firstExpense)
+    setPrefill((previous) => ({
+      journalId: preview.plan.journalId,
+      expenseAccountId: firstExpense || previous.expenseAccountId,
+      payableAccountId: preview.plan.payableAccountId,
+    }))
   }, [preview])
 
   const handleReturnChange = (nextReturnId: string) => {
@@ -725,6 +751,7 @@ function CreateVendorCreditDialog({ request, options, t, onDismiss, onSubmit }: 
       title={t("purchasing.forms.vendorCredit.title", { defaultValue: "Create vendor credit" })}
       description={t("purchasing.forms.vendorCredit.description", { defaultValue: "Review the proportional vendor credit derived from the posted vendor bill." })}
       submitLabel={t("purchasing.ops.createVendorCredit", { defaultValue: "Create vendor credit" })}
+      dirty={dirty}
       pending={submission.pending}
       submitDisabled={blockedForReview}
       error={submission.error}

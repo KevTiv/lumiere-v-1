@@ -23,6 +23,7 @@ import { ProjectGanttPanel } from "../../../../app/(modules)/projects/projects-p
 import { PurchaseDiscrepancyPanel } from "../../../../app/(modules)/purchasing/purchase-discrepancy-panel"
 import { BillLineCorrectionDialog } from "../../../../app/(modules)/accounting/bill-line-correction-dialog"
 import { RevisionReview } from "./revision-review"
+import { OpenableRows, VendorBid } from "./rows-and-dialogs"
 
 // Only the presentation components run here. All records and interactions are local.
 const noWrite = () => {}
@@ -218,7 +219,12 @@ function BillCorrection() {
 }
 
 function Preview({ view }: { view: string }) {
+  const currency = useSearchParams().get("currency") ?? "USD"
   switch (view) {
+    case "openable-rows":
+      return <OpenableRows />
+    case "vendor-bid":
+      return <VendorBid />
     case "bill-correction":
       return <BillCorrection />
     case "revisions":
@@ -269,6 +275,7 @@ function Preview({ view }: { view: string }) {
               discount: 5,
             })
           )}
+          currencyCode={currency === "none" ? undefined : currency}
           products={[]}
           onMove={noWrite}
           onUpdate={noWrite}
