@@ -15,6 +15,7 @@ import {
   type Scope,
 } from "./source-profiles-client"
 import { OptionSelect } from "@lumiere/ui/components/option-select"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const captions = {
   identity: "Product identity",
@@ -205,7 +206,7 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
       {notice === "saved" && <p role="status">{label("saved", "Profile activity saved.")}</p>}
       {live && !live.profiles.length && !selected && <p>{label("empty", "No active profiles.")}</p>}
       {live?.available && (
-        <form onSubmit={submit}>
+        <ValidatedForm onSubmit={submit}>
           <fieldset disabled={busy} className="min-w-0 space-y-3">
             <label>
               {label("recipe", "Saved recipe and section")}
@@ -294,10 +295,10 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
               </div>
             )}
           </fieldset>
-        </form>
+        </ValidatedForm>
       )}
       {detail && (
-        <form key={detail.reviewToken} onSubmit={submit}>
+        <ValidatedForm key={detail.reviewToken} onSubmit={submit}>
           <fieldset disabled={busy} className="min-w-0 space-y-2">
             {detail.commands.includes("request_review") && checkboxes(detail.fields)}
             <div className="flex flex-wrap items-center gap-2">
@@ -403,7 +404,7 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
               </div>
             )}
           </fieldset>
-        </form>
+        </ValidatedForm>
       )}
       {inbox && (
         <section className="space-y-2 border-t pt-2">

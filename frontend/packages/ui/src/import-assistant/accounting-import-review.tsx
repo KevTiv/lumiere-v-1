@@ -10,7 +10,7 @@ export function AccountingImportReview({ review, reviewed, onReviewedChange }: {
   onReviewedChange: (reviewed: boolean) => void
 }) {
   const { t } = useTranslation()
-  return <section className="space-y-3 rounded-md border p-(--panel-padding)" aria-label={t("accounting.importReview.title", { defaultValue: "Source control totals" })}>
+  return <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t("accounting.importReview.title", { defaultValue: "Source control totals" })}>
     <h3 className="text-sm font-semibold">{t("accounting.importReview.title", { defaultValue: "Source control totals" })}</h3>
     <p className="text-sm text-muted-foreground">{t("accounting.importReview.scope", {
       defaultValue: "These totals cover all {{rows}} source rows, before posting or payment allocation. Compare them with your source records.", rows: review.rowCount,

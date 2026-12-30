@@ -45,8 +45,8 @@ describe("accounting list money", () => {
     const groups = accountingCurrencySummaries([row(), row({ id: 2n, amountTotal: 30, currencyId: 8n }), row({ id: 3n, amountTotal: 40 })], options)
     expect(groups.map((group) => [group.currency.code, group.total])).toEqual([["EUR", 140], ["USD", 30]])
     expect(accountingSummaryValue(groups, "total")).toBe("2 currencies")
-    expect(accountingListMoney(100, row(), options)).toContain("EUR")
-    expect(accountingListMoney(100, row({ currencyId: 8n }), options)).toContain("USD")
+    expect(accountingListMoney(100, row(), options)).toBe("€100.00")
+    expect(accountingListMoney(100, row({ currencyId: 8n }), options)).toBe("$100.00")
   })
   it("never guesses a tenant currency ID or combines records with missing currency IDs", () => {
     expect(accountingListMoney(100, row(), [])).toContain("Currency #7")

@@ -124,7 +124,7 @@ export function ExpensesAdminPanel({ organizationId }: { organizationId: number 
 
   return (
     <div
-      className="rounded-lg border p-4 space-y-4 mb-4"
+      className="rounded-(--panel-radius) border p-(--panel-padding) space-y-4 mb-(--section-gap)"
       data-testid="expenses-admin-panel"
     >
       <div>
@@ -289,7 +289,7 @@ export function ExpensesAdminPanel({ organizationId }: { organizationId: number 
               return (
                 <li
                   key={id}
-                  className="flex flex-wrap items-center gap-2 text-xs border rounded-md p-2"
+                  className="flex flex-wrap items-center gap-2 text-xs bg-muted/30 rounded-(--panel-radius) p-2"
                 >
                   <span className="font-medium">#{id}</span>
                   <span className="text-muted-foreground">

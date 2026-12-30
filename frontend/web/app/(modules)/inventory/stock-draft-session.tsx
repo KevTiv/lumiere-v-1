@@ -67,7 +67,7 @@ export function StockDraftSession({
     attemptKey({ organizationId: String(scope.organizationId), companyId: String(scope.companyId) }, identity)
   return (
     <section
-      className="min-w-0 space-y-3 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]"
+      className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm [overflow-wrap:anywhere]"
       aria-label={title}
       aria-busy={loading}
       data-testid="stock-availability"
@@ -208,7 +208,7 @@ function ScopedSession({ scope, storageKey, children }: SessionProps & { storage
   return (
     <DraftContext.Provider value={canSubmit ? { previous, save: submit, retry: status === "missing" } : null}>
       {status !== "idle" && (
-        <div className="space-y-2 rounded-md border bg-muted/40 p-3" role="status" tabIndex={-1} ref={notice}>
+        <div className="space-y-2 rounded-(--panel-radius) border bg-muted/40 px-(--panel-padding) py-(--item-padding)" role="status" tabIndex={-1} ref={notice}>
           {status === "saving" && t("operationalWorkspaces.reviewDraft.saving")}
           {status === "checking" && t("operationalWorkspaces.reviewDraft.checking")}
           {status === "offline" && t("operationalWorkspaces.reviewDraft.offline")}

@@ -44,7 +44,7 @@ export function ImportJobStatusPanel({
 
   if (isLoading && !job) {
     return (
-      <div className="flex items-center gap-2 rounded-md border border-border p-(--panel-padding) text-sm text-muted-foreground">
+      <div className="flex items-center gap-2 rounded-(--panel-radius) border border-border p-(--panel-padding) text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         {t("common.importAssistant.jobPending")}
       </div>
@@ -53,7 +53,7 @@ export function ImportJobStatusPanel({
 
   if (!job) {
     return (
-      <div className="rounded-md border border-border p-(--panel-padding) text-sm text-muted-foreground">
+      <div className="rounded-(--panel-radius) border border-border p-(--panel-padding) text-sm text-muted-foreground">
         {t("common.importAssistant.jobNotFound")}
       </div>
     )
@@ -78,7 +78,7 @@ export function ImportJobStatusPanel({
   const showRollback = canRollbackImportJob(job) && onRollback
 
   return (
-    <section aria-label={t("common.importAssistant.jobStatusTitle")} className="@container/job-status space-y-3 rounded-md border border-border p-(--panel-padding) [overflow-wrap:anywhere]">
+    <section aria-label={t("common.importAssistant.jobStatusTitle")} className="@container/job-status space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding) [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2">
         {isSuccess ? (
           <CheckCircle2 className="h-5 w-5 text-success" />
@@ -122,7 +122,7 @@ export function ImportJobStatusPanel({
       {jobErrors.length > 0 ? (
         <ul className="max-h-56 space-y-2 overflow-auto text-sm" aria-label={t("common.importAssistant.jobErrors")}>
           {jobErrors.map((row, index) => (
-            <li key={String(row.id ?? index)} className="rounded border p-2 [overflow-wrap:anywhere]">
+            <li key={String(row.id ?? index)} className="p-2 [overflow-wrap:anywhere]">
               {t("common.csvImportDialog.rowError", {
                 defaultValue: "Row {{row}}: {{message}}",
                 row: row.rowNumber ?? row.row_number ?? "?",

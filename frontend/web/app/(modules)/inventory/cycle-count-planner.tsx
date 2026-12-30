@@ -76,7 +76,7 @@ function Choices({
   const [query, setQuery] = useState("")
   const shown = options.filter((row) => row.label.toLowerCase().includes(query.trim().toLowerCase()))
   return (
-    <fieldset className="min-w-0 space-y-2 rounded-md border p-3">
+    <fieldset className="min-w-0 space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
       <legend className="px-1 text-xs font-medium">
         {label} ({value.length})
       </legend>
@@ -289,7 +289,7 @@ export function CycleCountPlanner({
   return (
     <fieldset
       disabled={progress !== null || pause.isPending}
-      className="min-w-0 space-y-3 rounded-lg border p-(--panel-padding)"
+      className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
     >
       <h3 className="font-medium">{t("inventory.cycleCountWizard.stepPlan")}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -490,7 +490,7 @@ export function CycleCountPlanner({
         )}
       </div>
       {rotation && (
-        <div className="space-y-2 rounded-md bg-muted/40 p-3 text-xs">
+        <div className="space-y-2 rounded-(--panel-radius) bg-muted/40 p-(--panel-padding) text-xs">
           {!!existing.length && (
             <details>
               <summary className="cursor-pointer font-medium">

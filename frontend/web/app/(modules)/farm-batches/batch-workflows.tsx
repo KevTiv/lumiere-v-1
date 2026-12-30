@@ -23,7 +23,7 @@ export function WorkflowSetup({ workflows, companyId, onSaved }: {
   const { t } = useTranslation()
   const [draft, setDraft] = useState<Draft>()
   return (
-    <section className="space-y-3 rounded-lg border bg-card p-4 text-sm">
+    <section className="space-y-3 rounded-(--panel-radius) border bg-card p-(--panel-padding) text-sm">
       <h2 className="font-semibold">{t("batchFlow.setup")}</h2>
       <p className="text-muted-foreground">{t("batchFlow.hint")}</p>
       <div className="flex flex-wrap gap-2">
@@ -203,7 +203,7 @@ export function BatchProgress({ batch, companyId, locale, canComplete, canReview
   const reviewAllowed = !next?.review || (canReview && !completions.at(-1)?.mine)
   const canRecord = canComplete && reviewAllowed
   return (
-    <section className="space-y-3 rounded-lg border bg-card p-4 text-sm">
+    <section className="space-y-3 rounded-(--panel-radius) border bg-card p-(--panel-padding) text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold wrap-anywhere">{workflow.name} · {count}/{workflow.steps.length}</h2>
         {!next && !blocked && <span className="font-medium">{t("batchFlow.done")}</span>}

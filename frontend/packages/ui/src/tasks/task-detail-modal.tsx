@@ -223,7 +223,7 @@ export function TaskDetailModal({
                   {currentTask.comments.map((comment) => (
                     <div
                       key={comment.id}
-                      className="flex gap-3 p-3 rounded-lg bg-muted/50"
+                      className="flex gap-3 p-(--panel-padding) rounded-(--panel-radius) bg-muted/50"
                     >
                       <Avatar className="h-8 w-8 shrink-0">
                         <AvatarFallback className="text-xs">

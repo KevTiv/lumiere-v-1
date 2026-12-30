@@ -258,7 +258,7 @@ export function CycleCountWizard({
       </ol>
 
       {selectedCount ? (
-        <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs">
+        <div className="rounded-(--panel-radius) border border-border bg-muted/30 px-3 py-2 text-xs">
           {t('inventory.cycleCountWizard.activeCount', {
             id: strId(selectedCount.id),
             state: String(selectedCount.state ?? '—'),
@@ -287,7 +287,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 2 ? (
-        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[2]}</h3>
           {savedIds.length > 0 && <p role="status" className="break-words text-xs">{t('inventory.countPlan.saved', { ids: savedIds.join(', ') })}</p>}
           <p className="text-muted-foreground text-xs">{t('inventory.warehouseWorkspace.selectCount', { defaultValue: 'Choose the count plan to continue. New plans are never selected automatically.' })}</p>
@@ -323,7 +323,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 3 ? (
-        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[3]}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
@@ -406,7 +406,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 4 ? (
-        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[4]}</h3>
           <p className="text-muted-foreground text-xs">
             {t('inventory.cycleCountWizard.validateHint')}
@@ -431,7 +431,7 @@ export function CycleCountWizard({
       ) : null}
 
       {step === 5 ? (
-        <section className="space-y-3 rounded-lg border border-border p-(--panel-padding)">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
           <h3 className="font-medium">{stepLabels[5]}</h3>
           <p className="text-muted-foreground text-xs">
             {t('inventory.cycleCountWizard.postHint')}
@@ -645,7 +645,7 @@ export function LocationHierarchyPanel({
       {tree.length === 0 ? (
         <EmptyStateCard compact title={t('inventory.stockLocations.emptyMessage')} />
       ) : (
-        <ul className="rounded-lg border border-border p-2">
+        <ul className="rounded-(--panel-radius) border border-border p-2">
           {tree.map((node) => (
             <LocationTreeRow
               key={node.id}

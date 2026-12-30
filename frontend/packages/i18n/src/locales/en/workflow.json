@@ -314,6 +314,10 @@
     "approvalPending": "Sent for approval",
     "retry": "Retry",
     "refreshed": "The list was refreshed.",
+    "notes": {
+      "restock_not_needed": "Stock is sufficient, so nothing was ordered.",
+      "restock_record_restricted": "A purchase order or transfer is in place, but you don't have access to view it."
+    },
     "hints": {
       "outcome_unknown": "We couldn't confirm whether this went through. Check the record before trying again.",
       "already_applied": "This was already done.",
