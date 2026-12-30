@@ -953,6 +953,14 @@ export const inventoryValuationsTableConfig = (t: TFunction): EntityViewConfig =
   },
 })
 
+/** Rules have no name of their own. Show the referenced record's name, never its ID. */
+const ruleReference = (t: TFunction, nameKey: string) => (_value: unknown, row: EntityRow) => {
+  const name = row[nameKey]
+  return typeof name === "string" && name
+    ? name
+    : t("inventory.warehouseWorkspace.referenceUnavailable", { defaultValue: "Unavailable" })
+}
+
 export const replenishmentRulesTableConfig = (t: TFunction): EntityViewConfig => ({
   id: "replenishment-rules-table",
   title: t("inventory.replenishmentRules.title"),
@@ -961,9 +969,13 @@ export const replenishmentRulesTableConfig = (t: TFunction): EntityViewConfig =>
     mode: "table",
     rowKey: "id",
     searchable: true,
-    searchKeys: ["name"],
+    // The warehouse* fields are display names that the Inventory lists add to each row.
+    searchKeys: ["warehouseProductName", "warehouseProductCode", "warehouseLocationName"],
     columns: [
-      { key: "name", label: t("inventory.replenishmentRules.columns.name"), layout: layout.identity },
+      { key: "productId", label: t("inventory.forms.newReplenishmentRule.fields.productId"), layout: layout.identity, render: ruleReference(t, "warehouseProductName") },
+      { key: "locationId", label: t("inventory.forms.newReplenishmentRule.fields.locationId"), layout: layout.location, render: ruleReference(t, "warehouseLocationName") },
+      { key: "productMinQty", label: t("inventory.forms.newReplenishmentRule.fields.minQty"), layout: layout.quantity, type: "number", align: "right", sortable: true },
+      { key: "productMaxQty", label: t("inventory.forms.newReplenishmentRule.fields.maxQty"), layout: layout.quantity, type: "number", align: "right", sortable: true },
       { key: "active", label: t("inventory.replenishmentRules.columns.active"), layout: layout.flag, type: "boolean" },
       {
         key: "sequence",

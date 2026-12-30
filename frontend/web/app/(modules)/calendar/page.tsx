@@ -17,7 +17,7 @@ export default async function CalendarPage() {
   if (events.status === "denied" || events.status === "unavailable") {
     return (
       <div className="min-w-0 space-y-(--group-gap)" role="alert">
-        <div className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">
+        <div className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 p-4 text-sm text-foreground">
           Calendar data {events.status}: {events.message}
         </div>
       </div>

@@ -9,6 +9,7 @@ import { Button } from "@lumiere/ui"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@lumiere/ui/components/card"
 import { Input } from "@lumiere/ui/components/input"
 import { Label } from "@lumiere/ui/components/label"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export default function NativeAcceptInvitePage() {
   const { t } = useTranslation()
@@ -73,7 +74,7 @@ export default function NativeAcceptInvitePage() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <ValidatedForm onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">{t("auth.fields.email")}</Label>
             <Input
@@ -114,7 +115,7 @@ export default function NativeAcceptInvitePage() {
           </div>
 
           {error && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-md border border-destructive/35 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {error}
             </p>
           )}
@@ -122,7 +123,7 @@ export default function NativeAcceptInvitePage() {
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading ? t("auth.acceptInvite.submitting") : t("auth.acceptInvite.submit")}
           </Button>
-        </form>
+        </ValidatedForm>
       </CardContent>
 
       <CardFooter className="justify-center">

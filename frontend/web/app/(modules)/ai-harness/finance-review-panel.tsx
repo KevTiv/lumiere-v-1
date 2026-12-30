@@ -33,6 +33,7 @@ import {
   type FinanceReviewSkill,
   type FinanceReviewFields,
 } from "./finance-review-model"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export function FinanceReviewPanel({
   organizationId,
@@ -169,7 +170,7 @@ export function FinanceReviewPanel({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={(event) => void submit(event)}>
+          <ValidatedForm onSubmit={(event) => void submit(event)}>
             <fieldset
               disabled={review.isPending}
               className="flex flex-col gap-4"
@@ -287,7 +288,7 @@ export function FinanceReviewPanel({
                 )}
               </Button>
             </fieldset>
-          </form>
+          </ValidatedForm>
           {agents.isError && (
             <p role="alert">
               {t("aiHarness.reportAnalysis.agentsUnavailable")}

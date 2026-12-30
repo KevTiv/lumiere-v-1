@@ -13,6 +13,7 @@ import { redirectToWorkOsSignUp } from "@/app/actions/workos-auth"
 import { phCapture, phCaptureException } from "@/lib/posthog-browser"
 
 import { useWorkOsAuthMode } from '@/lib/auth-mode-context'
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export default function SignUpPage() {
   const useWorkOsAuth = useWorkOsAuthMode()
@@ -63,7 +64,7 @@ export default function SignUpPage() {
 
       <CardContent className="space-y-4">
         {!useWorkOsAuth && (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <ValidatedForm onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">{t("auth.fields.email")}</Label>
             <Input
@@ -104,7 +105,7 @@ export default function SignUpPage() {
           </div>
 
           {error && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-md border border-destructive/35 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {error}
             </p>
           )}
@@ -112,7 +113,7 @@ export default function SignUpPage() {
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading ? t("auth.signUp.submitting") : t("auth.signUp.submit")}
           </Button>
-          </form>
+          </ValidatedForm>
         )}
 
         {useWorkOsAuth && (

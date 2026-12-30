@@ -30,7 +30,7 @@ export default async function PresentationPreviewPage() {
         <DashboardHeader title="Module preview" />
         <div
           role="alert"
-          className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/10 px-(--panel-padding) py-(--item-padding) text-sm text-foreground"
+          className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 px-(--panel-padding) py-(--item-padding) text-sm text-foreground"
         >
           Module preview is temporarily unavailable.
         </div>

@@ -245,7 +245,7 @@ export function GuidedImportResultPanel({
         </>
       ) : null}
       {rollbackConfirmId && canReviewRollback && String(activeJob?.id ?? "") === rollbackConfirmId ? (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-destructive/40 p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded border border-destructive/35 p-3 text-sm">
           <span>
             {(activeJob?.tableName ?? activeJob?.table_name) === "product"
               ? t("settings.importJob.rollbackProducts", { defaultValue: "This deactivates the products created by this job. Other products stay unchanged." })

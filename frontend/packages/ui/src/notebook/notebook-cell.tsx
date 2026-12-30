@@ -102,7 +102,7 @@ export function NotebookCellComponent({
       case "running": return "bg-info"
       case "success": return "bg-success"
       case "error": return "bg-destructive"
-      default: return "bg-muted-foreground/30"
+      default: return "bg-muted-foreground"
     }
   }
 
@@ -153,7 +153,7 @@ export function NotebookCellComponent({
             <div className="text-center text-muted-foreground">
               <div className="text-4xl mb-2">📊</div>
               <p className="text-xs">Chart visualization</p>
-              <p className="text-xs text-muted-foreground/60">{output.content}</p>
+              <p className="text-xs text-muted-foreground">{output.content}</p>
             </div>
           </div>
         )
@@ -274,7 +274,7 @@ export function NotebookCellComponent({
             onKeyDown={handleKeyDown}
             onBlur={() => setIsEditing(false)}
             onFocus={() => setIsEditing(true)}
-            className="field-sizing-fixed min-h-0 rounded-none border-none bg-transparent p-0 font-sans text-xs shadow-none resize-none placeholder:text-muted-foreground/50 focus-visible:ring-0 md:text-xs dark:bg-transparent"
+            className="field-sizing-fixed min-h-0 rounded-none border-none bg-transparent p-0 font-sans text-xs shadow-none resize-none placeholder:text-muted-foreground focus-visible:ring-0 md:text-xs dark:bg-transparent"
             placeholder="Enter markdown..."
             rows={Math.max(3, cell.content.split("\n").length)}
           />
@@ -286,7 +286,7 @@ export function NotebookCellComponent({
             {cell.content ? (
               <MarkdownView value={cell.content} className="[&_.ProseMirror]:text-xs" />
             ) : (
-              <span className="text-muted-foreground/50">Enter markdown...</span>
+              <span className="text-muted-foreground">Enter markdown...</span>
             )}
           </div>
         )}

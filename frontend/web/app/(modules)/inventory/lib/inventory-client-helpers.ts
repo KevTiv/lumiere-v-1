@@ -52,6 +52,7 @@ export const INVENTORY_OPERATIONAL_LISTS = new Set([
   'serials',
   'cycle-counts',
   'quality',
+  'replenishment',
 ]);
 
 export const NO_REFERENCE_ROWS: readonly EntityRow[] = [];

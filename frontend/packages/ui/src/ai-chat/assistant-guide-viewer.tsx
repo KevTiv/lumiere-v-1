@@ -293,7 +293,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
           )}
         </div>
       ) : null}
-      {error || localError ? <p role="alert" className="mb-(--section-gap) rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive">{error || localError}</p> : null}
+      {error || localError ? <p role="alert" className="mb-(--section-gap) rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive">{error || localError}</p> : null}
       {comparing ? <GuideChangeReview
         before={proposal ? markdown : previous ?? ""}
         after={proposal ?? markdown}

@@ -816,7 +816,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
               <div className="text-center py-12">
                 <StickyNote className="h-10 w-10 mx-auto text-muted-foreground/30 mb-3" />
                 <p className="text-sm text-muted-foreground">{t("ui.journal.empty.title")}</p>
-                <p className="text-xs text-muted-foreground/70">{t("ui.journal.empty.description")}</p>
+                <p className="text-xs text-muted-foreground">{t("ui.journal.empty.description")}</p>
               </div>
             ) : (
               filteredNotes.map((note) => (

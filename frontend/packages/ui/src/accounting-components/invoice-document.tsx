@@ -88,7 +88,7 @@ export function InvoiceDocument({ title, company, reference, partnerLabel, partn
     <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]">{content}</p>
   </section> : null
   return <article aria-label="Document preview" data-testid="invoice-document" className={cn(workspaceStyles.document, "min-w-0 p-4 [overflow-wrap:anywhere] sm:p-8", className)} style={{ backgroundColor: "#ffffff", color: "#1e293b", borderColor: "#cbd5e1", borderTopColor: accent, colorScheme: "light", "--destructive": "0 72% 39%" } as CSSProperties}>
-    {personalizationError ? <p role="alert" className="mb-5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive print:hidden">{personalizationError}</p> : null}
+    {personalizationError ? <p role="alert" className="mb-5 rounded-md border border-destructive/35 bg-destructive/10 p-3 text-sm text-destructive print:hidden">{personalizationError}</p> : null}
     <header className="flex min-w-0 flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-6">
       <div className="min-w-0 grow basis-64">
         {logo ? <img src={logo} alt={seller?.name ? `${seller.name} logo` : "Company logo"} className="mb-4 max-h-20 max-w-full object-contain object-left" /> : null}

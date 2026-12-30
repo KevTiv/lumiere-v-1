@@ -702,10 +702,9 @@
     },
     "replenishmentRules": {
       "title": "Replenishment",
-      "description": "Reorder rules and min/max triggers (read-only)",
+      "description": "Reorder rules and min/max triggers",
       "emptyMessage": "No replenishment rules found.",
       "columns": {
-        "name": "Name",
         "active": "Active",
         "sequence": "Seq"
       }
@@ -835,8 +834,8 @@
     },
     "replenishmentActions": {
       "trigger": "Trigger now",
-      "executeRule": "Stamp rule run",
-      "executeRuleHint": "Updates last_run / next_run for this rule (not the same as “Trigger now”, which evaluates stock).",
+      "executeRule": "Run restocking rule",
+      "executeRuleHint": "Checks current stock for this rule. If it is below the minimum, a draft purchase order or an internal transfer can be created. If stock is sufficient, nothing is created.",
       "scheduleRun": "Schedule automatic runs",
       "cancelSchedule": "Cancel automatic runs",
       "cancelRun": "Cancel automatic run",

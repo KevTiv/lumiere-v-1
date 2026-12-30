@@ -236,6 +236,11 @@ export function ModuleView({
     : activeEntityView?.mode === "table-or-board" ? activeEntityView.table.columns : []
   const historyField = configuredModuleHistoryField(config.id, activeTab, historyColumns)
   const historyFieldKey = historyField?.dateField
+  // Inferred fields always come from a labelled column. An admitted creation date may have none.
+  const historyFieldLabel = historyColumns.find((column) => column.key === historyFieldKey)?.label
+    ?? (historyFieldKey === "createdAt" || historyFieldKey === "createDate"
+      ? t("common.historyPeriod.createdDate", { defaultValue: "Created" })
+      : null)
   const historyPeriodStorageKey = `lumiere:workspace-period:${config.id}`
   const [sessionHistoryPeriod, setSessionHistoryPeriod] = useState<string | null>(null)
   useEffect(() => {
@@ -755,7 +760,7 @@ export function ModuleView({
                             enableShortcuts
                             onChange={updateHistoryPeriod}
                           />
-                          <span className="text-xs text-muted-foreground">{historyColumns.find((column) => column.key === historyField.dateField)?.label ?? historyField.dateField}</span>
+                          <span className="text-xs text-muted-foreground">{historyFieldLabel}</span>
                         </div>
                       )}
                       {activeTab === tab.id && historyFilter.status !== "inactive" && (
@@ -763,7 +768,7 @@ export function ModuleView({
                           className={cn(
                             "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3",
                             historyFilter.status === "invalid"
-                              ? "border-destructive/30 bg-destructive/5 py-2 text-sm text-destructive"
+                              ? "border-destructive/35 bg-destructive/5 py-2 text-sm text-destructive"
                               : "border-border bg-muted/40 py-1.5 text-xs text-muted-foreground",
                           )}
                           role={historyFilter.status === "invalid" ? "alert" : "status"}
