@@ -86,7 +86,7 @@ function ToolbarButton({
     <button
       type="button"
       className={cn(
-        "inline-flex size-11 shrink-0 touch-manipulation items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary/10 aria-pressed:text-primary sm:size-8 [&_svg]:size-4 sm:[&_svg]:size-3.5",
+        "inline-flex size-11 shrink-0 touch-manipulation items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary/10 aria-pressed:text-primary sm:size-8 [&_svg]:size-4 sm:[&_svg]:size-3.5",
         className
       )}
       aria-label={label}
@@ -164,7 +164,7 @@ function LinkControl({ editor, disabled }: { editor: Editor; disabled: boolean }
           <input
             ref={inputRef}
             aria-label="Link URL"
-            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
             placeholder="https://"
             value={href}
             onChange={(event) => setHref(event.target.value)}
@@ -425,7 +425,7 @@ function RichTextEditor({
       data-slot="rich-text-panel"
       data-disabled={disabled || undefined}
       className={cn(
-        "group/rich-text w-full min-w-0 overflow-hidden rounded-(--control-radius) border border-border bg-background shadow-xs transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 data-disabled:cursor-not-allowed data-disabled:bg-input/30 data-disabled:opacity-60 has-[[aria-invalid=true]]:border-destructive has-[[aria-invalid=true]]:ring-3 has-[[aria-invalid=true]]:ring-destructive/20 dark:bg-input/20 dark:data-disabled:bg-input/50 dark:has-[[aria-invalid=true]]:border-destructive/50 dark:has-[[aria-invalid=true]]:ring-destructive/40",
+        "group/rich-text w-full min-w-0 overflow-hidden rounded-(--control-radius) border border-border bg-background shadow-xs transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring data-disabled:cursor-not-allowed data-disabled:bg-input/30 data-disabled:opacity-60 has-[[aria-invalid=true]]:border-destructive dark:bg-input/20 dark:data-disabled:bg-input/50",
         className
       )}
     >

@@ -168,7 +168,13 @@ export function EntityTableConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{pendingConfirm?.confirm.cancelLabel}</AlertDialogCancel>
-          <AlertDialogAction onClick={() => pendingConfirm?.run()}>
+          <AlertDialogAction
+            onClick={() => {
+              // AlertDialogAction is a plain button: closing also keeps a double click from running twice.
+              onClose()
+              pendingConfirm?.run()
+            }}
+          >
             {pendingConfirm?.confirm.confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

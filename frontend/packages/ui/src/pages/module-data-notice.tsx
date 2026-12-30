@@ -8,7 +8,7 @@ import { cn } from "../lib/utils"
 
 const noticeTone = {
   error: {
-    container: "border-destructive/30 bg-destructive/5 text-foreground",
+    container: "border-destructive/35 bg-destructive/5 text-foreground",
     iconClass: "text-destructive",
     Icon: AlertCircle,
   },

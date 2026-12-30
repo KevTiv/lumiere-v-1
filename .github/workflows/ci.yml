@@ -787,10 +787,11 @@ jobs:
             typecheck-v1-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml', 'frontend/turbo.json') }}-
 
       - name: Typecheck
-        # @lumiere/ui's tsc peaks near Node's default ~4 GB heap; give each
-        # process headroom and cap parallelism so two fit in runner memory.
+        # Without cached state, web's tsc peaks near 6.5 GB (mostly the generated
+        # contract bindings) and @lumiere/ui's near 4 GB; give each process
+        # headroom and cap parallelism so two fit in the runner's 16 GB.
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=8192
         run: pnpm exec turbo run typecheck --cache-dir=.turbo/cache --concurrency=2
 
   owner-report-pdf:

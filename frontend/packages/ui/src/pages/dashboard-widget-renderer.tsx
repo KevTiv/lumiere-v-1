@@ -186,7 +186,7 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
       case "diagnostic":
         return (
           <div
-            className="space-y-1 rounded-(--panel-radius) border border-destructive/40 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive"
+            className="space-y-1 rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive"
             role="alert"
             data-testid="dashboard-widget-diagnostic"
           >

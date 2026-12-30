@@ -674,7 +674,7 @@ export function AiActionDraftCard({
         nested
       />
 
-      <div className="border-t border-border/60 pt-1">
+      <div className="border-t border-divider pt-1">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -741,7 +741,7 @@ export function AiActionDraftCard({
                 </Button>
               </div>
             ) : (
-              <pre className="mt-1 max-h-40 overflow-auto rounded bg-background/80 p-2 text-xs leading-relaxed">
+              <pre className="mt-1 max-h-40 overflow-auto rounded-(--panel-radius) bg-background/80 p-2 text-xs leading-relaxed">
                 {paramsPreview}
               </pre>
             )

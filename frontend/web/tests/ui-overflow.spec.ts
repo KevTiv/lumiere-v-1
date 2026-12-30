@@ -178,7 +178,18 @@ for (const width of [320, 390, 768, 1280]) {
     await dialog.evaluate(async (element) => {
       await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
     })
-    await expectContained(tabs, tabs.getByRole("tab"))
+    if (width < 640) {
+      // On a phone the strip is one line that scrolls sideways inside the sheet.
+      const strip = (await tabs.boundingBox())!
+      const sheet = (await dialog.boundingBox())!
+      expect(strip.x).toBeGreaterThanOrEqual(sheet.x - 1)
+      expect(strip.x + strip.width).toBeLessThanOrEqual(sheet.x + sheet.width + 1)
+      const middles = await tabs.getByRole("tab").evaluateAll((items) => items.map((item) => {
+        const box = item.getBoundingClientRect()
+        return box.top + box.height / 2
+      }))
+      expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2)
+    } else await expectContained(tabs, tabs.getByRole("tab"))
     await tabs.getByRole("tab", { name: "Overview", exact: true }).focus()
     await page.keyboard.press("End")
     const history = tabs.getByRole("tab", { name: "History & sources", exact: true })

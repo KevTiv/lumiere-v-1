@@ -1119,7 +1119,7 @@ export function PageComposition({
       {error ? (
         <p
           role="alert"
-          className="rounded-(--panel-radius) border border-destructive/40 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive"
+          className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive"
         >
           {error}
         </p>

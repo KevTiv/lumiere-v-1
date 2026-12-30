@@ -41,7 +41,7 @@ function FarmImportContent({ organizationId, companyId }: { organizationId: numb
     return (
       <div className="min-w-0 space-y-(--group-gap)">
         <DashboardHeader title={pageTitle} breadcrumbs={breadcrumbs} />
-        <p role="status" className={`${workspaceStyles.surface} p-4 text-sm text-muted-foreground`}>
+        <p role="status" className={`${workspaceStyles.surface} px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground`}>
           {t("farmBatches.theFarmSourceReviewLinkIsIncomplete")}
         </p>
       </div>
@@ -50,7 +50,7 @@ function FarmImportContent({ organizationId, companyId }: { organizationId: numb
     return (
       <div className="min-w-0 space-y-(--group-gap)">
         <DashboardHeader title={pageTitle} breadcrumbs={breadcrumbs} />
-        <p role="status" className={`${workspaceStyles.surface} p-4 text-sm text-muted-foreground`}>
+        <p role="status" className={`${workspaceStyles.surface} px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground`}>
           {t("farmBatches.farmBatchCreationAccessIsRequiredTo")}
         </p>
       </div>

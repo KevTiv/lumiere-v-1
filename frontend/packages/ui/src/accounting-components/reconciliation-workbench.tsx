@@ -216,14 +216,14 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
         {onApplyRules ? <Button variant="ghost" className={touchButton} disabled={locked || live.status !== "ready"} onClick={() => void find(onApplyRules)}>Find rule suggestions</Button> : null}
       </div> : null}
     </header>
-    {!operation && live.status === "ready" ? <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm" data-testid="bank-matching-next-step">
+    {!operation && live.status === "ready" ? <p role="status" className="rounded-(--panel-radius) border bg-muted/30 px-(--panel-padding) py-(--item-padding) text-sm" data-testid="bank-matching-next-step">
       {!canReconcile ? t("accounting.bankMatchingGuide.permission", { defaultValue: "You can review matches. An authorized accountant must confirm the settlement." })
         : selectedIds.length === 0 ? t("accounting.bankMatchingGuide.select", { defaultValue: "Next: select the invoices or bills covered by this bank transaction. Selecting records does not post a payment." })
         : !review.request ? exceptionText("reviewBlocked", "Review the reason and next step below before confirming this bank line.")
         : !reviewed ? t("accounting.bankMatchingGuide.review", { defaultValue: "Next: check the selected documents and amounts, then tick the review confirmation. The settlement button becomes available after review." })
         : t("accounting.bankMatchingGuide.confirm", { defaultValue: "Ready to confirm. This creates a payment subject to any required approval; the bank line is matched only when settlement completes." })}
     </p> : null}
-    {operation ? <div role="status" aria-live="polite" className="space-y-3 rounded-xl border bg-muted/30 p-4" data-testid="reconciliation-operation">
+    {operation ? <div role="status" aria-live="polite" className="space-y-3 rounded-(--panel-radius) border bg-muted/30 px-(--panel-padding) py-(--item-padding)" data-testid="reconciliation-operation">
       <p className="font-medium">{operation.status === "pending" ? operation.recoveryRequest ? text("pendingRecovery", "Confirming the reviewed settlement recovery…") : "Confirming the reviewed bank settlement…"
         : operation.status === "confirmed" ? "Bank settlement confirmed"
         : operation.status === "awaiting_approval" ? "Payment awaiting approval or settlement completion"
@@ -266,11 +266,11 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
       {operation.attempt && operation.status !== "observed" && operation.status !== "pending" && operation.status !== "unknown" && onRecover && actorMatches ? <div className="flex flex-wrap gap-2">
         {(["abandon", "resubmit", "reverse"] as const).filter((action) => bankSettlementRecoveryAllowed(operation.attempt!, action)).map((action) => <Button key={action} variant="outline" className={touchButton} disabled={!scopeMatches || source.state.status !== "ready" || !canRecover?.(action)} onClick={() => { setRecoveryAction(action); setRecoveryReason(""); setRecoveryDate(""); setRecoveryReview(null); setResubmitIds(action === "resubmit" && reconciliationSelection(live, operation.attempt!.selectedMoveLineIds).request ? [...operation.attempt!.selectedMoveLineIds] : []) }}>{action === "abandon" ? text("abandon", "Abandon unposted draft") : action === "resubmit" ? text("resubmit", "Resubmit for approval") : text("reverse", "Reverse settlement")}</Button>)}
       </div> : null}
-      {recoveryAction && operation.attempt && actorMatches ? <section className="min-w-0 space-y-3 rounded-lg border bg-background p-3" aria-label={text("reviewRecovery", "Review settlement recovery")}>
+      {recoveryAction && operation.attempt && actorMatches ? <section className="min-w-0 space-y-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)" aria-label={text("reviewRecovery", "Review settlement recovery")}>
         <p className="text-sm">{recoveryAction === "abandon" ? text("abandonEffect", "Retire this closed, unposted payment draft. The invoice balances stay unchanged and a fresh settlement can be reviewed afterwards.") : recoveryAction === "resubmit" ? text("resubmitEffect", "Retire the closed draft and submit one new payment approval for the freshly reviewed invoices. The bank line remains unmatched until the approved settlement completes.") : text("reverseEffect", "Post a compensating journal entry and restore only the balances allocated by this bank settlement. Earlier payments remain applied.")}</p>
         {recoveryAction === "resubmit" ? <section className="space-y-3" aria-label={text("selectResubmission", "Select obligations for resubmission")}>
           {mayDisplayReview && live.status === "ready" ? <>
-            <div className="max-h-64 space-y-2 overflow-y-auto">{live.candidates.map((candidate) => <label key={candidate.id} className="flex pointer-coarse:min-h-11 items-start gap-3 rounded-md border p-3 text-sm"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" aria-label={`${text("selectResubmissionItem", "Resubmit invoice item")} ${candidate.documentLabel}, ${candidate.description}`} checked={resubmitIds.includes(candidate.id)} onChange={(event) => { setResubmitIds(event.target.checked ? [...resubmitIds, candidate.id] : resubmitIds.filter((id) => id !== candidate.id)); setRecoveryReview(null) }} /><span className="min-w-0"><span className="font-medium">{candidate.documentLabel}</span> <span className="text-muted-foreground">{candidate.description}</span><span className="block tabular-nums">{money(candidate.amount, live.context)}</span></span></label>)}</div>
+            <div className="max-h-64 space-y-2 overflow-y-auto">{live.candidates.map((candidate) => <label key={candidate.id} className="flex pointer-coarse:min-h-11 items-start gap-3 rounded-md border px-(--panel-padding) py-(--item-padding) text-sm"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-primary" aria-label={`${text("selectResubmissionItem", "Resubmit invoice item")} ${candidate.documentLabel}, ${candidate.description}`} checked={resubmitIds.includes(candidate.id)} onChange={(event) => { setResubmitIds(event.target.checked ? [...resubmitIds, candidate.id] : resubmitIds.filter((id) => id !== candidate.id)); setRecoveryReview(null) }} /><span className="min-w-0"><span className="font-medium">{candidate.documentLabel}</span> <span className="text-muted-foreground">{candidate.description}</span><span className="block tabular-nums">{money(candidate.amount, live.context)}</span></span></label>)}</div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums"><span>{text("resubmitTotal", "Selected open amount")}: {money(resubmitReview?.total ?? null, live.context)}</span><span>{text("resubmitDifference", "Difference")}: {money(resubmitReview?.difference ?? null, live.context)}</span></div>
             {!resubmitReview?.request ? <p className="text-sm">{text("resubmitExact", "Select every current open item of each chosen invoice for one partner. The total must exactly match the original bank amount.")}</p> : null}
           </> : <p className="text-sm">{text("resubmitUnavailable", "Current eligible invoice records are unavailable. Refresh them before reviewing a resubmission.")}</p>}
@@ -283,7 +283,7 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
       {["confirmed", "abandoned", "reversed"].includes(operation.status) ? <Button variant="outline" className={touchButton} onClick={clearOperation}>Review another line</Button> : null}
     </div> : null}
     {source.state.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Loading the current statement and eligible journal items…</p> : <ModuleDataNotice state={source.state} />}
-    {message ? <p role="alert" className="rounded-lg border p-3 text-sm">{message}</p> : null}
+    {message ? <p role="alert" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">{message}</p> : null}
     {bookedAllocation ? <ReconciliationAllocationBreakdown
       kind="booked"
       items={bookedAllocation.items}
@@ -301,10 +301,10 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
         issue="foreign_bank_line"
         text={exceptionText}
       />
-    ) : <p role="status" className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{projection.message}</p> : null}
+    ) : <p role="status" className="rounded-(--panel-radius) border border-dashed px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">{projection.message}</p> : null}
     {projection.status === "ready" && mayDisplayReview && (!operation || operation.projection != null) ? <div className="grid min-w-0 gap-4 @min-[56rem]:grid-cols-[minmax(0,1.4fr)_minmax(17rem,1fr)]">
       <div className="min-w-0 space-y-4">
-        <section className={cn(workspaceStyles.surface, "min-w-0 p-4")} aria-label="Current bank line">
+        <section className={cn(workspaceStyles.surface, "min-w-0 p-(--panel-padding)")} aria-label="Current bank line">
           <p className="text-xs font-medium text-muted-foreground">1. Bank line to match</p>
           <h4 className="mt-2 font-semibold">{projection.context.statementLabel}</h4>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-muted-foreground"><span>{projection.context.lineLabel}</span><span>Line #{projection.context.lineId}</span></div>
@@ -312,17 +312,17 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
           <p className="mt-3 text-xl font-semibold tabular-nums">{money(projection.context.amount, projection.context)}</p>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground"><span>{projection.context.amount > 0 ? "Money received" : "Money paid out"}</span><span>Company #{projection.context.companyId}</span></div>
         </section>
-        <section className={cn(workspaceStyles.surface, "min-w-0 p-4")} aria-label="Eligible journal items">
+        <section className={cn(workspaceStyles.surface, "min-w-0 p-(--panel-padding)")} aria-label="Eligible journal items">
           <div className="space-y-3"><h4 className={workspaceStyles.sectionTitle}>2. Select matching records</h4><p className={workspaceStyles.sectionDescription}>Posted, open invoice receivables or bill payables in the same company and base currency. Select one partner and every open item of each chosen invoice. Suggestions require review.</p><Input aria-label="Search matching records" className="pointer-coarse:min-h-11" value={search} disabled={locked} onChange={(event) => setSearch(event.target.value)} placeholder="Search document, partner, account or description" /></div>
           <p className="my-3 text-xs text-muted-foreground" role="status">{candidates.length} eligible {candidates.length === 1 ? "record" : "records"}{searchValue ? " matching this search" : ""}</p>
           <div className="max-h-[28rem] space-y-2 overflow-y-auto p-0.5">
-            {candidates.length ? candidates.map((candidate) => <div key={candidate.id} className={cn("min-w-0 rounded-lg border p-3", selectedIds.includes(candidate.id) && "border-primary/50 bg-primary/5")} data-testid={`reconciliation-candidate-${candidate.id}`}>
+            {candidates.length ? candidates.map((candidate) => <div key={candidate.id} className={cn("min-w-0 rounded-(--panel-radius) p-(--panel-padding)", selectedIds.includes(candidate.id) && "bg-primary/5")} data-testid={`reconciliation-candidate-${candidate.id}`}>
               <div className="flex min-w-0 items-start gap-2">
                 <label className="flex pointer-coarse:min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md focus-within:ring-2 focus-within:ring-ring"><input type="checkbox" aria-label={`Select ${candidate.documentLabel}, ${candidate.description}`} className="size-4 accent-primary" checked={selectedIds.includes(candidate.id)} disabled={locked || !canSelect} onChange={() => toggle(candidate.id)} /></label>
                 <div className="min-w-0 flex-1"><a className="inline-flex pointer-coarse:min-h-11 max-w-full items-center py-2 font-medium text-primary underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" href={candidate.href} aria-disabled={operationLocked || undefined} onClick={(event) => { if (operationLocked) event.preventDefault() }}>{candidate.documentLabel}</a><p className="text-sm">{candidate.description}</p>{candidate.partner ? <p className="mt-1 text-xs text-muted-foreground">{candidate.partner}</p> : null}<div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground"><span>{candidate.accountLabel}</span><span>Item #{candidate.id}</span></div></div>
               </div>
               <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-2"><span className="text-sm font-medium tabular-nums">{money(candidate.amount, projection.context)}</span>{candidate.suggested ? <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">Suggested (review required)</span> : null}</div>
-            </div>) : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{searchValue ? "No records match this search. Clear the search to see all eligible records." : "No eligible journal items are available. Check posting, currency and account setup before continuing."}</p>}
+            </div>) : <p className="rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">{searchValue ? "No records match this search. Clear the search to see all eligible records." : "No eligible journal items are available. Check posting, currency and account setup before continuing."}</p>}
           </div>
           {!locked && projection.foreignItems.length ? (
             <details className="mt-3 border-t pt-2 text-sm" open={projection.candidates.length === 0 || undefined}>
@@ -335,7 +335,7 @@ export function ReconciliationWorkbench({ source, actorKey, canReconcile, canApp
           ) : null}
         </section>
       </div>
-      <section className={cn(workspaceStyles.surface, "min-w-0 self-start space-y-4 p-4")} aria-label="Review selected matches">
+      <section className={cn(workspaceStyles.surface, "min-w-0 self-start space-y-4 p-(--panel-padding)")} aria-label="Review selected matches">
         <div><h4 className={workspaceStyles.sectionTitle}>3. Review and confirm</h4><p className={workspaceStyles.sectionDescription}>This posts a bank payment and settles the selected invoices or bills after any required approval. Only exact, complete amounts for one partner are supported.</p></div>
         <p className="text-sm">{review.selected.length} selected {review.selected.length === 1 ? "journal item" : "journal items"}</p>
         {selectedIds.length ? <Button variant="ghost" className={touchButton} disabled={locked} onClick={() => { setSelection({ key: selectionKey, ids: [] }); setReviewedSignature(null) }}>Clear selection</Button> : null}
