@@ -477,7 +477,7 @@ export function POSPage({
           )}
         >
           {/* Cart header */}
-          <div className="flex shrink-0 items-center justify-between border-b px-3 py-1 @3xl/register:py-3" data-testid="pos-cart-header">
+          <div className="flex shrink-0 items-center justify-between border-b px-(--panel-padding) py-1 @3xl/register:py-(--panel-padding)" data-testid="pos-cart-header">
             <div className="flex min-h-(--control-height) items-center gap-2">
               <ShoppingCart className="h-5 w-5 text-primary" />
               <span className="font-semibold">{t("pos.cart.title")}</span>
