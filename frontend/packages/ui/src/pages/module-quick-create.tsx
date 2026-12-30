@@ -65,10 +65,10 @@ export function QuickCreateNotice({ blocked }: { blocked: QuickCreateBlock | nul
       role="alert"
       tabIndex={-1}
       className={cn(
-        "flex items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex items-center gap-2 rounded-(--panel-radius) border px-3 py-2 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isWarning
           ? "border-warning/35 bg-warning/8 text-foreground"
-          : "border-destructive/30 bg-destructive/5 text-destructive",
+          : "border-destructive/35 bg-destructive/5 text-destructive",
       )}
     >
       <Icon className={cn("size-3.5 shrink-0", isWarning ? "text-warning" : "text-destructive")} aria-hidden="true" />

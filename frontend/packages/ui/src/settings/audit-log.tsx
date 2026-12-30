@@ -173,7 +173,7 @@ export function AuditLog() {
             />
           </div>
           <Select value={actionFilter} onValueChange={setActionFilter}>
-            <SelectTrigger className="w-40" data-testid="audit-log-filter">
+            <SelectTrigger className="w-auto min-w-40" data-testid="audit-log-filter">
               <Filter className="h-4 w-4 mr-2" />
               <SelectValue placeholder={t("settings.auditLog.filter")} />
             </SelectTrigger>

@@ -52,3 +52,79 @@ export async function openModule(page: Page, view: string) {
   await open(page, `/module-review?view=${view}`, "module-preview")
   return page.getByTestId("module-preview")
 }
+
+/** Lists visible controls that sit unevenly beside a neighbour, clip their own label, or stack a disclosure arrow above its text, and cards in one row that differ in height. */
+export async function controlDefects(page: Page) {
+  return page.evaluate(() => {
+    const defects = new Set<string>()
+    const controls = 'button, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), [role="combobox"], a[data-slot="button"]'
+    const visible = (element: Element) => {
+      const { width, height } = element.getBoundingClientRect()
+      return width > 1 && height > 1 && getComputedStyle(element).visibility !== "hidden"
+    }
+    const name = (element: Element) =>
+      (element.getAttribute("aria-label") || element.textContent || element.getAttribute("placeholder") || element.id).trim().slice(0, 50)
+
+    for (const summary of document.querySelectorAll("summary")) {
+      const style = getComputedStyle(summary)
+      if (!visible(summary) || style.display !== "list-item" || style.listStyleType === "none") continue
+      const walker = document.createTreeWalker(summary, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        if (!walker.currentNode.textContent?.trim()) continue
+        const range = document.createRange()
+        range.selectNodeContents(walker.currentNode)
+        const text = range.getClientRects()[0]
+        if (!text) continue
+        const offset = text.top - summary.getBoundingClientRect().top - parseFloat(style.paddingTop)
+        if (offset > 12) defects.add(`stacked arrow: ${name(summary)}`)
+        break
+      }
+    }
+
+    // Small help icons, switches and tabs are deliberately a different size from the control they sit beside.
+    const comparable = (element: Element) =>
+      visible(element) && element.getBoundingClientRect().height >= 24 &&
+      !element.matches('[role="switch"], [role="tab"], [role="checkbox"], [role="radio"]') &&
+      getComputedStyle(element).position !== "absolute"
+    for (const parent of new Set([...document.querySelectorAll(controls)].map((element) => element.parentElement!))) {
+      const row = [...parent.children]
+        .map((child) => (child.matches(controls) ? child : child.children.length === 1 ? child.firstElementChild! : null))
+        .filter((child): child is Element => child !== null && child.matches(controls) && comparable(child))
+      for (let index = 1; index < row.length; index++) {
+        const left = row[index - 1]!.getBoundingClientRect()
+        const right = row[index]!.getBoundingClientRect()
+        const beside = left.right <= right.left + 2 && right.left - left.right < 40 &&
+          Math.min(left.bottom, right.bottom) - Math.max(left.top, right.top) > 8
+        if (beside && (Math.abs(left.top - right.top) > 1 || Math.abs(left.height - right.height) > 1)) {
+          defects.add(`uneven: ${name(row[index - 1]!)} (${left.height}px) / ${name(row[index]!)} (${right.height}px)`)
+        }
+      }
+    }
+
+    // Cards in one grid row end on the same line, however much text each holds.
+    for (const grid of document.querySelectorAll("body *")) {
+      if (getComputedStyle(grid).display !== "grid") continue
+      const cards = [...grid.children].filter((child) => {
+        const style = getComputedStyle(child)
+        return visible(child) && !child.matches(`${controls}, details, label`) &&
+          parseFloat(style.borderTopWidth) > 0 && parseFloat(style.borderBottomWidth) > 0
+      })
+      for (let index = 1; index < cards.length; index++) {
+        const left = cards[index - 1]!.getBoundingClientRect()
+        const right = cards[index]!.getBoundingClientRect()
+        if (left.right <= right.left + 1 && Math.abs(left.top - right.top) <= 1 && Math.abs(left.height - right.height) > 1) {
+          defects.add(`uneven cards: ${name(cards[index - 1]!)} (${left.height}px) / ${name(cards[index]!)} (${right.height}px)`)
+        }
+      }
+    }
+
+    for (const element of document.querySelectorAll('[role="combobox"] span, button, button span')) {
+      if (!visible(element) || element.children.length || !element.textContent?.trim()) continue
+      const style = getComputedStyle(element)
+      const cutAcross = style.overflowX !== "visible" && element.scrollWidth > element.clientWidth + 1
+      const cutBelow = style.webkitLineClamp !== "none" && element.scrollHeight > element.clientHeight + 3
+      if (element.clientWidth > 1 && (cutAcross || cutBelow)) defects.add(`cut off: ${name(element)} (${element.clientWidth}px)`)
+    }
+    return [...defects]
+  })
+}

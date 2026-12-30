@@ -50,7 +50,7 @@ export function AssistantDiscountComparison({
   }
 
   return (
-    <section className="space-y-2 rounded-md border p-3 text-sm" aria-label={t("aiChat.discountComparison.title", { defaultValue: "Discount room" })}>
+    <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm" aria-label={t("aiChat.discountComparison.title", { defaultValue: "Discount room" })}>
       <p className="font-medium">{t("aiChat.discountComparison.question", {
         count: productIds.length,
         defaultValue: "Which of the {{count}} selected products has the most room to discount?",

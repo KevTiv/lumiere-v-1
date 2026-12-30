@@ -27,6 +27,7 @@ import {
 import { POST_AUTH_PATHS } from "@/lib/post-auth-destination"
 import { performSignOut } from "@/lib/auth-sign-out"
 import { phCapture, phCaptureException } from "@/lib/posthog-browser"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 type BootstrapCurrency = {
   id: number
@@ -159,7 +160,7 @@ export default function OnboardingPage() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <ValidatedForm onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="name">{t("auth.onboarding.orgName")}</Label>
             <Input
@@ -262,7 +263,7 @@ export default function OnboardingPage() {
           >
             {loading ? t("auth.onboarding.submitting") : t("auth.onboarding.submit")}
           </Button>
-        </form>
+        </ValidatedForm>
       </CardContent>
 
       <div className="border-t border-border px-(--panel-padding) py-3 text-center text-sm text-muted-foreground">

@@ -24,7 +24,6 @@ import { ACTION_COLUMN_REM, allocateEntityColumnWidths, SELECTION_COLUMN_REM } f
 import {
   ENTITY_TABLE_PAGE_SIZES,
   PAGE_SIZE,
-  allFilterLabel,
   type EntityTableProps,
 } from "./entity-table/types"
 import {
@@ -36,7 +35,7 @@ import { EntityTableHeader } from "./entity-table/entity-table-header"
 import { EntityTableBody, EntityTableEmptyState } from "./entity-table/entity-table-body"
 import { EntityTableConfirmDialog, EntityTableFooter } from "./entity-table/entity-table-footer"
 
-export { ENTITY_TABLE_PAGE_SIZES, allFilterLabel }
+export { ENTITY_TABLE_PAGE_SIZES }
 export type { EntityTableProps }
 
 export function EntityTable(props: EntityTableProps) {

@@ -104,7 +104,7 @@ export function ExpensesInboxPanel({ organizationId, companyId, onOpenExpense }:
         dateUnavailableLabel,
         sheetExpenses: queue === "to-approve" ? companyExpenses : undefined,
       })
-      return <div key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3" data-testid={`expenses-inbox-row-${id}`}>
+      return <div key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) border p-(--panel-padding)" data-testid={`expenses-inbox-row-${id}`}>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <span className="font-medium [overflow-wrap:anywhere]">{summary.title}</span>

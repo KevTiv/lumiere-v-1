@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { useTranslation } from "@lumiere/i18n"
 import { Badge } from "../components/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "../components/avatar"
 import { Progress } from "../components/progress"
@@ -147,6 +148,18 @@ export function formatCurrencyAmount(
   }).format(value)
 }
 
+function YesNoBadge({ value }: { value: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <Badge
+      variant={value ? "secondary" : "outline"}
+      className={value ? "font-normal text-foreground" : "font-normal text-muted-foreground"}
+    >
+      {value ? t("common.yes", { defaultValue: "Yes" }) : t("common.no", { defaultValue: "No" })}
+    </Badge>
+  )
+}
+
 export function formatEntityFieldValue(
   rawValue: unknown,
   type: string | undefined,
@@ -205,14 +218,7 @@ export function formatEntityFieldValue(
     }
 
     case "boolean":
-      return (
-        <Badge
-          variant={value ? "secondary" : "outline"}
-          className={value ? "font-normal text-foreground" : "font-normal text-muted-foreground"}
-        >
-          {value ? "Yes" : "No"}
-        </Badge>
-      )
+      return <YesNoBadge value={Boolean(value)} />
 
     case "badge": {
       const raw = String(value)

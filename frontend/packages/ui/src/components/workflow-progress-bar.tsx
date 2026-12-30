@@ -54,7 +54,7 @@ export function WorkflowProgressBar({
     <div
       data-testid={testId}
       className={cn(
-        "flex flex-wrap items-center gap-y-2 rounded-lg border border-border/60 bg-muted/25 px-3 py-2",
+        "flex flex-wrap items-center gap-y-2 rounded-lg border border-border bg-muted/25 px-3 py-2",
         className,
       )}
     >

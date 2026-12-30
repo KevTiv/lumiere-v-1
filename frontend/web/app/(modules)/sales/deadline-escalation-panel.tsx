@@ -40,7 +40,7 @@ export function OrderDeadlineEscalationCard({ escalation }: OrderDeadlineEscalat
 
   return (
     <section
-      className="space-y-3 rounded-lg border border-border bg-card p-4"
+      className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)"
       data-testid="sale-order-deadline-escalation"
       aria-label={t('sales.escalation.title', { defaultValue: 'Deadline & SLA escalation' })}
     >
@@ -81,7 +81,7 @@ export function OrderDeadlineEscalationCard({ escalation }: OrderDeadlineEscalat
 
       {escalation.notification ? (
         <div
-          className="rounded-md border border-border/70 bg-muted/30 p-2.5 text-xs"
+          className="rounded-(--panel-radius) bg-muted/30 p-2.5 text-xs"
           data-testid="sale-order-escalation-notification"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -112,7 +112,7 @@ export function OrderDeadlineEscalationCard({ escalation }: OrderDeadlineEscalat
             {escalation.history.map((entry) => (
               <li
                 key={entry.seq}
-                className="flex flex-wrap items-baseline justify-between gap-2 rounded border border-border/50 px-2.5 py-1.5"
+                className="flex flex-wrap items-baseline justify-between gap-2 rounded-(--panel-radius) bg-muted/30 px-2.5 py-1.5"
               >
                 <div className="space-y-0.5">
                   <span className="font-medium text-foreground">
@@ -149,7 +149,7 @@ export function SalesDeadlineWatchlist({
 
   return (
     <section
-      className="space-y-3 rounded-lg border border-border bg-card p-4"
+      className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)"
       data-testid="sales-deadline-watchlist"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

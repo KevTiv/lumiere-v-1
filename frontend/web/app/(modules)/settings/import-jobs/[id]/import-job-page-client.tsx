@@ -174,7 +174,7 @@ function ImportJobPageLoaded({
         secondaryAction={backButton}
       />
       {rollbackError ? (
-        <p role="alert" className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
+        <p role="alert" className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">
           {rollbackError}
         </p>
       ) : null}

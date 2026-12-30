@@ -278,7 +278,7 @@ for (const [width, hasTouch] of [[390, true], [1440, false]] as const) {
           await page.keyboard.press("Escape")
           await expect(finance.getByRole("columnheader", { name: "Due Date", exact: true })).toHaveCount(0)
           expect((await table.boundingBox())!.width).toBeLessThan(fullWidth - 120)
-          await expect(shortRow.getByRole("cell", { name: /EUR|USD/ }).first()).toBeVisible()
+          await expect(shortRow.getByRole("cell", { name: /[€$]/ }).first()).toBeVisible()
         }
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)

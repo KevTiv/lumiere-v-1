@@ -92,6 +92,8 @@ export interface FieldPermissionsEditorProps {
   roleId: string
   roleName: string
   canEdit: boolean
+  /** Reports whether the ticked fields differ from the saved rule. */
+  onDirtyChange?: (dirty: boolean) => void
   className?: string
 }
 
@@ -100,6 +102,7 @@ export function FieldPermissionsEditor({
   roleId,
   roleName,
   canEdit,
+  onDirtyChange,
   className,
 }: FieldPermissionsEditorProps) {
   const { t } = useTranslation()
@@ -158,6 +161,14 @@ export function FieldPermissionsEditor({
       setSelectedFields(new Set(availableColumns))
     }
   }, [rules, resourceKey, availableColumns])
+
+  const savedRule = rules.find((row) => resourceMatchesRow(resourceKey, String(row.resource ?? "")))
+  const savedFields = new Set(savedRule ? allowedFieldsFromRow(savedRule) : availableColumns)
+  const dirty = !loading && (selectedFields.size !== savedFields.size || [...selectedFields].some((field) => !savedFields.has(field)))
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
 
   const toggleField = (field: string) => {
     setSelectedFields((prev) => {

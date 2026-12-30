@@ -78,7 +78,7 @@ function FinancialReportSheet({ values, config, title }: { values: FormValues; c
         : [t("reports.authoring.accountRows", { defaultValue: "Account rows" })]
   const comparison = values.comparisonMode && values.comparisonMode !== "none"
   return (
-    <div className="flex flex-col gap-4 rounded-md border bg-background p-4" data-testid="report-sheet-preview">
+    <div className="flex flex-col gap-4 rounded-(--panel-radius) border bg-background p-(--panel-padding)" data-testid="report-sheet-preview">
       <div className="flex flex-col gap-1"><h3>{title}</h3><p className="text-sm text-muted-foreground">{authoringOptionLabel(config, "reportType", type)}</p><p className="text-sm">{String(values.dateFrom || "—")} — {String(values.dateTo || "—")}</p></div>
       <Separator />
       {isAging ? (
@@ -124,7 +124,7 @@ function ScheduleSheet({ values, config, title }: { values: FormValues; config: 
       <h3>{title}</h3>
       <Badge variant={preview.active ? "secondary" : "outline"}>{preview.active ? t("reports.authoring.active", { defaultValue: "Active schedule" }) : t("reports.authoring.paused", { defaultValue: "Paused schedule" })}</Badge>
       <p>{authoringOptionLabel(config, "reportTemplateId", values.reportTemplateId) || t("reports.authoring.chooseTemplate", { defaultValue: "Choose a report template." })}</p>
-      <div className="flex flex-col gap-2 rounded-md border p-4"><p className="text-sm text-muted-foreground">{t("reports.authoring.nextRun", { defaultValue: "Selected next run" })}</p><p data-testid="schedule-next-run-preview">{preview.nextRun ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone }).format(preview.nextRun) : "—"}</p><p className="text-xs text-muted-foreground">{timeZone} · {authoringOptionLabel(config, "frequency", values.frequency)}</p></div>
+      <div className="flex flex-col gap-2 rounded-(--panel-radius) border p-(--panel-padding)"><p className="text-sm text-muted-foreground">{t("reports.authoring.nextRun", { defaultValue: "Selected next run" })}</p><p data-testid="schedule-next-run-preview">{preview.nextRun ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone }).format(preview.nextRun) : "—"}</p><p className="text-xs text-muted-foreground">{timeZone} · {authoringOptionLabel(config, "frequency", values.frequency)}</p></div>
       <Separator />
       <p className="text-sm">{t("reports.authoring.delivery", { defaultValue: "Delivery" })} · {String(values.attachmentFormat ?? "PDF")}</p>
       {preview.recipients.length ? <ul className="flex flex-col gap-1 text-sm">{preview.recipients.map((recipient, index) => <li key={`${recipient}-${index}`} className="break-all">{recipient}</li>)}</ul> : <p className="text-sm text-muted-foreground">{t("reports.authoring.addRecipients", { defaultValue: "Add recipients to preview the delivery list." })}</p>}

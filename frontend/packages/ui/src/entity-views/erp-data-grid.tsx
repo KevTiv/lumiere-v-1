@@ -242,7 +242,7 @@ export function ErpDataGrid<T>({
           role="region"
           aria-label="Bulk actions"
           data-testid="erp-grid-bulk-bar"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border border-primary/30 bg-primary/5 px-3 py-2 text-sm"
         >
           <span className="font-medium tabular-nums">{selectedCount} selected</span>
           <div className="flex flex-wrap items-center gap-2">

@@ -93,7 +93,7 @@ export function SavedImportTaskPicker({
         <label className="flex w-fit max-w-full flex-wrap items-center gap-2 text-sm">
           {t("settings.importOperator.filter")}
           <select
-            className="min-h-(--control-height) rounded-(--control-radius) border bg-background px-2 py-1 focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-(--control-height) rounded-(--control-radius) border bg-background px-2 py-1"
             value={queue}
             onChange={event => setQueue(event.currentTarget.value as SavedImportQueue | "all")}
           >

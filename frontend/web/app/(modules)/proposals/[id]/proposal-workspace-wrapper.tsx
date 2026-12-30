@@ -40,6 +40,7 @@ import {
   useProposals,
 } from "@lumiere/query-hooks/hooks/proposals"
 import { useProducts } from "@lumiere/query-hooks/hooks/inventory"
+import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import type { ProposalStatus } from "@lumiere/ui"
 
 interface ProposalWorkspaceWrapperProps {
@@ -271,6 +272,8 @@ export function ProposalWorkspaceWrapper({
   const proposalRow = (proposals as unknown as Record<string, unknown>[]).find(
     (row) => String(row.id) === proposalId,
   )
+  const { data: currencies = [] } = useCurrencies()
+  const currencyCode = currencies.find((row) => String(row.id) === String(proposalRow?.currencyId))?.code
   const httpHooks = useMemo(
     () => createHttpHooks(organizationId, companyId),
     [organizationId, companyId],
@@ -282,6 +285,7 @@ export function ProposalWorkspaceWrapper({
       organizationId={organizationId}
       companyId={companyId}
       initialStatus={initialStatus}
+      currencyCode={typeof currencyCode === "string" ? currencyCode : undefined}
       currentUserId={currentUserId}
       currentUserName={currentUserName}
       onAnalyze={onAnalyze}

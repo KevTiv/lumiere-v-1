@@ -593,7 +593,7 @@ function SettingsLoaded({
         <button
           key={action.id}
           type="button"
-          className="rounded-(--control-radius) border border-border bg-background px-(--panel-padding) py-(--item-padding) text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="rounded-(--control-radius) border border-border bg-background px-(--panel-padding) py-(--item-padding) text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => openAction(action.id)}
         >
           <p className="text-sm font-medium">{action.title}</p>

@@ -29,6 +29,7 @@ import { RunHistoryPanel } from "./run-history-panel"
 import { RunLineagePanel } from "./run-lineage-panel"
 import { HarnessInspector } from "./harness-inspector"
 import { eventKindLabel, questionStatusLabel, runStatusLabel } from "./enum-labels"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 interface RunLifecyclePanelProps {
   companies: JsonObject[]
@@ -146,14 +147,14 @@ export function RunLifecyclePanel({ companies, timeZone = "UTC", savedRun }: Run
       <Card>
         <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.inspectTitle")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.inspectDescription")}</CardDescription></CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-(--section-gap) md:flex-row md:items-end" onSubmit={inspect}>
+          <ValidatedForm className="flex flex-col gap-(--section-gap) md:flex-row md:items-end" onSubmit={inspect}>
 
             <Field className="flex-1">
               <FieldLabel htmlFor="lifecycle-run-id">{t("aiHarness.runLifecycle.runId")}</FieldLabel>
               <Input id="lifecycle-run-id" inputMode="numeric" pattern="[0-9]*" value={runId} disabled={loading} onChange={(event) => changeRun(() => setRunId(event.target.value))} />
             </Field>
             <Button type="submit" disabled={loading || !companyId || !runId}>{t("aiHarness.runLifecycle.inspect")}</Button>
-          </form>
+          </ValidatedForm>
         </CardContent>
       </Card>
 
@@ -247,7 +248,7 @@ function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: 
       <div className="grid grid-cols-1 gap-(--section-gap) lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.questions")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.answersHidden")}</CardDescription></CardHeader>
-          <CardContent>{data.questions.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.runLifecycle.noQuestions")}</p> : <ul className="flex flex-col gap-3">{data.questions.map((question) => <li key={question.id} className="rounded-md border p-3 text-sm"><div className="flex gap-2"><span className="font-medium">{question.contentAvailable ? question.prompt : t("aiHarness.runLifecycle.questionContentUnavailable", { defaultValue: "Question content unavailable" })}</span>{question.required ? <Badge variant="destructive">{t("aiHarness.runLifecycle.required")}</Badge> : null}</div><p className="text-muted-foreground">{t("aiHarness.runLifecycle.questionStatus", { status: questionStatusLabel(t, question.status), revision: question.revision, answered: question.answered ? t("aiHarness.runLifecycle.answeredSuffix") : "" })}</p></li>)}</ul>}</CardContent>
+          <CardContent>{data.questions.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.runLifecycle.noQuestions")}</p> : <ul className="flex flex-col gap-3">{data.questions.map((question) => <li key={question.id} className="rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding) text-sm"><div className="flex gap-2"><span className="font-medium">{question.contentAvailable ? question.prompt : t("aiHarness.runLifecycle.questionContentUnavailable", { defaultValue: "Question content unavailable" })}</span>{question.required ? <Badge variant="destructive">{t("aiHarness.runLifecycle.required")}</Badge> : null}</div><p className="text-muted-foreground">{t("aiHarness.runLifecycle.questionStatus", { status: questionStatusLabel(t, question.status), revision: question.revision, answered: question.answered ? t("aiHarness.runLifecycle.answeredSuffix") : "" })}</p></li>)}</ul>}</CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.events")}</CardTitle></CardHeader>
@@ -259,11 +260,11 @@ function LifecycleResult({ data, companyId, loading, submit, openRun }: { data: 
         <CardHeader><CardTitle className="text-base">{t("aiHarness.runLifecycle.controlTitle")}</CardTitle><CardDescription>{t("aiHarness.runLifecycle.controlDescription")}</CardDescription></CardHeader>
         <CardContent>
           {!continuation ? <Alert><AlertCircle /><AlertTitle>{t("aiHarness.runLifecycle.controlsUnavailable")}</AlertTitle><AlertDescription>{t("aiHarness.runLifecycle.noValidContinuation")}</AlertDescription></Alert> : (
-            <form className="flex flex-col gap-(--section-gap)" onSubmit={execute}>
+            <ValidatedForm className="flex flex-col gap-(--section-gap)" onSubmit={execute}>
               <Field><FieldLabel htmlFor="lifecycle-command">{t("aiHarness.runLifecycle.command")}</FieldLabel><Select value={command} onValueChange={(value) => setCommand(value as CommandKind)} disabled={loading}><SelectTrigger id="lifecycle-command"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ask">{t("aiHarness.runLifecycle.commands.ask")}</SelectItem><SelectItem value="reply">{t("aiHarness.runLifecycle.commands.reply")}</SelectItem><SelectItem value="steer">{t("aiHarness.runLifecycle.commands.steer")}</SelectItem><SelectItem value="interrupt">{t("aiHarness.runLifecycle.commands.interrupt")}</SelectItem><SelectItem value="resume">{t("aiHarness.runLifecycle.commands.resume")}</SelectItem><SelectItem value="fork">{t("aiHarness.runLifecycle.commands.fork")}</SelectItem><SelectItem value="compare">{t("aiHarness.runLifecycle.commands.compare")}</SelectItem></SelectContent></Select></Field>
               <CommandFields command={command} questions={data.questions} primary={primary} secondary={secondary} setPrimary={setPrimary} setSecondary={setSecondary} selectedQuestion={selectedQuestion} setSelectedQuestion={setSelectedQuestion} rightRunId={rightRunId} setRightRunId={setRightRunId} />
               <Button type="submit" disabled={loading || (command === "compare" && !validOtherId)}>{command === "interrupt" ? <PauseCircle /> : command === "compare" ? <GitCompareArrows /> : <PlayCircle />} {t("aiHarness.runLifecycle.executeCommand", { command: commandLabels[command] })}</Button>
-            </form>
+            </ValidatedForm>
           )}
         </CardContent>
       </Card>

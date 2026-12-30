@@ -36,7 +36,7 @@ function statusBadgeStyle(status: CompanyWorkerProvisioningRow["status"]): strin
       return "border-border bg-muted text-muted-foreground"
     case "revoked":
     case "denied":
-      return "border-destructive/30 bg-destructive/10 text-destructive"
+      return "border-destructive/35 bg-destructive/10 text-destructive"
   }
 }
 
@@ -81,7 +81,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
         {row.lastDenial && (
           <div
             role="status"
-            className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs"
+            className="rounded-md border border-destructive/35 bg-destructive/5 p-2.5 text-xs"
           >
             <p className="flex items-center gap-1.5 font-medium text-destructive">
               <AlertTriangle className="size-3.5 shrink-0" />

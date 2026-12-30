@@ -37,7 +37,7 @@ export function SubscriptionOverview({ scope, subscriptions, dueToBill, pastDue,
     </div>
     {scope.companyId <= 0n ? <p role="status">{t('subscriptions.workflow.selectCompany')}</p> : <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {queues.map((queue) => <div key={queue.key} className="flex min-w-0 flex-col gap-3 rounded-lg border p-4" data-testid={`subscription-queue-${queue.key}`}>
+        {queues.map((queue) => <div key={queue.key} className="flex min-w-0 flex-col gap-3 rounded-(--panel-radius) border p-(--panel-padding)" data-testid={`subscription-queue-${queue.key}`}>
           <h3 className="font-medium">{t(`subscriptions.workflow.queues.${queue.key}.title`)}</h3>
           {queue.state.status === 'ready' ? <>
             <p className="text-2xl font-semibold tabular-nums">{queue.count}</p>

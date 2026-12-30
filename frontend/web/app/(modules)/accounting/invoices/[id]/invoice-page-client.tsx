@@ -169,7 +169,7 @@ function InvoicePageCompany(props: InvoicePageClientProps & { organizationId: nu
   if (operatingCompanyId != null) retainedCompany.current = operatingCompanyId;
   if (retainedCompany.current == null) {
     return (
-      <div className="rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
+      <div className="rounded-(--panel-radius) border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
         Select an active company to open this document.
       </div>
     );
@@ -473,7 +473,7 @@ function InvoicePageLoaded({
     [navigation, router],
   );
 
-  if (!companyAvailable) return <>{emailDialog}{emailRecoveryButton}<div className="rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">Select an active company to open this document. Any original email queue review has been retained.</div></>;
+  if (!companyAvailable) return <>{emailDialog}{emailRecoveryButton}<div className="rounded-(--panel-radius) border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">Select an active company to open this document. Any original email queue review has been retained.</div></>;
   if (!move) {
     if (movesRead.state.status !== 'ready' && movesRead.state.status !== 'loading') {
       return <>{emailDialog}{emailRecoveryButton}<ModuleDataNotice state={movesRead.state} /></>;
@@ -1169,7 +1169,7 @@ function InvoicePageLoaded({
                     { label: t('accounting.invoices.amountDue', { defaultValue: 'Amount due' }), value: money(residual) },
                     { label: t('accounting.invoices.dueDate', { defaultValue: 'Due date' }), value: dateLabel(move.invoiceDateDue ?? move.invoice_date_due) },
                   ].map((metric) => (
-                    <div key={metric.label} className="min-w-0 rounded-xl border bg-card p-4">
+                    <div key={metric.label} className="min-w-0 rounded-(--panel-radius) border bg-card p-(--panel-padding)">
                       <p className="text-xs font-medium text-muted-foreground">{metric.label}</p>
                       <p className="mt-2 break-words text-xl font-semibold tracking-tight tabular-nums">{metric.value}</p>
                     </div>
@@ -1192,7 +1192,7 @@ function InvoicePageLoaded({
                     {linesRead.state.status === 'loading' ? <Skeleton className="h-96 w-full" /> : null}
                     {linesRead.state.status === 'ready' || linesRead.state.status === 'partial' ? reviewedDocument : null}
                   </div>
-                  <aside className="min-w-0 rounded-xl border bg-card p-4" aria-label={t('accounting.invoices.recordDetails', { defaultValue: 'Record details' })}>
+                  <aside className="min-w-0 rounded-(--panel-radius) border bg-card p-(--panel-padding)" aria-label={t('accounting.invoices.recordDetails', { defaultValue: 'Record details' })}>
                     <h2 className="mb-4 text-sm font-semibold">{t('accounting.invoices.recordDetails', { defaultValue: 'Record details' })}</h2>
                     <EntityDetail config={detailConfig} data={move} />
                   </aside>
@@ -1231,7 +1231,7 @@ function InvoicePageLoaded({
             id: 'payments',
             label: t('accounting.workflowGuide.linkedPayments', { defaultValue: 'Linked payments' }),
             content: (
-              <section className="space-y-3 rounded-xl border bg-card p-4" aria-label={t('accounting.workflowGuide.linkedPayments', { defaultValue: 'Linked payments' })}>
+              <section className="space-y-3 rounded-(--panel-radius) border bg-card p-(--panel-padding)" aria-label={t('accounting.workflowGuide.linkedPayments', { defaultValue: 'Linked payments' })}>
                 <h2 className="text-sm font-semibold">{t('accounting.workflowGuide.linkedPayments', { defaultValue: 'Linked payments' })}</h2>
                 <ModuleDataNotice state={paymentsRead.state} />
                 {paymentsRead.state.status === 'loading' ? <p role="status" className="text-sm text-muted-foreground">{t('accounting.workflowGuide.loadingPayments', { defaultValue: 'Loading linked payments…' })}</p> : null}
