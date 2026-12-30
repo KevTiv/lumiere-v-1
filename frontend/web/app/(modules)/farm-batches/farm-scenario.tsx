@@ -31,7 +31,7 @@ export function FarmScenario({ locale, metrics }: { locale: string; metrics: Far
     ["cost", t("operationalWorkspaces.p1.costPerKg", { defaultValue: "Cost per kg" })],
   ] as const
   return (
-    <details className={`${workspaceStyles.surface} space-y-3 p-3 text-sm`}>
+    <details className={`${workspaceStyles.surface} space-y-3 p-(--panel-padding) text-sm`}>
       <summary className="cursor-pointer font-medium pointer-coarse:min-h-11">
         {t("operationalWorkspaces.p1.scenario", {
           defaultValue: "Estimate margin at a different price or output",

@@ -35,7 +35,7 @@ function EvidenceFile({ file }: { file: FinanceEvidence }) {
   return <div className="flex min-w-0 flex-col gap-3" data-testid="finance-source-file">
     <p className="break-words text-sm font-medium">{file.name}</p>
     {active.url && file.mime.startsWith("image/") ? <img src={active.url} alt={file.name} className="max-h-[60vh] max-w-full object-contain" /> : null}
-    {active.url && file.mime === "application/pdf" ? <object aria-label={file.name} data-testid="finance-source-pdf" data={active.url} type="application/pdf" className="h-[55vh] w-full rounded-md border"><p>{t("expenses.capture.attachments.pdfFallback", { defaultValue: "PDF selected. Your browser cannot display its preview." })}</p></object> : null}
+    {active.url && file.mime === "application/pdf" ? <object aria-label={file.name} data-testid="finance-source-pdf" data={active.url} type="application/pdf" className="h-[55vh] w-full rounded-(--panel-radius) border"><p>{t("expenses.capture.attachments.pdfFallback", { defaultValue: "PDF selected. Your browser cannot display its preview." })}</p></object> : null}
     {active.error ? <p role="status">{t("financeReview.sourceUnavailable", { defaultValue: "The source file could not be loaded." })} <Button type="button" variant="outline" size="sm" onClick={() => setRetry((value) => value + 1)}>{t("common.retry", { defaultValue: "Retry" })}</Button></p> : null}
     {!active.url && !active.error ? <p className="text-sm text-muted-foreground">{t("financeReview.sourceLoading", { defaultValue: "Preview loading or unavailable for this file type. Use the download link when available." })}</p> : null}
     {file.url ? <a href={file.url} download={file.name} className="text-sm underline">{t("financeReview.downloadSource", { defaultValue: "Download source" })}</a> : null}
@@ -47,7 +47,7 @@ function SourcePanel({ files, loading, error, expected = false }: { files: Finan
   const [selectedId, setSelectedId] = useState("")
   const selected = files.find((file) => file.id === selectedId) ?? files[0]
   if (!loading && !error && files.length === 0) {
-    return <section data-testid="finance-source-preview" className="flex min-w-0 flex-col gap-1 rounded-lg border p-3" aria-label={t("financeReview.sourceTitle", { defaultValue: "Source document" })}>
+    return <section data-testid="finance-source-preview" className="flex min-w-0 flex-col gap-1 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t("financeReview.sourceTitle", { defaultValue: "Source document" })}>
       <p className="text-sm font-medium">{t("financeReview.sourceTitle", { defaultValue: "Source document" })}</p>
       <p className="break-words text-sm text-muted-foreground">{expected
         ? t("financeReview.attachedUnavailable", { defaultValue: "The attached receipt is unavailable in the current company or access scope." })

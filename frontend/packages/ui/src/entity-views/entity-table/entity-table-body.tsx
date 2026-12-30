@@ -290,7 +290,7 @@ export function EntityTableBody({
                 className={cn(
                   "group/row",
                   rowsAreInteractive &&
-                    "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/20",
+                    "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                   isAiFocused && "bg-primary/10 ring-1 ring-inset ring-primary/40",
                   isSelected && !isAiFocused && "bg-accent/45",
                 )}

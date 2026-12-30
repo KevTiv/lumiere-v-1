@@ -14,13 +14,13 @@ export function TableWidget({ data }: { data: TableWidgetType["data"] }) {
   const rowsPager = usePagedRows(data.rows)
   if (data.rows.length === 0) {
     return (
-      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+      <div className="flex min-h-24 items-center justify-center rounded-(--panel-radius) border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
         No records to display yet.
       </div>
     )
   }
   return (
-    <div className="overflow-x-auto rounded-lg border border-border">
+    <div className="overflow-x-auto rounded-(--panel-radius) border border-border">
       <table className="w-full">
         <thead>
           <tr className="border-b border-border bg-muted/25">
@@ -41,7 +41,7 @@ export function TableWidget({ data }: { data: TableWidgetType["data"] }) {
           {rowsPager.pageRows.map((row, rowIndex) => (
             <tr
               key={rowIndex}
-              className="border-b border-border/70 transition-colors last:border-0 hover:bg-muted/35"
+              className="border-b border-divider transition-colors last:border-0 hover:bg-muted/35"
             >
               {data.columns.map((col) => (
                 <td

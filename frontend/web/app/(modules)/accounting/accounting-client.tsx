@@ -102,12 +102,12 @@ function AccountingClientLoaded(props: AccountingClientLoadedProps) {
   }
   if (retainedCompany.current == null) {
     return (
-      <div className="space-y-4 rounded-lg border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
+      <div className="space-y-4 rounded-(--panel-radius) border border-dashed p-(--group-gap) text-sm text-muted-foreground" role="status">
         <QuickCreateCompanyNotice moduleId="accounting" ready={activeCompanyReady !== false} />
         <p>Select an active company to open the accounting workspace.</p>
         <a
           href="/settings?section=finance-setup"
-          className="inline-flex min-h-(--control-height) items-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="inline-flex min-h-(--control-height) items-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Complete Finance setup
         </a>
@@ -526,8 +526,8 @@ function AccountingClientReady({
           })
         }} />
       )}
-      {companyAvailable ? (showReadinessAbove ? readinessPanel : null) : <p role="status" className="rounded-lg border p-4 text-sm">Select an active company to continue. Original pending operations have been retained.</p>}
-      {accountingActiveTab === "move-lines" && statementDrilldown.status !== "none" ? <section className="mb-4 space-y-2 rounded-lg border p-4 text-sm" aria-label={t("reports.drilldown.title", { defaultValue: "Statement journal items" })}>
+      {companyAvailable ? (showReadinessAbove ? readinessPanel : null) : <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">Select an active company to continue. Original pending operations have been retained.</p>}
+      {accountingActiveTab === "move-lines" && statementDrilldown.status !== "none" ? <section className="mb-(--section-gap) space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm" aria-label={t("reports.drilldown.title", { defaultValue: "Statement journal items" })}>
         {statementDrilldown.status === "ready" ? <>
           <p>{t("reports.drilldown.scope", {
             report: statementDrilldown.context.reportId,
@@ -605,7 +605,7 @@ function AccountingClientReady({
 
       {showPaymentOperations ? (
         <section className="mt-(--group-gap) space-y-3" aria-label="Payment operations">
-          {accountingActiveTab !== "payment-operations" ? <p role="status" className="rounded-lg border p-3 text-sm">The original payment operation is retained here until its result is confirmed.</p> : null}
+          {accountingActiveTab !== "payment-operations" ? <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">The original payment operation is retained here until its result is confirmed.</p> : null}
           <PaymentOperationsPanel
             organizationId={organizationId}
             companyId={operatingCompanyId}

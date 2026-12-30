@@ -248,7 +248,7 @@ export function RecordChangeHistory({
           {variant === "accounting" ? (hasMore ? t("recordChanges.emptyPage") : t("recordChanges.empty")) : (hasMore ? t("businessHistory.emptyPage") : t("businessHistory.empty"))}
         </p>
       ) : (
-        <ol className="min-w-0 divide-y divide-border rounded-lg border border-border bg-card">
+        <ol className="min-w-0 divide-y divide-border rounded-(--panel-radius) border border-border bg-card">
           {entries.map((entry) => (
             <li
               key={entry.id}

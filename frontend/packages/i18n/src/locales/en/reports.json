@@ -162,7 +162,6 @@
       "rowsLoaded_other": "{{count}} rows loaded"
     },
     "ownerReports": {
-      "title": "Owner Reports",
       "description": "Typed, scoped daily reports for business owners.",
       "companyLabel": "Company",
       "companyPlaceholder": "Select a company…",
@@ -700,7 +699,6 @@
       }
     },
     "pivot": {
-      "title": "Pivot explorer",
       "description": "Explore trial balance data with saved pivot definitions and export to Excel.",
       "sourceReport": "Source financial report",
       "sourceReportPlaceholder": "Select a generated report",

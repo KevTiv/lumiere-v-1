@@ -60,16 +60,6 @@ export interface ToolbarActionGroup {
   actions: EntityAction[]
 }
 
-/** "Status" → "All statuses", "Priority" → "All priorities". */
-export function allFilterLabel(label: string): string {
-  const lower = label.toLowerCase()
-  let plural: string
-  if (/[^aeiou]y$/.test(lower)) plural = `${lower.slice(0, -1)}ies`
-  else if (/(s|x|z|ch|sh)$/.test(lower)) plural = `${lower}es`
-  else plural = `${lower}s`
-  return `All ${plural}`
-}
-
 export function resolveColumnAlign(
   column: EntityTableConfig["columns"][number],
 ): "left" | "center" | "right" | undefined {

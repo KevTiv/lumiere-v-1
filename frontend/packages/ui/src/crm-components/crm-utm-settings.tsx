@@ -146,7 +146,7 @@ function UtmColumn({
               <div
                 key={String(r.id)}
                 className={cn(
-                  "flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-sm",
+                  "flex items-center justify-between gap-2 rounded-(--panel-radius) bg-muted/30 px-2 py-1.5 text-sm",
                   !r.isActive && "opacity-60",
                 )}
               >

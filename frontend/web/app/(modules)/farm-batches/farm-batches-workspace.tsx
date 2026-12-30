@@ -57,6 +57,7 @@ import {
   type FarmEvent,
   type FarmEventKind,
 } from "./farm-batch-model"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const views = {
   overview: "farmBatches.events",
@@ -114,7 +115,7 @@ function FarmLoading() {
 function FarmNotice({ message, retry }: { message: string; retry?: () => void }) {
   const { t } = useTranslation()
   return (
-    <div role="status" className={`${workspaceStyles.surface} space-y-3 p-4 text-sm text-muted-foreground`}>
+    <div role="status" className={`${workspaceStyles.surface} space-y-3 px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground`}>
       <p>{message}</p>
       {retry && (
         <Button size="sm" variant="outline" onClick={retry}>
@@ -691,7 +692,7 @@ function FarmDetail({
                 {t("farmBatches.liveAsOf")}{" "}
                 <span className="tabular-nums">{farmDateLabel(batch.asOf, locale)}</span>
               </p>}
-              <form
+              <ValidatedForm
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -719,7 +720,7 @@ function FarmDetail({
                     {t("farmBatches.latest")}
                   </Button>
                 )}
-              </form>
+              </ValidatedForm>
             </div>
           </div>
         }

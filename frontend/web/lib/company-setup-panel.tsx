@@ -15,6 +15,7 @@ import {
   type SetupOption,
   type TaxRegistration,
 } from "./company-setup-model"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const selectClass =
   `${workspaceStyles.fieldSize} rounded-(--control-radius) border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60`
@@ -179,7 +180,7 @@ export function CompanySetupPanel({
       ) : null}
 
       {!reviewed ? (
-        <form
+        <ValidatedForm
           className="space-y-(--form-row-gap)"
           onSubmit={(event) => {
             event.preventDefault()
@@ -434,7 +435,7 @@ export function CompanySetupPanel({
             </p>
           </div>
           <Button type="submit">Review linked setup</Button>
-        </form>
+        </ValidatedForm>
       ) : (
         <div className="space-y-(--form-row-gap)">
           <div className="rounded-(--panel-radius) bg-muted/40 p-(--panel-padding)">

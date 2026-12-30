@@ -6,6 +6,8 @@ import { useTranslation } from "@lumiere/i18n"
 import { Plus, FileText, ChevronDown, ChevronRight, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { useCurrencyFormat } from "@/lib/currency-context"
+import { formatCurrencyAmount } from "@/lib/entity-row-utils"
 import { cn } from "@/lib/utils"
 import type { SectionStatus } from "@/lib/proposal-workspace-types"
 import { SECTION_TEMPLATES } from "@/lib/proposal-workspace-types"
@@ -36,6 +38,8 @@ interface SectionSidebarProps {
   activeSectionId: bigint | null
   presenceBySection: Map<string, ProposalPresence[]>
   totalValue: number
+  /** ISO 4217 code of the proposal's currency. */
+  currencyCode?: string
   libraryTemplates?: { id: string; name: string }[]
   onSelectSection: (id: bigint) => void
   onAddSection: (title: string) => void
@@ -52,6 +56,7 @@ export function SectionSidebar({
   activeSectionId,
   presenceBySection,
   totalValue,
+  currencyCode,
   libraryTemplates = [],
   onSelectSection,
   onAddSection,
@@ -62,6 +67,7 @@ export function SectionSidebar({
   complianceSlot,
 }: SectionSidebarProps) {
   const { t } = useTranslation()
+  const { locale } = useCurrencyFormat()
   const [showTemplates, setShowTemplates] = useState(false)
   const [showDocs, setShowDocs] = useState(true)
   const [showCustom, setShowCustom] = useState(false)
@@ -75,9 +81,6 @@ export function SectionSidebar({
     }
     return map[status]
   }
-
-  const formatCurrency = (val: number) =>
-    new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val)
 
   return (
     <aside aria-label={t("proposalWorkspace.sectionSidebar.sections")} className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain bg-muted/30">
@@ -269,7 +272,7 @@ export function SectionSidebar({
         <div className="border-t border-border px-3 py-2 shrink-0">
           <div className="flex items-center justify-between">
             <span className="text-xs text-muted-foreground">{t("proposalWorkspace.sectionSidebar.proposalValue")}</span>
-            <span className="text-xs font-semibold text-foreground">{formatCurrency(totalValue)}</span>
+            <span className="text-xs font-semibold text-foreground">{formatCurrencyAmount(totalValue, currencyCode, { locale })}</span>
           </div>
         </div>
       )}
