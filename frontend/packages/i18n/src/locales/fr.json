@@ -19069,6 +19069,9 @@
         }
       },
       "fieldCard": {
+        "actionsFor": "Actions pour {{field}}",
+        "enable": "Activer {{field}}",
+        "disable": "Désactiver {{field}}",
         "system": "Système",
         "required": "Besoin",
         "edit": "Modifier",
@@ -19196,6 +19199,7 @@
       "selectUser": "Sélectionner un utilisateur"
     },
     "users": {
+      "actionsFor": "Actions pour {{name}}",
       "searchPlaceholder": "Rechercher des utilisateurs...",
       "addUser": "Ajouter un utilisateur",
       "usersCount": "Utilisateurs ({{count}})",
@@ -19223,6 +19227,7 @@
       "saveChanges": "Enregistrer les modifications"
     },
     "roles": {
+      "deleteRole": "Supprimer le rôle {{name}}",
       "groups": {
         "inventoryOperations": "Opérations de stock"
       },

@@ -19069,6 +19069,9 @@
         }
       },
       "fieldCard": {
+        "actionsFor": "Vitendo vya {{field}}",
+        "enable": "Washa {{field}}",
+        "disable": "Zima {{field}}",
         "system": "Mfumo",
         "required": "Inayohitajika",
         "edit": "Hariri",
@@ -19196,6 +19199,7 @@
       "selectUser": "Chagua mtumiaji"
     },
     "users": {
+      "actionsFor": "Vitendo vya {{name}}",
       "searchPlaceholder": "Tafuta watumiaji...",
       "addUser": "Ongeza mtumiaji",
       "usersCount": "Watumiaji ({{count}})",
@@ -19223,6 +19227,7 @@
       "saveChanges": "Hifadhi mabadiliko"
     },
     "roles": {
+      "deleteRole": "Futa jukumu {{name}}",
       "groups": {
         "inventoryOperations": "Shughuli za hesabu ya bidhaa"
       },

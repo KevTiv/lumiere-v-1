@@ -19069,6 +19069,9 @@
         }
       },
       "fieldCard": {
+        "actionsFor": "Ibikorwa bya {{field}}",
+        "enable": "Koresha {{field}}",
+        "disable": "Hagarika {{field}}",
         "system": "Sisitemu",
         "required": "Ibikenewe",
         "edit": "Hindura",
@@ -19196,6 +19199,7 @@
       "selectUser": "Hitamo umukoresha"
     },
     "users": {
+      "actionsFor": "Ibikorwa bya {{name}}",
       "searchPlaceholder": "Shakisha abakoresha...",
       "addUser": "Ongeraho umukoresha",
       "usersCount": "Abakoresha ({{count}})",
@@ -19223,6 +19227,7 @@
       "saveChanges": "Bika impinduka"
     },
     "roles": {
+      "deleteRole": "Siba uruhare {{name}}",
       "groups": {
         "inventoryOperations": "Ibikorwa by'ububiko"
       },
