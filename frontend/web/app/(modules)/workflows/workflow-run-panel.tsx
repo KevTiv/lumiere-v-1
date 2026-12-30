@@ -95,7 +95,7 @@ function ConfirmRecovery({
   }
 
   return (
-    <div className="w-full space-y-2 rounded-md border p-3">
+    <div className="w-full space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
       <strong>{label}</strong>
       <p>{preview}</p>
       {destructive ? (
@@ -192,7 +192,7 @@ export function PendingTimer({
   const disabled = mutations.fireTimer.isPending || mutations.cancelTimer.isPending
   const key = `${params.companyId}/${params.timerId}/${params.expectedTimerRevision}/${instanceRevision}`
   return (
-    <div className="space-y-2 rounded-md border p-3" data-testid="workflow-pending-timer">
+    <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="workflow-pending-timer">
       <p className="font-medium">
         {t("workflowRun.timer", { id: String(params.timerId), run: String(instanceId) })}
         {node ? ` · ${node}` : ""}
@@ -263,10 +263,10 @@ export function DeliveryProblem({
     : ""
   return (
     <section
-      className="space-y-2 rounded-md border border-destructive/40 p-3 [overflow-wrap:anywhere]"
+      className="space-y-2 rounded-(--panel-radius) border border-destructive/35 p-(--panel-padding) [overflow-wrap:anywhere]"
       data-testid="workflow-delivery-problem"
     >
-      <h4 className="font-medium">
+      <h4 className="font-semibold">
         {problem.reconciliation ? t("workflowRun.reconcile") : t("workflowRun.exhausted")}
       </h4>
       <p>
@@ -428,7 +428,7 @@ export function WorkflowRunPanel({
         />
       ))}
       <section className="space-y-2" data-testid="workflow-instance-decision-history">
-        <h3 className="font-medium">{t("workflowRun.history")}</h3>
+        <h3 className="font-semibold">{t("workflowRun.history")}</h3>
         <Unavailable state={runtime.events.state} />
         {runtime.events.state.status === "ready" && !decisions.length ? <p>{t("workflowRun.empty")}</p> : null}
         <ol className="space-y-2 border-l pl-3 text-xs">

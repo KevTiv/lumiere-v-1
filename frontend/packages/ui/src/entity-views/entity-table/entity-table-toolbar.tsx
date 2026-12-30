@@ -2,13 +2,8 @@
 
 import { useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import {
-  ChevronDown,
-  FileDown,
-  Loader2,
-  Search,
-  X,
-} from "lucide-react"
+import { ChevronDown, FileDown, Search, X } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import type { TableDensity } from "../../hooks/use-table-density"
 import {
   ListToolbar,
@@ -54,7 +49,6 @@ import type {
 } from "../../lib/entity-table-view"
 import { EntityTableViewSettings, useEntityPowerTools } from "./entity-table-view-settings"
 import {
-  allFilterLabel,
   type ActiveFilterChip,
   type ToolbarActionGroup,
 } from "./types"
@@ -104,7 +98,7 @@ export function EntityActionButton({
       data-testid={`entity-action-${action.id}`}
     >
       {isPending ? (
-        <Loader2 className="size-4 motion-safe:animate-spin" />
+        <Spinner aria-hidden="true" />
       ) : (
         Icon && <Icon className="size-4" />
       )}
@@ -329,7 +323,7 @@ export function EntityTableToolbar({
           )}
         >
           <span>{t("common.all", { defaultValue: "All" })}</span>
-          <span className={cn("tabular-nums text-[11px]", isAll ? "text-muted-foreground" : "text-muted-foreground/75")}>
+          <span className="tabular-nums text-xs text-muted-foreground">
             {data.length}
           </span>
         </button>
@@ -353,7 +347,7 @@ export function EntityTableToolbar({
               )}
             >
               <span>{option.label}</span>
-              <span className={cn("tabular-nums text-[11px]", isActive ? "text-muted-foreground" : "text-muted-foreground/75")}>
+              <span className="tabular-nums text-xs text-muted-foreground">
                 {count}
               </span>
             </button>
@@ -442,7 +436,7 @@ export function EntityTableToolbar({
                   onSelect={() => { pendingToolbarActionRef.current = action }}
                   data-testid={`entity-action-${action.id}`}
                 >
-                  {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : Icon ? <Icon className="h-4 w-4" /> : null}
+                  {pending ? <Spinner aria-hidden="true" /> : Icon ? <Icon className="h-4 w-4" /> : null}
                   <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">{action.label}</span>
                 </DropdownMenuItem>
               )
@@ -467,7 +461,7 @@ export function EntityTableToolbar({
               className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-dashed border-primary/50 bg-accent/50 px-2 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
             >
               <span className="min-w-0 truncate [overflow-wrap:anywhere]">{chip.label}</span>
-              <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <X className="size-3.5 shrink-0" aria-hidden="true" />
             </button>
           ))}
         </div>
@@ -505,7 +499,7 @@ export function EntityTableToolbar({
                         setSearch("")
                         searchInputRef.current?.focus()
                       }}
-                      className="absolute inset-y-0 right-0 flex w-9 pointer-coarse:w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="absolute inset-y-0 right-0 flex w-9 pointer-coarse:w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -561,7 +555,7 @@ export function EntityTableToolbar({
                       <SelectValue placeholder={f.placeholder ?? f.label} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__all__">{allFilterLabel(f.label)}</SelectItem>
+                      <SelectItem value="__all__">{t("common.all")}</SelectItem>
                       {f.options?.map((o, idx) => (
                         <SelectItem
                           key={`${radixSelectItemValue(o, idx)}-${idx}`}

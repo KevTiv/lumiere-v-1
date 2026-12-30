@@ -9,7 +9,7 @@ import {
   GripVertical,
   LayoutDashboard,
   Plus,
-  SlidersHorizontal,
+  Settings,
 } from "lucide-react"
 import { Button } from "../components/button"
 import {
@@ -47,7 +47,7 @@ export function PageCompositionWidgetBody({
   if (preview && item?.widget?.type === "custom") {
     return (
       <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-center text-sm text-muted-foreground">
-        <LayoutDashboard aria-hidden="true" className="size-8" />
+        <LayoutDashboard aria-hidden="true" className="size-5" />
         <p>
           {t("pageComposition.gallery.pageBlock", {
             defaultValue: "This page block becomes available in the layout.",
@@ -62,7 +62,7 @@ export function PageCompositionWidgetBody({
         className="flex h-full min-h-28 flex-col justify-center gap-2 rounded-(--panel-radius) border border-dashed p-(--panel-padding)"
         data-testid={testId}
       >
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-semibold">
           {item?.title ??
             t("pageComposition.unavailable.title", {
               defaultValue: "Widget unavailable",
@@ -220,7 +220,7 @@ export function PageCompositionSortableWidget({
     >
       <div
         inert
-        className="grid min-w-0 grid-cols-1 overflow-x-auto rounded-xl [overflow-wrap:anywhere]"
+        className="grid min-w-0 grid-cols-1 overflow-x-auto rounded-(--panel-radius) [overflow-wrap:anywhere]"
         style={{ minHeight: placement.minHeight }}
       >
         <PageCompositionWidgetBody
@@ -231,7 +231,7 @@ export function PageCompositionSortableWidget({
       </div>
       <button
         type="button"
-        className="absolute inset-0 w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+        className="absolute inset-0 w-full cursor-pointer rounded-(--panel-radius) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         aria-label={label("inspect", "Edit {{title}}")}
         aria-pressed={selected}
         onClick={onSelect}
@@ -267,7 +267,7 @@ export function PageCompositionSortableWidget({
           title={label("properties", "Properties of {{title}}")}
           disabled={disabled}
         >
-          <SlidersHorizontal />
+          <Settings />
         </Button>
       </div>
       <Button

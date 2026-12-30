@@ -502,11 +502,11 @@ function ExpenseReportPageLoaded({
               aria-label={t('expenses.page.summary', { defaultValue: 'Report summary' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('expenses.page.summary', { defaultValue: 'Report summary' })}
                 </h2>
               </div>
-              <dl className="divide-y divide-divider px-4 text-[13px]">
+              <dl className="divide-y divide-divider px-4 text-sm">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t('expenses.expenseReports.columns.employeeId')}</dt>
                   <dd className="min-w-0 truncate text-right font-medium text-foreground">
@@ -546,11 +546,11 @@ function ExpenseReportPageLoaded({
               aria-label={t('common.related', { defaultValue: 'Related' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('common.related', { defaultValue: 'Related' })}
                 </h2>
               </div>
-              <div className="divide-y divide-divider text-[13px]">
+              <div className="divide-y divide-divider text-sm">
                 <button
                   type="button"
                   onClick={() => setActiveTab('expenses')}
@@ -622,11 +622,11 @@ function ExpenseReportPageLoaded({
             label: t('expenses.workflow.approvalTimeline'),
             content: (
               <div className="max-w-2xl space-y-3" data-testid="expense-report-approvals">
-                {state === 'Refused' && <p className="rounded-md border p-3 text-sm" role="note">{t('expenses.workflow.refusedLines')}</p>}
+                {state === 'Refused' && <p className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm" role="note">{t('expenses.workflow.refusedLines')}</p>}
                 {state && state !== 'Draft' && sourcesReady && decision.can('approve') && companyWorkflowRows([sheet], orgId, operatingCompanyId).length === 1 && (
                   <SubmissionReview kind="expense" subjectId={sheetId} organizationId={orgId} companyId={operatingCompanyId} />
                 )}
-                <div className="rounded-md border p-3 text-sm space-y-1">
+                <div className="rounded-(--panel-radius) border p-(--panel-padding) text-sm space-y-1">
                   <div>
                     <span className="text-muted-foreground">{t('expenses.workflow.timelineSubmittedBy')}: </span>
                     {String(sheet.submittedBy ?? sheet.submitted_by ?? '—')}
@@ -645,7 +645,7 @@ function ExpenseReportPageLoaded({
                   <p className="text-sm text-muted-foreground">{t('expenses.workflow.noApprovalRequests')}</p>
                 ) : null}
                 {!timeline.isError && timeline.rows.map((row) => (
-                  <div key={String(row.id)} className="rounded-md border p-3 text-sm space-y-1">
+                  <div key={String(row.id)} className="rounded-(--panel-radius) border p-(--panel-padding) text-sm space-y-1">
                     <div className="font-medium">{String(row.summary ?? row.action ?? 'Approval')}</div>
                     <div className="text-muted-foreground">
                       {String(row.status ?? 'pending')} · {String(row.action ?? '')}
@@ -696,7 +696,7 @@ function ExpenseReportPageLoaded({
                 editor={(
                   <div className="flex flex-col gap-4">
                     <EntityDetail config={{ mode: "detail", sections: [{ id: "line", fields: lineColumns.filter((column) => column.key !== "name").map(({ width: _width, ...field }) => field) }] }} data={record} />
-                    <div className="space-y-1.5 rounded-md border border-border/60 p-2.5" data-testid="expense-line-linked-accounting">
+                    <div className="space-y-1.5 rounded-(--panel-radius) border border-border p-2.5" data-testid="expense-line-linked-accounting">
                       <p className="text-xs font-medium text-foreground">
                         {t('expenses.workflow.linkedJournalEntries', { defaultValue: 'Linked accounting entries' })}
                       </p>

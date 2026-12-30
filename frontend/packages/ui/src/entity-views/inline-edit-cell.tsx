@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, type ReactNode } from "react"
-import { Loader2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import type { EntityInlineEdit, EntityRow } from "../lib/entity-view-types"
 import { isMultilineInlineKind } from "../lib/inline-edit"
@@ -44,7 +44,7 @@ export function InlineEditCell({ edit, row, columnKey, label, value, children }:
         role="button"
         tabIndex={0}
         aria-label={`Edit ${label}`}
-        className="block cursor-text rounded-sm px-0.5 pointer-coarse:-my-3 pointer-coarse:min-h-11 pointer-coarse:py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="block cursor-text rounded-sm px-0.5 pointer-coarse:-my-3 pointer-coarse:min-h-11 pointer-coarse:py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         title="Double-click or press Enter to edit"
         data-testid={`entity-inline-${columnKey}`}
         onDoubleClick={(event) => {
@@ -125,7 +125,7 @@ export function InlineEditCell({ edit, row, columnKey, label, value, children }:
             onChange={(event) => setDraft(event.target.value)}
           />
         )}
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+        {pending ? <Spinner aria-hidden="true" /> : null}
       </span>
       {error ? (
         <span className="text-xs text-destructive" role="alert">

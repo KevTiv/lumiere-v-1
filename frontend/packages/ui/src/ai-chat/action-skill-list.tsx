@@ -166,7 +166,7 @@ export function ActionSkillList({
             {visible.length === 0 ? (
               <p
                 role="status"
-                className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground"
+                className="rounded-(--panel-radius) border border-dashed px-3 py-4 text-sm text-muted-foreground"
               >
                 {t("aiChat.deck.noMatches")}
               </p>
@@ -194,7 +194,7 @@ export function ActionSkillList({
                         if (!item.unavailableReason) onToggle(item.id)
                       }}
                       className={cn(
-                        "flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:opacity-60 data-[active=true]:ring-1 data-[active=true]:ring-ring",
+                        "flex min-h-11 min-w-0 items-center gap-2 rounded-(--control-radius) border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:opacity-60 data-[active=true]:ring-2 data-[active=true]:ring-ring",
                         checked
                           ? "border-primary bg-primary/10 text-foreground"
                           : "border-border bg-card text-foreground hover:bg-muted",
@@ -280,9 +280,9 @@ export function SelectedSkills({ selected, disabled, unavailable, onRemove }: Se
             aria-label={t("aiChat.deck.remove", { label: item.label })}
             className="flex max-w-full items-center gap-1.5 rounded-md border border-primary/30 bg-primary/10 px-2 py-1 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
-            <Check className="size-3 shrink-0 text-primary" aria-hidden="true" />
+            <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span className="truncate">{item.label}</span>
-            <X className="size-3 shrink-0" aria-hidden="true" />
+            <X className="size-3.5 shrink-0" aria-hidden="true" />
           </button>
         ))}
       </div>

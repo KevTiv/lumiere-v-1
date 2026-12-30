@@ -57,6 +57,7 @@ import {
   type FarmEvent,
   type FarmEventKind,
 } from "./farm-batch-model"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const views = {
   overview: "farmBatches.events",
@@ -114,7 +115,7 @@ function FarmLoading() {
 function FarmNotice({ message, retry }: { message: string; retry?: () => void }) {
   const { t } = useTranslation()
   return (
-    <div role="status" className={`${workspaceStyles.surface} space-y-3 p-4 text-sm text-muted-foreground`}>
+    <div role="status" className={`${workspaceStyles.surface} space-y-3 px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground`}>
       <p>{message}</p>
       {retry && (
         <Button size="sm" variant="outline" onClick={retry}>
@@ -691,7 +692,7 @@ function FarmDetail({
                 {t("farmBatches.liveAsOf")}{" "}
                 <span className="tabular-nums">{farmDateLabel(batch.asOf, locale)}</span>
               </p>}
-              <form
+              <ValidatedForm
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -719,7 +720,7 @@ function FarmDetail({
                     {t("farmBatches.latest")}
                   </Button>
                 )}
-              </form>
+              </ValidatedForm>
             </div>
           </div>
         }
@@ -730,11 +731,11 @@ function FarmDetail({
               aria-label={t("farmBatches.summary", { defaultValue: "Batch summary" })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t("farmBatches.summary", { defaultValue: "Batch summary" })}
                 </h2>
               </div>
-              <dl className="divide-y divide-divider px-4 text-[13px]">
+              <dl className="divide-y divide-divider px-4 text-sm">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t("farmBatches.batchReference")}</dt>
                   <dd className="min-w-0 truncate text-right font-medium text-foreground">{batch.reference}</dd>
@@ -778,11 +779,11 @@ function FarmDetail({
               aria-label={t("common.related", { defaultValue: "Related" })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t("common.related", { defaultValue: "Related" })}
                 </h2>
               </div>
-              <div className="divide-y divide-divider text-[13px]">
+              <div className="divide-y divide-divider text-sm">
                 <button
                   type="button"
                   onClick={() => setParams({ view: undefined })}

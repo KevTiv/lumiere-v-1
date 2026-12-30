@@ -165,7 +165,7 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
     if (isChart && chartIsEmpty(widget)) {
       return (
         <div
-          className="flex h-56 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground"
+          className="flex h-56 items-center justify-center rounded-(--panel-radius) border border-dashed border-border text-sm text-muted-foreground"
           data-testid={testId ? `${testId}-empty` : undefined}
         >
           {emptyMessage ?? emptyLabelOf(widget) ?? "No data for this period yet."}
@@ -175,7 +175,7 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
     if (collectionWidgetIsEmpty(widget)) {
       return (
         <div
-          className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
+          className="flex min-h-24 items-center justify-center rounded-(--panel-radius) border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
           data-testid={testId ? `${testId}-empty` : undefined}
         >
           {emptyMessage ?? "No data to display yet."}
@@ -186,7 +186,7 @@ export function DashboardWidgetRenderer({ widget, widthClass, testId, isLoading 
       case "diagnostic":
         return (
           <div
-            className="space-y-1 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+            className="space-y-1 rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive"
             role="alert"
             data-testid="dashboard-widget-diagnostic"
           >

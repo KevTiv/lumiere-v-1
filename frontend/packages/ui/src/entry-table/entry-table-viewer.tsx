@@ -171,7 +171,7 @@ export function EntryTableViewer({
     paginatedData.every((row) => selectedRows.has(String(row.id || row._id)))
 
   return (
-    <Card className={cn("bg-card border-border/50", className)}>
+    <Card className={cn("bg-card border-divider", className)}>
       <CardHeader className="pb-0">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div>
@@ -221,7 +221,7 @@ export function EntryTableViewer({
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="h-(--table-head-height) border-b border-border/50 bg-secondary/30">
+              <tr className="h-(--table-head-height) border-b border-divider bg-secondary/30">
                 {features.selection && (
                   <th className="px-3 w-12">
                     <Checkbox
@@ -275,7 +275,7 @@ export function EntryTableViewer({
                     <tr
                       key={rowId}
                       className={cn(
-                        "border-b border-border/30 hover:bg-secondary/20 transition-colors",
+                        "border-b border-divider hover:bg-secondary/20 transition-colors",
                         config.onRowClick !== "none" && "cursor-pointer"
                       )}
                       onClick={() => config.onRowClick !== "none" && handleRowClick(row)}
@@ -350,7 +350,7 @@ export function EntryTableViewer({
         </div>
 
         {sortedData.length > Math.min(pageSize, TABLE_PAGE_SIZE) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 p-(--panel-padding) border-t border-border/50">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-(--panel-padding) border-t border-divider">
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
               <span>Rows per page:</span>
               <Select

@@ -50,7 +50,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ProviderLogo, type ProviderId } from "../components/provider-logo"
-import { Bot, Database, Loader2, Plus, RefreshCw, Search, Shield, Trash2 } from "lucide-react"
+import { Bot, Database, Plus, RefreshCw, Search, Shield, Trash2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { hasCompleteAiAgentConfiguration } from "./ai-agent-configuration"
 
 type Row = Record<string, unknown>
@@ -380,7 +381,7 @@ export function AiSettings() {
     <div className="space-y-(--group-gap)">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">{t("settings.ai.title")}</h2>
+          <h2 className="text-base font-semibold">{t("settings.ai.title")}</h2>
           <p className="text-muted-foreground text-sm">{t("settings.ai.description")}</p>
         </div>
         <Button
@@ -390,7 +391,7 @@ export function AiSettings() {
           onClick={() => void refreshAll()}
           disabled={listLoading}
         >
-          {listLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+          {listLoading ? <Spinner aria-hidden="true" /> : <RefreshCw className="h-4 w-4" />}
           {t("settings.formConfig.refresh")}
         </Button>
       </div>
@@ -423,7 +424,7 @@ export function AiSettings() {
           {allowlistEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.allowlistEmpty")}</p>
           ) : (
-            <ul className="divide-y divide-divider rounded-lg border border-border">
+            <ul className="divide-y divide-divider rounded-(--panel-radius) bg-muted/30 ">
               {allowlistEntries.map((row) => {
                 const id = num(row.id)
                 return (
@@ -548,7 +549,7 @@ export function AiSettings() {
               }}
             >
               {gatewayHealthMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Spinner aria-hidden="true" />
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
@@ -602,7 +603,7 @@ export function AiSettings() {
               }}
             >
               {memoryIngestMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                <Spinner aria-hidden="true" className="mr-1" />
               ) : (
                 <Database className="h-4 w-4 mr-1" />
               )}
@@ -659,7 +660,7 @@ export function AiSettings() {
               }
             >
               {memorySearchMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                <Spinner aria-hidden="true" className="mr-1" />
               ) : (
                 <Search className="h-4 w-4 mr-1" aria-hidden="true" />
               )}
@@ -697,7 +698,7 @@ export function AiSettings() {
         <CardContent className="space-y-4">
           {listLoading ? (
             <div className="flex justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
             </div>
           ) : agents.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.noAgents")}</p>
@@ -708,7 +709,7 @@ export function AiSettings() {
                 return (
                   <li
                     key={id}
-                    className="flex flex-col gap-3 rounded-lg border border-border p-4 md:flex-row md:items-center md:justify-between"
+                    className="flex flex-col gap-3 rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding) md:flex-row md:items-center md:justify-between"
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
@@ -847,7 +848,7 @@ export function AiSettings() {
           {members.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("settings.ai.noMembers")}</p>
           ) : (
-            <ul className="divide-y divide-divider rounded-lg border border-border">
+            <ul className="divide-y divide-divider rounded-(--panel-radius) bg-muted/30 ">
               {members.map((m) => {
                 const mid = num(m.id)
                 const agentName = str(agents.find((x) => num(x.id) === num(m.aiAgentId))?.name) || `#${num(m.aiAgentId)}`
@@ -884,7 +885,7 @@ export function AiSettings() {
               {activeInsights.map((ins) => {
                 const iid = num(ins.id)
                 return (
-                  <li key={iid} className="rounded-lg border border-border p-3 space-y-2">
+                  <li key={iid} className="rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding) space-y-2">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -1037,7 +1038,7 @@ export function AiSettings() {
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleCreateMember()} disabled={mutating}>
-              {mutating ? <Loader2 className="h-4 w-4 animate-spin" /> : t("settings.ai.create")}
+              {mutating ? <Spinner aria-hidden="true" /> : t("settings.ai.create")}
             </Button>
           </ErpModalFooter>
         </ErpModalContent>

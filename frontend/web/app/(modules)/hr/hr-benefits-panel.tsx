@@ -72,7 +72,7 @@ export function HrBenefitsPanel({ organizationId, companyId, employees }: HrBene
   return (
     <div className="space-y-8 p-1">
       <section className="space-y-3">
-        <h3 className="text-sm font-medium">{t("hr.benefits.plans.title", { defaultValue: "Benefit plans" })}</h3>
+        <h3 className="text-sm font-semibold">{t("hr.benefits.plans.title", { defaultValue: "Benefit plans" })}</h3>
         <div className="flex flex-wrap items-end gap-2">
           <Input
             className="max-w-xs"
@@ -134,7 +134,7 @@ export function HrBenefitsPanel({ organizationId, companyId, employees }: HrBene
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-medium">{t("hr.benefits.enroll.title", { defaultValue: "Enroll employee" })}</h3>
+        <h3 className="text-sm font-semibold">{t("hr.benefits.enroll.title", { defaultValue: "Enroll employee" })}</h3>
         <div className="flex flex-wrap items-end gap-2">
           <Select value={selectedPlanId} onValueChange={setSelectedPlanId}>
             <SelectTrigger className="w-[180px]">
@@ -193,7 +193,7 @@ export function HrBenefitsPanel({ organizationId, companyId, employees }: HrBene
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-semibold">
           {t("hr.benefits.enroll.activeTitle", {
             defaultValue: "Active enrollments",
           })}
@@ -205,7 +205,7 @@ export function HrBenefitsPanel({ organizationId, companyId, employees }: HrBene
             return (
               <li
                 key={enrollmentId}
-                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-2 rounded-(--panel-radius) border px-3 py-2 text-sm"
               >
                 <span>
                   {t("hr.benefits.enroll.summary", {

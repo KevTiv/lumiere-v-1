@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { ChevronDown, ChevronRight, CheckCircle2, Circle, FileSearch, ListPlus, Loader2, AlertCircle, PanelRightClose, PanelRightOpen } from "lucide-react"
+import { ChevronDown, ChevronRight, CheckCircle2, Circle, FileSearch, ListPlus, AlertCircle, PanelRightClose, PanelRightOpen } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { riskLevelBadgeClass } from "@/lib/theme-colors"
@@ -30,7 +31,7 @@ function relevanceBadgeClass(r: FindingRelevance) {
 function SectionToggle({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
   const [open, setOpen] = useState(true)
   return (
-    <div className="border border-border rounded-lg overflow-hidden">
+    <div className="border border-border rounded-(--panel-radius) overflow-hidden">
       <button
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between px-3 py-2 text-left bg-muted/30 hover:bg-muted/50 transition-colors"
@@ -51,7 +52,7 @@ function FindingCard({ finding }: { finding: Finding }) {
     <div className="px-3 py-2 hover:bg-muted/20">
       <div className="flex items-start justify-between gap-2 mb-1">
         <p className="text-xs font-medium text-foreground leading-snug">{finding.title}</p>
-        <span className={cn("text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0", relevanceBadgeClass(finding.relevance))}>
+        <span className={cn("text-xs font-medium px-1.5 py-0.5 rounded shrink-0", relevanceBadgeClass(finding.relevance))}>
           {finding.relevance}
         </span>
       </div>
@@ -77,7 +78,7 @@ function RequirementRow({ req, onToggle }: { req: Requirement; onToggle: () => v
         <div className="flex items-center gap-1.5 mt-0.5">
           <span className="text-xs text-muted-foreground">{req.category}</span>
           {req.mandatory && (
-            <span className="text-[11px] bg-destructive/10 text-destructive px-1 rounded">{t("proposalWorkspace.aiPanel.required")}</span>
+            <span className="text-xs bg-destructive/10 text-destructive px-1 rounded">{t("proposalWorkspace.aiPanel.required")}</span>
           )}
         </div>
       </div>
@@ -129,7 +130,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
         </button>
         {analysis && (
           <div className="flex flex-col items-center gap-1 mt-1">
-            <span className="text-[11px] text-muted-foreground writing-vertical-lr rotate-180 tracking-wider" style={{ writingMode: "vertical-lr" }}>
+            <span className="text-xs text-muted-foreground writing-vertical-lr rotate-180 tracking-wider" style={{ writingMode: "vertical-lr" }}>
               {t("proposalWorkspace.aiPanel.aiAnalysis")}
             </span>
             <FileSearch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -140,7 +141,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
   }
 
   return (
-    <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-md border border-border bg-background">
+    <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-(--panel-radius) border border-border bg-background">
       {/* Panel header */}
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-border shrink-0">
         <div className="flex items-center gap-1.5">
@@ -160,13 +161,13 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
       <div className="flex-1 overflow-y-auto">
         {isAnalyzing && (
           <div className="flex flex-col items-center justify-center py-12 gap-3">
-            <Loader2 className="h-5 w-5 text-muted-foreground animate-spin" aria-hidden="true" />
+            <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
             <p className="text-xs text-muted-foreground text-center px-4">{t("proposalWorkspace.aiPanel.analysingContent")}</p>
           </div>
         )}
 
         {analyzeError && !isAnalyzing && (
-          <div className="m-3 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 flex items-start gap-2">
+          <div className="m-3 rounded-(--panel-radius) bg-destructive/5 px-3 py-2.5 flex items-start gap-2">
             <AlertCircle className="h-3.5 w-3.5 text-destructive mt-0.5 shrink-0" />
             <p className="text-xs text-destructive">{analyzeError}</p>
           </div>
@@ -181,9 +182,9 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
         )}
 
         {analysis && !isAnalyzing && (
-          <div className="p-3 space-y-3">
+          <div className="p-(--panel-padding) space-y-3">
             {/* Summary */}
-            <div className="rounded-lg bg-muted/40 px-3 py-2.5">
+            <div className="rounded-(--panel-radius) bg-muted/40 px-3 py-2.5">
               <p className="text-xs leading-relaxed text-foreground">{analysis.summary}</p>
               <p className="text-xs text-muted-foreground mt-1.5">
                 {t("proposalWorkspace.aiPanel.analysedAt", { date: analysis.analyzedAt instanceof Date ? analysis.analyzedAt.toLocaleDateString() : "" })}
@@ -193,7 +194,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
             {/* Apply structure */}
             {analysis.suggestedSections.length > 0 && (
               <Button size="sm" variant="outline" className="w-full gap-1.5 text-xs" onClick={onApplyStructure}>
-                <ListPlus className="h-3 w-3" aria-hidden="true" />
+                <ListPlus className="size-3.5" aria-hidden="true" />
                 {t("proposalWorkspace.aiPanel.applySuggestedStructure", { count: analysis.suggestedSections.length })}
               </Button>
             )}

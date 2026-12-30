@@ -104,7 +104,7 @@ export function CountryPackReadinessPanel({
             {t("settings.organization.countryPacks.emptyCatalog")}
           </p>
         ) : (
-          <ul className="divide-y divide-divider rounded-lg border border-border">
+          <ul className="divide-y divide-divider rounded-(--panel-radius) bg-muted/30">
             {rows.map((pack) => {
               const countryMismatch = Boolean(
                 normalizedCompanyCountry &&
@@ -185,7 +185,7 @@ export function CountryPackReadinessPanel({
                   </div>
                   {pack.activationBlock ? (
                     <p
-                      className="rounded-md bg-warning/10 px-3 py-2 text-xs text-warning"
+                      className="rounded-(--panel-radius) bg-warning/10 px-3 py-2 text-xs text-warning"
                       data-testid={`country-pack-block-${pack.packKey}`}
                     >
                       {blockLabel(pack.activationBlock, t)}
@@ -193,7 +193,7 @@ export function CountryPackReadinessPanel({
                   ) : null}
                   {pack.complianceEvidence.officialSources.length > 0 ? (
                     <div
-                      className="space-y-2 rounded-md border border-divider px-3 py-2 text-xs"
+                      className="space-y-2 rounded-(--panel-radius) bg-muted/30 px-3 py-2 text-xs"
                       data-testid={`country-pack-evidence-${pack.packKey}`}
                     >
                       <p className="font-medium">

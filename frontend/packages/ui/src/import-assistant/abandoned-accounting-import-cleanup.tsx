@@ -6,7 +6,8 @@ import {
   canCleanupAbandonedAccountMoveImport,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs";
-import { Loader2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import { Spinner } from "@lumiere/ui/components/spinner";
 
 import {
   AlertDialog,
@@ -82,7 +83,7 @@ export function AbandonedAccountingImportCleanup({
   };
 
   return (
-    <section className="space-y-3 rounded-md border border-warning/40 bg-warning/10 p-4">
+    <section className="space-y-3 rounded-(--panel-radius) border border-warning/40 bg-warning/10 p-(--panel-padding)">
       <div className="space-y-1">
         <p className="text-sm font-medium">
           {t("common.importAssistant.abandonedDraftsTitle", {
@@ -106,7 +107,7 @@ export function AbandonedAccountingImportCleanup({
           return (
             <li
               key={id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/60 bg-background px-3 py-2 text-sm"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) bg-muted/30 px-3 py-2 text-sm"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs text-muted-foreground">
@@ -134,7 +135,7 @@ export function AbandonedAccountingImportCleanup({
                 }}
               >
                 {isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Spinner aria-hidden="true" className="mr-2" />
                 ) : (
                   <Trash2 className="mr-2 h-4 w-4" />
                 )}
@@ -186,7 +187,7 @@ export function AbandonedAccountingImportCleanup({
               onClick={() => void runCleanup()}
             >
               {isConfirmingPending ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                <Spinner aria-hidden="true" className="mr-2" />
               ) : null}
               {t("common.importAssistant.cleanupConfirmAction", {
                 defaultValue: "Clean up drafts",

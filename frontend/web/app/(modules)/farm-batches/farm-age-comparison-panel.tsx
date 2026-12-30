@@ -121,7 +121,7 @@ export function FarmAgeComparison({
     t("farmBatches.costPerSellableKilogram"),
   ]
   return (
-    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-3`} aria-label={title}>
+    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-(--panel-padding)`} aria-label={title}>
       <h2 className={workspaceStyles.sectionTitle}>{title}</h2>
       {!left || !right ? (
         <p className={workspaceStyles.sectionDescription}>

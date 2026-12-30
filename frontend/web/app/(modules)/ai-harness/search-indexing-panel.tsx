@@ -89,7 +89,7 @@ function CatalogIndexForm({ companyId }: { companyId: number }) {
 
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-medium">{t("aiHarness.searchIndex.catalogTitle")}</h3>
+      <h3 className="text-sm font-semibold">{t("aiHarness.searchIndex.catalogTitle")}</h3>
       <p className="text-sm text-muted-foreground">{t("aiHarness.searchIndex.catalogDescription")}</p>
       {result && (
         <p role="status">

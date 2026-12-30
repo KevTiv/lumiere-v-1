@@ -340,7 +340,7 @@ function AIChatConversation({
           : modal ? "h-full w-full" : "fixed inset-0 h-dvh w-full",
       )}
     >
-      {fileState.draggingFiles ? <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/95 p-6 text-center text-sm" role="status">{t("aiChat.import.dropFiles", { defaultValue: "Drop CSV or XLSX files to attach them" })}</div> : null}
+      {fileState.draggingFiles ? <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-(--panel-radius) border-2 border-dashed border-primary bg-background/95 p-6 text-center text-sm" role="status">{t("aiChat.import.dropFiles", { defaultValue: "Drop CSV or XLSX files to attach them" })}</div> : null}
       <ChatPanelHeader
         title={panelTitle}
         docked={docked}
@@ -372,7 +372,7 @@ function AIChatConversation({
         <div className={cn("relative min-h-0 min-w-0 flex-1 flex-col", historyOpen ? "hidden @min-[58rem]/chat-workspace:flex" : "flex")}>
           {history?.title || history?.actions ? (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-(--panel-padding) py-2">
-              <h3 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{history.title}</h3>
+              <h3 className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{history.title}</h3>
               {!historyOpen ? history.actions : null}
             </div>
           ) : null}

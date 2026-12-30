@@ -126,7 +126,7 @@ export function WorkflowSchedules({ organizationId, companyId, versions, version
   return <section aria-label="Scheduled jobs" className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><CalendarClock className="size-5 text-primary" />Schedules</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><CalendarClock className="size-5 text-primary" />Schedules</h2>
         <p className="mt-1 text-sm text-muted-foreground">Next and latest runs are shown in UTC. Select a schedule to open its version or source module.</p>
       </div>
       <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>
@@ -147,7 +147,7 @@ export function WorkflowSchedules({ organizationId, companyId, versions, version
     </div>
     {partial && !loading && <p role="status" className="text-sm text-muted-foreground">Some schedules or run details are unavailable. Refresh to try again.</p>}
     {truncated && <p role="status" className="text-sm text-muted-foreground">Showing up to 250 pending jobs per module. Open the source module to review the full list.</p>}
-    <div className="overflow-hidden rounded-xl border bg-card text-card-foreground">
+    <div className="overflow-hidden rounded-(--panel-radius) border bg-card text-card-foreground">
       <div className="hidden grid-cols-[minmax(0,2fr)_1fr_1fr_1.4fr_1.4fr_1rem] gap-3 border-b bg-muted/40 px-4 py-3 text-xs font-medium text-muted-foreground md:grid">
         <span>Schedule</span><span>Managed by</span><span>Status</span><span>Next run · UTC</span><span>Latest run · UTC</span>
       </div>

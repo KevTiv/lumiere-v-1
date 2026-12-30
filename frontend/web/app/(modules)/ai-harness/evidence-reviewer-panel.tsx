@@ -25,6 +25,7 @@ import { HarnessInspector } from "./harness-inspector"
 import { availabilityLabel, claimKindLabel, evidenceMethodLabel, evidenceOutcomeLabel, evidenceStatusLabel, linkStateLabel, reviewTargetLabel, runStatusLabel } from "./enum-labels"
 import { mapRunObservation, type RunObservationView } from "./run-observation"
 import { RunUsageSummary } from "./run-observation-panel"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 interface EvidenceReviewerPanelProps {
   companies: JsonObject[]
@@ -312,7 +313,7 @@ function EvidenceReviewer({ companies, searchParams }: EvidenceReviewerPanelProp
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <BookOpenCheck />
-          <h2 className="text-xl font-semibold tracking-tight">{t("aiHarness.evidenceReviewer.title")}</h2>
+          <h2 className="text-base font-semibold tracking-tight">{t("aiHarness.evidenceReviewer.title")}</h2>
 
         </div>
         <p className="text-sm text-muted-foreground">
@@ -384,7 +385,7 @@ function EvidenceReviewer({ companies, searchParams }: EvidenceReviewerPanelProp
           <CardDescription>{t("aiHarness.evidenceReviewer.sessionIdentity")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-(--section-gap)" onSubmit={inspect}>
+          <ValidatedForm className="flex flex-col gap-(--section-gap)" onSubmit={inspect}>
             <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-3">
 
               <Field>
@@ -435,7 +436,7 @@ function EvidenceReviewer({ companies, searchParams }: EvidenceReviewerPanelProp
             <Button type="submit" disabled={isLoading || !companyId || !targetId || (kind === "workflow_step" && !nodeKey.trim())}>
               <Search data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.inspectLineage")}
             </Button>
-          </form>
+          </ValidatedForm>
         </CardContent>
       </Card>
       </HarnessInspector>
@@ -447,14 +448,14 @@ function EvidenceReviewer({ companies, searchParams }: EvidenceReviewerPanelProp
           <CardDescription>{t("aiHarness.evidenceReviewer.captureDecisionDescription")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-(--section-gap)" onSubmit={captureDecision}>
+          <ValidatedForm className="flex flex-col gap-(--section-gap)" onSubmit={captureDecision}>
             <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-2">
               <Field><FieldLabel htmlFor="decision-title">{t("aiHarness.evidenceReviewer.decisionTitle")}</FieldLabel><Input ref={decisionTitleInput} id="decision-title" maxLength={512} value={decisionTitle} onChange={(event) => { captureEventRef.current = null; setDecisionTitle(event.target.value) }} /></Field>
               <Field><FieldLabel htmlFor="adopted-claims">{t("aiHarness.evidenceReviewer.adoptedClaimIds")}</FieldLabel><Input id="adopted-claims" inputMode="numeric" placeholder={t("aiHarness.evidenceReviewer.adoptedClaimIdsPlaceholder")} value={adoptedClaims} onChange={(event) => { captureEventRef.current = null; setAdoptedClaims(event.target.value) }} /></Field>
             </FieldGroup>
             <Field><FieldLabel htmlFor="decision-rationale">{t("aiHarness.evidenceReviewer.observableRationale")}</FieldLabel><Textarea variant="plain" id="decision-rationale" maxLength={2000} value={decisionRationale} onChange={(event) => { captureEventRef.current = null; setDecisionRationale(event.target.value) }} /></Field>
             <Button type="submit" disabled={mutation.status === "loading" || !companyId}><MessageSquarePlus data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.captureProposedDecision")}</Button>
-          </form>
+          </ValidatedForm>
         </CardContent>
       </Card>
       </HarnessInspector>
@@ -486,13 +487,13 @@ function EvidenceReviewer({ companies, searchParams }: EvidenceReviewerPanelProp
         <Card>
           <CardHeader><CardTitle className="text-base">{t("aiHarness.evidenceReviewer.recordVerdict")}</CardTitle><CardDescription>{t("aiHarness.evidenceReviewer.recordVerdictDescription")}</CardDescription></CardHeader>
           <CardContent>
-            <form className="flex flex-col gap-(--section-gap)" onSubmit={review}>
+            <ValidatedForm className="flex flex-col gap-(--section-gap)" onSubmit={review}>
               <FieldGroup className="grid grid-cols-1 gap-(--section-gap) md:grid-cols-2">
                 <Field><FieldLabel>{t("aiHarness.evidenceReviewer.outcome")}</FieldLabel><Select value={reviewOutcome} onValueChange={setReviewOutcome}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{kind === "decision" ? <><SelectItem value="accepted">{t("aiHarness.evidenceReviewer.accepted")}</SelectItem><SelectItem value="rejected">{t("aiHarness.evidenceReviewer.rejected")}</SelectItem></> : <><SelectItem value="supported">{t("aiHarness.evidenceReviewer.supported")}</SelectItem><SelectItem value="qualified">{t("aiHarness.evidenceReviewer.qualified")}</SelectItem><SelectItem value="unsupported">{t("aiHarness.evidenceReviewer.unsupported")}</SelectItem></>}</SelectGroup></SelectContent></Select></Field>
                 <Field><FieldLabel htmlFor="review-note">{t("aiHarness.evidenceReviewer.reviewNote")}</FieldLabel><Textarea id="review-note" maxLength={2000} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} /></Field>
               </FieldGroup>
               <Button type="submit" disabled={mutation.status === "loading"}><BookOpenCheck data-icon="inline-start" /> {t("aiHarness.evidenceReviewer.recordReview")}</Button>
-            </form>
+            </ValidatedForm>
           </CardContent>
         </Card>
       ) : null}

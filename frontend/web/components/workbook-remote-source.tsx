@@ -154,7 +154,7 @@ function DriveControls({ companyId, workbookId, onPulled }: Props) {
   }
   return (
     <fieldset
-      className="space-y-3 rounded-md border p-3 text-sm"
+      className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
       disabled={busy}
     >
       <legend className="inline-flex items-center gap-1.5 px-1 font-medium">

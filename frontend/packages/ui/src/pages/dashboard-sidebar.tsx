@@ -141,7 +141,7 @@ function DashboardSidebarContent({
                 onClick={() => toggleGroup(groupKey)}
                 className={cn("mb-1 flex min-h-7 w-full items-center justify-between gap-2 rounded-(--control-radius) px-2.5 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground pointer-coarse:min-h-11", itemInteraction)}>
                 <span className="truncate">{group.label}</span>
-                <ChevronDown aria-hidden="true" className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")} />
+                <ChevronDown aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", !expanded && "-rotate-90")} />
               </button>
             )}
             <div id={groupId} hidden={!expanded} className="flex flex-col gap-0.5">
@@ -171,7 +171,7 @@ function DashboardSidebarContent({
                       {badgeCount > 0 ? (
                         <span
                           className={cn(
-                            "inline-flex h-[18px] min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums transition-colors",
+                            "inline-flex h-[18px] min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums transition-colors",
                             isCollapsed
                               ? "absolute -top-0.5 -right-0.5 h-4 min-w-4 bg-sidebar-primary px-1 text-sidebar-primary-foreground ring-1 ring-sidebar"
                               : active
@@ -191,7 +191,7 @@ function DashboardSidebarContent({
                         role="tooltip"
                         side="right"
                         sideOffset={8}
-                        className="max-w-64 px-2.5 text-[13px] font-medium [overflow-wrap:anywhere]"
+                        className="max-w-64 px-2.5 text-sm font-medium [overflow-wrap:anywhere]"
                       >
                         {item.label}
                       </TooltipContent>
@@ -210,7 +210,7 @@ function DashboardSidebarContent({
                     {!isCollapsed && (
                       <>
                         <span className="flex-1 truncate font-medium">{item.label}</span>
-                        <Lock className="h-3 w-3 text-muted-foreground" />
+                        <Lock className="size-3.5 text-muted-foreground" />
                       </>
                     )}
                   </div>

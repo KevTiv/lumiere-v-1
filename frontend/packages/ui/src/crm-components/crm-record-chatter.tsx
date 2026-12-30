@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { useDiscardGuard } from "../forms/use-discard-guard"
 import { showWorkflowToast } from "../lib/workflow-toast"
 import {
   ChatterAttachmentPicker,
@@ -111,6 +112,8 @@ export interface CrmRecordChatterProps {
   resId: bigint
   recordTitle?: string
   className?: string
+  /** Reports whether an unposted note or activity would be lost by unmounting. */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 export function CrmRecordChatter({
@@ -119,6 +122,7 @@ export function CrmRecordChatter({
   resId,
   recordTitle,
   className,
+  onDirtyChange,
 }: CrmRecordChatterProps) {
   const { t } = useTranslation()
   const { identity } = useErpSession()
@@ -152,6 +156,14 @@ export function CrmRecordChatter({
   const [following, setFollowing] = useState(false)
   const upload = useChatterUploader(organizationId)
   const attachments = useChatterAttachments(upload, { resModel, resId })
+
+  const dirty =
+    Boolean(noteBody || attachmentIdsRaw || activitySummary || activityDeadline || activityNote) ||
+    attachments.items.length > 0
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
 
   const reloadMessages = useCallback(() => {
     if (!organizationId || !resModel) {
@@ -429,7 +441,7 @@ export function CrmRecordChatter({
   return (
     <div className={cn("flex flex-col gap-4", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-muted-foreground">{heading}</h3>
+        <h3 className="text-sm font-semibold text-muted-foreground">{heading}</h3>
         <Button
           type="button"
           variant="outline"
@@ -478,7 +490,7 @@ export function CrmRecordChatter({
       </div>
 
       {canScheduleActivities ? (
-      <div className="space-y-3 rounded-md border p-3 bg-muted/20">
+      <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) bg-muted/20">
  <p className="text-xs font-medium text-muted-foreground">
           {t("crm.chatter.logActivity")}
         </p>
@@ -579,7 +591,7 @@ function TimelineItem({
 }) {
   if (entry.kind === "message") {
     return (
-      <li className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+      <li className="rounded-(--panel-radius) border bg-muted/30 px-3 py-2 text-sm">
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
  <span>{messageTypeLabel(entry.messageType)}</span>
         </div>
@@ -590,20 +602,20 @@ function TimelineItem({
 
   return (
     <li
-      className="rounded-md border bg-background px-3 py-2 text-sm"
+      className="rounded-(--panel-radius) border bg-background px-3 py-2 text-sm"
       data-testid={`record-chatter-activity-${entry.id.toString()}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
         <div className="flex items-center gap-2">
- <Badge variant="outline"className="text-[11px]">
+ <Badge variant="outline"className="text-xs">
             {t(`crm.chatter.activityTypes.${entry.activityType}`) || entry.activityType}
           </Badge>
           {entry.isDone ? (
-            <Badge variant="secondary" className="text-[11px]">
+            <Badge variant="secondary" className="text-xs">
               {t("crm.chatter.activityDone")}
             </Badge>
           ) : (
-            <Badge variant="default" className="text-[11px]">
+            <Badge variant="default" className="text-xs">
               {t("crm.chatter.activityPlanned")}
             </Badge>
           )}
@@ -651,22 +663,26 @@ export function CrmRecordChatterDialog({
   recordTitle,
 }: CrmRecordChatterDialogProps) {
   const { t } = useTranslation()
+  const [dirty, setDirty] = useState(false)
+  const { requestClose, discardPrompt } = useDiscardGuard({ open, dirty, onClose: () => onOpenChange(false) })
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
       <ErpModalContent size="form" data-testid="record-chatter-dialog">
         <ErpModalHeader>
           <DialogTitle>{t("crm.chatter.dialogTitle")}</DialogTitle>
         </ErpModalHeader>
+        {discardPrompt}
         <ErpModalBody>
           <CrmRecordChatter
             organizationId={organizationId}
             resModel={resModel}
             resId={resId}
             recordTitle={recordTitle}
+            onDirtyChange={setDirty}
           />
         </ErpModalBody>
         <ErpModalFooter>
-          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="secondary" onClick={requestClose}>
             {t("common.close")}
           </Button>
         </ErpModalFooter>

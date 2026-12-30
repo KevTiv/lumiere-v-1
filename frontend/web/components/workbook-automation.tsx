@@ -52,7 +52,7 @@ export function WorkbookAutomation({ companyId, workbookId }: { companyId: strin
   const status = query.data
   const date = (timestamp: string) => new Date(timestamp).toLocaleString(i18n.resolvedLanguage)
   return <section className="space-y-2 border-t pt-3" aria-label={t("workbookDrive.automation.title")}>
-    <h4 className="font-medium">{t("workbookDrive.automation.title")}</h4>
+    <h4 className="font-semibold">{t("workbookDrive.automation.title")}</h4>
     <p className="text-muted-foreground">{t("workbookDrive.automation.hint")}</p>
     {status && <>
       {status.lastOutcome && <p role="status">{t(`workbookDrive.automation.${status.lastOutcome}`)}</p>}

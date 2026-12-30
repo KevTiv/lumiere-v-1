@@ -831,7 +831,7 @@ export function ExpensesCapturePanel({
                 <dt>{lineKind === "Mileage" ? t("financeReview.distance", { defaultValue: "Distance" }) : lineKind === "PerDiem" ? t("financeReview.days", { defaultValue: "Days" }) : t("financeReview.amountInput", { defaultValue: "Entered amount" })}</dt><dd className="text-right tabular-nums">{(lineKind === "Mileage" ? mileageDistance : lineKind === "PerDiem" ? perDiemDays : amount) || "—"}</dd>
               </dl></CardContent>
             </Card>
-            {hasReceipt && receiptFile ? <CaptureAttachmentPreview file={receiptFile} /> : <p className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">{t("financeReview.chooseReceipt", { defaultValue: "Choose a receipt to review it beside the expense details." })}</p>}
+            {hasReceipt && receiptFile ? <CaptureAttachmentPreview file={receiptFile} /> : <p className="rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">{t("financeReview.chooseReceipt", { defaultValue: "Choose a receipt to review it beside the expense details." })}</p>}
           </div>}
         />
         <div>
@@ -863,7 +863,7 @@ export function ExpensesCapturePanel({
               return (
                 <li
                   key={item.clientRequestId}
-                  className="flex flex-col gap-3 rounded-lg border p-3"
+                  className="flex flex-col gap-3 rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding)"
                   data-testid={`expenses-capture-item-${item.syncState}`}
                 >
                   <div className="flex flex-wrap items-center gap-2">

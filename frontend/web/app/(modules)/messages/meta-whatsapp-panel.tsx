@@ -149,7 +149,7 @@ function ReportLink({ actor, scope, account }: NumberProps) {
   return (
     <div className="space-y-3 text-sm">
       <p>{t("messages.meta.share", { defaultValue: "Pin this link in the managers’ chat. It opens a private draft to +{{digits}}. Managers replace the placeholders and press Send in WhatsApp.", digits })}</p>
-      <p className="rounded-md bg-muted p-3">{reportTemplate}</p>
+      <p className="rounded-(--panel-radius) bg-muted px-(--panel-padding) py-(--item-padding)">{reportTemplate}</p>
       <p>{t("messages.meta.privacy", { defaultValue: "Anyone with the link can contact this number. Check webhook setup and verify each manager’s phone in CRM before relying on reports." })}</p>
       <input className="w-full rounded-md border bg-background px-3 py-2" readOnly value={url}
         onFocus={event => event.currentTarget.select()}

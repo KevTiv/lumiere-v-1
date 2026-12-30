@@ -64,17 +64,17 @@ export function TaskCardContent({ task }: { task: Task }) {
         </span>
       </div>
 
-      <h4 title={task.title} className="[overflow-wrap:anywhere] text-sm font-medium text-foreground line-clamp-2 mb-2">{task.title}</h4>
+      <h4 title={task.title} className="[overflow-wrap:anywhere] text-sm font-semibold text-foreground line-clamp-2 mb-2">{task.title}</h4>
 
       {task.labels.length > 0 ? (
         <div className="flex flex-wrap gap-1 mb-2">
           {task.labels.slice(0, 3).map((label) => (
-            <Badge key={label} variant="secondary" className="text-[11px] max-w-full whitespace-normal px-1.5 py-0 h-auto min-h-4">
+            <Badge key={label} variant="secondary" className="text-xs max-w-full whitespace-normal px-1.5 py-0 h-auto min-h-4">
               {label}
             </Badge>
           ))}
           {task.labels.length > 3 ? (
-            <Badge variant="outline" className="text-[11px] max-w-full whitespace-normal px-1.5 py-0 h-auto min-h-4">
+            <Badge variant="outline" className="text-xs max-w-full whitespace-normal px-1.5 py-0 h-auto min-h-4">
               +{task.labels.length - 3}
             </Badge>
           ) : null}
@@ -84,7 +84,7 @@ export function TaskCardContent({ task }: { task: Task }) {
       <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-divider">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {task.storyPoints ? (
-            <Badge variant="outline" className="text-[11px] max-w-full whitespace-normal px-1.5 py-0 h-auto min-h-4 font-mono">
+            <Badge variant="outline" className="text-xs max-w-full whitespace-normal px-1.5 py-0 h-auto min-h-4 font-mono">
               {t("tasks.card.storyPoints", { count: task.storyPoints })}
             </Badge>
           ) : null}
@@ -96,7 +96,7 @@ export function TaskCardContent({ task }: { task: Task }) {
                 isOverdue ? "text-destructive" : "text-muted-foreground",
               )}
             >
-              <Calendar className="h-3 w-3" />
+              <Calendar className="size-3.5" />
               {new Date(task.dueDate).toLocaleDateString(locale, {
                 month: "short",
                 day: "numeric",
@@ -106,7 +106,7 @@ export function TaskCardContent({ task }: { task: Task }) {
 
           {task.comments.length > 0 ? (
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <MessageSquare className="h-3 w-3" />
+              <MessageSquare className="size-3.5" />
               {task.comments.length}
             </div>
           ) : null}
@@ -114,7 +114,7 @@ export function TaskCardContent({ task }: { task: Task }) {
 
         {task.assigneeName ? (
           <Avatar className="h-6 w-6">
-            <AvatarFallback className="text-[11px] bg-primary/10 text-primary">
+            <AvatarFallback className="text-xs bg-primary/10 text-primary">
               {task.assigneeName
                 .split(" ")
                 .map((n) => n[0])

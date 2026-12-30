@@ -33,7 +33,7 @@ import {
   MicOff,
   Send,
   Eye,
-  CheckCircle,
+  CheckCircle2,
   AlertTriangle,
   Lightbulb,
   Users,
@@ -48,7 +48,6 @@ import {
   Tag,
   Link2,
   Archive,
-  CheckCircle2,
   Circle,
   Trash2,
   StickyNote,
@@ -138,7 +137,7 @@ interface JournalPanelProps {
 
 const noteTypeIcons: Record<NoteType, React.ReactNode> = {
   observation: <Eye className="h-4 w-4" />,
-  "task-update": <CheckCircle className="h-4 w-4" />,
+  "task-update": <CheckCircle2 className="h-4 w-4" />,
   blocker: <AlertTriangle className="h-4 w-4" />,
   idea: <Lightbulb className="h-4 w-4" />,
   "meeting-note": <Users className="h-4 w-4" />,
@@ -487,7 +486,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
       aria-label={t("ui.journal.title")}
       data-testid="journal-panel"
       className={cn(
-        "fixed bg-background/95 backdrop-blur-xl border border-border rounded-lg shadow-2xl z-50 flex flex-col overflow-hidden",
+        "fixed bg-background/95 backdrop-blur-xl border border-border rounded-(--panel-radius) shadow-2xl z-50 flex flex-col overflow-hidden",
         "transition-shadow duration-200",
         isDragging && "shadow-2xl shadow-warning/20"
       )}
@@ -597,7 +596,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                   onClick={() => setIsComposing(true)}
                   className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border border-dashed border-border hover:border-primary/50 hover:bg-muted/50 transition-colors"
                 >
-                  <Plus className="h-3 w-3" />
+                  <Plus className="size-3.5" />
                   <span>{t("ui.journal.other")}</span>
                 </button>
               </div>
@@ -617,14 +616,14 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-                    <Filter className="h-3 w-3" />
+                    <Filter className="size-3.5" />
                     {t("ui.journal.filter")}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
                   <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{t("ui.journal.type")}</div>
                   <DropdownMenuItem onClick={() => setFilterType("all")}>
-                    <Circle className={cn("h-3 w-3 mr-2", filterType === "all" && "text-primary")} />
+                    <Circle className={cn("size-3.5 mr-2", filterType === "all" && "text-primary")} />
                     {t("ui.journal.allTypes")}
                   </DropdownMenuItem>
                   {Object.entries(noteTypeConfig).map(([type, config]) => (
@@ -636,15 +635,15 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                   <DropdownMenuSeparator />
                   <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{t("ui.journal.status")}</div>
                   <DropdownMenuItem onClick={() => setFilterStatus("all")}>
-                    <Circle className={cn("h-3 w-3 mr-2", filterStatus === "all" && "text-primary")} />
+                    <Circle className={cn("size-3.5 mr-2", filterStatus === "all" && "text-primary")} />
                     {t("ui.journal.allStatuses")}
                   </DropdownMenuItem>
                   {Object.entries(noteStatusConfig).map(([status, config]) => (
                     <DropdownMenuItem key={status} onClick={() => setFilterStatus(status as NoteStatus)}>
                       <span className={cn("h-3 w-3 mr-2", config.color)}>
-                        {status === "active" ? <Circle className="h-3 w-3" /> :
-                          status === "resolved" ? <CheckCircle2 className="h-3 w-3" /> :
-                            <Archive className="h-3 w-3" />}
+                        {status === "active" ? <Circle className="size-3.5" /> :
+                          status === "resolved" ? <CheckCircle2 className="size-3.5" /> :
+                            <Archive className="size-3.5" />}
                       </span>
                       {noteStatusLabels[status as NoteStatus]}
                     </DropdownMenuItem>
@@ -738,17 +737,17 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
 
                     {/* Tags */}
                     <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                      <Tag className="h-3 w-3 shrink-0 text-muted-foreground" />
+                      <Tag className="size-3.5 shrink-0 text-muted-foreground" />
                       <div className="flex min-w-0 flex-wrap items-center gap-1">
                         {tags.map((tag) => (
                           <Badge
                             key={tag}
                             variant="secondary"
-                            className="h-auto min-h-5 max-w-full cursor-pointer gap-1 whitespace-normal px-1.5 py-0 text-[11px] hover:bg-destructive/20"
+                            className="h-auto min-h-5 max-w-full cursor-pointer gap-1 whitespace-normal px-1.5 py-0 text-xs hover:bg-destructive/20"
                             onClick={() => handleRemoveTag(tag)}
                           >
                             #{tag}
-                            <X className="h-2.5 w-2.5 shrink-0" />
+                            <X className="size-3.5 shrink-0" />
                           </Badge>
                         ))}
                         <Input
@@ -785,7 +784,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                   {/* Link to task */}
                   {config.enableTaskLinking && (
                     <div className="flex items-center gap-2">
-                      <Link2 className="h-3 w-3 text-muted-foreground" />
+                      <Link2 className="size-3.5 text-muted-foreground" />
                       <Input
                         value={linkedTaskId}
                         onChange={(e) => setLinkedTaskId(e.target.value)}
@@ -801,7 +800,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                       {t("common.cancel")}
                     </Button>
                     <Button size="sm" onClick={handleSubmit} disabled={!content.trim() || !scope || !storageReady} className="h-7 text-xs gap-1.5">
-                      <Send className="h-3 w-3" />
+                      <Send className="size-3.5" />
                       {t("ui.journal.actions.saveNote")}
                     </Button>
                   </div>
@@ -811,19 +810,19 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
           )}
 
           {/* Notes list */}
-          <div className="space-y-2 p-4">
+          <div className="space-y-2 p-(--panel-padding)">
             {filteredNotes.length === 0 ? (
               <div className="text-center py-12">
                 <StickyNote className="h-10 w-10 mx-auto text-muted-foreground/30 mb-3" />
                 <p className="text-sm text-muted-foreground">{t("ui.journal.empty.title")}</p>
-                <p className="text-xs text-muted-foreground/70">{t("ui.journal.empty.description")}</p>
+                <p className="text-xs text-muted-foreground">{t("ui.journal.empty.description")}</p>
               </div>
             ) : (
               filteredNotes.map((note) => (
                 <div
                   key={note.id}
                   className={cn(
-                    "p-3 rounded-lg border transition-colors",
+                    "p-(--panel-padding) rounded-(--panel-radius) bg-muted/30 transition-colors",
                     note.status === "resolved" && "opacity-60",
                     note.status === "archived" && "opacity-40",
                     noteTypeConfig[note.type].bgColor
@@ -835,7 +834,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[11px]">
+                        <Badge variant="outline" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-xs">
                           {noteTypeLabels[note.type]}
                         </Badge>
                         {note.priority !== "normal" && (
@@ -846,12 +845,12 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                         )}
                         {note.linkedTaskId && (
                           <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                            <Link2 className="h-3 w-3 shrink-0" />
+                            <Link2 className="size-3.5 shrink-0" />
                             {note.linkedTaskId}
                           </span>
                         )}
                         <span className="text-xs text-muted-foreground ml-auto flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
+                          <Clock className="size-3.5" />
                           {formatTimeAgo(note.createdAt, t, i18n.resolvedLanguage ?? i18n.language)}
                         </span>
                       </div>
@@ -864,7 +863,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                       {note.tags.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1">
                           {note.tags.map((tag) => (
-                            <Badge key={tag} variant="secondary" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[11px]">
+                            <Badge key={tag} variant="secondary" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-xs">
                               #{tag}
                             </Badge>
                           ))}

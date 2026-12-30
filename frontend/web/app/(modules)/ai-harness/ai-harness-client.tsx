@@ -23,7 +23,7 @@ import {
   BarChart3,
   CheckSquare,
   PackageSearch,
-  Settings2,
+  Settings,
 } from "lucide-react"
 
 import { EvidenceReviewerPanel } from "./evidence-reviewer-panel"
@@ -192,7 +192,7 @@ export function AiHarnessClient({
       ? [
           {
             id: "settings",
-            icon: Settings2,
+            icon: Settings,
             title: t("aiHarness.decomposed.settings.title", {
               defaultValue: "AI operations in Settings",
             }),
@@ -406,7 +406,7 @@ export function CompanyDataError({ status, message }: { status: string; message:
   return (
     <div role="alert" className="min-w-0 space-y-(--group-gap)">
       <DashboardHeader title={t("aiHarness.title")} description={t("aiHarness.description")} />
-      <div className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">
+      <div className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 p-(--panel-padding) text-sm text-foreground">
         {t("aiHarness.companyDataError", { status, message })}
       </div>
     </div>

@@ -53,7 +53,7 @@ export function WhatsAppGroupMembers(scope: Props) {
         onClick={() => { setOpen(!open); setResult(undefined); setReview(undefined) }}>
         {t("messages.members.title", { defaultValue: "Invites and join requests" })}
       </Button>
-      {open && <div className="space-y-2 rounded-md bg-muted p-3">
+      {open && <div className="space-y-2 rounded-(--panel-radius) bg-muted p-(--panel-padding)">
         {!review && <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void submit("invite")}>
             {t("messages.members.invite", { defaultValue: "Get invite link" })}

@@ -228,7 +228,7 @@ export function SavedImportTrace({
             {worksheets.size > 0 && (
               <ul className="space-y-2" aria-label={t("settings.importTrace.worksheets")}>
                 {[...worksheets].map(([sheet, counts]) => (
-                  <li key={sheet} className="rounded border px-2 py-1">
+                  <li key={sheet} className="px-2 py-1">
                     <span className="block font-medium">{sheet}</span>
                     <span className="text-muted-foreground">{t("settings.importTrace.reviewCounts", counts)}</span>
                   </li>

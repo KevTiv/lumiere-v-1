@@ -163,7 +163,7 @@ export function ReconciliationExceptionReview({
   return (
     <section
       aria-label={heading}
-      className="min-w-0 space-y-3 rounded-lg border bg-muted/30 p-3 [overflow-wrap:anywhere]"
+      className="min-w-0 space-y-3 rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding) [overflow-wrap:anywhere]"
     >
       <h5 className="font-semibold">{heading}</h5>
       {isForeign ? (

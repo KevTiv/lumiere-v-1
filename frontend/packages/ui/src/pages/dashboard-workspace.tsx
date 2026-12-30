@@ -137,7 +137,7 @@ function WorkspaceBreadcrumbs({ search }: { search?: string }) {
           <span className="flex min-w-0 items-center gap-1.5">
             <Link
               href={module.href}
-              className="max-w-36 shrink-0 truncate rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 sm:max-w-48"
+              className="max-w-36 shrink-0 truncate rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:max-w-48"
             >
               {module.label}
             </Link>
@@ -237,7 +237,7 @@ export function WorkspaceAccountMenu({
             aria-label={t("workspaceShell.accountAndPreferences", { defaultValue: "Account and preferences" })}
             title={collapsed ? userLabel : undefined}
             className={cn(
-              "flex items-center gap-2.5 rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex items-center gap-2.5 rounded-md text-left transition-colors",
               isHeaderSurface
                 ? "size-8 justify-center px-0 text-header-foreground hover:bg-foreground/10 aria-expanded:bg-foreground/10 pointer-coarse:size-11"
                 : cn(
@@ -261,7 +261,7 @@ export function WorkspaceAccountMenu({
         {!collapsed ? (
           <>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium leading-tight text-sidebar-foreground">
+              <span className="block truncate text-sm font-medium leading-tight text-sidebar-foreground">
                 {userLabel}
               </span>
               <span className="mt-0.5 block truncate text-xs leading-tight text-sidebar-foreground/75">
@@ -288,7 +288,7 @@ export function WorkspaceAccountMenu({
           </div>
           <PopoverClose
             aria-label={t("common.close")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-11"
           >
             <X className="size-4" />
           </PopoverClose>
@@ -300,14 +300,14 @@ export function WorkspaceAccountMenu({
               href="/settings"
               onClick={() => setOpenMobile(false)}
               data-testid="workspace-account-settings"
-              className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 pointer-coarse:min-h-11"
+              className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted pointer-coarse:min-h-11"
             >
               <Settings className="size-4 text-muted-foreground" aria-hidden="true" />
               {t("nav.settings", { defaultValue: "Settings" })}
             </Link>
           ) : null}
           {permissionsReady && checkPermission("organization", "write").allowed && (
-            <a className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 pointer-coarse:min-h-11"
+            <a className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted pointer-coarse:min-h-11"
               href={TENANT_PRIVACY_SETTINGS_PATH}>
               <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
               {t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" })}
@@ -413,7 +413,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
         className="h-svh min-h-0 overflow-hidden bg-muted/20 text-foreground md:gap-3 md:p-3">
         <div data-testid="erp-workspace-stack" className="relative isolate flex min-h-0 min-w-0 flex-1 md:gap-3">
           {typeof sidebar === "function" ? sidebar(collapseNavigation) : sidebar}
-          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background md:rounded-2xl md:border md:border-border/70 md:shadow-sm">
+          <SidebarInset className="group/workspace min-h-0 min-w-0 overflow-auto scroll-smooth bg-background md:rounded-2xl md:border md:border-border md:shadow-sm">
             <header data-testid="workspace-header" className="@container sticky top-0 z-20 flex h-(--workspace-header-height) shrink-0 items-center justify-between gap-2 border-b border-border ui-workspace-header bg-header px-3 text-header-foreground sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <WorkspaceNavigationTrigger />
@@ -422,10 +422,10 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <Button variant="ghost" size="sm" onClick={onOpenSearch} aria-label={t("workspaceShell.search", { defaultValue: "Search modules and records" })}
-                  data-testid="workspace-search" className="h-8 min-w-0 gap-2 rounded-md border border-border/70 bg-transparent px-2.5 text-header-foreground/75 hover:border-border hover:bg-foreground/10 hover:text-header-foreground pointer-coarse:min-w-11 @lg:w-52 @lg:justify-start">
+                  data-testid="workspace-search" className="h-8 min-w-0 gap-2 rounded-md border border-border bg-transparent px-2.5 text-header-foreground/75 hover:border-border hover:bg-foreground/10 hover:text-header-foreground pointer-coarse:min-w-11 @lg:w-52 @lg:justify-start">
                   <Search className="size-3.5 shrink-0" />
                   <span className="hidden truncate text-xs @lg:inline">{t("workspaceShell.searchShort", { defaultValue: "Search..." })}</span>
-                  <kbd aria-hidden="true" className="ml-auto hidden rounded border border-border/80 bg-foreground/5 px-1.5 py-0.5 font-mono text-[10px] leading-none text-header-foreground/75 @lg:inline-block">{shortcutLabel}</kbd>
+                  <kbd aria-hidden="true" className="ml-auto hidden rounded border border-border bg-foreground/5 px-1.5 py-0.5 font-mono text-xs leading-none text-header-foreground/75 @lg:inline-block">{shortcutLabel}</kbd>
                 </Button>
                 {headerTools}
                 {notifications}
@@ -449,7 +449,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
           data-docked={docked ?? undefined}
           className={cn(
             "min-h-0 min-w-0",
-            docked ? "relative flex-none overflow-hidden bg-background md:rounded-2xl md:border md:border-border/70 md:shadow-sm" : "contents",
+            docked ? "relative flex-none overflow-hidden bg-background md:rounded-2xl md:border md:border-border md:shadow-sm" : "contents",
           )}
           style={docked ? { width: docked === "assistant" ? assistantWidth : `${DOCK_MIN_REM[docked]}rem` } : undefined}
         />}

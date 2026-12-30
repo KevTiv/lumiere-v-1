@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode, type ComponentProps } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowDown, ArrowUp, Clock3, Copy, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, Clock, Copy, Trash2 } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { BuilderSelect } from "./builder-select"
@@ -112,8 +112,8 @@ function Schedule({ draft, patch, options, editable }: {
         onChange={e => setCron(e.target.value)} />
     </Field>
     <Hint>Minute, hour, day, month, weekday (0–6, Sunday first). Use * for any value, commas for lists, - for ranges and / for steps.</Hint>
-    {runs.length ? <div className="space-y-1 rounded-lg bg-muted/60 p-3 text-xs">
-      <p className="mb-2 flex items-center gap-1.5 font-medium"><Clock3 className="size-3.5" />Next scheduled times · {schedule.timezone}</p>
+    {runs.length ? <div className="space-y-1 rounded-(--panel-radius) bg-muted/60 p-(--panel-padding) text-xs">
+      <p className="mb-2 flex items-center gap-1.5 font-medium"><Clock className="size-3.5" />Next scheduled times · {schedule.timezone}</p>
       {runs.map(run => <time key={run.date} dateTime={run.date} className="block tabular-nums">{run.label}</time>)}
     </div> : <p role="alert" className="text-xs text-destructive">Check the time zone, cron fields and calendar dates.</p>}
     {schedule.timezone !== "UTC" && <Hint>When clocks change, skipped local times do not run. Repeated times run once, at the first occurrence.</Hint>}
@@ -130,7 +130,7 @@ function Threshold({ gate, currencies, patch }: {
   // Preserve partial decimal input while editing, but also reflect undo/redo.
   const value = amountMinor(text, scale) === gate.amount_minor ? text : amountText(gate.amount_minor, scale)
   return <>
-    <h3 className="border-t pt-4 font-medium">When confirmation is requested</h3>
+    <h3 className="border-t pt-4 font-semibold">When confirmation is requested</h3>
     <Choice label="Threshold currency" value={gate.currency} onChange={value => {
       setText("")
       patch({ purchase_gate: { currency: value, amount_minor: -1 } })
@@ -204,8 +204,8 @@ function TaskSettings({ step, change, roles }: StepSettings & Pick<DesignerOptio
       && [step.role_id, ...parallel, step.escalation_role_id].includes(Number(role.id)) })),
   ]
   return <>
-    {step.kind === "Task" && <div className="space-y-3 rounded-lg border p-3">
-      <h4 className="text-sm font-medium">Parallel review</h4>
+    {step.kind === "Task" && <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
+      <h4 className="text-sm font-semibold">Parallel review</h4>
       {parallel.map((role, i) => <div key={i} className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <Choice label={`Additional role ${i + 1}`} value={String(role || "")} options={roleOptions(role)}
@@ -217,7 +217,7 @@ function TaskSettings({ step, change, roles }: StepSettings & Pick<DesignerOptio
       {parallel.length < 3 && <Button variant="outline" size="sm" onClick={() => change({ parallel_role_ids: [...parallel, 0] })}>Add parallel role</Button>}
       <Hint>Each role receives a separate task. All tasks must finish before the next step.</Hint>
     </div>}
-    <div className="space-y-3 rounded-lg border p-3">
+    <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
       <label className="flex items-center gap-2 font-medium">
         <input type="checkbox" checked={timed} onChange={e => change({
           escalate_after_minutes: e.target.checked ? 1440 : 0, escalation_role_id: 0,
@@ -274,8 +274,8 @@ function ConditionSettings({ step, change, model, currencies }: StepSettings & {
 
 function DispatchSettings({ step, change, model }: StepSettings & { model: Model }) {
   return <>
-    <div className="space-y-2 rounded-lg border p-3">
-      <h4 className="font-medium">Send record reference</h4>
+    <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
+      <h4 className="font-semibold">Send record reference</h4>
       <Hint>The registered webhook receives the record type and ID. Select additional fields to share.</Hint>
       {[["state", "Status"], [amountField(model), "Amount and currency"]].map(([key, label]) =>
         <label key={key} className="flex items-center gap-2">

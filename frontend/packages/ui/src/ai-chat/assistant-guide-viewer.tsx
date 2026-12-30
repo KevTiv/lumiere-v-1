@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import DOMPurify from "dompurify"
-import { BookOpen, Download, ExternalLink, FileText, Loader2, Pencil, Save } from "lucide-react"
+import { BookOpen, Download, ExternalLink, FileText, Pencil, Save } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Textarea } from "../components/textarea"
@@ -255,7 +256,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
       <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground"><BookOpen className="size-3.5" aria-hidden="true" /><span>{moduleLabel}{guide.workflow ? ` / ${guideDisplayLabel(guide.workflow)}` : ""}</span></div>
-          <h2 className="break-words text-xl font-semibold tracking-tight">{guide.title}</h2>
+          <h2 className="break-words text-base font-semibold tracking-tight">{guide.title}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" role="status">
             <span data-testid="assistant-guide-save-state">{saved ? dirty ? t("aiChat.guide.unsavedChanges", { defaultValue: "Unsaved changes" }) : t("aiChat.guide.savedRevision", { defaultValue: "Saved · revision {{revision}}", revision: guide.revision }) : t("aiChat.guide.unsavedDraft", { defaultValue: "Unsaved draft" })}</span>
             {saved ? <span>{labels[guide.reviewState]}</span> : null}
@@ -293,7 +294,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
           )}
         </div>
       ) : null}
-      {error || localError ? <p role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error || localError}</p> : null}
+      {error || localError ? <p role="alert" className="mb-(--section-gap) rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive">{error || localError}</p> : null}
       {comparing ? <GuideChangeReview
         before={proposal ? markdown : previous ?? ""}
         after={proposal ?? markdown}
@@ -308,14 +309,14 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
         <label className="block space-y-1.5 text-sm" htmlFor={`${id}-content`}><span>{t("aiChat.guide.content", { defaultValue: "Guide content (Markdown)" })}</span><Textarea variant="plain" id={`${id}-content`} value={markdown} disabled={disabled} onChange={(event) => { setMarkdown(event.target.value); setUndo(undefined) }} className="min-h-72 font-mono text-sm" /></label>
       </div> : format === "html" && htmlPreview ? <iframe title={t("aiChat.guide.htmlDocument", { defaultValue: "Static HTML document preview" })} sandbox="" referrerPolicy="no-referrer" srcDoc={htmlPreview} className="h-[55dvh] min-h-72 w-full rounded-(--panel-radius) border border-border bg-card" /> : <MarkdownView value={guideMarkdownWithoutHtml(markdown)} />}
       {guide.sources.length > 0 ? <aside className="mt-8 border-t border-border pt-4" aria-label={t("aiChat.guide.sources", { defaultValue: "Sources used" })}>
-        <h3 className="mb-2 text-xs font-medium text-muted-foreground">{t("aiChat.guide.sources", { defaultValue: "Sources used" })}</h3>
+        <h3 className="mb-2 text-xs font-semibold text-muted-foreground">{t("aiChat.guide.sources", { defaultValue: "Sources used" })}</h3>
         <ul className="space-y-2 text-sm">{guide.sources.map((source, index) => {
           const href = safeGuideHref(source.href) ?? safeGuideHref(source.url)
           const label = source.label ?? `${source.entity_type ?? source.source_kind ?? "Source"}${source.entity_id ? ` #${source.entity_id}` : ` ${index + 1}`}`
           return <li key={`${source.source_key ?? source.entity_id ?? index}:${source.source_version ?? ""}`} className="break-words">{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{label}</a> : <span>{label}</span>}{source.source_version ? <span className="ml-2 text-xs text-muted-foreground">{source.source_version}</span> : null}{source.snapshot_at ? <time dateTime={source.snapshot_at} suppressHydrationWarning className="block text-xs text-muted-foreground">{t("aiChat.guide.sourceAsOf", { defaultValue: "Record as of {{time}}", time: guideDisplayTime(source.snapshot_at) })}</time> : null}</li>
         })}</ul>
       </aside> : <p className="mt-6 text-xs text-muted-foreground">{t("aiChat.guide.noSources", { defaultValue: "This draft has no linked ERP sources. Check its guidance before relying on it." })}</p>}
-      {saved && (guide.reviewEvidence || guide.compatibility === "unknown") ? <aside className="mt-6 space-y-2 rounded-lg border border-border p-4 text-xs text-muted-foreground" aria-label={t("aiChat.guide.verification", { defaultValue: "Guide verification" })}>
+      {saved && (guide.reviewEvidence || guide.compatibility === "unknown") ? <aside className="mt-6 space-y-2 rounded-(--panel-radius) border border-border p-(--panel-padding) text-xs text-muted-foreground" aria-label={t("aiChat.guide.verification", { defaultValue: "Guide verification" })}>
         <p>{guide.reviewState === "verified" ? t("aiChat.guide.independentReviews", { defaultValue: "This revision has the required independent evidence, domain and implementation reviews. Business actions still require current ERP checks." }) : t("aiChat.guide.reviewBoundary", { defaultValue: "Saving a guide does not verify it. Verification requires canonical evidence and independent reviews; changing the guide or its evidence invalidates prior approval." })}</p>
         {guide.reviewEvidence && guide.reviewEvidence.state !== "not_requested" ? <p>{t("aiChat.guide.reviewStatus", { defaultValue: "Review status: {{state}}", state: guide.reviewEvidence.state.replaceAll("_", " ") })}</p> : null}
         {guide.reviewEvidence?.reviews?.length ? <ul className="space-y-1">{guide.reviewEvidence.reviews.map((review) => <li key={review.kind} className="break-words">{t(`aiChat.guide.reviewKinds.${review.kind}`, { defaultValue: review.kind.replaceAll("_", " ") })}: {t(`aiChat.guide.reviewOutcomes.${review.outcome}`, { defaultValue: review.outcome })}<details className="mt-1"><summary>{review.reviewerName ?? t("aiChat.guide.reviewerUnavailable", { defaultValue: "Reviewer details unavailable" })}</summary><p>{review.reviewerName ? t("aiChat.guide.currentReviewerName", { defaultValue: "Name from the current authorized directory." }) : null}</p><code className="break-all">{review.reviewer}</code></details></li>)}</ul> : null}
@@ -324,12 +325,12 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
       </aside> : null}
     </div>
     <footer className="shrink-0 space-y-3 border-t border-border bg-muted/20 px-4 py-3 sm:px-6">
-      {followUp ? <div role="status" className="max-h-40 overflow-y-auto rounded-lg border border-border bg-background p-3 text-sm"><MarkdownView value={guideMarkdownWithoutHtml(followUp)} /></div> : null}
+      {followUp ? <div role="status" className="max-h-40 overflow-y-auto rounded-(--panel-radius) border border-border bg-background px-(--panel-padding) py-(--item-padding) text-sm"><MarkdownView value={guideMarkdownWithoutHtml(followUp)} /></div> : null}
       {onAsk ? <form className="flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); void ask() }}>
         <label className="min-w-0 flex-1" htmlFor={`${id}-question`}><span className="sr-only">{t("aiChat.guide.ask", { defaultValue: "Ask about this document" })}</span><Textarea variant="plain" id={`${id}-question`} placeholder={t("aiChat.guide.ask", { defaultValue: "Ask about this document" })} rows={2} value={question} disabled={disabled} onChange={(event) => setQuestion(event.target.value)} className="max-h-28 min-h-16 resize-none bg-background" /></label>
         <div className="flex shrink-0 flex-col gap-1">
         {canSave && question.trim() && <Button size="sm" variant="outline" type="button" disabled={disabled || verificationUnavailable} onClick={() => void ask(true)}>{t("aiChat.output.refine")}</Button>}
-        <Button type="submit" disabled={disabled || verificationUnavailable || !question.trim()}>{pending === "ask" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}{t("aiChat.guide.send", { defaultValue: "Send" })}</Button>
+        <Button type="submit" disabled={disabled || verificationUnavailable || !question.trim()}>{pending === "ask" ? <Spinner aria-hidden="true" /> : null}{t("aiChat.guide.send", { defaultValue: "Send" })}</Button>
         </div>
       </form> : null}
       {onArchive && <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -337,7 +338,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
           ? <a href={`/documents/${filedId}`} target="_blank" rel="noopener noreferrer" className="text-primary underline">{t("aiChat.output.openFile")}</a>
           : <Button size="sm" variant="outline" disabled={disabled || verificationUnavailable || !title.trim() || !markdown.trim()} onClick={() => void exportFile("archive")}>{t("aiChat.output.archive")}</Button>}
       </div>}
-      {canSave ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-muted-foreground">{t("aiChat.guide.saveScope", { defaultValue: "Save to {{module}} · current company", module: filingLabel })}</span><Button disabled={disabled || verificationUnavailable || !title.trim() || !module.trim() || !markdown.trim() || (saved && !dirty)} onClick={() => void save()}>{pending === "save" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}{saved ? t("aiChat.guide.saveRevision", { defaultValue: "Save new revision" }) : t("aiChat.guide.save", { defaultValue: "Save guide" })}</Button></div> : null}
+      {canSave ? <div className="flex flex-wrap items-center justify-between gap-3"><span className="text-xs text-muted-foreground">{t("aiChat.guide.saveScope", { defaultValue: "Save to {{module}} · current company", module: filingLabel })}</span><Button disabled={disabled || verificationUnavailable || !title.trim() || !module.trim() || !markdown.trim() || (saved && !dirty)} onClick={() => void save()}>{pending === "save" ? <Spinner aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}{saved ? t("aiChat.guide.saveRevision", { defaultValue: "Save new revision" }) : t("aiChat.guide.save", { defaultValue: "Save guide" })}</Button></div> : null}
     </footer>
   </section>
 }

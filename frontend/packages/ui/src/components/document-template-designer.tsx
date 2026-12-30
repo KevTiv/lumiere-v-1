@@ -28,12 +28,12 @@ import {
   PanelLeft,
   Plus,
   Quote,
-  Redo2,
+  RotateCw,
   Search,
-  SlidersHorizontal,
+  Settings,
   Table2,
   Trash2,
-  Undo2,
+  RotateCcw,
   X,
   type LucideIcon,
 } from "lucide-react"
@@ -1140,7 +1140,7 @@ export function DocumentTemplateDesigner({
             disabled={unavailable || !history.undo}
             onClick={() => editorRef.current?.UndoManager.undo()}
           >
-            <Undo2 />
+            <RotateCcw />
           </Button>
           <Button
             type="button"
@@ -1153,7 +1153,7 @@ export function DocumentTemplateDesigner({
             disabled={unavailable || !history.redo}
             onClick={() => editorRef.current?.UndoManager.redo()}
           >
-            <Redo2 />
+            <RotateCw />
           </Button>
           <span className="template-studio-toolbar-divider" />
           <Button
@@ -1262,7 +1262,7 @@ export function DocumentTemplateDesigner({
               setPanel(panel === "properties" ? "canvas" : "properties")
             }
           >
-            <SlidersHorizontal />
+            <Settings />
           </Button>
         </div>
       </div>
@@ -1571,7 +1571,7 @@ export function DocumentTemplateDesigner({
         >
           <div className="template-studio-panel-heading">
             <span>
-              <SlidersHorizontal />
+              <Settings />
               {t("documents.studio.design", { defaultValue: "Design" })}
             </span>
             <Button

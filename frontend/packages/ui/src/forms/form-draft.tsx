@@ -252,7 +252,7 @@ export function useFormDraft({
     <div
       role="status"
       data-testid={`form-draft-banner-${config.id}`}
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border border-border bg-muted/40 px-3 py-2 text-sm"
     >
       <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
         <History className="h-4 w-4 shrink-0" aria-hidden />

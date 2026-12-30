@@ -15,6 +15,7 @@ import {
   matchingDestinations,
   taskPreviewCapability,
 } from "./import-destinations"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 const modules = [...new Set(alphaImportCoverage.map((entry) => entry.module))].sort()
 
@@ -61,10 +62,9 @@ export default function ImportDestinationPicker(props: DestinationGuideProps) {
     <div className="mt-3 space-y-3">
       <label className="grid gap-1">
         <span>Destination</span>
-        <select
-          className="w-full rounded-md border bg-background p-2"
+        <OptionSelect
           value={entry?.id ?? ""}
-          onChange={(event) => setChoice(event.currentTarget.value)}
+          onValueChange={(value) => setChoice(value)}
         >
           <option value="" disabled>
             Choose an import destination
@@ -94,7 +94,7 @@ export default function ImportDestinationPicker(props: DestinationGuideProps) {
               )
             )
           })}
-        </select>
+        </OptionSelect>
       </label>
       {entry && saved && (
         <div className="space-y-2" aria-live="polite">

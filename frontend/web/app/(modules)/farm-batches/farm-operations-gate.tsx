@@ -28,7 +28,7 @@ export function FarmOperationsGate({
   return (
     <div className="min-w-0 space-y-(--group-gap)">
       <DashboardHeader title={t("nav.farmBatches")} />
-      <div className={`${workspaceStyles.surface} space-y-3 p-4 text-sm`}>
+      <div className={`${workspaceStyles.surface} space-y-3 p-(--panel-padding) text-sm`}>
         {status === "no-company" ? <p role="status" className="text-muted-foreground">{t("farmOperations.selectCompany")}</p>
           : wrongCompany ? <p role="status" className="text-muted-foreground">{t("farmOperations.switchCompany")}</p>
           : <p role="status" className="text-muted-foreground">{t("batchFlow.denied")}</p>}

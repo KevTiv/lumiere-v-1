@@ -74,7 +74,7 @@ function Source({ scope, id, modules, onUse, onUseLabel }: Props & { scope: Hist
     )
   const p = item.proposal
   return (
-    <aside className="m-4 space-y-2 rounded-lg border p-4 text-sm">
+    <aside className="m-4 space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <strong>
         {t("messages.historyBridge.title", { defaultValue: "Approved WhatsApp report" })} · <bdi>{p.title}</bdi>
       </strong>

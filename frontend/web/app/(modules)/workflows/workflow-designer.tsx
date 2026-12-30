@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CircleAlert, CircleCheck, LayoutTemplate, Play, Redo2, Save, Undo2, Workflow } from "lucide-react"
+import { CircleAlert, CircleCheck, LayoutTemplate, Play, RotateCw, Save, RotateCcw, TriangleAlert, Workflow } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { ErpModalContent, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
@@ -142,7 +142,7 @@ function Editor({
         }
       }}>
       <ErpModalHeader className="flex-row items-center gap-3 p-3 sm:px-5">
-        <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary sm:grid"><Workflow className="size-5" /></span>
+        <span className="hidden size-10 shrink-0 place-items-center rounded-(--panel-radius) bg-primary/10 text-primary sm:grid"><Workflow className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <DialogTitle className="w-fit focus:outline-none">Workflow builder</DialogTitle>
           <DialogDescription className="mt-1 truncate text-xs">
@@ -165,8 +165,8 @@ function Editor({
                 { value: "reset", label: "Start over" },
               ]} />
           </div>}
-          <Button size="icon-sm" variant="ghost" aria-label="Undo" title="Undo" onClick={() => restore(false)} disabled={!past.length}><Undo2 /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label="Redo" title="Redo" onClick={() => restore(true)} disabled={!future.length}><Redo2 /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Undo" title="Undo" onClick={() => restore(false)} disabled={!past.length}><RotateCcw /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Redo" title="Redo" onClick={() => restore(true)} disabled={!future.length}><RotateCw /></Button>
         </div>}
       </ErpModalHeader>
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[45%_55%] md:grid-cols-[minmax(0,1fr)_20rem] md:grid-rows-1 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -203,7 +203,7 @@ function Editor({
           <Button variant="destructive" onClick={() => { clearBackup(); onClose() }}>Discard</Button>
         </> : <>
           <p role={error ? "alert" : "status"} className={`me-auto flex max-h-14 min-w-0 basis-full items-center gap-2 overflow-auto text-xs sm:flex-1 ${error ? "text-destructive" : "text-muted-foreground"}`}>
-            {(error || (onSave && !preview && problem)) ? <CircleAlert className="size-4 shrink-0 text-warning" /> :
+            {(error || (onSave && !preview && problem)) ? (error ? <CircleAlert className="size-4 shrink-0 text-destructive" /> : <TriangleAlert className="size-4 shrink-0 text-warning" />) :
               <CircleCheck className="size-4 shrink-0 text-success" />}
             {error || (preview ? "Preview only" : onSave ? problem ?? "Ready to save. Publish separately from Versions." : "Clone this version to edit it.")}
           </p>

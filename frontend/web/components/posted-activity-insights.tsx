@@ -48,12 +48,12 @@ export function PostedActivityInsights({ organizationId, companyId, salesOnly = 
 
   const title = text(salesOnly ? "salesTitle" : "title")
   const heading = <div className="space-y-1">
-    <h2 id="posted-activity-title" className="scroll-mt-24 text-lg font-semibold tracking-tight">{title}</h2>
+    <h2 id="posted-activity-title" className="scroll-mt-24 text-base font-semibold tracking-tight">{title}</h2>
     <p className={workspaceStyles.sectionDescription}>{text("description")}</p>
   </div>
   if (!value) return <section aria-labelledby="posted-activity-title" className="space-y-3" data-testid="posted-activity">
     {heading}
-    <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-(--panel-radius) border border-dashed px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
       <p>{text("unavailable")}</p>
       {"onRetry" in state && state.onRetry && <Button variant="outline" onClick={state.onRetry}>{t("common.retry")}</Button>}
     </div>
@@ -82,7 +82,7 @@ export function PostedActivityInsights({ organizationId, companyId, salesOnly = 
 
   const metric = (label: string, amount: number, hint: string, footer?: ReactNode) => (
     <div className="min-w-0 space-y-1 p-(--panel-padding)">
-      <h3 className="text-xs font-medium leading-5 text-muted-foreground">{label}</h3>
+      <h3 className="text-xs font-semibold leading-5 text-muted-foreground">{label}</h3>
       <p className={`${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight`}>{money(amount)}</p>
       <p className="text-xs leading-5 text-muted-foreground">{hint}</p>
       {footer}

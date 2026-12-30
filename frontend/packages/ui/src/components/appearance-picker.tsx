@@ -13,7 +13,7 @@ const choice = "relative flex min-w-0 flex-col items-center justify-center gap-2
 function SelectedMark() {
   return (
     <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-      <Check className="size-3" strokeWidth={3} />
+      <Check className="size-3.5" />
     </span>
   )
 }

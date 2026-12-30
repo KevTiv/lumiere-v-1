@@ -92,7 +92,7 @@ export function MultiRecordPicker({
   return (
     <div
       className={cn(
-        "flex min-h-(--control-height) w-full flex-wrap items-center gap-1.5 rounded-(--control-radius) border border-input bg-background px-1 py-[3px] pointer-coarse:py-0",
+        "flex min-h-(--control-height) w-full flex-wrap items-center gap-1.5 rounded-(--control-radius) border border-input bg-card px-1 py-[3px] dark:bg-input/25 pointer-coarse:py-0",
         invalid && "border-destructive",
         disabled && "opacity-50",
         className,

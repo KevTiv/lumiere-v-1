@@ -2,6 +2,8 @@
 
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@lumiere/ui/lib/utils"
+import { useCurrencyFormat } from "@lumiere/ui/lib/currency-context"
+import { formatCurrencyAmount } from "@lumiere/ui/lib/entity-row-utils"
 import type { MapLayerConfig, MapPinData } from "@/lib/map-types"
 
 interface MapPinHoverCardProps {
@@ -10,10 +12,10 @@ interface MapPinHoverCardProps {
   className?: string
 }
 
-function formatCurrency(value: unknown): string {
+function formatCurrency(value: unknown, currencyCode?: string, locale?: string): string {
   const num = Number(value)
   if (Number.isNaN(num)) return String(value ?? "—")
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(num)
+  return formatCurrencyAmount(num, currencyCode, { locale })
 }
 
 function formatNumber(value: unknown): string {
@@ -23,10 +25,11 @@ function formatNumber(value: unknown): string {
 }
 
 export function MapPinHoverCard({ pin, layer, className }: MapPinHoverCardProps) {
+  const { locale } = useCurrencyFormat()
   return (
     <div
       className={cn(
-        "w-56 rounded-xl border border-border bg-card text-card-foreground shadow-lg ring-1 ring-foreground/5",
+        "w-56 rounded-(--panel-radius) border border-border bg-card text-card-foreground shadow-lg ring-1 ring-foreground/5",
         className
       )}
     >
@@ -60,11 +63,11 @@ export function MapPinHoverCard({ pin, layer, className }: MapPinHoverCardProps)
             const variant = (field.badgeVariants?.[variantKey] ?? "secondary") as
               | "default" | "secondary" | "destructive" | "outline"
             const label = field.badgeLabels?.[variantKey] ?? variantKey
-            rendered = <Badge variant={variant} className="text-[11px]">{label}</Badge>
+            rendered = <Badge variant={variant} className="text-xs">{label}</Badge>
           } else if (field.type === "currency") {
             rendered = (
               <span className="text-xs font-medium text-foreground">
-                {isEmpty ? "—" : formatCurrency(raw)}
+                {isEmpty ? "—" : formatCurrency(raw, pin.currencyCode, locale)}
               </span>
             )
           } else if (field.type === "number") {

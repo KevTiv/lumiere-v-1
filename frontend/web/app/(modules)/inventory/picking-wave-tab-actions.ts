@@ -7,7 +7,7 @@ import {
   useConfirmPickingWave,
   useCompletePickingWave,
 } from '@lumiere/query-hooks/hooks/inventory';
-import { CheckCircle, ListChecks } from 'lucide-react';
+import { CheckCircle2, ListChecks } from 'lucide-react';
 import type { InventoryTab, ScalarId } from './inventory-tab-actions';
 import { rowState } from './inventory-tab-actions';
 
@@ -48,7 +48,7 @@ export function usePickingWaveTabActions({
               {
                 id: 'confirm-wave',
                 label: t('inventory.pickingWaveActions.confirm'),
-                icon: CheckCircle,
+                icon: CheckCircle2,
                 requiresSelection: true,
                 isApplicable: (rows) =>
                   rows.length === 1 && canReleaseWave(rows[0]),

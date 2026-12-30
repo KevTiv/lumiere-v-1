@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/api-fetch"
 import { paymentFileChoices } from "@/lib/payment-review"
 import { read, type Scope } from "./use-register"
 import { guided, latest, portable, type Revision, type Setup } from "./proposal"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const field = "mt-1 block w-full rounded-md border bg-background px-3 py-2 text-sm"
 const date = (micros: number) => new Date(micros / 1000).toISOString()
@@ -25,7 +26,7 @@ export function RuleEditor(props: Props) {
   const [open, setOpen] = useState(false)
   return (
     <details
-      className="rounded-lg border bg-card p-4 text-sm"
+      className="rounded-(--panel-radius) border bg-card p-(--panel-padding) text-sm"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium">Rules, previews and scheduling</summary>
@@ -190,7 +191,7 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
             <p className="mt-2 text-muted-foreground">
               Example offsets only. Check the source, local holidays and applicable dates before review.
             </p>
-            <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={setup}>
+            <ValidatedForm className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={setup}>
               <label>
                 Rule key
                 <input name="key" className={field} required defaultValue="periodic-return" />
@@ -283,7 +284,7 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
               <Button type="submit" disabled={!reviewerAvailable}>
                 Prepare configuration
               </Button>
-            </form>
+            </ValidatedForm>
           </details>
           <div className="grid gap-3 md:grid-cols-2">
             <label>
@@ -334,8 +335,8 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
       )}
       {save.isError && <p role="alert">{save.error.message}</p>}
       {head && (
-        <div className="space-y-3 rounded-md border p-3">
-          <h3 className="font-medium">
+        <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
+          <h3 className="font-semibold">
             Revision {head.revision} · {head.stage}
           </h3>
           <p className="break-all font-mono text-xs">{head.hash}</p>

@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode, RefObject } from "react"
-import { History, MessageSquare, PanelRight, PanelRightClose, SlidersHorizontal, SquarePen, X } from "lucide-react"
+import { History, MessageSquare, PanelRight, PanelRightClose, Settings, SquarePen, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { useTranslation } from "@lumiere/i18n"
@@ -77,13 +77,13 @@ export function ChatPanelHeader({
           <Button variant="ghost" size="icon" className="hidden @min-[58rem]/chat-workspace:inline-flex"
             aria-label={contextTitle} aria-expanded={showContext} aria-controls={contextId}
             onClick={onToggleContext}>
-            <SlidersHorizontal className="size-4" aria-hidden="true" />
+            <Settings className="size-4" aria-hidden="true" />
           </Button>
         ) : null}
         {!modal ? (
           <Popover>
             <PopoverTrigger render={<Button variant="ghost" size="icon" className={cn(!docked && !historyOpen && "@min-[58rem]/chat-workspace:hidden")} />} aria-label={contextTitle}>
-              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              <Settings className="size-4" aria-hidden="true" />
             </PopoverTrigger>
             <PopoverContent align="end" className="max-h-[70dvh] w-72 max-w-[calc(100vw-2rem)] overflow-auto p-0">
               <PopoverTitle className="border-b px-4 py-3">{contextTitle}</PopoverTitle>

@@ -46,9 +46,9 @@ export function OperationalFollowups<Row extends { id: string }>({
     groups.find((group) => group.id === selected) ?? groups.find((group) => group.rows.length) ?? groups[0]
   const pager = usePagedRows(active?.rows ?? [], active?.id, 5)
   return (
-    <section aria-label={title} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
+    <section aria-label={title} className="min-w-0 space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">{title}</h3>
+        <h3 className="font-semibold">{title}</h3>
         <div className="flex min-w-0 max-w-full flex-wrap gap-1">
           {groups.map((group) => (
             <Button

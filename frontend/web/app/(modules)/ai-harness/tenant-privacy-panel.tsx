@@ -257,7 +257,7 @@ export function TenantPrivacyPanel({ organizationId, companies, hideTitle = fals
   }
 
   return (
-    <form onSubmit={save} className="max-w-3xl space-y-4 rounded-lg border p-4 text-sm">
+    <form onSubmit={save} className="max-w-3xl space-y-4 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       {!hideTitle && <h2 className="text-base font-semibold">Tenant AI privacy</h2>}
       <fieldset disabled={saving || previewPending} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">

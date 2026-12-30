@@ -204,7 +204,7 @@ function ComparisonBody({
   const { before, after, versions } = comparison
   return (
     <div className="min-w-0 space-y-4">
-      <h3 className="break-words font-medium">{comparison.name}</h3>
+      <h3 className="break-words font-semibold">{comparison.name}</h3>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
         <VersionDetails
           label={t("documents.compare.before", { defaultValue: "Earlier version" })}
@@ -526,7 +526,7 @@ function CellChanges({ result }: { result: NonNullable<ReturnType<typeof changed
 function TextChanges({ changes }: { changes: LineChange[] }) {
   const { t } = useTranslation()
   return (
-    <ol className="min-w-0 divide-y overflow-hidden rounded-lg border">
+    <ol className="min-w-0 divide-y overflow-hidden rounded-(--panel-radius) border">
       {changes.map(({ kind, line, text }) => (
         <li
           key={`${kind}-${line}`}
@@ -565,7 +565,7 @@ function PreviewPair({ comparison }: { comparison: VersionComparison }) {
           key={side.source.versionId}
           className="flex h-[min(60dvh,36rem)] min-h-80 min-w-0 flex-col gap-2"
         >
-          <h4 className="font-medium">
+          <h4 className="font-semibold">
             {t("documents.viewer.versionNumber", {
               defaultValue: "Version {{number}}",
               number: side.source.versionNumber,

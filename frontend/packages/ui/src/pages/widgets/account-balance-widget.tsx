@@ -27,7 +27,7 @@ export function AccountBalanceWidget({ data }: { data: AccountBalanceData }) {
       {data.accounts.map((a, i) => (
         <div
           key={i}
-          className="flex items-center justify-between py-1.5 border-b border-border/30 last:border-0"
+          className="flex items-center justify-between py-1.5 border-b border-divider last:border-0"
         >
           <div className="min-w-0 flex items-center gap-2">
             <span className="text-xs text-muted-foreground font-mono shrink-0">{a.code}</span>

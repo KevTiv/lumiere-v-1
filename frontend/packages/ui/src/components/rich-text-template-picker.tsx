@@ -230,7 +230,7 @@ function ScopedTemplatePicker({
               defaultValue: "Insert text template",
             })}
             disabled={disabled}
-            className="mr-1.5 inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border/70 bg-background px-2.5 text-xs font-medium text-foreground shadow-xs outline-none transition-colors hover:border-primary/30 hover:bg-primary/5 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-40 aria-expanded:border-primary/30 aria-expanded:bg-primary/5 aria-expanded:text-primary sm:h-8"
+            className="mr-1.5 inline-flex h-11 shrink-0 items-center gap-1.5 rounded-(--control-radius) border border-border bg-background px-2.5 text-xs font-medium text-foreground shadow-xs outline-none transition-colors hover:border-primary/30 hover:bg-primary/5 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 aria-expanded:border-primary/30 aria-expanded:bg-primary/5 aria-expanded:text-primary sm:h-8"
             onPointerDown={(event) => event.preventDefault()}
             onMouseDown={(event) => event.preventDefault()}
           >
@@ -243,7 +243,7 @@ function ScopedTemplatePicker({
             })}
             <ChevronDown
               aria-hidden="true"
-              className="size-3 text-muted-foreground"
+              className="size-3.5 text-muted-foreground"
             />
           </button>
         }
@@ -251,17 +251,17 @@ function ScopedTemplatePicker({
       <PopoverContent
         align="start"
         sideOffset={8}
-        className="max-h-[min(36rem,var(--available-height))] w-[25rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden rounded-2xl p-0 shadow-xl shadow-black/10"
+        className="max-h-[min(36rem,var(--available-height))] w-[25rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden rounded-(--panel-radius) p-0 shadow-xl shadow-black/10"
         initialFocus={searchRef}
         finalFocus={() =>
           insertedRef.current && !editor.isDestroyed ? editor.view.dom : true
         }
       >
-        <div className="shrink-0 space-y-4 border-b border-border/70 px-4 pt-4 pb-3">
+        <div className="shrink-0 space-y-4 border-b border-divider px-4 pt-4 pb-3">
           <div className="flex items-start gap-3">
             <span
               aria-hidden="true"
-              className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/8 text-primary ring-1 ring-primary/10"
+              className="grid size-10 shrink-0 place-items-center rounded-(--panel-radius) bg-primary/8 text-primary ring-1 ring-primary/10"
             >
               <LayoutTemplate className="size-5" />
             </span>
@@ -279,7 +279,7 @@ function ScopedTemplatePicker({
               </PopoverDescription>
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-input/80 bg-muted/30 px-3 transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring/15">
+          <div className="flex items-center gap-2 rounded-(--control-radius) border border-input/80 bg-muted/30 px-3 transition-[border-color,box-shadow] focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring">
             <Search
               aria-hidden="true"
               className="size-4 shrink-0 text-muted-foreground"
@@ -295,7 +295,7 @@ function ScopedTemplatePicker({
               })}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70 [&::-webkit-search-cancel-button]:appearance-none"
+              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
             />
             {search ? (
               <button
@@ -303,7 +303,7 @@ function ScopedTemplatePicker({
                 aria-label={t("documents.templatePicker.clearTemplateSearch", {
                   defaultValue: "Clear template search",
                 })}
-                className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30"
+                className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={() => {
                   setSearch("")
                   searchRef.current?.focus()
@@ -315,7 +315,7 @@ function ScopedTemplatePicker({
           </div>
         </div>
         {source.status === "idle" || source.status === "loading" ? (
-          <div className="min-h-0 overflow-y-auto p-3">
+          <div className="min-h-0 overflow-y-auto p-(--panel-padding)">
             <p
               role="status"
               className="px-1 pb-3 text-xs text-muted-foreground"
@@ -328,7 +328,7 @@ function ScopedTemplatePicker({
               {[0, 1].map((item) => (
                 <div
                   key={item}
-                  className="flex gap-3 rounded-xl border border-border/60 p-3"
+                  className="flex gap-3 rounded-(--panel-radius) border border-border p-(--panel-padding)"
                 >
                   <Skeleton className="h-20 w-14 shrink-0 rounded-md" />
                   <span className="flex flex-1 flex-col gap-2.5 py-1">
@@ -365,7 +365,7 @@ function ScopedTemplatePicker({
             </p>
             <button
               type="button"
-              className="mt-1 inline-flex h-8 items-center gap-2 rounded-lg border bg-background px-3 text-xs font-medium shadow-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
+              className="mt-1 inline-flex h-8 items-center gap-2 rounded-(--control-radius) border bg-background px-3 text-xs font-medium shadow-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               onClick={source.onRequest}
             >
               <RefreshCw aria-hidden="true" className="size-3.5" />
@@ -373,8 +373,8 @@ function ScopedTemplatePicker({
             </button>
           </div>
         ) : templates.length ? (
-          <div className="min-h-0 overflow-y-auto overscroll-contain p-3">
-            <div className="mb-2 flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+          <div className="min-h-0 overflow-y-auto overscroll-contain p-(--panel-padding)">
+            <div className="mb-2 flex items-center justify-between px-1 text-xs text-muted-foreground">
               <span className="font-medium">
                 {query
                   ? t("documents.templatePicker.searchResults", {
@@ -406,12 +406,12 @@ function ScopedTemplatePicker({
                       name: template.name,
                     })}
                     aria-description={template.preview.excerpt}
-                    className="group/template flex w-full items-stretch gap-3 rounded-xl border border-border/70 bg-background p-3 text-left outline-none transition-[border-color,box-shadow,background-color] hover:border-primary/35 hover:bg-primary/[0.025] hover:shadow-sm focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring/20"
+                    className="group/template flex w-full items-stretch gap-3 rounded-(--control-radius) border border-border bg-background px-(--panel-padding) py-(--item-padding) text-left outline-none transition-[border-color,box-shadow,background-color] hover:border-primary/35 hover:bg-primary/[0.025] hover:shadow-sm focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-ring"
                     onClick={() => insertTemplate(template.id)}
                   >
                     <span
                       aria-hidden="true"
-                      className="flex h-20 w-14 shrink-0 flex-col gap-1.5 overflow-hidden rounded-md border border-border/80 bg-muted/10 px-1.5 py-2 text-foreground/65 shadow-xs transition-transform motion-safe:group-hover/template:-rotate-3"
+                      className="flex h-20 w-14 shrink-0 flex-col gap-1.5 overflow-hidden rounded-md border border-border bg-muted/10 px-1.5 py-2 text-foreground/65 shadow-xs transition-transform motion-safe:group-hover/template:-rotate-3"
                     >
                       <span className="line-clamp-2 text-[6px] leading-[1.4] font-semibold">
                         {template.preview.heading || template.name}
@@ -425,23 +425,23 @@ function ScopedTemplatePicker({
                         <span className="line-clamp-2 text-xs leading-relaxed font-medium break-words text-foreground">
                           {template.name}
                         </span>
-                        <span className="shrink-0 rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] leading-4 font-medium text-muted-foreground">
+                        <span className="shrink-0 rounded-md bg-muted/70 px-1.5 py-0.5 text-xs leading-4 font-medium text-muted-foreground">
                           {t(
                             `documents.templatePicker.kind.${template.preview.kind.toLowerCase()}`,
                             { defaultValue: template.preview.kind },
                           )}
                         </span>
                       </span>
-                      <span className="line-clamp-2 text-[11px] leading-relaxed break-words text-muted-foreground">
+                      <span className="line-clamp-2 text-xs leading-relaxed break-words text-muted-foreground">
                         {template.preview.excerpt}
                       </span>
-                      <span className="mt-auto inline-flex items-center gap-1 pt-0.5 text-[11px] font-medium text-primary">
+                      <span className="mt-auto inline-flex items-center gap-1 pt-0.5 text-xs font-medium text-primary">
                         {t("documents.templatePicker.insert", {
                           defaultValue: "Insert",
                         })}{" "}
                         <ArrowRight
                           aria-hidden="true"
-                          className="size-3 transition-transform motion-safe:group-hover/template:translate-x-0.5"
+                          className="size-3.5 transition-transform motion-safe:group-hover/template:translate-x-0.5"
                         />
                       </span>
                     </span>
@@ -454,7 +454,7 @@ function ScopedTemplatePicker({
           <div className="flex min-h-48 flex-col items-center justify-center gap-3 px-7 py-8 text-center">
             <span
               aria-hidden="true"
-              className="grid size-12 place-items-center rounded-2xl bg-muted/60 text-muted-foreground"
+              className="grid size-12 place-items-center rounded-(--panel-radius) bg-muted/60 text-muted-foreground"
             >
               {query ? (
                 <Search className="size-5" />
@@ -487,7 +487,7 @@ function ScopedTemplatePicker({
                 href={source.managementHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border bg-background px-3 text-xs font-medium text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+                className="inline-flex min-h-11 items-center gap-2 rounded-(--control-radius) border bg-background px-3 text-xs font-medium text-primary outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t("documents.templatePicker.manage", {
                   defaultValue: "Create or manage templates",
@@ -504,7 +504,7 @@ function ScopedTemplatePicker({
           </div>
         )}
         {insertionError ? (
-          <div className="mx-3 mb-3 flex items-start gap-2 rounded-xl border border-destructive/15 bg-destructive/5 p-3">
+          <div className="mx-3 mb-(--section-gap) flex items-start gap-2 rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 p-(--panel-padding)">
             <AlertCircle
               aria-hidden="true"
               className="mt-0.5 size-3.5 shrink-0 text-destructive"
@@ -517,7 +517,7 @@ function ScopedTemplatePicker({
             </p>
           </div>
         ) : null}
-        <div className="flex shrink-0 items-center gap-2 border-t border-border/70 bg-muted/20 px-4 py-2.5 text-[11px] text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-2 border-t border-divider bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
           <TextCursorInput aria-hidden="true" className="size-3.5 shrink-0" />
           <span>
             {targetRef.current?.selection.empty

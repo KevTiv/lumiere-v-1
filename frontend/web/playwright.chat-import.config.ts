@@ -20,7 +20,7 @@ export default defineConfig({
   webServer: {
     command: "node node_modules/next/dist/bin/next dev tests/accounting-ui-fixture --webpack --hostname 127.0.0.1 --port 3117",
     url: "http://127.0.0.1:3117/chat-import",
-    timeout: 120_000,
+    timeout: 180_000,
     reuseExistingServer: !process.env.CI,
   },
 })

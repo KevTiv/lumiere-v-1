@@ -1,7 +1,7 @@
 "use client"
 
 import { useId, useRef, useState, type ReactNode } from "react"
-import { Bookmark, Check, ChevronDown, Columns3, ListFilter, LockKeyhole, Trash2, X } from "lucide-react"
+import { Bookmark, Check, ChevronDown, Columns3, Filter, LockKeyhole, Trash2, X } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Checkbox } from "../components/checkbox"
@@ -99,7 +99,7 @@ export function PowerListToolbar({
     filters && {
       key: "filters" as const,
       label: t("common.listToolbar.filters", { defaultValue: "Filters" }),
-      icon: ListFilter,
+      icon: Filter,
       detail: activeFilterCount || null,
     },
     saved && {
@@ -168,7 +168,7 @@ export function PowerListToolbar({
                 {detail && (
                   <span
                     className={cn(
-                      "rounded px-1 text-[11px] tabular-nums",
+                      "rounded px-1 text-xs tabular-nums",
                       key === "filters"
                         ? "bg-primary text-primary-foreground"
                         : "hidden bg-muted text-muted-foreground @min-[30rem]/tools:inline",
@@ -214,7 +214,7 @@ export function PowerListToolbar({
         <section
           id={id + "-panel"}
           aria-labelledby={id + current.key}
-          className="relative min-w-0 rounded-lg border bg-muted/25 p-3"
+          className="relative min-w-0 rounded-(--panel-radius) border bg-muted/25 p-(--panel-padding)"
         >
           <Button
             type="button"
@@ -289,7 +289,7 @@ function SavedViewsPanel({
   return (
     <div className="grid min-w-0 gap-3 @min-[40rem]/tools:grid-cols-2 @min-[40rem]/tools:gap-6">
       <div className="min-w-0">
-        <h3 className="mb-1 text-sm font-medium">{saved.label}</h3>
+        <h3 className="mb-1 text-sm font-semibold">{saved.label}</h3>
         {saved.entries.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             {t("common.listToolbar.noSaved", { defaultValue: "Your saved views will appear here." })}
@@ -468,7 +468,7 @@ function ColumnsPanel({
                 <label
                   key={key}
                   className={cn(
-                    "flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-[0.8125rem] pointer-coarse:min-h-11",
+                    "flex min-h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm pointer-coarse:min-h-11",
                     locked ? "text-muted-foreground" : "cursor-pointer hover:bg-muted",
                   )}
                 >
@@ -479,7 +479,7 @@ function ColumnsPanel({
                     onCheckedChange={() => onChange(toggleHiddenColumn(hidden, key, keys))}
                   />
                   <span className="min-w-0">{label}</span>
-                  {locked && <LockKeyhole className="size-3 shrink-0" aria-hidden />}
+                  {locked && <LockKeyhole className="size-3.5 shrink-0" aria-hidden />}
                 </label>
               )
             })}

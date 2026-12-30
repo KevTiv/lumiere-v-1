@@ -20,7 +20,7 @@ import { Button } from "../components/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 import { Label } from "../components/label"
 import { useTranslation } from "@lumiere/i18n"
-import { AlertTriangle, CalendarRange, LayoutGrid, Plus, Table as TableIcon } from "lucide-react"
+import { AlertCircle, CalendarRange, LayoutGrid, Plus, Table as TableIcon } from "lucide-react"
 import { useClearModuleUrlFilter, useModuleUrlFilters } from "../lib/module-url-filters"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { DashboardGrid } from "./dashboard-grid"
@@ -236,6 +236,11 @@ export function ModuleView({
     : activeEntityView?.mode === "table-or-board" ? activeEntityView.table.columns : []
   const historyField = configuredModuleHistoryField(config.id, activeTab, historyColumns)
   const historyFieldKey = historyField?.dateField
+  // Inferred fields always come from a labelled column. An admitted creation date may have none.
+  const historyFieldLabel = historyColumns.find((column) => column.key === historyFieldKey)?.label
+    ?? (historyFieldKey === "createdAt" || historyFieldKey === "createDate"
+      ? t("common.historyPeriod.createdDate", { defaultValue: "Created" })
+      : null)
   const historyPeriodStorageKey = `lumiere:workspace-period:${config.id}`
   const [sessionHistoryPeriod, setSessionHistoryPeriod] = useState<string | null>(null)
   useEffect(() => {
@@ -707,8 +712,8 @@ export function ModuleView({
                             size="sm"
                             className={
                               pressed
-                                ? "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm bg-card px-2.5 text-[13px] font-medium text-foreground shadow-xs ring-1 ring-border hover:bg-card"
-                                : "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+                                ? "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm bg-card px-2.5 text-sm font-medium text-foreground shadow-xs ring-1 ring-border hover:bg-card"
+                                : "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm px-2.5 text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
                             }
                             aria-pressed={pressed}
                             onClick={() => chooseAltView(tab.id, choice)}
@@ -755,15 +760,15 @@ export function ModuleView({
                             enableShortcuts
                             onChange={updateHistoryPeriod}
                           />
-                          <span className="text-xs text-muted-foreground">{historyColumns.find((column) => column.key === historyField.dateField)?.label ?? historyField.dateField}</span>
+                          <span className="text-xs text-muted-foreground">{historyFieldLabel}</span>
                         </div>
                       )}
                       {activeTab === tab.id && historyFilter.status !== "inactive" && (
                         <div
                           className={cn(
-                            "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3",
+                            "flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border px-3",
                             historyFilter.status === "invalid"
-                              ? "border-destructive/30 bg-destructive/5 py-2 text-sm text-destructive"
+                              ? "border-destructive/35 bg-destructive/5 py-2 text-sm text-destructive"
                               : "border-border bg-muted/40 py-1.5 text-xs text-muted-foreground",
                           )}
                           role={historyFilter.status === "invalid" ? "alert" : "status"}
@@ -771,7 +776,7 @@ export function ModuleView({
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             {historyFilter.status === "invalid" ? (
-                              <AlertTriangle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+                              <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
                             ) : (
                               <CalendarRange className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                             )}
@@ -804,7 +809,7 @@ export function ModuleView({
                       )}
                       {activeTab === tab.id && isEmptyPeriod && historyFilter.status === "active" && (
                         <div
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) border border-border bg-muted/30 px-4 py-3"
                           role="status"
                           data-testid="module-history-empty-period"
                         >

@@ -2,11 +2,13 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { SlidersHorizontal, Trash2, ChevronUp, ChevronDown } from "lucide-react"
+import { Settings, Trash2, ChevronUp, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { useCurrencyFormat } from "@/lib/currency-context"
+import { formatCurrencyAmount } from "@/lib/entity-row-utils"
 import { productKindBadgeClass } from "@/lib/theme-colors"
 import type { ProposalLineItem } from "@lumiere/stdb/proposal-row-types"
 import { rowBigint, rowNumber, rowString } from "./row-field-utils"
@@ -15,12 +17,10 @@ import type { LineItemMoveDirection } from "./line-item-order"
  
 type Product = Record<string, any>
 
-function formatCurrency(val: number): string {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(val)
-}
-
 interface ProductLineItemsProps {
   items: ProposalLineItem[]
+  /** ISO 4217 code of the proposal's currency; amounts say so when it is unknown. */
+  currencyCode?: string
   products: Product[]
   onUpdate: (id: bigint, quantity: number, priceUnit: number, discount: number, notes?: string) => void
   onDelete: (id: bigint) => void
@@ -33,6 +33,7 @@ interface ProductLineItemsProps {
 interface LineItemRowProps {
   item: ProposalLineItem
   product: Product | undefined
+  currencyCode?: string
   onUpdate: ProductLineItemsProps["onUpdate"]
   onDelete: ProductLineItemsProps["onDelete"]
   onMove?: ProductLineItemsProps["onMove"]
@@ -41,8 +42,9 @@ interface LineItemRowProps {
   isLast: boolean
 }
 
-function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, isFirst, isLast }: LineItemRowProps) {
+function LineItemRow({ item, product, currencyCode, onUpdate, onDelete, onMove, isReordering, isFirst, isLast }: LineItemRowProps) {
   const { t } = useTranslation()
+  const { locale } = useCurrencyFormat()
   const [qty, setQty] = useState(rowNumber(item.quantity, 1))
   const [price, setPrice] = useState(rowNumber(item.priceUnit))
   const [discount, setDiscount] = useState(rowNumber(item.discount))
@@ -66,8 +68,8 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
   const notesLabel = t("proposalWorkspace.productLineItems.notes")
 
   return (
-    <div role="group" aria-label={name} className="@container/line rounded-lg border bg-background">
-      <div className="grid items-center gap-3 p-3 @3xl/line:grid-cols-[minmax(0,1fr)_15rem_auto]">
+    <div role="group" aria-label={name} className="@container/line rounded-(--panel-radius) border bg-background">
+      <div className="grid items-center gap-3 p-(--panel-padding) @3xl/line:grid-cols-[minmax(0,1fr)_15rem_auto]">
         <div className="flex min-w-0 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
@@ -77,7 +79,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
               </span>
             )}
           </div>
-          <span className="shrink-0 text-sm font-semibold tabular-nums">{formatCurrency(subtotal)}</span>
+          <span className="shrink-0 text-sm font-semibold tabular-nums">{formatCurrencyAmount(subtotal, currencyCode, { locale })}</span>
         </div>
 
         <div className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
@@ -148,7 +150,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
               aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
             >
-              <SlidersHorizontal />
+              <Settings />
             </Button>
             <Button
               type="button"
@@ -165,7 +167,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
       </div>
 
       {expanded && (
-        <div className="grid gap-3 border-t p-3 text-xs text-muted-foreground @xl/line:grid-cols-[12rem_minmax(0,1fr)]">
+        <div className="grid gap-3 border-t p-(--panel-padding) text-xs text-muted-foreground @xl/line:grid-cols-[12rem_minmax(0,1fr)]">
           <div>
             <label className="grid gap-1">
               {discountLabel}
@@ -183,7 +185,7 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
             </label>
             {discount > 0 && (
               <p className="mt-1">
-                {t("proposalWorkspace.productLineItems.saved", { amount: formatCurrency(qty * price * discount / 100) })}
+                {t("proposalWorkspace.productLineItems.saved", { amount: formatCurrencyAmount(qty * price * discount / 100, currencyCode, { locale }) })}
               </p>
             )}
           </div>
@@ -206,8 +208,9 @@ function LineItemRow({ item, product, onUpdate, onDelete, onMove, isReordering, 
   )
 }
 
-export function ProductLineItems({ items, products, onUpdate, onDelete, onMove, isReordering }: ProductLineItemsProps) {
+export function ProductLineItems({ items, currencyCode, products, onUpdate, onDelete, onMove, isReordering }: ProductLineItemsProps) {
   const { t } = useTranslation()
+  const { locale } = useCurrencyFormat()
   if (items.length === 0) return null
 
   const total = items.reduce((sum, item) => {
@@ -222,7 +225,7 @@ export function ProductLineItems({ items, products, onUpdate, onDelete, onMove, 
     <div className="mt-3 min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">{t("proposalWorkspace.productLineItems.productsAndServices")}</span>
-        <span className="text-xs font-semibold text-foreground">{formatCurrency(total)}</span>
+        <span className="text-xs font-semibold text-foreground">{formatCurrencyAmount(total, currencyCode, { locale })}</span>
       </div>
       {items.map((item, index) => {
         const product = products.find((p) => String(p.id) === rowString(item.productId))
@@ -231,6 +234,7 @@ export function ProductLineItems({ items, products, onUpdate, onDelete, onMove, 
             key={String(item.id)}
             item={item}
             product={product}
+            currencyCode={currencyCode}
             onUpdate={onUpdate}
             onDelete={onDelete}
             onMove={onMove}

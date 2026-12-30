@@ -73,9 +73,9 @@ export function VersionHistoryBar({ versions, activeVersionId, currentSections, 
                       : "border-border bg-background text-foreground hover:border-primary/50 hover:text-primary"
                   )}
                 >
-                  <GitCommit className="h-3 w-3" />
+                  <GitCommit className="size-3.5" />
                   <span className="font-medium">v{version.versionNumber}</span>
-                  <Clock className="h-3 w-3 text-muted-foreground" />
+                  <Clock className="size-3.5 text-muted-foreground" />
                   <span className="text-muted-foreground">{timeAgo(new Date(version.createdAt), t)}</span>
                   {version.message && (
                     <span className="text-muted-foreground truncate max-w-20">· &quot;{version.message}&quot;</span>

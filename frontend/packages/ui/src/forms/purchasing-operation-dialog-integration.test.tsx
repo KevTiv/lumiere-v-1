@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createInstance } from "i18next"
+import type { ComponentProps } from "react"
 import { afterEach, expect, it, vi } from "vitest"
 import { PurchasingOperationDialogs } from "../../../../web/app/(modules)/purchasing/purchasing-operation-dialogs"
 
@@ -187,4 +188,92 @@ it("blocks ambiguous legacy vendor returns for manual review and disables submis
   const submit = dialog.getByRole("button", { name: "Create vendor credit", exact: true }) as HTMLButtonElement
   expect(submit.disabled).toBe(true)
   expect(createCredit).not.toHaveBeenCalled()
+})
+
+const creditOptions: ComponentProps<typeof PurchasingOperationDialogs>["options"] = {
+  requisitions: [],
+  rfqs: [],
+  rfqBids: [],
+  vendors: [],
+  products: [],
+  uoms: [],
+  purchaseOrders: [],
+  purchaseReturns: [{ value: "90", label: "VRMA/0090" }],
+  journals: [{ value: "7", label: "BILL · Purchase Journal" }],
+  expenseAccounts: [{ value: "5001", label: "5001 Cost of Goods" }],
+  payableAccounts: [{ value: "2001", label: "2001 Accounts Payable" }],
+  vendorCreditContext: {
+    purchaseReturns: [{ id: 90, name: "VRMA/0090", purchaseOrderId: 5, partnerId: 22, state: "confirmed", creditMoveId: null }],
+    purchaseReturnLines: [
+      { id: 901, purchaseReturnId: 90, purchaseOrderLineId: 11, productId: 10, productUom: 1, productUomQty: 1, priceUnit: 50, toRefund: true },
+    ],
+    purchaseOrders: [{ id: 5, name: "PO/0005", partnerId: 22, invoiceIds: [42] }],
+    purchaseOrderLines: [
+      { id: 11, orderId: 5, productId: 10, productUom: 1, priceUnit: 50, qtyReceived: 2, qtyInvoiced: 2, invoiceLines: [4201] },
+    ],
+    accountMoves: [
+      { id: 42, name: "BILL/0042", moveType: { tag: "InInvoice" }, state: { tag: "Posted" }, journalId: 7, partnerId: 22, currencyId: 1, companyCurrencyId: 1, amountTax: 18, metadata: null },
+    ],
+    accountMoveLines: [
+      { id: 4201, moveId: 42, accountId: 5001, accountInternalType: null, name: "Widget", quantity: 2, priceUnit: 50, discount: 0, priceSubtotal: 100, priceTotal: 118, debit: 100, credit: 0, taxBaseAmount: 0, taxLineId: null, taxGroupId: null, taxIds: [18], excludeFromInvoiceTab: false, productId: 10, productUomId: 1 },
+      { id: 4202, moveId: 42, accountId: 1401, accountInternalType: null, name: "Input VAT 18%", quantity: 1, priceUnit: 18, discount: 0, priceSubtotal: 18, priceTotal: 18, debit: 18, credit: 0, taxBaseAmount: 100, taxLineId: 18, taxGroupId: 3, taxIds: [], excludeFromInvoiceTab: true, productId: null, productUomId: null },
+      { id: 4203, moveId: 42, accountId: 2001, accountInternalType: "Payable", name: "AP", quantity: 1, priceUnit: 118, discount: 0, priceSubtotal: 118, priceTotal: 118, debit: 0, credit: 118, taxBaseAmount: 0, taxLineId: null, taxGroupId: null, taxIds: [], excludeFromInvoiceTab: true, productId: null, productUomId: null },
+    ],
+    currencies: [{ id: 1, code: "USD", decimalPlaces: 2 }],
+    accountLabelById: new Map([["5001", "5001 Cost of Goods"], ["1401", "1401 Input VAT"], ["2001", "2001 Accounts Payable"]]),
+    journalLabelById: new Map([["7", "BILL · Purchase Journal"]]),
+    productLabelById: new Map([["10", "Widget"]]),
+  },
+}
+
+async function renderDialog(request: ComponentProps<typeof PurchasingOperationDialogs>["request"]) {
+  const i18n = createInstance()
+  await i18n.init({ lng: "en", fallbackLng: false, resources: { en: { translation: {} } } })
+  const dismiss = vi.fn()
+  const noop = async () => {}
+  render(
+    <PurchasingOperationDialogs
+      request={request}
+      defaultCurrencyId={1n}
+      options={{ ...creditOptions, rfqs: [{ value: "9", currencyId: "1", label: "RFQ/9" }] }}
+      t={i18n.t}
+      onDismiss={dismiss}
+      onApproveSupplierIntake={noop}
+      onCreateRfq={noop}
+      onAddRfqBid={noop}
+      onAwardRfqBid={noop}
+      onCreatePurchaseReturn={noop}
+      onCreateVendorCredit={noop}
+    />,
+  )
+  return dismiss
+}
+const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+
+it("closes an untouched purchasing dialog without asking", async () => {
+  const dismiss = await renderDialog({ kind: "add-rfq-bid", rfqId: "9" })
+  escape()
+  expect(screen.queryByTestId("discard-changes-dialog")).toBeNull()
+  expect(dismiss).toHaveBeenCalledOnce()
+})
+
+it("keeps a changed purchasing dialog until the user discards it", async () => {
+  const dismiss = await renderDialog({ kind: "add-rfq-bid", rfqId: "9" })
+  fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Delivery in May" } })
+  escape()
+  expect(dismiss).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(screen.getByTestId("discard-changes-keep"))
+  fireEvent.click(screen.getByTestId("discard-changes-keep"))
+  expect(screen.getByLabelText("Notes")).toHaveProperty("value", "Delivery in May")
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  fireEvent.click(screen.getByTestId("discard-changes-confirm"))
+  expect(dismiss).toHaveBeenCalledOnce()
+})
+
+it("does not treat accounts filled in from the bill as the user's edits", async () => {
+  const dismiss = await renderDialog({ kind: "create-vendor-credit", purchaseReturnId: "90" })
+  expect(screen.getByTestId("vendor-credit-preview").textContent).toContain("BILL/0042")
+  escape()
+  expect(screen.queryByTestId("discard-changes-dialog")).toBeNull()
+  expect(dismiss).toHaveBeenCalledOnce()
 })

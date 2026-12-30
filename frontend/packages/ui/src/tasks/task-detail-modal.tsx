@@ -34,7 +34,7 @@ import {
   Clock,
   Send,
   X,
-  Edit2,
+  Pencil,
   Save,
 } from "lucide-react"
 import type {
@@ -173,18 +173,18 @@ export function TaskDetailModal({
                 </>
               ) : (
                 <Button size="sm" variant="outline" onClick={handleEdit}>
-                  <Edit2 className="h-4 w-4 mr-1" />
+                  <Pencil className="h-4 w-4 mr-1" />
                   {t("common.edit")}
                 </Button>
               )}
             </div>
           </div>
-          <DialogTitle className="text-lg mt-2">
+          <DialogTitle className="text-base mt-2">
             {isEditing ? (
               <Input
                 value={editedTask?.title || ""}
                 onChange={(e) => updateField("title", e.target.value)}
-                className="text-lg font-semibold"
+                className="text-base font-semibold"
               />
             ) : (
               currentTask.title
@@ -198,7 +198,7 @@ export function TaskDetailModal({
             <div className="min-w-0 space-y-4 @2xl:col-span-2">
               {/* Description */}
               <div>
-                <h4 className="text-sm font-medium mb-2">{t("tasks.fields.description")}</h4>
+                <h4 className="text-sm font-semibold mb-2">{t("tasks.fields.description")}</h4>
                 {isEditing ? (
                   <Textarea
                     value={editedTask?.description || ""}
@@ -215,7 +215,7 @@ export function TaskDetailModal({
 
               {/* Comments */}
               <div>
-                <h4 className="text-sm font-medium mb-3 flex items-center gap-2">
+                <h4 className="text-sm font-semibold mb-3 flex items-center gap-2">
                   <MessageSquare className="h-4 w-4" />
                   {t("tasks.detail.commentsCount", { count: currentTask.comments.length })}
                 </h4>
@@ -223,7 +223,7 @@ export function TaskDetailModal({
                   {currentTask.comments.map((comment) => (
                     <div
                       key={comment.id}
-                      className="flex gap-3 p-3 rounded-lg bg-muted/50"
+                      className="flex gap-3 p-(--panel-padding) rounded-(--panel-radius) bg-muted/50"
                     >
                       <Avatar className="h-8 w-8 shrink-0">
                         <AvatarFallback className="text-xs">
@@ -267,7 +267,7 @@ export function TaskDetailModal({
             <div className="space-y-4">
               {/* Status */}
               <div>
-                <h4 className="text-xs font-medium text-muted-foreground mb-2">
+                <h4 className="text-xs font-semibold text-muted-foreground mb-2">
                   {t("tasks.fields.status")}
                 </h4>
                 <Select
@@ -292,7 +292,7 @@ export function TaskDetailModal({
 
               {/* Priority */}
               <div>
-                <h4 className="text-xs font-medium text-muted-foreground mb-2">
+                <h4 className="text-xs font-semibold text-muted-foreground mb-2">
                   {t("tasks.fields.priority")}
                 </h4>
                 {isEditing ? (
@@ -332,8 +332,8 @@ export function TaskDetailModal({
 
               {/* Assignee */}
               <div>
-                <h4 className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
-                  <User className="h-3 w-3" />
+                <h4 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1">
+                  <User className="size-3.5" />
                   {t("tasks.fields.assignee")}
                 </h4>
                 {isEditing ? (
@@ -359,7 +359,7 @@ export function TaskDetailModal({
                         <SelectItem key={member.id} value={member.id}>
                           <div className="flex items-center gap-2">
                             <Avatar className="h-5 w-5">
-                              <AvatarFallback className="text-[11px]">
+                              <AvatarFallback className="text-xs">
                                 {member.name
                                   .split(" ")
                                   .map((n) => n[0])
@@ -391,8 +391,8 @@ export function TaskDetailModal({
 
               {/* Due Date */}
               <div>
-                <h4 className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
-                  <Calendar className="h-3 w-3" />
+                <h4 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1">
+                  <Calendar className="size-3.5" />
                   {t("tasks.fields.dueDate")}
                 </h4>
                 {isEditing ? (
@@ -412,8 +412,8 @@ export function TaskDetailModal({
 
               {/* Labels */}
               <div>
-                <h4 className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
-                  <Tag className="h-3 w-3" />
+                <h4 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1">
+                  <Tag className="size-3.5" />
                   {t("tasks.fields.labels")}
                 </h4>
                 <div className="flex flex-wrap gap-1">
@@ -431,7 +431,7 @@ export function TaskDetailModal({
               {/* Story Points */}
               {currentTask.storyPoints !== undefined && (
                 <div>
-                  <h4 className="text-xs font-medium text-muted-foreground mb-2">
+                  <h4 className="text-xs font-semibold text-muted-foreground mb-2">
                     {t("tasks.fields.storyPoints")}
                   </h4>
                   {isEditing ? (
@@ -452,13 +452,13 @@ export function TaskDetailModal({
               {/* Timestamps */}
               <div className="pt-4 border-t border-border space-y-2">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Clock className="h-3 w-3" />
+                  <Clock className="size-3.5" />
                   {t("tasks.detail.createdOn", {
                     date: new Date(currentTask.createdAt).toLocaleDateString(locale),
                   })}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Clock className="h-3 w-3" />
+                  <Clock className="size-3.5" />
                   {t("tasks.detail.updatedOn", {
                     date: new Date(currentTask.updatedAt).toLocaleDateString(locale),
                   })}

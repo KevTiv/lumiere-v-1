@@ -96,7 +96,7 @@ export function LeadScorePanel({ organizationId, leadId }: LeadScorePanelProps) 
         ) : (
           <>
             <div className="flex items-center gap-3">
-              <span className="text-3xl font-semibold tabular-nums">
+              <span className="text-2xl font-semibold tabular-nums">
                 {String(score.totalScore ?? score.total_score ?? "—")}
               </span>
               <Badge variant="secondary">
@@ -126,7 +126,7 @@ export function LeadScorePanel({ organizationId, leadId }: LeadScorePanelProps) 
               {factorRows.map((factor) => (
                 <li
                   key={String(factor.id)}
-                  className="flex items-start justify-between gap-3 border-b border-border/60 pb-2 text-sm last:border-0"
+                  className="flex items-start justify-between gap-3 border-b border-divider pb-2 text-sm last:border-0"
                 >
                   <div>
                     <div className="font-medium">

@@ -9,7 +9,8 @@ import {
   type ImportJobErrorRow,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs"
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Undo2 } from "lucide-react"
+import { AlertCircle, AlertTriangle, CheckCircle2, RotateCcw } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
@@ -44,8 +45,8 @@ export function ImportJobStatusPanel({
 
   if (isLoading && !job) {
     return (
-      <div className="flex items-center gap-2 rounded-md border border-border p-(--panel-padding) text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <div className="flex items-center gap-2 rounded-(--panel-radius) border border-border p-(--panel-padding) text-sm text-muted-foreground">
+        <Spinner aria-hidden="true" />
         {t("common.importAssistant.jobPending")}
       </div>
     )
@@ -53,7 +54,7 @@ export function ImportJobStatusPanel({
 
   if (!job) {
     return (
-      <div className="rounded-md border border-border p-(--panel-padding) text-sm text-muted-foreground">
+      <div className="rounded-(--panel-radius) border border-border p-(--panel-padding) text-sm text-muted-foreground">
         {t("common.importAssistant.jobNotFound")}
       </div>
     )
@@ -78,18 +79,18 @@ export function ImportJobStatusPanel({
   const showRollback = canRollbackImportJob(job) && onRollback
 
   return (
-    <section aria-label={t("common.importAssistant.jobStatusTitle")} className="@container/job-status space-y-3 rounded-md border border-border p-(--panel-padding) [overflow-wrap:anywhere]">
+    <section aria-label={t("common.importAssistant.jobStatusTitle")} className="@container/job-status space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding) [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2">
         {isSuccess ? (
           <CheckCircle2 className="h-5 w-5 text-success" />
         ) : isPartial ? (
-          <AlertCircle className="h-5 w-5 text-warning" />
+          <AlertTriangle className="h-5 w-5 text-warning" />
         ) : status === "failed" ? (
           <AlertCircle className="h-5 w-5 text-destructive" />
         ) : isRolledBack ? (
-          <Undo2 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+          <RotateCcw className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
         ) : status === "pending" ? (
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" />
+          <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
         ) : null}
         <p className="font-medium">{t("common.importAssistant.jobStatusTitle")}</p>
         <Badge variant={isSuccess ? "default" : isPartial ? "secondary" : status === "failed" ? "destructive" : "outline"}>
@@ -122,7 +123,7 @@ export function ImportJobStatusPanel({
       {jobErrors.length > 0 ? (
         <ul className="max-h-56 space-y-2 overflow-auto text-sm" aria-label={t("common.importAssistant.jobErrors")}>
           {jobErrors.map((row, index) => (
-            <li key={String(row.id ?? index)} className="rounded border p-2 [overflow-wrap:anywhere]">
+            <li key={String(row.id ?? index)} className="p-2 [overflow-wrap:anywhere]">
               {t("common.csvImportDialog.rowError", {
                 defaultValue: "Row {{row}}: {{message}}",
                 row: row.rowNumber ?? row.row_number ?? "?",
@@ -176,9 +177,9 @@ export function ImportJobStatusPanel({
             onClick={onRollback}
           >
             {isRollbackPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Spinner aria-hidden="true" className="mr-2" />
             ) : (
-              <Undo2 className="mr-2 h-4 w-4" />
+              <RotateCcw className="mr-2 h-4 w-4" />
             )}
             {t("common.importAssistant.rollbackImport")}
           </Button>
