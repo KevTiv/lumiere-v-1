@@ -492,7 +492,7 @@ function OverviewClientLoaded({
         exportDisabled={!exportGate.allowed}
         exportDisabledReason={exportGate.allowed ? undefined : exportGate.reason}
       />
-      {invalidPeriod && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" size="sm" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
+      {invalidPeriod && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) border border-destructive/35 bg-destructive/8 px-3.5 py-2.5 text-sm text-destructive"><p>{salesState}</p><Button type="button" variant="outline" size="sm" onClick={() => setTimeRange("all")}>{t("common.historyPeriod.clear", { defaultValue: "Clear date range" })}</Button></div>}
       {isHydrated ? (
         <div ref={dashboardGridRef} data-testid="overview-dashboard" className="flex flex-col gap-(--group-gap)">
           <section

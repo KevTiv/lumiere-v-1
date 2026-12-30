@@ -44,6 +44,7 @@ import {
   warehouseChoices,
   type WarehouseSources,
 } from "./warehouse-offline-model";
+import { ValidatedForm } from "@lumiere/ui/components/validated-form";
 
 interface Props extends WarehouseSources {
   actorIdentity: string;
@@ -355,7 +356,7 @@ function ScopedCapture(
       {sites.length === 0 ? (
         <p>{t("inventory.offlineWarehouse.noWarehouse")}</p>
       ) : (
-        <form
+        <ValidatedForm
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
@@ -489,7 +490,7 @@ function ScopedCapture(
             (!sessions.length || (session && !products.length)) && (
               <p role="status">{t("inventory.offlineWarehouse.noCount")}</p>
             )}
-        </form>
+        </ValidatedForm>
       )}
       {saved && <p role="status">{t("inventory.offlineWarehouse.saved")}</p>}
       {error && (

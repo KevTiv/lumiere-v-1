@@ -77,7 +77,7 @@ export function useReplenishmentTabActions({
                 requiresSelection: true,
                 confirm: {
                   title: t('inventory.replenishmentActions.executeRule'),
-                  description: `${t('inventory.replenishmentActions.executeRule')}\n${t('inventory.replenishmentActions.executeRuleHint')}`,
+                  description: t('inventory.replenishmentActions.executeRuleHint'),
                   confirmLabel: t('common.confirm'),
                   cancelLabel: t('common.cancel'),
                 },
@@ -90,13 +90,16 @@ export function useReplenishmentTabActions({
                   ) {
                     return;
                   }
-                  await executeReplenishmentRule.execute(
-                    {
-                      ruleId: String(id),
-                      idempotencyKey: globalThis.crypto.randomUUID(),
-                    },
-                    { navigateToNext: true },
-                  );
+                  // The workflow surface already reports the typed failure.
+                  await executeReplenishmentRule
+                    .execute(
+                      {
+                        ruleId: String(id),
+                        idempotencyKey: globalThis.crypto.randomUUID(),
+                      },
+                      { navigateToNext: true },
+                    )
+                    .catch(() => undefined);
                 },
               },
               {

@@ -72,7 +72,6 @@ function DiffLineView({ lines }: { lines: VersionLine[] }) {
             "w-4 shrink-0 text-center",
             line.type === "added" && "text-success",
             line.type === "removed" && "text-destructive",
-            line.type === "unchanged" && "text-muted-foreground/40",
           )}>
             {line.type === "added" && "+"}
             {line.type === "removed" && "-"}
@@ -81,7 +80,7 @@ function DiffLineView({ lines }: { lines: VersionLine[] }) {
           <span className={cn(
             "flex-1 whitespace-pre-wrap break-words",
             line.type === "added" && "text-foreground",
-            line.type === "removed" && "text-destructive line-through opacity-70",
+            line.type === "removed" && "text-destructive line-through",
             line.type === "unchanged" && "text-muted-foreground",
           )}>
             {line.text || " "}

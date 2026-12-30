@@ -331,11 +331,6 @@ export const opportunitiesTableConfig = (
         ],
         footerFields: [
           {
-            key: "expectedRevenue",
-            label: t("crm.opportunities.columns.expectedRevenue"),
-            type: "currency",
-          },
-          {
             key: "userId",
             label: t("crm.activities.columns.userId"),
             render: (_value, row) =>

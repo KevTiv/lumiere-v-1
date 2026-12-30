@@ -34,6 +34,7 @@ import {
   type FarmEventInput,
   type FarmEventKind,
 } from "./farm-batch-model"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export function FarmField({
   label,
@@ -175,7 +176,7 @@ export function FarmRecordField({
         createLabel={onCreateNew && t("farmBatches.useNewValue")}
         onCreateNew={onCreateNew && ((next) => { onCreateNew(next); markChanged?.() })}
       />
-      <input type="hidden" name={name} value={value} />
+      <input type="hidden" data-required="" name={name} value={value} />
     </div>
   )
 }
@@ -297,7 +298,7 @@ export function FarmForm<T>({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </ErpModalHeader>
-        <form className="flex min-h-0 min-w-0 flex-auto flex-col" onChange={change} onSubmit={submit}>
+        <ValidatedForm className="flex min-h-0 min-w-0 flex-auto flex-col" onChange={change} onSubmit={submit}>
           <ErpModalBody>
             <fieldset disabled={pending} className="min-w-0 space-y-4">
               {/* A lost response keeps the original inputs enabled for submission and inert for edits. */}
@@ -319,7 +320,7 @@ export function FarmForm<T>({
               {pending ? t("farmBatches.saving") : uncertain ? t("farmBatches.checkByRetrying") : submitLabel}
             </Button>
           </ErpModalFooter>
-        </form>
+        </ValidatedForm>
       </ErpModalContent>
     </Dialog>
   )

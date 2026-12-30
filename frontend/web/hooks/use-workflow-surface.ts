@@ -72,7 +72,9 @@ export function useWorkflowSurface(options: { organizationId?: number | bigint }
       const description =
         createdCount > 0
           ? t('erpWorkflow.createdRecords', { count: createdCount })
-          : undefined;
+          : notice.result?.note
+            ? t(`erpWorkflow.notes.${notice.result.note}`)
+            : undefined;
 
       showWorkflowToast(
         notice.kind === 'info'

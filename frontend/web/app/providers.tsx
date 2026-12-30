@@ -202,7 +202,7 @@ function AuthorityUnavailableAlert() {
       role="alert"
       className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground"
     >
-      <div className="w-full max-w-md space-y-4 rounded-(--panel-radius) border border-destructive/30 bg-card p-6 text-card-foreground shadow-sm">
+      <div className="w-full max-w-md space-y-4 rounded-(--panel-radius) border border-destructive/35 bg-card p-6 text-card-foreground shadow-sm">
         <div className="space-y-1">
           <h1 className="text-base font-semibold">{t("workspaceShell.sessionAuthority.title")}</h1>
           <p className="text-sm text-muted-foreground">

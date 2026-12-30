@@ -9,6 +9,7 @@ import { serializeHistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { useHistoryPeriod } from "../lib/use-history-period"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { Button } from "@lumiere/ui/components/button"
+import { useCurrencyText } from "@lumiere/ui/lib/currency-context"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import type { DashboardSection, AreaChartWidget, BarChartWidget } from "@lumiere/ui/lib/dashboard-types"
@@ -64,7 +65,8 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   useEffect(() => { onPeriodRangeChange?.({ startMs: model.startMs, endMs: model.endMs }) }, [model.startMs, model.endMs, onPeriodRangeChange])
   const label = (key: string) => t(`moduleInsights.modules.${input.module}.${key}`)
   const status = (key: string) => t(`moduleInsights.states.${key}`)
-  const money = (value: number) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: model.currency?.decimals ?? 2, maximumFractionDigits: model.currency?.decimals ?? 2 }).format(value)} ${model.currency?.label ?? ""}`
+  const moneyText = useCurrencyText()
+  const money = (value: number) => moneyText(value, model.currency?.label ?? "", model.currency?.decimals ?? undefined)
   const formatValue = (value: number) => model.monetary ? money(value) : new Intl.NumberFormat().format(value)
   const date = (value: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: model.timeZone }).format(value)
   const unit = model.monetary ? (model.currency?.label ?? t("moduleInsights.unknownCurrency")) : t("moduleInsights.records")
@@ -80,7 +82,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   const selectedQueue = model.queues.value?.find((queue) => queue.key === queueKey)
   const shownQueue = selectedQueue ?? model.queues.value?.[0]
   const trend: AreaChartWidget = { id: sectionId("trend"), title: `${label("trend")} · ${unit}`, type: "area-chart", width: "full", useCard: false, data: { xAxisKey: "month", allowDecimals: model.monetary ? undefined : false, series: [{ name: label("measure"), color: "hsl(var(--chart-1))" }], values: (model.period.value?.months ?? []).map((point) => ({ month: point.label, [label("measure")]: point.value })) } }
-  const breakdown: BarChartWidget = { id: sectionId("states"), title: label("distribution"), type: "bar-chart", width: "full", useCard: false, data: { categoryKey: "state", layout: "horizontal", allowDecimals: false, series: [{ name: t("moduleInsights.records"), color: "hsl(var(--chart-2))" }], values: (model.counts.value?.states ?? []).map((point) => ({ state: status(point.status), [t("moduleInsights.records")]: point.count })) } }
+  const breakdown: BarChartWidget = { id: sectionId("states"), title: label("distribution"), type: "bar-chart", width: "full", useCard: false, data: { categoryKey: "state", layout: "horizontal", allowDecimals: false, series: [{ name: t("moduleInsights.records"), color: "hsl(var(--chart-1))" }], values: (model.counts.value?.states ?? []).map((point) => ({ state: status(point.status), [t("moduleInsights.records")]: point.count })) } }
   const previous = (value: number | null | undefined) => value == null ? null : <p className={isComparing ? "rounded-sm bg-muted/60 px-1.5 py-0.5 text-xs font-medium leading-5 tabular-nums text-foreground ring-1 ring-border/60" : "text-xs leading-5 text-muted-foreground"}>{t("moduleInsights.previous")}: {new Intl.NumberFormat().format(value)}</p>
   const metric = (key: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, monetary = false) => <div key={key} className="min-w-0 space-y-0.5 px-4 py-2.5 [overflow-wrap:anywhere]" data-testid={sectionId(key)}>
     <h3 className="text-xs font-medium leading-5 text-muted-foreground">{label(key)}</h3>
