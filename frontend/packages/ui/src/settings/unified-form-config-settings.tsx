@@ -572,7 +572,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
       )}
 
       {error && (
-        <div className="flex items-center gap-2 p-3 bg-destructive/10 border border-destructive/25 rounded-md text-sm text-destructive">
+        <div className="flex items-center gap-2 p-3 bg-destructive/10 border border-destructive/35 rounded-md text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
@@ -598,6 +598,8 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
               <Button
                 variant={viewMode === "grid" ? "default" : "outline"}
                 size="icon"
+                aria-label={t("common.entityView.gridView")}
+                aria-pressed={viewMode === "grid"}
                 onClick={() => setViewMode("grid")}
               >
                 <LayoutGrid className="h-4 w-4" />
@@ -605,6 +607,8 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
               <Button
                 variant={viewMode === "list" ? "default" : "outline"}
                 size="icon"
+                aria-label={t("common.entityView.listView")}
+                aria-pressed={viewMode === "list"}
                 onClick={() => setViewMode("list")}
               >
                 <List className="h-4 w-4" />
@@ -871,12 +875,18 @@ function FieldConfigCard({
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" onClick={handleToggle} disabled={!canMutate}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t(field.isEnabled ? "settings.formConfig.fieldCard.disable" : "settings.formConfig.fieldCard.enable", { field: field.label })}
+              onClick={handleToggle}
+              disabled={!canMutate}
+            >
               {field.isEnabled ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon">
+                <Button variant="ghost" size="icon" aria-label={t("settings.formConfig.fieldCard.actionsFor", { field: field.label })}>
                   <MoreVertical className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>

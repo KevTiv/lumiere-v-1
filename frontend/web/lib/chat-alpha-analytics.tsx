@@ -6,6 +6,7 @@ import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/
 import { ErpModalContent, ErpModalHeader, ErpModalBody } from "@lumiere/ui/components/erp-modal"
 
 import { apiFetch } from "./api-fetch"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const QUEUES = [
   ["crm_opportunities", "CRM opportunities"],
@@ -111,7 +112,7 @@ export function ChatAlphaAnalytics({ companyId, companyName }: { companyId: numb
             </select>
           </label>
           {view === "compare_activity" && (
-            <form className="grid items-end gap-2 @sm/analytics:grid-cols-2 @2xl/analytics:grid-cols-4" onSubmit={(event) => {
+            <ValidatedForm className="grid items-end gap-2 @sm/analytics:grid-cols-2 @2xl/analytics:grid-cols-4" onSubmit={(event) => {
               event.preventDefault()
               const form = new FormData(event.currentTarget)
               reset()
@@ -136,7 +137,7 @@ export function ChatAlphaAnalytics({ companyId, companyName }: { companyId: numb
                 <input name="through" type="date" required className="w-full min-w-0 rounded-md border bg-background p-2" />
               </label>
               <Button type="submit">Compare</Button>
-            </form>
+            </ValidatedForm>
           )}
           {view === "compare_activity" && !activity ? null : error ? <div role="alert" className="space-y-2">
             <p>This analysis is unavailable for the selected company and access level.</p>

@@ -1045,6 +1045,7 @@ export async function acceptEntityActionConfirm(page: Page) {
   const dialog = page.getByTestId("entity-action-confirm")
   await expect(dialog).toBeVisible({ timeout: 15_000 })
   await dialog.getByRole("button", { name: "Confirm", exact: true }).click()
+  await expect(dialog).toBeHidden()
 }
 
 /** Click a toolbar action and wait for the matching reducer HTTP call. */

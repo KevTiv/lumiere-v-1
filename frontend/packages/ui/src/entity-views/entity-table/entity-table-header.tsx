@@ -74,7 +74,7 @@ export function EntityTableHeader({
         {columns.map((col) => {
           const heading = col.shortLabel ?? col.label
           const label = fixedTracks ? (
-            <span className="block min-w-0 truncate" title={col.label}>{heading}</span>
+            <span className="block min-w-0 overflow-hidden text-ellipsis whitespace-normal leading-4" title={col.label}>{heading}</span>
           ) : heading
 
           const helpConfig =

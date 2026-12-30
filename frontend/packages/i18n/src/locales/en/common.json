@@ -147,7 +147,8 @@
       "invalidFormat": "Invalid format",
       "invalidEmail": "Invalid email address",
       "invalidUrl": "Invalid web address",
-      "invalidNumber": "Enter a number"
+      "invalidNumber": "Enter a number",
+      "wholeNumber": "Enter a whole number"
     },
     "form": {
       "unavailableSelection": "Unavailable selection: {{value}}",
@@ -421,10 +422,14 @@
       }
     },
     "historyPeriod": {
+      "thisWeek": "This week",
+      "thisMonth": "This month",
+      "thisQuarter": "This quarter",
       "all": "All history",
       "label": "Date range",
       "invalidFrom": "Enter a valid start date.",
       "invalidThrough": "Enter a valid end date.",
+      "createdDate": "Created",
       "reversed": "The end date must be on or after the start date.",
       "custom": "Custom dates",
       "customDates": "Custom date range",

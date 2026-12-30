@@ -374,9 +374,6 @@ export function OwnerReportsPanel({
   return (
     <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-semibold tracking-tight">
-          {t("reports.ownerReports.title")}
-        </h2>
         <p className="text-sm text-muted-foreground">
           {t("reports.ownerReports.description")}
         </p>

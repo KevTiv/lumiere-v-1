@@ -34,14 +34,14 @@ function SectionState({
   const { t } = useTranslation()
   if (query.isLoading) {
     return (
-      <p className="p-3 text-sm text-muted-foreground" role="status">
+      <p className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground" role="status">
         {t("common.loading", { defaultValue: "Loading..." })}
       </p>
     )
   }
   if (query.isError) {
     return (
-      <p className="p-3 text-sm text-destructive" role="alert">
+      <p className="px-(--panel-padding) py-(--item-padding) text-sm text-destructive" role="alert">
         {query.error instanceof Error && query.error.message
           ? query.error.message
           : t("common.error.generic", { defaultValue: "Something went wrong." })}
@@ -50,7 +50,7 @@ function SectionState({
   }
   if (isEmpty) {
     return (
-      <p className="p-3 text-sm text-muted-foreground" role="status">
+      <p className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground" role="status">
         {empty}
       </p>
     )

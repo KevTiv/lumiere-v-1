@@ -394,7 +394,7 @@ export function QueryBuilder({
                 </p>
               ) : sourceState === "denied" || sourceState === "error" || sourceState === "unavailable" ? (
                 <div
-                  className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm"
+                  className="space-y-2 rounded-md border border-destructive/35 bg-destructive/5 p-3 text-sm"
                   role="alert"
                   data-testid={sourceState === "denied" ? "qb-source-denied" : "qb-source-error"}
                 >

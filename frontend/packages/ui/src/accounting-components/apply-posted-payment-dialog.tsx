@@ -229,7 +229,7 @@ export function ApplyPostedPaymentDialog({
                 </p>
               ) : null}
               {journalsReady && recordNew.journalOptions.length === 0 ? (
-                <div className="space-y-2 rounded-lg border border-dashed p-4">
+                <div className="space-y-2 rounded-(--panel-radius) border border-dashed p-(--panel-padding)">
                   <p className="text-sm font-medium">{tr("emptyJournals", "No payment journals available")}</p>
                   <p className="text-sm text-muted-foreground">
                     {tr("emptyJournalsHint", "Configure an active bank or cash journal matching this document's company and currency before recording a payment.")}
@@ -239,7 +239,7 @@ export function ApplyPostedPaymentDialog({
               {journalsReady && recordNew.journalOptions.length > 0 ? (
                 <>
                   {recordNew.partnerName || balanceSummary ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border bg-muted/30 px-3 py-2 text-sm">
                       {recordNew.partnerName ? <span className="font-medium">{recordNew.partnerName}</span> : null}
                       {balanceSummary ? (
                         <span className="text-muted-foreground">
@@ -326,7 +326,7 @@ export function ApplyPostedPaymentDialog({
               <ModuleDataNotice state={sourceState} />
               {!ready && sourceState.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">{tr("loading", "Loading posted payments…")}</p> : null}
               {!canApply ? <p role="status" className="text-sm">{tr("denied", "You need permission to apply payments. Ask your accounting administrator.")}</p> : null}
-              {ready && options.length === 0 ? <div className="space-y-2 rounded-lg border border-dashed p-4">
+              {ready && options.length === 0 ? <div className="space-y-2 rounded-(--panel-radius) border border-dashed p-(--panel-padding)">
                 <p className="text-sm font-medium">{tr("empty", "No posted payments available")}</p>
                 <p className="text-sm text-muted-foreground">{tr("emptyHint", "Open Payments to record a payment for this company and complete any required approval and posting, then return to apply it here.")}</p>
               </div> : null}

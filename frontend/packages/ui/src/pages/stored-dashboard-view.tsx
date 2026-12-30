@@ -106,7 +106,7 @@ export const StoredDashboardView = forwardRef<HTMLDivElement, StoredDashboardVie
         resolution.state === "unavailable")
     ) {
       return (
-        <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3" role="alert" data-testid={`${testId}-${resolution.state}`}>
+        <div className="rounded-md border border-destructive/35 bg-destructive/5 p-3" role="alert" data-testid={`${testId}-${resolution.state}`}>
           <p className="text-sm font-medium">Dashboard data cannot be rendered.</p>
           <p className="text-sm text-muted-foreground">{firstIssue?.message}</p>
         </div>
@@ -125,7 +125,7 @@ export const StoredDashboardView = forwardRef<HTMLDivElement, StoredDashboardVie
       <div ref={ref} data-testid={testId}>
         {resolution.state === "invalid-definition" ? (
           <div
-            className="mb-3 rounded-md border border-destructive/40 bg-destructive/5 p-3"
+            className="mb-3 rounded-md border border-destructive/35 bg-destructive/5 p-3"
             role="alert"
             data-testid={`${testId}-invalid-definition`}
           >

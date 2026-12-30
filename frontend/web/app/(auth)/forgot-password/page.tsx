@@ -11,6 +11,7 @@ import { Label } from "@lumiere/ui/components/label"
 import { redirectToWorkOsSignInForPasswordReset } from "@/app/actions/workos-auth"
 
 import { useWorkOsAuthMode } from '@/lib/auth-mode-context'
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export default function ForgotPasswordPage() {
   const useWorkOsAuth = useWorkOsAuthMode()
@@ -85,7 +86,7 @@ export default function ForgotPasswordPage() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <ValidatedForm onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">{t("auth.fields.email")}</Label>
             <Input
@@ -102,7 +103,7 @@ export default function ForgotPasswordPage() {
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading ? t("auth.forgotPassword.submitting") : t("auth.forgotPassword.submit")}
           </Button>
-        </form>
+        </ValidatedForm>
       </CardContent>
     </Card>
   )
