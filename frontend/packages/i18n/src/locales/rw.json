@@ -2939,6 +2939,32 @@
       "saved": "Inyandiko y'ibanze y'ubwishyu yabitswe",
       "unlinked": "Ihuza kuri raporo ntiryashoboye kugenzurwa. Suzuma inyandiko y'ibanze isanzwe mbere yo gukora indi.",
       "currency": "Hitamo ifaranga ry'ubwishyu ryemewe ({{currency}})."
+    },
+    "momoDial": {
+      "collectTitle": "Umukiriya yishyura na MoMo",
+      "payTitle": "Ishyura na MoMo",
+      "collectDescription": "Umukiriya akanda iyi kode kuri telefone ye ya MTN. Nta API ikenewe.",
+      "payDescription": "Andika uwo wishyura, hanyuma ukande kode kuri telefone ya MTN iriho amafaranga.",
+      "collectAction": "Kode ya MoMo y’umukiriya",
+      "payAction": "Ishyura na MoMo",
+      "wallet": "Yishyurwa kuri",
+      "payTo": "Ishyura",
+      "merchantCode": "Kode ya MoMoPay",
+      "phoneNumber": "Numero ya MTN",
+      "amount": "Amafaranga (RWF)",
+      "dialThis": "Kanda kuri numero ya MTN",
+      "checkName": "Telefone igomba kwerekana izina {{name}}",
+      "copy": "Koporora kode",
+      "copied": "Byakoporowe",
+      "copyFailed": "Gukoporora ntibyakunze. Hitamo kode uyikoporore.",
+      "openDialler": "Fungura aho bakandira numero",
+      "pinHint": "Reba izina n’amafaranga kuri telefone, hanyuma ushyiremo PIN ya MoMo aho kuri telefone. Niba kode idakora, kanda *182# ukurikize amabwiriza.",
+      "needAmount": "Andika umubare wuzuye w’amafaranga ya RWF kugira ngo ubone kode.",
+      "needPhone": "Andika numero ya MTN itangira na 078 cyangwa 079.",
+      "needMerchant": "Andika kode ya MoMoPay ifite imibare 5 kugeza 10.",
+      "noWallet": "Nta MTN MoMo ikora muri RWF ihari. Ongeraho numero yawe cyangwa kode ya MoMoPay mu Igenamiterere → Mobile Money.",
+      "walletsFailed": "Ntibyashobotse kubona MoMo zawe.",
+      "record": "Andika ubwishyu"
     }
   },
   "aiHarness": {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, type ReactNode } from "react"
+import { Fragment, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@/components/ui/button"
@@ -72,6 +72,7 @@ function PaymentDialog({
   error,
   canCharge,
   fmt,
+  renderWalletCode,
   onComplete,
   onClose,
 }: {
@@ -82,6 +83,7 @@ function PaymentDialog({
   error: string | null
   canCharge: boolean
   fmt: FormatAmount
+  renderWalletCode?: POSPageProps["renderWalletCode"]
   onComplete: (tenders: readonly PosTender[]) => Promise<void>
   onClose: () => void
 }) {
@@ -146,6 +148,10 @@ function PaymentDialog({
                 : balance.remaining > 0 ? <span>{t("pos.payment.remaining")} {fmt(balance.remaining)}</span>
                 : balance.change > 0 ? <span>{t("pos.payment.change")} {fmt(balance.change)}</span> : null}
             </div>
+            {renderWalletCode && balance?.remaining === 0 ? tenders.map(({ methodId, amount }) => {
+              const wallet = paymentMethods.find(({ id, kind }) => id === methodId && kind === "digitalwallet")
+              return wallet && amount > 0 ? <Fragment key={methodId}>{renderWalletCode(wallet.label, amount)}</Fragment> : null
+            }) : null}
             {balance?.external ? (
               <label className="flex items-start gap-2 text-sm">
                 <Checkbox
@@ -226,6 +232,8 @@ function ReceiptDialog({ order, fmt, onClose }: { order: POSOrder | null; fmt: F
 export interface POSPageProps {
   className?: string
   setupPrompt?: ReactNode
+  /** Payer instructions for a digital-wallet tender, such as a code to dial. */
+  renderWalletCode?: (methodLabel: string, amount: number) => ReactNode
   // State
   cart: POSCartItem[]
   search: string
@@ -274,6 +282,7 @@ export interface POSPageProps {
 export function POSPage({
   className,
   setupPrompt,
+  renderWalletCode,
   cart,
   search,
   category,
@@ -707,6 +716,7 @@ export function POSPage({
           error={register.checkoutError}
           canCharge={register.canCharge}
           fmt={fmt}
+          renderWalletCode={renderWalletCode}
           onComplete={handlePaymentComplete}
           onClose={() => setShowPayment(false)}
         />

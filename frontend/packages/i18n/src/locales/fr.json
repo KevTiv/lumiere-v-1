@@ -2939,6 +2939,32 @@
       "saved": "Brouillon de paiement enregistré",
       "unlinked": "Le lien vers le rapport n'a pas pu être vérifié. Vérifiez le brouillon existant avant d'en créer un autre.",
       "currency": "Sélectionnez la devise de paiement approuvée ({{currency}})."
+    },
+    "momoDial": {
+      "collectTitle": "Le client paie avec MoMo",
+      "payTitle": "Payer avec MoMo",
+      "collectDescription": "Le client compose ce code sur son téléphone MTN. Aucune configuration API n’est nécessaire.",
+      "payDescription": "Indiquez le bénéficiaire, puis composez le code sur le téléphone MTN qui contient l’argent.",
+      "collectAction": "Code MoMo client",
+      "payAction": "Payer avec MoMo",
+      "wallet": "Verser sur",
+      "payTo": "Payer à",
+      "merchantCode": "Code MoMoPay",
+      "phoneNumber": "Numéro MTN",
+      "amount": "Montant (RWF)",
+      "dialThis": "À composer sur une ligne MTN",
+      "checkName": "Le téléphone doit afficher le nom {{name}}",
+      "copy": "Copier le code",
+      "copied": "Copié",
+      "copyFailed": "Copie impossible. Sélectionnez le code et copiez-le.",
+      "openDialler": "Ouvrir le clavier d’appel",
+      "pinHint": "Vérifiez le nom et le montant sur le téléphone, puis saisissez-y le code PIN MoMo. Si le code ne fonctionne pas, composez *182# et suivez le menu.",
+      "needAmount": "Saisissez un montant entier en RWF pour obtenir le code.",
+      "needPhone": "Saisissez un numéro MTN commençant par 078 ou 079.",
+      "needMerchant": "Saisissez un code MoMoPay de 5 à 10 chiffres.",
+      "noWallet": "Aucun portefeuille MTN MoMo actif en RWF. Ajoutez votre numéro ou code MoMoPay dans Paramètres → Mobile Money.",
+      "walletsFailed": "Impossible de charger vos portefeuilles MoMo.",
+      "record": "Enregistrer le paiement"
     }
   },
   "aiHarness": {

@@ -43,6 +43,7 @@ import { usePosLoyaltyPrograms } from "@lumiere/query-hooks/hooks/sales"
 import { cashVarianceLimit, configInUse, drawerDecision } from "@lumiere/query-hooks/hooks/pos-drawer"
 import { CloseSessionForm, VarianceLimitForm } from "./pos-drawer-actions"
 import { cashReportMessageId } from "./pos-cash-review"
+import { RegisterMomoDialCode } from "../../../components/momo-dial-code"
 import { NewTabLink } from "../../../components/new-tab-link"
 import { usePOS } from "./use-pos"
 import { canManageDrawer, isPosSessionOpen, posHourlySalesHref, posSessionCanClose, posSessionHref, registerSetup } from "./pos-session"
@@ -310,7 +311,9 @@ function PosClientLoaded({
                   </Link>
                 </div>
               ) : null}
-              <POSPage {...posPageProps} setupPrompt={
+              <POSPage {...posPageProps} renderWalletCode={pos.register.currency === "RWF" && companyId > 0n
+                ? (methodLabel, amount) => <RegisterMomoDialCode companyId={Number(companyId)} methodLabel={methodLabel} amount={amount} />
+                : undefined} setupPrompt={
                 !setupReady ? (
                   <PageSkeleton kind="workspace" aria-label={t("common.loading")} />
                 ) : setupFailed ? (

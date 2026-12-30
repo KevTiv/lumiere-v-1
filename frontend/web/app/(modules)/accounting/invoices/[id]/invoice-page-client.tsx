@@ -129,6 +129,7 @@ import {
 import { invoiceKind, invoiceStatus } from '../../invoice-status';
 import { InvoiceWorkflowGuide } from '@lumiere/ui/accounting-components/invoice-workflow-guide';
 import { RegisterPaymentOnInvoiceDialog } from '../../register-payment-on-invoice-dialog';
+import { MomoDialDialog } from '../../../../../components/momo-dial-code';
 import { MomoInvoiceInstructions, MomoRequestDialog, readIntentOpt } from '../../momo-request-dialog';
 import { Smartphone } from 'lucide-react';
 import { invoiceDocumentLines, invoiceRecordAmount, invoiceRecordCurrency, invoiceRecordLines, resolveInvoiceRecord, sameCompany } from './invoice-record';
@@ -303,6 +304,7 @@ function InvoicePageLoaded({
   const [creditNoteOpen, setCreditNoteOpen] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
   const [momoRequestOpen, setMomoRequestOpen] = useState(false);
+  const [momoDialOpen, setMomoDialOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [docBusy, setDocBusy] = useState<'download' | 'archive' | null>(null);
 
@@ -549,6 +551,15 @@ function InvoicePageLoaded({
   const dateLabel = (value: unknown) => formatTimestampLike(value)?.toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' }) ?? '—';
   const total = invoiceRecordAmount(move.amountTotal ?? move.amount_total);
   const residual = invoiceRecordAmount(move.amountResidual ?? move.amount_residual);
+  // MoMo codes carry an RWF amount, so never build one from another currency's balance.
+  const momoDialAllowed = (kind === 'invoice' || kind === 'bill') && !!operatingCompanyId && documentReady
+    && paymentAllowed && canRegisterPayment(move, kind) && currency.code === 'RWF' && Number(residual) > 0;
+  const momoDialButton = (
+    <Button size="sm" variant="outline" onClick={() => setMomoDialOpen(true)}>
+      <Smartphone className="mr-1.5 h-4 w-4" />
+      {kind === 'bill' ? t('accounting.momoDial.payAction') : t('accounting.momoDial.collectAction')}
+    </Button>
+  );
   const documentTitle = kind === 'bill' ? t('accounting.manualInvoice.billTitle', { defaultValue: 'Vendor bill' })
     : kind === 'invoice' ? t('accounting.manualInvoice.invoiceTitle', { defaultValue: 'Customer invoice' })
       : kind === 'creditNote' || kind === 'vendorCredit' ? t('accounting.invoices.creditNote', { defaultValue: 'Credit note' })
@@ -1154,7 +1165,8 @@ function InvoicePageLoaded({
                   <div className="space-y-2">
                     <MomoInvoiceInstructions companyId={operatingCompanyId ? Number(operatingCompanyId) : null} />
                     {documentReady && state === 'Posted' && Number(residual) > 0 && paymentAllowed ? (
-                      <div>
+                      <div className="flex flex-wrap gap-2">
+                        {momoDialAllowed ? momoDialButton : null}
                         <Button size="sm" variant="outline" onClick={() => setMomoRequestOpen(true)}>
                           <Smartphone className="mr-1.5 h-4 w-4" />
                           {t('accounting.invoices.requestMomo', { defaultValue: 'Request MTN MoMo payment' })}
@@ -1162,7 +1174,7 @@ function InvoicePageLoaded({
                       </div>
                     ) : null}
                   </div>
-                ) : null}
+                ) : momoDialAllowed ? momoDialButton : null}
                 <div className="grid gap-3 sm:grid-cols-3">
                   {[
                     { label: t('accounting.invoices.total', { defaultValue: 'Document total' }), value: money(total) },
@@ -1327,6 +1339,16 @@ function InvoicePageLoaded({
           isPending={workflow.isPending}
           canApply={documentReady && paymentAllowed}
           onClose={() => setRegisterOpen(false)}
+        />
+      ) : null}
+      {momoDialAllowed ? (
+        <MomoDialDialog
+          open={momoDialOpen}
+          onOpenChange={setMomoDialOpen}
+          companyId={Number(operatingCompanyId)}
+          direction={kind === 'bill' ? 'pay' : 'collect'}
+          defaultAmount={String(residual)}
+          onRecordPayment={() => setRegisterOpen(true)}
         />
       ) : null}
       {kind === 'invoice' && operatingCompanyId ? (() => {
