@@ -125,6 +125,57 @@ pub struct ExpenseReviewPlanInput {
     pub budget_constraint: Option<BudgetConstraint>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentTriageTarget {
+    VendorBill,
+    EmployeeExpense,
+    AttachExisting,
+    ReferenceOnly,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentTriagePlanInput {
+    pub plan_id: String,
+    #[serde(default)]
+    pub organization_id: u64,
+    pub company_id: u64,
+    #[serde(default)]
+    pub run_id: u64,
+    #[serde(default)]
+    pub actor_identity: String,
+    pub target: DocumentTriageTarget,
+    pub document_id: u64,
+    #[serde(default)]
+    pub version_id: Option<u64>,
+    pub file_name: String,
+    #[serde(default)]
+    pub source_sha256: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub primary_command: Option<String>,
+    #[serde(default)]
+    pub primary_params: Option<serde_json::Value>,
+    #[serde(default)]
+    pub primary_permissions: Vec<RequiredPermission>,
+    #[serde(default)]
+    pub monetary_impact: Option<MonetaryImpact>,
+    #[serde(default)]
+    pub link_params: Option<serde_json::Value>,
+    #[serde(default)]
+    pub disambiguation_candidates: Vec<ScopedCandidate>,
+    #[serde(default)]
+    pub disambiguation_field_name: Option<String>,
+    #[serde(default)]
+    pub disambiguation_entity_type: Option<String>,
+    #[serde(default)]
+    pub disambiguation_prompt: Option<String>,
+}
+
 fn empty_plan(
     plan_id: String,
     organization_id: u64,
@@ -973,6 +1024,334 @@ pub fn build_expense_review_plan(input: ExpenseReviewPlanInput) -> ReviewedPlan 
         ),
         "Submit, budget-check, approve, post, and reimburse expense sheet with verified receipts."
             .to_string(),
+        steps,
+    )
+}
+
+fn build_document_link_params(
+    document_id: u64,
+    default_res_model: Option<&str>,
+    default_res_id: Option<serde_json::Value>,
+    link_params: Option<serde_json::Value>,
+) -> serde_json::Value {
+    let mut out = serde_json::Map::new();
+    out.insert("documentId".to_string(), json!(document_id));
+    if let Some(serde_json::Value::Object(src)) = link_params {
+        for key in ["resModel", "resId", "partnerId", "folderId", "metadata"] {
+            if let Some(val) = src.get(key) {
+                if !val.is_null() {
+                    out.insert(key.to_string(), val.clone());
+                }
+            }
+        }
+    }
+    if let Some(model) = default_res_model {
+        out.entry("resModel".to_string())
+            .or_insert_with(|| json!(model));
+    }
+    if let Some(res_id) = default_res_id {
+        out.insert("resId".to_string(), res_id);
+    }
+    serde_json::Value::Object(out)
+}
+
+/// Document triage workflow: create a vendor bill or employee expense from a
+/// triaged DMS document and link the source document to the created record, or
+/// attach/file an existing document directly.
+pub fn build_document_triage_plan(input: DocumentTriagePlanInput) -> ReviewedPlan {
+    let mut steps = Vec::new();
+    let doc_summary = RecordSummary {
+        entity_type: "document".to_string(),
+        record_id: input.document_id,
+        label: input.file_name.clone(),
+    };
+
+    if input.disambiguation_candidates.len() > 1 {
+        let idx = steps.len() as u32;
+        let (default_field, default_entity, default_prompt) = match input.target {
+            DocumentTriageTarget::VendorBill => (
+                "partner_id",
+                "res_partner",
+                "Multiple vendors match this document in this company. Choose one:",
+            ),
+            DocumentTriageTarget::EmployeeExpense => (
+                "employee_id",
+                "hr_employee",
+                "Multiple employees match this document in this company. Choose one:",
+            ),
+            DocumentTriageTarget::AttachExisting => (
+                "resId",
+                "account_move",
+                "Multiple ERP records match this document in this company. Choose one:",
+            ),
+            DocumentTriageTarget::ReferenceOnly => (
+                "folderId",
+                "document_folder",
+                "Multiple folders match in this company. Choose one:",
+            ),
+        };
+        let entity_type = input
+            .disambiguation_entity_type
+            .clone()
+            .unwrap_or_else(|| default_entity.to_string());
+        let field_name = input
+            .disambiguation_field_name
+            .clone()
+            .unwrap_or_else(|| default_field.to_string());
+        let prompt = input
+            .disambiguation_prompt
+            .clone()
+            .unwrap_or_else(|| default_prompt.to_string());
+        steps.push(make_step(
+            idx,
+            "disambiguate_triage_target",
+            "Resolve ambiguous triage target",
+            format!(
+                "Select the company-scoped target before triaging '{}'.",
+                input.file_name
+            ),
+            StepKind::Disambiguate,
+            None,
+            json!({
+                "documentId": input.document_id,
+                "versionId": input.version_id,
+                "sourceSha256": input.source_sha256,
+            }),
+            StepEstimate {
+                affected_record_count: 1,
+                affected_records: vec![doc_summary.clone()],
+                required_permissions: vec![RequiredPermission::new(&entity_type, "read")],
+                ..StepEstimate::default()
+            },
+            Some(DisambiguationPrompt {
+                prompt_key: "triage_target".to_string(),
+                field_name,
+                prompt,
+                entity_type,
+                candidates: input.disambiguation_candidates,
+                selected_candidate_id: None,
+            }),
+        ));
+    }
+
+    match input.target {
+        DocumentTriageTarget::VendorBill => {
+            let step1_id = "create_vendor_bill";
+            let step1_idx = steps.len() as u32;
+            let primary_command = input
+                .primary_command
+                .as_deref()
+                .filter(|cmd| !cmd.trim().is_empty())
+                .unwrap_or("create_manual_invoice");
+            let primary_permissions = if input.primary_permissions.is_empty() {
+                vec![
+                    RequiredPermission::new("account_move", "create"),
+                    RequiredPermission::new("account_move_line", "create"),
+                ]
+            } else {
+                input.primary_permissions.clone()
+            };
+            steps.push(make_step(
+                step1_idx,
+                step1_id,
+                "Create draft vendor bill",
+                format!(
+                    "Create a balanced draft vendor bill from document '{}' (#{}).",
+                    input.file_name, input.document_id
+                ),
+                StepKind::Write,
+                Some(primary_command),
+                input.primary_params.unwrap_or_else(|| json!({})),
+                StepEstimate {
+                    affected_record_count: 1,
+                    affected_records: vec![doc_summary.clone()],
+                    monetary_impact: input.monetary_impact.clone(),
+                    required_permissions: primary_permissions,
+                    ..StepEstimate::default()
+                },
+                None,
+            ));
+
+            let step2_idx = steps.len() as u32;
+            let link_params = build_document_link_params(
+                input.document_id,
+                Some("account_move"),
+                Some(json!(format!("$from_step:{step1_id}.primary_record_id"))),
+                input.link_params,
+            );
+            steps.push(make_step(
+                step2_idx,
+                "link_source_document",
+                "Link source document to vendor bill",
+                format!(
+                    "Attach document '{}' (#{}) to the created vendor bill.",
+                    input.file_name, input.document_id
+                ),
+                StepKind::Write,
+                Some("update_document"),
+                link_params,
+                StepEstimate {
+                    affected_record_count: 1,
+                    affected_records: vec![doc_summary],
+                    required_permissions: vec![RequiredPermission::new("document", "write")],
+                    ..StepEstimate::default()
+                },
+                None,
+            ));
+        }
+        DocumentTriageTarget::EmployeeExpense => {
+            let step1_id = "create_employee_expense";
+            let step1_idx = steps.len() as u32;
+            let primary_command = input
+                .primary_command
+                .as_deref()
+                .filter(|cmd| !cmd.trim().is_empty())
+                .unwrap_or("create_expense_with_receipt");
+            let primary_permissions = if input.primary_permissions.is_empty() {
+                vec![RequiredPermission::new("hr_expense", "create")]
+            } else {
+                input.primary_permissions.clone()
+            };
+            steps.push(make_step(
+                step1_idx,
+                step1_id,
+                "Create employee expense and receipt",
+                format!(
+                    "Create an employee expense with linked receipt from document '{}' (#{}).",
+                    input.file_name, input.document_id
+                ),
+                StepKind::Write,
+                Some(primary_command),
+                input.primary_params.unwrap_or_else(|| json!({})),
+                StepEstimate {
+                    affected_record_count: 2,
+                    affected_records: vec![doc_summary.clone()],
+                    monetary_impact: input.monetary_impact.clone(),
+                    required_permissions: primary_permissions,
+                    ..StepEstimate::default()
+                },
+                None,
+            ));
+
+            let step2_idx = steps.len() as u32;
+            let link_params = build_document_link_params(
+                input.document_id,
+                Some("hr_expense"),
+                Some(json!(format!("$from_step:{step1_id}.primary_record_id"))),
+                input.link_params,
+            );
+            steps.push(make_step(
+                step2_idx,
+                "link_source_document",
+                "Link source document to employee expense",
+                format!(
+                    "Attach document '{}' (#{}) to the created employee expense.",
+                    input.file_name, input.document_id
+                ),
+                StepKind::Write,
+                Some("update_document"),
+                link_params,
+                StepEstimate {
+                    affected_record_count: 1,
+                    affected_records: vec![doc_summary],
+                    required_permissions: vec![RequiredPermission::new("document", "write")],
+                    ..StepEstimate::default()
+                },
+                None,
+            ));
+        }
+        DocumentTriageTarget::AttachExisting => {
+            let step_idx = steps.len() as u32;
+            let permissions = if input.primary_permissions.is_empty() {
+                vec![RequiredPermission::new("document", "write")]
+            } else {
+                input.primary_permissions.clone()
+            };
+            let link_params = build_document_link_params(
+                input.document_id,
+                None,
+                None,
+                input.link_params.or(input.primary_params),
+            );
+            steps.push(make_step(
+                step_idx,
+                "link_source_document",
+                "Attach document to existing ERP record",
+                format!(
+                    "Link document '{}' (#{}) to the selected ERP record.",
+                    input.file_name, input.document_id
+                ),
+                StepKind::Write,
+                Some("update_document"),
+                link_params,
+                StepEstimate {
+                    affected_record_count: 1,
+                    affected_records: vec![doc_summary],
+                    monetary_impact: input.monetary_impact,
+                    required_permissions: permissions,
+                    ..StepEstimate::default()
+                },
+                None,
+            ));
+        }
+        DocumentTriageTarget::ReferenceOnly => {
+            let step_idx = steps.len() as u32;
+            let permissions = if input.primary_permissions.is_empty() {
+                vec![RequiredPermission::new("document", "write")]
+            } else {
+                input.primary_permissions.clone()
+            };
+            let link_params = build_document_link_params(
+                input.document_id,
+                None,
+                None,
+                input.link_params.or(input.primary_params),
+            );
+            steps.push(make_step(
+                step_idx,
+                "file_reference_document",
+                "File reference document metadata",
+                format!(
+                    "Update folder or partner filing metadata for reference document '{}' (#{}).",
+                    input.file_name, input.document_id
+                ),
+                StepKind::Write,
+                Some("update_document"),
+                link_params,
+                StepEstimate {
+                    affected_record_count: 1,
+                    affected_records: vec![doc_summary],
+                    required_permissions: permissions,
+                    ..StepEstimate::default()
+                },
+                None,
+            ));
+        }
+    }
+
+    let title = input
+        .title
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| format!("Document triage: {}", input.file_name));
+    let summary = input
+        .summary
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| {
+            format!(
+                "Reviewed triage plan for document #{} ({}).",
+                input.document_id, input.file_name
+            )
+        });
+
+    empty_plan(
+        input.plan_id,
+        input.organization_id,
+        input.company_id,
+        input.run_id,
+        input.actor_identity,
+        PlanFlowKind::DocumentTriage,
+        title,
+        summary,
         steps,
     )
 }

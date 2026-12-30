@@ -4,6 +4,7 @@ pub mod alpha_analytics;
 pub mod context;
 pub mod distributor;
 pub(crate) mod document_evidence;
+pub mod document_triage;
 pub mod evidence;
 pub mod forms;
 mod guide_retrieval;

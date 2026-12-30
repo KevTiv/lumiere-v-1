@@ -145,6 +145,16 @@ pub trait StepCommandExecutor: Send + Sync {
         actor_identity: &str,
         request_key: &str,
     ) -> Result<StepDispatchOutcome>;
+
+    async fn reconcile_step(
+        &self,
+        _plan: &ReviewedPlan,
+        _step: &ReviewedPlanStep,
+        _actor_identity: &str,
+        _request_key: &str,
+    ) -> Result<Option<StepReceipt>> {
+        Ok(None)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -379,7 +389,7 @@ impl ReviewedPlanEngine {
 
         if step_mut.kind == StepKind::Disambiguate {
             step_mut.status = StepStatus::Completed;
-            advance_to_next_step(&mut plan);
+            advance_to_next_step(&mut plan)?;
         } else if step_mut.kind.requires_explicit_approval() {
             step_mut.status = StepStatus::AwaitingApproval;
             plan.status = PlanStatus::AwaitingApproval;
@@ -411,6 +421,7 @@ impl ReviewedPlanEngine {
         ensure_plan_mutable(&plan)?;
 
         let current_idx = plan.current_step_index;
+        resolve_step_output_bindings(&mut plan, current_idx)?;
         let step = plan
             .steps
             .get(current_idx)
@@ -544,6 +555,7 @@ impl ReviewedPlanEngine {
         ensure_plan_mutable(&plan)?;
 
         let current_idx = plan.current_step_index;
+        resolve_step_output_bindings(&mut plan, current_idx)?;
         let step = plan
             .steps
             .get(current_idx)
@@ -678,7 +690,7 @@ impl ReviewedPlanEngine {
                     step_mut.status = StepStatus::Completed;
                     step_mut.block_reason = None;
                 }
-                advance_to_next_step(&mut plan);
+                advance_to_next_step(&mut plan)?;
                 let saved = self.plan_store.save(&plan).await?;
                 Ok(StepExecutionOutcome::Completed {
                     plan: saved,
@@ -748,6 +760,18 @@ impl ReviewedPlanEngine {
             .lookup_receipt(organization_id, company_id, &step.request_key)
             .await?
         {
+            return self
+                .apply_authoritative_receipt(plan, current_idx, receipt)
+                .await;
+        }
+
+        if let Some(receipt) = self
+            .executor
+            .reconcile_step(&plan, &step, actor_identity, &step.request_key)
+            .await?
+        {
+            validate_receipt_scope(&plan, &step, &receipt)?;
+            self.receipt_store.record_receipt(&receipt).await?;
             return self
                 .apply_authoritative_receipt(plan, current_idx, receipt)
                 .await;
@@ -1018,7 +1042,7 @@ impl ReviewedPlanEngine {
                     step_mut.status = StepStatus::Completed;
                     step_mut.block_reason = None;
                 }
-                advance_to_next_step(&mut plan);
+                advance_to_next_step(&mut plan)?;
                 let saved = self.plan_store.save(&plan).await?;
                 Ok(StepExecutionOutcome::RecoveredFromReceipt {
                     plan: saved,
@@ -1248,18 +1272,121 @@ fn initial_step_status(step: &ReviewedPlanStep) -> StepStatus {
     }
 }
 
-fn advance_to_next_step(plan: &mut ReviewedPlan) {
+fn resolve_binding_value(
+    value: &mut Value,
+    prior_steps: &[ReviewedPlanStep],
+) -> Result<bool, PlanError> {
+    const PREFIX: &str = "$from_step:";
+    const SUFFIX: &str = ".primary_record_id";
+
+    match value {
+        Value::String(text) => {
+            if !text.starts_with(PREFIX) {
+                return Ok(false);
+            }
+            let Some(rest) = text.strip_prefix(PREFIX) else {
+                return Ok(false);
+            };
+            let Some(prior_step_id) = rest.strip_suffix(SUFFIX) else {
+                return Err(PlanError::InvalidTransition(format!(
+                    "unsupported step output binding '{text}'"
+                )));
+            };
+            if prior_step_id.trim().is_empty() {
+                return Err(PlanError::InvalidTransition(format!(
+                    "empty prior step id in output binding '{text}'"
+                )));
+            }
+            let prior = prior_steps
+                .iter()
+                .find(|candidate| candidate.step_id == prior_step_id)
+                .ok_or_else(|| {
+                    PlanError::InvalidTransition(format!(
+                        "output binding '{text}' references unknown or later step '{prior_step_id}'"
+                    ))
+                })?;
+            if prior.status != StepStatus::Completed {
+                return Err(PlanError::InvalidTransition(format!(
+                    "output binding '{text}' requires prior step '{prior_step_id}' to be completed"
+                )));
+            }
+            let record_id = prior
+                .record_links
+                .first()
+                .map(|link| link.record_id)
+                .filter(|id| *id > 0)
+                .ok_or_else(|| {
+                    PlanError::InvalidTransition(format!(
+                        "prior step '{prior_step_id}' has no verified record link for output binding '{text}'"
+                    ))
+                })?;
+            *value = Value::from(record_id);
+            Ok(true)
+        }
+        Value::Array(items) => {
+            let mut changed = false;
+            for item in items {
+                if resolve_binding_value(item, prior_steps)? {
+                    changed = true;
+                }
+            }
+            Ok(changed)
+        }
+        Value::Object(map) => {
+            let mut changed = false;
+            for entry in map.values_mut() {
+                if resolve_binding_value(entry, prior_steps)? {
+                    changed = true;
+                }
+            }
+            Ok(changed)
+        }
+        _ => Ok(false),
+    }
+}
+
+fn resolve_step_output_bindings(
+    plan: &mut ReviewedPlan,
+    target_index: usize,
+) -> Result<bool, PlanError> {
+    if target_index >= plan.steps.len() {
+        return Ok(false);
+    }
+    let (prior_steps, tail) = plan.steps.split_at_mut(target_index);
+    let Some(target_step) = tail.first_mut() else {
+        return Ok(false);
+    };
+    let changed = resolve_binding_value(&mut target_step.command_params, prior_steps)?;
+    if changed {
+        target_step.request_key = step_request_key(
+            plan.organization_id,
+            plan.company_id,
+            &plan.plan_id,
+            &target_step.step_id,
+            target_step.step_index,
+            target_step.native_command.as_deref(),
+            &target_step.command_params,
+        )?;
+        target_step.approval = None;
+        target_step.invalidation_reason = None;
+    }
+    Ok(changed)
+}
+
+fn advance_to_next_step(plan: &mut ReviewedPlan) -> Result<(), PlanError> {
     let next_index = plan.current_step_index.saturating_add(1);
     if next_index >= plan.steps.len() {
         plan.current_step_index = plan.steps.len();
         plan.status = PlanStatus::Completed;
-        return;
+        return Ok(());
     }
     plan.current_step_index = next_index;
+    resolve_step_output_bindings(plan, next_index)?;
     if let Some(next_step) = plan.steps.get_mut(next_index) {
         next_step.status = initial_step_status(next_step);
     }
     plan.status = derive_plan_status(plan);
+    Ok(())
 }
 
 fn derive_plan_status(plan: &ReviewedPlan) -> PlanStatus {

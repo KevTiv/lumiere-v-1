@@ -6,6 +6,8 @@ pub mod certification_fixtures;
 pub mod daily_briefing;
 pub mod data_scope_resolver;
 pub mod distributor_controls;
+pub mod document_targets;
+pub mod document_triage;
 pub mod entity_registry;
 pub mod finance_review;
 pub mod finance_skills;

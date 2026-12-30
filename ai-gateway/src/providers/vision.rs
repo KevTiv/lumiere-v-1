@@ -179,6 +179,100 @@ impl VisionProvider for OllamaVision {
 
 // ── Mistral Vision (OCR API) ──────────────────────────────────────────────────
 
+/// Truthful, provider-derived OCR diagnostics without fabricated confidence.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrDiagnostics {
+    pub pages_processed: u32,
+    pub empty_page_indices: Vec<u32>,
+    pub total_chars: usize,
+    pub truncated: bool,
+    pub has_markdown_tables: bool,
+    pub provider: String,
+    pub model: String,
+}
+
+const MAX_DIAGNOSTIC_TEXT_CHARS: usize = 32_768;
+
+fn text_has_markdown_table(text: &str) -> bool {
+    let mut consecutive_pipe_rows = 0usize;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            consecutive_pipe_rows = 0;
+            continue;
+        }
+        let pipe_count = trimmed.bytes().filter(|&b| b == b'|').count();
+        if pipe_count >= 2 {
+            // Separator line such as `|---|---|` or `--- | ---`
+            let is_separator = trimmed
+                .bytes()
+                .all(|b| matches!(b, b'|' | b'-' | b':' | b' ' | b'\t'))
+                && trimmed.contains("---");
+            if is_separator && consecutive_pipe_rows >= 1 {
+                return true;
+            }
+            consecutive_pipe_rows += 1;
+            if consecutive_pipe_rows >= 2 && pipe_count >= 3 {
+                return true;
+            }
+        } else {
+            consecutive_pipe_rows = 0;
+        }
+    }
+    false
+}
+
+/// Compute truthful OCR diagnostics from extracted text and page entries.
+pub fn compute_ocr_diagnostics(
+    text: &str,
+    pages: &serde_json::Value,
+    pages_processed: u32,
+    provider: &str,
+    model: &str,
+) -> OcrDiagnostics {
+    let mut empty_page_indices = Vec::new();
+    let mut has_markdown_tables = text_has_markdown_table(text);
+    let mut returned_pages: Option<usize> = None;
+
+    if let Some(page_array) = pages.as_array() {
+        returned_pages = Some(page_array.len());
+        for (fallback_idx, entry) in page_array.iter().enumerate() {
+            let page_index = entry
+                .get("index")
+                .and_then(|v| v.as_u64())
+                .and_then(|v| u32::try_from(v).ok())
+                .unwrap_or(fallback_idx as u32);
+            let page_text = entry
+                .get("markdown")
+                .or_else(|| entry.get("text"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if page_text.trim().is_empty() {
+                empty_page_indices.push(page_index);
+            } else if !has_markdown_tables && text_has_markdown_table(page_text) {
+                has_markdown_tables = true;
+            }
+        }
+    } else if pages_processed > 0 && text.trim().is_empty() {
+        empty_page_indices.push(0);
+    }
+
+    let total_chars = text.chars().count();
+    let missing_pages = returned_pages.is_some_and(|count| count < pages_processed as usize);
+    let truncated = missing_pages || total_chars > MAX_DIAGNOSTIC_TEXT_CHARS;
+
+    OcrDiagnostics {
+        pages_processed,
+        empty_page_indices,
+        total_chars,
+        truncated,
+        has_markdown_tables,
+        provider: provider.to_owned(),
+        model: model.to_owned(),
+    }
+}
+
 /// OCR output and the provider's actual billed page quantity.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct MeteredDocument {
@@ -187,6 +281,9 @@ pub struct MeteredDocument {
     pub document: ExtractedDocument,
     pub pages_processed: u32,
     pub model: String,
+    /// Structured diagnostics derived directly from provider pages (never fabricated confidence).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostics: Option<OcrDiagnostics>,
 }
 
 pub struct MistralVision {
@@ -317,6 +414,12 @@ fn decode_ocr_response(
             })
         })
         .collect::<Vec<_>>();
+    let pages_value = serde_json::Value::Array(page_metadata);
+    let mut diagnostics =
+        compute_ocr_diagnostics(&raw_text, &pages_value, pages, "mistral-ocr", model);
+    if !content_complete {
+        diagnostics.truncated = true;
+    }
     Ok(MeteredDocument {
         content_complete,
         document: ExtractedDocument {
@@ -324,12 +427,13 @@ fn decode_ocr_response(
             doc_type: hint.to_owned(),
             fields: serde_json::json!({
                 "source": "mistral-ocr", "model": model,
-                "pages": page_metadata, "pages_processed": pages,
+                "pages": pages_value, "pages_processed": pages,
             }),
             confidence: None,
         },
         pages_processed: pages,
         model: model.to_owned(),
+        diagnostics: Some(diagnostics),
     })
 }
 
@@ -453,5 +557,39 @@ mod tests {
             )
             .is_err());
         }
+    }
+
+    #[test]
+    fn ocr_diagnostics_reports_tables_empty_pages_and_never_invents_confidence() {
+        let body = serde_json::json!({
+            "model": "mistral-ocr-2505",
+            "pages": [
+                {
+                    "index": 0,
+                    "markdown": "INVOICE #100\n| Item | Qty | Total |\n|---|---|---|\n| Laptop | 2 | 2000 |"
+                },
+                {
+                    "index": 1,
+                    "markdown": "   \n  "
+                }
+            ],
+            "usage_info": {"pages_processed": 2},
+        });
+        let result = decode_ocr_response(
+            &serde_json::to_vec(&body).unwrap(),
+            "mistral-ocr-2505",
+            "invoice",
+            2,
+        )
+        .unwrap();
+        assert_eq!(result.document.confidence, None);
+        let diag = result.diagnostics.expect("diagnostics populated");
+        assert_eq!(diag.pages_processed, 2);
+        assert_eq!(diag.empty_page_indices, vec![1]);
+        assert!(diag.has_markdown_tables);
+        assert!(!diag.truncated);
+        assert_eq!(diag.provider, "mistral-ocr");
+        assert_eq!(diag.model, "mistral-ocr-2505");
+        assert_eq!(diag.total_chars, result.document.raw_text.chars().count());
     }
 }
