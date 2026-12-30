@@ -36,6 +36,12 @@
     justify-content: flex-end;
   }
 }
+/* On a phone, slimmer small buttons keep the title and its actions on one row. */
+@container page-header (max-width: 30rem) {
+  [data-ui="page-header-actions"] [data-slot="button"][data-size="sm"] {
+    padding-inline: 0.5rem;
+  }
+}
 
 [data-ui="page-header-actions"]:is(:empty, :has(> [data-ui="page-composition-action-slot"]:only-child:empty)) {
   display: none;
