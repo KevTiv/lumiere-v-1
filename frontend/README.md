@@ -8,6 +8,7 @@ pnpm (`10.31.0`) + Turborepo monorepo (Node `26.x`) housing the Next.js ERP web 
 | --- | --- |
 | [`web/`](web/README.md) | Next.js ERP web client: module routes in `web/app/(modules)/`, BFF routes in `web/app/api/`, calendar worker (`calendar:worker`), and Playwright E2E suites in `web/tests/`. |
 | [`mobile/`](mobile/README.md) | Mobile companion app. |
+| [`desktop/`](desktop/README.md) | Tauri desktop shell (prototype) that opens the hosted web app. Rust only; not a pnpm workspace package. |
 
 ## Shared Packages (`packages/`)
 
