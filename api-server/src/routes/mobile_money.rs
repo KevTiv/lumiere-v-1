@@ -814,10 +814,13 @@ async fn setup_mobile_money(
     let id_kind = req.identifier_kind.trim().to_ascii_lowercase();
     let (reference_raw, display_number) = match id_kind.as_str() {
         "msisdn" => {
+            // Only MTN's sandbox uses made-up numbers. A Manual wallet is a real
+            // number that customers dial, whatever environment was submitted.
+            let is_test_number = is_sandbox && mode_str == "direct_api";
             let norm =
-                normalize_rwanda_msisdn(&req.identifier, is_sandbox || country_upper != "RW")
+                normalize_rwanda_msisdn(&req.identifier, is_test_number || country_upper != "RW")
                     .map_err(ApiError::BadRequest)?;
-            let display = if is_sandbox {
+            let display = if is_test_number {
                 norm.digits.clone()
             } else {
                 format!("+{}", norm.digits)
@@ -1258,6 +1261,24 @@ async fn update_connection(
         .unwrap_or_else(|| val_enum(existing, "environment", "environment"));
     let (is_sandbox, _env_str, env_variant) = parse_env(&env_raw)?;
 
+    let currency_code = req
+        .currency_code
+        .map(|s| s.trim().to_ascii_uppercase())
+        .unwrap_or_else(|| val_str(existing, "currency_code", "currencyCode").unwrap_or_default());
+    if mode_str == "direct_api" {
+        let country = val_str(existing, "country_code", "countryCode").unwrap_or_default();
+        if !capabilities_for(MobileMoneyProvider::MtnMomo).supports_market_currency(
+            &country,
+            &currency_code,
+            is_sandbox,
+        ) {
+            return Err(ApiError::BadRequest(format!(
+                "MTN MoMo {} does not support a {currency_code} wallet",
+                if is_sandbox { "sandbox" } else { "live" }
+            )));
+        }
+    }
+
     let creds_ref = credentials_reference_for(organization_id, company_id, payment_account_id);
     let wh_ref = webhook_secret_reference_for(organization_id, company_id, payment_account_id);
 
@@ -1358,10 +1379,6 @@ async fn update_connection(
         }
     }
 
-    let currency_code = req
-        .currency_code
-        .map(|s| s.trim().to_ascii_uppercase())
-        .unwrap_or_else(|| val_str(existing, "currency_code", "currencyCode").unwrap_or_default());
     let target_env = req.target_environment.unwrap_or_else(|| {
         if is_sandbox {
             "sandbox".to_string()

@@ -743,10 +743,12 @@
     },
     "roles": {
       "groups": {
-        "inventoryOperations": "Inventory operations"
+        "inventoryOperations": "Inventory operations",
+        "customerMessaging": "Customer messaging"
       },
       "resources": {
-        "replenishmentRule": "Restocking rules"
+        "replenishmentRule": "Restocking rules",
+        "operationalMessage": "Customer messages"
       },
       "actions": {
         "read": "read",
@@ -759,7 +761,8 @@
         "post": "post",
         "reverse": "reverse",
         "reconcile": "reconcile",
-        "cancel": "cancel"
+        "cancel": "cancel",
+        "send": "send"
       },
       "title": "Roles",
       "description": "Configure roles and their associated permissions using Casbin-style policies",

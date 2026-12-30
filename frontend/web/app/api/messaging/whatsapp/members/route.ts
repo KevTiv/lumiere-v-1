@@ -4,7 +4,7 @@ import { FacebookAdsApi } from "facebook-nodejs-business-sdk"
 import { z } from "zod"
 import { resolveApiServerBaseUrl } from "@/lib/api-server-forward"
 import { resolveRequestCredentials } from "@/lib/auth-credentials"
-import { validId } from "@/lib/meta-whatsapp"
+import { validId, whatsappSendEnabled } from "@/lib/meta-whatsapp"
 import { readWorkCommand, sameOriginWorkRequest } from "@/lib/work-bridge-request"
 
 export const runtime = "nodejs"
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
   if (!authorization) return json({ error: "denied" }, 401)
   const base = resolveApiServerBaseUrl()
   const secret = process.env.LUMIERE_WORK_BRIDGE_SECRET
-  if (!base || !secret || secret.length < 32 || process.env.LUMIERE_WHATSAPP_SEND_ENABLED !== "true")
+  if (!base || !secret || secret.length < 32 || !whatsappSendEnabled())
     return json({ error: "disabled" }, 503)
   const query = new URLSearchParams({ organizationId, companyId, accountId, grantId })
   async function verify(requestHash?: string) {

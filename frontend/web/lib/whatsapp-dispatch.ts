@@ -55,6 +55,30 @@ export const whatsappSendSchema = z.object({
   canAutomaticallyRetry: z.literal(false),
 })
 
+const gapsSchema = z.array(z.object({ code: z.string(), message: z.string() }))
+
+const whatsappConnectionSchema = z.object({
+  accountId: z.string(),
+  connected: z.boolean(),
+  missing: gapsSchema,
+  sendingReady: z.boolean(),
+  sendingMissing: gapsSchema,
+})
+
+/** Links this server to the sender. Throws with everything still to be fixed. */
+export async function connectWhatsApp(accountId: string, companyId: string): Promise<string> {
+  const result = await whatsappRequest(
+    `/api/whatsapp/accounts/${encodeURIComponent(accountId)}/connect`,
+    whatsappConnectionSchema,
+    { method: "POST", body: JSON.stringify({ companyId }) },
+  )
+  const list = (gaps: z.infer<typeof gapsSchema>) => gaps.map((gap) => gap.message).join(" ")
+  if (!result.connected) throw new Error(`Not connected yet. ${list(result.missing)}`)
+  return result.sendingReady
+    ? "WhatsApp is connected. It can receive and send messages."
+    : `WhatsApp is connected and can receive messages. Before sending: ${list(result.sendingMissing)}`
+}
+
 export type WhatsAppChoice =
   | { mode: "reply" }
   | { mode: "template"; templateId: string; parameters: string[] }

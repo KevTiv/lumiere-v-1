@@ -69,6 +69,7 @@ export function RoleManagement() {
     reverse: t("settings.roles.actions.reverse"),
     reconcile: t("settings.roles.actions.reconcile"),
     cancel: t("settings.roles.actions.cancel"),
+    send: t("settings.roles.actions.send"),
   }
   const actionLabel = (action: Action) => actionLabels[action] ?? action
   const { confirm: confirmDialog, dialog: confirmDialogNode } = useConfirmDialog()

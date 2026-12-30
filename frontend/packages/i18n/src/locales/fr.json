@@ -1753,9 +1753,23 @@
         "connectionSection": "Connexion à l'API MTN MoMo",
         "mode": "Mode de connexion",
         "environment": "Environnement",
+        "environmentHint": "Pour recevoir de vrais paiements, enregistrez un portefeuille Manuel, puis choisissez Modifier une fois approuvé par MTN.",
         "subscriptionKey": "Clé principale d'encaissement (Ocp-Apim-Subscription-Key)",
         "apiUser": "Utilisateur API (UUID)",
         "apiKey": "Clé API"
+      },
+      "momoEdit": {
+        "title": "Modifier le portefeuille MTN MoMo",
+        "submit": "Enregistrer les modifications",
+        "keepSaved": "Laissez vide pour conserver la valeur enregistrée",
+        "liveUnavailable": "Les demandes de paiement pour les portefeuilles en RWF ne sont pas encore activées sur ce système.",
+        "manual": "Manuel",
+        "directSandbox": "API MTN, bac à sable (test, EUR)",
+        "directLive": "API MTN, réel (vrais paiements, RWF)",
+        "approvalReference": "Référence d'approbation MTN",
+        "approvedBy": "Approuvé par",
+        "evidenceReference": "Emplacement de la preuve du test en bac à sable",
+        "sandboxVerified": "Un paiement en bac à sable a été testé avec succès"
       },
       "momoRequest": {
         "title": "Demander un paiement MTN MoMo",
@@ -19250,10 +19264,12 @@
     },
     "roles": {
       "groups": {
-        "inventoryOperations": "Opérations de stock"
+        "inventoryOperations": "Opérations de stock",
+        "customerMessaging": "Messagerie client"
       },
       "resources": {
-        "replenishmentRule": "Règles de réapprovisionnement"
+        "replenishmentRule": "Règles de réapprovisionnement",
+        "operationalMessage": "Messages clients"
       },
       "actions": {
         "read": "lire",
@@ -19266,7 +19282,8 @@
         "post": "comptabiliser",
         "reverse": "contrepasser",
         "reconcile": "rapprocher",
-        "cancel": "annuler"
+        "cancel": "annuler",
+        "send": "envoyer"
       },
       "title": "Rôles",
       "description": "Configurer les rôles et leurs permissions associées à l'aide de politiques de type Casbin",

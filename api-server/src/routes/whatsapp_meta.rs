@@ -2,7 +2,9 @@
 //! A 200 acknowledges durable storage, not delivery or financial settlement.
 mod attachment_review;
 mod closing_board;
+mod connect;
 mod connection;
+mod health;
 mod inbound;
 mod missing_report_followup;
 mod operator;
@@ -181,6 +183,7 @@ pub fn router() -> Router<Arc<AppState>> {
             get(verify_webhook).post(receive_webhook),
         )
         .merge(operator::router())
+        .merge(connect::router())
         .merge(attachment_review::router())
         .merge(missing_report_followup::router())
         .merge(closing_board::router())
@@ -212,14 +215,22 @@ pub(crate) async fn run_worker() -> anyhow::Result<()> {
         anyhow::bail!("STDB_SERVER_TOKEN is required for provider account resolution");
     }
     let state = AppState::new(config);
+    let health = health::Health::default();
+    let port = health::port(std::env::var(health::PORT_ENV).ok().as_deref())?;
+    health::serve(port, health.clone()).await?;
     loop {
         let lease = match store::claim(pool).await {
-            Ok(Some(lease)) => lease,
+            Ok(Some(lease)) => {
+                health.success();
+                lease
+            }
             Ok(None) => {
+                health.success();
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 continue;
             }
             Err(_) => {
+                health.failure();
                 tracing::error!("whatsapp inbox claim failed");
                 tokio::time::sleep(Duration::from_secs(5)).await;
                 continue;

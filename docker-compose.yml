@@ -16,7 +16,8 @@ services:
       KONG_PG_DATABASE: lumiere_kong
       KONG_PG_USER: lumiere_kong
       KONG_PG_PASSWORD: ${KONG_PG_PASSWORD:?set a dedicated KONG_PG_PASSWORD}
-      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      # The named format keeps payment callback secrets out of the log.
+      KONG_PROXY_ACCESS_LOG: /dev/stdout lumiere
       KONG_ADMIN_ACCESS_LOG: /dev/stdout
       KONG_PROXY_ERROR_LOG: /dev/stderr
       KONG_ADMIN_ERROR_LOG: /dev/stderr
@@ -120,6 +121,21 @@ services:
       LUMIERE_REPORT_S3_ACCESS_KEY_ID: ${LUMIERE_REPORT_S3_ACCESS_KEY_ID:?set LUMIERE_REPORT_S3_ACCESS_KEY_ID}
       LUMIERE_REPORT_S3_SECRET_ACCESS_KEY: ${LUMIERE_REPORT_S3_SECRET_ACCESS_KEY:?set LUMIERE_REPORT_S3_SECRET_ACCESS_KEY}
       LUMIERE_REPORT_S3_PREFIX: ${LUMIERE_REPORT_S3_PREFIX:-}
+      # WhatsApp and MTN MoMo stay off until these are set. See
+      # docs/plans/alpha-whatsapp-momo-tenant-activation.md.
+      LUMIERE_WHATSAPP_META_ENABLED: ${LUMIERE_WHATSAPP_META_ENABLED:-0}
+      LUMIERE_WHATSAPP_SEND_ENABLED: ${LUMIERE_WHATSAPP_SEND_ENABLED:-0}
+      LUMIERE_WHATSAPP_GRAPH_VERSION: ${LUMIERE_WHATSAPP_GRAPH_VERSION:-}
+      LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET: ${LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET:-}
+      LUMIERE_WHATSAPP_META_VERIFY_TOKEN: ${LUMIERE_WHATSAPP_META_VERIFY_TOKEN:-}
+      LUMIERE_WHATSAPP_ACCOUNT_TOKENS: ${LUMIERE_WHATSAPP_ACCOUNT_TOKENS:-}
+      LUMIERE_WHATSAPP_TIMEZONES: ${LUMIERE_WHATSAPP_TIMEZONES:-}
+      LUMIERE_WHATSAPP_PERMITTED_RECIPIENTS: ${LUMIERE_WHATSAPP_PERMITTED_RECIPIENTS:-}
+      LUMIERE_WHATSAPP_STAFF_BINDINGS: ${LUMIERE_WHATSAPP_STAFF_BINDINGS:-}
+      LUMIERE_MOMO_ENABLED: ${LUMIERE_MOMO_ENABLED:-0}
+      LUMIERE_MOMO_LIVE_COLLECTION_ENABLED: ${LUMIERE_MOMO_LIVE_COLLECTION_ENABLED:-0}
+      LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY: ${LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY:-}
+      LUMIERE_PUBLIC_API_BASE_URL: ${LUMIERE_PUBLIC_API_BASE_URL:-}
       LUMIERE_DOCUMENT_BLOB_DIR: /var/lib/lumiere/document-blobs
       # Cold-tier storage (docs/plans/sliding-window-cold-tier.md). Readiness and
       # PG-backed reads fail closed when this durable store is unavailable.
@@ -201,6 +217,68 @@ services:
       - /tmp:size=32m,noexec,nosuid
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  # Optional. Run each worker once with --migrate before starting its profile.
+  whatsapp-inbox-worker:
+    profiles: [whatsapp]
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+      args:
+        BIN: whatsapp-inbox-worker
+    environment:
+      NODE_ENV: production
+      STDB_HOST: ${STDB_HOST:-https://maincloud.spacetimedb.com}
+      STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE}
+      # Same identity as api-server: it is the one linked to the tenant's account.
+      STDB_SERVER_TOKEN: ${STDB_SERVER_TOKEN:?set STDB_SERVER_TOKEN}
+      LUMIERE_CELL_ID: ${LUMIERE_CELL_ID:?set LUMIERE_CELL_ID}
+      LUMIERE_PLACEMENT_GENERATION: ${LUMIERE_PLACEMENT_GENERATION:?set LUMIERE_PLACEMENT_GENERATION}
+      LUMIERE_DURABLE_STORE_ID: ${LUMIERE_DURABLE_STORE_ID:?set LUMIERE_DURABLE_STORE_ID}
+      PG_HOST: ${PG_HOST:-}
+      PG_PORT: ${PG_PORT:-5432}
+      PG_DATABASE: ${PG_DATABASE:-lumiere}
+      PG_USER: ${PG_USER:-lumiere}
+      PG_PASSWORD: ${PG_PASSWORD:-}
+      PG_TLS_MODE: ${PG_TLS_MODE:-require}
+      LUMIERE_WHATSAPP_META_ENABLED: ${LUMIERE_WHATSAPP_META_ENABLED:-0}
+      LUMIERE_WHATSAPP_ACCOUNT_TOKENS: ${LUMIERE_WHATSAPP_ACCOUNT_TOKENS:-}
+      LUMIERE_WHATSAPP_WORKER_PORT: 8097
+    expose:
+      - "8097"
+    restart: unless-stopped
+
+  payment-integration-worker:
+    profiles: [momo]
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+      args:
+        BIN: payment-integration-worker
+    environment:
+      NODE_ENV: production
+      STDB_HOST: ${STDB_HOST:-https://maincloud.spacetimedb.com}
+      STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE}
+      # Same identity as api-server: it is the one linked to the tenant's account.
+      STDB_SERVER_TOKEN: ${STDB_SERVER_TOKEN:?set STDB_SERVER_TOKEN}
+      LUMIERE_CELL_ID: ${LUMIERE_CELL_ID:?set LUMIERE_CELL_ID}
+      LUMIERE_PLACEMENT_GENERATION: ${LUMIERE_PLACEMENT_GENERATION:?set LUMIERE_PLACEMENT_GENERATION}
+      LUMIERE_DURABLE_STORE_ID: ${LUMIERE_DURABLE_STORE_ID:?set LUMIERE_DURABLE_STORE_ID}
+      PG_HOST: ${PG_HOST:-}
+      PG_PORT: ${PG_PORT:-5432}
+      PG_DATABASE: ${PG_DATABASE:-lumiere}
+      PG_USER: ${PG_USER:-lumiere}
+      PG_PASSWORD: ${PG_PASSWORD:-}
+      PG_TLS_MODE: ${PG_TLS_MODE:-require}
+      LUMIERE_PAYMENT_WORKER_ENABLED: ${LUMIERE_PAYMENT_WORKER_ENABLED:-0}
+      LUMIERE_PAYMENT_WORKER_OPT_IN_MIGRATION: ${LUMIERE_PAYMENT_WORKER_OPT_IN_MIGRATION:-0}
+      LUMIERE_MOMO_ENABLED: ${LUMIERE_MOMO_ENABLED:-0}
+      LUMIERE_MOMO_LIVE_COLLECTION_ENABLED: ${LUMIERE_MOMO_LIVE_COLLECTION_ENABLED:-0}
+      LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY: ${LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY:-}
+      LUMIERE_PAYMENT_WORKER_PORT: 8096
+    expose:
+      - "8096"
     restart: unless-stopped
 
   receipt-worker:

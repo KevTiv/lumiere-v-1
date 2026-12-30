@@ -20,6 +20,13 @@ describe("RBAC action vocabulary", () => {
     })
   })
 
+  it("lets a role be given the exact permission WhatsApp sending needs", () => {
+    expect(parsePermissionString("operational_message:send")).toEqual({ resource: "operational_message", action: "send" })
+    expect(actionsMatch("write", "send")).toBe(false)
+    expect(resourceGroups.flatMap((group) => group.resources).find((r) => r.resource === "operational_message")?.actions).toContain("send")
+    expect(defaultRoles.flatMap((role) => role.permissions).filter((rule) => rule.resource === "operational_message")).toEqual([])
+  })
+
   it("requires an exact or wildcard rule for admin actions", () => {
     expect(actionsMatch("manage", "admin")).toBe(false)
     expect(actionsMatch("admin", "admin")).toBe(true)

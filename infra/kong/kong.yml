@@ -374,6 +374,18 @@ services:
         strip_path: false
     plugins: *domain_plugins
 
+  # MTN posts payment notices here. The last segment is a per-wallet secret, so
+  # log-format.conf removes it from the access log. api-server also accepts PUT,
+  # which MTN may use.
+  - name: mtn-momo-callback
+    url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__
+    routes:
+      - name: mtn-momo-callback
+        paths: ['~/v1/webhooks/payments/mtn-momo/[1-9][0-9]*/[A-Za-z0-9_-]+$']
+        methods: [POST, PUT]
+        strip_path: false
+    plugins: *domain_plugins
+
   - name: api-realtime
     url: http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__/v1/realtime
     routes:

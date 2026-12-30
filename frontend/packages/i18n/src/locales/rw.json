@@ -1753,9 +1753,23 @@
         "connectionSection": "Ihuza rya API ya MTN MoMo",
         "mode": "Uburyo bw'ihuza",
         "environment": "Imikorere y'urubuga",
+        "environmentHint": "Kugira ngo wakire ubwishyu nyakuri, bika konti ikoreshwa n'intoki, hanyuma uhitemo Hindura MTN imaze kukwemerera.",
         "subscriptionKey": "Urufunguzo rw'ibanze rwo kwishyuza (Ocp-Apim-Subscription-Key)",
         "apiUser": "Ukoresha API (UUID)",
         "apiKey": "Urufunguzo rwa API"
+      },
+      "momoEdit": {
+        "title": "Hindura konti ya MTN MoMo",
+        "submit": "Bika impinduka",
+        "keepSaved": "Siga ubusa kugira ngo ugumane ibyabitswe",
+        "liveUnavailable": "Ubusabe bwo kwishyura kuri konti za RWF ntiburafungurwa muri iyi sisitemu.",
+        "manual": "Bikorwa n'intoki",
+        "directSandbox": "API ya MTN, igerageza (EUR)",
+        "directLive": "API ya MTN, nyakuri (ubwishyu nyakuri, RWF)",
+        "approvalReference": "Nimero y'icyemezo cya MTN",
+        "approvedBy": "Byemejwe na",
+        "evidenceReference": "Aho icyemezo cy'igerageza kibitse",
+        "sandboxVerified": "Ubwishyu bw'igerageza bwagenze neza"
       },
       "momoRequest": {
         "title": "Saba ubwishyu bwa MTN MoMo",
@@ -19250,10 +19264,12 @@
     },
     "roles": {
       "groups": {
-        "inventoryOperations": "Ibikorwa by'ububiko"
+        "inventoryOperations": "Ibikorwa by'ububiko",
+        "customerMessaging": "Ubutumwa bw'abakiliya"
       },
       "resources": {
-        "replenishmentRule": "Amategeko yo kongera ububiko"
+        "replenishmentRule": "Amategeko yo kongera ububiko",
+        "operationalMessage": "Ubutumwa bw'abakiliya"
       },
       "actions": {
         "read": "gusoma",
@@ -19266,7 +19282,8 @@
         "post": "kwemeza mu bitabo",
         "reverse": "gusubiza inyuma",
         "reconcile": "guhuza",
-        "cancel": "guhagarika"
+        "cancel": "guhagarika",
+        "send": "kohereza"
       },
       "title": "Inshingano",
       "description": "Gena inshingano n'uburenganzira bijyana hakoreshejwe amategeko yo mu bwoko bwa Casbin",

@@ -86,13 +86,29 @@ export interface NormalizedCitation {
   quote: string
 }
 
+/** Fields read from a document row. Rows arrive in either naming style. */
+export interface TriageSourceDocument {
+  id?: unknown
+  name?: unknown
+  fileName?: unknown
+  file_name?: unknown
+  mimetype?: unknown
+  mimeType?: unknown
+  fileSize?: unknown
+  file_size?: unknown
+  resModel?: unknown
+  res_model?: unknown
+  isDeleted?: unknown
+  is_deleted?: unknown
+}
+
 export interface UnlinkedDocumentSummary {
   id: number
   name: string
   fileName: string
   mimetype: string
   fileSize: number | null
-  raw: Record<string, unknown>
+  raw: TriageSourceDocument
 }
 
 const KNOWN_CARD_FLOWS: ReadonlySet<PlanFlowKind> = new Set<PlanFlowKind>([
@@ -925,17 +941,17 @@ function parseDocumentId(raw: unknown): number | null {
   return null
 }
 
-function isTruthyDeleted(doc: Record<string, unknown>): boolean {
+function isTruthyDeleted(doc: TriageSourceDocument): boolean {
   return doc.isDeleted === true || doc.is_deleted === true
 }
 
-function hasLinkedResModel(doc: Record<string, unknown>): boolean {
+function hasLinkedResModel(doc: TriageSourceDocument): boolean {
   const resModel = doc.resModel ?? doc.res_model
   return typeof resModel === "string" && resModel.trim().length > 0
 }
 
 export function filterUnlinkedDocuments(
-  documents: readonly Record<string, unknown>[],
+  documents: readonly TriageSourceDocument[],
 ): UnlinkedDocumentSummary[] {
   const out: UnlinkedDocumentSummary[] = []
   for (const doc of documents) {

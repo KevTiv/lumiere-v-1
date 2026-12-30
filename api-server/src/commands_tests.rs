@@ -221,6 +221,17 @@ fn payment_provider_commands_stay_off_the_generic_session_surface() {
     }
 }
 
+#[test]
+fn whatsapp_principal_registration_stays_off_the_generic_session_surface() {
+    let reducer = "register_crm_provider_principal";
+    let contract =
+        fixed_denied_params_contract(reducer, "RegisterCrmProviderPrincipalParams").unwrap();
+    assert!(session_reducer_contract(reducer).is_err());
+    assert!(session_operation_contract(contract.contract_operation_id).is_err());
+    assert!(payment_provider_session_contract(reducer).is_err());
+    assert!(fixed_denied_params_contract(reducer, "OtherParams").is_err());
+}
+
 #[tokio::test]
 async fn payment_provider_commands_recheck_company_and_use_only_the_actor_credential() {
     use axum::{extract::Path, http::HeaderMap, routing::post, Router};
@@ -299,6 +310,13 @@ async fn payment_provider_commands_recheck_company_and_use_only_the_actor_creden
             Err(ApiError::Forbidden(_))
         ));
     }
+    dispatch_crm_provider_principal_registration(&state, &session, 42, 9, "0xabc")
+        .await
+        .expect("whatsapp principal");
+    assert!(matches!(
+        dispatch_crm_provider_principal_registration(&state, &session, 43, 9, "abc").await,
+        Err(ApiError::Forbidden(_))
+    ));
     assert!(dispatch_payment_provider_command(
         &state,
         &session,
@@ -308,10 +326,14 @@ async fn payment_provider_commands_recheck_company_and_use_only_the_actor_creden
     )
     .await
     .is_err());
-    let expected: Vec<_> = PAYMENT_PROVIDER_COMMANDS
+    let mut expected: Vec<_> = PAYMENT_PROVIDER_COMMANDS
         .iter()
         .map(|reducer| (reducer.to_string(), json!([7, {"probe": 1}])))
         .collect();
+    expected.push((
+        "register_crm_provider_principal".into(),
+        json!([7, {"provider_account_id": 9, "executor_identity": {"__identity__": "0xabc"}}]),
+    ));
     assert_eq!(*calls.lock().expect("calls"), expected);
     server.abort();
 }

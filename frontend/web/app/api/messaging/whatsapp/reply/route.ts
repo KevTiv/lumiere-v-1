@@ -4,7 +4,7 @@ import { z } from "zod"
 import { resolveRequestCredentials } from "@/lib/auth-credentials"
 import { resolveApiServerBaseUrl } from "@/lib/api-server-forward"
 import { sameOriginWorkRequest, readWorkCommand } from "@/lib/work-bridge-request"
-import { validId } from "@/lib/meta-whatsapp"
+import { validId, whatsappSendEnabled } from "@/lib/meta-whatsapp"
 
 export const runtime = "nodejs"
 
@@ -79,7 +79,7 @@ export async function POST(request: Request) {
   const base = resolveApiServerBaseUrl()
   const secret = process.env.LUMIERE_WORK_BRIDGE_SECRET
   if (!base || !secret || secret.length < 32 || secret.trim() !== secret ||
-    (req.action !== "status" && req.action !== "history" && process.env.LUMIERE_WHATSAPP_SEND_ENABLED !== "true"))
+    (req.action !== "status" && req.action !== "history" && !whatsappSendEnabled()))
     return json({ error: "disabled" }, 503)
   const { authorization } = await resolveRequestCredentials(request)
   if (!authorization) return json({ error: "denied" }, 401)

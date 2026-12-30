@@ -15,6 +15,13 @@ import {
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@lumiere/ui/components/select"
 import { cn } from "@/lib/utils"
 import {
   useAnalyzeDocumentTriage,
@@ -40,6 +47,7 @@ import {
   type AttachExistingDraft,
   type ExpenseDraft,
   type ReferenceOnlyDraft,
+  type TriageSourceDocument,
   type TriageValidationErrors,
   type VendorBillDraft,
 } from "@/lib/document-triage-model"
@@ -47,8 +55,8 @@ import {
 export interface DocumentTriagePanelProps {
   organizationId: bigint
   companyId: number | null
-  documents: Record<string, unknown>[]
-  onOpenViewer?: (doc: Record<string, unknown>) => void
+  documents: readonly TriageSourceDocument[]
+  onOpenViewer?: (doc: TriageSourceDocument) => void
   onCompleted?: () => void
 }
 
@@ -99,8 +107,56 @@ const FALLBACK_RECORD_MODELS: ReadonlyArray<{ value: string; label: string }> = 
   { value: "hr_payslip", label: "Payslip" },
 ]
 
-const SELECT_CLASSES =
-  "h-(--control-height) w-full min-w-0 rounded-(--control-radius) border border-input bg-card px-2.5 py-(--control-padding-y) text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
+const NO_SELECTION = "none"
+
+/** The shared Select has no empty value, so "" maps to a named choice. */
+function TriageSelect({
+  id,
+  value,
+  emptyLabel,
+  options,
+  onValueChange,
+  ...aria
+}: {
+  id?: string
+  value: string
+  emptyLabel: string
+  options: ReadonlyArray<{ value: string; label: string }>
+  onValueChange: (value: string) => void
+  "aria-label"?: string
+  "aria-invalid"?: boolean
+  "aria-describedby"?: string
+}) {
+  return (
+    <Select
+      value={value || NO_SELECTION}
+      onValueChange={(next) => onValueChange(next === NO_SELECTION ? "" : next)}
+    >
+      <SelectTrigger
+        id={id}
+        className={cn("w-full", aria["aria-invalid"] && "border-destructive")}
+        {...aria}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NO_SELECTION}>{emptyLabel}</SelectItem>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function recordOptions(items: readonly ScopedCandidateDto[]) {
+  return items.map((item) => ({
+    value: String(item.recordId),
+    label: candidateOptionLabel(item),
+  }))
+}
 
 const TEXTAREA_CLASSES =
   "w-full min-w-0 rounded-(--control-radius) border border-input bg-card px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60"
@@ -745,31 +801,22 @@ export function DocumentTriagePanel({
                       >
                         Vendor
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-bill-vendor"
                         value={vendorBill.partnerId}
                         aria-invalid={Boolean(errors.partnerId)}
                         aria-describedby={
                           errors.partnerId ? "triage-bill-vendor-err" : undefined
                         }
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setVendorBill((prev) => ({
                             ...prev,
-                            partnerId: e.target.value,
+                            partnerId: value,
                           }))
                         }
-                        className={cn(
-                          SELECT_CLASSES,
-                          errors.partnerId && "border-destructive",
-                        )}
-                      >
-                        <option value="">Select vendor…</option>
-                        {analysis.grounding.vendors.map((item) => (
-                          <option key={item.candidateId} value={String(item.recordId)}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Select vendor…"
+                        options={recordOptions(analysis.grounding.vendors)}
+                      />
                       <FieldError
                         id="triage-bill-vendor-err"
                         message={errors.partnerId}
@@ -783,31 +830,22 @@ export function DocumentTriagePanel({
                       >
                         Purchase journal
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-bill-journal"
                         value={vendorBill.journalId}
                         aria-invalid={Boolean(errors.journalId)}
                         aria-describedby={
                           errors.journalId ? "triage-bill-journal-err" : undefined
                         }
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setVendorBill((prev) => ({
                             ...prev,
-                            journalId: e.target.value,
+                            journalId: value,
                           }))
                         }
-                        className={cn(
-                          SELECT_CLASSES,
-                          errors.journalId && "border-destructive",
-                        )}
-                      >
-                        <option value="">Select journal…</option>
-                        {analysis.grounding.journals.map((item) => (
-                          <option key={item.candidateId} value={String(item.recordId)}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Select journal…"
+                        options={recordOptions(analysis.grounding.journals)}
+                      />
                       <FieldError
                         id="triage-bill-journal-err"
                         message={errors.journalId}
@@ -821,7 +859,7 @@ export function DocumentTriagePanel({
                       >
                         Payable account
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-bill-payable"
                         value={vendorBill.payableAccountId}
                         aria-invalid={Boolean(errors.payableAccountId)}
@@ -830,24 +868,15 @@ export function DocumentTriagePanel({
                             ? "triage-bill-payable-err"
                             : undefined
                         }
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setVendorBill((prev) => ({
                             ...prev,
-                            payableAccountId: e.target.value,
+                            payableAccountId: value,
                           }))
                         }
-                        className={cn(
-                          SELECT_CLASSES,
-                          errors.payableAccountId && "border-destructive",
-                        )}
-                      >
-                        <option value="">Select payable account…</option>
-                        {analysis.grounding.payableAccounts.map((item) => (
-                          <option key={item.candidateId} value={String(item.recordId)}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Select payable account…"
+                        options={recordOptions(analysis.grounding.payableAccounts)}
+                      />
                       <FieldError
                         id="triage-bill-payable-err"
                         message={errors.payableAccountId}
@@ -861,7 +890,7 @@ export function DocumentTriagePanel({
                       >
                         Currency
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-bill-currency"
                         value={vendorBill.currencyId}
                         aria-invalid={Boolean(errors.currencyId)}
@@ -870,24 +899,15 @@ export function DocumentTriagePanel({
                             ? "triage-bill-currency-err"
                             : undefined
                         }
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setVendorBill((prev) => ({
                             ...prev,
-                            currencyId: e.target.value,
+                            currencyId: value,
                           }))
                         }
-                        className={cn(
-                          SELECT_CLASSES,
-                          errors.currencyId && "border-destructive",
-                        )}
-                      >
-                        <option value="">Select currency…</option>
-                        {analysis.grounding.currencies.map((item) => (
-                          <option key={item.candidateId} value={String(item.recordId)}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Select currency…"
+                        options={recordOptions(analysis.grounding.currencies)}
+                      />
                       <FieldError
                         id="triage-bill-currency-err"
                         message={errors.currencyId}
@@ -1034,32 +1054,18 @@ export function DocumentTriagePanel({
                                   />
                                 </td>
                                 <td className="px-2 py-2 space-y-1">
-                                  <select
+                                  <TriageSelect
                                     aria-label={`Line ${idx + 1} expense account`}
                                     value={line.expenseAccountId}
                                     aria-invalid={Boolean(acctErr)}
-                                    onChange={(e) =>
+                                    onValueChange={(value) =>
                                       updateVendorBillLine(idx, {
-                                        expenseAccountId: e.target.value,
+                                        expenseAccountId: value,
                                       })
                                     }
-                                    className={cn(
-                                      SELECT_CLASSES,
-                                      acctErr && "border-destructive",
-                                    )}
-                                  >
-                                    <option value="">Select account…</option>
-                                    {analysis.grounding.expenseAccounts.map(
-                                      (acct) => (
-                                        <option
-                                          key={acct.candidateId}
-                                          value={String(acct.recordId)}
-                                        >
-                                          {candidateOptionLabel(acct)}
-                                        </option>
-                                      ),
-                                    )}
-                                  </select>
+                                    emptyLabel="Select account…"
+                                    options={recordOptions(analysis.grounding.expenseAccounts)}
+                                  />
                                   <FieldError
                                     id={`triage-line-acct-err-${idx}`}
                                     message={acctErr}
@@ -1124,26 +1130,17 @@ export function DocumentTriagePanel({
                                   />
                                 </td>
                                 <td className="px-2 py-2">
-                                  <select
+                                  <TriageSelect
                                     aria-label={`Line ${idx + 1} tax`}
                                     value={line.taxId}
-                                    onChange={(e) =>
+                                    onValueChange={(value) =>
                                       updateVendorBillLine(idx, {
-                                        taxId: e.target.value,
+                                        taxId: value,
                                       })
                                     }
-                                    className={SELECT_CLASSES}
-                                  >
-                                    <option value="">No tax</option>
-                                    {analysis.grounding.taxes.map((tax) => (
-                                      <option
-                                        key={tax.candidateId}
-                                        value={String(tax.recordId)}
-                                      >
-                                        {candidateOptionLabel(tax)}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    emptyLabel="No tax"
+                                    options={recordOptions(analysis.grounding.taxes)}
+                                  />
                                 </td>
                                 <td className="px-2.5 py-2 text-right font-medium tabular-nums text-foreground">
                                   <div>
@@ -1203,31 +1200,22 @@ export function DocumentTriagePanel({
                       >
                         Employee
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-exp-employee"
                         value={expense.employeeId}
                         aria-invalid={Boolean(errors.employeeId)}
                         aria-describedby={
                           errors.employeeId ? "triage-exp-employee-err" : undefined
                         }
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setExpense((prev) => ({
                             ...prev,
-                            employeeId: e.target.value,
+                            employeeId: value,
                           }))
                         }
-                        className={cn(
-                          SELECT_CLASSES,
-                          errors.employeeId && "border-destructive",
-                        )}
-                      >
-                        <option value="">Select employee…</option>
-                        {analysis.grounding.employees.map((item) => (
-                          <option key={item.candidateId} value={String(item.recordId)}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Select employee…"
+                        options={recordOptions(analysis.grounding.employees)}
+                      />
                       <FieldError
                         id="triage-exp-employee-err"
                         message={errors.employeeId}
@@ -1241,31 +1229,22 @@ export function DocumentTriagePanel({
                       >
                         Currency
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-exp-currency"
                         value={expense.currencyId}
                         aria-invalid={Boolean(errors.currencyId)}
                         aria-describedby={
                           errors.currencyId ? "triage-exp-currency-err" : undefined
                         }
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setExpense((prev) => ({
                             ...prev,
-                            currencyId: e.target.value,
+                            currencyId: value,
                           }))
                         }
-                        className={cn(
-                          SELECT_CLASSES,
-                          errors.currencyId && "border-destructive",
-                        )}
-                      >
-                        <option value="">Select currency…</option>
-                        {analysis.grounding.currencies.map((item) => (
-                          <option key={item.candidateId} value={String(item.recordId)}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Select currency…"
+                        options={recordOptions(analysis.grounding.currencies)}
+                      />
                       <FieldError
                         id="triage-exp-currency-err"
                         message={errors.currencyId}
@@ -1415,24 +1394,18 @@ export function DocumentTriagePanel({
                       >
                         Expense category (optional)
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-exp-category"
                         value={expense.categoryId}
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setExpense((prev) => ({
                             ...prev,
-                            categoryId: e.target.value,
+                            categoryId: value,
                           }))
                         }
-                        className={SELECT_CLASSES}
-                      >
-                        <option value="">No category</option>
-                        {analysis.grounding.expenseCategories.map((item) => (
-                          <option key={item.candidateId} value={String(item.recordId)}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="No category"
+                        options={recordOptions(analysis.grounding.expenseCategories)}
+                      />
                     </div>
 
                     <div className="space-y-1">
@@ -1442,24 +1415,18 @@ export function DocumentTriagePanel({
                       >
                         Expense sheet (optional)
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-exp-sheet"
                         value={expense.expenseSheetId}
-                        onChange={(e) =>
+                        onValueChange={(value) =>
                           setExpense((prev) => ({
                             ...prev,
-                            expenseSheetId: e.target.value,
+                            expenseSheetId: value,
                           }))
                         }
-                        className={SELECT_CLASSES}
-                      >
-                        <option value="">Standalone expense</option>
-                        {analysis.grounding.expenseSheets.map((item) => (
-                          <option key={item.candidateId} value={String(item.recordId)}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Standalone expense"
+                        options={recordOptions(analysis.grounding.expenseSheets)}
+                      />
                     </div>
                   </div>
 
@@ -1485,15 +1452,15 @@ export function DocumentTriagePanel({
                       >
                         Record type
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-attach-model"
                         value={attachExisting.resModel}
                         aria-invalid={Boolean(errors.resModel)}
                         aria-describedby={
                           errors.resModel ? "triage-attach-model-err" : undefined
                         }
-                        onChange={(e) => {
-                          const nextModel = e.target.value
+                        onValueChange={(value) => {
+                          const nextModel = value
                           const firstMatch =
                             analysis.grounding.existingRecords.find(
                               (item) => item.entityType === nextModel,
@@ -1505,18 +1472,9 @@ export function DocumentTriagePanel({
                             resId: firstMatch ? String(firstMatch.recordId) : "",
                           }))
                         }}
-                        className={cn(
-                          SELECT_CLASSES,
-                          errors.resModel && "border-destructive",
-                        )}
-                      >
-                        <option value="">Select record type…</option>
-                        {attachModelOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Select record type…"
+                        options={attachModelOptions}
+                      />
                       <FieldError
                         id="triage-attach-model-err"
                         message={errors.resModel}
@@ -1530,15 +1488,15 @@ export function DocumentTriagePanel({
                       >
                         Target record
                       </label>
-                      <select
+                      <TriageSelect
                         id="triage-attach-record"
                         value={attachExisting.selectedCandidateId}
                         aria-invalid={Boolean(errors.resId)}
                         aria-describedby={
                           errors.resId ? "triage-attach-record-err" : undefined
                         }
-                        onChange={(e) => {
-                          const candidateId = e.target.value
+                        onValueChange={(value) => {
+                          const candidateId = value
                           const chosen =
                             analysis.grounding.existingRecords.find(
                               (item) => item.candidateId === candidateId,
@@ -1550,18 +1508,12 @@ export function DocumentTriagePanel({
                             resId: chosen ? String(chosen.recordId) : "",
                           }))
                         }}
-                        className={cn(
-                          SELECT_CLASSES,
-                          errors.resId && "border-destructive",
-                        )}
-                      >
-                        <option value="">Select existing record…</option>
-                        {filteredExistingRecords.map((item) => (
-                          <option key={item.candidateId} value={item.candidateId}>
-                            {candidateOptionLabel(item)}
-                          </option>
-                        ))}
-                      </select>
+                        emptyLabel="Select existing record…"
+                        options={filteredExistingRecords.map((item) => ({
+                          value: item.candidateId,
+                          label: candidateOptionLabel(item),
+                        }))}
+                      />
                       <FieldError
                         id="triage-attach-record-err"
                         message={errors.resId}

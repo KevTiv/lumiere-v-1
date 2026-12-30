@@ -1774,9 +1774,23 @@
         "connectionSection": "MTN MoMo API connection",
         "mode": "Connection mode",
         "environment": "Environment",
+        "environmentHint": "To take real payments, save a Manual wallet, then choose Edit once MTN approves you.",
         "subscriptionKey": "Collections Primary Key (Ocp-Apim-Subscription-Key)",
         "apiUser": "API User (UUID)",
         "apiKey": "API Key"
+      },
+      "momoEdit": {
+        "title": "Edit MTN MoMo wallet",
+        "submit": "Save changes",
+        "keepSaved": "Leave blank to keep the saved value",
+        "liveUnavailable": "Payment prompts for RWF wallets are not switched on for this system yet.",
+        "manual": "Manual",
+        "directSandbox": "MTN API, sandbox (test, EUR)",
+        "directLive": "MTN API, live (real payments, RWF)",
+        "approvalReference": "MTN approval reference",
+        "approvedBy": "Approved by",
+        "evidenceReference": "Where the sandbox test record is kept",
+        "sandboxVerified": "A sandbox payment was tested successfully"
       },
       "momoRequest": {
         "title": "Request MTN MoMo payment",

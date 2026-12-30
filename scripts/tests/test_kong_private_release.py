@@ -166,6 +166,32 @@ class PrivateReleaseTests(unittest.TestCase):
             for path in ['/api/offline/other', '/v1/webhooks/whatsapp', '/v1/whatsapp/messages/1/dispatch']:
                 self.assertFalse(matches(path))
 
+    def test_momo_callback_admits_one_exact_path_and_hides_its_secret(self):
+        config = yaml.safe_load((ROOT / 'infra/kong/kong.yml').read_text())
+        service = next(s for s in config['services'] if s['name'] == 'mtn-momo-callback')
+        self.assertEqual(service['url'],
+                         'http://__API_SERVER_UPSTREAM_HOST__:__API_SERVER_UPSTREAM_PORT__')
+        [route] = service['routes']
+        self.assertEqual(route['methods'], ['POST', 'PUT'])
+        self.assertFalse(route['strip_path'])
+        pattern = route['paths'][0][1:]
+        base = '/v1/webhooks/payments/mtn-momo'
+        self.assertTrue(re.match(pattern, f'{base}/12/abc_-9'))
+        for path in [base, f'{base}/12', f'{base}/0/abc', f'{base}/12/abc/extra',
+                     f'{base}/x/abc', f'/prefix{base}/12/abc', '/v1/payments/mobile-money/setup']:
+            self.assertFalse(re.match(pattern, path), path)
+
+        log_format = (ROOT / 'infra/kong/log-format.conf').read_text()
+        source, target = re.search(r'"~\*(.+)" "(.+)";', log_format).groups()
+        source = source.replace('(?<', '(?P<')
+        target = re.sub(r'\$(\w+)', r'\\g<\1>', target)
+        line = f'POST {base}/12/s3cret?x=s3cret HTTP/1.1'
+        self.assertEqual(re.sub(source, target, line), f'POST {base}/12/[redacted] HTTP/1.1')
+        self.assertNotIn('$request_uri', log_format)
+        for name in ['infra/kong/Dockerfile', 'docker-compose.yml']:
+            self.assertRegex((ROOT / name).read_text(),
+                             r'KONG_PROXY_ACCESS_LOG(: |=")/dev/stdout lumiere')
+
     def test_api_server_readiness_admits_one_get_path_only(self):
         config = yaml.safe_load((ROOT / 'infra/kong/kong.yml').read_text())
         service = next(s for s in config['services'] if s['name'] == 'api-server-readiness')

@@ -1753,9 +1753,23 @@
         "connectionSection": "Muunganisho wa API ya MTN MoMo",
         "mode": "Hali ya muunganisho",
         "environment": "Mazingira",
+        "environmentHint": "Ili kupokea malipo halisi, hifadhi pochi ya Mwongozo, kisha chagua Hariri MTN itakapokuidhinisha.",
         "subscriptionKey": "Ufunguo mkuu wa makusanyo (Ocp-Apim-Subscription-Key)",
         "apiUser": "Mtumiaji wa API (UUID)",
         "apiKey": "Ufunguo wa API"
+      },
+      "momoEdit": {
+        "title": "Hariri pochi ya MTN MoMo",
+        "submit": "Hifadhi mabadiliko",
+        "keepSaved": "Acha wazi ili kubaki na thamani iliyohifadhiwa",
+        "liveUnavailable": "Maombi ya malipo kwa pochi za RWF bado hayajawashwa kwenye mfumo huu.",
+        "manual": "Kwa mkono",
+        "directSandbox": "API ya MTN, majaribio (EUR)",
+        "directLive": "API ya MTN, halisi (malipo halisi, RWF)",
+        "approvalReference": "Rejea ya idhini ya MTN",
+        "approvedBy": "Imeidhinishwa na",
+        "evidenceReference": "Mahali rekodi ya jaribio imehifadhiwa",
+        "sandboxVerified": "Malipo ya majaribio yalifanikiwa"
       },
       "momoRequest": {
         "title": "Omba malipo ya MTN MoMo",
@@ -19250,10 +19264,12 @@
     },
     "roles": {
       "groups": {
-        "inventoryOperations": "Shughuli za hesabu ya bidhaa"
+        "inventoryOperations": "Shughuli za hesabu ya bidhaa",
+        "customerMessaging": "Ujumbe wa wateja"
       },
       "resources": {
-        "replenishmentRule": "Kanuni za kujaza tena hesabu"
+        "replenishmentRule": "Kanuni za kujaza tena hesabu",
+        "operationalMessage": "Ujumbe wa wateja"
       },
       "actions": {
         "read": "soma",
@@ -19266,7 +19282,8 @@
         "post": "rekodi",
         "reverse": "tengua",
         "reconcile": "linganisha",
-        "cancel": "ghairi"
+        "cancel": "ghairi",
+        "send": "tuma"
       },
       "title": "Majukumu",
       "description": "Sanidi majukumu na ruhusa zake husika kwa kutumia sera za mtindo wa Casbin",

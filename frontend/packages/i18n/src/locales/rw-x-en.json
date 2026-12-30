@@ -374,7 +374,12 @@
       "momoSetup": {
         "accountHolderName": "Izina ry'nyir'ikonti (rigaragara kuri invoice)",
         "showOnInvoices": "Erekana kuri invoice z'abakiliya",
-        "autoProvision": "Kurema mu buryo bwikora igitabo cy'ibaruramari na account za GL"
+        "autoProvision": "Kurema mu buryo bwikora igitabo cy'ibaruramari na account za GL",
+        "environmentHint": "Kugira ngo wakire ubwishyu nyakuri, bika account ikoreshwa n'intoki, hanyuma uhitemo Hindura MTN imaze kukwemerera."
+      },
+      "momoEdit": {
+        "title": "Hindura account ya MTN MoMo",
+        "liveUnavailable": "Ubusabe bwo kwishyura kuri account za RWF ntiburafungurwa muri iyi sisitemu."
       },
       "newInvoice": {
         "title": "Invoice nshya",

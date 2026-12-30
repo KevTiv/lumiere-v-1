@@ -46,6 +46,7 @@ import { recordOptions, withLinkedPickers } from "@/lib/linked-options"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useCalendarTimezone } from "@/lib/use-calendar-timezone"
 import { uploadDocumentBlob } from "@/lib/document-blob-upload"
+import { connectWhatsApp } from "@/lib/whatsapp-dispatch"
 import { TenantPrivacyPanel } from "../ai-harness/tenant-privacy-panel"
 import { RunLifecyclePanel } from "../ai-harness/run-lifecycle-panel"
 import { savedLifecycleRun } from "../ai-harness/run-lifecycle"
@@ -74,6 +75,7 @@ type IntegrationSettingsAction =
   | "updateGoogleDriveConnection"
   | "deleteIntegration"
   | "createWhatsappBusinessAccount"
+  | "connectWhatsapp"
   | "updateWhatsappBusinessAccount"
   | "deleteWhatsappBusinessAccount"
   | "setWhatsappPrimaryAccount"
@@ -237,6 +239,15 @@ const integrationActionForms: Record<IntegrationSettingsAction, FormConfig> = {
     title: "Delete WhatsApp Business Account",
     submitLabel: "Delete account",
     sections: [{ id: "account", fields: [{ id: "account-id", type: "number", name: "accountId", label: "Account ID", required: true }] }],
+  },
+  connectWhatsapp: {
+    id: "settings-connect-whatsapp",
+    title: "Connect WhatsApp",
+    submitLabel: "Connect",
+    sections: [{ id: "account", fields: [
+      { id: "account-id", type: "number", name: "accountId", label: "Account ID", required: true, width: "1/2" },
+      { id: "company-id", type: "number", name: "companyId", label: "Company", required: true, width: "1/2" },
+    ] }],
   },
   setWhatsappPrimaryAccount: {
     id: "settings-set-whatsapp-primary-account",
@@ -478,6 +489,7 @@ function SettingsLoaded({
     { id: "updateGoogleDriveConnection", title: "Update Google Drive", description: "Patch Google Drive sync and webhook settings." },
     { id: "deleteIntegration", title: "Delete integration", description: "Soft-delete a supported integration." },
     { id: "createWhatsappBusinessAccount", title: "Create WhatsApp account", description: "Create a WhatsApp Business connection." },
+    { id: "connectWhatsapp", title: "Connect WhatsApp", description: "Link this system to an account, or list what is still missing." },
     { id: "updateWhatsappBusinessAccount", title: "Update WhatsApp account", description: "Patch WhatsApp Business settings." },
     { id: "deleteWhatsappBusinessAccount", title: "Delete WhatsApp account", description: "Soft-delete a WhatsApp Business account." },
     { id: "setWhatsappPrimaryAccount", title: "Primary WhatsApp account", description: "Set the organization primary account." },
@@ -489,6 +501,7 @@ function SettingsLoaded({
     setSuccessMessage(null)
     try {
       const submittedAction = activeAction
+      let outcome: string | null = null
       if (activeAction === "googleDriveCredentials") {
         const credentialsReference = String(formData.credentialsReference ?? "").trim()
         if (!credentialsReference) throw new Error("Credentials reference is required")
@@ -570,11 +583,16 @@ function SettingsLoaded({
       } else if (activeAction === "deleteWhatsappBusinessAccount") {
         if (!(await confirmDialog({ description: "Delete this WhatsApp Business account?" }))) return
         await deleteWhatsAppBusinessAccount(orgId, toBigIntId(formData.accountId, "Account ID"))
+      } else if (activeAction === "connectWhatsapp") {
+        outcome = await connectWhatsApp(
+          toBigIntId(formData.accountId, "Account ID").toString(),
+          toBigIntId(formData.companyId, "Company").toString(),
+        )
       } else if (activeAction === "setWhatsappPrimaryAccount") {
         await setWhatsAppPrimaryAccount(orgId, toBigIntId(formData.accountId, "Account ID"))
       }
       const completed = integrationActions.find((action) => action.id === submittedAction)
-      setSuccessMessage(`${completed?.title ?? "Settings action"} completed.`)
+      setSuccessMessage(outcome ?? `${completed?.title ?? "Settings action"} completed.`)
       setActiveAction(null)
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e))
