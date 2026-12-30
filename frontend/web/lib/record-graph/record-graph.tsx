@@ -35,7 +35,7 @@ function GraphLoading() {
   return (
     <div
       role="status"
-      className="flex h-96 items-center justify-center rounded-lg border text-sm text-muted-foreground"
+      className="flex h-96 items-center justify-center rounded-(--panel-radius) border text-sm text-muted-foreground"
     >
       {t("common.loading")}
     </div>
@@ -90,7 +90,7 @@ export function RecordGraph({
       data-testid="record-graph"
     >
       {nodes.length === 0 ? (
-        <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+        <p className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
           {t("common.noData")}
         </p>
       ) : (
@@ -133,7 +133,7 @@ export function RecordGraph({
               onSelectEdge={onSelectEdge}
             />
           ) : (
-            <div className="max-h-96 space-y-4 overflow-auto rounded-lg border bg-muted/20 p-3">
+            <div className="max-h-96 space-y-4 overflow-auto rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)">
               <ul className="grid gap-2 sm:grid-cols-2">
                 {nodes.map((node) => {
                   const content = (

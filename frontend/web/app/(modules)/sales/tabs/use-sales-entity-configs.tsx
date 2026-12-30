@@ -164,7 +164,7 @@ export function useSalesEntityConfigs({
           content: (record) => {
             const orderId = BigInt(String(record.id ?? 0));
             return (
-              <div className="p-4" data-testid="sale-order-handoffs">
+              <div className="p-(--panel-padding)" data-testid="sale-order-handoffs">
                 <OrderHandoffLinks
                   testIdPrefix="sale-order-handoff"
                   handoffs={orderHandoffs(

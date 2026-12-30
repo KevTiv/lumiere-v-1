@@ -32,7 +32,7 @@ function MetricTable({
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No rows yet.</p>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
+        <div className="overflow-x-auto rounded-(--panel-radius) border">
           <Table className="w-full text-left text-sm">
             <thead className="border-b bg-muted/40">
               <tr>

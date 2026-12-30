@@ -62,7 +62,7 @@ export function HrOffboardingPanel({ state, isLoading, isError, employeeId }: Hr
       </p>
       <ul className="space-y-2">
         {view.items.map((item) => (
-          <li key={item.key} className="rounded-md border p-3 text-sm">
+          <li key={item.key} className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">
             <div className="flex items-center justify-between gap-2">
               <span>{t(ITEM_LABELS[item.key].key, { defaultValue: ITEM_LABELS[item.key].defaultValue })}</span>
               <span className={item.done ? "font-medium text-success" : "text-muted-foreground"}>

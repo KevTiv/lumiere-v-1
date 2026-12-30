@@ -103,7 +103,7 @@ function ReviewDialog({ task, organizationId, companyId, actor, disabled, approv
       </ErpModalHeader>
       <ErpModalBody className="space-y-4">
         {error ? <p role="alert">{t("approvals.review.paymentFiles.unavailable")}</p> : !review ? <p role="status">{t("common.loading")}</p> : <>
-          <div className="flex flex-wrap justify-between gap-2 rounded-md border p-3 font-medium">
+          <div className="flex flex-wrap justify-between gap-2 rounded-(--panel-radius) border p-(--panel-padding) font-medium">
             <span className="break-all">{payment?.reference || t("approvals.review.paymentFiles.payment", { id })}</span>
             <span className="tabular-nums">{settlement ?? t("approvals.review.paymentFiles.noAmount")}</span>
           </div>

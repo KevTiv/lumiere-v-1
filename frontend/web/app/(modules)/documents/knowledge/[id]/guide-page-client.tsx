@@ -124,7 +124,7 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
       </div>
     )
       : !parseGuideId(guideId) || revision === null ? (
-        <div role="alert" className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-4 py-3 text-sm text-destructive">
           {t("aiChat.guide.invalidReference", { defaultValue: "This guide link is invalid." })}
         </div>
       )
@@ -191,7 +191,7 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
           }} />
       </div>
       : error ? (
-        <div className="space-y-3 rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 p-4">
+        <div className="space-y-3 rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 p-4">
           <p role="alert" className="text-sm text-destructive">{error}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => retryVerification.current?.()}>
             {t("aiChat.guide.retryAccess", { defaultValue: "Retry access check" })}

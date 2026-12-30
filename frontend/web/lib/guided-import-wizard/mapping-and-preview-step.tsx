@@ -77,17 +77,17 @@ export function GuidedImportMappingStep({
   return (
     <div data-testid="guided-import-mapping">
       <div className="mb-3 grid gap-2 text-sm sm:grid-cols-3">
-        <div className="rounded border p-2">
+        <div className="p-2">
           <span className="text-muted-foreground">
             {t("settings.import.sourceColumns", "Source columns")}: {headers.length}
           </span>
         </div>
-        <div className="rounded border p-2">
+        <div className="p-2">
           <span className="text-muted-foreground">
             {t("settings.import.mappedColumns", "Mapped columns")}: {mappedColumnCount}
           </span>
         </div>
-        <div className="rounded border p-2">
+        <div className="p-2">
           <span className="text-muted-foreground">
             {t("settings.import.unmappedRequired", "Unmapped target fields")}: {analysis.unmapped_target_fields.length}
           </span>
@@ -160,7 +160,7 @@ export function GuidedImportPreviewStep({
 
   return (
     <div className="space-y-(--section-gap)" data-testid="guided-import-preview">
-      <div className="rounded-(--control-radius) border p-3" data-testid="guided-import-reconciliation">
+      <div className="rounded-(--panel-radius) border p-(--panel-padding)" data-testid="guided-import-reconciliation">
         <p className="mb-2 text-sm font-medium">
           {t("settings.import.reconciliation", "Pre-import reconciliation")}
         </p>
@@ -182,7 +182,7 @@ export function GuidedImportPreviewStep({
         <section className="space-y-2" data-testid="guided-import-custom-fields-preview">
           <h4 className="text-sm font-medium">{t("settings.import.customFieldValues")}</h4>
           <p className="text-sm text-muted-foreground">{t("settings.import.customFieldValuesHint")}</p>
-          <div className="max-w-full overflow-x-auto rounded border">
+          <div className="max-w-full overflow-x-auto rounded-(--panel-radius) border">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b bg-muted/50">
@@ -235,7 +235,7 @@ export function GuidedImportPreviewStep({
               count: duplicateStates.length,
             })}
           </p>
-          <div role="region" aria-labelledby={duplicateHeadingId} tabIndex={0} className="min-w-0 overflow-x-auto rounded border text-xs focus-visible:outline-2 focus-visible:outline-ring">
+          <div role="region" aria-labelledby={duplicateHeadingId} tabIndex={0} className="min-w-0 overflow-x-auto rounded-(--panel-radius) border text-xs focus-visible:outline-2 focus-visible:outline-ring">
             <table className="w-full">
               <thead>
                 <tr className="border-b bg-muted/50 text-left">

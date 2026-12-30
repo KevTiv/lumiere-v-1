@@ -771,7 +771,7 @@ function ActivePreview({
 
   if (preview.kind === "preview-error") {
     return (
-      <div className="rounded-md border bg-muted/20 p-4 text-sm">
+      <div className="rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding) text-sm">
         <p role="alert" className="font-medium text-destructive">
           {errorMessage(preview.error, t)}
         </p>
@@ -1011,7 +1011,7 @@ function CsvPreview({
             })
           : errorMessage(parsed.error, t)
     return (
-      <div className="space-y-3 rounded-md border bg-muted/20 p-3">
+      <div className="space-y-3 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)">
         <p role="alert" className="text-sm text-destructive">
           {message}
         </p>
@@ -1090,7 +1090,7 @@ export function FilePreview({
   const [page, setPage] = useState(0)
   if (preview.kind === "image")
     return (
-      <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto rounded-md border bg-muted/20 p-3">
+      <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)">
         <img
           src={objectUrl}
           alt={fileName}
@@ -1104,7 +1104,7 @@ export function FilePreview({
         data={objectUrl}
         type="application/pdf"
         aria-label={fileName}
-        className="min-h-64 w-full flex-1 rounded-md border"
+        className="min-h-64 w-full flex-1 rounded-(--panel-radius) border"
         data-testid="document-viewer-pdf"
       >
         <p>
@@ -1130,7 +1130,7 @@ export function FilePreview({
   return (
     <>
       <div
-        className="min-h-0 min-w-0 flex-1 overflow-auto rounded-md border"
+        className="min-h-0 min-w-0 flex-1 overflow-auto rounded-(--panel-radius) border"
         tabIndex={0}
         aria-label={t("documents.viewer.content", {
           defaultValue: "File content",
@@ -1187,7 +1187,7 @@ function RecordsPreview({
   const { t } = useTranslation()
   if (rows.length === 0)
     return (
-      <p className="p-4 text-sm text-muted-foreground">
+      <p className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
         {t("documents.viewer.empty", {
           defaultValue: "This file contains no records.",
         })}
@@ -1270,7 +1270,7 @@ function WorkbookPreview({
       </div>
       <div
         key={selection}
-        className="min-h-0 min-w-0 flex-1 overflow-auto rounded-md border"
+        className="min-h-0 min-w-0 flex-1 overflow-auto rounded-(--panel-radius) border"
         tabIndex={0}
         aria-label={sheet.name}
       >
@@ -1301,7 +1301,7 @@ function WordPreview({
   return (
     <>
       <div
-        className="min-h-0 min-w-0 flex-1 overflow-auto rounded-md border"
+        className="min-h-0 min-w-0 flex-1 overflow-auto rounded-(--panel-radius) border"
         tabIndex={0}
         aria-label={t("documents.viewer.wordContent", {
           defaultValue: "Word document text and tables",
@@ -1321,7 +1321,7 @@ function WordPreview({
                 {block.text}
               </p>
             ) : (
-              <div key={index} className="overflow-auto rounded-sm border">
+              <div key={index} className="overflow-auto rounded-sm ">
                 <table className="w-full border-collapse text-left text-sm">
                   <tbody>
                     {block.rows.map((row, rowIndex) => (

@@ -17,7 +17,7 @@ export function FleetRecoveryNotice({
   return (
     <div
       role="status"
-      className="space-y-3 rounded-md border p-4"
+      className="space-y-3 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)"
       data-testid="fleet-save-recovery"
     >
       <p className="text-sm font-medium">

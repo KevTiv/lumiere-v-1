@@ -27,7 +27,7 @@ export function ImportDestinationSupport({
       aria-label={t("settings.importWorkflow.destinationSupport", {
         defaultValue: "Import destination support",
       })}
-      className="space-y-2 rounded-lg border p-3 text-sm"
+      className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
     >
       <h3 className="font-semibold">
         {t("settings.importWorkflow.destinationSupport", {
@@ -219,7 +219,7 @@ export function ImportTaskProgress({
       aria-label={t("settings.importTask.progressLabel", {
         defaultValue: "Progress from source to ERP",
       })}
-      className="grid gap-3 rounded-lg border p-3 text-sm sm:grid-cols-2 lg:grid-cols-4"
+      className="grid gap-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm sm:grid-cols-2 lg:grid-cols-4"
     >
       {stages.map(({ label, description, view, action, heldAction }) => (
         <li key={label} className="min-w-0">

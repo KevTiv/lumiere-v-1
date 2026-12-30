@@ -24,7 +24,7 @@ export function SaleOrderNextAction({ step, actionLabel, blockedReason, pending,
 }) {
   const { t } = useTranslation();
   const [title, description, defaultAction] = guidance[step];
-  return <section aria-labelledby="sale-order-next-step-title" className="rounded-lg border bg-card p-4" data-testid="sale-order-next-step">
+  return <section aria-labelledby="sale-order-next-step-title" className="rounded-(--panel-radius) border bg-card p-(--panel-padding)" data-testid="sale-order-next-step">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-muted-foreground">{t('sales.workspace.nextStep', { defaultValue: 'Next step' })}</p>
@@ -48,11 +48,11 @@ export function SaleOrderWorkspace({ nextAction, lines, handoffs, details, total
   const { t } = useTranslation();
   return <div className="space-y-5" data-testid="sale-order-workspace">
     {nextAction}
-    <dl className="grid grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-3" data-testid="sale-order-totals">
+    <dl className="grid grid-cols-1 gap-4 rounded-(--panel-radius) border p-(--panel-padding) sm:grid-cols-3" data-testid="sale-order-totals">
       {totals.map((total) => <div key={total.label}><dt className="text-sm text-muted-foreground">{total.label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{total.value}</dd></div>)}
     </dl>
     <section className="min-w-0 space-y-3"><h2 className="font-semibold">{t('sales.workspace.products', { defaultValue: 'Products' })}</h2>{lines}</section>
-    <section className="space-y-3 rounded-lg border p-4"><h2 className="font-semibold">{t('sales.workspace.linkedRecords', { defaultValue: 'Deliveries, invoices and payments' })}</h2>{handoffs}</section>
+    <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"><h2 className="font-semibold">{t('sales.workspace.linkedRecords', { defaultValue: 'Deliveries, invoices and payments' })}</h2>{handoffs}</section>
     <section className="space-y-3"><h2 className="font-semibold">{t('sales.workspace.orderDetails', { defaultValue: 'Order details' })}</h2>{details}</section>
   </div>;
 }

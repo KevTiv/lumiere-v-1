@@ -6,6 +6,7 @@ import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/d
 import { ErpModalBody, ErpModalContent, ErpModalFooter, ErpModalHeader } from "@lumiere/ui/components/erp-modal"
 import { Label } from "@lumiere/ui/components/label"
 import { Textarea } from "@lumiere/ui/components/textarea"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export type PurchasingIntakeReasonKind = "hold" | "reject"
 
@@ -76,7 +77,7 @@ export function PurchasingIntakeReasonDialog({
           </DialogDescription>
         </ErpModalHeader>
         <ErpModalBody>
-          <form id={formId} onSubmit={submit} className="grid gap-2">
+          <ValidatedForm id={formId} onSubmit={submit} className="grid gap-2">
             <Label htmlFor={reasonId}>{content.label}</Label>
             <Textarea
               id={reasonId}
@@ -92,7 +93,7 @@ export function PurchasingIntakeReasonDialog({
               onChange={(event) => setReason(event.target.value)}
             />
             {error ? <p id={`${reasonId}-error`} className="text-sm text-destructive" role="alert">{error}</p> : null}
-          </form>
+          </ValidatedForm>
         </ErpModalBody>
         <ErpModalFooter>
           <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>

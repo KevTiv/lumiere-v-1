@@ -16,6 +16,7 @@ import { Download, LockKeyhole } from "lucide-react"
 import {
   privateReview, reviewRequest, type PrivateReview, type ReviewPeriod, type ReviewScope,
 } from "./symbolic-expense-model"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 type Props = {
   organizationId: bigint
@@ -145,7 +146,7 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
         </CardHeader>
         <CardContent className="flex min-w-0 flex-col gap-4">
           {state.kind === "example" && (
-            <aside className="rounded-md bg-muted/50 p-3 text-sm">
+            <aside className="rounded-(--panel-radius) bg-muted/50 p-(--panel-padding) text-sm">
               <strong>Example with fictional data</strong>
               <p>2 expenses lack posting evidence. 7 expense lines total 192.13. 2 lines lack receipts.</p>
             </aside>
@@ -153,7 +154,7 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
           {!scope ? (
             <p className="text-sm text-muted-foreground">Select a company with access to reports, expenses and journal entries to view a private summary.</p>
           ) : (
-            <form className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]"
+            <ValidatedForm className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]"
               onSubmit={event => { event.preventDefault(); void load("preview") }}>
               <div className="min-w-0 text-sm">
                 <p className="text-muted-foreground">Selected company</p>
@@ -176,7 +177,7 @@ function ReviewForm({ scope, companyName, month, timezone, refreshHistory }: Pro
                 <Button type="submit" disabled={!request || busy}>{state.kind === "ready" ? "Refresh summary" : "View private summary"}</Button>
               )}
               {!request && <p role="alert" className="text-sm text-destructive sm:col-span-2">Select a valid month and time zone, such as Europe/Paris.</p>}
-            </form>
+            </ValidatedForm>
           )}
           {scope && state.kind !== "inbox" && state.kind !== "consent" && (
             <div className="flex flex-wrap gap-2">

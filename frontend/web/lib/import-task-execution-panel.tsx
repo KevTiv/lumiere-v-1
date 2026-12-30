@@ -349,7 +349,7 @@ function ExecutionPanel({
         })}
       </p>
       {view === "preview" && (
-        <section className="space-y-2 rounded-md border p-3 text-sm" aria-label={t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}>
+        <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm" aria-label={t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}>
           <h4 className="font-medium">{t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}</h4>
           {companySetup && reviewPlan ? (
             <>
@@ -380,7 +380,7 @@ function ExecutionPanel({
       {workflow.isLoading && <p role="status">{t("common.loading")}</p>}
       {(workflow.error || actionError || preparation.error) && (
         <div
-          className="rounded border border-destructive p-3 text-sm"
+          className="rounded-(--panel-radius) border border-destructive/35 px-(--panel-padding) py-(--item-padding) text-sm"
           role="alert"
         >
           <p>{preparation.error ?? actionError ?? workflow.error?.message}</p>
@@ -389,7 +389,7 @@ function ExecutionPanel({
       )}
       {preparation.pending && (
         <section
-          className="space-y-2 rounded border p-3 text-sm"
+          className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
           aria-label={t("settings.importWorkflow.savedPreviewAttempt", {
             defaultValue: "Saved preview request",
           })}
@@ -461,7 +461,7 @@ function ExecutionPanel({
           {expenseSource && (
             <fieldset
               disabled={busy || preparationLocked}
-              className="space-y-4 rounded border p-4"
+              className="space-y-4 rounded-(--panel-radius) border p-(--panel-padding)"
             >
               <legend className="px-1 font-medium">
                 {t("settings.importWorkflow.expenseTreatment")}
@@ -833,7 +833,7 @@ function NativeResult({
   const { t } = useTranslation()
   const receipt = result.receipt
   return (
-    <article className="space-y-2 rounded border p-3 text-sm">
+    <article className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <h5 className="break-words font-medium">
         {result.fileName ??
           t("settings.importWorkflow.savedNativeFile", {
@@ -977,7 +977,7 @@ function ProposalDetails({
     )
   return (
     <article
-      className="space-y-3 rounded border p-4"
+      className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       data-testid="import-proposal"
     >
       <h4 className="font-medium">
@@ -1034,7 +1034,7 @@ function ProposalDetails({
               return (
                 <li
                   key={`${issue.itemId}:${issue.code}:${index}`}
-                  className="space-y-2 rounded border p-3"
+                  className="space-y-2 border-t border-divider pt-(--item-padding)"
                 >
                   <p>{issue.message}</p>
                   {source && (
@@ -1072,7 +1072,7 @@ function ProposalDetails({
                       {issue.candidates.map((candidate, candidateIndex) => (
                         <li
                           key={`${candidate.proposalId}:${candidate.itemId}:${candidateIndex}`}
-                          className="rounded bg-muted/30 p-2"
+                          className="rounded-(--panel-radius) bg-muted/30 p-2"
                         >
                           <p className="font-medium">
                             {candidate.amount}{" "}

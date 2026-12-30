@@ -185,7 +185,7 @@ export function HrOnboardingPanel({ organizationId, companyId, employeeId }: HrO
             prog?.completedAt != null ||
             prog?.completed_at != null
           return (
-            <li key={itemId} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+            <li key={itemId} className="flex items-center justify-between gap-2 rounded-(--panel-radius) border px-3 py-2 text-sm">
               <span>
                 {title}
                 {required ? " *" : ""}

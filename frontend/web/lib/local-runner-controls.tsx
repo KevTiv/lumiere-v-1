@@ -115,7 +115,7 @@ export function LocalRunnerControls(props: LocalRunnerControlsProps) {
 
   return (
     <div className="mb-2 flex flex-col gap-2" data-testid="assistant-local-runner">
-      <details className="rounded-lg border bg-card px-3 py-2 text-xs">
+      <details className="rounded-(--panel-radius) border bg-card px-3 py-2 text-xs">
         <summary className="cursor-pointer font-medium focus-visible:outline-2 focus-visible:outline-ring">Local agents</summary>
         <div className="mt-2 flex flex-col gap-2">
           <p className="text-muted-foreground">Managed chat is the default. Local agents use a provider on a paired device.</p>
@@ -148,7 +148,7 @@ export function LocalRunnerControls(props: LocalRunnerControlsProps) {
             <Button variant="ghost" type="button" size="sm" disabled={busy} onClick={refresh}>Refresh devices</Button>
           </div>
           {discoveryEnabled && pairing && Date.parse(pairing.expiresAt) > Date.now() ? (
-            <div className="flex flex-col gap-1 rounded-md bg-muted p-2 text-muted-foreground" role="status">
+            <div className="flex flex-col gap-1 rounded-(--panel-radius) bg-muted p-2 text-muted-foreground" role="status">
               <p>Run <code className="break-all">lumiere-runner pair --gateway {pairing.gatewayOrigin ?? window.location.origin}</code> on your device.</p>
               <p>Enter the pairing code <strong className="text-foreground">{pairing.code}</strong>, then run <code>lumiere-runner run</code>.</p>
             </div>
@@ -205,7 +205,7 @@ function RunnerTimeline({ view, companyId, reattach }: { view: RunnerView; compa
   }
 
   return (
-    <section aria-label="Local runner activity" className="flex max-h-[22dvh] flex-col gap-2 overflow-y-auto rounded-lg border bg-card px-3 py-2 text-xs">
+    <section aria-label="Local runner activity" className="flex max-h-[22dvh] flex-col gap-2 overflow-y-auto rounded-(--panel-radius) border bg-card px-3 py-2 text-xs">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 break-words">
           <p className="font-medium">{receipt.label} · {fundingLabels[receipt.funding ?? 'unknown']}</p>
@@ -220,7 +220,7 @@ function RunnerTimeline({ view, companyId, reattach }: { view: RunnerView; compa
         {activity.tools.map(tool => <li key={tool.toolId} className="break-words">{tool.name} · {tool.status}</li>)}
       </ul> : null}
       {activity.permissions.map(permission => (
-        <div key={permission.permissionId} className="flex flex-col gap-1 rounded-md border px-2 py-1.5">
+        <div key={permission.permissionId} className="flex flex-col gap-1 border-t border-divider px-2 py-1.5">
           <p className="break-words">Runtime permission requested · {permission.label}</p>
           <div className="flex flex-wrap gap-1">
             <Button type="button" variant="outline" size="sm" disabled={permissionsDisabled || resolved.has(permission.permissionId)}

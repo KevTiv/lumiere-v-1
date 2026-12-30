@@ -36,7 +36,7 @@ function statusBadgeStyle(status: CompanyWorkerProvisioningRow["status"]): strin
       return "border-border bg-muted text-muted-foreground"
     case "revoked":
     case "denied":
-      return "border-destructive/30 bg-destructive/10 text-destructive"
+      return "border-destructive/35 bg-destructive/10 text-destructive"
   }
 }
 

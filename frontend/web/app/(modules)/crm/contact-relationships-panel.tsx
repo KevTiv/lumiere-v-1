@@ -238,7 +238,7 @@ export function ContactRelationshipsPanel({
         </CardHeader>
         <CardContent className="space-y-4">
           {formOpen ? (
-            <div className="grid gap-3 rounded-md border p-3" data-testid="contact-relationship-form">
+            <div className="grid gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)" data-testid="contact-relationship-form">
               <div className="grid gap-1.5">
                 <Label>{t("crm.relationships.otherContact", "Other contact")}</Label>
                 <Select value={otherContactId} onValueChange={setOtherContactId}>
@@ -297,7 +297,7 @@ export function ContactRelationshipsPanel({
               </EmptyHeader>
             </Empty>
           ) : (
-            <ul className="divide-y rounded-md border" data-testid="contact-relationship-list">
+            <ul className="divide-y rounded-(--panel-radius) bg-muted/30" data-testid="contact-relationship-list">
               {relationships.map((row) => {
                 const id = asId(row.id)
                 const left = asId(row.leftContactId ?? row.left_contact_id)

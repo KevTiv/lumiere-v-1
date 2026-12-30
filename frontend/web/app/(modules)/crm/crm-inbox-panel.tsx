@@ -258,7 +258,7 @@ function ScopedCrmInboxPanel({ organizationId, companyId, contactId }: CrmInboxP
                 return (
                   <li
                     key={String(msg.id)}
-                    className="min-w-0 rounded-md border border-border/70 px-3 py-2 text-sm"
+                    className="min-w-0 rounded-(--panel-radius) bg-muted/30 px-3 py-2 text-sm"
                   >
                     <div className="mb-1 flex flex-wrap items-center gap-2">
                       <Badge variant="outline">{String(msg.direction)}</Badge>

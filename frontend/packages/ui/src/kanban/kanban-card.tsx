@@ -72,7 +72,7 @@ export function AvatarStack({
     <div className="flex items-center -space-x-1.5" aria-label={people.map((p) => p.name).join(", ")}>
       {shown.map((person) => (
         <Avatar key={person.id} className={cn(dim, "border-2 border-card")} title={person.name}>
-          <AvatarFallback className="bg-primary/10 font-medium text-primary">
+          <AvatarFallback className="bg-primary/10 text-[length:inherit] font-medium text-primary">
             {initialsOf(person.name)}
           </AvatarFallback>
         </Avatar>

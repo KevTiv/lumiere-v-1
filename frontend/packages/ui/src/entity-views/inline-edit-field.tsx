@@ -68,7 +68,7 @@ export function InlineEditField({ edit, record, fieldKey, label, value, renderVa
         tabIndex={0}
         aria-label={t("common.entityView.inlineEdit.edit", { label, defaultValue: "Edit {{label}}" })}
         data-testid={`entity-detail-edit-${fieldKey}`}
-        className="group/inline-edit -mx-1.5 flex min-h-7 cursor-text items-start gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        className="group/inline-edit -mx-1.5 flex min-h-7 cursor-text items-start gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={(event) => {
           // Links inside the value keep working.
           if (event.target instanceof Element && event.target.closest("a")) return

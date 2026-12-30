@@ -89,7 +89,7 @@ export function ManufacturingStockPreview({
   const title = t("manufacturing.page.materialStock.title")
   if (held) {
     return (
-      <section className="space-y-2 rounded-lg border p-4" data-testid="manufacturing-material-stock">
+      <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="manufacturing-material-stock">
         <h2 className="font-semibold">{title}</h2>
         <p role="status" className="text-sm text-success">{t("manufacturing.page.materialStock.reserved")}</p>
       </section>
@@ -99,7 +99,7 @@ export function ManufacturingStockPreview({
     for (const query of queries) void query.refetch()
   }
   return (
-    <section className="min-w-0 space-y-3 rounded-lg border p-4" data-testid="manufacturing-material-stock">
+    <section className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="manufacturing-material-stock">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{title}</h2>
         {eligible && (

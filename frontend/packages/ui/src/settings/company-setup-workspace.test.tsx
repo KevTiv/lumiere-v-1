@@ -1,3 +1,4 @@
+import { chooseSelectValue } from "@lumiere/ui/components/select-test-utils"
 import {
   act,
   cleanup,
@@ -100,9 +101,7 @@ afterEach(() => {
 
 async function confirmSetup(create: boolean) {
   if (create) {
-    fireEvent.change(screen.getByLabelText("Company to set up"), {
-      target: { value: "new" },
-    })
+    chooseSelectValue(screen.getByLabelText("Company to set up"), "new")
     fireEvent.change(screen.getByLabelText("Company name"), {
       target: { value: "New farm" },
     })
@@ -112,9 +111,7 @@ async function confirmSetup(create: boolean) {
     fireEvent.change(screen.getByLabelText("Country"), {
       target: { value: "RW" },
     })
-    fireEvent.change(screen.getByLabelText("Base currency"), {
-      target: { value: "4" },
-    })
+    chooseSelectValue(screen.getByLabelText("Base currency"), "4")
   } else
     fireEvent.change(screen.getByLabelText("Country"), {
       target: { value: "KE" },

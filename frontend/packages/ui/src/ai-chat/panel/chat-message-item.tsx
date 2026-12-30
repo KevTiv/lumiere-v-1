@@ -171,7 +171,7 @@ export function ChatMessageItem({
         <div className={cn(
           "max-w-full min-w-0 break-words text-sm leading-6",
           message.role === "user"
-            ? "rounded-2xl rounded-br-md border border-border/50 bg-card px-4 py-2.5 text-foreground"
+            ? "rounded-2xl rounded-br-md border border-border bg-card px-4 py-2.5 text-foreground"
             : "w-full max-w-[72ch] text-foreground",
         )}>
           {message.content ? (
@@ -268,7 +268,7 @@ export function ChatMessageItem({
               <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-90" />
               {t("aiChat.sources")} <span className="text-muted-foreground">{message.sources.length}</span>
             </summary>
-            <ul className="space-y-2 rounded-lg border border-border bg-card p-3">
+            <ul className="space-y-2 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
               {(message.sources as ChatMessageSourceRef[]).map((src, i) => {
                 const scope = src.entity_type ?? src.source_kind ?? "ref"
                 const idLabel =

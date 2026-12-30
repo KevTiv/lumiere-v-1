@@ -226,7 +226,7 @@ export function GuidedImportResultPanel({
           {activeJob && activeJob.status !== "rolled_back" && latestReceipt?.entity === "sale_order" && latestReceipt.records?.length && latestReceipt.jobId === importedJobId ? (
             <section className="space-y-2" data-testid="guided-import-saved-orders">
               <h4 className="text-sm font-medium">{t("settings.import.savedOrders")}</h4>
-              <ul className="max-h-52 space-y-1 overflow-y-auto rounded border p-2 text-sm">
+              <ul className="max-h-52 space-y-1 overflow-y-auto rounded-(--panel-radius) border p-2 text-sm">
                 {latestReceipt.records?.map(({ recordId, rowNumber }) => (
                   <li key={recordId}>
                     <Link className="text-primary underline-offset-4 hover:underline" href={`/sales/orders/${recordId}`}>
@@ -245,7 +245,7 @@ export function GuidedImportResultPanel({
         </>
       ) : null}
       {rollbackConfirmId && canReviewRollback && String(activeJob?.id ?? "") === rollbackConfirmId ? (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-destructive/40 p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2 rounded-(--panel-radius) border border-destructive/35 p-(--panel-padding) text-sm">
           <span>
             {(activeJob?.tableName ?? activeJob?.table_name) === "product"
               ? t("settings.importJob.rollbackProducts", { defaultValue: "This deactivates the products created by this job. Other products stay unchanged." })
@@ -289,7 +289,7 @@ export function GuidedImportHistoryTable({
       </div>
       <ModuleDataNotice state={historyState} />
       {entityJobs.length > 0 ? (
-        <div className="overflow-x-auto rounded border text-xs">
+        <div className="overflow-x-auto rounded-(--panel-radius) border text-xs">
           <table className="w-full">
             <thead>
               <tr className="border-b bg-muted/50 text-left">

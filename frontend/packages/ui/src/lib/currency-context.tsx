@@ -82,3 +82,15 @@ export function useCurrencyFormat(): CurrencyFormat {
     }
   }, [locale, defaultCode, codesById, rowCurrencyKey])
 }
+
+/**
+ * An amount with a currency label, written the same way as in lists. A label that is not an ISO code,
+ * such as a company's own name for a currency, stays visible after the number.
+ */
+export function useCurrencyText(): (value: number, label: string, decimals?: number) => string {
+  const { locale } = useCurrencyFormat()
+  return (value, label, decimals = 2) =>
+    resolveCurrencyCode(label)
+      ? formatCurrencyAmount(value, label, { locale })
+      : `${new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value)} ${label}`.trim()
+}

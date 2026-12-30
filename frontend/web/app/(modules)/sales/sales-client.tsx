@@ -454,7 +454,7 @@ function SalesClientLoaded(props: SalesClientLoadedProps) {
       {savedQuotationNotice && (
         <p
           role="status"
-          className="mb-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-foreground"
+          className="mb-(--section-gap) rounded-(--panel-radius) border border-border bg-card px-4 py-3 text-sm text-foreground"
         >
           {t('sales.workspace.savedOpenQuotation', {
             defaultValue: 'Quotation saved. Open it from Quotations & orders to add products.',

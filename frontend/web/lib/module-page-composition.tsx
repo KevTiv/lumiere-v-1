@@ -725,7 +725,7 @@ function ScopedModulePageHost({
         {layout.error && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm"
           >
             <p>
               {t("pageComposition.serviceUnavailable", {

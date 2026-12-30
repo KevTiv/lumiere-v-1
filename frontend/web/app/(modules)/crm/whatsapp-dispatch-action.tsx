@@ -202,7 +202,7 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate, expectedBody }: P
 
   return (
     <section
-      className="mt-2 min-w-0 space-y-3 rounded-md border p-3"
+      className="mt-2 min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       aria-label={t("crm.whatsapp.review", "WhatsApp send review")}
     >
       {error && (
@@ -299,7 +299,7 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate, expectedBody }: P
                   </div>
                 ))}
               {template && (
-                <p className="whitespace-pre-wrap break-words rounded bg-muted p-2 text-sm">
+                <p className="whitespace-pre-wrap break-words rounded-(--panel-radius) bg-muted p-2 text-sm">
                   {rendered ?? template.body}
                 </p>
               )}
@@ -331,7 +331,7 @@ function ScopedDispatch({ companyId, messageId, onUseTemplate, expectedBody }: P
           )}
           {review && (
             <div className="space-y-3">
-              <p className="whitespace-pre-wrap break-words rounded bg-muted p-3">{review.body}</p>
+              <p className="whitespace-pre-wrap break-words rounded-(--panel-radius) bg-muted px-(--panel-padding) py-(--item-padding)">{review.body}</p>
               <p className="text-xs text-muted-foreground">
                 {t(
                   "crm.whatsapp.expires",
