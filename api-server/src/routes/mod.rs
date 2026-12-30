@@ -19,6 +19,7 @@ pub(crate) use documents::workbook_remote::automation::start_worker as start_wor
 mod evidence_inspection;
 pub(crate) mod farm_batches;
 mod finance_reviews;
+mod harness_plans;
 pub(crate) mod health;
 mod history;
 mod import;
@@ -79,6 +80,7 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(crate::evidence_ingestion::router())
         .merge(evidence_inspection::router())
         .merge(finance_reviews::router())
+        .merge(harness_plans::router())
         .merge(farm_batches::router())
         .merge(auth::router())
         .merge(session::router())

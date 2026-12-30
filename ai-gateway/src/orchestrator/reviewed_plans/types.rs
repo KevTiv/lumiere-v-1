@@ -26,6 +26,7 @@ pub enum PlanFlowKind {
     Purchasing,
     StockException,
     ExpenseReview,
+    DocumentTriage,
 }
 
 impl PlanFlowKind {
@@ -36,6 +37,7 @@ impl PlanFlowKind {
             Self::Purchasing => "purchasing",
             Self::StockException => "stock_exception",
             Self::ExpenseReview => "expense_review",
+            Self::DocumentTriage => "document_triage",
         }
     }
 }
@@ -294,7 +296,8 @@ pub fn authoritative_record_href(module: &str, entity_type: &str, record_id: u64
         ("accounting", "vendor_bill") => format!("/accounting/bills/{record_id}"),
         ("accounting", "account_payment") => format!("/accounting/payments/{record_id}"),
         ("expenses", "hr_expense_sheet") => format!("/expenses/sheets/{record_id}"),
-        ("expenses", "hr_expense") => format!("/expenses/{record_id}"),
+        ("expenses", "hr_expense") => format!("/expenses?recordId={record_id}"),
+        ("documents", "document") => format!("/documents/{record_id}"),
         ("reports", "financial_report") => format!("/reports/financial/{record_id}"),
         ("reports", "ai_agent_run") => format!("/ai-harness/runs/{record_id}"),
         _ => format!("/{module}/{entity_type}/{record_id}"),

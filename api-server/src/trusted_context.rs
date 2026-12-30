@@ -71,10 +71,20 @@ impl TrustedOperationContext {
         state: &AppState,
         session: &ApiSession,
     ) -> Result<Self, ApiError> {
+        Self::for_session_operation(state, session, RESOURCE_QUERY_OPERATION_ID)
+    }
+
+    /// Resolve authority for a session-scoped operation without exposing a
+    /// token-bearing client to route modules directly.
+    pub(crate) fn for_session_operation(
+        state: &AppState,
+        session: &ApiSession,
+        operation_id: &'static str,
+    ) -> Result<Self, ApiError> {
         Self::from_session_with_placement(
             session,
             state.client_with_token(&session.stdb_token),
-            RESOURCE_QUERY_OPERATION_ID,
+            operation_id,
             &state.organization_placements,
         )
     }

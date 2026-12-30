@@ -414,7 +414,8 @@ async fn main() -> anyhow::Result<()> {
         )
         .route(
             "/v1/internal/harness/reviewed-plans",
-            post(routes::reviewed_plans::post_create_plan),
+            get(routes::reviewed_plans::get_list_plans)
+                .post(routes::reviewed_plans::post_create_plan),
         )
         .route(
             "/v1/internal/harness/reviewed-plans/action",
