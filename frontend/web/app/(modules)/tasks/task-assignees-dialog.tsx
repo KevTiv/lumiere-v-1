@@ -11,6 +11,7 @@ import { Checkbox } from "@lumiere/ui/components/checkbox"
 import { Input } from "@lumiere/ui/components/input"
 import { Dialog, DialogDescription, DialogTitle } from "@lumiere/ui/components/dialog"
 import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
+import { useChangedSinceOpen, useDiscardGuard } from "@lumiere/ui/forms/use-discard-guard"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
 
 export function TaskAssigneesDialog({
@@ -41,6 +42,8 @@ export function TaskAssigneesDialog({
       return identity ? [identity] : []
     }),
   ))
+  const dirty = useChangedSinceOpen({ selected: [...selected].sort().join() })
+  const { requestClose, discardPrompt } = useDiscardGuard({ dirty, pending: assign.isPending, onClose })
   const [search, setSearch] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [invalidAssignment, setInvalidAssignment] = useState(() => !Array.isArray(task.userIds) || task.userIds.some((value) => !taskIdentityHex(value)))
@@ -74,12 +77,13 @@ export function TaskAssigneesDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !assign.isPending) onClose() }}>
+    <Dialog open onOpenChange={(open) => { if (!open) requestClose() }}>
       <ErpModalContent size="form" showCloseButton={!assign.isPending}>
         <ErpModalHeader>
           <DialogTitle>Assign task</DialogTitle>
           <DialogDescription>Select active members of this company. Clear the selection to leave the task unassigned.</DialogDescription>
         </ErpModalHeader>
+        {discardPrompt}
         <ErpModalBody spacing="compact" data-testid="task-assignees-body">
           <p className="break-words text-sm font-medium">{task.name}</p>
           <Input aria-label="Find an assignee" placeholder="Find a person" value={search} onChange={(event) => setSearch(event.target.value)} />
@@ -118,7 +122,7 @@ export function TaskAssigneesDialog({
         </ErpModalBody>
         <ErpModalFooter>
           <Button variant="ghost" disabled={!canAssign || assign.isPending} onClick={() => { setSelected(new Set()); setInvalidAssignment(false) }}>Clear selection</Button>
-          <Button variant="outline" disabled={assign.isPending} onClick={onClose}>Cancel</Button>
+          <Button variant="outline" disabled={assign.isPending} onClick={requestClose}>Cancel</Button>
           <Button disabled={!canAssign || !ready || unavailable.length > 0 || invalidAssignment || assign.isPending} onClick={() => void save()}>
             {assign.isPending ? "Saving…" : "Save assignment"}
           </Button>

@@ -131,14 +131,13 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
     : selectedQueue === "draft-bills" ? "/accounting?tab=bills&filter=status%3ADraft" : undefined
 
   return <div className="space-y-(--group-gap)" data-testid="accountant-overview">
-    <div className="flex flex-col gap-(--section-gap) sm:flex-row sm:items-center sm:justify-between">
-      <h2 className={`${workspaceStyles.sectionTitle} text-xl`}>{tr("deskTitle", "Accounting overview")}</h2>
-      <div className={workspaceStyles.actions}>
+    {(onCreateJournalEntry || onCreateBill || onCreateInvoice) && (
+      <div className={`${workspaceStyles.actions} sm:justify-end`}>
         {onCreateJournalEntry && <Button size="sm" variant="ghost" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
         {onCreateBill && <Button size="sm" variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
         {onCreateInvoice && <Button size="sm" variant="default" onClick={onCreateInvoice} data-testid="quick-action-create_invoice"><FilePlus2 />{tr("newInvoice", "New invoice")}</Button>}
       </div>
-    </div>
+    )}
 
     <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
       {[

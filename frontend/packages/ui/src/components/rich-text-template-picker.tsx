@@ -295,7 +295,7 @@ function ScopedTemplatePicker({
               })}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70 [&::-webkit-search-cancel-button]:appearance-none"
+              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
             />
             {search ? (
               <button

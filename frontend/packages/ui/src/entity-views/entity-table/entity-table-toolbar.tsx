@@ -54,7 +54,6 @@ import type {
 } from "../../lib/entity-table-view"
 import { EntityTableViewSettings, useEntityPowerTools } from "./entity-table-view-settings"
 import {
-  allFilterLabel,
   type ActiveFilterChip,
   type ToolbarActionGroup,
 } from "./types"
@@ -329,7 +328,7 @@ export function EntityTableToolbar({
           )}
         >
           <span>{t("common.all", { defaultValue: "All" })}</span>
-          <span className={cn("tabular-nums text-[11px]", isAll ? "text-muted-foreground" : "text-muted-foreground/75")}>
+          <span className="tabular-nums text-[11px] text-muted-foreground">
             {data.length}
           </span>
         </button>
@@ -353,7 +352,7 @@ export function EntityTableToolbar({
               )}
             >
               <span>{option.label}</span>
-              <span className={cn("tabular-nums text-[11px]", isActive ? "text-muted-foreground" : "text-muted-foreground/75")}>
+              <span className="tabular-nums text-[11px] text-muted-foreground">
                 {count}
               </span>
             </button>
@@ -561,7 +560,7 @@ export function EntityTableToolbar({
                       <SelectValue placeholder={f.placeholder ?? f.label} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__all__">{allFilterLabel(f.label)}</SelectItem>
+                      <SelectItem value="__all__">{t("common.all")}</SelectItem>
                       {f.options?.map((o, idx) => (
                         <SelectItem
                           key={`${radixSelectItemValue(o, idx)}-${idx}`}

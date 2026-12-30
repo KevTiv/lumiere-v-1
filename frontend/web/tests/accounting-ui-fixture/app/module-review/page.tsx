@@ -14,6 +14,8 @@ import { ProductLineItems } from "@lumiere/ui/proposal-workspace/product-line-it
 import { ComplianceChecklist } from "@lumiere/ui/proposal-workspace/compliance-checklist"
 import { helpdeskTicketDetailForm } from "@lumiere/ui/lib/helpdesk-row-forms"
 import dynamic from "next/dynamic"
+import { ErpSessionProvider } from "@lumiere/erp-session"
+import { CrmMyWorkPanel } from "../../../../app/(modules)/crm/crm-my-work-panel"
 import { CrmRecordActions } from "../../../../app/(modules)/crm/crm-record-actions"
 import { ExpenseRecordPicker } from "../../../../app/(modules)/expenses/expense-record-picker"
 import { ExpenseTextField } from "../../../../app/(modules)/expenses/expense-text-field"
@@ -23,6 +25,7 @@ import { ProjectGanttPanel } from "../../../../app/(modules)/projects/projects-p
 import { PurchaseDiscrepancyPanel } from "../../../../app/(modules)/purchasing/purchase-discrepancy-panel"
 import { BillLineCorrectionDialog } from "../../../../app/(modules)/accounting/bill-line-correction-dialog"
 import { RevisionReview } from "./revision-review"
+import { OpenableRows, VendorBid } from "./rows-and-dialogs"
 
 // Only the presentation components run here. All records and interactions are local.
 const noWrite = () => {}
@@ -217,8 +220,36 @@ function BillCorrection() {
   )
 }
 
+function MyWork() {
+  const [client] = useState(() => new QueryClient())
+  const none = { rows: [], state: ready }
+  return (
+    <QueryClientProvider client={client}>
+      <ErpSessionProvider value={{ identity: null, connected: false }}>
+        <CrmMyWorkPanel
+          organizationId={1}
+          companyId={2n}
+          activities={none}
+          opportunities={none}
+          leads={none}
+          contacts={none}
+          canComplete={false}
+          canCreateLead
+          onCreateLead={noWrite}
+          onOpenRecord={noWrite}
+        />
+      </ErpSessionProvider>
+    </QueryClientProvider>
+  )
+}
+
 function Preview({ view }: { view: string }) {
+  const currency = useSearchParams().get("currency") ?? "USD"
   switch (view) {
+    case "openable-rows":
+      return <OpenableRows />
+    case "vendor-bid":
+      return <VendorBid />
     case "bill-correction":
       return <BillCorrection />
     case "revisions":
@@ -269,12 +300,15 @@ function Preview({ view }: { view: string }) {
               discount: 5,
             })
           )}
+          currencyCode={currency === "none" ? undefined : currency}
           products={[]}
           onMove={noWrite}
           onUpdate={noWrite}
           onDelete={noWrite}
         />
       )
+    case "crm-work":
+      return <MyWork />
     case "crm":
       return (
         <CrmRecordActions

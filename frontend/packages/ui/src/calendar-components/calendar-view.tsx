@@ -170,7 +170,7 @@ export function CalendarView({
                 <div className="flex-1 space-y-1.5 p-1.5">
                   {timedItems.map((event) => eventButton(event, true))}
                   {dayEvents.length === 0 && (
-                    <p className="px-1 py-2 text-xs text-muted-foreground/60">—</p>
+                    <p className="px-1 py-2 text-xs text-muted-foreground">—</p>
                   )}
                 </div>
               </section>

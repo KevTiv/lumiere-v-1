@@ -583,6 +583,9 @@
         }
       },
       "fieldCard": {
+        "actionsFor": "Actions for {{field}}",
+        "enable": "Enable {{field}}",
+        "disable": "Disable {{field}}",
         "system": "System",
         "required": "Required",
         "edit": "Edit",
@@ -715,6 +718,7 @@
       "selectUser": "Select User"
     },
     "users": {
+      "actionsFor": "Actions for {{name}}",
       "searchPlaceholder": "Search users...",
       "addUser": "Add User",
       "usersCount": "Users ({{count}})",
@@ -742,6 +746,7 @@
       "saveChanges": "Save Changes"
     },
     "roles": {
+      "deleteRole": "Delete role {{name}}",
       "groups": {
         "inventoryOperations": "Inventory operations"
       },

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import type { TFunction } from "i18next"
 import type { ModuleConfig } from "../lib/module-types"
 
 const route = vi.hoisted(() => ({ query: "", push: vi.fn(), replace: vi.fn() }))
@@ -30,6 +31,7 @@ vi.mock("./dashboard-header", () => ({ DashboardHeader: () => null }))
 vi.mock("../lib/export-dashboard-png", () => ({ exportDashboardToPng: vi.fn() }))
 
 import { ModuleView } from "./module-view"
+import { opportunitiesTableConfig } from "../lib/crm-entity-configs"
 
 const config: ModuleConfig = {
   id: "sales", title: "Sales", defaultTab: "orders",
@@ -192,5 +194,19 @@ describe("ModuleView history drilldown", () => {
     expect(route.replace).toHaveBeenCalledTimes(2)
     const allUrl = new URL(route.replace.mock.calls[1]![0], "https://example.test")
     expect(allUrl.searchParams.get("period")).toBe("all")
+  })
+
+  it("labels the CRM creation date that no opportunity column shows", () => {
+    route.query = "tab=opportunities"
+    const opportunities: ModuleConfig = {
+      id: "crm", title: "CRM", defaultTab: "opportunities",
+      tabs: [{
+        id: "opportunities", label: "Opportunities", type: "entity",
+        entityConfig: opportunitiesTableConfig(((key: string) => key) as TFunction),
+      }],
+    }
+    render(<ModuleView config={opportunities} data={{ opportunities: [] }} />)
+    expect(screen.queryByText("createdAt")).toBeNull()
+    expect(screen.getByText("Created")).toBeTruthy()
   })
 })

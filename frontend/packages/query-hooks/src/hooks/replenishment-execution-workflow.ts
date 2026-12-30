@@ -1,11 +1,14 @@
-import { useMemo } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useCallback, useMemo } from "react"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import {
   REPLENISHMENT_EXECUTE_AFFECTS,
   WorkflowError,
   captureReplenishmentExecutionSnapshot,
+  newCorrelationId,
   observeReplenishmentExecution,
+  toWorkflowError,
   type ExecuteReplenishmentRuleInput,
+  type ReplenishmentExecutionReads,
   type ReplenishmentExecutionSnapshot,
   type RowValueMap,
   type TransitionSpec,
@@ -13,6 +16,7 @@ import {
 
 import {
   executeReplenishmentRuleCommand,
+  replenishmentRulesQueryOptions,
   stockPickingsQueryOptions,
 } from "./inventory/stock-operations"
 import { purchaseOrdersQueryOptions } from "./purchasing"
@@ -21,30 +25,55 @@ import {
   type WorkflowSurfaceCallbacks,
 } from "./workflow"
 
+const TRANSITION_ID = "inventory.replenishment.execute"
+
 type ExecuteRunInput = ExecuteReplenishmentRuleInput & {
   snapshot: ReplenishmentExecutionSnapshot
 }
 
-async function fetchDemandRows(
-  qc: ReturnType<typeof useQueryClient>,
-  organizationId: bigint,
-): Promise<[RowValueMap[], RowValueMap[]]> {
-  const [purchaseOrders, stockPickings] = await Promise.all([
-    qc.fetchQuery({
-      ...purchaseOrdersQueryOptions(organizationId),
-      staleTime: 0,
-    }),
-    qc.fetchQuery({
-      ...stockPickingsQueryOptions(organizationId),
-      staleTime: 0,
-    }),
-  ])
-  return [
-    purchaseOrders as unknown as RowValueMap[],
-    stockPickings as unknown as RowValueMap[],
-  ]
+const isDenied = (error: unknown): boolean =>
+  error instanceof Error && Reflect.get(error, "status") === 403
+
+/** Only a tolerated failure becomes "unreadable" (undefined), which is never an empty list. */
+async function readRows(
+  read: Promise<unknown>,
+  tolerate: (error: unknown) => boolean,
+): Promise<RowValueMap[] | undefined> {
+  try {
+    return (await read) as RowValueMap[]
+  } catch (error) {
+    if (tolerate(error)) return undefined
+    throw error
+  }
 }
 
+async function fetchReads(
+  qc: QueryClient,
+  organizationId: bigint,
+  companyId: bigint,
+  tolerate: (error: unknown) => boolean,
+): Promise<ReplenishmentExecutionReads> {
+  const [rules, purchaseOrders, stockPickings] = await Promise.all([
+    readRows(
+      qc.fetchQuery({ ...replenishmentRulesQueryOptions(organizationId, companyId), staleTime: 0 }),
+      tolerate,
+    ),
+    readRows(
+      qc.fetchQuery({ ...purchaseOrdersQueryOptions(organizationId), staleTime: 0 }),
+      tolerate,
+    ),
+    readRows(
+      qc.fetchQuery({ ...stockPickingsQueryOptions(organizationId), staleTime: 0 }),
+      tolerate,
+    ),
+  ])
+  return { rules, purchaseOrders, stockPickings }
+}
+
+/**
+ * Runs one restocking rule. Every failure, before or after dispatch, is reported once through
+ * `callbacks.notify` and then rethrown, so callers must not report the rejection again.
+ */
 export function useReplenishmentExecutionWorkflow(
   organizationId: bigint,
   companyId: bigint,
@@ -52,10 +81,11 @@ export function useReplenishmentExecutionWorkflow(
 ) {
   const qc = useQueryClient()
   const runner = useWorkflowRunner(organizationId, callbacks)
+  const notify = callbacks?.notify
 
   const spec = useMemo<TransitionSpec<ExecuteRunInput>>(
     () => ({
-      id: "inventory.replenishment.execute",
+      id: TRANSITION_ID,
       command: (input) =>
         executeReplenishmentRuleCommand(
           companyId,
@@ -63,36 +93,23 @@ export function useReplenishmentExecutionWorkflow(
           input.idempotencyKey,
         ),
       affects: REPLENISHMENT_EXECUTE_AFFECTS,
-      observe: async (input) => {
-        const [purchaseOrders, stockPickings] = await fetchDemandRows(
-          qc,
-          organizationId,
-        )
-        return observeReplenishmentExecution(
-          input,
+      // Any list may be unreadable here; observation decides whether the rest is enough proof.
+      observe: async (input) =>
+        observeReplenishmentExecution(
           input.snapshot,
-          purchaseOrders,
-          stockPickings,
-        )
-      },
+          await fetchReads(qc, organizationId, companyId, () => true),
+        ),
     }),
     [companyId, organizationId, qc],
   )
 
-  const execute = useMemo(
-    () =>
-      async (
-        input: ExecuteReplenishmentRuleInput,
-        context?: { navigateToNext?: boolean },
-      ) => {
-        const [purchaseOrders, stockPickings] = await fetchDemandRows(
-          qc,
-          organizationId,
-        )
+  const prepare = useCallback(
+    async (input: ExecuteReplenishmentRuleInput): Promise<ExecuteRunInput> => {
+      try {
+        // A denied list must not block a permitted command. Other failures stop before dispatch.
         const snapshot = captureReplenishmentExecutionSnapshot(
           input,
-          purchaseOrders,
-          stockPickings,
+          await fetchReads(qc, organizationId, companyId, isDenied),
         )
         if (!snapshot) {
           throw new WorkflowError(
@@ -100,16 +117,32 @@ export function useReplenishmentExecutionWorkflow(
             "Replenishment demand target is ambiguous",
           )
         }
+        return { ...input, snapshot }
+      } catch (raw) {
+        // Only reads have run, so a lost connection here cannot have changed anything.
+        const error = toWorkflowError(raw, { idempotent: true })
+        notify?.({
+          kind: "error",
+          transitionId: TRANSITION_ID,
+          correlationId: newCorrelationId(),
+          attempt: 1,
+          error,
+        })
+        throw error
+      }
+    },
+    [companyId, notify, organizationId, qc],
+  )
 
-        const runInput: ExecuteRunInput = { ...input, snapshot }
-        return runner.run(
-          `${spec.id}:${input.ruleId}`,
-          spec,
-          runInput,
-          { navigateToNext: context?.navigateToNext },
-        )
-      },
-    [organizationId, qc, runner, spec],
+  const execute = useCallback(
+    async (
+      input: ExecuteReplenishmentRuleInput,
+      context?: { navigateToNext?: boolean },
+    ) =>
+      runner.run(`${spec.id}:${input.ruleId}`, spec, await prepare(input), {
+        navigateToNext: context?.navigateToNext,
+      }),
+    [prepare, runner, spec],
   )
 
   return {

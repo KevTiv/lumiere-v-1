@@ -43,6 +43,8 @@ interface SectionEditorProps {
   lineItems: ProposalLineItem[]
   comments: ProposalComment[]
   products: Product[]
+  /** ISO 4217 code of the proposal's currency. */
+  currencyCode?: string
   currentUserId?: string
   isSaving?: boolean
   onSaveContent: (content: string, status: SectionStatus) => void
@@ -71,6 +73,7 @@ export function SectionEditor({
   lineItems,
   comments,
   products,
+  currencyCode,
   currentUserId,
   isSaving,
   onSaveContent,
@@ -211,7 +214,7 @@ export function SectionEditor({
           onChange={(e) => setLocalTitle(e.target.value)}
           onBlur={handleTitleBlur}
           placeholder={t("proposalWorkspace.sectionEditor.sectionTitle")}
-          className="min-w-0 flex-1 text-lg font-semibold bg-transparent border-none placeholder:text-muted-foreground/50 text-foreground"
+          className="min-w-0 flex-1 text-lg font-semibold bg-transparent border-none placeholder:text-muted-foreground text-foreground"
         />
         {/* Status selector */}
         <div className="relative group shrink-0">
@@ -251,7 +254,7 @@ export function SectionEditor({
           value={content}
           onChange={handleContentChange}
           placeholder={t("proposalWorkspace.sectionEditor.contentPlaceholder", { sectionName: title || t("proposalWorkspace.sectionEditor.sectionDefaultName") })}
-          className="min-h-[300px] resize-none rounded-none border-none bg-transparent p-0 text-sm text-foreground shadow-none leading-relaxed placeholder:text-muted-foreground/40 focus-visible:ring-0 md:text-sm dark:bg-transparent"
+          className="min-h-[300px] resize-none rounded-none border-none bg-transparent p-0 text-sm text-foreground shadow-none leading-relaxed placeholder:text-muted-foreground focus-visible:ring-0 md:text-sm dark:bg-transparent"
         />
 
         {/* @-mention popover */}
@@ -312,6 +315,7 @@ export function SectionEditor({
       <ProductLineItems
         items={lineItems}
         products={products}
+        currencyCode={currencyCode}
         onUpdate={onUpdateLineItem}
         onDelete={onDeleteLineItem}
         onMove={onMoveLineItem}
