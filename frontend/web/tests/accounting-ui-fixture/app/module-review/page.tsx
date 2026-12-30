@@ -14,6 +14,8 @@ import { ProductLineItems } from "@lumiere/ui/proposal-workspace/product-line-it
 import { ComplianceChecklist } from "@lumiere/ui/proposal-workspace/compliance-checklist"
 import { helpdeskTicketDetailForm } from "@lumiere/ui/lib/helpdesk-row-forms"
 import dynamic from "next/dynamic"
+import { ErpSessionProvider } from "@lumiere/erp-session"
+import { CrmMyWorkPanel } from "../../../../app/(modules)/crm/crm-my-work-panel"
 import { CrmRecordActions } from "../../../../app/(modules)/crm/crm-record-actions"
 import { ExpenseRecordPicker } from "../../../../app/(modules)/expenses/expense-record-picker"
 import { ExpenseTextField } from "../../../../app/(modules)/expenses/expense-text-field"
@@ -218,6 +220,29 @@ function BillCorrection() {
   )
 }
 
+function MyWork() {
+  const [client] = useState(() => new QueryClient())
+  const none = { rows: [], state: ready }
+  return (
+    <QueryClientProvider client={client}>
+      <ErpSessionProvider value={{ identity: null, connected: false }}>
+        <CrmMyWorkPanel
+          organizationId={1}
+          companyId={2n}
+          activities={none}
+          opportunities={none}
+          leads={none}
+          contacts={none}
+          canComplete={false}
+          canCreateLead
+          onCreateLead={noWrite}
+          onOpenRecord={noWrite}
+        />
+      </ErpSessionProvider>
+    </QueryClientProvider>
+  )
+}
+
 function Preview({ view }: { view: string }) {
   const currency = useSearchParams().get("currency") ?? "USD"
   switch (view) {
@@ -282,6 +307,8 @@ function Preview({ view }: { view: string }) {
           onDelete={noWrite}
         />
       )
+    case "crm-work":
+      return <MyWork />
     case "crm":
       return (
         <CrmRecordActions

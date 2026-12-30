@@ -183,7 +183,7 @@ export function TaskBoardView({
         </div>
         {projects && projects.length > 0 ? (
           <Select value={projectFilter} onValueChange={(value) => setProjectFilter(String(value))}>
-            <SelectTrigger className="w-full sm:w-48" aria-label={t("tasks.board.allProjects")}>
+            <SelectTrigger className="w-full sm:w-auto sm:min-w-48 sm:max-w-72" aria-label={t("tasks.board.allProjects")}>
               <SelectValue placeholder={t("tasks.board.allProjects")} />
             </SelectTrigger>
             <SelectContent>
@@ -197,7 +197,7 @@ export function TaskBoardView({
           </Select>
         ) : null}
         <Select value={assigneeFilter} onValueChange={(value) => setAssigneeFilter(String(value))}>
-          <SelectTrigger className="w-full sm:w-48" aria-label={t("tasks.board.assigneeFilterPlaceholder")}>
+          <SelectTrigger className="w-full sm:w-auto sm:min-w-48 sm:max-w-72" aria-label={t("tasks.board.assigneeFilterPlaceholder")}>
             <Users className="mr-1 h-4 w-4 text-muted-foreground" />
             <SelectValue placeholder={t("tasks.board.assigneeFilterPlaceholder")} />
           </SelectTrigger>

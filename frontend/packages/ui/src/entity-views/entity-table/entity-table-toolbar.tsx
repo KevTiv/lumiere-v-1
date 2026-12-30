@@ -54,7 +54,6 @@ import type {
 } from "../../lib/entity-table-view"
 import { EntityTableViewSettings, useEntityPowerTools } from "./entity-table-view-settings"
 import {
-  allFilterLabel,
   type ActiveFilterChip,
   type ToolbarActionGroup,
 } from "./types"
@@ -561,7 +560,7 @@ export function EntityTableToolbar({
                       <SelectValue placeholder={f.placeholder ?? f.label} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="__all__">{allFilterLabel(f.label)}</SelectItem>
+                      <SelectItem value="__all__">{t("common.all")}</SelectItem>
                       {f.options?.map((o, idx) => (
                         <SelectItem
                           key={`${radixSelectItemValue(o, idx)}-${idx}`}

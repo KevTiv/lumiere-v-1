@@ -5543,6 +5543,9 @@
       }
     },
     "historyPeriod": {
+      "thisWeek": "Cette semaine",
+      "thisMonth": "Ce mois-ci",
+      "thisQuarter": "Ce trimestre",
       "all": "Tout l’historique",
       "label": "Plage de dates",
       "invalidFrom": "Saisissez une date de début valide.",

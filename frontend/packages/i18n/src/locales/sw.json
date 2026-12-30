@@ -5543,6 +5543,9 @@
       }
     },
     "historyPeriod": {
+      "thisWeek": "Wiki hii",
+      "thisMonth": "Mwezi huu",
+      "thisQuarter": "Robo hii",
       "all": "Historia yote",
       "label": "Kipindi cha tarehe",
       "invalidFrom": "Weka tarehe sahihi ya kuanza.",
