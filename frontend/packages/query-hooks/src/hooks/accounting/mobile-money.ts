@@ -170,7 +170,8 @@ export function useSetupMobileMoney() {
       const json = await readJsonOrThrow<{ data: MobileMoneyConnectionView }>(res)
       return json.data
     },
-    onSuccess: (_data, vars) => {
+    // A failed setup can still have saved the wallet, so refresh either way.
+    onSettled: (_data, _error, vars) => {
       void qc.invalidateQueries({ queryKey: mobileMoneyConnectionsKey(vars.companyId) })
       void qc.invalidateQueries({ queryKey: ["payment-accounts"] })
     },

@@ -380,6 +380,74 @@ pub(crate) async fn dispatch_ai_skill_certification_request(
     Ok(context)
 }
 
+/// Mobile-money route operations that act as the signed-in user but must never
+/// be reachable through the generic session command surface.
+fn payment_provider_session_contract(reducer: &str) -> Result<&'static ReducerContract, ApiError> {
+    let params_type = match reducer {
+        "upsert_payment_provider_connection" => "UpsertPaymentProviderConnectionParams",
+        "register_payment_provider_principal" => "RegisterPaymentProviderPrincipalParams",
+        "create_payment_collection_intent" => "CreatePaymentCollectionIntentParams",
+        "materialize_payment_collection_intent" => "MaterializePaymentCollectionIntentParams",
+        _ => {
+            return Err(ApiError::Forbidden(format!(
+                "Reducer '{reducer}' is not a mobile-money operation"
+            )))
+        }
+    };
+    let contract = stdb_client::reducer_contract(reducer).ok_or_else(|| {
+        ApiError::Forbidden(format!("Reducer '{reducer}' is absent from the contract"))
+    })?;
+    let expected = [
+        ("organization_id", ScalarKind::UnsignedInteger, None),
+        ("params", ScalarKind::Composite, Some(params_type)),
+    ];
+    if contract.exposure != Exposure::Denied
+        || contract.organization_position != Some(0)
+        || contract.company_position.is_some()
+        || contract.params.len() != expected.len()
+        || !contract
+            .params
+            .iter()
+            .zip(expected)
+            .all(|(actual, (name, kind, target))| {
+                actual.name == name && actual.kind == kind && actual.ref_target == target
+            })
+    {
+        return Err(ApiError::Forbidden(format!(
+            "mobile-money operation '{reducer}' must retain its fixed denied contract"
+        )));
+    }
+    Ok(contract)
+}
+
+/// Dispatch one reviewed mobile-money operation as the session actor, so the
+/// module still checks that user's permissions and records them in the audit.
+/// The denied contracts carry no top-level company; the route's company is
+/// authorized against the user's membership here.
+pub(crate) async fn dispatch_payment_provider_command(
+    state: &AppState,
+    session: &ApiSession,
+    company_id: u64,
+    reducer: &'static str,
+    params: Value,
+) -> Result<TrustedOperationContext, ApiError> {
+    let contract = payment_provider_session_contract(reducer)?;
+    let context = TrustedOperationContext::from_session_with_placement(
+        session,
+        state.client_with_token(&session.stdb_token),
+        contract.contract_operation_id,
+        &state.organization_placements,
+    )?;
+    let args = vec![json!(context.organization_id()), params];
+    let _ = validate_reducer_scope(contract, &args, context.organization_id())?;
+    let company_scope = authorize_reducer_company_scope(&context, vec![company_id]).await?;
+    let context = context.with_company_scope(company_scope)?;
+    context.require_company_scope(&[company_id])?;
+    context.require_current_placement(&state.organization_placements)?;
+    let _ = execute_authorized_reducer_call(&context, contract, args).await?;
+    Ok(context)
+}
+
 /// Only the fixed reviewed-email route may claim provider work. The reducer
 /// remains denied to generic operations and runs as the session actor.
 pub(crate) async fn dispatch_reviewed_mail_mutation(

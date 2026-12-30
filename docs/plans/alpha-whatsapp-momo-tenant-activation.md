@@ -1,6 +1,6 @@
 # WhatsApp and MTN MoMo: tenant activation for the alpha
 
-Status: proposed, 2026-12-30. Findings come from reading the source. Nothing here has been run against a live tenant, Meta or MTN.
+Status: slice 1 (B1) is fixed and checked against a local module on 2026-12-30. The rest is proposed, from reading the source. Nothing here has been run against a live tenant, Meta or MTN.
 
 ## Outcome
 
@@ -24,27 +24,17 @@ Stage 1 needs no MTN approval. Ship it first and do not hold it for the other tw
 
 ## Blockers in the code
 
-### B1. Adding any MoMo wallet should fail
+### B1. Adding any MoMo wallet failed (fixed)
 
-`setup_mobile_money` calls `upsert_payment_provider_connection` through `dispatch_session_reducer`, which only accepts `Exposure::Session`. The generated contract marks that reducer `Denied`, so setup returns 403 after it has already created the payment account. A retry then returns 409 because the number exists.
+Running setup against a real module showed three separate faults, each enough to stop it:
 
-The same mismatch affects:
+- Two lookups compared an optional column with a value, which SpacetimeDB SQL rejects. Setup stopped at its first query.
+- Enum values were sent as `Bank` or `DirectApi`; the module only accepts `bank` and `directApi`. The shared `to_unit_enum` helper now sends the accepted form.
+- Four mobile-money operations are closed to ordinary sessions, but the routes called them as ordinary session operations.
 
-| Operation | Effect |
-|---|---|
-| `upsert_payment_provider_connection` | Wallet setup and edits fail, including Manual mode |
-| `register_payment_provider_principal` | Error is discarded, so no MTN result could be recorded |
-| `create_payment_collection_intent` | Payment requests fail |
-| `materialize_payment_collection_intent` | Confirmed payments cannot be posted |
+The four operations now go through one dispatcher that acts as the signed-in user, checks their company, and accepts nothing else. The generic operations endpoint still refuses them.
 
-Dial codes for invoices and the register read these wallets, so they cannot appear until this is fixed. Supplier-bill codes do not use a wallet.
-
-Fix in `api-server`, without a contract release:
-
-- Add a dispatcher that keeps the signed-in user as the actor and accepts only these four reducers. Follow `skill_certification_request_contract`. Do not make them session-exposed.
-- Return principal-registration errors instead of discarding them.
-- Let setup resume when the payment account exists without a connection.
-- Test that the generic command endpoint still refuses all four, and that each route is accepted.
+Also changed: a setup that stopped partway can be finished by submitting it again. A failure to link the payment server to a wallet is now reported, and saving an API-mode wallet or choosing **Test connection** retries it.
 
 ### B2. MoMo wallets cannot be upgraded or taken live from the UI
 
@@ -138,7 +128,7 @@ In Meta, set the callback to `https://<gateway>/v1/webhooks/whatsapp/meta` and s
 
 | Slice | Work | Done when |
 |---|---|---|
-| 1 | B1 | A Manual wallet can be added against a real module, and its code shows on an invoice and at the register |
+| 1 (done) | B1 | A Manual wallet can be added against a real module, and its code shows on an invoice and at the register |
 | 2 | B3, B4, WhatsApp worker health, Compose and Railway wiring | A signed test message reaches the inbox; sending is off |
 | 3 | Tenant WhatsApp pilot | Queue, review, send, delivery status and reply pass with one permitted number |
 | 4 | B2, payment worker, Kong route, Compose and Railway wiring | One sandbox request is confirmed once and posted once, including after a worker restart |
