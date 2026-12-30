@@ -671,7 +671,7 @@ export function SymbolicExpenseConsent({
 
                     {canRevokeNow && (
                       isConfirmingRevoke ? (
-                        <div className="space-y-2 rounded-md border border-destructive/40 p-2.5 text-xs">
+                        <div className="space-y-2 rounded-md border border-destructive/35 p-2.5 text-xs">
                           <p>
                             Revoke your personal grant for <bdi className="font-medium">{endpoint.clientId}</bdi>? Any pending proposals from this client will immediately become invalid.
                           </p>

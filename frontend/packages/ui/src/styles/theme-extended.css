@@ -51,17 +51,17 @@
   --neutral-900: 0 0% 94%;
   --neutral-950: 0 0% 98%;
 
-  --success: 142 52% 50%;
+  --success: 142 52% 51%;
   --success-foreground: 0 0% 5%;
   --warning: 35 84% 56%;
   --warning-foreground: 0 0% 5%;
-  --info: 221 68% 72%;
+  --info: 221 68% 75%;
   --info-foreground: 0 0% 5%;
 
-  --category-1: 221 68% 72%;
-  --category-2: 0 64% 62%;
-  --category-3: 270 48% 64%;
-  --category-4: 142 52% 50%;
+  --category-1: 221 68% 75%;
+  --category-2: 0 64% 69%;
+  --category-3: 270 48% 70%;
+  --category-4: 142 52% 51%;
   --category-5: 35 84% 56%;
   --category-6: 215 14% 70%;
   --category-7: 175 42% 54%;

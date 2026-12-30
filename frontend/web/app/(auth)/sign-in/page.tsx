@@ -76,7 +76,7 @@ export default function SignInPage() {
 
       <CardContent className="space-y-4">
         {error && (
-          <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p role="alert" className="rounded-md border border-destructive/35 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}
           </p>
         )}

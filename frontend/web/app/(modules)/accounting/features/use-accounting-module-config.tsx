@@ -190,6 +190,8 @@ export function useAccountingModuleConfig({
                   createPageContentSection({
                     id: "accounting-overview",
                     title: t("accounting.overview.deskTitle", { defaultValue: "Your accounting desk" }),
+                    // Kept as the section's name in the page editor; on the page it repeats the title.
+                    hideTitle: true,
                     content: accountantOverview,
                   }),
                   ...financeChartSections,

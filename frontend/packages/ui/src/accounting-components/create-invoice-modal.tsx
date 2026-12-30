@@ -750,5 +750,5 @@ function formatLegacyAmount(value: number, currencyCode?: string): string {
 }
 
 function ReadinessMessage({ children }: { children: string }) {
-  return <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive" role="status">{children}</p>
+  return <p className="rounded-md border border-destructive/35 bg-destructive/5 p-3 text-sm text-destructive" role="status">{children}</p>
 }

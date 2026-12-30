@@ -19,6 +19,7 @@ import type { AiFormAssistConfig, FormConfig, FormPreviewRenderer } from "../lib
 import { showSemanticOperationOutcome } from "../lib/semantic-operation-outcome"
 import { cn } from "../lib/utils"
 import { workspaceStyles } from "../lib/workspace-styles"
+import { DiscardChangesPrompt } from "./discard-changes-prompt"
 import { clearFormDraft, useFormDraftStorageKey } from "./form-draft"
 import { ModularForm } from "./modular-form"
 import { useUnsavedChangesGuard } from "./use-unsaved-changes-guard"
@@ -217,57 +218,22 @@ export function FormModal({
         </ErpModalHeader>
 
         {confirmingDiscard ? (
-          <div
-            role="alert"
-            aria-labelledby={`discard-title-${config.id}`}
-            aria-describedby={`discard-desc-${config.id}`}
-            data-testid="discard-changes-dialog"
-            className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
-          >
-            <div className="min-w-0 space-y-0.5">
-              <p id={`discard-title-${config.id}`} className="text-sm font-medium text-foreground">
-                {t("common.discardChanges.title", { defaultValue: "Discard changes?" })}
-              </p>
-              <p id={`discard-desc-${config.id}`} className="text-xs text-muted-foreground">
-                {t("common.discardChanges.description", {
-                  defaultValue: "You have edits that were not saved. They will be lost if you close this form.",
-                })}
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="discard-changes-keep"
-                autoFocus
-                onClick={() => {
-                  setConfirmingDiscard(false)
-                  focusBeforeConfirmRef.current?.focus()
-                }}
-              >
-                {t("common.discardChanges.keep", { defaultValue: "Keep editing" })}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                data-testid="discard-changes-confirm"
-                onClick={() => {
-                  setConfirmingDiscard(false)
-                  setDirty(false)
-                  // An explicit discard must not come back as a restored draft.
-                  if (draft !== false) clearFormDraft(draftStorageKey)
-                  // Closing animations can keep the form mounted. Drop its values
-                  // and pending draft timer before the dialog can reopen.
-                  setFormRevision((revision) => revision + 1)
-                  onOpenChange(false)
-                }}
-              >
-                {t("common.discardChanges.discard", { defaultValue: "Discard" })}
-              </Button>
-            </div>
-          </div>
+          <DiscardChangesPrompt
+            onKeep={() => {
+              setConfirmingDiscard(false)
+              focusBeforeConfirmRef.current?.focus()
+            }}
+            onDiscard={() => {
+              setConfirmingDiscard(false)
+              setDirty(false)
+              // An explicit discard must not come back as a restored draft.
+              if (draft !== false) clearFormDraft(draftStorageKey)
+              // Closing animations can keep the form mounted. Drop its values
+              // and pending draft timer before the dialog can reopen.
+              setFormRevision((revision) => revision + 1)
+              onOpenChange(false)
+            }}
+          />
         ) : null}
 
         {initialState ? (

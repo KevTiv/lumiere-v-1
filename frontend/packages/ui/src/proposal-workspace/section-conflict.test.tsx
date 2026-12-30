@@ -72,6 +72,7 @@ function renderWorkspace(canResolve = true, proposalId = "1") {
       companyId={1n}
       onAnalyze={vi.fn()}
       canResolveSectionConflict={canResolve}
+      currencyCode="EUR"
       hooks={makeHooks()}
     />,
   )
@@ -252,7 +253,7 @@ describe("proposal totals", () => {
   it("totals only this proposal across all sections and unassigned items, including discounts", () => {
     renderWorkspace()
     // 2 × 100 × 75% + 3 × 50 + 1 × 40 × 50% = 320.
-    expect(displayedValue()).toBe("$320")
+    expect(displayedValue()).toBe("€320.00")
   })
 
   it("does not show another proposal's value when this proposal has no line items", () => {
@@ -262,7 +263,7 @@ describe("proposal totals", () => {
 
   it("recalculates the value when the selected proposal changes", () => {
     const view = renderWorkspace()
-    expect(displayedValue()).toBe("$320")
+    expect(displayedValue()).toBe("€320.00")
 
     view.rerender(
       <ProposalWorkspace
@@ -271,11 +272,12 @@ describe("proposal totals", () => {
         organizationId={1n}
         companyId={1n}
         onAnalyze={vi.fn()}
+        currencyCode="KES"
         hooks={makeHooks()}
       />,
     )
 
-    expect(displayedValue()).toBe("$4,500")
+    expect(displayedValue()).toBe("KES\u00a04,500.00")
   })
 })
 

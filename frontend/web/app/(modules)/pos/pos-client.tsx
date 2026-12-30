@@ -377,7 +377,7 @@ function PosClientLoaded({
                     </p>
                   ) : null}
                   {pos.posLifecycleError ? (
-                    <p className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 p-2 text-xs text-destructive">
+                    <p className="mt-3 rounded-md border border-destructive/35 bg-destructive/10 p-2 text-xs text-destructive">
                       {pos.posLifecycleError}
                     </p>
                   ) : null}
