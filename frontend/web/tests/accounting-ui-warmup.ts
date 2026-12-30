@@ -4,7 +4,8 @@ import { request, type FullConfig } from "@playwright/test"
 export default async function warmAccountingUiRoutes(config: FullConfig) {
   const context = await request.newContext({ baseURL: config.projects[0]?.use.baseURL })
   const routes = process.env.ACCOUNTING_UI_WARMUP_ROUTES?.split(",") ??
-    ["/guided-workflows", "/", "/style-templates", "/personalization", "/workflows", "/workflow-builder", "/insights", "/module-insights", "/posted-activity", "/navigation", "/power-view", "/authoring-refinement", "/usability-forms", "/harness-inspector", "/chat-cash-review", "/list-toolbar", "/operations"]
+    // The dev server drops all but the last few pages, so the first page tested is warmed last.
+    ["/", "/style-templates", "/personalization", "/workflows", "/workflow-builder", "/insights", "/module-insights", "/posted-activity", "/navigation", "/power-view", "/authoring-refinement", "/usability-forms", "/harness-inspector", "/chat-cash-review", "/list-toolbar", "/operations", "/guided-workflows"]
   try {
     for (const route of routes) {
       const response = await context.get(route, {
