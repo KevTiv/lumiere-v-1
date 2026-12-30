@@ -2,6 +2,12 @@ import { defineConfig } from "@playwright/test"
 
 const port = process.env.ACCOUNTING_UI_PORT ?? "3111"
 const baseURL = `http://127.0.0.1:${port}`
+const next = "node node_modules/next/dist/bin/next"
+const fixture = "tests/accounting-ui-fixture"
+// With every page of these suites compiled, the dev server needs about 10 GB and stalls CI's 16 GB runners.
+const server = process.env.CI
+  ? `${next} build ${fixture} --experimental-build-mode compile && ${next} start ${fixture} --hostname 127.0.0.1 --port ${port}`
+  : `${next} dev ${fixture} --webpack --hostname 127.0.0.1 --port ${port}`
 
 // This fixture renders production UI components with synthetic props. It does
 // not authenticate, dispatch accounting operations, or prove backend behavior.
@@ -21,10 +27,10 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: `node node_modules/next/dist/bin/next dev tests/accounting-ui-fixture --webpack --hostname 127.0.0.1 --port ${port}`,
+    command: server,
     // Warm the route containing the actual ModuleView before measuring browser interactions.
     url: `${baseURL}/style-templates`,
-    timeout: 120_000,
+    timeout: 600_000,
     reuseExistingServer: !process.env.CI,
   },
 })
