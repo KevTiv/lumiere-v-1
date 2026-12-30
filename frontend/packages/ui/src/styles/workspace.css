@@ -206,7 +206,7 @@
   }
   [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) svg {
     left: 50%;
-    transform: translate(-50%, -50%);
+    translate: -50% -50%;
   }
   [data-slot="list-toolbar-search"][data-has-value="false"]:not(:focus-within) kbd {
     display: none;
@@ -307,4 +307,17 @@
 .ui-sidebar-brand button:is(:hover, [aria-expanded="true"]) {
   background-color: hsl(var(--foreground) / 0.08);
   color: hsl(var(--foreground));
+}
+
+/* ValidatedForm marks required labels. The empty alternative keeps the mark out of the field's name. */
+[data-required-mark]::after {
+  content: "*";
+  content: "*" / "";
+  margin-inline-start: 0.25rem;
+  color: hsl(var(--muted-foreground));
+}
+
+/* The shared label already spaces its children by 0.5rem. */
+[data-slot="label"] > [data-required-mark] {
+  margin-inline-start: -0.5rem;
 }

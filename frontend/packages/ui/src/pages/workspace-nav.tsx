@@ -65,7 +65,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 size="sm"
                 className={cn(
                   workspaceStyles.workspaceLink,
-                  "h-auto sm:ml-auto",
+                  "h-auto border-0 sm:ml-auto",
                   activeOverflow && workspaceStyles.workspaceLinkActive,
                 )}
                 aria-current={activeOverflow ? "page" : undefined}

@@ -128,7 +128,7 @@ export function RecordPicker({
             aria-describedby={describedBy}
             data-testid={testId}
             className={cn(
-              "w-full justify-between font-normal",
+              "w-full justify-between border-input bg-card font-normal dark:bg-input/25",
               !selected && "text-muted-foreground",
               className,
             )}

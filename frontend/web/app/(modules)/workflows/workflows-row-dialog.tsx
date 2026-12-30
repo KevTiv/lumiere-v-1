@@ -342,7 +342,7 @@ export function WorkflowsRowDialog({
           )}
           {error ? (
             <p
-              className="rounded border border-destructive/40 bg-destructive/5 px-3 py-2 text-destructive"
+              className="rounded border border-destructive/35 bg-destructive/5 px-3 py-2 text-destructive"
               data-testid="workflow-row-dialog-error"
               role="alert"
             >

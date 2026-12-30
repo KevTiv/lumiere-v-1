@@ -293,7 +293,7 @@ export function AssistantGuideViewer({ document: guide, onAuthorizeExport, filed
           )}
         </div>
       ) : null}
-      {error || localError ? <p role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error || localError}</p> : null}
+      {error || localError ? <p role="alert" className="mb-4 rounded-lg border border-destructive/35 bg-destructive/5 p-3 text-sm text-destructive">{error || localError}</p> : null}
       {comparing ? <GuideChangeReview
         before={proposal ? markdown : previous ?? ""}
         after={proposal ?? markdown}

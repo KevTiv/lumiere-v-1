@@ -9,6 +9,8 @@ pnpm exec playwright install --with-deps chromium
 pnpm test:visual
 ```
 
+`controls.spec.ts` measures whole pages in English and French. It fails on neighbouring controls or cards of different heights, labels that are cut off, and disclosure arrows stacked above their text. Add a page to its list to cover it. Add `?lang=fr` to any fixture URL to view it in French.
+
 The runner starts the fixture on port 3111 and can reuse a local instance. A cold compile takes longer than subsequent runs. For a local system Chromium, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Browser and OS versions can affect font metrics. Reproduce unexpected pixel changes with the pinned Playwright browser on Linux.
 
 ## Coverage

@@ -406,7 +406,7 @@ export function CompanyDataError({ status, message }: { status: string; message:
   return (
     <div role="alert" className="min-w-0 space-y-(--group-gap)">
       <DashboardHeader title={t("aiHarness.title")} description={t("aiHarness.description")} />
-      <div className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/10 p-4 text-sm text-foreground">
+      <div className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 p-4 text-sm text-foreground">
         {t("aiHarness.companyDataError", { status, message })}
       </div>
     </div>

@@ -131,11 +131,13 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
     : selectedQueue === "draft-bills" ? "/accounting?tab=bills&filter=status%3ADraft" : undefined
 
   return <div className="space-y-(--group-gap)" data-testid="accountant-overview">
-    {(onCreateJournalEntry || onCreateBill || onCreateInvoice) && <div className={`${workspaceStyles.actions} sm:justify-end`}>
+    {(onCreateJournalEntry || onCreateBill || onCreateInvoice) && (
+      <div className={`${workspaceStyles.actions} sm:justify-end`}>
         {onCreateJournalEntry && <Button size="sm" variant="ghost" onClick={onCreateJournalEntry} data-testid="quick-action-journal_entry"><FileText />{tr("newJournalEntry", "Journal entry")}</Button>}
         {onCreateBill && <Button size="sm" variant="outline" onClick={onCreateBill} data-testid="quick-action-create_bill"><ReceiptText />{tr("newBill", "New bill")}</Button>}
         {onCreateInvoice && <Button size="sm" variant="default" onClick={onCreateInvoice} data-testid="quick-action-create_invoice"><FilePlus2 />{tr("newInvoice", "New invoice")}</Button>}
-    </div>}
+      </div>
+    )}
 
     <div className="grid gap-(--section-gap) xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
       <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-attention-title">

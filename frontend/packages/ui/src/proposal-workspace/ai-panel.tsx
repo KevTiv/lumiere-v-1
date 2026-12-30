@@ -166,7 +166,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
         )}
 
         {analyzeError && !isAnalyzing && (
-          <div className="m-3 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 flex items-start gap-2">
+          <div className="m-3 rounded-lg border border-destructive/35 bg-destructive/5 px-3 py-2.5 flex items-start gap-2">
             <AlertCircle className="h-3.5 w-3.5 text-destructive mt-0.5 shrink-0" />
             <p className="text-xs text-destructive">{analyzeError}</p>
           </div>
