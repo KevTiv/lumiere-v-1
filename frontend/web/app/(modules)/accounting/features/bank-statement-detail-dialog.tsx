@@ -152,7 +152,7 @@ export function BankStatementDetailDialog({
                   </div>
                 </div>
                 {enumTag(currentBankStatement.state) === "Open" && !statementBalancesMatch ? (
-                  <p className="rounded-md border border-warning/35 bg-warning/10 px-3 py-2 text-foreground">
+                  <p className="rounded-(--panel-radius) border border-warning/35 bg-warning/10 px-3 py-2 text-foreground">
                     {t("accounting.bankStatementDetail.balanceMismatch")}
                   </p>
                 ) : null}
@@ -212,7 +212,7 @@ export function BankStatementDetailDialog({
                   {detailStatementLines.length === 0 ? (
                     <p className="text-muted-foreground">{t("accounting.bankStatementDetail.emptyLines")}</p>
                   ) : (
-                    <div className="overflow-x-auto rounded-md border">
+                    <div className="overflow-x-auto rounded-(--panel-radius) border">
                       <table className="w-full text-left text-xs sm:text-sm">
                         <thead className="border-b bg-muted/50">
                           <tr>

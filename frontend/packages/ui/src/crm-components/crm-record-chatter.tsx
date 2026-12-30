@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { useDiscardGuard } from "../forms/use-discard-guard"
 import { showWorkflowToast } from "../lib/workflow-toast"
 import {
   ChatterAttachmentPicker,
@@ -111,6 +112,8 @@ export interface CrmRecordChatterProps {
   resId: bigint
   recordTitle?: string
   className?: string
+  /** Reports whether an unposted note or activity would be lost by unmounting. */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 export function CrmRecordChatter({
@@ -119,6 +122,7 @@ export function CrmRecordChatter({
   resId,
   recordTitle,
   className,
+  onDirtyChange,
 }: CrmRecordChatterProps) {
   const { t } = useTranslation()
   const { identity } = useErpSession()
@@ -152,6 +156,14 @@ export function CrmRecordChatter({
   const [following, setFollowing] = useState(false)
   const upload = useChatterUploader(organizationId)
   const attachments = useChatterAttachments(upload, { resModel, resId })
+
+  const dirty =
+    Boolean(noteBody || attachmentIdsRaw || activitySummary || activityDeadline || activityNote) ||
+    attachments.items.length > 0
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
 
   const reloadMessages = useCallback(() => {
     if (!organizationId || !resModel) {
@@ -651,22 +663,26 @@ export function CrmRecordChatterDialog({
   recordTitle,
 }: CrmRecordChatterDialogProps) {
   const { t } = useTranslation()
+  const [dirty, setDirty] = useState(false)
+  const { requestClose, discardPrompt } = useDiscardGuard({ open, dirty, onClose: () => onOpenChange(false) })
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
       <ErpModalContent size="form" data-testid="record-chatter-dialog">
         <ErpModalHeader>
           <DialogTitle>{t("crm.chatter.dialogTitle")}</DialogTitle>
         </ErpModalHeader>
+        {discardPrompt}
         <ErpModalBody>
           <CrmRecordChatter
             organizationId={organizationId}
             resModel={resModel}
             resId={resId}
             recordTitle={recordTitle}
+            onDirtyChange={setDirty}
           />
         </ErpModalBody>
         <ErpModalFooter>
-          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="secondary" onClick={requestClose}>
             {t("common.close")}
           </Button>
         </ErpModalFooter>

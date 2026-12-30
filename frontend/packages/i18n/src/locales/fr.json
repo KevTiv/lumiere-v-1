@@ -68,7 +68,6 @@
       "title": "Vue financière",
       "description": "Comprenez les chiffres, puis agissez sur ce qui requiert votre attention.",
       "insightsTitle": "Analyses comptables",
-      "queuesTitle": "Files d'actions",
       "sections": "Sections de la vue d'ensemble comptable",
       "currency": "Devise d'analyse",
       "currencyUnavailable": "Devise indisponible",
@@ -78,7 +77,7 @@
       "utcHint": "Jours calendaires UTC ; la journée d'aujourd'hui est toujours en cours.",
       "openInvoices": "Soldes des factures clients impayées",
       "openBills": "Soldes des factures fournisseurs impayées",
-      "currentBalanceHint": "Solde actuel des documents comptabilisés, indépendant du sélecteur de période.",
+      "currentBalanceHint": "Solde impayé à ce jour",
       "postedInvoices": "Total des factures comptabilisées",
       "postedBills": "Total des factures fournisseurs comptabilisées",
       "cashPosition": "Position de trésorerie",
@@ -170,7 +169,6 @@
       "bankSummaryHint": "Examiner les rapprochements de relevés",
       "workspace": "Espace de travail de l'entreprise",
       "title": "Comptabilité",
-      "deskTitle": "Votre bureau comptable",
       "currency": "Devise",
       "currencyUnspecified": "Devise non spécifiée",
       "activityTitle": "Activité des documents",
@@ -5269,7 +5267,8 @@
       "invalidFormat": "Format non valide",
       "invalidEmail": "Adresse e-mail non valide",
       "invalidUrl": "Adresse web non valide",
-      "invalidNumber": "Saisissez un nombre"
+      "invalidNumber": "Saisissez un nombre",
+      "wholeNumber": "Saisissez un nombre entier"
     },
     "form": {
       "unavailableSelection": "Sélection indisponible : {{value}}",
@@ -5543,10 +5542,14 @@
       }
     },
     "historyPeriod": {
+      "thisWeek": "Cette semaine",
+      "thisMonth": "Ce mois-ci",
+      "thisQuarter": "Ce trimestre",
       "all": "Tout l’historique",
       "label": "Plage de dates",
       "invalidFrom": "Saisissez une date de début valide.",
       "invalidThrough": "Saisissez une date de fin valide.",
+      "createdDate": "Créé",
       "reversed": "La date de fin doit être égale ou postérieure à la date de début.",
       "custom": "Dates personnalisées",
       "customDates": "Plage de dates personnalisée",
@@ -10834,10 +10837,9 @@
     },
     "replenishmentRules": {
       "title": "Réapprovisionnement",
-      "description": "Règles de réapprovisionnement et seuils min/max (lecture seule)",
+      "description": "Règles de réapprovisionnement et seuils min/max",
       "emptyMessage": "Aucune règle de réapprovisionnement trouvée.",
       "columns": {
-        "name": "Nom",
         "active": "Actif",
         "sequence": "Séq."
       }
@@ -10965,8 +10967,8 @@
     },
     "replenishmentActions": {
       "trigger": "Déclencher maintenant",
-      "executeRule": "Horodater l'exécution de la règle",
-      "executeRuleHint": "Met à jour last_run / next_run pour cette règle (différent de « Déclencher maintenant », qui évalue le stock).",
+      "executeRule": "Exécuter la règle de réapprovisionnement",
+      "executeRuleHint": "Vérifie le stock actuel pour cette règle. S'il est inférieur au minimum, un bon de commande brouillon ou un transfert interne peut être créé. Si le stock est suffisant, rien n'est créé.",
       "scheduleRun": "Planifier les exécutions automatiques",
       "cancelSchedule": "Annuler les exécutions automatiques",
       "cancelRun": "Annuler l'exécution automatique",
@@ -16542,7 +16544,6 @@
       "rowsLoaded_other": "{{count}} lignes chargées"
     },
     "ownerReports": {
-      "title": "Rapports de direction",
       "description": "Rapports quotidiens typés et ciblés pour les dirigeants d'entreprise.",
       "companyLabel": "Société",
       "companyPlaceholder": "Sélectionnez une société…",
@@ -17077,7 +17078,6 @@
       }
     },
     "pivot": {
-      "title": "Analyse croisée",
       "description": "Explorez les données de balance générale avec des définitions de tableau croisé enregistrées et exportez vers Excel.",
       "sourceReport": "Rapport financier source",
       "sourceReportPlaceholder": "Sélectionner un rapport généré",
@@ -19069,6 +19069,9 @@
         }
       },
       "fieldCard": {
+        "actionsFor": "Actions pour {{field}}",
+        "enable": "Activer {{field}}",
+        "disable": "Désactiver {{field}}",
         "system": "Système",
         "required": "Besoin",
         "edit": "Modifier",
@@ -19196,6 +19199,7 @@
       "selectUser": "Sélectionner un utilisateur"
     },
     "users": {
+      "actionsFor": "Actions pour {{name}}",
       "searchPlaceholder": "Rechercher des utilisateurs...",
       "addUser": "Ajouter un utilisateur",
       "usersCount": "Utilisateurs ({{count}})",
@@ -19223,6 +19227,7 @@
       "saveChanges": "Enregistrer les modifications"
     },
     "roles": {
+      "deleteRole": "Supprimer le rôle {{name}}",
       "groups": {
         "inventoryOperations": "Opérations de stock"
       },
@@ -21744,6 +21749,10 @@
     "approvalPending": "Envoyé pour approbation",
     "retry": "Réessayer",
     "refreshed": "La liste a été actualisée.",
+    "notes": {
+      "restock_not_needed": "Le stock est suffisant : rien n'a été commandé.",
+      "restock_record_restricted": "Un bon de commande ou un transfert est en place, mais vous n'avez pas accès à sa consultation."
+    },
     "hints": {
       "outcome_unknown": "Nous n'avons pas pu confirmer si cette opération a abouti. Vérifiez l'enregistrement avant de réessayer.",
       "already_applied": "Cette action a déjà été effectuée.",
@@ -22623,7 +22632,7 @@
     "lastDays": "{{count}} derniers jours",
     "comparedWith": "par rapport à",
     "utc": "Jours calendaires UTC ; la journée d'aujourd'hui est toujours en cours.",
-    "currentHint": "État actuel, indépendant du sélecteur de période.",
+    "currentHint": "À ce jour",
     "previous": "Période précédente",
     "noBaseline": "Aucune base de référence pour la période précédente",
     "vsPrevious": "par rapport à la période précédente",
@@ -22635,7 +22644,7 @@
     "state": "État",
     "zero": "Tous les montants ou comptages de cette sélection sont nuls.",
     "viewData": "Voir les données du graphique",
-    "distributionHint": "Nombre actuel d'enregistrements par état, indépendant du sélecteur de période. Le périmètre de l'entreprise et toute sélection de devise restent appliqués.",
+    "distributionHint": "Enregistrements par état à ce jour, pour cette entreprise et cette devise.",
     "queueHint": "Travail en cours dans le périmètre sélectionné. Choisissez une file pour consulter ses enregistrements exacts ; changer la période d'analyse ne modifie pas la file.",
     "firstFive": "Aperçu : jusqu'à cinq enregistrements, triés par ID exact d'enregistrement. Parcourez l'espace de travail pour la liste complète.",
     "queueEmpty": "Aucun enregistrement dans cette sélection.",

@@ -1,6 +1,6 @@
 import { WorkflowError, toWorkflowError, type WorkflowErrorKind } from "./errors"
 import type { ErpRecordRef } from "./record-ref"
-import type { WorkflowOutcome, WorkflowResult } from "./result"
+import type { WorkflowNote, WorkflowOutcome, WorkflowResult } from "./result"
 
 /**
  * What exact canonical readback found after one dispatch attempt (acknowledged or ambiguous).
@@ -11,6 +11,7 @@ export interface ObservedTransition {
   outcome?: WorkflowOutcome
   createdRecords?: ErpRecordRef[]
   next?: ErpRecordRef
+  note?: WorkflowNote
 }
 
 interface TransitionSpecBase<TInput> {
@@ -206,6 +207,7 @@ export async function completeTransition<TInput>(
     affectedResources,
     createdRecords: observed.createdRecords,
     next: observed.next,
+    ...(observed.note ? { note: observed.note } : {}),
   }
   record({
     status: result.outcome,

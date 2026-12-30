@@ -412,7 +412,7 @@ function VehiclePageLoaded({
             content: (
               <div className="space-y-(--group-gap)">
                 <EntityDetail config={detailConfig} data={vehicle} />
-                <div className="grid items-start gap-4 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
+                <div className="grid gap-4 xl:grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))]">
                   <VehicleLocationMap vehicle={vehicle as unknown as Row} />
                   {recentMaintenance.length > 0 && (
                     <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-4`} aria-labelledby="fleet-maintenance-heading">

@@ -31,6 +31,7 @@ import {
   type View,
 } from "./register"
 import { read, useRegister, type Scope } from "./use-register"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const card = "space-y-4 rounded-lg border bg-card p-5"
 const muted = "text-sm text-muted-foreground"
@@ -324,7 +325,7 @@ function Register(scope: Scope) {
         </section>
         <fieldset className={card + " min-w-0 text-sm"} disabled={change.isPending}>
           {adding && page.canCreate ? (
-            <form className="space-y-4" onSubmit={(e) => form(e, "Create")}>
+            <ValidatedForm className="space-y-4" onSubmit={(e) => form(e, "Create")}>
               <h2 className="text-lg font-semibold">Register a duty</h2>
               <FormalitySelect
                 label="Type"
@@ -376,7 +377,7 @@ function Register(scope: Scope) {
               <Button type="submit" disabled={people.status !== "ready" || (kind === "Tax" && !source)}>
                 Register duty
               </Button>
-            </form>
+            </ValidatedForm>
           ) : !duty ? (
             <p className={muted}>
               {detail.isError
@@ -434,7 +435,7 @@ function Register(scope: Scope) {
               )}
               {duty.state === "Open" && duty.owner === actor && page.canWrite && (
                 <>
-                  <form className="space-y-2" onSubmit={(e) => form(e, "Attach")}>
+                  <ValidatedForm className="space-y-2" onSubmit={(e) => form(e, "Attach")}>
                     <FormalitySelect
                       label="Current company document"
                       placeholder="Choose your file"
@@ -450,7 +451,7 @@ function Register(scope: Scope) {
                         Open Documents
                       </Link>
                     </div>
-                  </form>
+                  </ValidatedForm>
                   {duty.hasProof && (
                     <Button onClick={() => submit({ action: "RequestReview" }, duty)}>Request review</Button>
                   )}
@@ -462,18 +463,18 @@ function Register(scope: Scope) {
               {page.canManage && duty.state === "Open" && (
                 <details>
                   <summary className="cursor-pointer">Change assignment</summary>
-                  <form className="mt-3 space-y-3" onSubmit={(e) => form(e, "Assign")}>
+                  <ValidatedForm className="mt-3 space-y-3" onSubmit={(e) => form(e, "Assign")}>
                     <AssignmentFields actor={actor} people={people} duty={duty} />
                     <Button type="submit" variant="outline">
                       Reassign and clear proof
                     </Button>
-                  </form>
+                  </ValidatedForm>
                 </details>
               )}
               {page.canManage && !(duty.state === "Cancelled" && duty.deadlineId) && (
                 <details>
                   <summary className="cursor-pointer">Manage outcome</summary>
-                  <form className="mt-2 space-y-2" onSubmit={(e) => form(e, "Decision")}>
+                  <ValidatedForm className="mt-2 space-y-2" onSubmit={(e) => form(e, "Decision")}>
                     <FormalitySelect
                       label="Decision"
                       placeholder="Select a decision"
@@ -501,7 +502,7 @@ function Register(scope: Scope) {
                     <Button type="submit" variant="outline">
                       Record decision
                     </Button>
-                  </form>
+                  </ValidatedForm>
                 </details>
               )}
               <h3 className="border-t pt-4 font-medium">History</h3>

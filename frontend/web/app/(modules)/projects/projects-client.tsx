@@ -1699,7 +1699,7 @@ function ProjectsClientLoaded({
       {contactsReferenceStatus && (
         <p
           role="status"
-          className="mb-3 rounded-lg border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground"
+          className="mb-(--section-gap) rounded-(--panel-radius) border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground"
         >
           Contacts reference data: {contactsReferenceStatus}. Partner selection requires CRM contact read access; project and timesheet workflows remain available.
         </p>

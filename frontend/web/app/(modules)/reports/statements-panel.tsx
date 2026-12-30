@@ -240,7 +240,7 @@ export function StatementsPanel({ organizationId, financialReports, hideSelector
           {t("common.loading", { defaultValue: "Loading..." })}
         </div>
       ) : query.isError ? (
-        <div className="rounded-(--panel-radius) border border-destructive/40 px-(--panel-padding) py-(--item-padding) text-sm text-destructive" role="alert">
+        <div className="rounded-(--panel-radius) border border-destructive/35 px-(--panel-padding) py-(--item-padding) text-sm text-destructive" role="alert">
           {query.error instanceof Error && query.error.message
             ? query.error.message
             : t("reports.statements.loadError", { defaultValue: "Could not load statement lines." })}

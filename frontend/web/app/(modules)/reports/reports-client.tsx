@@ -1925,7 +1925,7 @@ function ReportsClientLoaded({
                   {storedDashboardIssue ? (
                     <div
                       role="alert"
-                      className="space-y-3 rounded-(--panel-radius) border border-destructive/40 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm"
+                      className="space-y-3 rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm"
                       data-testid={
                         storedDashboardIssue.kind === "denied"
                           ? "stored-dashboard-denied"
