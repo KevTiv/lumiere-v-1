@@ -137,10 +137,7 @@ export function PivotExplorer({
 
   return (
     <div className="space-y-(--group-gap) p-(--panel-padding)">
-      <div>
-        <h2 className="text-lg font-semibold">{t("reports.pivot.title")}</h2>
-        <p className="text-sm text-muted-foreground">{t("reports.pivot.description")}</p>
-      </div>
+      <p className="text-sm text-muted-foreground">{t("reports.pivot.description")}</p>
 
       <div className="grid gap-(--section-gap) md:grid-cols-2 lg:grid-cols-3">
         <div className="space-y-2">

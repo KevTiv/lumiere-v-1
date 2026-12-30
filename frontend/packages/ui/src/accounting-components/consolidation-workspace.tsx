@@ -318,17 +318,29 @@ export function ConsolidationWorkspace({
                   {journalsPager.pageRows.map((j) => {
                     const state = consolidationStateTag(j)
                     const isSelected = selectedJournal?.id != null && String(selectedJournal.id) === String(j.id)
+                    const toggleSelected = () =>
+                      setSelectedJournal((prev) =>
+                        prev?.id != null && String(prev.id) === String(j.id) ? null : j,
+                      )
                     return (
                       <TableRow
                         key={String(j.id)}
                         className={isSelected ? "bg-muted/40" : "cursor-pointer hover:bg-muted/20"}
-                        onClick={() =>
-                          setSelectedJournal((prev) =>
-                            prev?.id != null && String(prev.id) === String(j.id) ? null : j,
-                          )
-                        }
+                        onClick={toggleSelected}
                       >
-                        <TableCell className="font-medium">{String(j.name ?? "")}</TableCell>
+                        <TableCell className="font-medium">
+                          <button
+                            type="button"
+                            className="-my-1.5 min-h-8 text-left font-medium underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                            aria-expanded={isSelected}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              toggleSelected()
+                            }}
+                          >
+                            {String(j.name || `#${j.id}`)}
+                          </button>
+                        </TableCell>
                         <TableCell>{String(j.periodName ?? "")}</TableCell>
                         <TableCell>
                           <Badge variant={stateVariant(state)}>{state}</Badge>

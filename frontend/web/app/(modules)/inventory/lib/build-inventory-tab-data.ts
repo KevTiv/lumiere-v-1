@@ -81,7 +81,7 @@ export function buildInventoryTabData(args: {
     rules: stockRules as unknown as EntityRow[],
     'stock-moves': warehouseRows(stockMoves, referenceProducts, referenceLocations, referenceUoms),
     valuations: inventoryValuations as unknown as EntityRow[],
-    replenishment: replenishmentRulesList as unknown as EntityRow[],
+    replenishment: warehouseRows(replenishmentRulesList, referenceProducts, referenceLocations),
     'barcode-rules': barcodeRules as unknown as EntityRow[],
     'product-categories':
       workspace === 'products' || workspace === 'inventory'

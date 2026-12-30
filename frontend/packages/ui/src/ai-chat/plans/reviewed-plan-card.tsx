@@ -98,7 +98,7 @@ export function ReviewedPlanCard({
       {vm.reconciliationBanner ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive"
+          className="flex items-start gap-2 rounded-md border border-destructive/35 bg-destructive/10 p-2.5 text-xs text-destructive"
         >
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{vm.reconciliationBanner}</span>

@@ -49,11 +49,12 @@ import {
   type RecordListReturnContext,
 } from "../lib/record-list-context"
 import { ModuleDataNotice } from "../pages/module-data-notice"
-import { formatInvoiceMoney } from "./invoice-document"
+import { useCurrencyFormat } from "../lib/currency-context"
 import {
   accountingCurrencySummaries,
   accountingDocumentHref,
   accountingListMoney,
+  listMoney,
   matchesAccountingListFilters,
   type AccountingListDisplayProps,
 } from "./accounting-list-display"
@@ -233,6 +234,7 @@ function AccountingWorklistTable({
   storageKey: string | null
 }) {
   const { t } = useTranslation()
+  const { locale } = useCurrencyFormat()
   const { checkPermission } = useRBAC()
   const current = preferences.current
   const worklistRef = useRef<HTMLDivElement>(null)
@@ -796,7 +798,8 @@ function AccountingWorklistTable({
                               accountingListMoney(
                                 row[column.key],
                                 move,
-                                currencyOptions
+                                currencyOptions,
+                                locale
                               )
                             ) : column.key === "status" ? (
                               <Badge
@@ -960,7 +963,7 @@ function AccountingWorklistTable({
                     <dd className={workspaceStyles.metricValue}>
                       {group.total === null
                         ? "—"
-                        : formatInvoiceMoney(group.total, group.currency)}
+                        : listMoney(group.total, group.currency, locale)}
                     </dd>
                   </div>
                   <div className="flex flex-wrap justify-between gap-2">
@@ -970,7 +973,7 @@ function AccountingWorklistTable({
                     <dd className={workspaceStyles.metricValue}>
                       {group.residual === null
                         ? "—"
-                        : formatInvoiceMoney(group.residual, group.currency)}
+                        : listMoney(group.residual, group.currency, locale)}
                     </dd>
                   </div>
                 </dl>

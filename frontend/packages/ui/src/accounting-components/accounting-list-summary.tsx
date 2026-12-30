@@ -1,8 +1,8 @@
 import { X } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
-import { formatInvoiceMoney } from "./invoice-document"
-import type { AccountingCurrencySummary, AccountingListDisplayProps } from "./accounting-list-display"
+import { useCurrencyFormat } from "../lib/currency-context"
+import { listMoney, type AccountingCurrencySummary, type AccountingListDisplayProps } from "./accounting-list-display"
 
 export function AccountingListFilters({ initialFilters = {}, onInitialFilterClear }: Pick<AccountingListDisplayProps, "initialFilters" | "onInitialFilterClear">) {
   return Object.keys(initialFilters).length ? <div className="flex flex-wrap items-center gap-2" aria-label="Linked record filters">
@@ -15,12 +15,13 @@ export function AccountingListFilters({ initialFilters = {}, onInitialFilterClea
 
 export function AccountingListSummary({ groups }: { groups: readonly AccountingCurrencySummary[] }) {
   const { t } = useTranslation()
+  const { locale } = useCurrencyFormat()
   if (groups.length < 2) return null
   return <div className="grid gap-2 sm:grid-cols-2" aria-label="Totals by currency">
     {groups.map((group) => <dl key={group.key} className="min-w-0 space-y-2 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding) text-sm">
       <dt className="font-medium">{group.label}</dt>
-      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs"><dt className="text-muted-foreground">{t("accounting.invoices.total", { defaultValue: "Total" })}</dt><dd className="break-words tabular-nums">{group.total == null ? "—" : formatInvoiceMoney(group.total, group.currency)}</dd></div>
-      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs"><dt className="text-muted-foreground">{t("accounting.invoices.balanceDue", { defaultValue: "Balance due" })}</dt><dd className="break-words tabular-nums">{group.residual == null ? "—" : formatInvoiceMoney(group.residual, group.currency)}</dd></div>
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs"><dt className="text-muted-foreground">{t("accounting.invoices.total", { defaultValue: "Total" })}</dt><dd className="break-words tabular-nums">{group.total == null ? "—" : listMoney(group.total, group.currency, locale)}</dd></div>
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs"><dt className="text-muted-foreground">{t("accounting.invoices.balanceDue", { defaultValue: "Balance due" })}</dt><dd className="break-words tabular-nums">{group.residual == null ? "—" : listMoney(group.residual, group.currency, locale)}</dd></div>
     </dl>)}
   </div>
 }

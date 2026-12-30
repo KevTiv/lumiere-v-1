@@ -39,7 +39,7 @@ function Verified({ data, companyId }: { data: Coverage; companyId: number }) {
       <p className="text-muted-foreground">{label("scope")}</p>
       <ul className="grid gap-2 sm:grid-cols-2">
         {data.totals.map(({ currency, amount, from, through, lines, journals }) => (
-          <li key={currency} className="space-y-1 rounded-md bg-muted/50 p-3 tabular-nums">
+          <li key={currency} className="space-y-1 rounded-(--panel-radius) bg-muted/50 px-(--panel-padding) py-(--item-padding) tabular-nums">
             <div className="text-lg font-semibold">
               {currency} {number(amount)}
             </div>
@@ -159,7 +159,7 @@ function Observations({ scope, period }: { scope: Scope; period: Period }) {
       <p>{review("observationOnly")}</p>
       <ul className="grid gap-2 sm:grid-cols-2">
         {data.totals.map(({ adapter, currency, amount }) => (
-          <li className="rounded-md bg-muted/50 p-3" key={adapter + currency}>
+          <li className="rounded-(--panel-radius) bg-muted/50 px-(--panel-padding) py-(--item-padding)" key={adapter + currency}>
             {review(adapter)} ·{" "}
             <strong>
               {currency} {number(amount)}
@@ -167,7 +167,7 @@ function Observations({ scope, period }: { scope: Scope; period: Period }) {
           </li>
         ))}
         {data.counts > 0 && (
-          <li className="rounded-md bg-muted/50 p-3">
+          <li className="rounded-(--panel-radius) bg-muted/50 px-(--panel-padding) py-(--item-padding)">
             {review("physical_count")} · <strong>{data.counts}</strong>
           </li>
         )}
