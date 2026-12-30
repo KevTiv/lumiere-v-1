@@ -44,7 +44,7 @@ export function BuilderDraftReview({ original, draft, onSelect }: Props) {
   return (
     <div className="space-y-2 text-xs">
       {!!steps.length && (
-        <details className="min-w-0 rounded-md border p-3">
+        <details className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding)">
           <summary className="cursor-pointer font-medium pointer-coarse:min-h-11">
             {t("common.formPreview.label")} · {t("workflows.builder.path")}
           </summary>
@@ -88,7 +88,7 @@ export function BuilderDraftReview({ original, draft, onSelect }: Props) {
         </details>
       )}
       {!!changes.length && (
-        <details className="min-w-0 rounded-md border p-3">
+        <details className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding)">
           <summary className="cursor-pointer font-medium pointer-coarse:min-h-11">
             {t("recordChanges.title")} ({changes.length})
           </summary>

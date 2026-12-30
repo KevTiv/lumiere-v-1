@@ -113,7 +113,7 @@ export function ChatHistoryPanel({
   const filterId = useId()
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="space-y-3 border-b p-3">
+      <div className="space-y-3 border-b p-(--panel-padding)">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowLeft aria-hidden="true" />

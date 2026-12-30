@@ -101,7 +101,7 @@ function Schedule({ title, openTransferHref, ...scope }: ScheduleProps & { title
       <SourceStatus state={result === null && status.status === "ready" ? { status: "error" } : status} />
     )
   return (
-    <section aria-label={title} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
+    <section aria-label={title} className="min-w-0 space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <h3 className={workspaceStyles.sectionTitle}>{title}</h3>
       <p className="text-xs text-muted-foreground">
         {t("operationalWorkspaces.warehouse.scheduleHint", {
@@ -307,7 +307,7 @@ function Coverage({ title, ...scope }: WarehouseScope & { title: string }) {
     )
   }
   return (
-    <section aria-label={title} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
+    <section aria-label={title} className="min-w-0 space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className={workspaceStyles.sectionTitle}>{title}</h3>
         <div className="flex flex-wrap gap-1">

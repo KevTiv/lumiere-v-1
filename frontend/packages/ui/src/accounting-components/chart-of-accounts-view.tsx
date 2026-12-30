@@ -169,7 +169,18 @@ function AccountsTable({ accounts, t, onAccountClick, onToggleDeprecated, onEdit
               <TableCell className="font-mono font-medium">{account.code}</TableCell>
               <TableCell>
                 <div className="flex items-center gap-2">
-                  {account.name}
+                  {onAccountClick ? (
+                    <button
+                      type="button"
+                      className="-my-1.5 min-h-8 text-left font-medium underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onAccountClick(account)
+                      }}
+                    >
+                      {account.name}
+                    </button>
+                  ) : account.name}
                   {account.isBankAccount === true && <Badge variant="outline" className="text-xs">{t("accounting.accounts.badges.bank")}</Badge>}
                   {account.used === false && <Badge variant="outline" className="text-xs text-muted-foreground">{t("accounting.accounts.badges.unused")}</Badge>}
                 </div>
@@ -189,20 +200,22 @@ function AccountsTable({ accounts, t, onAccountClick, onToggleDeprecated, onEdit
               </TableCell>
               <TableCell>
                 <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    title={onEdit ? t("accounting.accounts.rowActions.edit", { defaultValue: "Edit account" }) : undefined}
-                    aria-label={onEdit ? t("accounting.accounts.rowActions.edit", { defaultValue: "Edit account" }) : undefined}
-                    data-testid={`account-edit-${String(account.id)}`}
-                    onClick={onEdit ? (event) => {
-                      event.stopPropagation()
-                      void onEdit(account)
-                    } : undefined}
-                  >
-                    <Edit className="h-4 w-4" />
-                  </Button>
+                  {onEdit ? (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      title={t("accounting.accounts.rowActions.edit", { defaultValue: "Edit account" })}
+                      aria-label={t("accounting.accounts.rowActions.edit", { defaultValue: "Edit account" })}
+                      data-testid={`account-edit-${String(account.id)}`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void onEdit(account)
+                      }}
+                    >
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                  ) : null}
                   {onToggleDeprecated ? (
                     <Button
                       variant="ghost"

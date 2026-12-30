@@ -450,7 +450,7 @@ function MessagePageLoaded({
               ) : (
                 <ul className="max-w-3xl space-y-3" data-testid="message-replies">
                   {replies.map((reply) => (
-                    <li key={String(reply.id)} className="rounded-md border bg-muted/20 px-3 py-2 text-sm">
+                    <li key={String(reply.id)} className="rounded-(--panel-radius) border bg-muted/20 px-3 py-2 text-sm">
                       <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                         <span>
                           {[authorOf(reply), messageKind(reply)].filter(Boolean).join(' · ')}

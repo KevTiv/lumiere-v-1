@@ -340,7 +340,7 @@ function AIChatConversation({
           : modal ? "h-full w-full" : "fixed inset-0 h-dvh w-full",
       )}
     >
-      {fileState.draggingFiles ? <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/95 p-6 text-center text-sm" role="status">{t("aiChat.import.dropFiles", { defaultValue: "Drop CSV or XLSX files to attach them" })}</div> : null}
+      {fileState.draggingFiles ? <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-(--panel-radius) border-2 border-dashed border-primary bg-background/95 p-6 text-center text-sm" role="status">{t("aiChat.import.dropFiles", { defaultValue: "Drop CSV or XLSX files to attach them" })}</div> : null}
       <ChatPanelHeader
         title={panelTitle}
         docked={docked}

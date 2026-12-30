@@ -260,7 +260,7 @@ export function RecordNextStepCard({
       aria-label={title}
       data-testid={testId}
       className={cn(
-        "rounded-(--panel-radius) border border-border bg-card p-4 space-y-3",
+        "rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) space-y-3",
         className,
       )}
     >

@@ -62,7 +62,7 @@ function TransferSources(request: SupplyScenario) {
         </p>
       )}
       {options.map((option) => (
-        <details className="rounded-md border px-3" key={option.locationId}>
+        <details className="rounded-(--panel-radius) border px-3" key={option.locationId}>
           <summary className="cursor-pointer py-2">
             <span className="font-medium">
               {option.name} · {qty.format(option.quantity)}
@@ -141,7 +141,7 @@ function VendorSources(request: SupplyScenario) {
         </p>
       )}
       {options.map((option) => (
-        <details key={option.offerId} className="rounded-md border px-3">
+        <details key={option.offerId} className="rounded-(--panel-radius) border px-3">
           <summary className="cursor-pointer py-2">
             <span className="font-medium">
               {option.vendor} · {money(option.total, option.currency)}

@@ -382,7 +382,7 @@ function WorkflowsClientLoaded({
             type: "custom" as const,
             customContent: builderState.status === "ready" ? (
               <>
-              {canDesign && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+              {canDesign && <div className="mb-(--section-gap) flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) border p-(--panel-padding)">
                 <p className="text-sm text-muted-foreground">For role assignments, approval policies and schedules, use the automation canvas.</p>
                 <Button variant="outline" size="sm" onClick={() => setBuilder({ draft: newDraft(), editable: true, scope })}>
                   New automation

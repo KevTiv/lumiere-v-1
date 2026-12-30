@@ -97,7 +97,7 @@ function ScopedWorkbookWritebackPanel({
 
   if (!records.length || !expectedSourceSha256 || !matchHeader || !/\.(xlsx|csv)$/i.test(sourceFileName)) return null
   return (
-    <section className="space-y-3 rounded border p-3" aria-labelledby={`${id}-title`}>
+    <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" aria-labelledby={`${id}-title`}>
       <h4 id={`${id}-title`} className="text-sm font-semibold">
         {t("settings.workbookWriteback.title", { defaultValue: "Write order IDs back to the spreadsheet" })}
       </h4>
@@ -157,7 +157,7 @@ function ScopedWorkbookWritebackPanel({
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {result && (
             <div className="space-y-2">
-              <div className="max-h-52 overflow-auto rounded border">
+              <div className="max-h-52 overflow-auto rounded ">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left">

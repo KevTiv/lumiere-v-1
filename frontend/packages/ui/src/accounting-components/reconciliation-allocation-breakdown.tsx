@@ -42,7 +42,7 @@ export function ReconciliationAllocationBreakdown({
   return (
     <section
       aria-label={title}
-      className="space-y-3 rounded-lg border p-3 text-sm"
+      className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
     >
       <h5 className="font-semibold">{title}</h5>
       <div

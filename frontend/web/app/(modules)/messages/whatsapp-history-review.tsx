@@ -194,7 +194,7 @@ export function HistoryReviewPanel({ scope, items, contacts, canImport, canAppro
             <h3 className="font-semibold">{statuses[single.status]}</h3>
             <HistoryHandoff item={single} />
           </div>
-          <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+          <div className="space-y-2 rounded-(--panel-radius) border bg-muted/40 p-(--panel-padding)">
             <p className="font-medium">{single.source} · {single.sender} · {single.timestamp}</p>
             <p className="whitespace-pre-wrap" dir="auto">{single.text}</p>
             {single.attachment && (
@@ -215,9 +215,9 @@ export function HistoryReviewPanel({ scope, items, contacts, canImport, canAppro
           {!confirm && <Audit item={single} scope={scope} contacts={contacts} />}
         </>
       ) : (
-        <ul className="max-h-80 divide-y overflow-auto rounded-lg border">
+        <ul className="max-h-80 divide-y overflow-auto rounded-(--panel-radius) border">
           {items.map(item => (
-            <li key={item.id} className="space-y-2 p-3">
+            <li key={item.id} className="space-y-2 px-(--panel-padding) py-(--item-padding)">
               <p className="font-medium">{item.source} · {item.sender} · {item.timestamp}</p>
               <p dir="auto" className="whitespace-pre-wrap">{item.text}</p>
               {item.attachment && <ReceiptStatus file={item.attachment} />}
@@ -255,7 +255,7 @@ export function HistoryReviewPanel({ scope, items, contacts, canImport, canAppro
         </>
       )}
       {confirm && (
-        <div className="space-y-3 rounded-lg border p-3">
+        <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
           <h3 className="font-semibold">{actions[confirm]} · {items.length}</h3>
           <p className="whitespace-pre-wrap">{reason}</p>
           {confirm === "approve" && <p>{t("messages.history.approvalScope", {

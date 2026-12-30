@@ -198,29 +198,29 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="rounded-lg border border-border bg-card p-3">
+        <div className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="text-xs text-muted-foreground">Total Agreements</p>
           <p className="mt-1 text-2xl font-semibold">{portfolio.total}</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-3">
+        <div className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="text-xs text-muted-foreground">Active Effective</p>
           <p className="mt-1 text-2xl font-semibold">{portfolio.effectiveCount}</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-3">
+        <div className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="text-xs text-muted-foreground">In Negotiation / Review</p>
           <p className="mt-1 text-2xl font-semibold">{portfolio.inReviewOrNegotiationCount}</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-3">
+        <div className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="text-xs text-muted-foreground">Upcoming Notice (60d)</p>
           <p className="mt-1 text-2xl font-semibold">{portfolio.upcomingNoticeCount}</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-3">
+        <div className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="text-xs text-muted-foreground">Missed Notice</p>
           <p className="mt-1 text-2xl font-semibold text-destructive">
             {portfolio.missedNoticeCount}
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-3">
+        <div className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
           <p className="text-xs text-muted-foreground">Open Commitments</p>
           <p className="mt-1 text-2xl font-semibold">{portfolio.openCommitmentsCount}</p>
         </div>
@@ -258,7 +258,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
       </div>
 
       {filteredItems.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center">
+        <div className="rounded-(--panel-radius) border border-dashed border-border p-8 text-center">
           <p className="font-medium">No commercial agreements match the current filter.</p>
           <p className="mt-1 text-sm text-muted-foreground">
             Upload or register a commercial agreement document with counterparty, clause revisions,
@@ -281,7 +281,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                   type="button"
                   onClick={() => setSelectedAgreementId(item.agreement.agreementId)}
                   aria-pressed={isSelected}
-                  className={`w-full rounded-lg border p-3 text-left wrap-anywhere transition-colors ${
+                  className={`w-full rounded-(--control-radius) border px-(--panel-padding) py-(--item-padding) text-left wrap-anywhere transition-colors ${
                     isSelected
                       ? "border-primary bg-accent/40"
                       : "border-border bg-card hover:bg-accent/20"
@@ -318,7 +318,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
           </div>
 
           {selectedItem && (
-            <div className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-3 wrap-anywhere sm:p-5 lg:col-span-8">
+            <div className="min-w-0 space-y-4 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) wrap-anywhere sm:p-5 lg:col-span-8">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
                 <div>
                   <h2 className="text-base font-semibold">{selectedItem.agreement.title}</h2>
@@ -381,7 +381,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
 
               {detailTab === "signing" && (
                 <div className="space-y-4 text-sm">
-                  <div className="rounded-md border border-border p-3">
+                  <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                     <h3 className="font-semibold">Independent Approval Gate</h3>
                     {approvalCheck && (
                       <p className="mt-1 text-xs text-muted-foreground">
@@ -399,7 +399,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                         {selectedItem.agreement.approvals.map((app, index) => (
                           <li
                             key={`${app.revisionNumber}-${index}`}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded border border-border p-2"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) bg-muted/30 p-2"
                           >
                             <span>
                               Rev {app.revisionNumber} · Approver: {app.approverActor}
@@ -413,7 +413,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                     )}
                   </div>
 
-                  <div className="rounded-md border border-border p-3">
+                  <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                     <h3 className="font-semibold">Required Signers & Verified Signed-Copy Intake</h3>
                     <p className="mt-1 text-xs text-muted-foreground">
                       Manual signed-copy upload remains operational even when optional e-sign
@@ -424,7 +424,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                       {selectedItem.agreement.requiredSigners.map((signer) => (
                         <li
                           key={signer.email}
-                          className="flex items-center justify-between rounded border border-border p-2"
+                          className="flex items-center justify-between rounded-(--panel-radius) bg-muted/30 p-2"
                         >
                           <span>
                             {signer.name} ({signer.email}) · {signer.side}
@@ -466,7 +466,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                         return (
                           <li
                             key={ver.effectiveVersionNumber}
-                            className="rounded-md border border-border p-3"
+                            className="rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding)"
                           >
                             <div className="flex items-center justify-between">
                               <span className="font-medium">
@@ -506,7 +506,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                     ) : (
                       <ul className="mt-2 space-y-2 text-xs">
                         {selectedItem.agreement.commitments.map((cmt) => (
-                          <li key={cmt.commitmentId} className="rounded border border-border p-2.5">
+                          <li key={cmt.commitmentId} className="rounded-(--panel-radius) bg-muted/30 p-2.5">
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-medium">
                                 Clause {cmt.clauseRef}: {cmt.title}
@@ -525,7 +525,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                   </div>
 
                   {selectedItem.activeRenewalDecision && (
-                    <div className="rounded-md border border-border p-3 text-xs">
+                    <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding) text-xs">
                       <div className="flex items-center justify-between">
                         <h3 className="font-semibold">Active Renewal Decision</h3>
                         <Badge
@@ -556,7 +556,7 @@ function ScopedAgreements({ identity, organizationId, companyId }: {
                         {selectedItem.schedule.reminders.map((rem) => (
                           <li
                             key={rem.reminderId}
-                            className="flex items-center justify-between rounded border border-border p-2"
+                            className="flex items-center justify-between rounded-(--panel-radius) bg-muted/30 p-2"
                           >
                             <span>
                               {rem.scheduledForDate} — {rem.activitySummary} (v

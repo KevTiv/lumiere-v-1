@@ -265,10 +265,10 @@ export function MessageConversationWorkspace({
           )}
         </div>
       </header>
-      <div className="grid min-w-0 overflow-hidden rounded-xl border @min-[56rem]/conversations:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+      <div className="grid min-w-0 overflow-hidden rounded-(--panel-radius) border @min-[56rem]/conversations:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
         <aside
           className={cn(
-            "min-w-0 space-y-3 border-border p-3 @min-[56rem]/conversations:border-r",
+            "min-w-0 space-y-3 border-border p-(--panel-padding) @min-[56rem]/conversations:border-r",
             selectedMessageId && "hidden @min-[56rem]/conversations:block",
           )}
           aria-label={t("messages.workspace.list", {
@@ -305,7 +305,7 @@ export function MessageConversationWorkspace({
                   <button
                     type="button"
                     className={cn(
-                      "w-full space-y-1 rounded-lg p-3 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "w-full space-y-1 rounded-(--control-radius) px-(--panel-padding) py-(--item-padding) text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       selected?.id === thread.id && "bg-muted",
                     )}
                     aria-current={
@@ -338,7 +338,7 @@ export function MessageConversationWorkspace({
           )}
         </aside>
         <div
-          className={cn("min-w-0 p-4", !selectedMessageId && "hidden @min-[56rem]/conversations:block")}
+          className={cn("min-w-0 p-(--panel-padding)", !selectedMessageId && "hidden @min-[56rem]/conversations:block")}
         >
           {!selected ? (
             <div className="flex min-h-80 flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
@@ -417,7 +417,7 @@ export function MessageConversationWorkspace({
                 {selected.messages.map((row) => (
                   <li
                     key={String(row.id)}
-                    className="space-y-2 rounded-lg border p-3"
+                    className="space-y-2 rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding)"
                   >
                     <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
                       <span>{messageAuthorName(row, users)}</span>

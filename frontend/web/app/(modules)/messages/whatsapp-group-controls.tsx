@@ -75,7 +75,7 @@ export function WhatsAppGroupControls({ scope, actor, groups, refresh, createAct
     if (!canManage) return null
     if (confirm?.id === group.id && confirm.action === action) {
       return (
-        <div className="w-full space-y-2 rounded-md border p-3">
+        <div className="w-full space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
           <p>{descriptions[action]}</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={change.isPending} onClick={() => change.mutate({ group, action })}>
@@ -113,7 +113,7 @@ export function WhatsAppGroupControls({ scope, actor, groups, refresh, createAct
           const discovery = groups.find(group => group.id === grant.id)
           const open = selected === grant.grantId
           return (
-            <article key={grant.grantId} className="space-y-2 rounded-md border p-3">
+            <article key={grant.grantId} className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
               <bdi className="break-words font-medium">{discovery?.subject ?? grant.subject}</bdi>
               <p className="break-all text-xs text-muted-foreground">{grant.id}</p>
               <p>{grant.allowReplies

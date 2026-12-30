@@ -525,7 +525,7 @@ function SubscriptionPageLoaded({
           id: 'overview',
           label: t('common.overview', { defaultValue: 'Overview' }),
           content: <div className="space-y-5">
-            <section className="space-y-2 rounded-lg border p-4" data-testid="subscription-next-step">
+            <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="subscription-next-step">
               <h2 className="font-semibold">{t('subscriptions.workflow.nextStep')}</h2>
               <p className="text-sm text-muted-foreground">{t(nextAction && !canAct(nextAction) ? 'subscriptions.workflow.operatorNeeded' : nextAction ? `subscriptions.workflow.next.${nextAction}` : state === 'closed' ? 'subscriptions.workflow.next.closed' : state === 'draft' && linesState.status === 'ready' && ownLines.length === 0 ? 'subscriptions.workflow.noLines' : !billingReady || linesState.status !== 'ready' ? 'subscriptions.workflow.next.verify' : 'subscriptions.workflow.next.scheduled')}</p>
               <Button variant="outline" size="sm" onClick={() => setActiveTab('billing')}>{t('subscriptions.workflow.reviewBilling')}</Button>

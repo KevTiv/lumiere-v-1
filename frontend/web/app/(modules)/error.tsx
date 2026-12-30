@@ -16,7 +16,7 @@ export default function ModuleError({ reset }: { error: Error & { digest?: strin
   return (
     <div className="mx-auto flex max-w-xl items-center justify-center px-6 py-16" data-testid="module-load-error">
       <section
-        className="w-full space-y-4 rounded-(--panel-radius) border border-destructive/30 bg-card p-6 text-card-foreground shadow-sm"
+        className="w-full space-y-4 rounded-(--panel-radius) border border-destructive/35 bg-card p-6 text-card-foreground shadow-sm"
         role="alert"
       >
         <div className="flex items-start gap-3">

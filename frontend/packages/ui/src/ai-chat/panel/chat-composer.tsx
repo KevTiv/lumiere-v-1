@@ -209,7 +209,7 @@ export function ChatComposer({
   return (
     <div className="relative flex max-h-[55%] shrink-0 flex-col pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
       {!slash && showCommands && filteredCommands.length > 0 && (
-        <div className="absolute bottom-full left-4 right-4 z-20 mb-2 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg max-h-[240px]">
+        <div className="absolute bottom-full left-4 right-4 z-20 mb-2 overflow-auto rounded-(--panel-radius) border border-border bg-popover p-1 shadow-lg max-h-[240px]">
           <div className="p-1.5 border-b border-border">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-1.5">
               <AtSign className="h-2.5 w-2.5" />
@@ -278,7 +278,7 @@ export function ChatComposer({
           ) : null}
         </div>
         {config?.enableFileUpload || enableChatAttachments ? (
-          <div id={filesId} hidden={!showFiles} className="mb-3 max-h-[30dvh] space-y-3 overflow-y-auto rounded-lg border bg-card p-3">
+          <div id={filesId} hidden={!showFiles} className="mb-(--section-gap) max-h-[30dvh] space-y-3 overflow-y-auto rounded-(--panel-radius) border bg-card p-(--panel-padding)">
             {enableChatAttachments ? (
               <section ref={attachmentRef} aria-labelledby={attachmentHeadingId} className="space-y-2">
                 <h3 id={attachmentHeadingId} className="text-sm font-semibold">{t("aiChat.attachments.title", { defaultValue: "Question attachments" })}</h3>

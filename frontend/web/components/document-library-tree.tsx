@@ -128,7 +128,7 @@ export function DocumentLibraryTree(props: DocumentLibraryProps) {
       </h3>
       {!groups.size && <p role="status" className="text-sm text-muted-foreground">{t("documents.library.empty")}</p>}
       {[...groups].map(([moduleId, categories]) => (
-        <details key={moduleId} open className="min-w-0 rounded-lg border">
+        <details key={moduleId} open className="min-w-0 rounded-(--panel-radius) border">
           <summary className="cursor-pointer rounded-lg bg-muted/40 px-4 py-3 font-medium">
             {t(`nav.${moduleId}`)}
           </summary>

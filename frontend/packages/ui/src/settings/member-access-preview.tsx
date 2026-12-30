@@ -41,7 +41,7 @@ export function MemberAccessPreview({
   return (
     <details
       onToggle={(event) => setExpanded(event.currentTarget.open)}
-      className="rounded-lg border p-3 text-sm"
+      className="rounded-(--panel-radius) border p-(--panel-padding) text-sm"
     >
       <summary className="cursor-pointer font-medium">
         Preview finance access {member.companyId && `· Company ${member.companyId}`}

@@ -87,7 +87,7 @@ export function InvoiceDetailModal({ invoice, open, onClose, currencyCode, curre
       </ErpModalHeader>
       <ErpModalBody>
         <ModalSplit splitAt="wide" aside={
-          <ModalStack className="rounded-xl border bg-card p-4">
+          <ModalStack className="rounded-(--panel-radius) border bg-card p-(--panel-padding)">
               <section>
  <p className="text-xs font-medium text-muted-foreground">{t("accounting.invoices.balanceDue")}</p><p className={cn("mt-2 break-words text-2xl font-semibold tabular-nums", invoice.amountResidual == null ?"text-muted-foreground": balance > 0 ?"text-foreground":"text-success")}>{money(invoice.amountResidual)}</p>
                 <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><CheckCircle2 className="size-4 shrink-0" />{t("accounting.invoices.amountPaid")}: {money(paid)}</div>
@@ -108,7 +108,7 @@ export function InvoiceDetailModal({ invoice, open, onClose, currencyCode, curre
               <section className="border-t pt-4"><h3 className="text-xs font-semibold text-muted-foreground">{t("accounting.invoices.activity")}</h3><p className="mt-2 text-sm">{t("accounting.invoices.invoiceCreated")}</p><p className="mt-1 text-xs text-muted-foreground">{t("accounting.invoices.createdOn", { date: formatTimestamp(invoice.createDate) })}</p></section>
           </ModalStack>
         }>
-          <ModalStack className="rounded-xl border bg-muted/30 p-4">
+          <ModalStack className="rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding)">
             {isDraft && outgoing ? (
               <>
                 <ModuleDataNotice state={draftPersonalizationState} />

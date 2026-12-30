@@ -329,7 +329,7 @@ export function FileBrowser({
         </div>
       ) : null}
       {uploadResults.length > 0 ? (
-        <div className="space-y-2 rounded-lg border p-3 text-sm" aria-live="polite" data-testid="file-browser-upload-results">
+        <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm" aria-live="polite" data-testid="file-browser-upload-results">
           <ul className="space-y-1">
             {uploadResults.map((result, index) => (
               <li key={index} className="break-words" role={result.status === "unconfirmed" ? "alert" : undefined}>
@@ -395,7 +395,7 @@ export function FileBrowser({
             }} />
           )
         ) : childFolders.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+          <p className="rounded-(--panel-radius) border border-dashed border-border px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
             {t("documents.browser.noFolders")}
           </p>
         ) : (
@@ -407,7 +407,7 @@ export function FileBrowser({
                     type="button"
                     onClick={() => changeState({ folderId: folder.id })}
                     data-testid={`file-browser-folder-${folder.id}`}
-                    className="flex w-full flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-primary/40"
+                    className="flex w-full flex-col gap-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-left transition-colors hover:border-primary/40"
                   >
                     <div className={cn("flex items-start justify-between gap-2", (onRenameFolder || onMoveFolder || onTrashFolder) && "pr-8")}>
                       <span className={cn("flex h-10 w-10 items-center justify-center rounded-lg", FOLDER_TILES[index % FOLDER_TILES.length])}>
@@ -447,7 +447,7 @@ export function FileBrowser({
       </section>
 
       <section
-        className={cn("space-y-3 rounded-xl transition-colors", dragging && !uploading && "bg-primary/5 ring-2 ring-dashed ring-primary/40")}
+        className={cn("space-y-3 rounded-(--panel-radius) transition-colors", dragging && !uploading && "bg-primary/5 ring-2 ring-dashed ring-primary/40")}
         aria-labelledby="file-browser-files"
         onDragOver={
           onUpload
@@ -520,7 +520,7 @@ export function FileBrowser({
             {visibleFiles.map((file) => (
               <li
                 key={file.id}
-                className={cn("relative min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 text-sm", selectedFileId === file.id && "border-primary ring-1 ring-primary/20")}
+                className={cn("relative min-w-0 space-y-3 rounded-(--panel-radius) border border-border bg-card px-(--panel-padding) py-(--item-padding) text-sm", selectedFileId === file.id && "border-primary ring-1 ring-primary/20")}
                 data-state={selectedFileId === file.id ? "selected" : undefined}
                 onClick={onOpenFile ? (event) => openFromContainer(file, event) : undefined}
                 data-testid={`file-browser-file-${file.id}`}
@@ -539,7 +539,7 @@ export function FileBrowser({
             ))}
           </ul>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-card" data-testid="file-browser-list">
+          <div className="overflow-x-auto rounded-(--panel-radius) border border-border bg-card" data-testid="file-browser-list">
             <Table className="w-full min-w-[36rem] table-fixed text-sm">
               <colgroup>
                 <col />

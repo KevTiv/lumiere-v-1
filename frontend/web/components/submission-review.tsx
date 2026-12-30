@@ -125,7 +125,7 @@ export function SubmissionReviewContent({ data }: { data?: SubmissionReviewData 
     if (field.endsWith("_id")) return "#" + value
     return t(`common.submissionReview.${value}`, { defaultValue: value })
   }
-  return <section className="min-w-0 space-y-3 rounded-lg border border-divider p-3" data-testid="submission-review">
+  return <section className="min-w-0 space-y-3 rounded-(--panel-radius) border border-divider p-(--panel-padding)" data-testid="submission-review">
     <h3 className="text-sm font-semibold">{t("common.submissionReview.title")}</h3>
     {data.lines.map(line => <div key={line.recordId} className="space-y-2 text-sm">
       {data.kind === "expense" && <p className="font-medium">{t("common.submissionReview.expense", { id: line.recordId, report: line.previousContainerId })}</p>}

@@ -26,6 +26,7 @@ import {
 import { DatePicker } from "@lumiere/ui/components/date-picker"
 import { RecordPicker } from "@lumiere/ui/components/record-picker"
 import { useAuthorizedPeople } from "@/lib/use-authorized-people"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 type Row = EntityRow
 
@@ -273,7 +274,7 @@ export function PurchasingConfigurationWorkspace({
   }
 
   return (
-    <section className={embedded ? "space-y-4" : "rounded-xl border bg-card p-5 shadow-sm"}>
+    <section className={embedded ? "space-y-4" : "rounded-(--panel-radius) border bg-card p-(--panel-padding) shadow-sm"}>
       <div className="mb-4">
         <h2 className="text-base font-semibold">{t("purchasing.configuration.title", { defaultValue: "Purchasing configuration" })}</h2>
         <p className="text-muted-foreground text-sm">
@@ -281,7 +282,7 @@ export function PurchasingConfigurationWorkspace({
         </p>
       </div>
 
-      <form className="space-y-4" onSubmit={submit}>
+      <ValidatedForm className="space-y-4" onSubmit={submit}>
         <div className="space-y-1.5">
           <Label htmlFor="purchasing-configuration-kind">{t("purchasing.configuration.fields.type", { defaultValue: "Configuration type" })}</Label>
           <Select value={kind} onValueChange={(value) => switchKind(value as PurchasingConfigurationKind)}>
@@ -376,7 +377,7 @@ export function PurchasingConfigurationWorkspace({
         {error ? <p role="alert" className="text-destructive text-sm">{error}</p> : null}
         {notice ? <p role="status" className="text-sm text-success">{notice}</p> : null}
         <Button type="submit" disabled={pending || (kind === "approvalDelegate" && (people.status !== "ready" || people.options.length === 0))}>{pending ? t("purchasing.configuration.actions.saving", { defaultValue: "Saving…" }) : t("purchasing.configuration.actions.save", { defaultValue: "Save {{kind}}", kind: kindLabel(kind, t).toLowerCase() })}</Button>
-      </form>
+      </ValidatedForm>
     </section>
   )
 }

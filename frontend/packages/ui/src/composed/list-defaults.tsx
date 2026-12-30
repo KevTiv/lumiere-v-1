@@ -230,7 +230,7 @@ export function ListDefaults({ draft, close }: { draft: ListDraft; close: () => 
             </div>
           )}
           {target && pending && (
-            <div className="flex flex-wrap items-center gap-2 rounded-md border bg-background p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2 rounded-(--panel-radius) border bg-background p-(--panel-padding) text-sm">
               <div className="min-w-0 flex-1 basis-64">
                 <p>
                   {pending.action === "publish"

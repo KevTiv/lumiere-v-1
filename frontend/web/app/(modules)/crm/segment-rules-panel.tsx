@@ -243,7 +243,7 @@ function SegmentRuleEditor({ organization, segmentId, memberCount }: {
         </div>
       ) : null}
       {reviewOpen && editingAllowed ? (
-        <section className="space-y-2 rounded-md border p-3 text-sm">
+        <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
           <h3 className="font-semibold">{t("crm.segments.replacementTitle", { defaultValue: "Rules after saving" })}</h3>
           <ul className="list-disc pl-5">{next.map((rule, index) => <li key={index}>{describe(rule)}</li>)}</ul>
           <p>{next.length

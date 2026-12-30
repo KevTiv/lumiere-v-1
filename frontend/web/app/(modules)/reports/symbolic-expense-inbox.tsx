@@ -96,7 +96,7 @@ export function ExpenseProposalInbox({ scope, period, companyName, inbox, onFini
           {inbox.proposals.length === 0 && <p role="status">No layouts to review for this company.</p>}
           <ul className="space-y-2">
             {inbox.proposals.map((proposal, index) => (
-              <li key={proposal.proposalId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+              <li key={proposal.proposalId} className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)">
                 <div className="min-w-0">
                   <p className="font-medium">Layout {index + 1} · {proposal.status === "accepted" ? "Accepted" : "Pending review"}</p>
                   <p className="break-all text-muted-foreground">Client ID <bdi>{proposal.clientId}</bdi></p>

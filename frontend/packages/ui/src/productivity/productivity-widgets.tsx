@@ -184,7 +184,7 @@ export function ProjectProgressWidget({ data }: { data: ProjectProgressData }) {
         <MaybeLink
           key={project.id}
           href={project.href}
-          className="flex flex-col gap-3 rounded-xl border border-border bg-background p-3 transition-colors hover:border-primary/40"
+          className="flex flex-col gap-3 rounded-(--panel-radius) border border-border bg-background p-(--panel-padding) transition-colors hover:border-primary/40"
         >
           <div className="flex items-start justify-between gap-2">
             <p className="truncate text-sm font-medium">{project.name}</p>
@@ -321,7 +321,7 @@ export function RecentNotesWidget({ data }: { data: RecentNotesData }) {
         const Icon = note.kind === "article" ? BookOpen : FileText
         return (
           <li key={`${note.kind}-${note.id}`}>
-            <MaybeLink href={note.href} className="flex items-start gap-3 rounded-lg p-2 hover:bg-muted/50">
+            <MaybeLink href={note.href} className="flex items-start gap-3 rounded-(--panel-radius) p-2 hover:bg-muted/50">
               <span className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", note.kind === "article" ? "bg-category-3/10 text-category-3" : "bg-info/10 text-info")}>
                 <Icon className="h-4 w-4" />
               </span>

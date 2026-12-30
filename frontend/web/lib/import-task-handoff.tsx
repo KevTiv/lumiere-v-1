@@ -75,7 +75,7 @@ export function ImportTaskHandoff({
 
   return (
     <section
-      className="space-y-2 rounded-lg border p-3 text-sm"
+      className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
       aria-label={t("settings.importHandoff.title")}
     >
       <h3 className="font-semibold">{t("settings.importHandoff.title")}</h3>

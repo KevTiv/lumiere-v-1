@@ -127,7 +127,7 @@ function CalendarImportReview({ orgId, scopeKey, timeZone, saving, setSaving, on
         {preview && (
           <>
             {Object.values(preview.skipped).some(Boolean) && (
-              <p className="rounded-lg bg-muted p-3 text-sm">
+              <p className="rounded-(--panel-radius) bg-muted px-(--panel-padding) py-(--item-padding) text-sm">
                 {t("calendar.import.excluded", {
                   defaultValue: "Skipped {{cancelled}} cancelled, {{recurring}} recurring, {{duplicate}} duplicate or conflicting, and {{unsupported}} unsupported events. Check times and timezones in the original calendar.",
                   ...preview.skipped,

@@ -14,12 +14,12 @@ export function DocumentUploadReceipts({ rows, error, onResume }: {
 }) {
   const { t } = useTranslation()
   if (!rows.length && !error) return null
-  return <section className="mb-4 rounded-lg border bg-card p-4" aria-label={t("documents.receipts.title", { defaultValue: "Upload receipts" })}>
+  return <section className="mb-4 rounded-(--panel-radius) border bg-card p-(--panel-padding)" aria-label={t("documents.receipts.title", { defaultValue: "Upload receipts" })}>
     <h2 className="font-semibold">{t("documents.receipts.title", { defaultValue: "Upload receipts" })}</h2>
     <p className="mt-1 text-sm text-muted-foreground">{t("documents.receipts.help", { defaultValue: "Files and registered documents remain saved if AI indexing fails. Receipts can be checked after refresh." })}</p>
     {error ? <p role="alert" className="mt-2 text-sm text-destructive">{error}</p> : null}
     <ul className="mt-3 max-h-80 space-y-3 overflow-y-auto">
-      {[...rows].reverse().map(({ pointer, receipt, error: rowError, busy }) => <li key={pointer.submissionId} className="rounded border p-3" data-testid="document-upload-receipt">
+      {[...rows].reverse().map(({ pointer, receipt, error: rowError, busy }) => <li key={pointer.submissionId} className="rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding)" data-testid="document-upload-receipt">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <FileIdentity
             className="flex-1 basis-48"

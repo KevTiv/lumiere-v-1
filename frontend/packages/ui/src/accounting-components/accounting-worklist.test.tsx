@@ -627,9 +627,9 @@ describe("scoped accounting worklists", () => {
     expect(within(unknown).getByText("Unavailable")).toBeTruthy()
     expect(within(unknown).getAllByText("—").length).toBeGreaterThanOrEqual(3)
     const totals = screen.getByLabelText("Totals by currency")
-    expect(totals.textContent).toContain("EUR")
-    expect(totals.textContent).toContain("USD")
-    expect(totals.textContent).not.toContain("EUR 120")
+    expect(totals.textContent).toContain("€")
+    expect(totals.textContent).toContain("$")
+    expect(totals.textContent).not.toContain("120.00")
   })
 
   it("exports only selected in-scope records through EntityTable's guarded CSV engine", async () => {

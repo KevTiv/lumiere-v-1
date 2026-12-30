@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TFunction } from "i18next";
-import type { EntityViewConfig } from "@lumiere/ui/lib/entity-view-types";
+import type { EntityRow, EntityViewConfig } from "@lumiere/ui/lib/entity-view-types";
+import { replenishmentRulesTableConfig } from "@lumiere/ui/lib/inventory-entity-configs";
 import { moduleCollection, type ModuleDataState } from "@lumiere/ui/lib/module-data-state";
 import type { ModuleConfig } from "@lumiere/ui/lib/module-types";
 import { moduleTabDestination } from "@/lib/module-tab-navigation";
+import { INVENTORY_OPERATIONAL_LISTS } from "./lib/inventory-client-helpers";
 import { inventoryOperationalTable, STOCK_LOCATION_FILTER_KEY, WAREHOUSE_TAB_IDS, warehouseDataStates, warehouseRows, warehouseStockDetail, warehouseTable, warehouseTransferRows, warehouseWorkspace } from "./warehouse-workspace";
 
 const t = ((key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key) as TFunction;
@@ -160,6 +162,26 @@ test("warehouse projection keeps existing operation and record owners, and its g
 test("sparse projections only navigate tabs that the source actually supplies", () => {
   const result = warehouseWorkspace({ id: "inventory", title: "Inventory", tabs: [{ id: "stock", label: "Stock", type: "entity" }] }, t);
   assert.deepEqual(result.workspaceNav?.workspaces.map((group) => group.tabIds), [["stock"]]);
+});
+
+test("replenishment rules are listed and searched by product and location names, never IDs", () => {
+  const rules = warehouseRows(
+    [{ id: 9n, product_id: 41n, location_id: 119n, product_min_qty: 10, product_max_qty: 20 }, { id: 10n, productId: 42n, locationId: 120n }],
+    [{ id: 41n, name: "Layer feed", default_code: "FEED-1" }],
+    [{ id: 119n, complete_name: "Main / Shelf 1" }],
+  );
+  const { view } = inventoryOperationalTable(replenishmentRulesTableConfig(t), "replenishment", [], t);
+  if (view.mode !== "table") assert.fail("Expected replenishment table");
+  assert.deepEqual(view.columns.slice(0, 4).map((column) => column.key), [
+    "warehouseProductName", "warehouseLocationName", "productMinQty", "productMaxQty",
+  ]);
+  const cells = (row: EntityRow) => view.columns.slice(0, 2).map((column) => column.render?.(row[column.key], row));
+  assert.deepEqual(cells(rules[0]!), ["Layer feed", "Main / Shelf 1"]);
+  assert.deepEqual(cells(rules[1]!), ["Unavailable", "Unavailable"]);
+  for (const key of ["warehouseProductName", "warehouseProductCode", "warehouseLocationName"]) {
+    assert.ok(view.searchKeys?.includes(key), key);
+  }
+  assert.ok(INVENTORY_OPERATIONAL_LISTS.has("replenishment"));
 });
 
 test("bounded replenishment keeps native scheduling owners and gates each command by its exact permission", () => {

@@ -72,7 +72,6 @@ function DiffLineView({ lines }: { lines: VersionLine[] }) {
             "w-4 shrink-0 text-center",
             line.type === "added" && "text-success",
             line.type === "removed" && "text-destructive",
-            line.type === "unchanged" && "text-muted-foreground/40",
           )}>
             {line.type === "added" && "+"}
             {line.type === "removed" && "-"}
@@ -81,7 +80,7 @@ function DiffLineView({ lines }: { lines: VersionLine[] }) {
           <span className={cn(
             "flex-1 whitespace-pre-wrap break-words",
             line.type === "added" && "text-foreground",
-            line.type === "removed" && "text-destructive line-through opacity-70",
+            line.type === "removed" && "text-destructive line-through",
             line.type === "unchanged" && "text-muted-foreground",
           )}>
             {line.text || " "}
@@ -144,7 +143,7 @@ export function VersionDiffModal({ open, onClose, version, currentSections, onRe
             </div>
           ) : (
             changedSections.map(({ section, lines }) => (
-              <div key={section.id} className="rounded-lg border border-border overflow-hidden">
+              <div key={section.id} className="rounded-(--panel-radius) border border-border overflow-hidden">
                 <div className="px-3 py-2 bg-muted/40 border-b border-border">
                   <p className="text-xs font-semibold text-foreground">{section.title}</p>
                 </div>
@@ -157,7 +156,7 @@ export function VersionDiffModal({ open, onClose, version, currentSections, onRe
           {currentSections
             .filter((cs) => !version.sections.find((vs) => vs.id === cs.id))
             .map((cs) => (
-              <div key={cs.id} className="rounded-lg border border-success/35 overflow-hidden">
+              <div key={cs.id} className="rounded-(--panel-radius) border border-success/35 overflow-hidden">
                 <div className="px-3 py-2 bg-success/10 border-b border-success/25">
                   <p className="text-xs font-semibold text-success">
                     {t("proposalWorkspace.versionDiffModal.newSection", { title: cs.title })}

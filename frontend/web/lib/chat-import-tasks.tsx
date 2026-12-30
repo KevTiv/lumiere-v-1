@@ -287,7 +287,7 @@ export function useChatImportTasks(args: {
   const archivedContent = scope && visible && args.readonly && visible.tasks.length > 0 ? (
     <div className="space-y-2" data-testid="chat-import-tasks">
       {visible.tasks.map(task => (
-        <article key={task.requestId} className="space-y-2 rounded-lg border p-3 text-sm">
+        <article key={task.requestId} className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
           {args.renderHistoryDecision?.(task)}
           <a className="underline underline-offset-4" href={importTaskHref({
             companyId: scope.companyId, taskId: task.requestId, view: "decisions", reviewId: pendingImportReviewId(task.reviews),
@@ -309,7 +309,7 @@ export function useChatImportTasks(args: {
     {visible.error ? <p role="alert" className="text-sm text-destructive">{visible.error}</p> : null}
     {visible.pointer ? <p role="status" className="text-sm">{t("aiChat.import.uncertain", { defaultValue: "An upload has no confirmed result yet. Check again, or select the same original files in the same order to retry its saved request." })}</p> : null}
     {(visible.error || visible.pointer || visible.tasks.length > 0) && <Button type="button" variant="outline" size="sm" disabled={visible.busy} onClick={() => void reload()}>{t("aiChat.import.check", { defaultValue: "Check saved imports" })}</Button>}
-    {visible.tasks.map(task => <article key={task.requestId} data-testid={`chat-import-task-${task.requestId}`} className="space-y-2 rounded-lg border bg-background p-3 text-sm">
+    {visible.tasks.map(task => <article key={task.requestId} data-testid={`chat-import-task-${task.requestId}`} className="space-y-2 rounded-(--panel-radius) border bg-background p-(--panel-padding) text-sm">
       <p className="font-medium" aria-live={task.initialMode === "assess_import" ? "polite" : undefined}>{task.status === "awaiting_decision"
         ? t("aiChat.import.awaitingDecision", { defaultValue: "Files saved · choose what happens next" })
         : task.status === "inspection_ready" ? t("aiChat.import.inspectionReady", { defaultValue: "Inspection ready · no import proposal created" })

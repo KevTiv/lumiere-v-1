@@ -16,7 +16,7 @@ export default function RootError({
       <section
         role="alert"
         aria-labelledby="root-error-title"
-        className="w-full max-w-md space-y-5 rounded-xl border bg-card p-8 text-center shadow-xs"
+        className="w-full max-w-md space-y-5 rounded-(--panel-radius) border bg-card p-8 text-center shadow-xs"
       >
         <div className="space-y-2">
           <h1 id="root-error-title" className="text-xl font-semibold tracking-tight">

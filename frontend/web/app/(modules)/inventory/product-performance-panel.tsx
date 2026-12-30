@@ -46,7 +46,7 @@ export function ProductPerformancePanel({
   const title = t("operationalWorkspaces.availability.salesTitle", { defaultValue: "Sales history" })
   return (
     <section
-      className="min-w-0 space-y-3 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]"
+      className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm [overflow-wrap:anywhere]"
       aria-label={title}
     >
       <h3 className={workspaceStyles.sectionTitle}>{title}</h3>
@@ -200,7 +200,7 @@ function SalesHistory({ scope, productId }: { scope: AvailabilityScope; productI
           })}
         </p>
       ) : (
-        <div className="space-y-1 rounded-md bg-muted/50 p-3">
+        <div className="space-y-1 rounded-(--panel-radius) bg-muted/50 p-(--panel-padding)">
           <h4 className="font-semibold">
             {t("operationalWorkspaces.availability.salesTotal", {
               defaultValue: "Ordered volume and weighted average net unit price",

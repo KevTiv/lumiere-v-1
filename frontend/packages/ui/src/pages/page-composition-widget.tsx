@@ -220,7 +220,7 @@ export function PageCompositionSortableWidget({
     >
       <div
         inert
-        className="grid min-w-0 grid-cols-1 overflow-x-auto rounded-xl [overflow-wrap:anywhere]"
+        className="grid min-w-0 grid-cols-1 overflow-x-auto rounded-(--panel-radius) [overflow-wrap:anywhere]"
         style={{ minHeight: placement.minHeight }}
       >
         <PageCompositionWidgetBody
@@ -231,7 +231,7 @@ export function PageCompositionSortableWidget({
       </div>
       <button
         type="button"
-        className="absolute inset-0 w-full cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+        className="absolute inset-0 w-full cursor-pointer rounded-(--panel-radius) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
         aria-label={label("inspect", "Edit {{title}}")}
         aria-pressed={selected}
         onClick={onSelect}

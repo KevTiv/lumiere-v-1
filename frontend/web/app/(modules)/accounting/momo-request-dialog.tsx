@@ -261,11 +261,11 @@ export function MomoRequestDialog({
           </ErpModalHeader>
           <ErpModalBody className="space-y-3">
             {error ? (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <p role="alert" className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {error}
               </p>
             ) : null}
-            <div className="flex items-center justify-between rounded-lg border p-3">
+            <div className="flex items-center justify-between rounded-(--panel-radius) border p-(--panel-padding)">
               <div className="space-y-1">
                 <p className="text-sm font-medium">
                   Intent #{activeIntentId} · {submittedSummary?.amount} {submittedSummary?.currency}
@@ -373,7 +373,7 @@ export function MomoInvoiceInstructions({ companyId }: { companyId: number | nul
   const visible = (data ?? []).filter((c) => c.isActive && c.showOnInvoices)
   if (visible.length === 0) return null
   return (
-    <div className="rounded-lg border border-border/70 bg-muted/20 p-3 text-sm">
+    <div className="rounded-(--panel-radius) border border-border bg-muted/20 p-(--panel-padding) text-sm">
       <p className="font-medium">Pay via Mobile Money</p>
       <ul className="mt-1 space-y-1 text-muted-foreground">
         {visible.map((c) => (

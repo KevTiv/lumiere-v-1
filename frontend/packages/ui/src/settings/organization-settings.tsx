@@ -428,7 +428,7 @@ export function OrganizationSettings({
   return (
     <div className="space-y-(--group-gap)">
       <div className="flex items-center gap-4">
-        <div className="p-3 rounded-lg bg-primary/10">
+        <div className="p-(--panel-padding) rounded-(--panel-radius) bg-primary/10">
           <Building className="h-6 w-6 text-primary" />
         </div>
         <div>
@@ -951,7 +951,7 @@ export function OrganizationSettings({
                       return (
                         <li
                           key={scopeId}
-                          className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
+                          className="flex items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/30 px-3 py-2"
                         >
                           <div>
                             <div className="font-medium">{strVal(companyName)}</div>
@@ -1179,7 +1179,7 @@ export function OrganizationSettings({
         </CardHeader>
         <CardContent className="space-y-(--group-gap)">
           {/* Google Drive Integration */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-4 border border-border rounded-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-(--panel-padding) bg-muted/30 rounded-(--panel-radius)">
             <div className="flex items-start gap-4">
               <div className="p-2 rounded-md bg-info/10">
                 <Cloud className="h-5 w-5 text-info" />
@@ -1218,7 +1218,7 @@ export function OrganizationSettings({
           </div>
 
           {/* WhatsApp Integration */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-4 border border-border rounded-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-(--panel-padding) bg-muted/30 rounded-(--panel-radius)">
             <div className="flex items-start gap-4">
               <div className="p-2 rounded-md bg-success/10">
                 <MessageCircle className="h-5 w-5 text-success" />

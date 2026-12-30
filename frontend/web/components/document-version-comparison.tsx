@@ -526,7 +526,7 @@ function CellChanges({ result }: { result: NonNullable<ReturnType<typeof changed
 function TextChanges({ changes }: { changes: LineChange[] }) {
   const { t } = useTranslation()
   return (
-    <ol className="min-w-0 divide-y overflow-hidden rounded-lg border">
+    <ol className="min-w-0 divide-y overflow-hidden rounded-(--panel-radius) border">
       {changes.map(({ kind, line, text }) => (
         <li
           key={`${kind}-${line}`}

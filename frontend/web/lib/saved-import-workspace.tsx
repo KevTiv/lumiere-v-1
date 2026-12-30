@@ -57,6 +57,7 @@ import { SavedImportTrace } from "./saved-import-trace"
 import { SavedChangeset } from "./changeset-review/saved-changeset"
 import { ImportDestinationGuide } from "./import-destination-guide"
 import { ImportReviewBriefCard } from "./import-review-brief-card"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 export function SavedImportWorkspace({
   scope,
@@ -567,7 +568,7 @@ export function SavedImportWorkspace({
             {task.files.map((file) => (
               <li
                 key={file.ordinal}
-                className="min-w-0 rounded-lg border p-3 text-sm"
+                className="min-w-0 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm"
               >
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                   <FileIdentity
@@ -641,7 +642,7 @@ export function SavedImportWorkspace({
             </p>
           ) : null}
           {saved.pointer ? (
-            <div className="space-y-2 rounded-lg border p-3 text-sm">
+            <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
               <p>
                 {t("aiChat.import.decisionUncertain", {
                   defaultValue:
@@ -862,11 +863,10 @@ export function SavedImportWorkspace({
                   {t("settings.importTask.previewReviewGroup", {
                     defaultValue: "Source group to preview",
                   })}
-                  <select
-                    className="rounded-md border bg-background px-2 py-2"
+                  <OptionSelect
                     value={selectedReviewId}
-                    onChange={(event) =>
-                      navigate("preview", event.currentTarget.value)
+                    onValueChange={(value) =>
+                      navigate("preview", value)
                     }
                   >
                     {reviews.map((item) => (
@@ -880,11 +880,11 @@ export function SavedImportWorkspace({
                         })}
                       </option>
                     ))}
-                  </select>
+                  </OptionSelect>
                 </label>
               ) : null}
               {executionView === "results" && pendingReviews.length > 0 && (
-                <section className="space-y-2 rounded-md border p-3" aria-label={t("settings.importWorkflow.pendingSourceTitle")}>
+                <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t("settings.importWorkflow.pendingSourceTitle")}>
                   <h3 className="font-semibold">{t("settings.importWorkflow.pendingSourceTitle")}</h3>
                   <ul className="space-y-1">
                     {pendingReviews.map(review => (

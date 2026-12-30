@@ -60,7 +60,7 @@ function ReceiptLinks({ job, companyId, organizationId, receipt, target }: Submi
   return (
     <section className="space-y-2" data-testid="guided-import-saved-records">
       <h4 className="text-sm font-semibold">{t("settings.import.savedRecords")}</h4>
-      <ul className="max-h-52 space-y-1 overflow-y-auto rounded border p-2 text-sm" key={offset}>
+      <ul className="max-h-52 space-y-1 overflow-y-auto rounded-(--panel-radius) border p-2 text-sm" key={offset}>
         {records.slice(offset, offset + PAGE_SIZE).map(({ recordId, rowNumber }) => (
           <li key={recordId}>
             <Link href={target.href(recordId)} prefetch={false} className="text-primary underline-offset-4 hover:underline">

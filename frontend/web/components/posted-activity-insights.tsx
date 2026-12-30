@@ -53,7 +53,7 @@ export function PostedActivityInsights({ organizationId, companyId, salesOnly = 
   </div>
   if (!value) return <section aria-labelledby="posted-activity-title" className="space-y-3" data-testid="posted-activity">
     {heading}
-    <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-(--panel-radius) border border-dashed px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
       <p>{text("unavailable")}</p>
       {"onRetry" in state && state.onRetry && <Button variant="outline" onClick={state.onRetry}>{t("common.retry")}</Button>}
     </div>

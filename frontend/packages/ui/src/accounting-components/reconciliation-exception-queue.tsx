@@ -67,7 +67,7 @@ export function ReconciliationExceptionQueue({
     <section
       aria-label="Bank reconciliation exception queue"
       data-testid="bank-exception-queue"
-      className="min-w-0 space-y-3 rounded-lg border bg-muted/20 p-3 text-sm"
+      className="min-w-0 space-y-3 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding) text-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -103,8 +103,8 @@ export function ReconciliationExceptionQueue({
                 key={item.lineId}
                 data-testid={`bank-exception-item-${item.lineId}`}
                 className={cn(
-                  "flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background p-2.5",
-                  focused && "border-primary/60 bg-primary/5",
+                  "flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) bg-background p-2.5",
+                  focused && "bg-primary/5",
                 )}
               >
                 <div className="min-w-0 flex-1 space-y-1">

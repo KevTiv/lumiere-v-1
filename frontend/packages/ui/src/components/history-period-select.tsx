@@ -342,7 +342,7 @@ export function HistoryPeriodSelect({
         <Button
           type="button"
           variant="outline"
-          size="icon-sm"
+          size="icon"
           disabled={disabled || !prevWindow}
           onClick={() => step(-1)}
           title={t("common.historyPeriod.previousWindow", { defaultValue: "Previous period ([)" })}
@@ -377,7 +377,7 @@ export function HistoryPeriodSelect({
           }}
         >
           <SelectTrigger
-            className="h-8 w-[9.5rem] min-w-0 max-w-full gap-1.5 rounded-none border-ctl-border bg-card px-2.5 text-sm font-medium"
+            className="w-auto min-w-[9.5rem] max-w-full justify-start gap-1.5 rounded-none border-ctl-border bg-card px-2.5 text-sm font-medium [&>svg:last-child]:ml-auto"
             aria-label={label ?? t("common.historyPeriod.label", { defaultValue: "Date range" })}
           >
             <Calendar className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -434,7 +434,7 @@ export function HistoryPeriodSelect({
         <Button
           type="button"
           variant="outline"
-          size="icon-sm"
+          size="icon"
           disabled={disabled || !nextWindow}
           onClick={() => step(1)}
           title={t("common.historyPeriod.nextWindow", { defaultValue: "Next period (])" })}
@@ -447,7 +447,7 @@ export function HistoryPeriodSelect({
       {showCompare ? (
         <div
           className={cn(
-            "inline-flex h-8 pointer-coarse:min-h-11 items-center gap-2 rounded-md border border-ctl-border bg-card px-2.5 text-xs font-medium",
+            "inline-flex h-(--control-height) pointer-coarse:min-h-11 items-center gap-2 rounded-md border border-ctl-border bg-card px-2.5 text-xs font-medium",
             compareDisabled && "opacity-50",
           )}
           title={

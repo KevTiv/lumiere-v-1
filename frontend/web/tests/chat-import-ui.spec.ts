@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { chooseOption } from "./choose-option"
 import type { ChatImportReviewedRecords } from "@lumiere/ui/lib/import-task-status"
 import type { ChatImportTask as Task } from "../lib/chat-import-task"
 
@@ -643,13 +644,11 @@ test("Shop Sales queues only ready rows and resumes the same run after reload", 
     "href", "/sales?tab=shop-sales&backfillCompany=9001&backfillRecord=51",
   )
   const productMatch = dialog.getByLabel("Choose a catalog product for Inkoko")
-  await expect(productMatch).toHaveValue("")
+  await expect(productMatch).toContainText("Choose a catalog match")
   await expect(productMatch).toHaveAccessibleDescription("Source product · Inkoko")
-  const wordingSuggestion = productMatch.getByRole("option", { name: "Similar wording · Whole chicken · 0004" })
-  await expect(wordingSuggestion).toHaveCount(1)
   expect(enqueues).toHaveLength(0)
   await duplicate.getByLabel("Administrator’s reason for keeping these sales separate").fill(duplicateApproval.note)
-  await productMatch.selectOption({ label: "Similar wording · Whole chicken · 0004" })
+  await chooseOption(productMatch, { label: "Similar wording · Whole chicken · 0004" })
   await expect(dialog.getByRole("button", { name: /Save and verify/ })).toHaveCount(0)
   await dialog.getByRole("button", { name: "Preview shop sales" }).click()
   await expect(dialog.getByText("SKU 0004", { exact: false }).first()).toBeVisible()

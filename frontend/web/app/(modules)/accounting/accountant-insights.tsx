@@ -8,6 +8,7 @@ import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { ErpModal } from "@lumiere/ui/components/erp-modal"
+import { useCurrencyText } from "@lumiere/ui/lib/currency-context"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { reportExportSourceProvenance } from "@lumiere/ui/lib/report-export-provenance"
 import type { BarChartWidget, AreaChartWidget } from "@lumiere/ui/lib/dashboard-types"
@@ -25,7 +26,7 @@ type ChartWidget = BarChartWidget | AreaChartWidget
 function ReadNotice({ state }: { state: ModuleDataState }) {
   const { t } = useTranslation()
   const text = state.status === "loading" ? t("accounting.insights.loading") : state.status === "denied" ? t("accounting.insights.denied") : state.status === "partial" ? t("accounting.insights.partial") : t("accounting.insights.error")
-  return <div role={state.status === "error" ? "alert" : "status"} className="flex min-h-24 flex-col items-start justify-center gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+  return <div role={state.status === "error" ? "alert" : "status"} className="flex min-h-24 flex-col items-start justify-center gap-3 rounded-(--panel-radius) border border-dashed px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
     <p>{text}</p>{"onRetry" in state && state.onRetry && <Button variant="outline" onClick={state.onRetry}>{t("accounting.insights.retry")}</Button>}
   </div>
 }
@@ -43,7 +44,8 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   const isComparing = comparePrevious && historyPeriod !== "all" && model.previousStartMs !== null && model.startMs !== null
   const currency = model.currency
   const currencyLabel = currency ? `${currency.label} (#${currency.id})` : t("accounting.insights.currencyUnavailable")
-  const money = (value: number) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: currency?.decimals ?? 2, maximumFractionDigits: currency?.decimals ?? 2 }).format(value)} ${currency?.label ?? ""}`
+  const moneyText = useCurrencyText()
+  const money = (value: number) => moneyText(value, currency?.label ?? "", currency?.decimals ?? undefined)
   const date = (value: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: model.timeZone }).format(value)
   const month = (value: number) => model.buckets.find((bucket) => bucket.startMs === value)?.label ?? date(value)
   const periodLabel = model.startMs === null || model.endMs === null ? t("common.historyPeriod.all") : `${date(model.startMs)} – ${date(model.endMs - 1)}`
@@ -181,7 +183,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       <p className="text-xs leading-5 text-muted-foreground" data-testid="insights-period-label">{periodLabel} · {previousLabel}. {model.timeZone} ({t(data.timeZone !== model.timeZone ? "accounting.insights.timezoneFallback" : "accounting.insights.organizationTimezone")}). {t("accounting.insights.historyDatesHint")}</p>
       {isComparing && model.previousStartMs !== null && model.startMs !== null && (
         <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--panel-radius) border border-border bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground"
           data-testid="accountant-insights-compare-summary"
         >
           <span className="inline-flex items-center rounded-sm bg-card px-1.5 py-0.5 font-medium text-foreground ring-1 ring-border">

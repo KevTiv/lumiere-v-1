@@ -118,7 +118,7 @@ export function HelpdeskTicketDialog({
             onCancel={() => onOpenChange(false)}
           />
           {discussion ? (
-            <section className="border-t border-border/50 pt-4" data-testid="helpdesk-ticket-discussion">
+            <section className="border-t border-divider pt-4" data-testid="helpdesk-ticket-discussion">
               <h3 className="mb-3 text-sm font-semibold">{t("helpdesk.discussion", { defaultValue: "Discussion" })}</h3>
               {discussion}
             </section>

@@ -746,7 +746,7 @@ function ReviewWorkspace({
             : []
           return (
             <li
-              className="min-w-0 space-y-2 rounded-lg border p-3"
+              className="min-w-0 space-y-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)"
               key={`${entry.itemId}:${entry.revision}`}
             >
               <details open={pinnedReview || historyId ? true : undefined}>
@@ -890,7 +890,7 @@ function ReviewWorkspace({
       ) : null}
       {detail.data && !detail.error ? (
         <>
-          {pinnedReview && <p role="status" className="rounded-lg border p-3 text-sm">{t("businessHistory.pinnedReview", { revision: pinnedReview.revision })} <a className="underline underline-offset-4" href="#source-review-history">{t("businessHistory.openSourceReview")}</a></p>}
+          {pinnedReview && <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">{t("businessHistory.pinnedReview", { revision: pinnedReview.revision })} <a className="underline underline-offset-4" href="#source-review-history">{t("businessHistory.openSourceReview")}</a></p>}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">{detail.data.title}</h3>
             <div className="flex flex-wrap gap-2">
@@ -1077,7 +1077,7 @@ function ReviewWorkspace({
             </Button>
           ) : null}
           {activeGroup?.fieldKey && matching.length ? (
-            <details className="rounded-md border p-3 text-sm">
+            <details className="rounded-(--panel-radius) border p-(--panel-padding) text-sm">
               <summary className="cursor-pointer font-medium">
                 {t("settings.importReview.grouped.issueExamples", {
                   defaultValue: "Source examples · {{count}} to review",

@@ -102,7 +102,7 @@ export function DashboardLayoutEditor({
 
   return (
     <section
-      className="space-y-3 rounded-lg border p-3 text-sm"
+      className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
       data-testid="dashboard-layout-editor"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

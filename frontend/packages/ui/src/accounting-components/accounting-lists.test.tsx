@@ -173,18 +173,18 @@ describe("accounting document lists", () => {
     const totals = screen.getByLabelText("Totals by currency")
     const euro = within(totals).getByRole("group", { name: "Euro" })
     const dollars = within(totals).getByRole("group", { name: "US Dollar" })
-    expect(euro.textContent).toMatch(/EUR\s100\.00/)
-    expect(euro.textContent).toMatch(/EUR\s50\.00/)
-    expect(dollars.textContent).toMatch(/USD\s30\.00/)
+    expect(euro.textContent).toContain("€100.00")
+    expect(euro.textContent).toContain("€50.00")
+    expect(dollars.textContent).toContain("$30.00")
     expect(screen.getByRole("table").compareDocumentPosition(totals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByLabelText("Totals by currency").textContent).toContain(
-      "EUR"
+      "€"
     )
     expect(screen.getByLabelText("Totals by currency").textContent).toContain(
-      "USD"
+      "$"
     )
     expect(
-      within(screen.getByTestId("entity-row-1")).getAllByText(/EUR/)
+      within(screen.getByTestId("entity-row-1")).getAllByText(/€/)
     ).toHaveLength(2)
   })
 

@@ -374,9 +374,6 @@ export function OwnerReportsPanel({
   return (
     <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
-        <h2 className="text-base font-semibold tracking-tight">
-          {t("reports.ownerReports.title")}
-        </h2>
         <p className="text-sm text-muted-foreground">
           {t("reports.ownerReports.description")}
         </p>
@@ -506,7 +503,7 @@ export function OwnerReportsPanel({
             </p>
           ) : canPreviewSchedule && schedulePreview.isPending ? <p role="status" className="text-sm">Checking the first delivery…</p> : null}
           <div><Button onClick={() => void handleCreateSchedule()} disabled={createSchedule.isPending || !validScheduleTime || !schedulePreview.isSuccess || scheduledRecipients.length === 0}>Create schedule</Button></div>
-          {(schedules.data?.schedules.length ?? 0) > 0 && <div className="flex flex-col gap-2 text-sm">{schedules.data?.schedules.map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 rounded border p-3"><span>{schedule.ownerReportKey} · {schedule.frequency} · {String(schedule.hour).padStart(2, "0")}:{String(schedule.minute).padStart(2, "0")} · {schedule.isActive ? "active" : "paused"}</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void updateSchedule.mutateAsync({ scheduleId: schedule.id, input: { isActive: !schedule.isActive } }).then(() => schedules.refetch())}>{schedule.isActive ? "Pause" : "Resume"}</Button><Button size="sm" disabled={runSchedule.isPending} onClick={() => void handleRunSchedule(schedule.id)}>Run now</Button></div></div>)}</div>}
+          {(schedules.data?.schedules.length ?? 0) > 0 && <div className="flex flex-col gap-2 text-sm">{schedules.data?.schedules.map((schedule) => <div key={schedule.id} className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)"><span>{schedule.ownerReportKey} · {schedule.frequency} · {String(schedule.hour).padStart(2, "0")}:{String(schedule.minute).padStart(2, "0")} · {schedule.isActive ? "active" : "paused"}</span><div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => void updateSchedule.mutateAsync({ scheduleId: schedule.id, input: { isActive: !schedule.isActive } }).then(() => schedules.refetch())}>{schedule.isActive ? "Pause" : "Resume"}</Button><Button size="sm" disabled={runSchedule.isPending} onClick={() => void handleRunSchedule(schedule.id)}>Run now</Button></div></div>)}</div>}
           {runSchedule.isError && schedules.data?.schedules.some(schedule => schedule.id === runSchedule.variables) && (
             <div role="alert" className="flex items-center gap-3 text-sm">
               <span>Couldn’t confirm the request. Check Generated report history before running it again.</span>
@@ -596,7 +593,7 @@ export function OwnerReportsPanel({
                 return <PrivateExpenseHistoryRow key={id} id={id} generatedAt={item.generatedAt} onSaved={history.refreshPrivate}
                   requiresConfirmation={"requiresConfirmation" in item && item.requiresConfirmation !== false} />
               }
-              return <div key={id ?? item.correlationId} className="flex items-center justify-between gap-3 rounded border p-3">
+              return <div key={id ?? item.correlationId} className="flex items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                 <span>{item.reportKey} · v{item.schemaVersion}</span>
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="text-muted-foreground">{item.generatedAt}</span>
@@ -824,7 +821,7 @@ function ReportPreviewPanel({ preview, currencyCode, locale }: ReportPreviewPane
             {preview.sourceWatermark.sourceRows.map((row) => (
               <div
                 key={row.source}
-                className="flex flex-col gap-1 rounded-lg border p-3"
+                className="flex flex-col gap-1 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)"
               >
  <span className="text-xs font-medium text-muted-foreground">
                   {row.source}
@@ -956,7 +953,7 @@ function LedgerReportPreviewPanel({
             </CardHeader>
             <CardContent className="flex flex-col gap-2 text-sm">
               {preview.report.providers.map((provider) => (
-                <div key={provider.provider} className="flex justify-between gap-4 rounded border p-3">
+                <div key={provider.provider} className="flex justify-between gap-4 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                   <span>{provider.provider}</span>
                   <span>{money(provider.net)}</span>
                 </div>
@@ -973,7 +970,7 @@ function LedgerReportPreviewPanel({
                 <p className="text-muted-foreground">No unreconciled posted payments as of the cutoff.</p>
               ) : (
                 preview.report.unreconciled.lines.map((line) => (
-                  <div key={line.paymentTransactionId} className="flex justify-between gap-4 rounded border p-3">
+                  <div key={line.paymentTransactionId} className="flex justify-between gap-4 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                     <span>{line.referenceMasked ?? `Txn #${line.paymentTransactionId}`}</span>
                     <span>{money(line.amount)}</span>
                   </div>
@@ -991,7 +988,7 @@ function LedgerReportPreviewPanel({
           </CardHeader>
           <CardContent className="flex flex-col gap-2 text-sm">
             {preview.report.dueBuckets.map((bucket) => (
-              <div key={bucket.bucket} className="flex justify-between gap-4 rounded border p-3">
+              <div key={bucket.bucket} className="flex justify-between gap-4 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                 <span>{bucket.label}</span>
                 <span>{money(bucket.amount)}</span>
               </div>
@@ -1004,13 +1001,13 @@ function LedgerReportPreviewPanel({
         <CardContent className="flex flex-col gap-2 text-sm">
           {preview.reportKey === "cash_mobile_money_v1"
             ? preview.report.accounts.map((line) => (
-                <div key={line.paymentAccountId} className="flex justify-between gap-4 rounded border p-3">
+                <div key={line.paymentAccountId} className="flex justify-between gap-4 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                   <span>{line.name} · {line.provider}</span>
                   <span>{money(line.closing)}</span>
                 </div>
               ))
             : preview.report.lines.map((line) => (
-                <div key={line.moveId} className="flex flex-col gap-1 rounded border p-3">
+                <div key={line.moveId} className="flex flex-col gap-1 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                   <div className="flex justify-between gap-4">
                     <span>{line.partnerDisplayName ?? `Partner #${line.partnerId ?? "-"}`}</span>
                     <span>{money(line.residual)}</span>
@@ -1067,7 +1064,7 @@ function LowStockReportCard({ report }: { report: LowStockReportV1 }) {
         {report.lines.length === 0 ? (
           <p className="text-sm text-muted-foreground">No low-stock alerts in the current snapshot.</p>
         ) : report.lines.map((line) => (
-          <div key={line.productId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+          <div key={line.productId} className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
             <div>
               <p className="font-medium">{line.name}</p>
               <p className="text-sm text-muted-foreground">{line.sku ?? `Product ${line.productId}`} · {line.supplierHint}</p>
@@ -1110,7 +1107,7 @@ function StockMovementReportCard({
           {report.lines.length === 0 ? (
             <p className="text-sm text-muted-foreground">No completed stock movements in this window.</p>
           ) : report.lines.map((line) => (
-            <div key={line.moveId} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div key={line.moveId} className="flex flex-col gap-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding) sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-medium">{line.productName}</p>
                 <p className="text-sm text-muted-foreground">{line.sku ?? `Product ${line.productId}`} · {line.sourceLocation} → {line.destinationLocation}</p>
@@ -1234,7 +1231,7 @@ function ReportMetadata({ preview, currencyCode }: { preview: ReportPreview; cur
 
 function ScopeItem({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg border p-3">
+    <div className="flex flex-col gap-1 rounded-(--panel-radius) border p-(--panel-padding)">
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span className="text-sm font-medium">{value}</span>
     </div>
@@ -1416,7 +1413,7 @@ function StockAlertsCard({
             {alerts.lines.slice(0, 6).map((line) => (
               <div
                 key={line.quantId}
-                className="flex flex-col gap-1 rounded-lg border p-3"
+                className="flex flex-col gap-1 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)"
               >
                 <span className="text-xs text-muted-foreground">
                   {t("reports.ownerReports.stockAlerts.productId", {

@@ -56,7 +56,7 @@ export function ReviewedPlanCard({
     <section
       aria-label={plan.title}
       className={cn(
-        "rounded-lg border border-border bg-card p-4 text-card-foreground shadow-sm space-y-3",
+        "rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-card-foreground shadow-sm space-y-3",
         className,
       )}
     >
@@ -88,7 +88,7 @@ export function ReviewedPlanCard({
       {vm.staleApprovalBanner ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-2.5 text-xs text-warning"
+          className="flex items-start gap-2 rounded-(--panel-radius) bg-warning/10 p-2.5 text-xs text-warning"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{vm.staleApprovalBanner}</span>
@@ -98,7 +98,7 @@ export function ReviewedPlanCard({
       {vm.reconciliationBanner ? (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive"
+          className="flex items-start gap-2 rounded-(--panel-radius) bg-destructive/10 p-2.5 text-xs text-destructive"
         >
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{vm.reconciliationBanner}</span>
@@ -106,7 +106,7 @@ export function ReviewedPlanCard({
       ) : null}
 
       {vm.cancellationBanner ? (
-        <div className="flex items-start gap-2 rounded-md border border-border bg-muted/50 p-2.5 text-xs text-muted-foreground">
+        <div className="flex items-start gap-2 rounded-(--panel-radius) bg-muted/50 p-2.5 text-xs text-muted-foreground">
           <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{vm.cancellationBanner}</span>
         </div>
@@ -119,8 +119,8 @@ export function ReviewedPlanCard({
             <li
               key={step.stepId}
               className={cn(
-                "rounded-md border p-3 text-xs space-y-2",
-                isActive ? "border-primary/50 bg-accent/20" : "border-border/70",
+                "rounded-(--panel-radius) border p-(--panel-padding) text-xs space-y-2",
+                isActive ? "border-primary/50 bg-accent/20" : "border-divider",
               )}
             >
               <div className="flex items-start justify-between gap-2">

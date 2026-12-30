@@ -130,7 +130,7 @@ function DuplicatePairs({ organizationId, companyId, contacts }: Props) {
           {t("crm.duplicates.empty")}
         </p>
       ) : (
-        <ul className="divide-y rounded-md border" data-testid="crm-duplicates-list">
+        <ul className="divide-y rounded-(--panel-radius) border" data-testid="crm-duplicates-list">
           {pairs.map((pair) => (
             <li
               key={pairKey(pair)}

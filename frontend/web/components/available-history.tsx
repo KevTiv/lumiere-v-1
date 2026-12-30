@@ -145,7 +145,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
             [stateLabel("confirmed"), coverage.totals.states.confirmed],
             ...(importProgress ? [[t("availableHistory.imported"), importProgress.imported] as const] : []),
             [stateLabel("excluded"), coverage.totals.states.excluded],
-          ].map(([label, count]) => <div className="rounded-lg border p-3" key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{count}</p></div>)}
+          ].map(([label, count]) => <div className="rounded-(--panel-radius) border p-(--panel-padding)" key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{count}</p></div>)}
         </div>
         {importProgress && coverage.totals.total > 0 ? <div className="space-y-1 text-sm">
           <p className="font-medium">{nextStep(coverage.totals.states, importProgress)}</p>
@@ -157,7 +157,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
           <p className="text-xs text-muted-foreground">{t("availableHistory.calendarDates", { defaultValue: "Source dates retain their calendar day. Upload dates do not replace unknown business dates. A gap means no dated source was found; it does not establish a zero balance." })}</p>
           <p className="text-xs text-muted-foreground">{t("availableHistory.bucketMeaning", { defaultValue: "Year and month counts use each observation's starting date. Period observations are counted once. Coverage describes all saved source rows for this company." })}</p>
         </div>
-        {coverage.totals.total === 0 && datasets.length === 0 ? <p role="status" className="rounded-lg border p-4 text-sm">{t("availableHistory.empty", { defaultValue: "No saved source history is available for this company yet. Save source files or an import preview to begin." })}</p> : <details className="min-w-0 rounded-lg border p-3" open>
+        {coverage.totals.total === 0 && datasets.length === 0 ? <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">{t("availableHistory.empty", { defaultValue: "No saved source history is available for this company yet. Save source files or an import preview to begin." })}</p> : <details className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding)" open>
           <summary className="cursor-pointer font-medium">{t("availableHistory.datasets", { defaultValue: "Source datasets" })}</summary>
           <Table pagination={false} className="mt-3 [&_td:nth-child(n+3):nth-child(-n+7)]:text-right [&_td:nth-child(n+3):nth-child(-n+7)]:tabular-nums [&_th:nth-child(n+3):nth-child(-n+7)]:text-right">
             <TableHeader><TableRow>
@@ -187,7 +187,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
         </details>}
       </> : null}
 
-      {!coverageError ? <div className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-2 xl:grid-cols-3">
+      {!coverageError ? <div className="grid min-w-0 gap-3 rounded-(--panel-radius) border p-(--panel-padding) sm:grid-cols-2 xl:grid-cols-3">
         <h3 ref={rowFilters} tabIndex={-1} className="scroll-mt-6 font-semibold sm:col-span-2 xl:col-span-3">
           {t("availableHistory.filterRows", { defaultValue: "Filter source rows" })}
         </h3>

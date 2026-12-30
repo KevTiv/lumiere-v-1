@@ -307,6 +307,8 @@ interface ProposalWorkspaceProps {
   organizationId: bigint
   companyId: bigint
   initialStatus?: ProposalStatus
+  /** ISO 4217 code of the proposal's currency; amounts say so when it is unknown. */
+  currencyCode?: string
   currentUserId?: string
   currentUserName?: string
   onAnalyze: (text: string) => Promise<AIAnalysis>
@@ -335,6 +337,7 @@ export function ProposalWorkspace({
   organizationId,
   companyId: _companyId,
   initialStatus = "draft",
+  currencyCode,
   currentUserId,
   currentUserName,
   onAnalyze,
@@ -1476,6 +1479,7 @@ export function ProposalWorkspace({
               activeSectionId={effectiveActiveSectionId}
               presenceBySection={presenceBySection}
               totalValue={totalValue}
+              currencyCode={currencyCode}
               libraryTemplates={libraryTemplates}
               onSelectSection={(id) => {
                 handleSelectSection(id)
@@ -1528,6 +1532,7 @@ export function ProposalWorkspace({
               lineItems={activeSectionLineItems as unknown as { id: string; productName: string; quantity: number; priceUnit: number; discount: number; subtotal: number }[]}
               comments={activeSectionComments as unknown as { id: string; authorName: string; content: string; isResolved: boolean; parentId: string | null }[]}
               products={productsList as unknown as { id: string; name: string; listPrice: number }[]}
+              currencyCode={currencyCode}
               isSaving={isSaving}
               onSaveContent={handleSaveContent}
               onSaveTitle={handleSaveTitle}
@@ -1597,7 +1602,7 @@ export function ProposalWorkspace({
               </Button>
             </div>
 
-            <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-wrap:anywhere]">
+            <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-(--panel-padding) [overflow-wrap:anywhere]">
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"

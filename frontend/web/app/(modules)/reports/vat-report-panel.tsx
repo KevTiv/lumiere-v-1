@@ -195,10 +195,7 @@ export function VatReportPanel({ organizationId, companyId, companyCurrencyId, f
 
   return (
     <div className="space-y-(--group-gap) p-(--panel-padding)">
-      <div>
-        <h2 className="text-base font-semibold">{t("reports.vat.title")}</h2>
-        <p className="text-sm text-muted-foreground">{t("reports.vat.description")}</p>
-      </div>
+      <p className="text-sm text-muted-foreground">{t("reports.vat.description")}</p>
 
       <div className="grid gap-(--section-gap) md:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-2">

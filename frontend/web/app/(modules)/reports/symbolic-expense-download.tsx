@@ -72,7 +72,7 @@ export function PrivateExpenseHistoryRow({ id, generatedAt, onSaved, requiresCon
   }
 
   return (
-    <div className="ph-no-capture ph-mask flex flex-wrap items-center justify-between gap-3 rounded border p-3">
+    <div className="ph-no-capture ph-mask flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) border p-(--panel-padding)">
       <div>
         <p className="font-medium">Private monthly expense summary</p>
         <time className="text-muted-foreground" dateTime={generatedAt}>{generatedAt}</time>

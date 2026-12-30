@@ -148,7 +148,7 @@ export function ImportReviewBriefCard({
     )
   }
   return (
-    <section className="min-w-0 space-y-3 break-words rounded-md border p-3 text-sm" data-testid="import-review-brief">
+    <section className="min-w-0 space-y-3 break-words rounded-(--panel-radius) border p-(--panel-padding) text-sm" data-testid="import-review-brief">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{t("settings.importReview.brief.title", { defaultValue: "Import review brief" })}</h3>
         <Button type="button" size="sm" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>

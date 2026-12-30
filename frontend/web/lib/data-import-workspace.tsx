@@ -258,7 +258,7 @@ function ScopedWorkspace({
           </a>
         </nav>
       ) : null}
-      <details className="rounded-lg border px-3 text-sm" onToggle={(event) => setProfilesOpen(event.currentTarget.open)}>
+      <details className="rounded-(--panel-radius) border px-3 text-sm" onToggle={(event) => setProfilesOpen(event.currentTarget.open)}>
         <summary className="cursor-pointer py-3 font-medium">
           {t("settings.sourceProfiles.title", { defaultValue: "Source profiles and review requests" })}
         </summary>

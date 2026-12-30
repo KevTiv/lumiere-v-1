@@ -900,7 +900,7 @@ function DocumentPageLoaded({
                   </div>
                 ) : null}
                 {isHeld ? (
-                  <div className="rounded-md border p-3 text-sm" data-testid="document-legal-hold-row">
+                  <div className="rounded-(--panel-radius) border p-(--panel-padding) text-sm" data-testid="document-legal-hold-row">
                     <p className="font-medium">{t('documents.page.legalHoldActive', { defaultValue: 'Legal hold' })}</p>
                     {holdReason ? <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{t('documents.page.holdReason', { defaultValue: 'Reason' })}: {holdReason}</p> : null}
                     {holdDate != null ? (

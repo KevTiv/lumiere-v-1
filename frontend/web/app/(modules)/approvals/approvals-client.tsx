@@ -580,7 +580,7 @@ function ApprovalsLoaded({
                           </div>
                         ) : null}
 
-                        <details className="group rounded-(--panel-radius) border border-border/80 bg-muted/20 px-3 py-2">
+                        <details className="group rounded-(--panel-radius) bg-muted/20 px-3 py-2">
                           <summary className="flex cursor-pointer items-center justify-between py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground" data-testid={`approval-review-${taskId}`}>
                             {t("approvals.review.open", { defaultValue: "Review assignment" })}
                           </summary>

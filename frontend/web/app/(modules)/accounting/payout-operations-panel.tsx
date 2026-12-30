@@ -107,7 +107,7 @@ export function PayoutOperationsPanel({
           ) : (
             <div className="grid gap-3 md:grid-cols-3">
               {providerProjections.map(({ descriptor, projection }) => (
-                <div key={descriptor.provider} className="rounded-md border p-3 text-sm space-y-2">
+                <div key={descriptor.provider} className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding) text-sm space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">{descriptor.displayName}</span>
                     <Badge variant={descriptor.liveExecutionEnabled ? "default" : "secondary"}>
@@ -143,21 +143,21 @@ export function PayoutOperationsPanel({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-4 text-sm">
-            <div className="rounded-md border p-3">
+            <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="text-xs text-muted-foreground">Pending SoD Approval</div>
               <div className="text-xl font-semibold">{summary.pendingApproval}</div>
             </div>
-            <div className="rounded-md border p-3">
+            <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="text-xs text-muted-foreground">Status Inquiry Required</div>
               <div className="text-xl font-semibold">{summary.statusInquiryRequired}</div>
             </div>
-            <div className="rounded-md border p-3">
+            <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="text-xs text-muted-foreground">Verified Beneficiaries</div>
               <div className="text-xl font-semibold">
                 {verifiedBeneficiaryCount} / {beneficiaries.length}
               </div>
             </div>
-            <div className="rounded-md border p-3">
+            <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="text-xs text-muted-foreground">Daily Budget Used ({currencyCode.toUpperCase()})</div>
               <div className="text-xl font-semibold tabular-nums">
                 {(Number(summary.dailyUsedMinor) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -182,7 +182,7 @@ export function PayoutOperationsPanel({
                 const linkage = verifyPayoutAccountingLinkage(payout)
 
                 return (
-                  <div key={payout.id} className="rounded-md border p-3 space-y-2 text-sm">
+                  <div key={payout.id} className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding) space-y-2 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="space-y-0.5">
                         <div className="font-medium">

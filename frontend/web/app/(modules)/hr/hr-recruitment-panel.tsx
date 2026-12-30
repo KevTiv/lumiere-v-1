@@ -66,7 +66,7 @@ export function HrRecruitmentPanel({ organizationId, companyId }: HrRecruitmentP
   }
 
   return (
-    <div className="flex flex-col gap-(--group-gap) p-4">
+    <div className="flex flex-col gap-(--group-gap) p-(--panel-padding)">
       <section className="space-y-2">
         <h3 className="text-sm font-semibold">
           {t("hr.recruitment.openPositions", {
@@ -177,7 +177,7 @@ export function HrRecruitmentPanel({ organizationId, companyId }: HrRecruitmentP
               const id = rowId(row)
               const stage = String(row.stage ?? "applied")
               return (
-                <li key={id} className="flex flex-wrap items-center gap-2 justify-between border rounded-md px-3 py-2">
+                <li key={id} className="flex flex-wrap items-center gap-2 justify-between border rounded-(--panel-radius) px-3 py-2">
                   <span>
                     {String(row.name ?? "—")}
                     {row.email ? ` · ${String(row.email)}` : ""}

@@ -53,7 +53,7 @@ export function ImportTemplateControls({
   const { t } = useTranslation()
 
   return (
-    <div className="space-y-3 rounded-md border border-border p-3">
+    <div className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
       {showLoad ? (
         <div className="space-y-2">
           <Label htmlFor="import-template-select">

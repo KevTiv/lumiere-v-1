@@ -1,3 +1,4 @@
+import { chooseSelectValue, installSelectDomShims } from "@lumiere/ui/components/select-test-utils"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, expect, it, vi } from "vitest"
@@ -143,19 +144,38 @@ afterEach(() => {
   Object.assign(access, { admin: true, companyId: 3, identity: "0xABC" })
 })
 
+const opened = async () => {
+  installSelectDomShims()
+  fireEvent.keyDown((await screen.findAllByRole("combobox"))[0]!, { key: "Enter" })
+}
+const closed = () => fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" })
+const undecided = () =>
+  screen.getAllByRole("combobox").filter((picker) => picker.textContent === "moduleRecords.chooseCatalogMatch")
+/** Pickers that still offer the product as similar wording, not as approved wording. */
+const similar = () =>
+  screen.getAllByRole("combobox").filter((picker) => {
+    installSelectDomShims()
+    fireEvent.keyDown(picker, { key: "Enter" })
+    const found = screen.queryByRole("option", { name: "moduleRecords.similarCatalogProductWording" })
+    closed()
+    return found !== null
+  })
+
 it("shows exact company wording without applying it, then previews only the chosen catalog ID", async () => {
   const row = sale()
   const { previews, preview, refresh } = mount([row])
+  await opened()
   await screen.findByRole("option", { name: approved })
-  const picker = screen.getByRole<HTMLSelectElement>("combobox")
-  expect(picker.value).toBe("")
-  expect(picker.options).toHaveLength(2)
+  expect(screen.getAllByRole("option")).toHaveLength(2)
+  closed()
+  const picker = screen.getByRole("combobox")
+  expect(undecided()).toHaveLength(1)
   expect(screen.getByText("Product #9007199254740995 at revision 12")).toBeTruthy()
   expect(apiFetch).toHaveBeenCalledWith(endpoint, expect.objectContaining({ cache: "no-store" }))
   expect(previews).toEqual([
     { companyId: 3, module: "shop_sales", preview: true, rows: [{ itemId: row.id, revision: 3 }] },
   ])
-  fireEvent.change(picker, { target: { value: candidate.productId } })
+  chooseSelectValue(picker, candidate.productId)
   expect(screen.queryByText(/Save and verify/)).toBeNull()
   expect(apiFetch).toHaveBeenCalledTimes(2)
   preview()
@@ -188,10 +208,10 @@ it("keeps pinned, edited, unidentified and conflicting rows out of live wording"
   })
   rows[6]!.values.internal_reference = "0009"
   mount(rows)
+  await opened()
   await screen.findByRole("option", { name: approved })
-  expect(
-    screen.getAllByRole("option", { name: "moduleRecords.similarCatalogProductWording" }),
-  ).toHaveLength(6)
+  closed()
+  expect(similar()).toHaveLength(6)
   expect(apiFetch).toHaveBeenCalledTimes(2)
 })
 
@@ -219,6 +239,7 @@ it("does not fetch for non-admins or a different actor or company, and hides pri
   expect(apiFetch).toHaveBeenCalledTimes(1)
   access.identity = "0xABC"
   refresh()
+  await opened()
   await screen.findByRole("option", { name: approved })
   access.admin = false
   refresh()
@@ -232,10 +253,8 @@ it("shows an unavailable status on duplicate dictionary terms and preserves manu
     entries: [entry, { ...entry, term, productId: "56" }],
   })
   await screen.findByText("productVocabulary.unavailable")
-  expect(screen.getByRole<HTMLSelectElement>("combobox").value).toBe("")
-  expect(
-    screen.getByRole("option", { name: "moduleRecords.similarCatalogProductWording" }),
-  ).toBeTruthy()
+  expect(undecided()).toHaveLength(1)
+  expect(similar()).toHaveLength(1)
 })
 
 it("never marks a renamed product or a different product ID", async () => {
@@ -248,8 +267,8 @@ it("never marks a renamed product or a different product ID", async () => {
       { ...entry, term: "Chicken whole", productId: "42" },
     ],
   })
+  await opened()
   await screen.findByRole("option", { name: approved })
-  expect(
-    screen.getAllByRole("option", { name: "moduleRecords.similarCatalogProductWording" }),
-  ).toHaveLength(2)
+  closed()
+  expect(similar()).toHaveLength(2)
 })

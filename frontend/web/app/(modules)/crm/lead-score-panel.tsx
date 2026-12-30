@@ -126,7 +126,7 @@ export function LeadScorePanel({ organizationId, leadId }: LeadScorePanelProps) 
               {factorRows.map((factor) => (
                 <li
                   key={String(factor.id)}
-                  className="flex items-start justify-between gap-3 border-b border-border/60 pb-2 text-sm last:border-0"
+                  className="flex items-start justify-between gap-3 border-b border-divider pb-2 text-sm last:border-0"
                 >
                   <div>
                     <div className="font-medium">

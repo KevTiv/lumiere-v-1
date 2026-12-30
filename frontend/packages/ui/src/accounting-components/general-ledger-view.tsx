@@ -480,7 +480,7 @@ export function GeneralLedgerView({
                     value={selected.partner}
                   />
                 </dl>
-                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-lg border bg-muted/30 p-(--panel-padding) @xs:grid-cols-2 @lg:grid-cols-3">
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding) @xs:grid-cols-2 @lg:grid-cols-3">
                   {selected.paymentApplies ? (
                     <>
                       <LedgerDetail

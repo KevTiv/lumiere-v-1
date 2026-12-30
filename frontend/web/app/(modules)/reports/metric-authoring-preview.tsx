@@ -40,7 +40,7 @@ export function MetricAuthoringPreview({ values, config }: MetricAuthoringPrevie
           <p className="text-2xl font-semibold tabular-nums" aria-label={t("reports.authoring.metric.noValue", { defaultValue: "No calculated value" })}>—</p>
           <p className="text-sm text-muted-foreground">{t("reports.authoring.metric.awaitingCalculation", { defaultValue: "No calculated value yet" })}</p>
           {preview.metricType === "Trend" || preview.metricType === "Comparison" ? (
-            <div className="flex min-h-24 items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-muted-foreground">
+            <div className="flex min-h-24 items-center justify-center gap-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding) text-muted-foreground">
               <ChartNoAxesCombined aria-hidden="true" />
               <p>{t("reports.authoring.metric.noSeries", { defaultValue: "Calculated values are needed to display this chart." })}</p>
             </div>
