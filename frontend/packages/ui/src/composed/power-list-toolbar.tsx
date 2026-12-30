@@ -214,7 +214,7 @@ export function PowerListToolbar({
         <section
           id={id + "-panel"}
           aria-labelledby={id + current.key}
-          className="relative min-w-0 rounded-lg border bg-muted/25 p-3"
+          className="relative min-w-0 rounded-(--panel-radius) border bg-muted/25 p-(--panel-padding)"
         >
           <Button
             type="button"

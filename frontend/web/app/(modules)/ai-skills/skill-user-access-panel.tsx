@@ -116,7 +116,7 @@ function MemberAccess({ organizationId, skills, identity }: SkillUserAccessProps
   const action = t(revoked ? "aiSkills.userAccess.restore" : "aiSkills.userAccess.revoke")
 
   return (
-    <section aria-labelledby="ai-skill-user-access-title" className="space-y-4 rounded-xl border border-border bg-card p-4">
+    <section aria-labelledby="ai-skill-user-access-title" className="space-y-4 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
       <div className="space-y-1">
         <h2 id="ai-skill-user-access-title" className="text-sm font-semibold">{t("aiSkills.userAccess.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("aiSkills.userAccess.description")}</p>

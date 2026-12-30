@@ -22,8 +22,8 @@ function TaxPicker({
   const options = (field as PickerField).options ?? []
   const selected = new Set(Array.isArray(value) ? value.map(String) : [])
   return (
-    <ScrollArea className="max-h-56 rounded-md border" data-testid={`form-field-${field.name}`}>
-      <div className="flex flex-col gap-2 p-3">
+    <ScrollArea className="max-h-56 rounded-(--panel-radius) border" data-testid={`form-field-${field.name}`}>
+      <div className="flex flex-col gap-2 p-(--panel-padding)">
         {options.map((option) => (
           <label key={option.value} className="flex cursor-pointer items-center gap-2 text-sm">
             <Checkbox

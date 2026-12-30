@@ -351,7 +351,7 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                     searchInputRef={searchInputRef}
                     viewportLabel={t("distributor.worklist")}
                     emptyState={
-                      <p className="p-3 text-sm text-muted-foreground" data-testid="distributor-o2c-empty">
+                      <p className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground" data-testid="distributor-o2c-empty">
                         {exceptionRows.length ? t("distributor.noMatches") : t("distributor.empty")}
                       </p>
                     }
@@ -360,7 +360,7 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
                 </div>
               }
               inspector={selected && (
-                <div className="min-w-0 space-y-3 rounded-lg border p-3" data-testid="distributor-o2c-inspector">
+                <div className="min-w-0 space-y-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)" data-testid="distributor-o2c-inspector">
                   <RecordInspectorHeader
                     title={orderName(selected)}
                     subtitle={`${customerName(selected)} · ${STAGE_LABELS[selected.stage]}`}

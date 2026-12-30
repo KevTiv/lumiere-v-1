@@ -344,7 +344,7 @@ export function POSPage({
       </div>
       <div className="flex min-h-0 flex-1">
         <div className={cn("min-w-0 flex-1 flex-col @3xl/register:flex", cartVisible ? "hidden" : "flex")}>
-          <div className="flex shrink-0 items-center gap-2 border-b bg-background p-(--panel-padding)">
+          <div className="flex shrink-0 items-center gap-2 border-b bg-background p-(--panel-padding)" data-testid="pos-search-row">
             <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -378,7 +378,7 @@ export function POSPage({
           </div>
 
           {/* Category Pills */}
-          <div className="flex shrink-0 gap-2 overflow-x-auto border-b bg-background px-3 py-2">
+          <div className="flex shrink-0 gap-2 overflow-x-auto border-b bg-background px-3 py-2" data-testid="pos-category-row">
             {categories.map((cat) => (
               <Button
                 key={cat}
@@ -477,8 +477,8 @@ export function POSPage({
           )}
         >
           {/* Cart header */}
-          <div className="flex shrink-0 items-center justify-between border-b px-3 py-1 @3xl/register:py-2">
-            <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center justify-between border-b px-3 py-1 @3xl/register:py-3" data-testid="pos-cart-header">
+            <div className="flex min-h-(--control-height) items-center gap-2">
               <ShoppingCart className="h-5 w-5 text-primary" />
               <span className="font-semibold">{t("pos.cart.title")}</span>
               {cart.length > 0 && (
@@ -502,9 +502,10 @@ export function POSPage({
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="space-y-2 border-b p-(--panel-padding)">
-              <label className="block space-y-1 text-sm font-medium">
-                <span>{t("pos.register.session", { defaultValue: "Session" })}</span>
+            {/* The first two rows match the search and category rows, so the dividers meet. */}
+            <div className="border-b px-3 py-2" data-testid="pos-session-row">
+              <label>
+                <span className="sr-only">{t("pos.register.session", { defaultValue: "Session" })}</span>
                 <Select
                   value={register.sessionId}
                   disabled={
@@ -535,6 +536,8 @@ export function POSPage({
                   </SelectContent>
                 </Select>
               </label>
+            </div>
+            <div className="space-y-2 border-b p-3 empty:hidden">
               {!register.sessions.length && !setupPrompt ? (
                 <p className="text-xs text-muted-foreground">
                   {t("pos.register.openSessionFirst", {

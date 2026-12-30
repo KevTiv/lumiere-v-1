@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { accountPaymentHref, invoiceRecordPageHref, saleOrderRecordPageHref, stockTransferRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { salesPermissionError } from "../lib/assistant-permissions"
 import { advanceSales, combinedTotal, orderBalance, type Share, salesCommands, type SalesPermission, type SalesProgress } from "../lib/sales-continuation"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const fields = {
   invoice: [
@@ -168,7 +169,7 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
           {progress.paymentReference && <p>Receipt {progress.paymentReference} · {progress.paymentAmount}</p>}
           {denial ? <p>{denial}</p> :
             !review ? <Button type="button" size="sm" disabled={busy} onClick={() => setReview(true)}>Review · {command[0]}</Button> :
-              <form key={stage} className="space-y-2" onChange={event => {
+              <ValidatedForm key={stage} className="space-y-2" onChange={event => {
                 if (!(event.target instanceof HTMLInputElement && event.target.type === "checkbox")) setAuthorized(false)
               }} onSubmit={event => {
                 event.preventDefault()
@@ -288,7 +289,7 @@ export function SalesContinuationView({ read, permitted, write, previewOrders }:
                   <Button type="submit" size="sm" disabled={busy || (stage === "combined" && !shares)}>{command[0]}</Button>
                   <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { clearSelection(); setAlternative(undefined); setReview(false) }}>Cancel</Button>
                 </div>
-              </form>}
+              </ValidatedForm>}
         </>}
       </>}
       {message && <p role="alert" className="break-words text-xs text-destructive">{message}</p>}

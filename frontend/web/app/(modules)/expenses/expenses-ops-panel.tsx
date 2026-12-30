@@ -117,7 +117,7 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
 
   return (
     <div
-      className="mb-4 space-y-4 rounded-lg border border-border bg-card p-4 text-card-foreground"
+      className="mb-(--section-gap) space-y-4 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-card-foreground"
       data-testid="expenses-ops-panel"
     >
       <div className="space-y-0.5">
@@ -131,7 +131,7 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
 
       {status ? (
         <p
-          className="rounded-md border border-divider bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+          className="rounded-(--panel-radius) bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
           role="status"
           data-testid="expenses-ops-status"
         >
@@ -217,7 +217,7 @@ export function ExpensesOpsPanel({ organizationId, section = "cards" }: { organi
 
       </FieldGroup>
 
-      <details className="space-y-3 rounded-md border border-divider p-3">
+      <details className="space-y-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
         <summary className="cursor-pointer text-sm font-medium text-foreground">
           {t("expenses.workflowUi.unmatchTitle")}
         </summary>

@@ -91,7 +91,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
             role="alert"
             aria-labelledby="subscription-discard-title"
             aria-describedby="subscription-discard-desc"
-            className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/35 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
           >
             <div className="min-w-0 space-y-0.5">
               <p id="subscription-discard-title" className="text-sm font-medium text-foreground">{t('common.discardChanges.title')}</p>

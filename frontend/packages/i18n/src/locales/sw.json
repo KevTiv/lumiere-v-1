@@ -68,7 +68,6 @@
       "title": "Muhtasari wa fedha",
       "description": "Elewa namba, kisha chukua hatua kwa yanayohitaji umakini.",
       "insightsTitle": "Maarifa ya uhasibu",
-      "queuesTitle": "Foleni za vitendo",
       "sections": "Sehemu za muhtasari wa uhasibu",
       "currency": "Sarafu ya uchambuzi",
       "currencyUnavailable": "Sarafu haipatikani",
@@ -78,7 +77,7 @@
       "utcHint": "Siku za kalenda ya UTC; leo bado inaendelea.",
       "openInvoices": "Salio la ankara ambazo hazijalipwa",
       "openBills": "Salio la bili ambazo hazijalipwa",
-      "currentBalanceHint": "Salio la sasa la hati zilizorekodiwa, bila kutegemea kiteuzi cha kipindi.",
+      "currentBalanceHint": "Salio ambalo halijalipwa kufikia leo",
       "postedInvoices": "Jumla ya ankara zilizorekodiwa",
       "postedBills": "Jumla ya bili zilizorekodiwa",
       "cashPosition": "Hali ya fedha taslimu",
@@ -170,7 +169,6 @@
       "bankSummaryHint": "Kagua ulinganishaji wa taarifa za benki",
       "workspace": "Eneo la kazi la kampuni",
       "title": "Uhasibu",
-      "deskTitle": "Dawati lako la uhasibu",
       "currency": "Sarafu",
       "currencyUnspecified": "Sarafu haijabainishwa",
       "activityTitle": "Shughuli za hati",
@@ -5269,7 +5267,8 @@
       "invalidFormat": "Umbizo si sahihi",
       "invalidEmail": "Anwani ya barua pepe si sahihi",
       "invalidUrl": "Anwani ya tovuti si sahihi",
-      "invalidNumber": "Weka nambari"
+      "invalidNumber": "Weka nambari",
+      "wholeNumber": "Weka nambari kamili"
     },
     "form": {
       "unavailableSelection": "Chaguo halipatikani: {{value}}",
@@ -5543,10 +5542,14 @@
       }
     },
     "historyPeriod": {
+      "thisWeek": "Wiki hii",
+      "thisMonth": "Mwezi huu",
+      "thisQuarter": "Robo hii",
       "all": "Historia yote",
       "label": "Kipindi cha tarehe",
       "invalidFrom": "Weka tarehe sahihi ya kuanza.",
       "invalidThrough": "Weka tarehe sahihi ya mwisho.",
+      "createdDate": "Imeundwa",
       "reversed": "Tarehe ya mwisho lazima iwe sawa na tarehe ya kuanza au iwe baada yake.",
       "custom": "Tarehe maalumu",
       "customDates": "Kipindi maalumu cha tarehe",
@@ -10834,10 +10837,9 @@
     },
     "replenishmentRules": {
       "title": "Ujazaji tena wa hisa",
-      "description": "Sheria za kuagiza upya na vichochezi vya chini/juu (kusoma pekee)",
+      "description": "Sheria za kuagiza upya na vichochezi vya chini/juu",
       "emptyMessage": "Hakuna sheria za ujazaji tena zilizopatikana.",
       "columns": {
-        "name": "Jina",
         "active": "Inatumika",
         "sequence": "Mfuatano"
       }
@@ -10965,8 +10967,8 @@
     },
     "replenishmentActions": {
       "trigger": "Anzisha sasa",
-      "executeRule": "Weka muhuri wa uendeshaji wa kanuni",
-      "executeRuleHint": "Husasisha last_run / next_run kwa kanuni hii (si sawa na “Anzisha sasa”, ambayo hutathmini hesabu ya bidhaa).",
+      "executeRule": "Endesha kanuni ya kujaza tena hisa",
+      "executeRuleHint": "Hukagua hisa iliyopo kwa kanuni hii. Ikiwa iko chini ya kiwango cha chini, rasimu ya agizo la ununuzi au uhamisho wa ndani inaweza kuundwa. Ikiwa hisa inatosha, hakuna kinachoundwa.",
       "scheduleRun": "Panga uendeshaji wa kiotomatiki",
       "cancelSchedule": "Ghairi uendeshaji wa kiotomatiki",
       "cancelRun": "Ghairi uendeshaji wa kiotomatiki",
@@ -16542,7 +16544,6 @@
       "rowsLoaded_other": "Safu mlalo {{count}} zimepakiwa"
     },
     "ownerReports": {
-      "title": "Ripoti za mmiliki",
       "description": "Ripoti za kila siku zilizopangwa na kulengwa kwa wamiliki wa biashara.",
       "companyLabel": "Kampuni",
       "companyPlaceholder": "Chagua kampuni…",
@@ -17077,7 +17078,6 @@
       }
     },
     "pivot": {
-      "title": "Kichanganuzi cha pivot",
       "description": "Chunguza data ya urari wa majaribio ukitumia fasili za jedwali egemeo zilizohifadhiwa na uhamishe kwenda Excel.",
       "sourceReport": "Ripoti chanzo ya kifedha",
       "sourceReportPlaceholder": "Chagua ripoti iliyozalishwa",
@@ -19069,6 +19069,9 @@
         }
       },
       "fieldCard": {
+        "actionsFor": "Vitendo vya {{field}}",
+        "enable": "Washa {{field}}",
+        "disable": "Zima {{field}}",
         "system": "Mfumo",
         "required": "Inayohitajika",
         "edit": "Hariri",
@@ -19196,6 +19199,7 @@
       "selectUser": "Chagua mtumiaji"
     },
     "users": {
+      "actionsFor": "Vitendo vya {{name}}",
       "searchPlaceholder": "Tafuta watumiaji...",
       "addUser": "Ongeza mtumiaji",
       "usersCount": "Watumiaji ({{count}})",
@@ -19223,6 +19227,7 @@
       "saveChanges": "Hifadhi mabadiliko"
     },
     "roles": {
+      "deleteRole": "Futa jukumu {{name}}",
       "groups": {
         "inventoryOperations": "Shughuli za hesabu ya bidhaa"
       },
@@ -21744,6 +21749,10 @@
     "approvalPending": "Imetumwa kwa idhini",
     "retry": "Jaribu tena",
     "refreshed": "Orodha imeonyeshwa upya.",
+    "notes": {
+      "restock_not_needed": "Hisa inatosha, kwa hivyo hakuna kilichoagizwa.",
+      "restock_record_restricted": "Agizo la ununuzi au uhamisho upo, lakini huna ruhusa ya kuuona."
+    },
     "hints": {
       "outcome_unknown": "Hatukuweza kuthibitisha ikiwa hili limefanikiwa. Kagua rekodi kabla ya kujaribu tena.",
       "already_applied": "Hili tayari lilikuwa limefanyika.",
@@ -22623,7 +22632,7 @@
     "lastDays": "Siku {{count}} zilizopita",
     "comparedWith": "ikilinganishwa na",
     "utc": "Siku za kalenda ya UTC; leo bado inaendelea.",
-    "currentHint": "Hali ya sasa, haitegemei kiteuzi cha kipindi.",
+    "currentHint": "Kufikia leo",
     "previous": "Kipindi kilichopita",
     "noBaseline": "Hakuna kipimo cha msingi cha kipindi kilichopita",
     "vsPrevious": "ukilinganisha na kipindi kilichopita",
@@ -22635,7 +22644,7 @@
     "state": "Hali",
     "zero": "Kiasi chote au hesabu zote katika uteuzi huu ni sifuri.",
     "viewData": "Tazama data ya chati",
-    "distributionHint": "Idadi ya sasa ya rekodi kulingana na hali, haitegemei kiteuzi cha kipindi. Wigo wa kampuni na uteuzi wowote wa sarafu bado unatumika.",
+    "distributionHint": "Rekodi katika kila hali kufikia leo, kwa kampuni hii na sarafu hii.",
     "queueHint": "Kazi ya sasa katika wigo uliochaguliwa. Chagua foleni ili kukagua rekodi zake halisi; kubadilisha kipindi cha uchambuzi hakubadilishi foleni.",
     "firstFive": "Hakiki: hadi rekodi tano, zikiwa zimepangwa kwa ID halisi ya rekodi. Vinjari eneo la kazi kwa orodha kamili.",
     "queueEmpty": "Hakuna rekodi katika uteuzi huu.",

@@ -112,7 +112,7 @@ export function CrmMyWorkPanel(props: Props) {
       {props.activities.state.status !== "ready" ? (
         <SourceNotice state={props.activities.state} />
       ) : (
-        <div className="grid items-start gap-(--section-gap) lg:grid-cols-3">
+        <div className="grid gap-(--section-gap) lg:grid-cols-3">
           {(["overdue", "today", "upcoming"] as const).map((queue) => (
             <section
               key={queue}

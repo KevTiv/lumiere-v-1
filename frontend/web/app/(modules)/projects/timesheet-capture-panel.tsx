@@ -21,7 +21,7 @@ export function TimesheetCapturePanel({ organizationId }: { organizationId: numb
 
   if (queued.length === 0) {
     return (
-      <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground" data-testid="timesheet-capture-empty">
+      <div className="rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-sm text-muted-foreground" data-testid="timesheet-capture-empty">
         No queued offline timesheets. Failed log attempts appear here for retry.
       </div>
     )
@@ -34,7 +34,7 @@ export function TimesheetCapturePanel({ organizationId }: { organizationId: numb
         {queued.map((item) => (
           <li
             key={item.clientRequestId}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border px-3 py-2 text-sm"
             data-testid={`timesheet-capture-item-${item.syncState}`}
           >
             <div>

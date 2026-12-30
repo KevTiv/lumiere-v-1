@@ -263,7 +263,7 @@ export function DeliveryProblem({
     : ""
   return (
     <section
-      className="space-y-2 rounded-md border border-destructive/40 p-3 [overflow-wrap:anywhere]"
+      className="space-y-2 rounded-md border border-destructive/35 p-3 [overflow-wrap:anywhere]"
       data-testid="workflow-delivery-problem"
     >
       <h4 className="font-medium">

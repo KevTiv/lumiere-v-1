@@ -165,7 +165,7 @@ function ChooseExcerpt({ entries, select, reset }: {
       <ul className="divide-y rounded-lg border">
         {found.slice(0, limit).map((entry, index) => (
           <li key={index}>
-            <button type="button" className="w-full space-y-1 px-3 py-2 text-start hover:bg-muted focus-visible:ring-2" onClick={() => select(entry)}>
+            <button type="button" className="w-full space-y-1 px-3 py-2 text-start hover:bg-muted" onClick={() => select(entry)}>
               <div className="flex flex-wrap gap-2 text-sm">
                 <strong>{entry.sender || t("messages.capture.unknown", { defaultValue: "Unknown sender" })}</strong>
                 <span className="text-muted-foreground">{entry.timestamp}</span>
