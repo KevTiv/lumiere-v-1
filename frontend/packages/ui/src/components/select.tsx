@@ -85,7 +85,7 @@ const SelectTrigger = React.forwardRef<
       ref={ref}
       className={cn(
         workspaceStyles.fieldSize,
-        "flex items-center justify-between gap-2 rounded-(--control-radius) border border-input bg-card px-3 py-(--control-padding-y) text-sm transition-colors duration-150 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-muted/50 disabled:opacity-60 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:bg-input/25 dark:disabled:bg-muted/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/30 [&>span]:line-clamp-1",
+        "flex items-center justify-between gap-2 rounded-(--control-radius) border border-input bg-card px-3 py-(--control-padding-y) text-sm transition-colors duration-150 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:bg-muted/50 disabled:opacity-60 aria-invalid:border-destructive dark:bg-input/25 dark:disabled:bg-muted/30 [&>span]:line-clamp-1",
         className,
       )}
       {...props}
@@ -334,7 +334,7 @@ const SelectSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SelectPrimitive.Separator
     ref={ref}
-    className={cn("-mx-1 my-1 h-px bg-muted", className)}
+    className={cn("-mx-1 my-1 h-px bg-divider", className)}
     {...props}
   />
 ))

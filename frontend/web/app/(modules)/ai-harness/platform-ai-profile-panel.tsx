@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { apiFetch } from "@/lib/api-fetch"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
 import { parsePlatformAiProfile, parsePlatformAiProfileState, type PlatformAiProfile, type PlatformAiProfileState, type PlatformModelProfile } from "@/lib/ai-platform-profile"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const roles = ["generation_profile", "review_profile"] as const
 const numericModelFields = ["max_tokens", "context_window", "timeout_ms", "max_concurrency", "input_cost_per_1k_microunits", "output_cost_per_1k_microunits"] as const
@@ -74,7 +75,7 @@ export function PlatformAiProfileForm({ state, pending, error, saved, onPublish 
   const [validationError, setValidationError] = useState<string | null>(null)
   const current = state.active_template
   const nextVersion = Math.max(0, ...state.templates.filter((item) => item.template_key === (current?.template_key ?? "alpha-default")).map((item) => item.template_version)) + 1
-  return <form className="max-w-5xl space-y-(--group-gap)" onSubmit={(event) => {
+  return <ValidatedForm className="max-w-5xl space-y-(--group-gap)" onSubmit={(event) => {
     event.preventDefault()
     if (pending) return
     setValidationError(null)
@@ -110,7 +111,7 @@ export function PlatformAiProfileForm({ state, pending, error, saved, onPublish 
       {saved ? <p role="status" className="text-sm">{t("aiHarness.platformProfile.saved")}</p> : null}
       <Button type="submit" disabled={pending}>{t(pending ? "aiHarness.platformProfile.publishing" : "aiHarness.platformProfile.publish")}</Button>
     </fieldset>
-  </form>
+  </ValidatedForm>
 }
 
 function ModelProfileFields({ role, profile }: { role: (typeof roles)[number]; profile?: PlatformModelProfile }) {

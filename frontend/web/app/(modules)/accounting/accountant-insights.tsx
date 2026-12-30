@@ -8,6 +8,7 @@ import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { ErpModal } from "@lumiere/ui/components/erp-modal"
+import { useCurrencyText } from "@lumiere/ui/lib/currency-context"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { reportExportSourceProvenance } from "@lumiere/ui/lib/report-export-provenance"
 import type { BarChartWidget, AreaChartWidget } from "@lumiere/ui/lib/dashboard-types"
@@ -43,7 +44,8 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   const isComparing = comparePrevious && historyPeriod !== "all" && model.previousStartMs !== null && model.startMs !== null
   const currency = model.currency
   const currencyLabel = currency ? `${currency.label} (#${currency.id})` : t("accounting.insights.currencyUnavailable")
-  const money = (value: number) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: currency?.decimals ?? 2, maximumFractionDigits: currency?.decimals ?? 2 }).format(value)} ${currency?.label ?? ""}`
+  const moneyText = useCurrencyText()
+  const money = (value: number) => moneyText(value, currency?.label ?? "", currency?.decimals ?? undefined)
   const date = (value: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: model.timeZone }).format(value)
   const month = (value: number) => model.buckets.find((bucket) => bucket.startMs === value)?.label ?? date(value)
   const periodLabel = model.startMs === null || model.endMs === null ? t("common.historyPeriod.all") : `${date(model.startMs)} – ${date(model.endMs - 1)}`

@@ -137,7 +137,7 @@ function WorkspaceBreadcrumbs({ search }: { search?: string }) {
           <span className="flex min-w-0 items-center gap-1.5">
             <Link
               href={module.href}
-              className="max-w-36 shrink-0 truncate rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 sm:max-w-48"
+              className="max-w-36 shrink-0 truncate rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:max-w-48"
             >
               {module.label}
             </Link>
@@ -237,7 +237,7 @@ export function WorkspaceAccountMenu({
             aria-label={t("workspaceShell.accountAndPreferences", { defaultValue: "Account and preferences" })}
             title={collapsed ? userLabel : undefined}
             className={cn(
-              "flex items-center gap-2.5 rounded-md text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex items-center gap-2.5 rounded-md text-left transition-colors",
               isHeaderSurface
                 ? "size-8 justify-center px-0 text-header-foreground hover:bg-foreground/10 aria-expanded:bg-foreground/10 pointer-coarse:size-11"
                 : cn(
@@ -288,7 +288,7 @@ export function WorkspaceAccountMenu({
           </div>
           <PopoverClose
             aria-label={t("common.close")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground pointer-coarse:size-11"
           >
             <X className="size-4" />
           </PopoverClose>
@@ -300,14 +300,14 @@ export function WorkspaceAccountMenu({
               href="/settings"
               onClick={() => setOpenMobile(false)}
               data-testid="workspace-account-settings"
-              className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 pointer-coarse:min-h-11"
+              className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted pointer-coarse:min-h-11"
             >
               <Settings className="size-4 text-muted-foreground" aria-hidden="true" />
               {t("nav.settings", { defaultValue: "Settings" })}
             </Link>
           ) : null}
           {permissionsReady && checkPermission("organization", "write").allowed && (
-            <a className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted focus-visible:ring-2 pointer-coarse:min-h-11"
+            <a className="flex min-h-9 items-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-muted pointer-coarse:min-h-11"
               href={TENANT_PRIVACY_SETTINGS_PATH}>
               <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
               {t("settings.tenantPrivacy.title", { defaultValue: "Tenant AI privacy" })}

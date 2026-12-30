@@ -101,7 +101,7 @@ function RecordNode({
           aria-pressed={active}
           className={cn(
             card,
-            "nodrag nopan cursor-pointer hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+            "nodrag nopan cursor-pointer hover:bg-muted",
           )}
           // React Flow disables pointer events on the read-only wrapper.
           style={{ ...style, pointerEvents: "auto" }}

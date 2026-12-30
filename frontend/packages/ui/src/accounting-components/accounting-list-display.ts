@@ -1,7 +1,8 @@
 import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import type { AccountMove } from "../lib/accounting-types"
 import { microsSinceEpochToDate, stbEnumTag } from "../lib/accounting-move-utils"
-import { formatInvoiceMoney } from "./invoice-document"
+import { formatCurrencyAmount, resolveCurrencyCode } from "../lib/entity-row-utils"
+import { formatInvoiceMoney, type InvoiceCurrency } from "./invoice-document"
 import { entityScalarText } from "../lib/entity-row-values"
 
 export interface AccountingListCurrencyOption { value: string; code?: string; label?: string }
@@ -66,8 +67,12 @@ export function accountingListCurrency(move: AccountMove, options: readonly Acco
   const id = currencyId(move)
   return { id: id || undefined, code: options.find((option) => option.value === id)?.code }
 }
-export function accountingListMoney(amount: number | undefined, move: AccountMove, options: readonly AccountingListCurrencyOption[]): string {
-  return amount == null || !Number.isFinite(amount) ? "—" : formatInvoiceMoney(amount, accountingListCurrency(move, options))
+/** Lists write amounts the way the accounting overview does; a currency without a code still says so. */
+export function listMoney(amount: number, currency: InvoiceCurrency, locale?: string): string {
+  return resolveCurrencyCode(currency.code) ? formatCurrencyAmount(amount, currency.code, { locale }) : formatInvoiceMoney(amount, currency)
+}
+export function accountingListMoney(amount: number | undefined, move: AccountMove, options: readonly AccountingListCurrencyOption[], locale?: string): string {
+  return amount == null || !Number.isFinite(amount) ? "—" : listMoney(amount, accountingListCurrency(move, options), locale)
 }
 
 export interface AccountingCurrencySummary {

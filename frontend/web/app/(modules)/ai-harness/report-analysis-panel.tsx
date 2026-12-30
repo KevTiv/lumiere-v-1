@@ -16,6 +16,7 @@ import { runStatusLabel } from "./enum-labels"
 import { SavedRunObservation } from "./run-observation-panel"
 import { parseReportReadiness, type ReportReadiness } from "../../../lib/report-readiness"
 import { isAgentAvailableForCompany } from "./agent-company-scope"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export function ReportAnalysisPanel({
   organizationId,
@@ -109,7 +110,7 @@ export function ReportAnalysisPanel({
         <CardDescription>{t("aiHarness.ux.reportAnalysis.description", { defaultValue: "Ask a question about this company’s reports, choose an available assistant, and review the answer against its sources." })}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-(--section-gap)">
+        <ValidatedForm onSubmit={(event) => void submit(event)} className="flex flex-col gap-(--section-gap)">
           <div className="grid gap-(--section-gap) sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="report-analysis-company">{t("aiHarness.reportAnalysis.company")}</FieldLabel>
@@ -141,7 +142,7 @@ export function ReportAnalysisPanel({
           </div>}
           <p className="text-sm text-muted-foreground">{t("aiHarness.reportAnalysis.spendNotice")}</p>
           <Button type="submit" disabled={!ready || analysis.isPending}>{t(analysis.isPending ? "aiHarness.reportAnalysis.running" : "aiHarness.reportAnalysis.run")}</Button>
-        </form>
+        </ValidatedForm>
       </CardContent>
     </Card>
     {analysis.isError && <Alert variant="destructive"><AlertDescription>

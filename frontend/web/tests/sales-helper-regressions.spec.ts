@@ -30,7 +30,7 @@ test('exact row selection keeps one report selected across repeated and changed 
 });
 
 for (const width of [390, 1280]) {
-  test(`single-line table headings and sorting return after clearing an empty search at ${width}px`, async ({ page }) => {
+  test(`wrapped table headings and sorting return after clearing an empty search at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/helper-regressions');
     await expect(page.getByTestId('helper-fixture')).toHaveAttribute('data-hydrated', 'true');
@@ -44,9 +44,11 @@ for (const width of [390, 1280]) {
 
     for (const label of [sortableLabel, plainLabel]) {
       const text = page.getByTitle(label);
-      await expect(text).toHaveCSS('text-overflow', 'ellipsis');
-      await expect(text).toHaveCSS('white-space', 'nowrap');
-      expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+      await expect(text).toHaveCSS('white-space', 'normal');
+      expect(await text.evaluate((element) => ({
+        wraps: element.clientHeight > parseFloat(getComputedStyle(element).lineHeight),
+        cut: element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight,
+      }))).toEqual({ wraps: true, cut: false });
     }
     await expect(sort.locator('svg')).toBeVisible();
     await sort.focus();
