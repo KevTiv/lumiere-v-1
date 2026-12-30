@@ -111,7 +111,7 @@ export function CashWorksheet({ currency, opening, onPrefill, canCreateActivity,
           defaultValue: 'The payment breakdown could not be verified. Enter settled cash after refunds and change. Exclude cards and mobile money. Enter 0 for no movement.',
         })}</p>
       </div>
-      {!history?.source?.imported && <details className="rounded-lg border p-3" open={history?.source ? true : undefined}>
+      {!history?.source?.imported && <details className="rounded-(--panel-radius) border p-(--panel-padding)" open={history?.source ? true : undefined}>
         <summary className="cursor-pointer font-medium">{history?.source
           ? t('pos.cash.verifiedSource', { defaultValue: 'Received via WhatsApp' }) + ' · ' + history.source.contact
           : t('pos.cash.paste', { defaultValue: 'Paste a WhatsApp cash report' })}</summary>
@@ -159,7 +159,7 @@ export function CashWorksheet({ currency, opening, onPrefill, canCreateActivity,
           onChange={(event) => setVerified(event.target.checked)} />
         {t('pos.cash.verify', { defaultValue: 'I verified the count, register, currency and all cash movements for this session.' })}
       </label>
-      <div className="space-y-2 rounded-lg bg-muted/50 p-4 tabular-nums" aria-live="polite">
+      <div className="space-y-2 rounded-(--panel-radius) bg-muted/50 p-(--panel-padding) tabular-nums" aria-live="polite">
         {verified && review ? (
           <>
             <p>{labels.counted} · {format(review.counted)}</p>

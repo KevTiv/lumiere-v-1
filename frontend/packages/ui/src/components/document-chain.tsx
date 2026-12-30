@@ -72,8 +72,8 @@ export function DocumentChain({
           item.current
             ? "border-primary/40 bg-primary/8 text-foreground shadow-2xs"
             : item.href
-              ? "border-border/70 bg-background hover:border-border hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              : "border-border/60 bg-muted/30 text-muted-foreground",
+              ? "border-border bg-background hover:border-border hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              : "border-border bg-muted/30 text-muted-foreground",
         )
 
         const element = item.href && !item.current ? (

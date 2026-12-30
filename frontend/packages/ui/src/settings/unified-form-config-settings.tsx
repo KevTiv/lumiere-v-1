@@ -565,21 +565,21 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
       </div>
 
       {!organizationId && (
-        <div className="flex items-center gap-2 p-3 bg-muted/50 border rounded-md text-sm">
+        <div className="flex items-center gap-2 px-(--panel-padding) py-(--item-padding) bg-muted/50 border rounded-(--panel-radius) text-sm">
           <AlertCircle className="h-4 w-4" />
           {t("settings.formConfig.noOrganization")}
         </div>
       )}
 
       {error && (
-        <div className="flex items-center gap-2 p-3 bg-destructive/10 border border-destructive/25 rounded-md text-sm text-destructive">
+        <div className="flex items-center gap-2 px-(--panel-padding) py-(--item-padding) bg-destructive/10 border border-destructive/35 rounded-(--panel-radius) text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
       )}
 
       {dbConfigurationId === 0 && organizationId ? (
-        <div className="flex items-center gap-2 p-3 bg-warning/10 border border-warning/25 rounded-md text-sm">
+        <div className="flex items-center gap-2 px-(--panel-padding) py-(--item-padding) bg-warning/10 border border-warning/25 rounded-(--panel-radius) text-sm">
           <AlertCircle className="h-4 w-4 text-warning shrink-0" />
           {t("settings.formConfig.registryOnlyHint")}
         </div>
@@ -598,6 +598,8 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
               <Button
                 variant={viewMode === "grid" ? "default" : "outline"}
                 size="icon"
+                aria-label={t("common.entityView.gridView")}
+                aria-pressed={viewMode === "grid"}
                 onClick={() => setViewMode("grid")}
               >
                 <LayoutGrid className="h-4 w-4" />
@@ -605,6 +607,8 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
               <Button
                 variant={viewMode === "list" ? "default" : "outline"}
                 size="icon"
+                aria-label={t("common.entityView.listView")}
+                aria-pressed={viewMode === "list"}
                 onClick={() => setViewMode("list")}
               >
                 <List className="h-4 w-4" />
@@ -622,11 +626,11 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
           </div>
 
           {isLoading ? (
-            <div className="flex items-center justify-center h-40 border rounded-lg text-muted-foreground text-sm">
+            <div className="flex items-center justify-center h-40 border rounded-(--panel-radius) text-muted-foreground text-sm">
               {t("common.loading")}
             </div>
           ) : (
-            <ScrollArea className="h-125 border rounded-lg p-4">
+            <ScrollArea className="h-125 border rounded-(--panel-radius) p-(--panel-padding)">
               <div className={viewMode === "grid" ? "grid gap-4 md:grid-cols-2" : "space-y-3"}>
                 {fields.map((field: ParsedFormField, index: number) => (
                   <FieldConfigCard
@@ -704,7 +708,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
               </Select>
             </div>
           ) : null}
-          <div className="border rounded-lg p-4 max-h-125 overflow-y-auto bg-muted/20">
+          <div className="border rounded-(--panel-radius) p-(--panel-padding) max-h-125 overflow-y-auto bg-muted/20">
             <FormConfigLivePreview
               organizationId={organizationId ?? 0}
               formEntry={formEntry}
@@ -845,7 +849,7 @@ function FieldConfigCard({
 
   return (
     <Card className={cn("transition-[border-color,opacity]", !field.isEnabled && "opacity-50")} data-testid={`form-config-field-row-${field.fieldId}`}>
-      <CardContent className="p-4">
+      <CardContent className="p-(--panel-padding)">
         <div className="flex items-start gap-3">
           <div className="mt-1 cursor-move">
             <GripVertical className="h-4 w-4 text-muted-foreground" />
@@ -871,12 +875,18 @@ function FieldConfigCard({
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" onClick={handleToggle} disabled={!canMutate}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t(field.isEnabled ? "settings.formConfig.fieldCard.disable" : "settings.formConfig.fieldCard.enable", { field: field.label })}
+              onClick={handleToggle}
+              disabled={!canMutate}
+            >
               {field.isEnabled ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon">
+                <Button variant="ghost" size="icon" aria-label={t("settings.formConfig.fieldCard.actionsFor", { field: field.label })}>
                   <MoreVertical className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>

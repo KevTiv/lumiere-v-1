@@ -74,7 +74,7 @@ export function RecordGraphInspector({
       inspector={
         selected ? (
           <div
-            className="space-y-4 rounded-md border p-4"
+            className="space-y-4 rounded-(--panel-radius) border p-(--panel-padding)"
             data-testid={inspectorTestId}
           >
             <RecordInspectorHeader

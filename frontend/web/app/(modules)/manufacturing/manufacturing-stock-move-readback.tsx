@@ -107,7 +107,7 @@ export function ManufacturingStockMoveReadback({
           canOpenStock={canOpenStock}
         />
       )}
-      <section className="min-w-0 space-y-3 rounded-lg border p-4" data-testid="manufacturing-recorded-stock-moves">
+      <section className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="manufacturing-recorded-stock-moves">
         <h2 className="font-semibold">{title}</h2>
         <ModuleDataNotice state={stockMoves.state} />
         {stockMoves.state.status === "loading" && <Skeleton className="h-24 w-full" aria-label={title} />}

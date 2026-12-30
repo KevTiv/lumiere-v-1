@@ -157,7 +157,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                         key={template.id}
                         onClick={() => handleTemplateSelect(template.id)}
                         className={cn(
-                          "rounded-(--panel-radius) border border-border p-4 text-left transition-colors",
+                          "rounded-(--panel-radius) border border-border px-(--panel-padding) py-(--item-padding) text-left transition-colors",
                           "hover:border-primary/50 hover:bg-accent/50",
                           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                         )}
@@ -198,7 +198,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
           ) : (
             <ModalStack>
               {template && (
-                <div className="mb-4 rounded-(--panel-radius) border border-primary/20 bg-primary/5 p-3">
+                <div className="mb-(--section-gap) rounded-(--panel-radius) border border-primary/20 bg-primary/5 p-(--panel-padding)">
                   <div className="flex items-center gap-2 text-sm">
                     <Lightbulb className="h-4 w-4 text-primary" />
                     <span className="font-medium">{t("forensics.createModal.usingTemplate", { name: template.name })}</span>
@@ -389,7 +389,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                 {formData.immediateActions && formData.immediateActions.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {formData.immediateActions.map((action, idx) => (
-                      <li key={Number(idx)} className="flex items-center gap-2 text-sm bg-muted px-3 py-2 rounded-lg">
+                      <li key={Number(idx)} className="flex items-center gap-2 text-sm bg-muted px-3 py-2 rounded-(--panel-radius)">
                         <span className="flex-1">{action}</span>
                         <button type="button" onClick={() => handleRemoveAction(action)} className="rounded-xs text-muted-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                           <X className="h-4 w-4" />

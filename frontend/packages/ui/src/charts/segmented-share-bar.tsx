@@ -134,7 +134,7 @@ export function SegmentedShareBar({
             </thead>
             <TableBody>
               {segments.map((segment, index) => (
-                <tr key={segment.key} className="border-t border-border/60">
+                <tr key={segment.key} className="border-t border-divider">
                   <td className="py-1.5">
                     <span className="flex items-center gap-2">
                       <span

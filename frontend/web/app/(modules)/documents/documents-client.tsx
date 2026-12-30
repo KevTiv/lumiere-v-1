@@ -1667,7 +1667,7 @@ function DocumentsClientLoaded({
         <div className="mb-(--section-gap) space-y-2">
           {processingToolbarError ? (
             <div
-              className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-foreground"
+              className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-3.5 py-2.5 text-sm text-foreground"
               role="alert"
             >
               {processingToolbarError}
@@ -1675,7 +1675,7 @@ function DocumentsClientLoaded({
           ) : null}
           {documentToolbarError ? (
             <div
-              className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-foreground"
+              className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-3.5 py-2.5 text-sm text-foreground"
               role="alert"
             >
               {documentToolbarError}

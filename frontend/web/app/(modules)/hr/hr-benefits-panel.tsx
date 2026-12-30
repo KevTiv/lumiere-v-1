@@ -205,7 +205,7 @@ export function HrBenefitsPanel({ organizationId, companyId, employees }: HrBene
             return (
               <li
                 key={enrollmentId}
-                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-2 rounded-(--panel-radius) border px-3 py-2 text-sm"
               >
                 <span>
                   {t("hr.benefits.enroll.summary", {

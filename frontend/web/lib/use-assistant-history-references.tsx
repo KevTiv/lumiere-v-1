@@ -394,7 +394,7 @@ export function useAssistantHistoryReferences({
           </a>
         ))}
         {saved && (
-          <section className="rounded-md border p-3 text-sm">
+          <section className="rounded-(--panel-radius) border p-(--panel-padding) text-sm">
             <div className="font-medium">{label(saved.reference)}</div>
             <p className="whitespace-pre-wrap break-words">{saved.note}</p>
             <p className="text-xs text-muted-foreground">
@@ -440,7 +440,7 @@ export function useAssistantHistoryReferences({
     }
     const assessment = task.initialMode === "assess_import" && receipt.revision === 2
     return (
-      <section className="rounded-md border p-3 text-sm">
+      <section className="rounded-(--panel-radius) border p-(--panel-padding) text-sm">
         <div className="font-medium">{assessment ? t("aiChat.import.savedAssessment", { defaultValue: "Saved assessment" }) : label(reference)}</div>
         <p className="text-xs text-muted-foreground">
           {assessment ? t("aiChat.import.assessmentStarted", {
@@ -499,7 +499,7 @@ export function useAssistantHistoryReferences({
           {active.map(({ reference, unavailable }) => (
             <li
               key={referenceKey(reference)}
-              className="flex max-w-full flex-wrap items-center gap-1 rounded-md border px-2 py-1 text-xs"
+              className="flex max-w-full flex-wrap items-center gap-1 rounded-(--panel-radius) border px-2 py-1 text-xs"
             >
               <Button
                 type="button"

@@ -1,3 +1,4 @@
+import { chooseSelectValue } from "@lumiere/ui/components/select-test-utils"
 import {
   act,
   cleanup,
@@ -56,16 +57,12 @@ describe("guided company setup", () => {
   it("requires a review before applying existing company details and keeps unknown choices explicit", async () => {
     const input = props()
     render(<CompanySetupPanel {...input} />)
-    fireEvent.change(screen.getByLabelText("VAT registration"), {
-      target: { value: "registered" },
-    })
+    chooseSelectValue(screen.getByLabelText("VAT registration"), "registered")
     fireEvent.change(screen.getByLabelText("Tax / VAT registration number"), {
       target: { value: "TIN-FARM" },
     })
     fireEvent.click(screen.getByRole("checkbox", { name: "Kilograms (kg)" }))
-    fireEvent.change(screen.getByLabelText("Historical data"), {
-      target: { value: "full-history" },
-    })
+    chooseSelectValue(screen.getByLabelText("Historical data"), "full-history")
     fireEvent.click(screen.getByRole("button", { name: "Review linked setup" }))
     expect(input.onSave).not.toHaveBeenCalled()
     expect(
@@ -93,9 +90,7 @@ describe("guided company setup", () => {
   it("restores a reviewed plan after remount without marking linked settings completed", () => {
     const input = props()
     const first = render(<CompanySetupPanel {...input} />)
-    fireEvent.change(screen.getByLabelText("Historical data"), {
-      target: { value: "opening-balances" },
-    })
+    chooseSelectValue(screen.getByLabelText("Historical data"), "opening-balances")
     fireEvent.click(screen.getByRole("button", { name: "Review linked setup" }))
     first.unmount()
     render(

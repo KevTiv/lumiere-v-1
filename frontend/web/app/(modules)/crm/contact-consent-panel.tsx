@@ -127,7 +127,7 @@ export function ContactConsentPanel({ organizationId, contactId }: ContactConsen
       </CardHeader>
       <CardContent className="space-y-4">
         {formOpen ? (
-          <div className="grid gap-3 rounded-md border p-3" data-testid="contact-consent-form">
+          <div className="grid gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)" data-testid="contact-consent-form">
             <div className="grid gap-1.5">
               <Label htmlFor="consent-type">{t("crm.consent.type", "Consent type")}</Label>
               <Input
@@ -181,7 +181,7 @@ export function ContactConsentPanel({ organizationId, contactId }: ContactConsen
             <EmptyContent />
           </Empty>
         ) : (
-          <ul className="divide-y rounded-md border" data-testid="contact-consent-list">
+          <ul className="divide-y rounded-(--panel-radius) bg-muted/30" data-testid="contact-consent-list">
             {history.map((row) => {
               const id = String(row.id ?? "")
               const grantedFlag = Boolean(row.granted)

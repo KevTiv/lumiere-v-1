@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/api-fetch"
 import { paymentFileChoices } from "@/lib/payment-review"
 import { read, type Scope } from "./use-register"
 import { guided, latest, portable, type Revision, type Setup } from "./proposal"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const field = "mt-1 block w-full rounded-md border bg-background px-3 py-2 text-sm"
 const date = (micros: number) => new Date(micros / 1000).toISOString()
@@ -190,7 +191,7 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
             <p className="mt-2 text-muted-foreground">
               Example offsets only. Check the source, local holidays and applicable dates before review.
             </p>
-            <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={setup}>
+            <ValidatedForm className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={setup}>
               <label>
                 Rule key
                 <input name="key" className={field} required defaultValue="periodic-return" />
@@ -283,7 +284,7 @@ function Editor({ scope: { org, company, actor }, path, people }: Props) {
               <Button type="submit" disabled={!reviewerAvailable}>
                 Prepare configuration
               </Button>
-            </form>
+            </ValidatedForm>
           </details>
           <div className="grid gap-3 md:grid-cols-2">
             <label>

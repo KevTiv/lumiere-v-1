@@ -32,6 +32,7 @@ import type {
   ReviewedRecordOperation,
   ReviewRow,
 } from "./import-review-model"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 type Receipt = {
   catalogAvailable?: boolean
@@ -386,7 +387,7 @@ function BackfillAction({
     ]
   })
   return (
-    <div className="space-y-2 rounded-lg border p-3 text-sm">
+    <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="outline"
@@ -429,7 +430,7 @@ function BackfillAction({
           })}
         </p>
       ) : salesPreview ? (
-        <div className="space-y-1 rounded-md bg-muted/40 p-2 tabular-nums">
+        <div className="space-y-1 rounded-(--panel-radius) bg-muted/40 p-2 tabular-nums">
           <p className="font-medium">
             {t("settings.importTask.shopSalesPreviewCounts", {
               defaultValue:
@@ -473,12 +474,11 @@ function BackfillAction({
             {items.map((item) => (
               <label className="grid gap-1" key={item.id}>
                 {item.source.label}
-                <select
-                  className="w-full rounded border bg-background p-1"
+                <OptionSelect
                   value={overrides[item.id] ?? ""}
                   disabled={disabled || write.isPending}
-                  onChange={(event) => {
-                    const id = event.currentTarget.value
+                  onValueChange={(value) => {
+                    const id = value
                     setOverrides((current) => ({ ...current, [item.id]: id }))
                   }}
                 >
@@ -488,7 +488,7 @@ function BackfillAction({
                       {contact.name}
                     </option>
                   ))}
-                </select>
+                </OptionSelect>
               </label>
             ))}
           </div>
@@ -521,7 +521,7 @@ function BackfillAction({
               ? localApproval.approval
               : undefined
             return (
-              <fieldset className="space-y-2 rounded-md border p-2" key={item.id}>
+              <fieldset className="space-y-2 border-t border-divider p-2" key={item.id}>
                 <legend className="px-1 font-medium">
                   {t("moduleRecords.possibleDuplicate", { source: item.source.label })}
                 </legend>
@@ -561,7 +561,7 @@ function BackfillAction({
         </div>
       ) : null}
       {sharedMappings.length ? (
-        <fieldset className="space-y-2 rounded-md border p-2">
+        <fieldset className="space-y-2 border-t border-divider p-2">
           <legend className="px-1 font-medium">
             {t("moduleRecords.sharedCatalogMatch")}
           </legend>

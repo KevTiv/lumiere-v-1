@@ -156,7 +156,7 @@ export function SubscriptionAmendmentReview({ scope, subscription, amendments, l
   const entry = entries.find((item) => item.id === selected) ?? entries[0];
   if (!entry) return null;
   return (
-    <section className="space-y-3 rounded-lg border p-4" aria-label={t('recordChanges.title')}>
+    <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t('recordChanges.title')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-medium">{t('recordChanges.title')}</h2>
         {entries.length === 1 ? <span className="text-sm text-muted-foreground">{entry.label}</span> : (

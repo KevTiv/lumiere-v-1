@@ -65,7 +65,7 @@ export function WhatsAppClosingPanel({
 
   return (
     <div className="space-y-6 text-sm" data-testid="whatsapp-closing-panel">
-      <section className="space-y-3 rounded-xl border border-border p-4">
+      <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-semibold">
             <ShieldAlert className="h-4 w-4 text-warning" />
@@ -106,7 +106,7 @@ export function WhatsAppClosingPanel({
                   <p className="text-xs text-muted-foreground">
                     {receipt.quarantineReason ?? "uncertain_delivery"}
                   </p>
-                  <p className="rounded-md bg-muted p-2 text-xs">{receipt.body}</p>
+                  <p className="rounded-(--panel-radius) bg-muted p-2 text-xs">{receipt.body}</p>
                   {onReconcileReceipt ? (
                     <div className="flex flex-wrap items-center gap-2">
                       <Input
@@ -183,7 +183,7 @@ export function WhatsAppClosingPanel({
         )}
       </section>
 
-      <section className="space-y-3 rounded-xl border border-border p-4">
+      <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-semibold">
             <FileCheck2 className="h-4 w-4 text-info" />
@@ -294,7 +294,7 @@ export function WhatsAppClosingPanel({
         )}
       </section>
 
-      <section className="space-y-3 rounded-xl border border-border p-4">
+      <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-semibold">
             <AlertTriangle className="h-4 w-4 text-warning" />
@@ -332,7 +332,7 @@ export function WhatsAppClosingPanel({
                     name: draft.accountableStaffName,
                   })}
                 </p>
-                <p className="rounded-md bg-muted p-2 text-xs">{draft.renderedPreview}</p>
+                <p className="rounded-(--panel-radius) bg-muted p-2 text-xs">{draft.renderedPreview}</p>
                 {onPrepareFollowUp && draft.canDispatchWhatsApp ? (
                   <Button
                     type="button"
@@ -356,7 +356,7 @@ export function WhatsAppClosingPanel({
         )}
       </section>
 
-      <section className="space-y-3 rounded-xl border border-border p-4">
+      <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="h-4 w-4 text-primary" />

@@ -561,7 +561,7 @@ export function ModularForm({
           </div>
 
           {aiPanelOpen ? (
-            <div className="space-y-3 rounded-lg border border-divider bg-muted/25 p-3.5">
+            <div className="space-y-3 rounded-(--panel-radius) bg-muted/25 p-(--panel-padding)">
               <Textarea
                 variant="plain"
                 aria-label={t("forms.aiAssist.promptLabel", { defaultValue: "Notes for form suggestions" })}
@@ -713,7 +713,7 @@ export function ModularForm({
       >
         <div className={cn("flex min-w-0 flex-col", sectionGap)}>
           {visibleSubmitError ? (
-            <div ref={submitErrorRef} tabIndex={-1} className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
+            <div ref={submitErrorRef} tabIndex={-1} className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 px-3 py-2 text-sm text-destructive [overflow-wrap:anywhere]" role="alert">
               <p>{visibleSubmitError}</p>
               {onExplainError ? <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => onExplainError(visibleSubmitError)}>{t("aiChat.errorHelp.explain", { defaultValue: "Explain this error" })}</Button> : null}
             </div>
@@ -780,7 +780,7 @@ export function ModularForm({
                 : <Check className="mr-2 h-4 w-4" />
               }
               {config.submitLabel || t("common.submit")}
-              <Kbd aria-hidden="true" className="ml-1.5 hidden bg-primary-foreground/15 text-primary-foreground sm:inline-flex">
+              <Kbd aria-hidden="true" className="ml-1.5 hidden h-4 bg-primary-foreground/15 text-primary-foreground sm:inline-flex">
                 ⌘↵
               </Kbd>
             </Button>

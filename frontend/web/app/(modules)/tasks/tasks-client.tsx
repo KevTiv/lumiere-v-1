@@ -387,7 +387,7 @@ function TasksClientLoaded({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
 
           {taskLink ? (
-            <section className="space-y-3 rounded-lg border bg-card p-4" aria-label={t("tasks.link.title", { defaultValue: "Linked task" })}>
+            <section className="space-y-3 rounded-(--panel-radius) border bg-card p-(--panel-padding)" aria-label={t("tasks.link.title", { defaultValue: "Linked task" })}>
               {linkedTask ? (
                 <>
                   <h2 className="break-words font-semibold">{linkedTask.name}</h2>

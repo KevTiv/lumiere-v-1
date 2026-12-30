@@ -259,7 +259,7 @@ export function ContactIdentitiesPanel({
             const kind = contactIdentityKind.id(identity.kind)
             const state = contactVerificationState.id(identity.verificationState ?? identity.verification_state)
             return (
-              <div key={String(id)} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+              <div key={String(id)} className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{displayMasked(identity)}</span>
@@ -319,7 +319,7 @@ export function ContactIdentitiesPanel({
           ) : roles.length > 0 ? roles.map((role) => {
             const active = isActive(role)
             return (
-              <div key={String(rowId(role))} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
+              <div key={String(rowId(role))} className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                 <div className="flex items-center gap-2">
                   <Badge variant={active ? "default" : "secondary"}>{String(role.role ?? "Role")}</Badge>
                   <span className="text-xs text-muted-foreground">{active ? "Active" : "Ended"}</span>

@@ -294,12 +294,12 @@ function ProcessingRows({
   return (
     <div className={workspaceStyles.surface}>
       {selected && !links.some((item) => item.eventId === selected) && (
-        <p role="status" className="p-3 text-sm text-muted-foreground">
+        <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
           {t("farmBatches.farmEvent")} #{selected} · {t("farmBatches.unavailable")}
         </p>
       )}
       {(!canOpenOrder || !canOpenStock) && (
-        <p role="status" className="p-3 text-sm text-muted-foreground">{t("farmBatches.yourRoleDoesNotHaveAccessToLabel")}</p>
+        <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">{t("farmBatches.yourRoleDoesNotHaveAccessToLabel")}</p>
       )}
       <Table pagination={false} viewportLabel={t("farmBatches.linkedProcessingRuns")}>
         <TableHeader>

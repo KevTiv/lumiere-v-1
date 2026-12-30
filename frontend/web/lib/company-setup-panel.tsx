@@ -15,6 +15,8 @@ import {
   type SetupOption,
   type TaxRegistration,
 } from "./company-setup-model"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const selectClass =
   `${workspaceStyles.fieldSize} rounded-(--control-radius) border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60`
@@ -179,7 +181,7 @@ export function CompanySetupPanel({
       ) : null}
 
       {!reviewed ? (
-        <form
+        <ValidatedForm
           className="space-y-(--form-row-gap)"
           onSubmit={(event) => {
             event.preventDefault()
@@ -242,12 +244,11 @@ export function CompanySetupPanel({
             </div>
             <div className="space-y-2">
               <Label htmlFor="setup-currency">Base currency</Label>
-              <select
+              <OptionSelect
                 id="setup-currency"
-                className={selectClass}
                 value={draft.currencyId}
                 disabled={!isNew}
-                onChange={(event) => change("currencyId", event.target.value)}
+                onValueChange={(value) => change("currencyId", value)}
                 required
               >
                 <option value="">Choose a currency</option>
@@ -264,7 +265,7 @@ export function CompanySetupPanel({
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </OptionSelect>
               {!isNew ? (
                 <p className="text-xs text-muted-foreground">
                   This is the company's existing base currency. The setup plan
@@ -274,21 +275,20 @@ export function CompanySetupPanel({
             </div>
             <div className="space-y-2">
               <Label htmlFor="setup-vat">VAT registration</Label>
-              <select
+              <OptionSelect
                 id="setup-vat"
-                className={selectClass}
                 value={draft.taxRegistration}
-                onChange={(event) =>
+                onValueChange={(value) =>
                   change(
                     "taxRegistration",
-                    event.target.value as TaxRegistration,
+                    value as TaxRegistration,
                   )
                 }
               >
                 <option value="unknown">Still unknown</option>
                 <option value="registered">Registered</option>
                 <option value="not-registered">Not registered</option>
-              </select>
+              </OptionSelect>
             </div>
             <div className="space-y-2">
               <Label htmlFor="setup-tax-id">
@@ -393,15 +393,14 @@ export function CompanySetupPanel({
           </fieldset>
           <div className="space-y-2">
             <Label htmlFor="setup-history">Historical data</Label>
-            <select
+            <OptionSelect
               id="setup-history"
               aria-describedby="setup-history-description"
-              className={selectClass}
               value={draft.historicalMode}
-              onChange={(event) =>
+              onValueChange={(value) =>
                 change(
                   "historicalMode",
-                  event.target.value as HistoricalDataMode,
+                  value as HistoricalDataMode,
                 )
               }
             >
@@ -410,7 +409,7 @@ export function CompanySetupPanel({
                   {label}
                 </option>
               ))}
-            </select>
+            </OptionSelect>
             <p id="setup-history-description" className="text-xs text-muted-foreground">
               {historicalCopy[draft.historicalMode]}
             </p>
@@ -434,7 +433,7 @@ export function CompanySetupPanel({
             </p>
           </div>
           <Button type="submit">Review linked setup</Button>
-        </form>
+        </ValidatedForm>
       ) : (
         <div className="space-y-(--form-row-gap)">
           <div className="rounded-(--panel-radius) bg-muted/40 p-(--panel-padding)">
@@ -498,7 +497,7 @@ export function CompanySetupPanel({
               (item) => (
                 <article
                   key={item.title}
-                  className="space-y-2 rounded-(--panel-radius) border p-3"
+                  className="space-y-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)"
                 >
                   <h4 className="text-sm font-medium">{item.title}</h4>
                   <p className="text-xs leading-5 text-muted-foreground">
@@ -523,14 +522,14 @@ export function CompanySetupPanel({
           {draft.stage === "saved" ? (
             <p
               role="status"
-              className="rounded-(--panel-radius) border border-success/30 p-3 text-sm"
+              className="rounded-(--panel-radius) bg-success/10 px-(--panel-padding) py-(--item-padding) text-sm"
             >
               Company details saved. The linked setup checklist remains open for
               review.
             </p>
           ) : null}
           {draft.stage === "uncertain" ? (
-            <div className="space-y-3 rounded-(--panel-radius) border border-warning/40 p-3">
+            <div className="space-y-3 rounded-(--panel-radius) bg-warning/10 p-(--panel-padding)">
               <p role="status" className="text-sm">
                 The save result is not confirmed. Check the existing submission
                 before continuing; do not create another company.

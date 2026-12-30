@@ -120,7 +120,7 @@ export function FileUploadField({
           {files.map((file) => (
             <li
               key={file.id}
-              className="flex min-h-8 min-w-0 items-center gap-2 rounded-md border bg-muted/30 p-2 text-sm"
+              className="flex min-h-8 min-w-0 items-center gap-2 rounded-(--panel-radius) border bg-muted/30 p-2 text-sm"
             >
               <FileIdentity
                 fileName={file.name}

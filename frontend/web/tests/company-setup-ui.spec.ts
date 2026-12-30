@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 import type { CompanySetupDraft } from "../lib/company-setup-model"
+import { chooseOption } from "./choose-option"
 
 test("new company setup retains reviewed country, currency, VAT, units and history after refresh", async ({
   page,
@@ -16,21 +17,15 @@ test("new company setup retains reviewed country, currency, VAT, units and histo
   await page.getByLabel("Company name", { exact: true }).fill("Mugisha Farm")
   await page.getByLabel("Company code", { exact: true }).fill("FARM")
   await page.getByLabel("Country", { exact: true }).fill("RW")
-  await page
-    .getByLabel("Base currency", { exact: true })
-    .selectOption({ label: "RWF — Rwandan Franc" })
-  await page
-    .getByLabel("VAT registration", { exact: true })
-    .selectOption("registered")
+  await chooseOption(page.getByLabel("Base currency", { exact: true }), { label: "RWF — Rwandan Franc" })
+  await chooseOption(page.getByLabel("VAT registration", { exact: true }), "registered")
   await page
     .getByLabel("Tax / VAT registration number", { exact: true })
     .fill("TIN-FARM")
   await page
     .getByRole("checkbox", { name: "Kilograms (kg)", exact: true })
     .check()
-  await page
-    .getByLabel("Historical data", { exact: true })
-    .selectOption("full-history")
+  await chooseOption(page.getByLabel("Historical data", { exact: true }), "full-history")
   await page
     .getByRole("button", { name: "Review linked setup", exact: true })
     .click()
@@ -106,11 +101,9 @@ test("existing company setup resumes an uncertain save without changing its base
   await page.goto("/company-setup")
   const currency = page.getByLabel("Base currency", { exact: true })
   await expect(currency).toBeDisabled()
-  await expect(currency).toHaveValue("4")
+  await expect(currency).toContainText("RWF")
   await page.getByLabel("Country", { exact: true }).fill("KE")
-  await page
-    .getByLabel("Historical data", { exact: true })
-    .selectOption("opening-balances")
+  await chooseOption(page.getByLabel("Historical data", { exact: true }), "opening-balances")
   await page
     .getByRole("button", { name: "Review linked setup", exact: true })
     .click()

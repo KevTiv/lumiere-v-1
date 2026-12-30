@@ -84,7 +84,7 @@ export function MarginSupplyScenarioImport({ onApply }: MarginSupplyScenarioImpo
           {rows.map((row) => {
             const isReviewed = reviewedRows.has(row.provenance.rowNumber)
             return (
-              <div key={row.provenance.rowNumber} className="space-y-3 rounded-md border p-3">
+              <div key={row.provenance.rowNumber} className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
                 <div>
                   <p className="font-medium">{row.name}</p>
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">

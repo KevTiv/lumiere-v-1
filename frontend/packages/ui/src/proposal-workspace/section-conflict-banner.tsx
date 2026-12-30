@@ -46,7 +46,7 @@ export function SectionConflictBanner({
     <div
       role="alert"
       data-testid="proposal-section-conflict"
-      className="mb-(--section-gap) min-w-0 rounded-(--panel-radius) border border-destructive/40 bg-background px-4 py-3 text-sm [overflow-wrap:anywhere]"
+      className="mb-(--section-gap) min-w-0 rounded-(--panel-radius) border border-destructive/35 bg-background px-4 py-3 text-sm [overflow-wrap:anywhere]"
     >
       <p className="font-medium text-foreground">
         {t("proposalWorkspace.sectionConflict.title", { defaultValue: "This section was changed by someone else" })}

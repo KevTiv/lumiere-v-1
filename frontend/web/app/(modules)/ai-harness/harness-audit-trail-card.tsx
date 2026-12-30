@@ -24,7 +24,7 @@ export function HarnessAuditTrailCard({ audit }: { audit: HarnessAuditTrail }) {
           {audit.events.map((event) => (
             <li
               key={event.sequence}
-              className="flex flex-col gap-1 rounded-lg border p-3 text-sm"
+              className="flex flex-col gap-1 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm"
             >
               <div className="flex items-center gap-2">
                 <Badge variant="outline">#{event.sequence}</Badge>

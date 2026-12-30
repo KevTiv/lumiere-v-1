@@ -147,7 +147,7 @@ export function WorkflowSchedules({ organizationId, companyId, versions, version
     </div>
     {partial && !loading && <p role="status" className="text-sm text-muted-foreground">Some schedules or run details are unavailable. Refresh to try again.</p>}
     {truncated && <p role="status" className="text-sm text-muted-foreground">Showing up to 250 pending jobs per module. Open the source module to review the full list.</p>}
-    <div className="overflow-hidden rounded-xl border bg-card text-card-foreground">
+    <div className="overflow-hidden rounded-(--panel-radius) border bg-card text-card-foreground">
       <div className="hidden grid-cols-[minmax(0,2fr)_1fr_1fr_1.4fr_1.4fr_1rem] gap-3 border-b bg-muted/40 px-4 py-3 text-xs font-medium text-muted-foreground md:grid">
         <span>Schedule</span><span>Managed by</span><span>Status</span><span>Next run · UTC</span><span>Latest run · UTC</span>
       </div>

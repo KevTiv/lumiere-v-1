@@ -171,7 +171,7 @@ export function usePurchasingOrderConfigs({
           id: 'handoffs',
           label: t('purchasing.handoffs.title'),
           content: (record) => (
-            <div className="p-4" data-testid="purchase-order-handoffs">
+            <div className="p-(--panel-padding)" data-testid="purchase-order-handoffs">
               {receiptQuery.isError || billQuery.isError ? (
                 <p role="alert">{t('purchasing.handoffs.error')}</p>
               ) : receiptQuery.isPending || billQuery.isPending ? (

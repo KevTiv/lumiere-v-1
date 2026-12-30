@@ -27,7 +27,7 @@ export function ImportJobHistoryPanel({
   if (jobs.length <= 1) return null
 
   return (
-    <div className="space-y-2 rounded-md border border-border p-(--panel-padding)">
+    <div className="space-y-2 rounded-(--panel-radius) border border-border p-(--panel-padding)">
       <p className="text-sm font-medium">{t("common.importAssistant.jobHistoryTitle")}</p>
       <ul className="space-y-2">
         {jobs.map((job) => {
@@ -40,7 +40,7 @@ export function ImportJobHistoryPanel({
           return (
             <li
               key={id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/60 px-3 py-2 text-sm"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) bg-muted/30 px-3 py-2 text-sm"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-xs text-muted-foreground">#{id}</span>
