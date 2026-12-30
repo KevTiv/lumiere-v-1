@@ -172,7 +172,7 @@ export function ChatMessageItem({
         <div className={cn(
           "max-w-full min-w-0 break-words text-sm leading-6",
           message.role === "user"
-            ? "rounded-2xl rounded-br-md border border-border/50 bg-card px-4 py-2.5 text-foreground"
+            ? "rounded-2xl rounded-br-md border border-border bg-card px-4 py-2.5 text-foreground"
             : "w-full max-w-[72ch] text-foreground",
         )}>
           {message.content ? (
@@ -269,7 +269,7 @@ export function ChatMessageItem({
               <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-90" />
               {t("aiChat.sources")} <span className="text-muted-foreground">{message.sources.length}</span>
             </summary>
-            <ul className="space-y-2 rounded-lg border border-border bg-card p-3">
+            <ul className="space-y-2 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
               {(message.sources as ChatMessageSourceRef[]).map((src, i) => {
                 const scope = src.entity_type ?? src.source_kind ?? "ref"
                 const idLabel =
@@ -295,7 +295,7 @@ export function ChatMessageItem({
                   <li key={sourceKey} className="[overflow-wrap:anywhere]">
                     <span
                       className={cn(
-"mr-1 inline-flex rounded px-1 py-px text-[11px] font-medium",
+"mr-1 inline-flex rounded px-1 py-px text-xs font-medium",
                         isLive ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
                       )}
                       title={src.snapshot_at ? t("aiChat.sourceAsOf", { time: src.snapshot_at }) : undefined}
@@ -322,7 +322,7 @@ export function ChatMessageItem({
                         disabled={status === "pending" || status === "done"}
                         onClick={() => onCiteSource(message.id, sourceKey, src)}
                         className={cn(
-                          "ml-1.5 inline-flex items-center gap-0.5 rounded px-1 py-px text-[11px] font-medium underline-offset-2",
+                          "ml-1.5 inline-flex items-center gap-0.5 rounded px-1 py-px text-xs font-medium underline-offset-2",
                           status === "done"
                             ? "text-success"
                             : status === "error"
@@ -393,7 +393,7 @@ export function ChatMessageItem({
         )}
         {!provisional ? (
           <div className="flex flex-wrap items-center gap-(--item-padding) pt-1">
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
             </span>
             {message.role === "assistant" && message.content && !withheld && (
@@ -426,7 +426,7 @@ export function ChatMessageItem({
             ) : null}
             {renderMessageActions?.(message)}
             {message.metadata?.tokens != null ? (
-              <span className="text-[11px] text-muted-foreground">{message.metadata.tokens}t</span>
+              <span className="text-xs text-muted-foreground">{message.metadata.tokens}t</span>
             ) : null}
           </div>
         ) : null}

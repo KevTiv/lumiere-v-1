@@ -61,7 +61,7 @@ export function ProductVariantsTab({ orgId, record }: ProductReadTabProps) {
         emptyMessage={t('inventory.productTabs.variants.noSaved', { defaultValue: 'No saved variants for this product.' })}
       />
       <div>
-        <h3 className="mb-2 text-sm font-medium">{t('inventory.productTabs.variants.attributes', { defaultValue: 'Variant attributes' })}</h3>
+        <h3 className="mb-2 text-sm font-semibold">{t('inventory.productTabs.variants.attributes', { defaultValue: 'Variant attributes' })}</h3>
         <ReadOnlyRows
           id="product-variant-attributes-read"
           testId="product-variant-attributes-tab"

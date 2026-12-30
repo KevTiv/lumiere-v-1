@@ -121,7 +121,7 @@ export function StockSearchBar({ className, onNavigateToItem }: StockSearchBarPr
                           {item.name}
                         </span>
                         {isLowStock && (
-                          <Badge variant="destructive" className="h-5 text-[11px]">
+                          <Badge variant="destructive" className="h-5 text-xs">
                             {t('ui.stock3d.search.lowBadge')}
                           </Badge>
                         )}

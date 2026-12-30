@@ -864,7 +864,7 @@ export function DocumentTemplateDesignerDialog({
             />
           </ErpModalBody>
           {designError || saveError ? (
-            <ErpModalFooter className="border-destructive/20 bg-destructive/5 sm:justify-start">
+            <ErpModalFooter className="border-destructive/35 bg-destructive/5 sm:justify-start">
               <p role="alert" className="text-xs text-destructive">{designError ?? saveError}</p>
             </ErpModalFooter>
           ) : null}

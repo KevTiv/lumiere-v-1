@@ -118,7 +118,7 @@ export function RunObservation({ observation }: { observation: ObservationState 
         ) : (
           <ol className="flex flex-col gap-3">
             {run.transcript.map((step) => (
-              <li key={step.id} className="rounded-md border p-3 text-sm">
+              <li key={step.id} className="rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding) text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline">{t("aiHarness.runLifecycle.stepNumber", { number: step.stepNo })}</Badge>
@@ -138,7 +138,7 @@ export function RunObservation({ observation }: { observation: ObservationState 
         <HarnessInspector title={t("aiHarness.inspector.execution", { defaultValue: "Technical inspector: execution trace and usage" })}>
           {run.tokensUsed !== null ? <p className="text-sm">{t("aiHarness.runLifecycle.tokenCount", { count: run.tokensUsed })}</p> : null}
         {run.economics ? (
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
+          <div className="mb-(--section-gap) flex flex-wrap items-center gap-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding) text-xs text-muted-foreground">
             {run.economics.providerModels.map((pair) => <Badge key={`${pair.provider}:${pair.model}`} variant="outline">{pair.provider} / {pair.model}</Badge>)}
             {run.economics.providerModelsTruncated ? <Badge variant="outline">Provider list truncated</Badge> : null}
             {run.economics.attemptCount !== null ? <span>{run.economics.attemptCount} provider attempt{run.economics.attemptCount === 1 ? "" : "s"}</span> : null}

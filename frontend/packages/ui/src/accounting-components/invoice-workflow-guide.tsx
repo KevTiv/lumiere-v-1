@@ -32,7 +32,7 @@ export function InvoiceWorkflowGuide({ stage, isBill, amountDue, primaryAction, 
     : stage === "paid" ? tr("paidHint", "Review linked payments for the allocation history. Bank matching is a separate step in Banking.")
     : stage === "cancelled" ? tr("cancelledHint", "No posting or payment action is available for this cancelled document.")
     : tr("unavailableHint", "The current accounting state or balance is unavailable. Refresh and review the saved record before taking another action.")
-  return <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4 sm:p-5" aria-label={tr("label", "Next accounting step")} data-testid="invoice-workflow-guide">
+  return <section className="min-w-0 space-y-3 rounded-(--panel-radius) border bg-card p-(--panel-padding) sm:p-5" aria-label={tr("label", "Next accounting step")} data-testid="invoice-workflow-guide">
  <p className="text-xs font-medium text-muted-foreground">{tr("label","Next accounting step")}</p>
     <h2 className="text-base font-semibold">{heading}</h2>
     <p className="max-w-3xl text-sm text-muted-foreground">{hint}</p>

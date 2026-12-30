@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select"
 import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { ErpModalContent, ErpModalHeader, ErpModalBody, ErpModalFooter } from "@lumiere/ui/components/erp-modal"
+import { useDiscardGuard } from "../forms/use-discard-guard"
 import { useConfirmDialog } from "../hooks/use-confirm-dialog"
 import {
   Plus,
@@ -95,6 +96,12 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [newField, setNewField] = useState<NewFieldDraft>(EMPTY_FIELD)
+  const { requestClose, discardPrompt } = useDiscardGuard({
+    open: isDialogOpen,
+    dirty: Boolean(newField.label || newField.description || newField.validation) || newField.type !== EMPTY_FIELD.type,
+    pending: isSaving,
+    onClose: () => setIsDialogOpen(false),
+  })
 
   const { customFields, addCustomField, removeCustomField, isLoading } = useUserCustomFields(
     selectedConfigId,
@@ -313,7 +320,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                   <div
                     key={field.fieldId}
                     className={cn(
-                      "flex items-center gap-3 p-3 rounded-lg border transition-colors",
+                      "flex items-center gap-3 px-(--panel-padding) py-(--item-padding) rounded-(--panel-radius) border transition-colors",
                       field.isEnabled
                         ? "bg-card border-border"
                         : "bg-muted/50 border-transparent opacity-60",
@@ -363,12 +370,13 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
         </CardContent>
       </Card>
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => { if (open) setIsDialogOpen(true); else requestClose() }}>
         <ErpModalContent size="form">
           <ErpModalHeader>
             <DialogTitle>{t("settings.customFields.addTitle")}</DialogTitle>
             <DialogDescription>{t("settings.customFields.createDescription")}</DialogDescription>
           </ErpModalHeader>
+          {discardPrompt}
 
           <ErpModalBody className="@container">
             <div className="space-y-2">
@@ -457,7 +465,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
           </ErpModalBody>
 
           <ErpModalFooter>
-            <Button variant="outline" onClick={() => setIsDialogOpen(false)} disabled={isSaving}>
+            <Button variant="outline" onClick={requestClose} disabled={isSaving}>
               {t("common.cancel")}
             </Button>
             <Button onClick={() => void handleSaveField()} disabled={!newField.label || isSaving}>

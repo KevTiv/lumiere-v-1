@@ -260,12 +260,12 @@ export function RecordNextStepCard({
       aria-label={title}
       data-testid={testId}
       className={cn(
-        "rounded-(--panel-radius) border border-border bg-card p-4 space-y-3",
+        "rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) space-y-3",
         className,
       )}
     >
       <div className="min-w-0 space-y-1">
-        <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+        <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
           {title}
         </h2>
         <p className="text-xs leading-relaxed text-muted-foreground">

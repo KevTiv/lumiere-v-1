@@ -31,7 +31,7 @@ export function ManufacturingCostReadback({ organizationId, companyId, productio
     ], emptyMessage: "No productivity cost snapshots recorded for this order." },
   }
   return (
-    <section className="space-y-4 rounded-md border p-4" data-testid="manufacturing-order-costs">
+    <section className="space-y-4 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="manufacturing-order-costs">
       <h2 className="font-semibold">Actual manufacturing cost</h2>
       <ModuleDataNotice state={costState} />
       {invariantError && <p role="alert">{invariantError}</p>}

@@ -297,7 +297,7 @@ function PosClientLoaded({
                 <div
                   role="status"
                   data-testid="pos-empty-catalog-notice"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-3 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border bg-muted/40 px-4 py-3 text-sm"
                 >
                   <p className="text-muted-foreground">
                     {t("pos.register.noPosProducts", {
@@ -349,7 +349,7 @@ function PosClientLoaded({
                 ]} />
               ) : null}
               {adminActions.some(canRun) ? (
-                <div className="rounded-lg border border-border p-4">
+                <div className="rounded-(--panel-radius) border border-border p-(--panel-padding)">
  <p className="mb-3 text-xs font-semibold text-muted-foreground">
                     {t("pos.admin.operations")}
                   </p>
@@ -377,15 +377,15 @@ function PosClientLoaded({
                     </p>
                   ) : null}
                   {pos.posLifecycleError ? (
-                    <p className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 p-2 text-xs text-destructive">
+                    <p className="mt-3 rounded-(--panel-radius) bg-destructive/10 p-2 text-xs text-destructive">
                       {pos.posLifecycleError}
                     </p>
                   ) : null}
                 </div>
                 ) : null}
               {setupReady && !setupFailed && pending.length > 0 && (
-                <section className="space-y-2 rounded-lg border p-4 text-sm" data-testid="pos-pending-drawers">
-                  <h3 className="font-medium">{t("pos.drawer.pending", { defaultValue: "Awaiting manager review" })}</h3>
+                <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm" data-testid="pos-pending-drawers">
+                  <h3 className="font-semibold">{t("pos.drawer.pending", { defaultValue: "Awaiting manager review" })}</h3>
                   {pending.map(row => (
                     <Link key={String(row.id)} className="block text-primary underline" href={posSessionHref(row)!}>
                       {row.name} · {configs.get(String(row.configId))?.name}

@@ -48,7 +48,7 @@ export function HrStatutoryIdsPanel({ state, isLoading, isError, employeeId }: H
   return (
     <ul className="space-y-2" data-testid="hr-statutory-ids-panel">
       {ids.map((item) => (
-        <li key={item.id} className="rounded-md border p-3 text-sm">
+        <li key={item.id} className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium">{item.idKind}</span>
             {item.maskedValue ? <span className="font-mono">{item.maskedValue}</span> : null}

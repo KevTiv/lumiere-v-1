@@ -57,8 +57,8 @@ export function FarmPerformanceCharts({
       </h2>
       <div className="grid gap-3 @2xl:grid-cols-2">
         {farmPerformanceKinds.map((kind) => (
-          <div className={`${workspaceStyles.surface} min-w-0 space-y-2 p-3`} key={kind}>
-            <h3 className="text-sm font-medium">{labels[kind]}</h3>
+          <div className={`${workspaceStyles.surface} min-w-0 space-y-2 p-(--panel-padding)`} key={kind}>
+            <h3 className="text-sm font-semibold">{labels[kind]}</h3>
             {series[kind].length ? (
               <ChartContainer
                 className="h-36 w-full"

@@ -97,7 +97,7 @@ export default function BuilderCanvas({ scope, draft, active, select, connect }:
     data: {
       label: (
         <span className="block text-start">
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {t(`workflows.builder.${n.kind}`)}
             {n.kind === "Timer" ? ` · ${n.delaySeconds}s` : ""}
           </span>
@@ -107,7 +107,7 @@ export default function BuilderCanvas({ scope, draft, active, select, connect }:
     },
   }))
   return (
-    <div className="relative h-[420px] min-w-0 overflow-hidden rounded-lg border bg-muted/20">
+    <div className="relative h-[420px] min-w-0 overflow-hidden rounded-(--panel-radius) border bg-muted/20">
       <ReactFlow
         key={fit}
         nodes={nodes}

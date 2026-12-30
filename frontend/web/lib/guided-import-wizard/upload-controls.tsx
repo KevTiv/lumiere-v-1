@@ -35,6 +35,7 @@ import type { CsvSourceDelimiter, SelectedWorksheet, WorkbookWorksheetChoices } 
 import { SalesWorkbookFormulaReview, type PendingWorkbookReview } from "../sales-workbook-formula-review"
 import { NO_TEMPLATE } from "./helpers"
 import { ImportDestinationGuide } from "../import-destination-guide"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 export interface GuidedImportUploadControlsProps {
   workspaceProfile: WorkspaceProfile
@@ -193,19 +194,18 @@ export function GuidedImportUploadControls({
       {worksheetChoices && (
         <label className="block space-y-1 text-sm">
           <span>{t("settings.import.formulaReview.chooseSheet", { file: worksheetChoices.file.name })}</span>
-          <select
-            className="block rounded border bg-background p-2"
+          <OptionSelect
             value={pendingWorkbook?.selectedWorksheet?.index ?? ""}
             disabled={operationBusy}
-            onChange={(event) => {
-              const index = Number(event.currentTarget.value)
+            onValueChange={(value) => {
+              const index = Number(value)
               const name = worksheetChoices.worksheetNames[index]
               if (name) void onFile(worksheetChoices.file, undefined, { index, name, sourceSha256: worksheetChoices.sourceSha256 })
             }}
           >
             <option value="" disabled>{t("settings.import.formulaReview.sheetPlaceholder")}</option>
             {worksheetChoices.worksheetNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
-          </select>
+          </OptionSelect>
         </label>
       )}
       {pendingWorkbook && (
@@ -218,7 +218,7 @@ export function GuidedImportUploadControls({
       )}
 
       {sourceFileName ? (
-        <div className="rounded border bg-muted/30 p-3 text-sm" data-testid="guided-import-source-summary">
+        <div className="rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding) text-sm" data-testid="guided-import-source-summary">
           <FileIdentity fileName={sourceFileName} />
           <p className="mt-2 text-muted-foreground [overflow-wrap:anywhere]">
             {sourceFormat.toUpperCase()}

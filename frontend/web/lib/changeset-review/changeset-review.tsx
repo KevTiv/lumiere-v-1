@@ -32,6 +32,7 @@ import {
   type Group,
   type Simulation,
 } from "./model"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 type Label = ReturnType<typeof reviewLabels>
 const touch = "min-h-11 h-auto max-w-full whitespace-normal [overflow-wrap:anywhere]"
@@ -266,7 +267,7 @@ function Impact({
 }) {
   const { draftDelta, historicalLines, identities } = sampleImpact(example, decisions)
   return (
-    <ul className="rounded-md bg-muted p-3 tabular-nums">
+    <ul className="rounded-(--panel-radius) bg-muted p-(--panel-padding) tabular-nums">
       <li>
         {label("historical")} · {historicalLines}
       </li>
@@ -389,7 +390,7 @@ export function ChangesetReview({
           }}
         />
       ) : (
-        <p className="rounded-md bg-muted p-3">{label(example ? "sample" : "preview")}</p>
+        <p className="rounded-(--panel-radius) bg-muted px-(--panel-padding) py-(--item-padding)">{label(example ? "sample" : "preview")}</p>
       )}
       {review && live && storageKey && (
         <ReviewProposals
@@ -532,11 +533,10 @@ export function ChangesetReview({
                     </label>
                     <label>
                       {label("changes")}
-                      <select
-                        className={control}
+                      <OptionSelect
                         value={state.filter ?? ""}
-                        onChange={(event) => {
-                          const filter = kinds.find((kind) => kind === event.currentTarget.value)
+                        onValueChange={(value) => {
+                          const filter = kinds.find((kind) => kind === value)
                           navigate({ filter, selected: undefined, sourcesOpen: false })
                         }}
                       >
@@ -546,7 +546,7 @@ export function ChangesetReview({
                             {label(kind)}
                           </option>
                         ))}
-                      </select>
+                      </OptionSelect>
                     </label>
                   </div>
                 )}
@@ -554,11 +554,10 @@ export function ChangesetReview({
                   <>
                     <label className="block min-w-0">
                       {label("record")} · {index + 1} / {visible.length}
-                      <select
-                        className={control}
+                      <OptionSelect
                         value={group.id}
-                        onChange={(event) =>
-                          navigate({ selected: event.currentTarget.value, sourcesOpen: false })
+                        onValueChange={(value) =>
+                          navigate({ selected: value, sourcesOpen: false })
                         }
                       >
                         {tree.map(([title, groups]) => (
@@ -570,17 +569,16 @@ export function ChangesetReview({
                             ))}
                           </optgroup>
                         ))}
-                      </select>
+                      </OptionSelect>
                     </label>
                     {visible.length > pageSize && (
                       <label className="block">
                         {label("page")}
-                        <select
-                          className={control}
+                        <OptionSelect
                           value={start}
-                          onChange={(event) =>
+                          onValueChange={(value) =>
                             navigate({
-                              selected: visible[Number(event.currentTarget.value)].id,
+                              selected: visible[Number(value)].id,
                               sourcesOpen: false,
                             })
                           }
@@ -594,7 +592,7 @@ export function ChangesetReview({
                               </option>
                             ),
                           )}
-                        </select>
+                        </OptionSelect>
                       </label>
                     )}
                     <Comparison

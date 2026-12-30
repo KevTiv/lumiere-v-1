@@ -183,7 +183,7 @@ export function TaskBoardView({
         </div>
         {projects && projects.length > 0 ? (
           <Select value={projectFilter} onValueChange={(value) => setProjectFilter(String(value))}>
-            <SelectTrigger className="w-full sm:w-48" aria-label={t("tasks.board.allProjects")}>
+            <SelectTrigger className="w-full sm:w-auto sm:min-w-48 sm:max-w-72" aria-label={t("tasks.board.allProjects")}>
               <SelectValue placeholder={t("tasks.board.allProjects")} />
             </SelectTrigger>
             <SelectContent>
@@ -197,9 +197,9 @@ export function TaskBoardView({
           </Select>
         ) : null}
         <Select value={assigneeFilter} onValueChange={(value) => setAssigneeFilter(String(value))}>
-          <SelectTrigger className="w-full sm:w-48" aria-label={t("tasks.board.assigneeFilterPlaceholder")}>
+          <SelectTrigger className="w-full sm:w-auto sm:min-w-48 sm:max-w-72" aria-label={t("tasks.board.assigneeFilterPlaceholder")}>
             <Users className="mr-1 h-4 w-4 text-muted-foreground" />
-            <SelectValue placeholder={t("tasks.board.assigneeFilterPlaceholder")} />
+            <SelectValue className="min-w-0 flex-1 text-start" placeholder={t("tasks.board.assigneeFilterPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>{t("tasks.board.allMembers")}</SelectItem>
@@ -280,7 +280,7 @@ export function TaskBoardView({
             const rows = visible.filter((item) => item.columnId === column.id)
             const isCollapsed = collapsed.has(column.id)
             return (
-              <section key={column.id} className="overflow-hidden rounded-xl border border-border bg-card">
+              <section key={column.id} className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
                 <button
                   type="button"
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-muted/40"
@@ -331,7 +331,7 @@ export function TaskBoardView({
                                     ? "secondary"
                                     : badge.tone
                                 }
-                                className="h-5 px-1.5 text-[11px]"
+                                className="h-5 px-1.5 text-xs"
                               >
                                 {badge.label}
                               </Badge>

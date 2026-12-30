@@ -109,7 +109,7 @@ export function ReceiptEvidence({ scope, id, file, proposal, onAccept, refresh }
       {error && <p role="alert">{error}</p>}
       {readable && receipt && (
         <>
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded border bg-background p-2 text-sm" dir="auto">{receipt.text}</pre>
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-(--panel-radius) border bg-background p-2 text-sm" dir="auto">{receipt.text}</pre>
           {receipt.truncated ? <p>{t("messages.history.ocrTruncated", {
             defaultValue: "The text is incomplete. Check the original file and enter the values manually.",
           })}</p> : changes.length > 0 ? (

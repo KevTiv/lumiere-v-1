@@ -174,7 +174,7 @@ export function CrmPipelineAdminPanel({ organizationId }: CrmPipelineAdminPanelP
               return (
                 <li
                   key={String(s.id)}
-                  className="flex items-center justify-between gap-3 border-b border-border/50 pb-2"
+                  className="flex items-center justify-between gap-3 border-b border-divider pb-2"
                 >
                   <div className="min-w-0">
                     <div className="min-w-0 font-medium [overflow-wrap:anywhere]">{String(s.name ?? "—")}</div>
@@ -267,7 +267,7 @@ export function CrmPipelineAdminPanel({ organizationId }: CrmPipelineAdminPanelP
               return (
                 <li
                   key={String(s.id)}
-                  className="flex items-center justify-between gap-3 border-b border-border/50 pb-2"
+                  className="flex items-center justify-between gap-3 border-b border-divider pb-2"
                 >
                   <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{String(s.name ?? "—")}</span>
                   <div className="flex shrink-0 items-center gap-2">
@@ -342,7 +342,7 @@ export function CrmPipelineAdminPanel({ organizationId }: CrmPipelineAdminPanelP
               return (
                 <li
                   key={String(r.id)}
-                  className="flex items-center justify-between gap-3 border-b border-border/50 pb-2"
+                  className="flex items-center justify-between gap-3 border-b border-divider pb-2"
                 >
                   <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{String(r.name ?? "—")}</span>
                   <div className="flex shrink-0 items-center gap-2">
@@ -418,7 +418,7 @@ export function CrmPipelineAdminPanel({ organizationId }: CrmPipelineAdminPanelP
               return (
                 <li
                   key={String(r.id)}
-                  className="flex items-center justify-between gap-3 border-b border-border/50 pb-2"
+                  className="flex items-center justify-between gap-3 border-b border-divider pb-2"
                 >
                   <div className="min-w-0">
                     <div className="min-w-0 font-medium [overflow-wrap:anywhere]">{String(r.name ?? "—")}</div>

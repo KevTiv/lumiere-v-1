@@ -226,7 +226,7 @@ export function WarehouseFloorPlan({
       {activeBin && (
         <section aria-label={binLabel(activeBin)} className="mt-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-medium">{binLabel(activeBin)}</h3>
+            <h3 className="font-semibold">{binLabel(activeBin)}</h3>
             {activeBin.lowStock && (
               <span className="text-sm text-destructive">
                 {t("ui.stock3d.lowStock")}

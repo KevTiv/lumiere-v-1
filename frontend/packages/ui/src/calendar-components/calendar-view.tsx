@@ -110,7 +110,7 @@ export function CalendarView({
       aria-haspopup="dialog"
       className={cn(
         "flex h-auto w-full min-w-0 items-start justify-between gap-2 rounded-(--control-radius) border border-border bg-card text-left font-normal whitespace-normal transition-colors hover:bg-muted/50",
-        compact ? "px-2 py-1.5" : "p-3",
+        compact ? "px-2 py-1.5" : "px-(--panel-padding) py-(--item-padding)",
         event.id === selectedEventId && "border-primary ring-1 ring-primary/30",
         event.status === "cancelled" && "text-muted-foreground",
       )}
@@ -163,14 +163,14 @@ export function CalendarView({
                   </Button>
                 </div>
                 {allDayItems.length > 0 && (
-                  <div className="space-y-1 border-b border-border/70 bg-muted/30 p-1.5">
+                  <div className="space-y-1 border-b border-divider bg-muted/30 p-1.5">
                     {allDayItems.map((event) => eventButton(event, true))}
                   </div>
                 )}
                 <div className="flex-1 space-y-1.5 p-1.5">
                   {timedItems.map((event) => eventButton(event, true))}
                   {dayEvents.length === 0 && (
-                    <p className="px-1 py-2 text-xs text-muted-foreground/60">—</p>
+                    <p className="px-1 py-2 text-xs text-muted-foreground">—</p>
                   )}
                 </div>
               </section>
@@ -266,7 +266,7 @@ export function CalendarView({
     <div className={cn("min-w-0 space-y-4", className)} data-testid="calendar-workspace">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">{monthYear}</h2>
+          <h2 className="text-base font-semibold">{monthYear}</h2>
           <p data-testid="calendar-timezone" className="mt-1 break-words text-xs text-muted-foreground">{t(`calendar.workspace.timezoneSource.${source}`, { defaultValue: source === "account" ? "Times shown in {{timezone}} (account setting)" : source === "browser" ? "Times shown in {{timezone}} (browser fallback)" : "Times shown in {{timezone}} (UTC fallback)", timezone })}</p>
           {occurrences.incomplete && <p role="status" className="mt-1 text-xs text-muted-foreground">{t("calendar.workspace.recurrenceUnavailable", { defaultValue: "Some recurring dates could not be displayed. Open the original event to check its recurrence." })}</p>}
           {timezoneNotice && <p role="status" className="mt-1 max-w-lg break-words text-xs text-muted-foreground">{timezoneNotice}</p>}
@@ -291,8 +291,8 @@ export function CalendarView({
                 size="sm"
                 className={
                   viewMode === mode
-                    ? "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] bg-card px-2.5 text-[13px] font-medium text-foreground shadow-xs hover:bg-card"
-                    : "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+                    ? "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] bg-card px-2.5 text-sm font-medium text-foreground shadow-xs hover:bg-card"
+                    : "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] px-2.5 text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
                 }
                 aria-pressed={viewMode === mode}
                 onClick={() => onViewModeChange(mode)}
@@ -311,7 +311,7 @@ export function CalendarView({
       {viewMode === "agenda" && <p className="text-sm text-muted-foreground">{t("calendar.workspace.agendaRange", { defaultValue: "{{start}} to {{end}}", start: labelDate(days[0]!), end: labelDate(days[days.length - 1]!) })}</p>}
       {viewMode === "month" ? (
         <div className="min-w-0 rounded-(--panel-radius) border border-border bg-card">
-          <div ref={monthViewport} className="min-w-0 overflow-x-auto p-3" data-testid="calendar-month-grid-scroll">
+          <div ref={monthViewport} className="min-w-0 overflow-x-auto p-(--panel-padding)" data-testid="calendar-month-grid-scroll">
             <div className="grid min-w-[42rem] grid-cols-7 gap-2">
               {WEEKDAY_KEYS.map((key) => <div key={key} className="py-1.5 text-center text-xs font-medium text-muted-foreground">{t(`calendar.view.weekdaysShort.${key}`)}</div>)}
               {Array.from({ length: new Date(`${dayKey(days[0]!)}T12:00:00Z`).getUTCDay() }, (_, index) => <div key={`blank-${index}`} aria-hidden />)}
@@ -359,7 +359,7 @@ export function CalendarView({
                         )}
                       >
                         <span className="block w-full truncate">{event.title}</span>
-                        <span className="block text-[11px] text-muted-foreground tabular-nums">{timeLabel(event)}</span>
+                        <span className="block text-xs text-muted-foreground tabular-nums">{timeLabel(event)}</span>
                       </Button>
                     ))}
                     {dayEvents.length > 2 && (
@@ -378,7 +378,7 @@ export function CalendarView({
               })}
             </div>
           </div>
-          {selectedDate && <section className="min-w-0 space-y-2 border-t p-3" aria-label={labelDate(selectedDate)}><h3 className="text-sm font-semibold">{labelDate(selectedDate)}</h3>{calendarEventsForDay(filteredEvents, selectedDate, timezone).map((event) => eventButton(event))}</section>}
+          {selectedDate && <section className="min-w-0 space-y-2 border-t p-(--panel-padding)" aria-label={labelDate(selectedDate)}><h3 className="text-sm font-semibold">{labelDate(selectedDate)}</h3>{calendarEventsForDay(filteredEvents, selectedDate, timezone).map((event) => eventButton(event))}</section>}
         </div>
       ) : viewMode === "week" ? (
         renderWeekView()
@@ -396,7 +396,7 @@ export function CalendarView({
             </section>
           ))}
         </div>
-      ) : <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-(--panel-radius) border border-border bg-card p-4 text-center text-muted-foreground"><CalendarIcon className="size-5" /><p className="text-sm">{t("calendar.view.noEventsScheduled")}</p></div>}
+      ) : <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-center text-muted-foreground"><CalendarIcon className="size-5" /><p className="text-sm">{t("calendar.view.noEventsScheduled")}</p></div>}
       {selectedEvent && <EventDetailPanel event={selectedEvent} timeZone={timezone} onClose={() => onSelectEvent(null)} onEdit={onEditEvent && !selectedEvent.seriesId ? () => onEditEvent(selectedEvent.id) : undefined} onDelete={onDeleteEvent && !selectedEvent.seriesId ? () => onDeleteEvent(selectedEvent.id) : undefined} openHref={eventHref?.(selectedEvent.seriesId ?? selectedEvent.id)} />}
     </div>
   )

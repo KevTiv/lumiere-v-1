@@ -47,7 +47,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
     <div className={cn("space-y-2", isResolved ? "opacity-50" : undefined)}>
       <div className="flex items-start gap-2">
         <div
-          className="w-6 h-6 rounded-full text-[11px] font-bold text-white flex items-center justify-center shrink-0 mt-0.5"
+          className="w-6 h-6 rounded-full text-xs font-bold text-white flex items-center justify-center shrink-0 mt-0.5"
           style={{ backgroundColor: avatarColor(userId) }}
         >
           {initials}
@@ -95,7 +95,7 @@ function CommentCard({ comment, replies, currentUserId, onReply, onResolve }: Co
           {replies.map((reply) => (
             <div key={String(reply.id)} className="flex items-start gap-2">
               <div
-                className="w-5 h-5 rounded-full text-[11px] font-bold text-white flex items-center justify-center shrink-0 mt-0.5"
+                className="w-5 h-5 rounded-full text-xs font-bold text-white flex items-center justify-center shrink-0 mt-0.5"
                 style={{ backgroundColor: avatarColor(rowString(reply.authorId)) }}
               >
                 {rowString(reply.authorName, "?").slice(0, 2).toUpperCase()}
@@ -148,7 +148,7 @@ export function CommentThread({ comments, currentUserId, onAdd, onResolve }: Com
         <MessageSquare className="h-3.5 w-3.5" />
         <span>{openCount > 0 ? (openCount === 1 ? t("proposalWorkspace.commentThread.commentsCount", { count: openCount }) : t("proposalWorkspace.commentThread.commentsCountPlural", { count: openCount })) : t("proposalWorkspace.commentThread.comments")}</span>
         {openCount > 0 && (
-          <span className="w-4 h-4 rounded-full bg-primary text-primary-foreground text-[11px] flex items-center justify-center font-medium">
+          <span className="w-4 h-4 rounded-full bg-primary text-primary-foreground text-xs flex items-center justify-center font-medium">
             {openCount}
           </span>
         )}

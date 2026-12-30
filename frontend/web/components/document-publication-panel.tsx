@@ -352,7 +352,7 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
   const confirmation = (revision: Revision) => {
     if (!confirm || confirm.revision !== revision) return null
     return (
-      <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted p-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-(--panel-radius) bg-muted p-(--panel-padding)">
         <p className="basis-full">
           {confirm.action === "comment"
             ? t("documents.publications.commentAudience", {
@@ -427,7 +427,7 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="break-words font-medium">
+          <h3 className="break-words font-semibold">
             {t("documents.publications.company", {
               defaultValue: "Company publications · {{company}}",
               company,
@@ -459,7 +459,7 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
         <p role="status">{t("common.loading", { defaultValue: "Loading…" })}</p>
       ) : null}
       {draft ? (
-        <div className="space-y-3 rounded-lg border p-4">
+        <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
           <div className="flex flex-wrap items-center gap-2 font-medium">
             <LockKeyhole className="size-4" aria-hidden="true" />
             {t("documents.publications.draft", {
@@ -608,7 +608,7 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
         const v = row.revision
         return (
           <article
-            className="space-y-2 rounded-lg border p-4"
+            className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)"
             key={v.versionId}
           >
             <div className="flex flex-wrap items-center gap-2">
@@ -654,8 +654,8 @@ function ScopedPanel({ organizationId, companyId, documentId }: Props) {
               ) : null}
             </div>
             {row.comments?.length || row.reviewNote ? (
-              <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
-                <h4 className="font-medium">
+              <div className="space-y-2 rounded-(--panel-radius) bg-muted/40 p-(--panel-padding)">
+                <h4 className="font-semibold">
                   {t("documents.publications.discussion", {
                     defaultValue: "Private review",
                   })}

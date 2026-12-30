@@ -27,6 +27,7 @@ import {
 import { POST_AUTH_PATHS } from "@/lib/post-auth-destination"
 import { performSignOut } from "@/lib/auth-sign-out"
 import { phCapture, phCaptureException } from "@/lib/posthog-browser"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 type BootstrapCurrency = {
   id: number
@@ -159,7 +160,7 @@ export default function OnboardingPage() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <ValidatedForm onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="name">{t("auth.onboarding.orgName")}</Label>
             <Input
@@ -236,7 +237,7 @@ export default function OnboardingPage() {
             </div>
           </div>
 
-          <fieldset className="space-y-2 rounded-lg border p-3">
+          <fieldset className="space-y-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
             <legend className="px-1 text-sm font-medium">{t("auth.onboarding.fiscalYearEnd", { defaultValue: "Fiscal year-end" })}</legend>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5"><Label htmlFor="fiscal-month">{t("auth.onboarding.fiscalMonth", { defaultValue: "Month (1–12)" })}</Label><Input id="fiscal-month" type="number" min={1} max={12} step={1} required value={fiscalMonth} onChange={(event) => { setFiscalMonth(event.target.value); setSetupConfirmed(false) }} /></div>
@@ -249,7 +250,7 @@ export default function OnboardingPage() {
           <SetupConfirmation checked={setupConfirmed} onCheckedChange={setSetupConfirmed} label={t("auth.onboarding.confirmSetup", { defaultValue: "I have checked the base currency, company timezone and fiscal year-end." })} />
 
           {error && (
-            <div role="alert" className="rounded-md border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm text-destructive">
+            <div role="alert" className="rounded-(--panel-radius) bg-destructive/8 px-3 py-2 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -262,7 +263,7 @@ export default function OnboardingPage() {
           >
             {loading ? t("auth.onboarding.submitting") : t("auth.onboarding.submit")}
           </Button>
-        </form>
+        </ValidatedForm>
       </CardContent>
 
       <div className="border-t border-border px-(--panel-padding) py-3 text-center text-sm text-muted-foreground">

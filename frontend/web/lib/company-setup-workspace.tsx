@@ -25,6 +25,7 @@ import {
   type CompanySetupCompany,
   type CompanySetupDraft,
 } from "./company-setup-model"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 function savedCompanyMatches(
   company: CompanySetupCompany | undefined,
@@ -237,11 +238,10 @@ export function CompanySetupWorkspace({
     <div className="space-y-(--section-gap)">
       <div className="max-w-lg space-y-2">
         <Label htmlFor="setup-company">Company to set up</Label>
-        <select
+        <OptionSelect
           id="setup-company"
-          className="h-(--control-height) w-full rounded-(--control-radius) border border-input bg-background px-3 text-sm"
           value={companyId}
-          onChange={(event) => setSelection(event.target.value)}
+          onValueChange={(value) => setSelection(value)}
         >
           {companies.map((row) => (
             <option key={row.id} value={row.id}>
@@ -251,7 +251,7 @@ export function CompanySetupWorkspace({
           {checkPermission("company", "create").allowed ? (
             <option value="new">New operating company</option>
           ) : null}
-        </select>
+        </OptionSelect>
       </div>
       {unitsQuery.isError ? (
         <p role="status" className="text-sm text-muted-foreground">

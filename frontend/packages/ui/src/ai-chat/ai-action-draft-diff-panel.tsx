@@ -120,12 +120,12 @@ export function AiActionDraftDiffPanel({
     <div
       data-testid={`ai-action-draft-diff-${draft.draftId}`}
       className={cn(
-        !nested && "rounded-md border border-border/60 bg-background/50",
+        !nested && "rounded-(--panel-radius) border border-border bg-background/50",
         className,
       )}
     >
       <div
-        className={cn("border-b border-border/60 py-1.5", !nested && "px-2.5")}
+        className={cn("border-b border-divider py-1.5", !nested && "px-2.5")}
       >
         <p className="text-sm font-medium text-foreground">
           {t("aiChat.draft.proposedChanges", {
@@ -178,7 +178,7 @@ export function AiActionDraftDiffPanel({
       )}
 
       {!nested ? (
-        <div className="border-t border-border/60 px-2.5 py-1.5">
+        <div className="border-t border-divider px-2.5 py-1.5">
           <button
             type="button"
             onClick={() => setShowRawJson((value) => !value)}
@@ -192,7 +192,7 @@ export function AiActionDraftDiffPanel({
             )}
           </button>
           {showRawJson ? (
-            <pre className="mt-1 max-h-32 overflow-auto rounded bg-muted/40 p-2 font-mono text-[11px] leading-relaxed">
+            <pre className="mt-1 max-h-32 overflow-auto rounded-(--panel-radius) bg-muted/40 p-2 font-mono text-xs leading-relaxed">
               {rawJson}
             </pre>
           ) : null}
@@ -201,7 +201,7 @@ export function AiActionDraftDiffPanel({
 
       {requireReview && isPending && onReviewedChange ? (
         <div
-          className={cn("border-t border-border/60 py-2", !nested && "px-2.5")}
+          className={cn("border-t border-divider py-2", !nested && "px-2.5")}
         >
           <label className="flex cursor-pointer items-start gap-2 text-xs text-muted-foreground">
             <Checkbox

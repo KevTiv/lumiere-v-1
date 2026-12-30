@@ -97,7 +97,7 @@ function Compose({ target, create, historyOnly = false }: {
 
   const Container = historyOnly ? "div" : "details"
   return (
-    <Container className={historyOnly ? "space-y-2" : "space-y-3 rounded-lg border p-3 text-sm"}>
+    <Container className={historyOnly ? "space-y-2" : "space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm"}>
       {!historyOnly && <summary className="cursor-pointer font-medium">{destination}</summary>}
       {!historyOnly && !result && <>
         {create ? <>
@@ -113,7 +113,7 @@ function Compose({ target, create, historyOnly = false }: {
       {reviewed && result && <>
         <p>{t("messages.send.sender", { defaultValue: "Business phone ID {{id}}", id: result.phoneNumberId })}</p>
         <p className="break-all font-semibold"><bdi>{result.label}</bdi></p>
-        {!create && <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-3" dir="auto">{text.trim()}</p>}
+        {!create && <p className="whitespace-pre-wrap break-words rounded-(--panel-radius) bg-muted px-(--panel-padding) py-(--item-padding)" dir="auto">{text.trim()}</p>}
         {"groupId" in target && <p>{t("messages.send.everyone", { defaultValue: "Everyone in this WhatsApp group can see your reply." })}</p>}
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={busy} onClick={() => void submit("send")}>

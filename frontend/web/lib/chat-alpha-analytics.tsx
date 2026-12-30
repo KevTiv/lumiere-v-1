@@ -6,6 +6,8 @@ import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@lumiere/
 import { ErpModalContent, ErpModalHeader, ErpModalBody } from "@lumiere/ui/components/erp-modal"
 
 import { apiFetch } from "./api-fetch"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const QUEUES = [
   ["crm_opportunities", "CRM opportunities"],
@@ -99,19 +101,19 @@ export function ChatAlphaAnalytics({ companyId, companyName }: { companyId: numb
         <ErpModalBody className="@container/analytics">
           <label className="grid min-w-0 gap-1 text-sm">
             Analysis
-            <select className="w-full min-w-0 rounded-md border bg-background p-2" value={view} onChange={(event) => {
+            <OptionSelect value={view} onValueChange={(value) => {
               reset()
               setActivity(undefined)
-              setView(event.target.value as View)
+              setView(value as View)
             }}>
               <option value="coverage">Data coverage</option>
               <option value="compare_activity">Compare period activity</option>
               <option value="purchasing_reconciliation">Purchase receipt links</option>
               {QUEUES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
+            </OptionSelect>
           </label>
           {view === "compare_activity" && (
-            <form className="grid items-end gap-2 @sm/analytics:grid-cols-2 @2xl/analytics:grid-cols-4" onSubmit={(event) => {
+            <ValidatedForm className="grid items-end gap-2 @sm/analytics:grid-cols-2 @2xl/analytics:grid-cols-4" onSubmit={(event) => {
               event.preventDefault()
               const form = new FormData(event.currentTarget)
               reset()
@@ -122,12 +124,12 @@ export function ChatAlphaAnalytics({ companyId, companyName }: { companyId: numb
               })
             }}>
               <label className="grid min-w-0 gap-1 text-sm">Source
-                <select name="source" className="w-full min-w-0 rounded-md border bg-background p-2">
+                <OptionSelect name="source">
                   <option value="sales">Sales orders</option>
                   <option value="purchasing">Purchase orders</option>
                   <option value="expenses">Expenses</option>
                   <option value="subscriptions">Subscription starts</option>
-                </select>
+                </OptionSelect>
               </label>
               <label className="grid min-w-0 gap-1 text-sm">From
                 <input name="from" type="date" required className="w-full min-w-0 rounded-md border bg-background p-2" />
@@ -136,7 +138,7 @@ export function ChatAlphaAnalytics({ companyId, companyName }: { companyId: numb
                 <input name="through" type="date" required className="w-full min-w-0 rounded-md border bg-background p-2" />
               </label>
               <Button type="submit">Compare</Button>
-            </form>
+            </ValidatedForm>
           )}
           {view === "compare_activity" && !activity ? null : error ? <div role="alert" className="space-y-2">
             <p>This analysis is unavailable for the selected company and access level.</p>

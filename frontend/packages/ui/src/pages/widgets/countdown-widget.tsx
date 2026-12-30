@@ -28,12 +28,12 @@ function CountdownCard({ item }: { item: CountdownItem }) {
   return (
     <div
       className={cn(
-        "relative flex flex-col items-center justify-center rounded-(--panel-radius) border border-border bg-card p-4",
+        "relative flex flex-col items-center justify-center rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)",
       )}
     >
       {/* Value */}
       <span className={cn(
-        "text-4xl font-bold tabular-nums tracking-tighter",
+        "text-2xl font-bold tabular-nums tracking-tighter",
         widgetAccentTileClass[color].ringText
       )}>
         {String(item.value)}
@@ -60,7 +60,7 @@ function CountdownCard({ item }: { item: CountdownItem }) {
 export function CountdownWidget({ data }: { data: CountdownData }) {
   if (data.items.length === 0) {
     return (
-      <div className="flex min-h-24 items-center justify-center rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+      <div className="flex min-h-24 items-center justify-center rounded-(--panel-radius) border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
         No items to display yet.
       </div>
     )

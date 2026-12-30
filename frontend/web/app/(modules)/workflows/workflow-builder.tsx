@@ -195,7 +195,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
         />
       </div>
       {pending && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3" role="alert">
+        <div className="flex flex-wrap items-center gap-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)" role="alert">
           {t("workflows.builder.discard")}
           <Button {...small} onClick={() => setPending(null)}>
             {t("common.cancel")}
@@ -361,7 +361,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
                 ))}
               </div>
             </div>
-            <aside className="min-w-0 space-y-3 rounded-lg border p-3">
+            <aside className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
               <div className="flex items-center justify-between gap-1">
                 <strong>{label(selectedNode.kind)}</strong>
                 <div className="flex">

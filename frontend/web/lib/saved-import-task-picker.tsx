@@ -12,6 +12,7 @@ import { listSavedImportTasks } from "./chat-import-task"
 import { savedImportGoal, savedImportOperatorState, savedImportQueueLabel, savedImportQueues, type SavedImportQueue } from "./saved-import-operator"
 import { useVisibleSavedImportRuns } from "./use-saved-import-runs"
 import type { SavedImportScope } from "./use-saved-import-task"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 export function useSavedImportTaskList(scope: SavedImportScope) {
   const result = useInfiniteQuery({
@@ -92,14 +93,13 @@ export function SavedImportTaskPicker({
       {tasks.length > 0 && (
         <label className="flex w-fit max-w-full flex-wrap items-center gap-2 text-sm">
           {t("settings.importOperator.filter")}
-          <select
-            className="min-h-(--control-height) rounded-(--control-radius) border bg-background px-2 py-1 focus-visible:ring-2 focus-visible:ring-ring"
+          <OptionSelect
             value={queue}
-            onChange={event => setQueue(event.currentTarget.value as SavedImportQueue | "all")}
+            onValueChange={(value) => setQueue(value as SavedImportQueue | "all")}
           >
             <option value="all">{t("settings.importOperator.all")}</option>
             {savedImportQueues.map(value => <option key={value} value={value}>{savedImportQueueLabel(t, value)}</option>)}
-          </select>
+          </OptionSelect>
         </label>
       )}
       {checking ? (
@@ -137,7 +137,7 @@ export function SavedImportTaskPicker({
                 className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3"
               >
                 <div className="min-w-0 flex-1 basis-48">
-                  <h3 className="break-words text-sm font-medium">{savedImportGoal(t, task)}</h3>
+                  <h3 className="break-words text-sm font-semibold">{savedImportGoal(t, task)}</h3>
                   <FileIdentity fileName={task.files[0]?.fileName} />
                   {checkingRun ? (
                     <span className="text-sm text-muted-foreground">{t("settings.importOperator.checkingResult")}</span>

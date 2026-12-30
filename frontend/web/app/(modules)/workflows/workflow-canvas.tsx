@@ -86,7 +86,7 @@ function Port({ id, position, label, color = neutral, target = false, left, hidd
       style={{ left, width: 13, height: 13, backgroundColor: color, visibility: hidden ? "hidden" : undefined }}
       isConnectable={hidden ? false : undefined}
       className="rounded-full border-2 border-card transition-shadow hover:ring-4 hover:ring-primary/25" />
-    {label && <span className={`pointer-events-none absolute whitespace-nowrap rounded-md bg-background px-1 text-[11px] font-semibold ${labelClass}
+    {label && <span className={`pointer-events-none absolute whitespace-nowrap rounded-md bg-background px-1 text-xs font-semibold ${labelClass}
       ${color === negative ? "text-destructive" : color === neutral ? "text-muted-foreground" : "text-success"}`}>{label}</span>}
   </>
 }
@@ -132,7 +132,7 @@ const fitOptions = { padding: 0.18, maxZoom: 1.15 }
 function ViewTools({ arrange }: { arrange?: () => void }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow()
   const { zoom } = useViewport()
-  return <Panel position="bottom-left" style={{ margin: 8 }} className="flex items-center rounded-lg border bg-background p-0.5 shadow-sm">
+  return <Panel position="bottom-left" style={{ margin: 8 }} className="flex items-center rounded-(--panel-radius) border bg-background p-0.5 shadow-sm">
     <Button size="icon-sm" variant="ghost" aria-label="Zoom out" onClick={() => void zoomOut()}><Minus /></Button>
     <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
     <Button size="icon-sm" variant="ghost" aria-label="Zoom in" onClick={() => void zoomIn()}><Plus /></Button>
@@ -284,7 +284,7 @@ function Canvas({ draft, roles, selected, path, outcomes, editable, select, reor
             {message || "Drag to position steps · Connect ports to change the order or branch destination"}
           </span>
         </Panel>}
-        {!path && <Panel position="top-left" style={{ margin: 8 }} className="flex items-center rounded-lg border bg-background shadow-sm lg:hidden">
+        {!path && <Panel position="top-left" style={{ margin: 8 }} className="flex items-center rounded-(--panel-radius) border bg-background shadow-sm lg:hidden">
           <Button size="icon-sm" variant="ghost" aria-label="Previous node" disabled={index < 1}
             onClick={() => select(cards[index - 1]!.id)}><ChevronLeft /></Button>
           <span className="px-1 text-center text-xs tabular-nums">{index + 1} / {cards.length - 1}</span>
@@ -299,7 +299,7 @@ function Canvas({ draft, roles, selected, path, outcomes, editable, select, reor
           nodeColor={node => node.id === selected ? "hsl(var(--primary))" : neutral}
           style={{ width: 128, height: 80, marginBottom: 22 }} bgColor="hsl(var(--background))"
           maskColor="color-mix(in srgb, hsl(var(--muted)) 55%, transparent)" maskStrokeColor="hsl(var(--border))"
-          className="hidden overflow-hidden rounded-lg border shadow-sm lg:block" />
+          className="hidden overflow-hidden rounded-(--panel-radius) border shadow-sm lg:block" />
       </ReactFlow>
     </div>
   </div>

@@ -141,7 +141,7 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
                   {status.label}
                 </Badge>
               </div>
-              <DialogTitle className="text-xl font-semibold">{report.title}</DialogTitle>
+              <DialogTitle className="text-base font-semibold">{report.title}</DialogTitle>
             </div>
             <div className="flex items-center gap-2">
               <Button
@@ -299,7 +299,7 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
                   <div className="space-y-3">
                     {report.rootCauses.map((cause) => (
                       <Card key={cause.id}>
-                        <CardContent className="p-4">
+                        <CardContent className="p-(--panel-padding)">
                           <div className="flex items-start gap-3">
                             <div className={cn(
                               "w-8 h-8 rounded-lg flex items-center justify-center shrink-0",
@@ -360,7 +360,7 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
                   <div className="space-y-3">
                     {report.correctiveActions.map((action) => (
                       <Card key={action.id}>
-                        <CardContent className="p-4">
+                        <CardContent className="p-(--panel-padding)">
                           <div className="flex items-start justify-between gap-4">
                             <div className="flex-1">
                               <p className="text-sm font-medium">{action.description}</p>

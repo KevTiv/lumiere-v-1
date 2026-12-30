@@ -7,6 +7,7 @@ import type { ReviewRow } from "./import-review-model"
 import type { ShopSaleProductCandidate } from "./module-backfill-record"
 import { findProductTerm, productTermKey } from "./product-vocabulary"
 import { useProductVocabulary, useVocabularyAdmin } from "./use-product-vocabulary"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 type Match = {
   item: ReviewRow
@@ -136,12 +137,11 @@ export function ShopSaleProductChoices({
           <div className="grid min-w-0 gap-1" key={item.id}>
             <label className="grid min-w-0 gap-1">
               {t("moduleRecords.chooseCatalogProduct", { source: item.source.label })}
-              <select
-                className="w-full rounded border bg-background p-1"
+              <OptionSelect
                 aria-describedby={sourceProduct ? sourceProductId : undefined}
                 value={selected ? productChoiceKey(selected) : ""}
                 disabled={disabled}
-                onChange={(event) => onSelect(item, options.get(event.currentTarget.value))}
+                onValueChange={(value) => onSelect(item, options.get(value))}
               >
                 <option value="">
                   {hasSuggestions
@@ -163,7 +163,7 @@ export function ShopSaleProductChoices({
                     </option>
                   )
                 })}
-              </select>
+              </OptionSelect>
             </label>
             {sourceProduct ? (
               <p

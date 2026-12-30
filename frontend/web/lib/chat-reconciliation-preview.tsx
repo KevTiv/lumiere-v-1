@@ -174,7 +174,7 @@ export function ChatReconciliationPreview({ organizationId, companyId }: {
               {visible.length === 0 ? <p>No proposals in this view.</p> : null}
               <ul className="space-y-3">
                 {visible.map(item => (
-                  <li key={item.key} className="space-y-2 rounded-lg border p-3 text-sm">
+                  <li key={item.key} className="space-y-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">
                     <p className="font-medium">{item.rule.replaceAll("_", " ")}</p>
                     <p>{labels[item.status]}</p>
                     {item.matchedFields.length ? <p>Matching fields: {item.matchedFields.join(", ")}</p> : null}

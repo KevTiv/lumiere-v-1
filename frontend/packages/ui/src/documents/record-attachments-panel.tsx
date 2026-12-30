@@ -90,11 +90,11 @@ export function RecordAttachmentsPanel({
 
   return (
     <div
-      className="@container/attachments space-y-3 rounded-md border border-border p-3 [overflow-wrap:anywhere]"
+      className="@container/attachments space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding) [overflow-wrap:anywhere]"
       data-testid="record-attachments-panel"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{title}</h3>
+        <h3 className="text-sm font-semibold">{title}</h3>
         <span className="text-xs text-muted-foreground">
           {documentRelatedRecordLabel(resModel, t)} #{String(resId)}
         </span>

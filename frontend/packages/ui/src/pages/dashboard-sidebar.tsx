@@ -171,7 +171,7 @@ function DashboardSidebarContent({
                       {badgeCount > 0 ? (
                         <span
                           className={cn(
-                            "inline-flex h-[18px] min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums transition-colors",
+                            "inline-flex h-[18px] min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums transition-colors",
                             isCollapsed
                               ? "absolute -top-0.5 -right-0.5 h-4 min-w-4 bg-sidebar-primary px-1 text-sidebar-primary-foreground ring-1 ring-sidebar"
                               : active
@@ -191,7 +191,7 @@ function DashboardSidebarContent({
                         role="tooltip"
                         side="right"
                         sideOffset={8}
-                        className="max-w-64 px-2.5 text-[13px] font-medium [overflow-wrap:anywhere]"
+                        className="max-w-64 px-2.5 text-sm font-medium [overflow-wrap:anywhere]"
                       >
                         {item.label}
                       </TooltipContent>

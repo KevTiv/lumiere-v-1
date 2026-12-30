@@ -27,8 +27,8 @@ describe('collections', () => {
     const onReviewReminder = vi.fn();
     const rows = [invoice(1, '2026-10-17'), invoice(2, '2026-08-01', { currencyId: 8, amountResidual: 25 })];
     render(<CollectionsWorkspace invoices={rows} scope={scope} now={now} currencyOptions={[{ value: '7', code: 'USD' }, { value: '8', code: 'EUR' }]} dataState={{ status: 'ready' }} canReview onReviewReminder={onReviewReminder} />);
-    expect(screen.getByLabelText('Overdue balance by currency').textContent).toContain('USD');
-    expect(screen.getByLabelText('Overdue balance by currency').textContent).toContain('EUR');
+    expect(screen.getByLabelText('Overdue balance by currency').textContent).toContain('$');
+    expect(screen.getByLabelText('Overdue balance by currency').textContent).toContain('€');
     chooseSelectValue(screen.getByLabelText("Days overdue"), "61-90");
     expect(screen.queryByText('INV/1')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Review reminder for INV\/2/ }));

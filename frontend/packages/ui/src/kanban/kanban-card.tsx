@@ -67,12 +67,12 @@ export function AvatarStack({
   if (people.length === 0) return null
   const shown = people.slice(0, max)
   const rest = people.length - shown.length
-  const dim = size === "sm" ? "h-6 w-6 text-[11px]" : "h-8 w-8 text-xs"
+  const dim = size === "sm" ? "h-6 w-6 text-xs" : "h-8 w-8 text-xs"
   return (
     <div className="flex items-center -space-x-1.5" aria-label={people.map((p) => p.name).join(", ")}>
       {shown.map((person) => (
         <Avatar key={person.id} className={cn(dim, "border-2 border-card")} title={person.name}>
-          <AvatarFallback className="bg-primary/10 font-medium text-primary">
+          <AvatarFallback className="bg-primary/10 text-[length:inherit] font-medium text-primary">
             {initialsOf(person.name)}
           </AvatarFallback>
         </Avatar>
@@ -112,7 +112,7 @@ export function KanbanCardContent({
       {priority || topRight ? (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {priority ? (
-            <Badge variant={PRIORITY_BADGE[priority.tone]} className="h-auto min-h-5 max-w-full whitespace-normal px-1.5 text-[11px]">
+            <Badge variant={PRIORITY_BADGE[priority.tone]} className="h-auto min-h-5 max-w-full whitespace-normal px-1.5 text-xs">
               {priority.label}
             </Badge>
           ) : null}
@@ -121,7 +121,7 @@ export function KanbanCardContent({
       ) : null}
 
       <div className="space-y-0.5">
-        <h4 title={title} className="line-clamp-2 text-sm font-medium leading-snug text-foreground">{title}</h4>
+        <h4 title={title} className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">{title}</h4>
         {subtitle ? <p title={subtitle} className="truncate text-xs text-muted-foreground">{subtitle}</p> : null}
       </div>
 
@@ -137,7 +137,7 @@ export function KanbanCardContent({
 
       {hasMeta ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 text-xs text-muted-foreground">
             {dueLabel ? (
               <span
                 className={cn("flex min-w-0 max-w-full items-center gap-1", overdue && "font-medium text-destructive")}

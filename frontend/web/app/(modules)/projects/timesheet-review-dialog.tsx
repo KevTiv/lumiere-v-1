@@ -119,7 +119,7 @@ function ReviewForm(props: Props & { reviews: SubmissionReviewData[]; busy: bool
           unitAmount != null && `${t("projects.timesheets.columns.unitAmount")} ${unitAmount}`,
         ].filter(Boolean).join(" · ")
         return <section key={String(row.id)} className="min-w-0 space-y-2 break-words text-sm">
-          <h3 className="font-medium">{t("projects.timesheets.entry", { id: String(row.id) })}{typeof row.name === "string" && ` · ${row.name}`}</h3>
+          <h3 className="font-semibold">{t("projects.timesheets.entry", { id: String(row.id) })}{typeof row.name === "string" && ` · ${row.name}`}</h3>
           {summary && <p className="text-muted-foreground">{summary}</p>}
           {rejection && typeof rejection.reason === "string" && <p>{t("projects.timesheets.previousReason")} · {rejection.reason}</p>}
           {!correction && <SubmissionReviewContent data={reviews[index]} />}

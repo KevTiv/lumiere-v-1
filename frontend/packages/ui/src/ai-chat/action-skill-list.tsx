@@ -166,7 +166,7 @@ export function ActionSkillList({
             {visible.length === 0 ? (
               <p
                 role="status"
-                className="rounded-lg border border-dashed px-3 py-4 text-sm text-muted-foreground"
+                className="rounded-(--panel-radius) border border-dashed px-3 py-4 text-sm text-muted-foreground"
               >
                 {t("aiChat.deck.noMatches")}
               </p>
@@ -194,7 +194,7 @@ export function ActionSkillList({
                         if (!item.unavailableReason) onToggle(item.id)
                       }}
                       className={cn(
-                        "flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:opacity-60 data-[active=true]:ring-1 data-[active=true]:ring-ring",
+                        "flex min-h-11 min-w-0 items-center gap-2 rounded-(--control-radius) border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:opacity-60 data-[active=true]:ring-2 data-[active=true]:ring-ring",
                         checked
                           ? "border-primary bg-primary/10 text-foreground"
                           : "border-border bg-card text-foreground hover:bg-muted",

@@ -199,7 +199,7 @@ export function PurchasingOpsSod({
     <div className="mb-4 space-y-4" data-testid="purchasing-ops-sod">
       {formDialog}
       {queueRows.length > 0 ? (
-        <section className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-card-foreground">
           <div>
             <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
               {t('purchasing.ops.toApproveTitle', {
@@ -218,7 +218,7 @@ export function PurchasingOpsSod({
               {actionError}
             </p>
           ) : null}
-          <ul className="max-h-48 divide-y divide-divider overflow-y-auto rounded-md border border-border bg-card text-sm">
+          <ul className="max-h-48 divide-y divide-divider overflow-y-auto text-sm">
             {queueRows.map((row) => {
               const id = rowId(row)
               const selected = id === selectedOrderId
@@ -439,7 +439,7 @@ export function PurchasingOpsSod({
 
       {hasAdvanced ? (
         <section
-          className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground"
+          className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-card-foreground"
           data-testid="purchasing-ops-advanced"
         >
           <div className="space-y-0.5">
@@ -461,11 +461,11 @@ export function PurchasingOpsSod({
             </p>
           ) : null}
           <div className="grid gap-3 md:grid-cols-2">
-            <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
+            <div className="space-y-2 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)">
  <h4 className="text-xs font-semibold text-muted-foreground">
                 Sourcing &amp; RFQs
               </h4>
-              <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
+              <div className="flex flex-wrap gap-2 border-t border-divider pt-2">
                 <Button
                   size="sm"
                   variant="outline"
@@ -502,11 +502,11 @@ export function PurchasingOpsSod({
               </div>
             </div>
 
-            <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
+            <div className="space-y-2 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)">
  <h4 className="text-xs font-semibold text-muted-foreground">
                 Returns &amp; Vendor Credits
               </h4>
-              <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
+              <div className="flex flex-wrap gap-2 border-t border-divider pt-2">
                 <Button
                   size="sm"
                   variant="outline"
@@ -543,11 +543,11 @@ export function PurchasingOpsSod({
               </div>
             </div>
 
-            <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
+            <div className="space-y-2 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)">
  <h4 className="text-xs font-semibold text-muted-foreground">
                 Contracts &amp; Vendor Governance
               </h4>
-              <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
+              <div className="flex flex-wrap gap-2 border-t border-divider pt-2">
                 <Button
                   size="sm"
                   variant="outline"
@@ -617,11 +617,11 @@ export function PurchasingOpsSod({
               </div>
             </div>
 
-            <div className="space-y-2 rounded-md border border-divider/80 bg-muted/20 p-3">
+            <div className="space-y-2 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)">
  <h4 className="text-xs font-semibold text-muted-foreground">
                 Integrations &amp; Delegates
               </h4>
-              <div className="flex flex-wrap gap-2 border-t border-divider/60 pt-2">
+              <div className="flex flex-wrap gap-2 border-t border-divider pt-2">
                 <Button
                   size="sm"
                   variant="outline"

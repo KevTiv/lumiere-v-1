@@ -401,7 +401,7 @@ export function ImportTaskStatusCard({
             defaultValue: "Native import job receipts",
           })}
         >
-          <h4 className="font-medium">
+          <h4 className="font-semibold">
             {t("settings.importTask.cardNativeTitle", {
               defaultValue: "Native import job receipts",
             })}

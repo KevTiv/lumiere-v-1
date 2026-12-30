@@ -130,7 +130,7 @@ export function ListDefaults({ draft, close }: { draft: ListDraft; close: () => 
       )}
       {targets.length > 0 && (
         <div className="space-y-2 border-t pt-3 @min-[40rem]/tools:col-span-2">
-          <h3 className="text-sm font-medium">
+          <h3 className="text-sm font-semibold">
             {t("common.listToolbar.manage", {
               defaultValue: "Manage defaults for company {{company}}",
               company: sync.companyId,
@@ -230,7 +230,7 @@ export function ListDefaults({ draft, close }: { draft: ListDraft; close: () => 
             </div>
           )}
           {target && pending && (
-            <div className="flex flex-wrap items-center gap-2 rounded-md border bg-background p-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2 rounded-(--panel-radius) border bg-background p-(--panel-padding) text-sm">
               <div className="min-w-0 flex-1 basis-64">
                 <p>
                   {pending.action === "publish"

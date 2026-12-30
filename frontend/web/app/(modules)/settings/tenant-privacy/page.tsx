@@ -26,7 +26,7 @@ export default async function TenantPrivacySettingsPage() {
       {unavailable && (
         <p
           role="status"
-          className="rounded-md border border-warning/35 bg-warning/10 px-3 py-2 text-sm text-foreground"
+          className="rounded-(--panel-radius) border border-warning/35 bg-warning/10 px-3 py-2 text-sm text-foreground"
         >
           The company list is unavailable for user access previews.
         </p>

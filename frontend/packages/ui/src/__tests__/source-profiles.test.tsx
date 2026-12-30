@@ -1,5 +1,6 @@
+import { installSelectDomShims } from "@lumiere/ui/components/select-test-utils"
 import { it, expect, vi, afterEach } from "vitest"
-import { cleanup, screen, fireEvent, render } from "@testing-library/react"
+import { cleanup, screen, fireEvent, render, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import SourceProfiles from "../../../../web/lib/source-profiles"
 
@@ -68,10 +69,16 @@ function setup(reviewer: boolean) {
   )
   return send
 }
+async function choose(name: RegExp) {
+  const picker = screen.getByRole<HTMLButtonElement>("combobox")
+  await waitFor(() => expect(picker.disabled).toBe(false))
+  installSelectDomShims()
+  fireEvent.keyDown(picker, { key: "Enter" })
+  fireEvent.click(screen.getByRole("option", { name }))
+}
 it("sends a recipient review with selected row reference, never its secret cell", async () => {
   const send = setup(false)
-  await screen.findByText(/Assigned to me/)
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: assigned.profileId + ".2" } })
+  await choose(/Assigned to me/)
   await screen.findByText("Restricted sample")
   fireEvent.click(screen.getByLabelText("sale amount"))
   fireEvent.click(screen.getByLabelText("1"))
@@ -86,8 +93,7 @@ it("sends a recipient review with selected row reference, never its secret cell"
 })
 it("publisher reads selected cells only, never a full task", async () => {
   const send = setup(true)
-  await screen.findByText(/Shared by me/)
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: assigned.profileId + ".2" } })
+  await choose(/Shared by me/)
   const button = await screen.findByText("Acknowledge")
   expect(screen.queryByText("Restricted sample")).toBeNull()
   fireEvent.click(button)

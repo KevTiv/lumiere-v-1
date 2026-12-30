@@ -25,13 +25,13 @@ function marker(label: string) {
 
 export function WorkflowExecutionTrace({ versionName, ...input }: ExecutionInput & { versionName: string }) {
   const { entries, partial, waiting } = executionTrace(input)
-  return <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-4" aria-label="Execution path">
+  return <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)" aria-label="Execution path">
     <div className="flex flex-wrap items-baseline justify-between gap-1">
       <h3 className="text-sm font-semibold">Execution path</h3>
       <span className="text-xs text-muted-foreground">Times in UTC</span>
     </div>
     {versionName && <p className="break-words text-sm text-muted-foreground">{versionName}</p>}
-    {waiting && <div className="flex items-center gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-sm">
+    {waiting && <div className="flex items-center gap-2 rounded-(--panel-radius) bg-warning/10 p-(--panel-padding) text-sm">
       <Clock aria-hidden className="size-4 shrink-0 text-warning" />
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{waiting.status}</p>

@@ -140,7 +140,7 @@ export function ChartEmpty({ label = "No data for this period yet.", className }
     <div
       className={
         className ??
-        "flex h-56 items-center justify-center rounded-lg border border-dashed border-border text-sm text-muted-foreground"
+        "flex h-56 items-center justify-center rounded-(--panel-radius) border border-dashed border-border text-sm text-muted-foreground"
       }
     >
       {label}

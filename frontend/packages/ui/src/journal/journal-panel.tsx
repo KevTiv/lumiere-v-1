@@ -486,7 +486,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
       aria-label={t("ui.journal.title")}
       data-testid="journal-panel"
       className={cn(
-        "fixed bg-background/95 backdrop-blur-xl border border-border rounded-lg shadow-2xl z-50 flex flex-col overflow-hidden",
+        "fixed bg-background/95 backdrop-blur-xl border border-border rounded-(--panel-radius) shadow-2xl z-50 flex flex-col overflow-hidden",
         "transition-shadow duration-200",
         isDragging && "shadow-2xl shadow-warning/20"
       )}
@@ -743,7 +743,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                           <Badge
                             key={tag}
                             variant="secondary"
-                            className="h-auto min-h-5 max-w-full cursor-pointer gap-1 whitespace-normal px-1.5 py-0 text-[11px] hover:bg-destructive/20"
+                            className="h-auto min-h-5 max-w-full cursor-pointer gap-1 whitespace-normal px-1.5 py-0 text-xs hover:bg-destructive/20"
                             onClick={() => handleRemoveTag(tag)}
                           >
                             #{tag}
@@ -810,19 +810,19 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
           )}
 
           {/* Notes list */}
-          <div className="space-y-2 p-4">
+          <div className="space-y-2 p-(--panel-padding)">
             {filteredNotes.length === 0 ? (
               <div className="text-center py-12">
                 <StickyNote className="h-10 w-10 mx-auto text-muted-foreground/30 mb-3" />
                 <p className="text-sm text-muted-foreground">{t("ui.journal.empty.title")}</p>
-                <p className="text-xs text-muted-foreground/70">{t("ui.journal.empty.description")}</p>
+                <p className="text-xs text-muted-foreground">{t("ui.journal.empty.description")}</p>
               </div>
             ) : (
               filteredNotes.map((note) => (
                 <div
                   key={note.id}
                   className={cn(
-                    "p-3 rounded-lg border transition-colors",
+                    "p-(--panel-padding) rounded-(--panel-radius) bg-muted/30 transition-colors",
                     note.status === "resolved" && "opacity-60",
                     note.status === "archived" && "opacity-40",
                     noteTypeConfig[note.type].bgColor
@@ -834,7 +834,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[11px]">
+                        <Badge variant="outline" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-xs">
                           {noteTypeLabels[note.type]}
                         </Badge>
                         {note.priority !== "normal" && (
@@ -863,7 +863,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                       {note.tags.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1">
                           {note.tags.map((tag) => (
-                            <Badge key={tag} variant="secondary" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[11px]">
+                            <Badge key={tag} variant="secondary" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-xs">
                               #{tag}
                             </Badge>
                           ))}

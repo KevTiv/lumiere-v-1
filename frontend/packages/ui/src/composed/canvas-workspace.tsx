@@ -83,7 +83,7 @@ export function CanvasWorkspace({
           <X aria-hidden="true" />
         </Button>
       </div>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere]" data-slot="canvas-controls-body">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-(--panel-padding) [overflow-wrap:anywhere]" data-slot="canvas-controls-body">
         {controls}
       </div>
     </aside>

@@ -92,6 +92,8 @@ export interface FieldPermissionsEditorProps {
   roleId: string
   roleName: string
   canEdit: boolean
+  /** Reports whether the ticked fields differ from the saved rule. */
+  onDirtyChange?: (dirty: boolean) => void
   className?: string
 }
 
@@ -100,6 +102,7 @@ export function FieldPermissionsEditor({
   roleId,
   roleName,
   canEdit,
+  onDirtyChange,
   className,
 }: FieldPermissionsEditorProps) {
   const { t } = useTranslation()
@@ -158,6 +161,14 @@ export function FieldPermissionsEditor({
       setSelectedFields(new Set(availableColumns))
     }
   }, [rules, resourceKey, availableColumns])
+
+  const savedRule = rules.find((row) => resourceMatchesRow(resourceKey, String(row.resource ?? "")))
+  const savedFields = new Set(savedRule ? allowedFieldsFromRow(savedRule) : availableColumns)
+  const dirty = !loading && (selectedFields.size !== savedFields.size || [...selectedFields].some((field) => !savedFields.has(field)))
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
 
   const toggleField = (field: string) => {
     setSelectedFields((prev) => {
@@ -256,7 +267,7 @@ export function FieldPermissionsEditor({
         {loading ? (
           <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto rounded-md border p-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
             {availableColumns.map((col) => (
               <label key={col} className="flex items-center gap-2 text-sm cursor-pointer">
                 <Checkbox

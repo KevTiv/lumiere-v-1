@@ -788,11 +788,11 @@ function DocumentPageLoaded({
               aria-label={t('documents.page.summary', { defaultValue: 'File details' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('documents.page.summary', { defaultValue: 'File details' })}
                 </h2>
               </div>
-              <dl className="divide-y divide-divider px-4 text-[13px]">
+              <dl className="divide-y divide-divider px-4 text-sm">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t('documents.page.folder', { defaultValue: 'Folder' })}</dt>
                   <dd className="min-w-0 truncate text-right font-medium text-foreground">{locationLabel}</dd>
@@ -846,11 +846,11 @@ function DocumentPageLoaded({
               aria-label={t('common.related', { defaultValue: 'Related' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('common.related', { defaultValue: 'Related' })}
                 </h2>
               </div>
-              <div className="divide-y divide-divider text-[13px]">
+              <div className="divide-y divide-divider text-sm">
                 <button
                   type="button"
                   onClick={() => setActiveTab('versions')}
@@ -900,7 +900,7 @@ function DocumentPageLoaded({
                   </div>
                 ) : null}
                 {isHeld ? (
-                  <div className="rounded-md border p-3 text-sm" data-testid="document-legal-hold-row">
+                  <div className="rounded-(--panel-radius) border p-(--panel-padding) text-sm" data-testid="document-legal-hold-row">
                     <p className="font-medium">{t('documents.page.legalHoldActive', { defaultValue: 'Legal hold' })}</p>
                     {holdReason ? <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{t('documents.page.holdReason', { defaultValue: 'Reason' })}: {holdReason}</p> : null}
                     {holdDate != null ? (

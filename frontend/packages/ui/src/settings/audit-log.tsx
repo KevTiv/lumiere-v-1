@@ -173,7 +173,7 @@ export function AuditLog() {
             />
           </div>
           <Select value={actionFilter} onValueChange={setActionFilter}>
-            <SelectTrigger className="w-40" data-testid="audit-log-filter">
+            <SelectTrigger className="w-auto min-w-40" data-testid="audit-log-filter">
               <Filter className="h-4 w-4 mr-2" />
               <SelectValue placeholder={t("settings.auditLog.filter")} />
             </SelectTrigger>
@@ -256,7 +256,7 @@ export function AuditLog() {
                 <div
                   key={log.id}
                   data-testid={`audit-log-entry-${log.id}`}
-                  className="flex items-start justify-between p-4 hover:bg-muted/50 transition-colors"
+                  className="flex items-start justify-between px-(--panel-padding) py-(--item-padding) hover:bg-muted/50 transition-colors"
                 >
                   <div className="flex items-start gap-4">
                     <div className={cn("p-2 rounded-lg", actionPillClass(actionKey))}>

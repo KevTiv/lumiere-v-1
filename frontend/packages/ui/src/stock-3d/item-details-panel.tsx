@@ -165,7 +165,7 @@ export function ItemDetailsPanel({ className, getLotAction }: ItemDetailsPanelPr
               <div className="flex items-center gap-2">
                 <p
                   className={cn(
-                    'text-lg font-semibold',
+                    'text-xl font-semibold',
                     isLowStock ? 'text-destructive' : 'text-foreground',
                   )}
                 >

@@ -167,7 +167,7 @@ export function WorkflowVersionDiagram({
             onSelectEdge={(key) => setSelected({ type: "edge", key })}
           />
           {step || transition ? (
-            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-md border p-3 break-words">
+            <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-(--panel-radius) border p-(--panel-padding) break-words">
               <dt className="text-muted-foreground">{t("workflows.diagram.key", { defaultValue: "Key" })}</dt>
               <dd>{step?.key ?? transition?.key}</dd>
               {step ? (

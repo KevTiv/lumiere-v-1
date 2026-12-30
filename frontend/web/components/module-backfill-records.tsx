@@ -476,7 +476,7 @@ function SavedRecord({
   const fields = moduleBackfillSavedFields(record.facts, (key) => t(key))
   return (
     <div className="space-y-4">
-      <dl className="grid gap-x-4 gap-y-3 rounded-md border border-border px-3 py-3 sm:grid-cols-2">
+      <dl className="grid gap-x-4 gap-y-3 rounded-(--panel-radius) border border-border px-3 py-3 sm:grid-cols-2">
         <div>
           <dt className="text-xs font-medium text-muted-foreground">
             {t({
@@ -537,8 +537,8 @@ function SavedRecord({
       </dl>
       <HistoryFieldDiff fields={fields} />
       {record.facts.kind === 'shop_sale' && record.facts.duplicateApprovals?.length ? (
-        <section className="space-y-2 rounded-md border p-3">
-          <h3 className="text-sm font-medium">{t('moduleRecords.savedDuplicateApprovals')}</h3>
+        <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
+          <h3 className="text-sm font-semibold">{t('moduleRecords.savedDuplicateApprovals')}</h3>
           <ul className="space-y-2">
             {record.facts.duplicateApprovals.map(({ approvedAt, note, recordIds }) => (
               <li key={approvedAt} className="space-y-1 text-sm">

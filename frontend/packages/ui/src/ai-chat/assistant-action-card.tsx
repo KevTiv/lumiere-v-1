@@ -51,7 +51,7 @@ export function AssistantActionCard({
     >
       <header className="space-y-(--control-padding-y)">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <h3 className="min-w-0 flex-1 text-sm font-medium leading-5">
+          <h3 className="min-w-0 flex-1 text-sm font-semibold leading-5">
             {title}
           </h3>
           {status ? (

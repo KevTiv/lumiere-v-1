@@ -153,7 +153,7 @@ function VocabularyPanel({ scope, initialTerm }: { scope: DictionaryScope; initi
     }
   }
   return (
-    <section className="space-y-3 rounded-(--control-radius) border p-4 text-sm">
+    <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <p>{t("productVocabulary.description")}</p>
       {message && <p role="status">{message}</p>}
       {query.isError ? (

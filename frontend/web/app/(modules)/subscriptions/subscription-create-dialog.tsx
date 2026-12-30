@@ -61,8 +61,8 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
     const customer = customers.find((row) => String(row.id) === String(order?.partnerId) && String(row.organizationId ?? row.organization_id) === String(scope.organizationId));
     const currency = currencies.find((row) => String(row.id) === String(order?.currencyId));
     const orderLabel = order ? String(order.reference ?? order.id) : t('subscriptions.workflow.notSelected');
-    return <section className="space-y-4 rounded-lg border p-4" aria-label={t('subscriptions.workflow.review')}>
-      <h3 className="font-medium">{t('subscriptions.workflow.review')}</h3>
+    return <section className="space-y-4 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t('subscriptions.workflow.review')}>
+      <h3 className="font-semibold">{t('subscriptions.workflow.review')}</h3>
       <dl className="space-y-3 text-sm [&_dd]:break-words [&_dt]:text-muted-foreground">
         <div><dt>{t('subscriptions.workflow.steps.order')}</dt><dd>{orderLabel}</dd></div>
         <div><dt>{t('subscriptions.workflow.steps.plan')}</dt><dd>{String(plan?.name ?? t('subscriptions.workflow.notSelected'))}</dd></div>
@@ -91,7 +91,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
             role="alert"
             aria-labelledby="subscription-discard-title"
             aria-describedby="subscription-discard-desc"
-            className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/35 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
           >
             <div className="min-w-0 space-y-0.5">
               <p id="subscription-discard-title" className="text-sm font-medium text-foreground">{t('common.discardChanges.title')}</p>
@@ -106,7 +106,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
         {needsSetup ? <>
           <ErpModalBody>
             {!verified ? <><SubscriptionSourceNotice state={sourceState} /><Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button></> : <>
-              <h3 className="font-medium">{t('subscriptions.workflow.setupNeeded')}</h3>
+              <h3 className="font-semibold">{t('subscriptions.workflow.setupNeeded')}</h3>
               {missingOrder && <p className="text-sm">{t('subscriptions.workflow.missingOrder')}</p>}
               {missingPlan && <p className="text-sm">{t('subscriptions.workflow.missingPlan')}</p>}
               <div className="flex flex-wrap items-center gap-2">

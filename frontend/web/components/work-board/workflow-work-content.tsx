@@ -585,7 +585,7 @@ export function WorkflowWorkContent({
         </div>
       )}
       {query.isError ? (
-        <div role="alert" className="rounded-lg border border-destructive p-4">
+        <div role="alert" className="rounded-(--panel-radius) border border-destructive px-(--panel-padding) py-(--item-padding)">
           <p>{t("workBoard.readFailed")}</p>
           <p className="text-sm">{query.error.message}</p>
         </div>
@@ -653,7 +653,7 @@ export function WorkflowWorkContent({
               }}
             />
           ) : rows.length > 0 ? (
-            <div className="overflow-x-auto rounded-lg border">
+            <div className="overflow-x-auto rounded-(--panel-radius) border">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b bg-muted/40">

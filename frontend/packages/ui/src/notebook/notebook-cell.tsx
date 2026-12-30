@@ -102,7 +102,7 @@ export function NotebookCellComponent({
       case "running": return "bg-info"
       case "success": return "bg-success"
       case "error": return "bg-destructive"
-      default: return "bg-muted-foreground/30"
+      default: return "bg-muted-foreground"
     }
   }
 
@@ -116,7 +116,7 @@ export function NotebookCellComponent({
         )
       case "error":
         return (
-          <pre className="text-xs text-destructive whitespace-pre-wrap font-mono bg-destructive/10 p-2 rounded">
+          <pre className="text-xs text-destructive whitespace-pre-wrap font-mono bg-destructive/10 p-2 rounded-(--panel-radius)">
             {output.content}
           </pre>
         )
@@ -149,11 +149,11 @@ export function NotebookCellComponent({
         )
       case "chart":
         return (
-          <div className="bg-muted/30 rounded-lg p-4 flex items-center justify-center min-h-[200px]">
+          <div className="bg-muted/30 rounded-(--panel-radius) p-(--panel-padding) flex items-center justify-center min-h-[200px]">
             <div className="text-center text-muted-foreground">
-              <div className="text-4xl mb-2">📊</div>
+              <div className="text-2xl mb-2">📊</div>
               <p className="text-xs">Chart visualization</p>
-              <p className="text-xs text-muted-foreground/60">{output.content}</p>
+              <p className="text-xs text-muted-foreground">{output.content}</p>
             </div>
           </div>
         )
@@ -165,7 +165,7 @@ export function NotebookCellComponent({
   return (
     <div
       className={cn(
-        "group relative border rounded-lg transition-[border-color,box-shadow]",
+        "group relative border rounded-(--panel-radius) transition-[border-color,box-shadow]",
         isSelected ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground/50"
       )}
       onClick={onSelect}
@@ -176,7 +176,7 @@ export function NotebookCellComponent({
           <GripVertical className="h-3.5 w-3.5 text-muted-foreground cursor-grab" />
           <div className={cn("w-2 h-2 rounded-full", getStatusColor())} />
           {cell.executionCount !== undefined && (
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
               [{cell.executionCount}]
             </span>
           )}
@@ -258,7 +258,7 @@ export function NotebookCellComponent({
       </div>
 
       {/* Cell content */}
-      <div className={cell.type === "code" ? "" : "p-3"}>
+      <div className={cell.type === "code" ? "" : "p-(--panel-padding)"}>
         {cell.type === "code" ? (
           <CodeMirrorEditor
             value={cell.content}
@@ -274,7 +274,7 @@ export function NotebookCellComponent({
             onKeyDown={handleKeyDown}
             onBlur={() => setIsEditing(false)}
             onFocus={() => setIsEditing(true)}
-            className="field-sizing-fixed min-h-0 rounded-none border-none bg-transparent p-0 font-sans text-xs shadow-none resize-none placeholder:text-muted-foreground/50 focus-visible:ring-0 md:text-xs dark:bg-transparent"
+            className="field-sizing-fixed min-h-0 rounded-none border-none bg-transparent p-0 font-sans text-xs shadow-none resize-none placeholder:text-muted-foreground focus-visible:ring-0 md:text-xs dark:bg-transparent"
             placeholder="Enter markdown..."
             rows={Math.max(3, cell.content.split("\n").length)}
           />
@@ -286,7 +286,7 @@ export function NotebookCellComponent({
             {cell.content ? (
               <MarkdownView value={cell.content} className="[&_.ProseMirror]:text-xs" />
             ) : (
-              <span className="text-muted-foreground/50">Enter markdown...</span>
+              <span className="text-muted-foreground">Enter markdown...</span>
             )}
           </div>
         )}
@@ -294,7 +294,7 @@ export function NotebookCellComponent({
 
       {/* Output section */}
       {cell.outputs.length > 0 && showOutput && (
-        <div className="space-y-2 border-t border-divider bg-muted/20 p-3">
+        <div className="space-y-2 border-t border-divider bg-muted/20 p-(--panel-padding)">
           {cell.outputs.map((output) => (
             <div key={output.id}>
               {renderOutput(output)}

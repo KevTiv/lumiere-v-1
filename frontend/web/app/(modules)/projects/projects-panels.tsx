@@ -55,7 +55,7 @@ export function ProjectGanttPanel({
   return (
     <div className="space-y-(--section-gap) p-1">
       <div>
-        <h2 className="text-lg font-semibold">{t("projects.gantt.title")}</h2>
+        <h2 className="text-base font-semibold">{t("projects.gantt.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("projects.gantt.description")}</p>
       </div>
       {rows.length === 0 ? (
@@ -65,7 +65,7 @@ export function ProjectGanttPanel({
           role="region"
           aria-label={t("projects.gantt.title")}
           tabIndex={0}
-          className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="overflow-x-auto rounded-(--panel-radius) border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <table className="w-full text-sm">
             <thead>
@@ -221,7 +221,7 @@ export function ResourceAllocationPanel({
     <div className="space-y-(--group-gap) p-1">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t("projects.resourceAllocation.title")}</h2>
+          <h2 className="text-base font-semibold">{t("projects.resourceAllocation.title")}</h2>
           <p className="text-sm text-muted-foreground">
             Remaining hours account for approved leave, hours worked and outstanding bookings.
             Time logged against a booking reduces the hours still booked.
@@ -257,7 +257,7 @@ export function ResourceAllocationPanel({
             : "No capacity data yet. A booking, approved leave or a time entry updates these hours."}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="overflow-x-auto rounded-(--panel-radius) border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left">
@@ -302,7 +302,7 @@ export function ResourceAllocationPanel({
         {bookingRows.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("projects.resourceAllocation.emptyMessage")}</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
+          <div className="overflow-x-auto rounded-(--panel-radius) border border-border">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left">
@@ -369,7 +369,7 @@ export function ResourceUtilisationPanel({
   return (
     <div className="space-y-(--section-gap) p-1" data-testid="proj-utilisation-panel">
       <div>
-        <h2 className="text-lg font-semibold">Utilisation</h2>
+        <h2 className="text-base font-semibold">Utilisation</h2>
         <p className="text-sm text-muted-foreground">
           Utilisation compares hours worked with scheduled hours after holidays and approved leave.
         </p>
@@ -379,7 +379,7 @@ export function ResourceUtilisationPanel({
           Log time or refresh utilisation to see hours worked.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="overflow-x-auto rounded-(--panel-radius) border border-border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/40 text-left">

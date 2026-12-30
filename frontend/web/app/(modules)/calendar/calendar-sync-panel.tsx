@@ -236,7 +236,7 @@ export function CalendarSyncPanel({ orgId, scope, scopeKey, timeZone, canWrite }
 
   if (!status && !failed) return null
   return (
-    <section className="mb-3 space-y-2 rounded-lg border px-3 py-2 text-sm" aria-label={title}>
+    <section className="mb-(--section-gap) space-y-2 rounded-(--panel-radius) border px-3 py-2 text-sm" aria-label={title}>
       <div className="flex flex-wrap items-center gap-2">
         <strong className="inline-flex items-center gap-1.5">
           {activeProviderLogo ? <ProviderLogo provider={activeProviderLogo} /> : null}

@@ -113,19 +113,19 @@ export function ChatContextDetails({
   return (
     <>
       <section className="space-y-2 border-b px-4 py-3">
-        <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.workspace.modules")}</h4>
+        <h4 className="text-xs font-semibold text-muted-foreground">{t("aiChat.workspace.modules")}</h4>
         <p className="text-sm font-medium capitalize [overflow-wrap:anywhere]">{moduleLabel ?? t("aiChat.workspace.noModule", { defaultValue: "No active module" })}</p>
         {importCompanyLabel ? <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{importCompanyLabel}</p> : null}
         {selectionSummary ? <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{selectionSummary}</p> : null}
       </section>
       {enableFileUpload ? (
         <section className="space-y-2 border-b px-4 py-3">
-          <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.import.filesTitle", { defaultValue: "Import files" })}</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">{t("aiChat.import.filesTitle", { defaultValue: "Import files" })}</h4>
           <ChatFileNames names={importFileNames} />
         </section>
       ) : null}
       <section className="space-y-2 px-4 py-3">
-        <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.deck.selected")}</h4>
+        <h4 className="text-xs font-semibold text-muted-foreground">{t("aiChat.deck.selected")}</h4>
         {selectedSkills.length ? (
           <ul className="space-y-1 text-sm">
             {selectedSkills.map(skill => <li key={skill.id} className="[overflow-wrap:anywhere]">{skill.label}</li>)}
@@ -160,7 +160,7 @@ export function ChatThreadAlerts({
     <>
       {sendError || (turnProjection?.settled && "error" in turnProjection) ? <p role="alert" className="break-words text-sm text-destructive">{t("aiChat.requestFailed", { defaultValue: "The assistant request failed. Review the error and your message before sending again." })}</p> : null}
       {guideError ? <p role="alert" className="mb-4 break-words text-sm text-destructive">{guideError}</p> : null}
-      {historySaveFailed ? <p role="alert" className="mb-4 break-words rounded-md border p-3 text-sm">{t("aiChat.historySaveFailed", { defaultValue: "Conversation history may not be available after leaving this page. Your answer is still here. Copy anything you need to keep. This warning does not describe whether a business action completed." })}</p> : null}
+      {historySaveFailed ? <p role="alert" className="mb-(--section-gap) break-words rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">{t("aiChat.historySaveFailed", { defaultValue: "Conversation history may not be available after leaving this page. Your answer is still here. Copy anything you need to keep. This warning does not describe whether a business action completed." })}</p> : null}
       {earlierContextUnavailable || (turnProjection?.settled && "reply" in turnProjection && turnProjection.reply.earlierContextUnavailable) ? <p role="status" className="mb-4 text-sm text-muted-foreground">{t("aiChat.history.earlierUnavailable", { defaultValue: "Earlier context is temporarily unavailable." })}</p> : null}
       {history?.loading ? <p role="status" className="mb-4 text-sm text-muted-foreground">{t("aiChat.history.loadingThread", { defaultValue: "Loading conversation…" })}</p> : null}
       {history?.error || history?.unavailable ? (
