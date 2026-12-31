@@ -320,7 +320,7 @@ export function UserCustomFields({ className }: UserCustomFieldsProps) {
                   <div
                     key={field.fieldId}
                     className={cn(
-                      "flex items-center gap-3 p-3 rounded-lg border transition-colors",
+                      "flex items-center gap-3 px-(--panel-padding) py-(--item-padding) rounded-(--panel-radius) border transition-colors",
                       field.isEnabled
                         ? "bg-card border-border"
                         : "bg-muted/50 border-transparent opacity-60",

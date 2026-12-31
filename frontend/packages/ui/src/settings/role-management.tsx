@@ -392,7 +392,7 @@ export function RoleManagement() {
                   const desc = String(rule.description ?? "")
                   const isActive = rule.isActive !== false
                   return (
-                    <li key={id} className="flex items-start justify-between gap-3 rounded-md border border-border px-3 py-2">
+                    <li key={id} className="flex items-start justify-between gap-3 rounded-(--panel-radius) bg-muted/30 px-3 py-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2 font-medium">
                           <span>
@@ -569,7 +569,7 @@ export function RoleManagement() {
               </Card>
             </div>
 
-            <div className="space-y-2 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]" aria-live="polite">
+            <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm [overflow-wrap:anywhere]" aria-live="polite">
               <h3 className="font-medium">Review permission changes</h3>
               {!!changes.added.length && <p>Adding · {changes.added.join(", ")}</p>}
               {!!changes.removed.length && <p>Removing · {changes.removed.join(", ")}</p>}

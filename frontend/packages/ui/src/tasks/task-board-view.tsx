@@ -280,7 +280,7 @@ export function TaskBoardView({
             const rows = visible.filter((item) => item.columnId === column.id)
             const isCollapsed = collapsed.has(column.id)
             return (
-              <section key={column.id} className="overflow-hidden rounded-xl border border-border bg-card">
+              <section key={column.id} className="overflow-hidden rounded-(--panel-radius) border border-border bg-card">
                 <button
                   type="button"
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-muted/40"

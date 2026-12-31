@@ -54,7 +54,7 @@ export function DemoReadinessView({ checks }: { checks: DemoReadinessCheck[] }) 
         {checks.map((check) => (
           <section
             key={check.name}
-            className="rounded-(--panel-radius) border border-border bg-card p-4 text-card-foreground shadow-2xs"
+            className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-card-foreground shadow-2xs"
           >
             <Link
               className="font-semibold text-foreground transition-colors hover:text-primary hover:underline underline-offset-4"

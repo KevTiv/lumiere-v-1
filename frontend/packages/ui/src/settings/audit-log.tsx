@@ -256,7 +256,7 @@ export function AuditLog() {
                 <div
                   key={log.id}
                   data-testid={`audit-log-entry-${log.id}`}
-                  className="flex items-start justify-between p-4 hover:bg-muted/50 transition-colors"
+                  className="flex items-start justify-between px-(--panel-padding) py-(--item-padding) hover:bg-muted/50 transition-colors"
                 >
                   <div className="flex items-start gap-4">
                     <div className={cn("p-2 rounded-lg", actionPillClass(actionKey))}>
