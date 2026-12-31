@@ -41,7 +41,7 @@ export function MemberAccessPreview({
   return (
     <details
       onToggle={(event) => setExpanded(event.currentTarget.open)}
-      className="rounded-lg border p-3 text-sm"
+      className="rounded-(--panel-radius) border p-(--panel-padding) text-sm"
     >
       <summary className="cursor-pointer font-medium">
         Preview finance access {member.companyId && `· Company ${member.companyId}`}
@@ -68,7 +68,7 @@ export function MemberAccessPreview({
       ) : (
         Object.entries(financeDuties).map(([moduleId, duties]) => (
           <section key={moduleId} className="mt-4">
-            <h4 className="font-medium capitalize">{moduleId}</h4>
+            <h4 className="font-semibold capitalize">{moduleId}</h4>
             {duties.map((duty) => {
               const needs: Requirement[] = [[`module:${moduleId}`, "read"], ...duty.requires]
               const previous = !missingRequirements(needs, before).length

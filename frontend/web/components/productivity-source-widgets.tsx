@@ -8,7 +8,7 @@ import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 function SourceNotice({ state }: { state: ModuleDataState }) {
   const { t } = useTranslation()
   return state.status === "loading"
-    ? <p role="status" className="p-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+    ? <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
     : <ModuleDataNotice state={state} />
 }
 

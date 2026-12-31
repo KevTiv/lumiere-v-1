@@ -127,7 +127,7 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
   return (
     <div className="space-y-8 p-1">
       <section className="space-y-3">
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-semibold">
           {t("hr.performance.cycles.title", {
             defaultValue: "Performance cycles",
           })}
@@ -190,7 +190,7 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-medium">{t("hr.performance.goals.addTitle", { defaultValue: "Add goal" })}</h3>
+        <h3 className="text-sm font-semibold">{t("hr.performance.goals.addTitle", { defaultValue: "Add goal" })}</h3>
         <div className="flex flex-wrap items-end gap-2">
           <Select value={selectedCycleId} onValueChange={setSelectedCycleId}>
             <SelectTrigger className="w-[180px]">
@@ -271,7 +271,7 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-semibold">
           {t("hr.performance.reviews.submitSelfTitle", {
             defaultValue: "Submit review (self)",
           })}
@@ -324,7 +324,7 @@ export function HrPerformancePanel({ organizationId, companyId, employees }: HrP
       </section>
 
       <section className="space-y-3">
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-semibold">
           {t("hr.performance.reviews.completeManagerTitle", {
             defaultValue: "Complete review (manager)",
           })}

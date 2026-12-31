@@ -81,11 +81,11 @@ function Review({
       </Button>
       {open && (
         <section
-          className="mt-2 space-y-2 rounded-md bg-muted/50 p-3"
+          className="mt-2 space-y-2 rounded-(--panel-radius) bg-muted/50 p-(--panel-padding)"
           aria-label={title}
           data-testid="stock-draft-review"
         >
-          <h5 className="font-medium" ref={heading} tabIndex={-1}>
+          <h5 className="font-semibold" ref={heading} tabIndex={-1}>
             {title}
           </h5>
           {sameSource && (

@@ -64,7 +64,7 @@ export function WorkbookRemoteWatch({ companyId, workbookId }: { companyId: stri
 
   return (
     <div className="space-y-2 border-t pt-3">
-      <h4 className="text-sm font-medium">{t("workbookDrive.watch.title")}</h4>
+      <h4 className="text-sm font-semibold">{t("workbookDrive.watch.title")}</h4>
       {watch && (
         <p className="text-sm text-muted-foreground" role="status">
           {!watch.available ? t("workbookDrive.watch.unavailable")

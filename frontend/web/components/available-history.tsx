@@ -131,7 +131,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
   return <section className="min-w-0 space-y-5" aria-label={t("availableHistory.title", { defaultValue: "Available source history" })}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 space-y-1">
-        <h2 className="text-lg font-semibold">{t("availableHistory.title", { defaultValue: "Available source history" })}</h2>
+        <h2 className="text-base font-semibold">{t("availableHistory.title", { defaultValue: "Available source history" })}</h2>
         <p className="max-w-3xl text-sm text-muted-foreground">{t("availableHistory.description", { defaultValue: "Inspect dates, original rows and review decisions from your onboarding files. Confirmed source values still need their business import before they appear in sales, expenses or stock balances." })}</p>
       </div>
       <Button variant="outline" onClick={refresh} disabled={!enabled || coverageQuery.isFetching || rowsQuery.isFetching}>{t("common.refresh", { defaultValue: "Refresh" })}</Button>
@@ -145,7 +145,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
             [stateLabel("confirmed"), coverage.totals.states.confirmed],
             ...(importProgress ? [[t("availableHistory.imported"), importProgress.imported] as const] : []),
             [stateLabel("excluded"), coverage.totals.states.excluded],
-          ].map(([label, count]) => <div className="rounded-lg border p-3" key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{count}</p></div>)}
+          ].map(([label, count]) => <div className="rounded-(--panel-radius) border p-(--panel-padding)" key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{count}</p></div>)}
         </div>
         {importProgress && coverage.totals.total > 0 ? <div className="space-y-1 text-sm">
           <p className="font-medium">{nextStep(coverage.totals.states, importProgress)}</p>
@@ -157,7 +157,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
           <p className="text-xs text-muted-foreground">{t("availableHistory.calendarDates", { defaultValue: "Source dates retain their calendar day. Upload dates do not replace unknown business dates. A gap means no dated source was found; it does not establish a zero balance." })}</p>
           <p className="text-xs text-muted-foreground">{t("availableHistory.bucketMeaning", { defaultValue: "Year and month counts use each observation's starting date. Period observations are counted once. Coverage describes all saved source rows for this company." })}</p>
         </div>
-        {coverage.totals.total === 0 && datasets.length === 0 ? <p role="status" className="rounded-lg border p-4 text-sm">{t("availableHistory.empty", { defaultValue: "No saved source history is available for this company yet. Save source files or an import preview to begin." })}</p> : <details className="min-w-0 rounded-lg border p-3" open>
+        {coverage.totals.total === 0 && datasets.length === 0 ? <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">{t("availableHistory.empty", { defaultValue: "No saved source history is available for this company yet. Save source files or an import preview to begin." })}</p> : <details className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding)" open>
           <summary className="cursor-pointer font-medium">{t("availableHistory.datasets", { defaultValue: "Source datasets" })}</summary>
           <Table pagination={false} className="mt-3 [&_td:nth-child(n+3):nth-child(-n+7)]:text-right [&_td:nth-child(n+3):nth-child(-n+7)]:tabular-nums [&_th:nth-child(n+3):nth-child(-n+7)]:text-right">
             <TableHeader><TableRow>
@@ -173,7 +173,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
             <TableCell className="min-w-64 max-w-sm whitespace-normal">
               <p className="font-medium [overflow-wrap:anywhere]">{dataset.title}</p>
               <FileIdentity fileName={dataset.sourceFile} />
-              {importProgress ? <p className="mt-1 text-xs text-muted-foreground">{nextStep(dataset.states, importProgress.datasets.get(dataset.id) ?? { imported: 0, blocked: 0 })}</p> : null}
+              {importProgress ? <p className="mt-1 text-xs text-muted-foreground">{nextStep(dataset.states, importProgress.datasets.get(dataset.id) ?? { imported: 0, blocked: 0, pending: 0 })}</p> : null}
             </TableCell>
             <TableCell className="whitespace-normal">{rangeLabel(dataset.minDate, dataset.maxDate)}</TableCell>
             <TableCell>{dataset.total}</TableCell><TableCell>{dataset.states.needs_review}</TableCell><TableCell>{dataset.states.confirmed}</TableCell><TableCell>{dataset.states.excluded}</TableCell><TableCell>{dataset.undated}</TableCell>
@@ -187,8 +187,8 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
         </details>}
       </> : null}
 
-      {!coverageError ? <div className="grid min-w-0 gap-3 rounded-lg border p-3 sm:grid-cols-2 xl:grid-cols-3">
-        <h3 ref={rowFilters} tabIndex={-1} className="scroll-mt-6 font-medium sm:col-span-2 xl:col-span-3">
+      {!coverageError ? <div className="grid min-w-0 gap-3 rounded-(--panel-radius) border p-(--panel-padding) sm:grid-cols-2 xl:grid-cols-3">
+        <h3 ref={rowFilters} tabIndex={-1} className="scroll-mt-6 font-semibold sm:col-span-2 xl:col-span-3">
           {t("availableHistory.filterRows", { defaultValue: "Filter source rows" })}
         </h3>
         <label className="flex items-center gap-2 text-sm sm:col-span-2 xl:col-span-3" htmlFor={`${controlId}-verified`}>
@@ -227,7 +227,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
       </div> : null}
 
       {coverageError ? null : coverageLoading || rowsLoading ? <p role="status">{t("availableHistory.loadingRows", { defaultValue: "Loading source rows…" })}</p> : rowsError ? errorNotice(rowsError) : rowsQuery.data ? <div className="space-y-3">
-        <h3 className="font-medium">{t("availableHistory.loadedRows", { defaultValue: "{{count}} source rows loaded", count: rows.length })}</h3>
+        <h3 className="font-semibold">{t("availableHistory.loadedRows", { defaultValue: "{{count}} source rows loaded", count: rows.length })}</h3>
         {!rows.length ? <p role="status" className="text-sm text-muted-foreground">{t("availableHistory.noMatches", { defaultValue: "No saved source rows match these filters." })}</p> : <Table pagination={false}><TableHeader><TableRow>
           <TableHead>{t("availableHistory.businessDate", { defaultValue: "Business date" })}</TableHead><TableHead>{t("availableHistory.item", { defaultValue: "Item" })}</TableHead><TableHead>{t("availableHistory.reviewState", { defaultValue: "Review status" })}</TableHead><TableHead>{t("availableHistory.source", { defaultValue: "Source" })}</TableHead><TableHead>{t("availableHistory.interpretation", { defaultValue: "Interpretation" })}</TableHead>
         </TableRow></TableHeader><TableBody>{rowPager.pageRows.map((row) => <HistoryRowView key={row.id} row={row} stateLabel={stateLabel(row.state)} dateLabel={dateLabel} verifiedOnly={filters.verifiedOnly === true} selectedRowId={filters.rowId} />)}</TableBody></Table>}

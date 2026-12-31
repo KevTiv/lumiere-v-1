@@ -3,7 +3,7 @@
 import { PowerListToolbar, type PowerListTools } from "./power-list-toolbar"
 import { useWorkspaceView } from "../lib/power-view"
 import { Children, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react"
-import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react"
+import { ChevronLeft, ChevronRight, Settings } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/collapsible"
@@ -25,7 +25,7 @@ export function ListToolbar({
         if (!details.isCanceled) setExpanded(value)
       }}
       className={cn(
-        "@container/list-toolbar ui-list-toolbar flex min-w-0 flex-col gap-2 rounded-(--panel-radius) border border-border/60 p-2.5 [overflow-wrap:anywhere]",
+        "@container/list-toolbar ui-list-toolbar flex min-w-0 flex-col gap-2 rounded-(--panel-radius) border border-border p-2.5 [overflow-wrap:anywhere]",
         className,
       )}
       {...props}
@@ -348,7 +348,7 @@ export function ListToolbarSettingsTrigger() {
     <CollapsibleTrigger
       render={<Button variant="outline" size="icon-sm" aria-label={label} title={label} />}
     >
-      <Settings2 aria-hidden />
+      <Settings aria-hidden />
     </CollapsibleTrigger>
   )
 }
@@ -363,7 +363,7 @@ export function ListToolbarSettings({
       keepMounted
       role="region"
       aria-label={t("common.listToolbar.viewSettings", { defaultValue: "View settings" })}
-      className={cn("flex min-w-0 flex-col gap-3 rounded-lg border bg-muted/20 p-3", className)}
+      className={cn("flex min-w-0 flex-col gap-3 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)", className)}
       {...props}
     />
   )

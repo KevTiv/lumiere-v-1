@@ -322,7 +322,7 @@ export function GeneralLedgerView({
                   onClick={() => clearUrlFilter(key)}
                 >
                   {key}: {value}
-                  <X className="ml-2 h-3 w-3" />
+                  <X className="ml-2 size-3.5" />
                 </Button>
               ))}
             </div>
@@ -452,7 +452,7 @@ export function GeneralLedgerView({
           {selectedMove && selected && (
             <>
               <ErpModalHeader>
-                <DialogTitle className="text-lg leading-snug [overflow-wrap:anywhere]">
+                <DialogTitle className="text-base leading-snug [overflow-wrap:anywhere]">
                   {selectedMove.name || `#${selectedMove.id}`}
                 </DialogTitle>
                 <DialogDescription className="flex flex-wrap items-center gap-2">
@@ -480,7 +480,7 @@ export function GeneralLedgerView({
                     value={selected.partner}
                   />
                 </dl>
-                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-lg border bg-muted/30 p-(--panel-padding) @xs:grid-cols-2 @lg:grid-cols-3">
+                <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding) @xs:grid-cols-2 @lg:grid-cols-3">
                   {selected.paymentApplies ? (
                     <>
                       <LedgerDetail
@@ -532,7 +532,7 @@ export function GeneralLedgerView({
                     aria-labelledby="ledger-entry-lines"
                     className="min-w-0 space-y-2"
                   >
-                    <h3 id="ledger-entry-lines" className="font-medium">
+                    <h3 id="ledger-entry-lines" className="font-semibold">
                       {t("accounting.tabs.moveLines")}
                     </h3>
                     <ErpDataGrid

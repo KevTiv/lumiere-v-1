@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "@lumiere/ui/components/select"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
+import { useDiscardGuard } from "@lumiere/ui/forms/use-discard-guard"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
@@ -66,6 +67,7 @@ import {
   Trash2,
   UserX,
 } from "lucide-react"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 type AnyRow = EntityRow
 
@@ -369,7 +371,7 @@ export function AuditRulesPanel({ organizationId }: { organizationId: number }) 
       </CardHeader>
       <CardContent className="space-y-4">
         {statusMessage ? (
-          <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          <p role="status" className="rounded-(--panel-radius) bg-success/10 px-3 py-2 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}
@@ -630,7 +632,7 @@ export function UserSessionsPanel({ organizationId }: { organizationId: number }
       </CardHeader>
       <CardContent className="space-y-4">
         {statusMessage ? (
-          <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          <p role="status" className="rounded-(--panel-radius) bg-success/10 px-3 py-2 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}
@@ -933,7 +935,7 @@ export function PrivacyConsentPanel({ organizationId }: { organizationId: number
       </CardHeader>
       <CardContent className="space-y-4">
         {statusMessage ? (
-          <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          <p role="status" className="rounded-(--panel-radius) bg-success/10 px-3 py-2 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}
@@ -1143,6 +1145,19 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
     [usersQuery.data],
   )
 
+  const { requestClose: requestCloseGrant, discardPrompt: grantDiscardPrompt } = useDiscardGuard({
+    open: grantOpen,
+    dirty:
+      subjectType !== "Role" ||
+      // The first role is preselected, so it is not the user's edit.
+      (subjectValue !== "" && subjectValue !== roleOptions[0]?.value) ||
+      resource !== "" ||
+      action !== "Read" ||
+      effect !== "Allow",
+    pending: submitting,
+    onClose: () => setGrantOpen(false),
+  })
+
   const rows = useMemo(
     () =>
       [...((permissionsQuery.data ?? []) as unknown as AnyRow[])].sort(
@@ -1287,16 +1302,16 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
           </span>
           <Link href="/settings?section=users" className="inline-flex items-center gap-1 text-primary hover:underline">
             {t("settings.sections.users.title")}
-            <ExternalLink className="h-3 w-3" aria-hidden />
+            <ExternalLink className="size-3.5" aria-hidden />
           </Link>
           <Link href="/settings?section=roles" className="inline-flex items-center gap-1 text-primary hover:underline">
             {t("settings.sections.roles.title")}
-            <ExternalLink className="h-3 w-3" aria-hidden />
+            <ExternalLink className="size-3.5" aria-hidden />
           </Link>
         </div>
 
         {statusMessage ? (
-          <p role="status" className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
+          <p role="status" className="rounded-(--panel-radius) bg-success/10 px-3 py-2 text-sm text-success">
             {statusMessage}
           </p>
         ) : null}
@@ -1399,9 +1414,9 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
         )}
       </CardContent>
 
-      <Dialog open={grantOpen} onOpenChange={setGrantOpen}>
+      <Dialog open={grantOpen} onOpenChange={(open) => { if (open) setGrantOpen(true); else requestCloseGrant() }}>
         <ErpModalContent size="form">
-          <form onSubmit={(event) => void handleGrant(event)}>
+          <ValidatedForm onSubmit={(event) => void handleGrant(event)}>
             <ErpModalHeader>
               <DialogTitle>
                 {t("settings.adminGovernance.permissions.grantTitle", { defaultValue: "Grant permission" })}
@@ -1412,6 +1427,7 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
                 })}
               </DialogDescription>
             </ErpModalHeader>
+            {grantDiscardPrompt}
             <ErpModalBody>
               <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field>
@@ -1526,14 +1542,14 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
               ) : null}
             </ErpModalBody>
             <ErpModalFooter>
-              <Button type="button" variant="outline" onClick={() => setGrantOpen(false)} disabled={submitting}>
+              <Button type="button" variant="outline" onClick={requestCloseGrant} disabled={submitting}>
                 {t("common.cancel", { defaultValue: "Cancel" })}
               </Button>
               <Button type="submit" disabled={submitting} data-testid="settings-permissions-grant-submit">
                 {t("settings.adminGovernance.permissions.grantButton", { defaultValue: "Grant permission" })}
               </Button>
             </ErpModalFooter>
-          </form>
+          </ValidatedForm>
         </ErpModalContent>
       </Dialog>
 

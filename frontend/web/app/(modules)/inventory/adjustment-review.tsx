@@ -81,7 +81,7 @@ export function AdjustmentReview(props: AdjustmentReviewProps) {
     review.packageId && `${t('inventory.stockPackages.columns.name')} #${review.packageId}`,
   ].filter(Boolean);
   return (
-    <section aria-label={title} className="mb-3 min-w-0 space-y-3 rounded-lg border bg-card p-4 text-sm [overflow-wrap:anywhere]">
+    <section aria-label={title} className="mb-(--section-gap) min-w-0 space-y-3 rounded-(--panel-radius) border bg-card p-(--panel-padding) text-sm [overflow-wrap:anywhere]">
       <header className="space-y-1">
         <h3 className="font-semibold">{title} · {review.name ?? `#${review.id}`}</h3>
         <p className="text-muted-foreground">{details.join(' · ')}</p>

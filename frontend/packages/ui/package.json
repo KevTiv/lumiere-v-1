@@ -120,6 +120,7 @@
     "./app-theme.css": "./src/styles/app-theme.css",
     "./postcss.config": "./postcss.config.mjs",
     "./forms/navigation-guard-context": "./src/forms/navigation-guard-context.ts",
+    "./forms/use-discard-guard": "./src/forms/use-discard-guard.tsx",
     "./forms/use-unsaved-changes-guard": "./src/forms/use-unsaved-changes-guard.ts",
     "./ai-chat/import-task-status-card": "./src/ai-chat/import-task-status-card.tsx",
     "./lib/rbac-context": "./src/lib/rbac-context.tsx",

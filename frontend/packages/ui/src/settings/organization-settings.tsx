@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
-import { Building, Save, Loader2, Cloud, MessageCircle, ExternalLink, Upload, Trash2 } from "lucide-react"
+import { Building, Save, Cloud, MessageCircle, ExternalLink, Upload, Trash2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import {
   useDelegatedAdminScopes,
   useGrantDelegatedAdminScope,
@@ -428,11 +429,11 @@ export function OrganizationSettings({
   return (
     <div className="space-y-(--group-gap)">
       <div className="flex items-center gap-4">
-        <div className="p-3 rounded-lg bg-primary/10">
-          <Building className="h-6 w-6 text-primary" />
+        <div className="p-(--panel-padding) rounded-(--panel-radius) bg-primary/10">
+          <Building className="size-5 text-primary" />
         </div>
         <div>
-          <h2 className="text-xl font-semibold">{t("settings.organization.title")}</h2>
+          <h2 className="text-base font-semibold">{t("settings.organization.title")}</h2>
           <p className="text-muted-foreground">{t("settings.organization.description")}</p>
         </div>
       </div>
@@ -477,7 +478,7 @@ export function OrganizationSettings({
             <Button onClick={handleUpdateOrganization} disabled={isLoading} variant="outline" size="sm">
               {isLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Spinner aria-hidden="true" className="mr-2" />
                   {t("common.saving")}
                 </>
               ) : (
@@ -532,7 +533,7 @@ export function OrganizationSettings({
                 </div>
 
                 <div className="border-t border-divider pt-4 space-y-3">
-                  <h4 className="text-sm font-medium">{t("settings.organization.company.hierarchyTitle")}</h4>
+                  <h4 className="text-sm font-semibold">{t("settings.organization.company.hierarchyTitle")}</h4>
                   <div
                     className={cn(
                       "max-w-xl",
@@ -565,7 +566,7 @@ export function OrganizationSettings({
                 </div>
 
                 <div className="border-t border-divider pt-4 space-y-3">
-                  <h4 className="text-sm font-medium">{t("settings.organization.company.createTitle")}</h4>
+                  <h4 className="text-sm font-semibold">{t("settings.organization.company.createTitle")}</h4>
                   <p className="text-sm text-muted-foreground">{t("settings.organization.company.createHint")}</p>
                   <div
                     className={cn("max-w-xl", createCompany.isPending && "pointer-events-none opacity-50")}
@@ -951,7 +952,7 @@ export function OrganizationSettings({
                       return (
                         <li
                           key={scopeId}
-                          className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2"
+                          className="flex items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/30 px-3 py-2"
                         >
                           <div>
                             <div className="font-medium">{strVal(companyName)}</div>
@@ -1035,7 +1036,7 @@ export function OrganizationSettings({
                   >
                     {executeRetentionPurge.isPending ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <Spinner aria-hidden="true" className="mr-2" />
                         {t("settings.organization.privacy.retentionPurgeRunning")}
                       </>
                     ) : (
@@ -1179,14 +1180,14 @@ export function OrganizationSettings({
         </CardHeader>
         <CardContent className="space-y-(--group-gap)">
           {/* Google Drive Integration */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-4 border border-border rounded-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-(--panel-padding) bg-muted/30 rounded-(--panel-radius)">
             <div className="flex items-start gap-4">
               <div className="p-2 rounded-md bg-info/10">
                 <Cloud className="h-5 w-5 text-info" />
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <h4 className="font-medium">{t("settings.organization.integrations.googleDrive.title")}</h4>
+                  <h4 className="font-semibold">{t("settings.organization.integrations.googleDrive.title")}</h4>
                   <Badge variant="secondary">
                     {t("settings.organization.integrations.vaultManaged", { defaultValue: "Secret reference required" })}
                   </Badge>
@@ -1218,14 +1219,14 @@ export function OrganizationSettings({
           </div>
 
           {/* WhatsApp Integration */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-4 border border-border rounded-lg">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between p-(--panel-padding) bg-muted/30 rounded-(--panel-radius)">
             <div className="flex items-start gap-4">
               <div className="p-2 rounded-md bg-success/10">
                 <MessageCircle className="h-5 w-5 text-success" />
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <h4 className="font-medium">{t("settings.organization.integrations.whatsapp.title")}</h4>
+                  <h4 className="font-semibold">{t("settings.organization.integrations.whatsapp.title")}</h4>
                   <Badge variant="secondary">
                     {t("settings.organization.integrations.vaultManaged", { defaultValue: "Secret reference required" })}
                   </Badge>
@@ -1262,7 +1263,7 @@ export function OrganizationSettings({
         <Button onClick={handleSave} disabled={isLoading} size="lg">
           {isLoading ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Spinner aria-hidden="true" className="mr-2" />
               {t("common.saving")}
             </>
           ) : (

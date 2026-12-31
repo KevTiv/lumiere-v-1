@@ -113,7 +113,7 @@ export function ChatHistoryPanel({
   const filterId = useId()
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="space-y-3 border-b p-3">
+      <div className="space-y-3 border-b p-(--panel-padding)">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowLeft aria-hidden="true" />
@@ -222,7 +222,7 @@ export function ChatHistoryPanel({
         {sections.map(({ label, rows }) => (
           <section key={label} className="min-w-0">
             {label ? (
-              <h4 className="flex items-center justify-between gap-2 px-2.5 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+              <h4 className="flex items-center justify-between gap-2 px-2.5 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
                 <span className="truncate">{label}</span>
                 <span className="tabular-nums">{rows.length}</span>
               </h4>

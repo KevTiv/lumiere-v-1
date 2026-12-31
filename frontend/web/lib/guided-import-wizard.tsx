@@ -445,7 +445,7 @@ const ScopedGuidedImportWizard = forwardRef<GuidedImportWizardHandle, GuidedImpo
   return (
     <div className="rounded-(--panel-radius) border p-(--panel-padding) space-y-(--section-gap)" data-testid="guided-import-wizard">
       <div>
-        <h3 className="text-sm font-medium">{t("settings.import.title", "Guided data import")}</h3>
+        <h3 className="text-sm font-semibold">{t("settings.import.title", "Guided data import")}</h3>
         <p className="text-xs text-muted-foreground">{stepLabel}</p>
       </div>
 

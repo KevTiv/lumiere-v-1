@@ -6,7 +6,7 @@ import {
   useConfirmStockPackage,
   useDoneStockPackage,
 } from '@lumiere/query-hooks/hooks/inventory';
-import { CheckCircle, ListChecks } from 'lucide-react';
+import { CheckCircle2, ListChecks } from 'lucide-react';
 import type { InventoryTab, ScalarId } from './inventory-tab-actions';
 
 interface StockPackageTabActionsOptions {
@@ -42,7 +42,7 @@ export function useStockPackageTabActions({
                 label: t('inventory.stockPackageActions.confirm', {
                   defaultValue: 'Confirm package',
                 }),
-                icon: CheckCircle,
+                icon: CheckCircle2,
                 requiresSelection: true,
                 permission: { resource: 'stock_picking', action: 'update' },
                 isApplicable: (rows) =>

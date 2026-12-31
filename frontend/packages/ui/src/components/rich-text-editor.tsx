@@ -14,11 +14,11 @@ import {
   ListChecks,
   ListOrdered,
   Quote,
-  Redo2,
+  RotateCw,
   SquareCode,
   Strikethrough,
   Table as TableIcon,
-  Undo2,
+  RotateCcw,
   Unlink,
 } from "lucide-react"
 
@@ -86,7 +86,7 @@ function ToolbarButton({
     <button
       type="button"
       className={cn(
-        "inline-flex size-11 shrink-0 touch-manipulation items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary/10 aria-pressed:text-primary sm:size-8 [&_svg]:size-4 sm:[&_svg]:size-3.5",
+        "inline-flex size-11 shrink-0 touch-manipulation items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-primary/10 aria-pressed:text-primary sm:size-8 [&_svg]:size-4 sm:[&_svg]:size-3.5",
         className
       )}
       aria-label={label}
@@ -164,7 +164,7 @@ function LinkControl({ editor, disabled }: { editor: Editor; disabled: boolean }
           <input
             ref={inputRef}
             aria-label="Link URL"
-            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20"
+            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
             placeholder="https://"
             value={href}
             onChange={(event) => setHref(event.target.value)}
@@ -228,7 +228,7 @@ function RichTextToolbar({
     <div
       role="toolbar"
       aria-label="Text formatting"
-      className="flex min-h-10 min-w-0 items-center gap-0.5 overflow-x-auto border-b border-border/60 bg-muted/20 px-2 py-1"
+      className="flex min-h-10 min-w-0 items-center gap-0.5 overflow-x-auto border-b border-divider bg-muted/20 px-2 py-1"
     >
       <RichTextTemplatePicker
         editor={editor}
@@ -289,10 +289,10 @@ function RichTextToolbar({
       </ToolbarButton>
       <span className="ml-auto flex shrink-0 items-center">
         <ToolbarButton label="Undo" shortcut="Ctrl+Z" disabled={disabled || !state.canUndo} onClick={() => chain().undo().run()}>
-          <Undo2 />
+          <RotateCcw />
         </ToolbarButton>
         <ToolbarButton label="Redo" shortcut="Ctrl+Shift+Z" disabled={disabled || !state.canRedo} onClick={() => chain().redo().run()}>
-          <Redo2 />
+          <RotateCw />
         </ToolbarButton>
       </span>
     </div>
@@ -308,7 +308,7 @@ function CharacterCounter({ editor, maxLength }: { editor: Editor; maxLength: nu
     <div
       aria-live="polite"
       className={cn(
-        "px-4 pb-2 text-right text-[11px] tabular-nums text-muted-foreground",
+        "px-4 pb-2 text-right text-xs tabular-nums text-muted-foreground",
         count >= maxLength && "text-destructive"
       )}
     >
@@ -425,7 +425,7 @@ function RichTextEditor({
       data-slot="rich-text-panel"
       data-disabled={disabled || undefined}
       className={cn(
-        "group/rich-text w-full min-w-0 overflow-hidden rounded-xl border border-border/80 bg-background shadow-xs transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 data-disabled:cursor-not-allowed data-disabled:bg-input/30 data-disabled:opacity-60 has-[[aria-invalid=true]]:border-destructive has-[[aria-invalid=true]]:ring-3 has-[[aria-invalid=true]]:ring-destructive/20 dark:bg-input/20 dark:data-disabled:bg-input/50 dark:has-[[aria-invalid=true]]:border-destructive/50 dark:has-[[aria-invalid=true]]:ring-destructive/40",
+        "group/rich-text w-full min-w-0 overflow-hidden rounded-(--control-radius) border border-border bg-background shadow-xs transition-[border-color,box-shadow,background-color] duration-150 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring data-disabled:cursor-not-allowed data-disabled:bg-input/30 data-disabled:opacity-60 has-[[aria-invalid=true]]:border-destructive dark:bg-input/20 dark:data-disabled:bg-input/50",
         className
       )}
     >

@@ -65,7 +65,7 @@ export function HrDocumentsPanel({ organizationId, companyId, employeeId }: HrDo
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2 rounded-md border p-3">
+      <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
         <p className="text-sm font-medium">
           {t("hr.documents.attachTitle", {
             defaultValue: "Attach document reference",
@@ -159,7 +159,7 @@ export function HrDocumentsPanel({ organizationId, companyId, employeeId }: HrDo
             const doc = row as Record<string, unknown>
             const id = rowId(doc)
             return (
-              <li key={id} className="flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+              <li key={id} className="flex items-start justify-between gap-2 rounded-(--panel-radius) border px-3 py-2 text-sm">
                 <div>
                   <p className="font-medium">
                     {String(

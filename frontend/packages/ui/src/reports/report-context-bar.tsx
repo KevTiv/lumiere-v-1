@@ -53,7 +53,7 @@ export function ReportContextBar({
     <div
       data-testid={testId}
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2 text-xs",
+        "flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border border-border bg-muted/25 px-3 py-2 text-xs",
         className,
       )}
     >
@@ -110,9 +110,9 @@ export function ReportContextBar({
             )}
           >
             {readiness.tone === "ready" ? (
-              <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
+              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
             )}
             <span>{readiness.label}</span>
             {readiness.detail ? (

@@ -49,11 +49,12 @@ import {
   type RecordListReturnContext,
 } from "../lib/record-list-context"
 import { ModuleDataNotice } from "../pages/module-data-notice"
-import { formatInvoiceMoney } from "./invoice-document"
+import { useCurrencyFormat } from "../lib/currency-context"
 import {
   accountingCurrencySummaries,
   accountingDocumentHref,
   accountingListMoney,
+  listMoney,
   matchesAccountingListFilters,
   type AccountingListDisplayProps,
 } from "./accounting-list-display"
@@ -102,7 +103,7 @@ export function AccountingWorklistView(props: AccountingWorklistViewProps) {
   const { t } = useTranslation()
   if (props.sourceState && props.sourceState.status !== "ready")
     return props.sourceState.status === "loading" ? (
-      <p role="status" className="p-4 text-sm text-muted-foreground">
+      <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
         {t("common.loading", { defaultValue: "Loading…" })}
       </p>
     ) : (
@@ -202,7 +203,7 @@ function ReadyAccountingWorklist(props: AccountingWorklistViewProps) {
       ? { ...EMPTY_WORKLIST, hiddenColumns: current.hiddenColumns } : current
   })
   // Mount the table owner only after its effective saved filters are known.
-  if (!preferences) return <p role="status" className="p-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+  if (!preferences) return <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
   return <AccountingWorklistTable {...props} preferences={startingView ? {...preferences, current: startingView} : preferences}
     update={startingView ? (next) => setStartingView(next.current) : update} persistent={persistent} storageKey={storageKey} />
 }
@@ -233,6 +234,7 @@ function AccountingWorklistTable({
   storageKey: string | null
 }) {
   const { t } = useTranslation()
+  const { locale } = useCurrencyFormat()
   const { checkPermission } = useRBAC()
   const current = preferences.current
   const worklistRef = useRef<HTMLDivElement>(null)
@@ -796,7 +798,8 @@ function AccountingWorklistTable({
                               accountingListMoney(
                                 row[column.key],
                                 move,
-                                currencyOptions
+                                currencyOptions,
+                                locale
                               )
                             ) : column.key === "status" ? (
                               <Badge
@@ -949,9 +952,9 @@ function AccountingWorklistTable({
                 key={group.key}
                 role="group"
                 aria-label={group.label}
-                className={`${workspaceStyles.surface} min-w-0 space-y-2 p-3 text-sm`}
+                className={`${workspaceStyles.surface} min-w-0 space-y-2 p-(--panel-padding) text-sm`}
               >
-                <h3 className="font-medium [overflow-wrap:anywhere]">{group.label}</h3>
+                <h3 className="font-semibold [overflow-wrap:anywhere]">{group.label}</h3>
                 <dl className="space-y-2">
                   <div className="flex flex-wrap justify-between gap-2">
                     <dt className="text-xs text-muted-foreground">
@@ -960,7 +963,7 @@ function AccountingWorklistTable({
                     <dd className={workspaceStyles.metricValue}>
                       {group.total === null
                         ? "—"
-                        : formatInvoiceMoney(group.total, group.currency)}
+                        : listMoney(group.total, group.currency, locale)}
                     </dd>
                   </div>
                   <div className="flex flex-wrap justify-between gap-2">
@@ -970,7 +973,7 @@ function AccountingWorklistTable({
                     <dd className={workspaceStyles.metricValue}>
                       {group.residual === null
                         ? "—"
-                        : formatInvoiceMoney(group.residual, group.currency)}
+                        : listMoney(group.residual, group.currency, locale)}
                     </dd>
                   </div>
                 </dl>

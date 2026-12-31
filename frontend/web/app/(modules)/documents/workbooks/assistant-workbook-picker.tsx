@@ -62,7 +62,7 @@ export function AssistantWorkbookPicker({ context }: { context: DirectoryScope }
             <WorkbookDirectory context={context} onPrepare={prepare} />
           ) : (
             <section className="space-y-3">
-              <h3 className="break-all font-medium">{selection.book.name}</h3>
+              <h3 className="break-all font-semibold">{selection.book.name}</h3>
               {selection.failed ? (
                 <p role="alert">{t("workbookActivity.reviewFailed")}</p>
               ) : !selection.result ? (

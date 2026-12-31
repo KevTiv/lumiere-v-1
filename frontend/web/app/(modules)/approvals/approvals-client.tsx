@@ -45,7 +45,8 @@ import { apiFetch } from "@lumiere/query-hooks/http"
 import { parseWorkBoardPage, workActionsForActor, workBoardQueryKey, workBoardQueryPath, type WorkBoardScope, type WorkTaskRow } from "@lumiere/query-hooks/hooks/work-board-model"
 import { AskAboutRecordButton } from "../../../components/ask-about-record-button"
 import { canReadWorkflowWork } from "../../../components/work-board/work-board-permissions"
-import { CheckCircle2, ExternalLink, FilePenLine, Hand, Loader2, XCircle } from "lucide-react"
+import { CheckCircle2, ExternalLink, FilePenLine, Hand, XCircle } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { approvalInboxTarget, approvalRequestTarget, approvalTaskMatchesTarget, approvalSubjectKind } from "./approval-inbox-view"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { PaymentReviewButton } from "../../../components/payment-review-button"
@@ -271,7 +272,7 @@ function ApprovalsLoaded({
           title: t("approvals.review.inboxSummary", { defaultValue: "Approval inbox summary" }),
           width: "1/2",
           content: <div className="rounded-(--panel-radius) border p-(--panel-padding)">
-            <h3 className="font-medium">{t("approvals.review.inboxSummary", { defaultValue: "Approval inbox summary" })}</h3>
+            <h3 className="font-semibold">{t("approvals.review.inboxSummary", { defaultValue: "Approval inbox summary" })}</h3>
             <p className="mt-1 text-sm text-muted-foreground">{operatingCompanyId == null || inboxQuery.isPending || inboxQuery.isError
               ? t("approvals.errors.countUnavailable", { defaultValue: "Task count unavailable" })
               : t("approvals.companyTaskCount", { defaultValue: "{{open}} open and {{claimed}} claimed tasks in this company, across all source records.", open: pendingTasks.filter((row) => taskStatusTag(row) === "Open").length, claimed: pendingTasks.filter((row) => taskStatusTag(row) === "Claimed").length })}</p>
@@ -302,7 +303,7 @@ function ApprovalsLoaded({
                 {aiDraftCount} AI draft{aiDraftCount === 1 ? "" : "s"}
               </Badge>
             ) : null}
-            {read.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {read.isFetching ? <Spinner aria-hidden="true" /> : null}
             {recordFilterRequested && (
               <Link href="/approvals" className="text-primary underline-offset-4 hover:underline">
                 {t("approvals.review.clearRecordFilter", { defaultValue: "Show all requests" })}
@@ -391,12 +392,12 @@ function ApprovalsLoaded({
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
-                        <h2 className="flex flex-wrap items-center gap-2 font-medium">
+                        <h2 className="flex flex-wrap items-center gap-2 font-semibold">
                           {row.stepName && <span>{row.stepName} ·</span>}
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
                             <Badge variant="secondary" className="gap-1 font-normal">
-                              <FilePenLine className="h-3 w-3" aria-hidden="true" />
+                              <FilePenLine className="size-3.5" aria-hidden="true" />
                               AI draft
                             </Badge>
                           ) : null}
@@ -580,7 +581,7 @@ function ApprovalsLoaded({
                           </div>
                         ) : null}
 
-                        <details className="group rounded-(--panel-radius) border border-border/80 bg-muted/20 px-3 py-2">
+                        <details className="group rounded-(--panel-radius) bg-muted/20 px-3 py-2">
                           <summary className="flex cursor-pointer items-center justify-between py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground" data-testid={`approval-review-${taskId}`}>
                             {t("approvals.review.open", { defaultValue: "Review assignment" })}
                           </summary>
@@ -614,7 +615,7 @@ function ApprovalsLoaded({
           )}
 
           {canReviewRules && <section className="space-y-2 border-t border-divider pt-4">
-            <h2 className="font-medium">{t("approvals.policy.title", { defaultValue: "Approval rules" })}</h2>
+            <h2 className="font-semibold">{t("approvals.policy.title", { defaultValue: "Approval rules" })}</h2>
             <p className="text-sm text-muted-foreground">
               {t("approvals.policy.description", { defaultValue: "Approval rules determine which business actions need review." })}{" "}
               <Link href="/workflows" className="text-primary hover:underline">

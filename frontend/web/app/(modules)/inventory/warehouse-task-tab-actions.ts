@@ -8,7 +8,7 @@ import {
   useCancelWarehouseTask,
   useUpdateWarehouseTaskStatus,
 } from '@lumiere/query-hooks/hooks/inventory';
-import { CheckCircle, ListChecks, Pencil, XCircle } from 'lucide-react';
+import { CheckCircle2, ListChecks, Pencil, XCircle } from 'lucide-react';
 import { canChangeWarehouseTask } from '../../../lib/warehouse-task-transitions';
 import type { InventoryTab, ScalarId } from './inventory-tab-actions';
 
@@ -61,7 +61,7 @@ export function useWarehouseTaskTabActions({
               {
                 id: 'start-task',
                 label: t('inventory.taskActions.start'),
-                icon: CheckCircle,
+                icon: CheckCircle2,
                 requiresSelection: true,
                 isApplicable: ([row]) => canChangeWarehouseTask(row?.state, 'in_progress'),
                 successMessage: t('common.actionCompleted', {

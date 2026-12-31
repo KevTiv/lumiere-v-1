@@ -36,13 +36,13 @@ import {
   Eye,
   Smartphone,
   Monitor,
-  Loader2,
   Pencil,
   Plus,
-  Redo2,
+  RotateCw,
+  ListRestart,
   RotateCcw,
-  Undo2,
 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { Button } from "../components/button"
 import { useUnsavedChangesGuard } from "../forms/use-unsaved-changes-guard"
 import { cn } from "../lib/utils"
@@ -922,7 +922,7 @@ export function PageComposition({
         {t("pageComposition.unavailable.description")}
       </p>}
       {insights ? (
-        <h2 className="text-lg font-semibold">
+        <h2 className="text-base font-semibold">
           {t("pageComposition.insights", { defaultValue: "Page insights" })}
         </h2>
       ) : null}
@@ -999,7 +999,7 @@ export function PageComposition({
                     disabled={controlsDisabled || history.past.length === 0}
                     onClick={() => dispatch({ type: "undo" })}
                   >
-                    <Undo2 aria-hidden="true" />
+                    <RotateCcw aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
@@ -1012,7 +1012,7 @@ export function PageComposition({
                     disabled={controlsDisabled || history.future.length === 0}
                     onClick={() => dispatch({ type: "redo" })}
                   >
-                    <Redo2 aria-hidden="true" />
+                    <RotateCw aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
@@ -1028,7 +1028,7 @@ export function PageComposition({
                     disabled={controlsDisabled || history.present === null}
                     onClick={() => change(null)}
                   >
-                    <RotateCcw aria-hidden="true" />
+                    <ListRestart aria-hidden="true" />
                     <span className="hidden xl:inline">
                       {t("pageComposition.reset", {
                         defaultValue: "Reset to default",
@@ -1082,7 +1082,7 @@ export function PageComposition({
                   onClick={() => void save()}
                 >
                   {operation === "save" ? (
-                    <Loader2 aria-hidden="true" className="animate-spin" />
+                    <Spinner aria-hidden="true" />
                   ) : (
                     <Check aria-hidden="true" />
                   )}
@@ -1108,7 +1108,7 @@ export function PageComposition({
       {conflict ? (
         <p
           role="alert"
-          className="rounded-lg border border-warning/35 bg-warning/8 p-3 text-sm"
+          className="rounded-(--panel-radius) border border-warning/35 bg-warning/8 px-(--panel-padding) py-(--item-padding) text-sm"
         >
           {t("pageComposition.conflict", {
             defaultValue:
@@ -1119,7 +1119,7 @@ export function PageComposition({
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+          className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive"
         >
           {error}
         </p>
@@ -1127,7 +1127,7 @@ export function PageComposition({
       {editing && atCapacity ? (
         <p
           role="status"
-          className="rounded-lg border bg-muted/20 p-3 text-sm text-muted-foreground"
+          className="rounded-(--panel-radius) border bg-muted/20 px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground"
         >
           {capacityMessage}
         </p>

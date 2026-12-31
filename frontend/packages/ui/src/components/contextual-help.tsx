@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertCircle, ArrowUpRight, HelpCircle, Info, Lock } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, HelpCircle, Info, Lock } from "lucide-react"
 
 import { cn } from "../lib/utils"
 import { Kbd, KbdGroup } from "./kbd"
@@ -64,7 +64,7 @@ export function MicroTooltip({
           {keys.length > 0 && (
             <KbdGroup className="gap-0.5">
               {keys.map((key) => (
-                <Kbd key={key} className="h-4 min-w-4 px-1 text-[11px]">
+                <Kbd key={key} className="h-4 min-w-4 px-1 text-xs">
                   {key}
                 </Kbd>
               ))}
@@ -128,7 +128,7 @@ export function ExplainPopover({
       type="button"
       aria-label={triggerLabel ?? `Explain ${title}`}
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground/80 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
@@ -150,13 +150,13 @@ export function ExplainPopover({
         </PopoverHeader>
 
         {formula && (
-          <div className="rounded-md border border-border/60 bg-muted/50 px-2.5 py-1.5 font-mono text-[11px] leading-snug text-foreground">
+          <div className="rounded-md border border-border bg-muted/50 px-2.5 py-1.5 font-mono text-xs leading-snug text-foreground">
             {formula}
           </div>
         )}
 
         {details && details.length > 0 && (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-border/60 pt-2.5 text-xs">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-divider pt-2.5 text-xs">
             {details.map((item) => (
               <React.Fragment key={item.label}>
                 <dt className="text-muted-foreground">{item.label}</dt>
@@ -167,13 +167,13 @@ export function ExplainPopover({
         )}
 
         {learnMoreHref && (
-          <div className="border-t border-border/60 pt-2">
+          <div className="border-t border-divider pt-2">
             <Link
               href={learnMoreHref}
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {learnMoreLabel}
-              <ArrowUpRight className="size-3" aria-hidden="true" />
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </Link>
           </div>
         )}
@@ -270,14 +270,14 @@ export function BlockerPopover({
   align = "center",
   className,
 }: BlockerPopoverProps) {
-  const Icon = tone === "warning" ? AlertCircle : Lock
+  const Icon = tone === "warning" ? AlertTriangle : Lock
   const triggerEl = children ? (
     <span
       tabIndex={0}
       role="button"
       aria-label={`${title}: ${reason}`}
       className={cn(
-        "inline-flex cursor-help items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "inline-flex cursor-help items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
@@ -288,7 +288,7 @@ export function BlockerPopover({
       type="button"
       aria-label={`${title}: ${reason}`}
       className={cn(
-        "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
@@ -325,14 +325,14 @@ export function BlockerPopover({
         )}
 
         {actionLabel && (actionHref || onAction) && (
-          <div className="border-t border-border/60 pt-2">
+          <div className="border-t border-divider pt-2">
             {actionHref ? (
               <Link
                 href={actionHref}
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
                 {actionLabel}
-                <ArrowUpRight className="size-3" aria-hidden="true" />
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
               </Link>
             ) : (
               <button

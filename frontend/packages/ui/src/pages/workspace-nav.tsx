@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type MouseEvent } from "react"
-import { Check, ChevronDown, Settings2 } from "lucide-react"
+import { Check, ChevronDown, Settings } from "lucide-react"
 import { Button } from "../components/button"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
@@ -10,6 +10,7 @@ import {
 import { ContextTabsList, ContextTabsTrigger } from "../components/context-tabs"
 import type { ModuleTab, ModuleWorkspaceNav } from "../lib/module-types"
 import { resolveWorkspaceNavigation } from "../lib/workspace-navigation"
+import { useScrollEdges } from "../lib/use-scroll-edges"
 import { cn } from "../lib/utils"
 import { workspaceStyles } from "../lib/workspace-styles"
 
@@ -24,6 +25,7 @@ interface WorkspaceNavProps {
 
 export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, hrefForTab }: WorkspaceNavProps) {
   const [overflowOpen, setOverflowOpen] = useState(false)
+  const stripRef = useScrollEdges<HTMLElement>()
   const { workspaces, overflow } = resolveWorkspaceNavigation(tabs, config)
   const activeWorkspace = workspaces.find((group) => group.tabs.some((tab) => tab.id === activeTab))
   const activeOverflow = overflow.find((group) => group.tabs.some((tab) => tab.id === activeTab))
@@ -39,7 +41,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
 
   return (
     <div className="min-w-0 space-y-(--control-gap)" data-testid={`module-tabs-${moduleId}`}>
-      <nav aria-label={config.label ?? "Workspaces"} className={workspaceStyles.workspaceNav} data-ui="workspace-nav">
+      <nav ref={stripRef} aria-label={config.label ?? "Workspaces"} className={workspaceStyles.workspaceNav} data-ui="workspace-nav">
         {workspaces.map((workspace) => (
           <a
             key={workspace.id}
@@ -63,13 +65,13 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
                 size="sm"
                 className={cn(
                   workspaceStyles.workspaceLink,
-                  "h-auto sm:ml-auto",
+                  "h-auto border-0 sm:ml-auto",
                   activeOverflow && workspaceStyles.workspaceLinkActive,
                 )}
                 aria-current={activeOverflow ? "page" : undefined}
                 data-testid={`module-workspace-${moduleId}-overflow`}
               >
-                <Settings2 className="size-3.5" aria-hidden />
+                <Settings className="size-3.5" aria-hidden />
                 <span className="min-w-0 whitespace-normal text-start [overflow-wrap:anywhere]">
                   {config.overflowLabel ?? "Advanced / Configuration"}
                   {activeOverflow && selectedTab ? <span className="ml-1.5 text-foreground"><span aria-hidden="true" className="mr-1 opacity-70">/</span>{selectedTab.label}</span> : null}
@@ -114,7 +116,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
             <ContextTabsTrigger
               key={tab.id}
               value={tab.id}
-              className="px-2.5 py-1.5 text-[13px]"
+              className="px-2.5 py-1.5 text-sm"
               data-testid={`module-tab-${moduleId}-${tab.id}`}
             >
               {tab.label}

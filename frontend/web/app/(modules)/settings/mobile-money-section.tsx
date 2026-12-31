@@ -360,12 +360,12 @@ function MobileMoneySection() {
   return (
     <div className="space-y-(--group-gap)">
       {notice ? (
-        <div role="status" className="rounded-lg border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">
+        <div role="status" className="rounded-(--panel-radius) border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">
           {notice}
         </div>
       ) : null}
       {actionError ? (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div role="alert" className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {actionError}
         </div>
       ) : null}
@@ -416,7 +416,7 @@ function MobileMoneySection() {
               const test = testResults[conn.id]
               const isDirect = isDirectApi(conn)
               return (
-                <div key={conn.id} className="space-y-2 rounded-lg border p-3">
+                <div key={conn.id} className="space-y-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <InlineMeta className="gap-x-2.5">
@@ -489,7 +489,7 @@ function MobileMoneySection() {
                       <span className="font-medium">Webhook URL:</span>
                       <code className="truncate font-mono">{conn.webhookUrl}</code>
                       <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => void handleCopyWebhook(conn)}>
-                        <CopyIcon className="mr-1 size-3" />
+                        <CopyIcon className="mr-1 size-3.5" />
                         {copiedId === conn.id ? "Copied" : "Copy"}
                       </Button>
                       <Button
@@ -499,7 +499,7 @@ function MobileMoneySection() {
                         disabled={rotateWebhook.isPending}
                         onClick={() => void handleRotateWebhook(conn)}
                       >
-                        <RefreshCwIcon className="mr-1 size-3" />
+                        <RefreshCwIcon className="mr-1 size-3.5" />
                         Rotate
                       </Button>
                     </div>

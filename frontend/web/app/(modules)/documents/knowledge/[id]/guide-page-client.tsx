@@ -124,11 +124,11 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
       </div>
     )
       : !parseGuideId(guideId) || revision === null ? (
-        <div role="alert" className="rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-4 py-3 text-sm text-destructive">
           {t("aiChat.guide.invalidReference", { defaultValue: "This guide link is invalid." })}
         </div>
       )
-      : guide ? <div className="flex h-[calc(100dvh-10rem)] min-h-96 flex-col overflow-hidden rounded-lg border border-border bg-card">
+      : guide ? <div className="flex h-[calc(100dvh-10rem)] min-h-96 flex-col overflow-hidden rounded-(--panel-radius) border border-border bg-card">
         <AssistantGuideViewer document={guide} {...revisions} busy={busy} error={error} onDirtyChange={setDirty}
           onLoadVerificationChoices={async()=>{
             const epoch=sequence.current
@@ -191,7 +191,7 @@ export function AssistantGuidePageClient({ guideId }: { guideId: string }) {
           }} />
       </div>
       : error ? (
-        <div className="space-y-3 rounded-(--panel-radius) border border-destructive/30 bg-destructive/5 p-4">
+        <div className="space-y-3 rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 p-(--panel-padding)">
           <p role="alert" className="text-sm text-destructive">{error}</p>
           <Button type="button" variant="outline" size="sm" onClick={() => retryVerification.current?.()}>
             {t("aiChat.guide.retryAccess", { defaultValue: "Retry access check" })}

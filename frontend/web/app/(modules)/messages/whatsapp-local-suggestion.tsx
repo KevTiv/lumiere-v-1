@@ -40,7 +40,7 @@ function PendingSuggestion({ item, onAccept }: Props) {
   const label = (value: Proposal, key: LocalField) => key === "module" ? modules[value.module] : value[key] || "—"
 
   return (
-    <div className="space-y-2 rounded-lg border p-3 text-sm">
+    <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <p className="text-muted-foreground">{t("messages.localAI.privacy", {
         defaultValue: "Ask this browser’s installed AI to review just this message. Files stay out of the analysis. Check every suggestion against the original.",
       })}</p>

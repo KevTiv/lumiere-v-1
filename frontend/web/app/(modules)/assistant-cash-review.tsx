@@ -78,7 +78,7 @@ export function AssistantCashReview({
   const [date, setDate] = useState(review.offer.through ?? "")
   const { estimated_units, currency, agent_id } = review.offer.estimate
   return (
-    <section aria-label="Review cash and mobile money" className="space-y-2 rounded-md border p-3 text-sm">
+    <section aria-label="Review cash and mobile money" className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <strong>Cash and mobile money · Agent #{agent_id}</strong>
       <label className="block" htmlFor="chat-cash-date">
         As of (UTC)

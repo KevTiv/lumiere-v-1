@@ -27,7 +27,7 @@ export function RecordImportSource({ metadata }: { metadata: unknown }) {
   ]
 
   return (
-    <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border p-4">
+    <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
       <h3 id={headingId} className="text-sm font-semibold">
         {t("common.importSource.title", { defaultValue: "Recorded import source" })}
       </h3>

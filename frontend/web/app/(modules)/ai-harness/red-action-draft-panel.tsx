@@ -22,7 +22,8 @@ import {
   SelectValue,
 } from "@lumiere/ui/components/select"
 import { Textarea } from "@lumiere/ui/components/textarea"
-import { AlertCircle, Building2, FilePenLine, Loader2, ShieldAlert } from "lucide-react"
+import { AlertCircle, Building2, FilePenLine, ShieldAlert } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { useAiActionDraftBridge } from "@lumiere/query-hooks/hooks/ai-harness"
 import type { ChatActionDraftPayload } from "@lumiere/ui"
@@ -129,7 +130,7 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
     <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h2 className="text-xl font-semibold tracking-tight">
+          <h2 className="text-base font-semibold tracking-tight">
             {t("aiHarness.redAction.title")}
           </h2>
           <Badge variant="destructive">{t("aiHarness.redAction.redSkillBadge")}</Badge>
@@ -245,7 +246,7 @@ export function RedActionDraftPanel({ companies }: RedActionDraftPanelProps) {
             onClick={handleCreateDraft}
           >
             {createDraft.isPending ? (
-              <Loader2 data-icon="inline-start" className="animate-spin" />
+              <Spinner aria-hidden="true" data-icon="inline-start" />
             ) : (
               <FilePenLine data-icon="inline-start" />
             )}

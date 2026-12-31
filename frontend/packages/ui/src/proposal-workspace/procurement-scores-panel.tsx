@@ -61,7 +61,7 @@ export function ProcurementScoresPanel({ scores, canEdit, disabled, onAdd, onEdi
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-1.5 text-[11px]"
+                    className="h-6 px-1.5 text-xs"
                     disabled={disabled}
                     onClick={() => onEdit(score)}
                   >

@@ -67,7 +67,7 @@ export function RadialGauge({ value, max, label, valueFormat, display, stats = [
           </RadialBarChart>
         </ChartContainer>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center">
-          <span className="text-3xl font-semibold tabular-nums tracking-tight text-foreground">{centre}</span>
+          <span className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">{centre}</span>
           <span className="text-xs text-muted-foreground">{label}</span>
         </div>
       </div>

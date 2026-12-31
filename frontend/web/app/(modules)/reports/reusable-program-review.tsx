@@ -114,13 +114,13 @@ function ScopedProgramReview({ scope, candidate, onInspectRun }: ReusableProgram
       </form>}
       <Button type="button" disabled>Run program</Button>
       <section className="space-y-2" aria-label="Existing governed runs">
-        <h3 className="font-medium">Existing governed runs</h3>
+        <h3 className="font-semibold">Existing governed runs</h3>
         <p className="text-sm text-muted-foreground">These runs are not verified as executions of this candidate version.</p>
         <Button type="button" variant="outline" disabled={!validScope || historyStatus === "loading"} onClick={() => void loadHistory()}>Load existing runs</Button>
         {historyStatus === "loading" ? <p role="status">Loading authorized run history…</p> : null}
         {historyStatus === "error" ? <p role="alert">Run history is unavailable. No outcome has been inferred.</p> : null}
         {historyStatus === "loaded" && history?.runs.length === 0 ? <p>No governed runs were returned.</p> : null}
-        {history?.runs.map((run) => <div key={run.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm">
+        {history?.runs.map((run) => <div key={run.runId} className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) bg-muted/30 p-2 text-sm">
           <span>Run #{run.runId} · {run.status} · {run.stepCount} steps</span>
           {onInspectRun ? <Button type="button" variant="outline" onClick={() => onInspectRun(run.runId)}>View run #{run.runId}</Button> : null}
         </div>)}

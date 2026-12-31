@@ -42,7 +42,7 @@ export function WhatsAppCopyActions({ text, reply, setReply }: CopyProps) {
           </Link>
         </p>
       </div>
-      <details className="space-y-2 rounded-lg border p-3">
+      <details className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
         <summary className="cursor-pointer font-medium">
           {t("messages.capture.prepare", { defaultValue: "Draft a private reply" })}
         </summary>

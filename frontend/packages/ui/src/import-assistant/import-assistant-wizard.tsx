@@ -53,7 +53,8 @@ import {
   useSaveImportMappingTemplate,
   type ImportMappingTemplateRow,
 } from "@lumiere/query-hooks/hooks/import-mapping-templates"
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react"
+import { AlertCircle, CheckCircle2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
@@ -650,14 +651,14 @@ export function ImportAssistantWizard({
           </div>
 
           {error && (step !== "upload" || !sourceReady) ? (
-            <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+            <div role="alert" className="flex items-start gap-2 rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm text-destructive">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
           ) : null}
 
           {isRetrySession && step !== "done" ? (
-            <div className="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+            <div className="rounded-(--panel-radius) border border-warning/30 bg-warning/10 p-(--panel-padding) text-sm text-warning">
               {t("common.importAssistant.retrySessionHint", { count: rows.length })}
             </div>
           ) : null}
@@ -844,7 +845,7 @@ export function ImportAssistantWizard({
               >
                 {analyze.isPending ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner aria-hidden="true" className="mr-2" />
                     {t("common.importAssistant.analyzing")}
                   </>
                 ) : (
@@ -857,7 +858,7 @@ export function ImportAssistantWizard({
               <Button type="button" onClick={() => void runPreview()} disabled={!sourceReady || importBusy || needsChoice || preview.isPending}>
                 {preview.isPending ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner aria-hidden="true" className="mr-2" />
                     {t("common.importAssistant.previewing")}
                   </>
                 ) : (
@@ -870,7 +871,7 @@ export function ImportAssistantWizard({
               <Button type="button" onClick={() => void runImport()} disabled={!canImport}>
                 {importBusy ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner aria-hidden="true" className="mr-2" />
                     {t("common.csvImport.submit")}
                   </>
                 ) : (

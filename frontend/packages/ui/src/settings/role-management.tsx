@@ -44,7 +44,9 @@ import { useTranslation } from "@lumiere/i18n"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { rolePillClassForColor, roleSwatchClass } from "@/lib/theme-colors"
 import { toast } from "sonner"
+import { useDiscardGuard } from "../forms/use-discard-guard"
 import { FieldPermissionsEditor } from "./field-permissions-editor"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 const roleColors = [
   { value: "blue", label: "Blue", class: roleSwatchClass.blue },
@@ -93,6 +95,9 @@ export function RoleManagement() {
   const [sodDescription, setSodDescription] = useState("")
   const [selectedPermissions, setSelectedPermissions] = useState<Map<string, Set<Action>>>(new Map())
   const [selectedColor, setSelectedColor] = useState<Role["color"]>("blue")
+  const [roleName, setRoleName] = useState("")
+  const [roleDescription, setRoleDescription] = useState("")
+  const [fieldRulesDirty, setFieldRulesDirty] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [roleError, setRoleError] = useState<string | null>(null)
 
@@ -107,6 +112,24 @@ export function RoleManagement() {
   const incomplete = Boolean(editingRole && !editingRole.rawPermissions)
   const pageImpact = pageAccessImpact(changes.permissions)
   const canSave = !incomplete && !editingRole?.isSystem && (editingRole ? canEdit : canCreate)
+  const roleGuard = useDiscardGuard({
+    open: isDialogOpen,
+    dirty:
+      roleName !== (editingRole?.name ?? "") ||
+      roleDescription !== (editingRole?.description ?? "") ||
+      selectedColor !== (editingRole?.color ?? "blue") ||
+      changes.added.length > 0 ||
+      changes.removed.length > 0 ||
+      fieldRulesDirty,
+    pending: isSaving,
+    onClose: () => setIsDialogOpen(false),
+  })
+  const sodGuard = useDiscardGuard({
+    open: sodModalOpen,
+    dirty: Boolean(sodPermissionA || sodPermissionB || sodDescription),
+    pending: createSodRule.isPending,
+    onClose: () => setSodModalOpen(false),
+  })
   const addResponsibility = (grants: readonly string[]) => {
     setSelectedPermissions(previous => {
       const next = new Map(previous)
@@ -123,6 +146,8 @@ export function RoleManagement() {
 
   const handleEditRole = (role: Role) => {
     setEditingRole(role)
+    setRoleName(role.name)
+    setRoleDescription(role.description ?? "")
     setSelectedColor(role.color)
     setRoleError(null)
     setSelectedPermissions(roleSelection(role.rawPermissions ?? []))
@@ -132,6 +157,8 @@ export function RoleManagement() {
   const handleCreateRole = () => {
     setRoleError(null)
     setEditingRole(null)
+    setRoleName("")
+    setRoleDescription("")
     setSelectedColor("blue")
     setSelectedPermissions(new Map())
     setIsDialogOpen(true)
@@ -247,7 +274,7 @@ export function RoleManagement() {
       {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-medium">{t("settings.roles.title")}</h3>
+          <h3 className="text-base font-semibold">{t("settings.roles.title")}</h3>
           <p className="text-sm text-muted-foreground">
             {t("settings.roles.description")}
           </p>
@@ -276,7 +303,7 @@ export function RoleManagement() {
                 variant="outline" 
                 className="absolute top-3 right-3 gap-1 text-xs"
               >
-                <Lock className="h-3 w-3" />
+                <Lock className="size-3.5" />
                 {t("settings.roles.system")}
               </Badge>
             )}
@@ -315,6 +342,7 @@ export function RoleManagement() {
                       size="sm"
                       onClick={() => handleDeleteRole(role.id)}
                       className="text-destructive hover:text-destructive"
+                      aria-label={t("settings.roles.deleteRole", { name: role.name })}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -365,7 +393,7 @@ export function RoleManagement() {
                   const desc = String(rule.description ?? "")
                   const isActive = rule.isActive !== false
                   return (
-                    <li key={id} className="flex items-start justify-between gap-3 rounded-md border border-border px-3 py-2">
+                    <li key={id} className="flex items-start justify-between gap-3 rounded-(--panel-radius) bg-muted/30 px-3 py-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2 font-medium">
                           <span>
@@ -404,7 +432,7 @@ export function RoleManagement() {
         </Card>
       ) : null}
 
-      <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!isSaving) setIsDialogOpen(open) }}>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => { if (open) setIsDialogOpen(true); else roleGuard.requestClose() }}>
         <ErpModalContent size="form" showCloseButton={!isSaving}>
           <ErpModalHeader>
             <DialogTitle>
@@ -414,7 +442,8 @@ export function RoleManagement() {
               {t("settings.roles.createDescription")}
             </DialogDescription>
           </ErpModalHeader>
-          <form
+          {roleGuard.discardPrompt}
+          <ValidatedForm
             onSubmit={(event) => {
               event.preventDefault()
               void handleSaveRole(new FormData(event.currentTarget))
@@ -429,7 +458,8 @@ export function RoleManagement() {
                 <Input 
                   id="name" 
                   name="name"
-                  defaultValue={editingRole?.name}
+                  value={roleName}
+                  onChange={(event) => setRoleName(event.target.value)}
                   required
                   disabled={editingRole?.isSystem}
                 />
@@ -461,7 +491,8 @@ export function RoleManagement() {
               <Textarea 
                 id="description" 
                 name="description"
-                defaultValue={editingRole?.description}
+                value={roleDescription}
+                onChange={(event) => setRoleDescription(event.target.value)}
                 rows={2}
               />
             </div>
@@ -539,8 +570,8 @@ export function RoleManagement() {
               </Card>
             </div>
 
-            <div className="space-y-2 rounded-lg border p-3 text-sm [overflow-wrap:anywhere]" aria-live="polite">
-              <h3 className="font-medium">Review permission changes</h3>
+            <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm [overflow-wrap:anywhere]" aria-live="polite">
+              <h3 className="font-semibold">Review permission changes</h3>
               {!!changes.added.length && <p>Adding · {changes.added.join(", ")}</p>}
               {!!changes.removed.length && <p>Removing · {changes.removed.join(", ")}</p>}
               {!changes.added.length && !changes.removed.length && <p>No permission changes</p>}
@@ -562,6 +593,7 @@ export function RoleManagement() {
                 roleId={editingRole.id}
                 roleName={editingRole.name}
                 canEdit={canEdit}
+                onDirtyChange={setFieldRulesDirty}
               />
             ) : null}
 
@@ -569,25 +601,26 @@ export function RoleManagement() {
             </fieldset>
             </ErpModalBody>
             <ErpModalFooter>
-              <Button type="button" variant="outline" disabled={isSaving} onClick={() => setIsDialogOpen(false)}>
+              <Button type="button" variant="outline" disabled={isSaving} onClick={roleGuard.requestClose}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={isSaving || !orgReady || !canSave}>
                 {editingRole ? t("settings.roles.saveChanges") : t("settings.roles.createRole")}
               </Button>
             </ErpModalFooter>
-          </form>
+          </ValidatedForm>
         </ErpModalContent>
       </Dialog>
 
       {sodModalOpen ? (
-        <Dialog open onOpenChange={setSodModalOpen}>
+        <Dialog open onOpenChange={(open) => { if (!open) sodGuard.requestClose() }}>
           <ErpModalContent size="form">
             <ErpModalHeader>
               <DialogTitle>{t("settings.roles.sod.addTitle")}</DialogTitle>
               <DialogDescription>{t("settings.roles.sod.addDescription")}</DialogDescription>
             </ErpModalHeader>
-            <form
+            {sodGuard.discardPrompt}
+            <ValidatedForm
               className="flex min-h-0 flex-auto flex-col"
               onSubmit={async (event) => {
                 event.preventDefault()
@@ -637,14 +670,14 @@ export function RoleManagement() {
                 {sodError ? <p className="text-sm text-destructive">{sodError}</p> : null}
               </ErpModalBody>
               <ErpModalFooter>
-                <Button type="button" variant="outline" onClick={() => setSodModalOpen(false)}>
+                <Button type="button" variant="outline" disabled={createSodRule.isPending} onClick={sodGuard.requestClose}>
                   {t("common.cancel")}
                 </Button>
                 <Button type="submit" disabled={createSodRule.isPending}>
                   {t("settings.roles.sod.submit")}
                 </Button>
               </ErpModalFooter>
-            </form>
+            </ValidatedForm>
           </ErpModalContent>
         </Dialog>
       ) : null}

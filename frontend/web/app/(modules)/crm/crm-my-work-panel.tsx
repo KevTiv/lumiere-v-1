@@ -97,7 +97,7 @@ export function CrmMyWorkPanel(props: Props) {
     <div className="space-y-(--group-gap)" data-testid="crm-my-work">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-2xl space-y-1">
-          <h2 className="text-lg font-semibold">{t("crm.myWork.title")}</h2>
+          <h2 className="text-base font-semibold">{t("crm.myWork.title")}</h2>
           <p className="text-sm text-muted-foreground">{t("crm.myWork.description")}</p>
         </div>
         {props.canCreateLead && !props.hideCreateButton && (
@@ -112,11 +112,11 @@ export function CrmMyWorkPanel(props: Props) {
       {props.activities.state.status !== "ready" ? (
         <SourceNotice state={props.activities.state} />
       ) : (
-        <div className="grid items-start gap-(--section-gap) lg:grid-cols-3">
+        <div className="grid gap-(--section-gap) lg:grid-cols-3">
           {(["overdue", "today", "upcoming"] as const).map((queue) => (
             <section
               key={queue}
-              className="min-w-0 space-y-3 rounded-lg border p-(--panel-padding)"
+              className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
               aria-label={t(`crm.myWork.${queue}`)}
             >
               <h3 className="flex items-center justify-between gap-2 text-sm font-semibold">
@@ -145,7 +145,7 @@ export function CrmMyWorkPanel(props: Props) {
                       : t(`crm.workflow.recordKinds.${target.kind}`)
                     const due = deadlineMs(row.dateDeadline ?? row.date_deadline)
                     return (
-                      <li key={crmValue(row.id)} className="space-y-2 rounded-md bg-muted/30 p-3">
+                      <li key={crmValue(row.id)} className="space-y-2 rounded-(--panel-radius) bg-muted/30 px-(--panel-padding) py-(--item-padding)">
                         <p className="break-words text-sm font-medium">{crmValue(row.summary)}</p>
                         <Button
                           variant="link"
@@ -190,7 +190,7 @@ export function CrmMyWorkPanel(props: Props) {
           ))}
         </div>
       )}
-      <section className="space-y-3 rounded-lg border p-(--panel-padding)" aria-label={t("crm.myWork.deals")}>
+      <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t("crm.myWork.deals")}>
         <h3 className="text-sm font-semibold">{t("crm.myWork.deals")}</h3>
         <p className="text-sm text-muted-foreground">{t("crm.myWork.dealsHint")}</p>
         {props.opportunities.state.status !== "ready" ? (

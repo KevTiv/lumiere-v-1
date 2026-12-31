@@ -37,7 +37,7 @@ export function CustomerActivityPanel(props: Props) {
   }
   const page = showDelays ? late : repeats
   return (
-    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-3 text-sm`}>
+    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-(--panel-padding) text-sm`}>
       <div className={workspaceStyles.actions}>
         <Button
           type="button"

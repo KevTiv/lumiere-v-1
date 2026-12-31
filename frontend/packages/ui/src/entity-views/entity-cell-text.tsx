@@ -70,7 +70,7 @@ export function EntityCellText({ label, text, lines, editable, link }: {
         aria-description={separateTrigger ? undefined : disclose}
         className={separateTrigger
           ? "absolute right-0 top-0 grid size-6 cursor-pointer place-items-center rounded-sm text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-          : "block w-full cursor-pointer rounded-sm text-inherit [text-align:inherit] underline decoration-dotted decoration-muted-foreground/60 underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"}
+          : "block w-full cursor-pointer rounded-sm text-inherit [text-align:inherit] underline decoration-dotted decoration-muted-foreground underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"}
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
       >

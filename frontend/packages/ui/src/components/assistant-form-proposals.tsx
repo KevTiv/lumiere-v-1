@@ -124,7 +124,7 @@ export function AssistantFormProposals({
   }
   return (
     <section
-      className="mb-4 space-y-3 rounded-lg border p-4"
+      className="mb-(--section-gap) space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       aria-label={t("common.assistantForm.title", {
         defaultValue: "Prepare values with AI",
       })}

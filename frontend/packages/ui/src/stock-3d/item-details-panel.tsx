@@ -14,7 +14,7 @@ import {
   Package,
   MapPin,
   Calendar,
-  Edit2,
+  Pencil,
   Trash2,
   ArrowRightLeft,
   Save,
@@ -165,7 +165,7 @@ export function ItemDetailsPanel({ className, getLotAction }: ItemDetailsPanelPr
               <div className="flex items-center gap-2">
                 <p
                   className={cn(
-                    'text-lg font-semibold',
+                    'text-xl font-semibold',
                     isLowStock ? 'text-destructive' : 'text-foreground',
                   )}
                 >
@@ -179,7 +179,7 @@ export function ItemDetailsPanel({ className, getLotAction }: ItemDetailsPanelPr
                     onClick={handleStartEdit}
                     aria-label={t('ui.stock3d.details.editQuantity')}
                   >
-                    <Edit2 className="h-3 w-3" />
+                    <Pencil className="h-3 w-3" />
                   </Button>
                 )}
               </div>

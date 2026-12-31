@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Trash2, Undo2 } from "lucide-react"
+import { ArrowDown, ArrowUp, Copy, Plus, RotateCw, Trash2, RotateCcw } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button, buttonVariants } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
@@ -195,7 +195,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
         />
       </div>
       {pending && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border p-3" role="alert">
+        <div className="flex flex-wrap items-center gap-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)" role="alert">
           {t("workflows.builder.discard")}
           <Button {...small} onClick={() => setPending(null)}>
             {t("common.cancel")}
@@ -242,7 +242,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
                   setHistory({ prior: prior.slice(0, -1), draft: prior.at(-1)!, future: [draft, ...future] })
                 }
               >
-                <Undo2 />
+                <RotateCcw />
               </Button>
               <Button
                 {...icon}
@@ -252,7 +252,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
                   setHistory({ prior: [...prior, draft], draft: future[0]!, future: future.slice(1) })
                 }
               >
-                <Redo2 />
+                <RotateCw />
               </Button>
               <Button
                 size="sm"
@@ -361,7 +361,7 @@ export default function WorkflowBuilder({ org, company, identity, workflows, ver
                 ))}
               </div>
             </div>
-            <aside className="min-w-0 space-y-3 rounded-lg border p-3">
+            <aside className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
               <div className="flex items-center justify-between gap-1">
                 <strong>{label(selectedNode.kind)}</strong>
                 <div className="flex">

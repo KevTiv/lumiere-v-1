@@ -10,7 +10,7 @@ import {
   useConfirmStockMove,
   useAssignStockMove,
 } from '@lumiere/query-hooks/hooks/inventory';
-import { CheckCircle, Plus, UserCircle2, XCircle } from 'lucide-react';
+import { CheckCircle2, Plus, UserCircle2, XCircle } from 'lucide-react';
 import { toCreateStockMoveParams } from '@/lib/inventory-ext-params';
 import type { InventoryTab, ScalarId } from './inventory-tab-actions';
 import { rowState } from './inventory-tab-actions';
@@ -144,7 +144,7 @@ export function useStockMoveTabActions({
               {
                 id: 'confirm-move',
                 label: t('inventory.stockMoveActions.confirm'),
-                icon: CheckCircle,
+                icon: CheckCircle2,
                 requiresSelection: true,
                 isApplicable: (rows) =>
                   rows.every((row) =>
@@ -178,7 +178,7 @@ export function useStockMoveTabActions({
               {
                 id: 'done-move',
                 label: t('inventory.stockMoveActions.done'),
-                icon: CheckCircle,
+                icon: CheckCircle2,
                 requiresSelection: true,
                 isApplicable: (rows) =>
                   rows.every((row) =>

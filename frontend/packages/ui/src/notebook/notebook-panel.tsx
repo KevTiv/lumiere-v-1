@@ -14,7 +14,7 @@ import {
   Plus,
   Save,
   Download,
-  RotateCcw,
+  Eraser,
   Code,
   FileText,
   X,
@@ -308,12 +308,12 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           <Badge
             variant="outline"
             className={cn(
-              "h-5 text-[11px]",
+              "h-5 text-xs",
               kernel.status === "busy" && "border-info/40 bg-info/15 text-info",
               kernel.status === "idle" && "border-success/40 bg-success/15 text-success"
             )}
           >
-            <Cpu className="mr-1 h-2.5 w-2.5" />
+            <Cpu className="mr-1 size-3.5" />
             {t("ui.notebook.editorOnly", { defaultValue: "Editor only" })}
           </Badge>
         </div>
@@ -323,7 +323,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
             <Play className="h-3.5 w-3.5" />
           </Button>
           <Button variant="ghost" size="icon-sm" onClick={clearAllOutputs} title="Clear Outputs">
-            <RotateCcw className="h-3.5 w-3.5" />
+            <Eraser className="h-3.5 w-3.5" />
           </Button>
           <Button variant="ghost" size="icon-sm" onClick={handleSave} disabled={!scope || !storageReady} title={t("ui.notebook.save", { defaultValue: "Save notebook in this browser" })} aria-label={t("ui.notebook.save", { defaultValue: "Save notebook in this browser" })}>
             <Save className="h-3.5 w-3.5" />
@@ -350,11 +350,11 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
       <p className="shrink-0 border-b border-divider px-3 py-2 text-xs text-muted-foreground">{t("ui.notebook.browserHint", { defaultValue: "Saved notebooks stay in this browser for this company and user. They do not sync to your account." })}</p>
       {!scope ? <p role="status" className="shrink-0 border-b border-divider px-3 py-2 text-xs text-muted-foreground">{t("ui.notebook.scopeRequired", { defaultValue: "Select an authorized operating company to save and reopen browser notebooks. You can still export this work." })}</p> : null}
       <p className="shrink-0 border-b border-divider px-3 py-2 text-xs text-muted-foreground">{t("ui.notebook.executionHint", { defaultValue: "Code editing only. No Python runtime or live ERP data connection is available here." })}</p>
-      {pendingDelete ? <div role="alert" className="shrink-0 space-y-2 border-b border-divider p-3 text-sm">
+      {pendingDelete ? <div role="alert" className="shrink-0 space-y-2 border-b border-divider px-(--panel-padding) py-(--item-padding) text-sm">
         <p>{t("ui.notebook.deleteConfirm", { defaultValue: "Delete this saved browser copy? It cannot be recovered here. Your currently open edits stay available for export." })}</p>
         <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setPendingDelete(null)}>{t("common.cancel", { defaultValue: "Cancel" })}</Button><Button size="sm" variant="destructive" onClick={deleteSaved}>{t("ui.notebook.deleteSaved", { defaultValue: "Delete saved copy" })}</Button></div>
       </div> : null}
-      {pendingOpen ? <div role="alert" className="shrink-0 space-y-2 border-b border-divider p-3 text-sm">
+      {pendingOpen ? <div role="alert" className="shrink-0 space-y-2 border-b border-divider px-(--panel-padding) py-(--item-padding) text-sm">
         <p>{t("ui.notebook.replaceUnsaved", { defaultValue: "Opening another notebook replaces your unsaved edits. Save or export them first, or confirm discard." })}</p>
         <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => setPendingOpen(null)}>{t("ui.notebook.keepEditing", { defaultValue: "Keep editing" })}</Button><Button size="sm" variant="destructive" onClick={() => openNotebook(pendingOpen)}>{t("ui.notebook.discardAndOpen", { defaultValue: "Discard edits and open" })}</Button></div>
       </div> : null}
@@ -367,8 +367,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           className="gap-1.5 text-xs"
           onClick={() => addCell("code", selectedCellId || undefined)}
         >
-          <Plus className="h-3 w-3" />
-          <Code className="h-3 w-3" />
+          <Plus className="size-3.5" />
+          <Code className="size-3.5" />
           Code
         </Button>
         <Button
@@ -377,8 +377,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           className="gap-1.5 text-xs"
           onClick={() => addCell("markdown", selectedCellId || undefined)}
         >
-          <Plus className="h-3 w-3" />
-          <FileText className="h-3 w-3" />
+          <Plus className="size-3.5" />
+          <FileText className="size-3.5" />
           Markdown
         </Button>
 
@@ -387,7 +387,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-              <Layers className="h-3 w-3" />
+              <Layers className="size-3.5" />
               Templates
             </Button>
           </DropdownMenuTrigger>
@@ -407,7 +407,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-              <Terminal className="h-3 w-3" />
+              <Terminal className="size-3.5" />
               Snippets
             </Button>
           </DropdownMenuTrigger>
@@ -426,8 +426,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
 
         <div className="flex-1" />
 
-        <Badge variant="outline" className="h-5 text-[11px]">
-          <Database className="mr-1 h-2.5 w-2.5" />
+        <Badge variant="outline" className="h-5 text-xs">
+          <Database className="mr-1 size-3.5" />
           {t("ui.notebook.noDataConnection", { defaultValue: "No live data connection" })}
         </Badge>
       </div>
@@ -465,7 +465,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         {/* Content */}
         <div className="flex-1 flex flex-col overflow-hidden">
           {activeTab === "notebook" && (
-            <ScrollArea className="flex-1 p-4">
+            <ScrollArea className="flex-1 p-(--panel-padding)">
               <div className="space-y-3 max-w-4xl mx-auto">
                 {notebook.cells.map((cell, index) => (
                   <NotebookCellComponent
@@ -494,8 +494,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
                     className="h-8 text-xs gap-1.5"
                     onClick={() => addCell("code")}
                   >
-                    <Plus className="h-3 w-3" />
-                    <Code className="h-3 w-3" />
+                    <Plus className="size-3.5" />
+                    <Code className="size-3.5" />
                     Code
                   </Button>
                   <Button
@@ -504,8 +504,8 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
                     className="h-8 text-xs gap-1.5"
                     onClick={() => addCell("markdown")}
                   >
-                    <Plus className="h-3 w-3" />
-                    <FileText className="h-3 w-3" />
+                    <Plus className="size-3.5" />
+                    <FileText className="size-3.5" />
                     Markdown
                   </Button>
                 </div>
@@ -514,14 +514,14 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           )}
 
           {activeTab === "files" && (
-            <ScrollArea className="flex-1 p-4">
+            <ScrollArea className="flex-1 p-(--panel-padding)">
               <div className="space-y-3">
                 <p className="text-xs font-medium text-muted-foreground">{t("ui.notebook.savedNotebooks", { defaultValue: "Notebooks saved in this browser for this company and user" })}</p>
                 <Button size="sm" variant="outline" onClick={() => requestOpen(newNotebook())}>{t("ui.notebook.new", { defaultValue: "New notebook" })}</Button>
                 <Button size="sm" variant="outline" onClick={() => importRef.current?.click()}>{t("ui.notebook.import", { defaultValue: "Import notebook JSON" })}</Button>
                 <input ref={importRef} type="file" accept=".json,application/json" className="sr-only" aria-label={t("ui.notebook.importFile", { defaultValue: "Notebook JSON file" })} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void importFile(file) }} />
                 {savedNotebooks.length === 0 ? <p className="text-xs text-muted-foreground">{t("ui.notebook.noSavedNotebooks", { defaultValue: "No saved notebooks in this scope. Save a notebook to reopen it here." })}</p> : savedNotebooks.map((item) => (
-                  <div key={item.id} className="flex items-center gap-2 rounded-lg border border-border bg-card p-2.5">
+                  <div key={item.id} className="flex items-center gap-2 rounded-(--panel-radius) border border-border bg-card p-2.5">
                     <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm hover:text-primary" onClick={() => requestOpen(item)}><File className="size-4 shrink-0" /><span className="min-w-0 break-words">{item.title || "Untitled Notebook"}</span></button>
                     <Button size="sm" variant="ghost" aria-label={`Delete saved notebook ${item.title}`} onClick={() => setPendingDelete(item.id)}>{t("common.delete", { defaultValue: "Delete" })}</Button>
                   </div>
@@ -531,7 +531,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
           )}
 
           {activeTab === "variables" && (
-            <div className="p-4 text-sm text-muted-foreground">{t("ui.notebook.noRuntime", { defaultValue: "No runtime is connected. Variables and execution results are unavailable." })}</div>
+            <div className="p-(--panel-padding) text-sm text-muted-foreground">{t("ui.notebook.noRuntime", { defaultValue: "No runtime is connected. Variables and execution results are unavailable." })}</div>
           )}
         </div>
       </div>
@@ -547,7 +547,7 @@ function ScopedNotebookPanel({ open, onClose, onAIChat, scope, workspaceHost, do
         </div>
         <div className="flex items-center gap-3">
           <span role="status" data-testid="notebook-save-status" className="flex items-center gap-1">
-            <Clock className="h-2.5 w-2.5" />
+            <Clock className="size-3.5" />
             {saveError ? t("ui.notebook.saveFailed", { defaultValue: "Save failed" }) : savedNotebook === notebook ? t("ui.notebook.savedLocally", { defaultValue: "Saved in this browser" }) : savedNotebook ? t("ui.notebook.unsavedChanges", { defaultValue: "Unsaved changes" }) : t("ui.notebook.notSaved", { defaultValue: "Not saved" })}
           </span>
         </div>

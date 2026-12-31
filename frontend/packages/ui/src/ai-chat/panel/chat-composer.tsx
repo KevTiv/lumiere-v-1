@@ -9,13 +9,13 @@ import {
   Command,
   Files,
   Layers3,
-  Loader2,
   Paperclip,
   Send,
   Square,
   User,
   Wrench,
 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -209,20 +209,20 @@ export function ChatComposer({
   return (
     <div className="relative flex max-h-[55%] shrink-0 flex-col pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
       {!slash && showCommands && filteredCommands.length > 0 && (
-        <div className="absolute bottom-full left-4 right-4 z-20 mb-2 overflow-auto rounded-xl border border-border bg-popover p-1 shadow-lg max-h-[240px]">
+        <div className="absolute bottom-full left-4 right-4 z-20 mb-2 overflow-auto rounded-(--panel-radius) border border-border bg-popover p-1 shadow-lg max-h-[240px]">
           <div className="p-1.5 border-b border-border">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground px-1.5">
-              <AtSign className="h-2.5 w-2.5" />
+              <AtSign className="size-3.5" />
               <span>{t("aiChat.commands")}</span>
               <span className="ml-auto flex items-center gap-1">
-                <kbd className="px-1 py-0.5 bg-muted rounded text-[11px]">Tab</kbd>
+                <kbd className="px-1 py-0.5 bg-muted rounded text-xs">Tab</kbd>
               </span>
             </div>
           </div>
           <div className="p-1">
             {Object.entries(groupedCommands).map(([category, cmds]) => (
               <div key={category} className="mb-1.5 last:mb-0">
- <div className="px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+ <div className="px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                   {category}
                 </div>
                 {cmds.map((cmd) => {
@@ -237,8 +237,8 @@ export function ChatComposer({
                         globalIndex === selectedCommandIndex ? "bg-accent text-accent-foreground" : "hover:bg-muted/50",
                       )}
                     >
-                      <div className={cn("w-5 h-5 rounded flex items-center justify-center border text-[11px]", categoryColors[cmd.category])}>
-                        {iconMap[cmd.icon] || <Command className="h-3 w-3" />}
+                      <div className={cn("w-5 h-5 rounded flex items-center justify-center border text-xs", categoryColors[cmd.category])}>
+                        {iconMap[cmd.icon] || <Command className="size-3.5" />}
                       </div>
                       <div className="flex-1 min-w-0">
                         <span className="text-xs font-medium">@{cmd.name}</span>
@@ -278,7 +278,7 @@ export function ChatComposer({
           ) : null}
         </div>
         {config?.enableFileUpload || enableChatAttachments ? (
-          <div id={filesId} hidden={!showFiles} className="mb-3 max-h-[30dvh] space-y-3 overflow-y-auto rounded-lg border bg-card p-3">
+          <div id={filesId} hidden={!showFiles} className="mb-(--section-gap) max-h-[30dvh] space-y-3 overflow-y-auto rounded-(--panel-radius) border bg-card p-(--panel-padding)">
             {enableChatAttachments ? (
               <section ref={attachmentRef} aria-labelledby={attachmentHeadingId} className="space-y-2">
                 <h3 id={attachmentHeadingId} className="text-sm font-semibold">{t("aiChat.attachments.title", { defaultValue: "Question attachments" })}</h3>
@@ -351,7 +351,7 @@ export function ChatComposer({
               {selectionSummary ? (
                 <ChatScopeChip
                   label={selectionSummary}
-                  icon={<CheckSquare className="size-3 shrink-0" aria-hidden="true" />}
+                  icon={<CheckSquare className="size-3.5 shrink-0" aria-hidden="true" />}
                   clearLabel={t("aiChat.workspace.clearSelection", { defaultValue: "Remove selected record from chat" })}
                   onClear={onClearSelection && (() => { onClearSelection(); inputRef.current?.focus() })}
                 />
@@ -360,7 +360,7 @@ export function ChatComposer({
                 <ChatScopeChip
                   label={focusedFileNames.length === 1 ? focusedFileNames[0]! : t("aiChat.workspace.focusedFiles", { defaultValue: "{{count}} files in this message", count: focusedFileNames.length })}
                   title={focusedFileNames.join(", ")}
-                  icon={<Paperclip className="size-3 shrink-0" aria-hidden="true" />}
+                  icon={<Paperclip className="size-3.5 shrink-0" aria-hidden="true" />}
                   clearLabel={t("aiChat.workspace.clearFiles", { defaultValue: "Remove files from this message" })}
                   onClear={onClearImportFocus && (() => { onClearImportFocus(); inputRef.current?.focus() })}
                 />
@@ -440,7 +440,7 @@ export function ChatComposer({
                 className="size-9 shrink-0 rounded-(--panel-radius) pointer-coarse:size-11"
                 aria-label="Send message"
               >
-                {pending ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
+                {pending ? <Spinner aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
               </Button>
             )}
           </div>

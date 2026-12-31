@@ -39,16 +39,14 @@ export function ReportStart({ onGenerate, canGenerate, sourceState, reportTypes 
   children?: ReactNode
 }) {
   const { t } = useTranslation()
-  return <section className="space-y-(--group-gap)" data-testid="report-start">
-    <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-      <div><h2 className="text-xl font-semibold">{t("reports.workspace.run")}</h2><p className="mt-1 max-w-2xl text-sm text-muted-foreground">{t("reports.workspace.runHint")}</p></div>
-    </div>
+  return <section aria-label={t("reports.workspace.run")} className="space-y-(--group-gap)" data-testid="report-start">
+    <p className="max-w-2xl text-sm text-muted-foreground">{t("reports.workspace.runHint")}</p>
     <ModuleDataNotice state={sourceState} />
     {sourceState.status === "loading" && <p role="status">{t("common.loading")}</p>}
     <div className="grid gap-x-8 sm:grid-cols-2" aria-label={t("reports.workspace.reportTypes")}>
       {reportTypes.map((type) => (
         <div key={type} className="min-w-0 border-b py-3">
-          <h3 className="font-medium">
+          <h2 className="font-semibold">
             {canGenerate ? <button
               type="button"
               className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-sm text-left text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 pointer-coarse:min-h-11"
@@ -58,7 +56,7 @@ export function ReportStart({ onGenerate, canGenerate, sourceState, reportTypes 
               {t(`reports.forms.generateReport.fields.reportTypes.${type}`)}
               <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
             </button> : t(`reports.forms.generateReport.fields.reportTypes.${type}`)}
-          </h3>
+          </h2>
           <p className="mt-1 text-sm text-muted-foreground">{t(`reports.workspace.descriptions.${type}`)}</p>
         </div>
       ))}
@@ -87,7 +85,7 @@ export function ReportResult({ report, sourceState, companyLabel, currencyLabel,
     {sourceState.status === "ready" && !report ? <p role="status">{t("reports.workspace.unavailable")}</p> : null}
     {sourceState.status === "ready" && report ? <>
       <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-        <div className="min-w-0"><h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{reportDisplayName(report, t("reports.workspace.unknown"))}</h2><p className="mt-1 text-sm text-muted-foreground">{state ? reportLabels.label(state, t) : t("reports.workspace.unknown")}</p></div>
+        <div className="min-w-0"><h2 className="text-base font-semibold [overflow-wrap:anywhere]">{reportDisplayName(report, t("reports.workspace.unknown"))}</h2><p className="mt-1 text-sm text-muted-foreground">{state ? reportLabels.label(state, t) : t("reports.workspace.unknown")}</p></div>
         <div className="flex flex-wrap gap-2 print:hidden">{actions}</div>
       </div>
       <dl className="grid gap-4 border-b pb-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -137,7 +135,7 @@ export function AgingReportView({
       : t("reports.workspace.aging.captionPayable", { defaultValue: "Aged payable balances" })
 
   return (
-    <div className="min-w-0 rounded-lg border" data-testid="aging-report-table">
+    <div className="min-w-0 rounded-(--panel-radius) border" data-testid="aging-report-table">
       <Table pagination={false} bounded={aging.partners.length >= 10} viewportLabel={caption}>
         <TableHeader>
           <TableRow>

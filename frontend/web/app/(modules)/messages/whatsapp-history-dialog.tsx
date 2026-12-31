@@ -183,7 +183,7 @@ function Session({ scope, contacts, busy, setBusy }: SessionProps) {
           <ArrowLeft />{t("messages.history.back", { defaultValue: "Back to history" })}
         </Button>
       )}
-      {notice && <p role="status" className="rounded-lg border p-3">{notice}</p>}
+      {notice && <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)">{notice}</p>}
       {busy && <p role="status">{t("messages.history.saving", { defaultValue: "Saving…" })}</p>}
       {mode === "upload" && (data.canImport ? (
         <HistoryImportPanel scope={scope} sources={data.sources} contacts={contacts} onImport={input => void save(input)} />
@@ -233,15 +233,15 @@ function Session({ scope, contacts, busy, setBusy }: SessionProps) {
           {!data.items.length && <p className="text-muted-foreground" role="status">
             {t("messages.history.empty", { defaultValue: "No imported messages match this view." })}
           </p>}
-          <ul className="max-h-[45vh] divide-y overflow-auto rounded-lg border" key={before}>
+          <ul className="max-h-[45vh] divide-y overflow-auto rounded-(--panel-radius) border" key={before}>
             {data.items.map(item => (
-              <li key={item.id} className="flex min-w-0 items-start gap-3 p-3 hover:bg-muted/40">
+              <li key={item.id} className="flex min-w-0 items-start gap-3 px-(--panel-padding) py-(--item-padding) hover:bg-muted/40">
                 {selectable(item) && <input type="checkbox" className="mt-1"
                   aria-label={t("messages.history.select", { defaultValue: "Select {{sender}} at {{time}}", sender: item.sender, time: item.timestamp })}
                   checked={selected.has(item.id)} disabled={selected.size >= MAX_REVIEW && !selected.has(item.id)}
                   onChange={event => select([item], event.target.checked)} />}
                 <div className="min-w-0 grow space-y-2">
-                  <button type="button" className="block w-full space-y-1 text-start focus-visible:ring-2" onClick={() => show("review", [item])}>
+                  <button type="button" className="block w-full space-y-1 text-start" onClick={() => show("review", [item])}>
                     <span className="flex flex-wrap items-center gap-2 font-medium">
                       {item.source} · {item.sender} · {item.timestamp}
                       {item.attachment && <Paperclip className="size-4" />}

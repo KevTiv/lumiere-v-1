@@ -38,7 +38,7 @@
   gap: 8px;
   padding-left: 8px;
   color: hsl(var(--muted-foreground));
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -58,7 +58,7 @@
   border-radius: 6px;
   background: transparent;
   box-shadow: none;
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 24px;
   letter-spacing: -0.025em;
@@ -96,7 +96,7 @@
   align-items: center;
   gap: 7px;
   color: hsl(var(--muted-foreground));
-  font-size: 11px;
+  font-size: 12px;
 }
 .document-template-dialog__draft > span {
   width: 5px;
@@ -126,7 +126,7 @@
 }
 .document-template-dialog__kind > label {
   color: hsl(var(--muted-foreground));
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
 }
@@ -137,7 +137,7 @@
 .document-template-dialog__select [data-slot="select-trigger"] {
   height: 30px;
   max-width: 100%;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 .document-template-dialog__active {
@@ -147,13 +147,13 @@
   gap: 8px;
 }
 .document-template-dialog__active label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 .document-template-dialog__hint {
   margin-left: auto;
   color: hsl(var(--muted-foreground));
-  font-size: 11px;
+  font-size: 12px;
 }
 .document-template-dialog__workspace {
   --template-studio-height: 100%;
@@ -186,7 +186,7 @@
   flex: 1;
   min-width: 160px;
   color: hsl(var(--muted-foreground));
-  font-size: 11px;
+  font-size: 12px;
 }
 .document-template-dialog__branding > p {
   width: 100%;
@@ -211,7 +211,7 @@
   .document-template-dialog__breadcrumb {
     gap: 5px;
     padding-left: 5px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .document-template-dialog__name {
     padding-inline: 4px;
@@ -220,7 +220,7 @@
   .document-template-dialog__save {
     height: 36px;
     padding-inline: 10px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .document-template-dialog__save svg {
     display: none;
@@ -248,7 +248,7 @@
     padding: 6px 14px;
   }
   .document-template-dialog__branding > span {
-    font-size: 11px;
+    font-size: 12px;
   }
   .document-template-dialog__select [data-slot="select-trigger"] {
     max-width: 160px;

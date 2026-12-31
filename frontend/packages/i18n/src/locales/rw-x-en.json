@@ -1588,6 +1588,9 @@
     "qualityActions": {
       "teamEmailPrompt": "Email y'itsinda"
     },
+    "replenishmentActions": {
+      "executeRuleHint": "Isuzuma ububiko buriho kuri iri tegeko. Iyo buri munsi y'ingano nto isabwa, hashobora gukorwa umushinga wa order yo kugura cyangwa iyimurwa ry'imbere mu bubiko. Iyo ububiko buhagije, nta gikorwa."
+    },
     "offlineWarehouse": {
       "empty": "Nta byagaragaye byabitswe kuri iyi account n'iki kigo."
     },
@@ -2411,7 +2414,6 @@
       "widgetNamePlaceholder": "urug. Order zifunguye ukurikije imiterere"
     },
     "ownerReports": {
-      "title": "Report za nyir’ubucuruzi",
       "description": "Report za buri munsi zisobanutse kandi zigenwe ku banyiri ibigo.",
       "previewTitle": "Igaragaza rya report",
       "previewErrorDescription": "Ntibyashobotse gukora igaragaza rya report. Ongera ugerageze.",
@@ -3308,6 +3310,9 @@
     }
   },
   "erpWorkflow": {
+    "notes": {
+      "restock_record_restricted": "Order yo kugura cyangwa iyimurwa ry'ububiko birahari, ariko nta burenganzira ufite bwo kubireba."
+    },
     "hints": {
       "outcome_unknown": "Ntitwashoboye kwemeza niba iki gikorwa cyakunze. Genzura file mbere yo kongera kugerageza.",
       "stale_revision": "Iyi file yahindutse nyuma y'uko uyifunguye. Yisuzume mbere yo kongera kugerageza.",

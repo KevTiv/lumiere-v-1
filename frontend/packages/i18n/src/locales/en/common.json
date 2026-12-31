@@ -147,7 +147,8 @@
       "invalidFormat": "Invalid format",
       "invalidEmail": "Invalid email address",
       "invalidUrl": "Invalid web address",
-      "invalidNumber": "Enter a number"
+      "invalidNumber": "Enter a number",
+      "wholeNumber": "Enter a whole number"
     },
     "form": {
       "unavailableSelection": "Unavailable selection: {{value}}",
@@ -421,10 +422,14 @@
       }
     },
     "historyPeriod": {
+      "thisWeek": "This week",
+      "thisMonth": "This month",
+      "thisQuarter": "This quarter",
       "all": "All history",
       "label": "Date range",
       "invalidFrom": "Enter a valid start date.",
       "invalidThrough": "Enter a valid end date.",
+      "createdDate": "Created",
       "reversed": "The end date must be on or after the start date.",
       "custom": "Custom dates",
       "customDates": "Custom date range",
@@ -1362,6 +1367,8 @@
       "review_other": "{{count}} rows to review",
       "blocked_one": "{{count}} row stopped during import: open the saved import to fix it",
       "blocked_other": "{{count}} rows stopped during import: open the saved import to fix them",
+      "check_one": "{{count}} row was sent for import: open the saved import to check the result before importing again",
+      "check_other": "{{count}} rows were sent for import: open the saved import to check the result before importing again",
       "import_one": "{{count}} confirmed row has no import result yet",
       "import_other": "{{count}} confirmed rows have no import result yet",
       "done": "Nothing left to do"

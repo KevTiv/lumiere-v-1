@@ -3,7 +3,8 @@
 import Link from "next/link"
 import type { MouseEvent } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { ChevronRight, Inbox, Loader2, MoreHorizontal, SearchX } from "lucide-react"
+import { ChevronRight, Inbox, MoreHorizontal, SearchX } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import type { Row } from "@tanstack/react-table"
 import type { entityTableFeatures } from "../../lib/entity-table-engine"
 import { cn } from "../../lib/utils"
@@ -290,7 +291,7 @@ export function EntityTableBody({
                 className={cn(
                   "group/row",
                   rowsAreInteractive &&
-                    "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/20",
+                    "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                   isAiFocused && "bg-primary/10 ring-1 ring-inset ring-primary/40",
                   isSelected && !isAiFocused && "bg-accent/45",
                 )}
@@ -404,7 +405,7 @@ export function EntityTableBody({
                             data-testid={`entity-row-quick-action-${quickRowAction.id}-${key}`}
                           >
                             {quickPending ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                              <Spinner aria-hidden="true" className="size-3.5" />
                             ) : QuickIcon ? (
                               <QuickIcon className="h-3.5 w-3.5" aria-hidden="true" />
                             ) : null}

@@ -145,7 +145,7 @@ export function LegacyRecordAuditTab({ tableName, recordId, className }: RecordA
       {entries.map((entry) => (
         <li
           key={entry.id}
-          className="rounded-lg border border-border bg-card p-3 space-y-1.5"
+          className="rounded-(--panel-radius) border border-border bg-card px-(--panel-padding) py-(--item-padding) space-y-1.5"
           data-testid={`record-audit-entry-${entry.id}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
