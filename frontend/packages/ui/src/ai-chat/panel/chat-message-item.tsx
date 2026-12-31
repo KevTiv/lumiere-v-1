@@ -294,7 +294,7 @@ export function ChatMessageItem({
                   <li key={sourceKey} className="[overflow-wrap:anywhere]">
                     <span
                       className={cn(
-"mr-1 inline-flex rounded px-1 py-px text-[11px] font-medium",
+"mr-1 inline-flex rounded px-1 py-px text-xs font-medium",
                         isLive ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
                       )}
                       title={src.snapshot_at ? t("aiChat.sourceAsOf", { time: src.snapshot_at }) : undefined}
@@ -321,7 +321,7 @@ export function ChatMessageItem({
                         disabled={status === "pending" || status === "done"}
                         onClick={() => onCiteSource(message.id, sourceKey, src)}
                         className={cn(
-                          "ml-1.5 inline-flex items-center gap-0.5 rounded px-1 py-px text-[11px] font-medium underline-offset-2",
+                          "ml-1.5 inline-flex items-center gap-0.5 rounded px-1 py-px text-xs font-medium underline-offset-2",
                           status === "done"
                             ? "text-success"
                             : status === "error"
@@ -392,7 +392,7 @@ export function ChatMessageItem({
         )}
         {!provisional ? (
           <div className="flex flex-wrap items-center gap-(--item-padding) pt-1">
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
             </span>
             {message.role === "assistant" && message.content && !withheld && (
@@ -425,7 +425,7 @@ export function ChatMessageItem({
             ) : null}
             {renderMessageActions?.(message)}
             {message.metadata?.tokens != null ? (
-              <span className="text-[11px] text-muted-foreground">{message.metadata.tokens}t</span>
+              <span className="text-xs text-muted-foreground">{message.metadata.tokens}t</span>
             ) : null}
           </div>
         ) : null}

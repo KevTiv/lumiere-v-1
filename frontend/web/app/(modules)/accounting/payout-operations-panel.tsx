@@ -145,21 +145,21 @@ export function PayoutOperationsPanel({
           <div className="grid gap-3 sm:grid-cols-4 text-sm">
             <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="text-xs text-muted-foreground">Pending SoD Approval</div>
-              <div className="text-lg font-semibold">{summary.pendingApproval}</div>
+              <div className="text-xl font-semibold">{summary.pendingApproval}</div>
             </div>
             <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="text-xs text-muted-foreground">Status Inquiry Required</div>
-              <div className="text-lg font-semibold">{summary.statusInquiryRequired}</div>
+              <div className="text-xl font-semibold">{summary.statusInquiryRequired}</div>
             </div>
             <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="text-xs text-muted-foreground">Verified Beneficiaries</div>
-              <div className="text-lg font-semibold">
+              <div className="text-xl font-semibold">
                 {verifiedBeneficiaryCount} / {beneficiaries.length}
               </div>
             </div>
             <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="text-xs text-muted-foreground">Daily Budget Used ({currencyCode.toUpperCase()})</div>
-              <div className="text-lg font-semibold tabular-nums">
+              <div className="text-xl font-semibold tabular-nums">
                 {(Number(summary.dailyUsedMinor) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 {limitPolicy
                   ? ` / ${(Number(limitPolicy.dailyLimitMinor) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

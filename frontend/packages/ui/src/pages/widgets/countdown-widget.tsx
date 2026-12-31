@@ -33,7 +33,7 @@ function CountdownCard({ item }: { item: CountdownItem }) {
     >
       {/* Value */}
       <span className={cn(
-        "text-4xl font-bold tabular-nums tracking-tighter",
+        "text-2xl font-bold tabular-nums tracking-tighter",
         widgetAccentTileClass[color].ringText
       )}>
         {String(item.value)}

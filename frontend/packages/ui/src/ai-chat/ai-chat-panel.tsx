@@ -372,7 +372,7 @@ function AIChatConversation({
         <div className={cn("relative min-h-0 min-w-0 flex-1 flex-col", historyOpen ? "hidden @min-[58rem]/chat-workspace:flex" : "flex")}>
           {history?.title || history?.actions ? (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-(--panel-padding) py-2">
-              <h3 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{history.title}</h3>
+              <h3 className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{history.title}</h3>
               {!historyOpen ? history.actions : null}
             </div>
           ) : null}

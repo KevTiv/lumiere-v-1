@@ -151,7 +151,7 @@ export function NotebookCellComponent({
         return (
           <div className="bg-muted/30 rounded-(--panel-radius) p-(--panel-padding) flex items-center justify-center min-h-[200px]">
             <div className="text-center text-muted-foreground">
-              <div className="text-4xl mb-2">📊</div>
+              <div className="text-2xl mb-2">📊</div>
               <p className="text-xs">Chart visualization</p>
               <p className="text-xs text-muted-foreground">{output.content}</p>
             </div>
@@ -176,7 +176,7 @@ export function NotebookCellComponent({
           <GripVertical className="h-3.5 w-3.5 text-muted-foreground cursor-grab" />
           <div className={cn("w-2 h-2 rounded-full", getStatusColor())} />
           {cell.executionCount !== undefined && (
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
               [{cell.executionCount}]
             </span>
           )}

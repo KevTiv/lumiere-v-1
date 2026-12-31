@@ -14,7 +14,7 @@ export function SubscriptionLifecycleSummary({ subscription, amendments, amendme
   const lifecycle = subscriptionLifecycle(subscription, amendments, scope, amendmentsState.status === 'ready');
   const formatDate = (value: Date) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(value);
   return <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t('subscriptions.lifecycle.title')} data-testid="subscription-lifecycle">
-    <h2 className="font-medium">{t('subscriptions.lifecycle.title')}</h2>
+    <h2 className="font-semibold">{t('subscriptions.lifecycle.title')}</h2>
     <dl className="grid gap-3 text-sm sm:grid-cols-2">
       <div><dt className="text-muted-foreground">{t('subscriptions.workflow.currentNextInvoice')}</dt><dd>{lifecycle.nextInvoiceDate ? formatDate(lifecycle.nextInvoiceDate) : t('subscriptions.lifecycle.dateUnavailable')}</dd></div>
       <div><dt className="text-muted-foreground">{t('subscriptions.lifecycle.contractEnd')}</dt><dd>{t('subscriptions.lifecycle.contractEndUnavailable')}</dd></div>

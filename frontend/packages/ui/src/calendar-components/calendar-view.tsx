@@ -266,7 +266,7 @@ export function CalendarView({
     <div className={cn("min-w-0 space-y-4", className)} data-testid="calendar-workspace">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">{monthYear}</h2>
+          <h2 className="text-base font-semibold">{monthYear}</h2>
           <p data-testid="calendar-timezone" className="mt-1 break-words text-xs text-muted-foreground">{t(`calendar.workspace.timezoneSource.${source}`, { defaultValue: source === "account" ? "Times shown in {{timezone}} (account setting)" : source === "browser" ? "Times shown in {{timezone}} (browser fallback)" : "Times shown in {{timezone}} (UTC fallback)", timezone })}</p>
           {occurrences.incomplete && <p role="status" className="mt-1 text-xs text-muted-foreground">{t("calendar.workspace.recurrenceUnavailable", { defaultValue: "Some recurring dates could not be displayed. Open the original event to check its recurrence." })}</p>}
           {timezoneNotice && <p role="status" className="mt-1 max-w-lg break-words text-xs text-muted-foreground">{timezoneNotice}</p>}
@@ -291,8 +291,8 @@ export function CalendarView({
                 size="sm"
                 className={
                   viewMode === mode
-                    ? "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] bg-card px-2.5 text-[13px] font-medium text-foreground shadow-xs hover:bg-card"
-                    : "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+                    ? "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] bg-card px-2.5 text-sm font-medium text-foreground shadow-xs hover:bg-card"
+                    : "h-8 pointer-coarse:min-h-11 rounded-[calc(var(--control-radius)-1px)] px-2.5 text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
                 }
                 aria-pressed={viewMode === mode}
                 onClick={() => onViewModeChange(mode)}
@@ -359,7 +359,7 @@ export function CalendarView({
                         )}
                       >
                         <span className="block w-full truncate">{event.title}</span>
-                        <span className="block text-[11px] text-muted-foreground tabular-nums">{timeLabel(event)}</span>
+                        <span className="block text-xs text-muted-foreground tabular-nums">{timeLabel(event)}</span>
                       </Button>
                     ))}
                     {dayEvents.length > 2 && (

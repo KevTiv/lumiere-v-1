@@ -97,7 +97,7 @@ export default function BuilderCanvas({ scope, draft, active, select, connect }:
     data: {
       label: (
         <span className="block text-start">
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {t(`workflows.builder.${n.kind}`)}
             {n.kind === "Timer" ? ` · ${n.delaySeconds}s` : ""}
           </span>

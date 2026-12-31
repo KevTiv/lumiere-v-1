@@ -120,7 +120,7 @@ export function RunLifecyclePanel({ companies, timeZone = "UTC", savedRun }: Run
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <MessagesSquare />
-          <h2 className="text-xl font-semibold tracking-tight">{t("aiHarness.runLifecycle.title")}</h2>
+          <h2 className="text-base font-semibold tracking-tight">{t("aiHarness.runLifecycle.title")}</h2>
 
         </div>
         <p className="text-sm text-muted-foreground">{t("aiHarness.ux.lifecycle.description", { defaultValue: "Choose a company and open a recent AI run to review its progress, answer questions or choose its next action." })}</p>

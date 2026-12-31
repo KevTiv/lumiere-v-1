@@ -110,7 +110,7 @@ function DuplicatePairs({ organizationId, companyId, contacts }: Props) {
     <div className="space-y-4" data-testid="crm-duplicate-contacts">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t("crm.duplicates.title")}</h2>
+          <h2 className="text-base font-semibold">{t("crm.duplicates.title")}</h2>
           <p className="text-sm text-muted-foreground">{t("crm.duplicates.description")}</p>
         </div>
         <Button

@@ -59,7 +59,7 @@ export function SalesWorkbookFormulaReview({
   const pageSize = 25
   return (
     <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm" data-testid="sales-workbook-formula-review">
-      <h3 className="font-medium">{t("settings.import.formulaReview.title")}</h3>
+      <h3 className="font-semibold">{t("settings.import.formulaReview.title")}</h3>
       <p className="break-all">{file.name} · {parsed.sheetName} · {parsed.rows.length} {t("settings.import.dataRows")}</p>
       <WorkbookFormulaCells review={review} />
       <details open={review.formulas.length === 0 || undefined}>

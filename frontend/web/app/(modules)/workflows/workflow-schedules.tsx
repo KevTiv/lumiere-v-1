@@ -126,7 +126,7 @@ export function WorkflowSchedules({ organizationId, companyId, versions, version
   return <section aria-label="Scheduled jobs" className="space-y-4">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><CalendarClock className="size-5 text-primary" />Schedules</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><CalendarClock className="size-5 text-primary" />Schedules</h2>
         <p className="mt-1 text-sm text-muted-foreground">Next and latest runs are shown in UTC. Select a schedule to open its version or source module.</p>
       </div>
       <Button variant="outline" size="sm" onClick={refresh} disabled={refreshing}>

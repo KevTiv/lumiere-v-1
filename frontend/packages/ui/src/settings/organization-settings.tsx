@@ -432,7 +432,7 @@ export function OrganizationSettings({
           <Building className="h-6 w-6 text-primary" />
         </div>
         <div>
-          <h2 className="text-xl font-semibold">{t("settings.organization.title")}</h2>
+          <h2 className="text-base font-semibold">{t("settings.organization.title")}</h2>
           <p className="text-muted-foreground">{t("settings.organization.description")}</p>
         </div>
       </div>
@@ -532,7 +532,7 @@ export function OrganizationSettings({
                 </div>
 
                 <div className="border-t border-divider pt-4 space-y-3">
-                  <h4 className="text-sm font-medium">{t("settings.organization.company.hierarchyTitle")}</h4>
+                  <h4 className="text-sm font-semibold">{t("settings.organization.company.hierarchyTitle")}</h4>
                   <div
                     className={cn(
                       "max-w-xl",
@@ -565,7 +565,7 @@ export function OrganizationSettings({
                 </div>
 
                 <div className="border-t border-divider pt-4 space-y-3">
-                  <h4 className="text-sm font-medium">{t("settings.organization.company.createTitle")}</h4>
+                  <h4 className="text-sm font-semibold">{t("settings.organization.company.createTitle")}</h4>
                   <p className="text-sm text-muted-foreground">{t("settings.organization.company.createHint")}</p>
                   <div
                     className={cn("max-w-xl", createCompany.isPending && "pointer-events-none opacity-50")}
@@ -1186,7 +1186,7 @@ export function OrganizationSettings({
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <h4 className="font-medium">{t("settings.organization.integrations.googleDrive.title")}</h4>
+                  <h4 className="font-semibold">{t("settings.organization.integrations.googleDrive.title")}</h4>
                   <Badge variant="secondary">
                     {t("settings.organization.integrations.vaultManaged", { defaultValue: "Secret reference required" })}
                   </Badge>
@@ -1225,7 +1225,7 @@ export function OrganizationSettings({
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
-                  <h4 className="font-medium">{t("settings.organization.integrations.whatsapp.title")}</h4>
+                  <h4 className="font-semibold">{t("settings.organization.integrations.whatsapp.title")}</h4>
                   <Badge variant="secondary">
                     {t("settings.organization.integrations.vaultManaged", { defaultValue: "Secret reference required" })}
                   </Badge>

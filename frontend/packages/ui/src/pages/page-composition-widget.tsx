@@ -62,7 +62,7 @@ export function PageCompositionWidgetBody({
         className="flex h-full min-h-28 flex-col justify-center gap-2 rounded-(--panel-radius) border border-dashed p-(--panel-padding)"
         data-testid={testId}
       >
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-semibold">
           {item?.title ??
             t("pageComposition.unavailable.title", {
               defaultValue: "Widget unavailable",

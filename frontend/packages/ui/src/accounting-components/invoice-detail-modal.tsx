@@ -80,7 +80,7 @@ export function InvoiceDetailModal({ invoice, open, onClose, currencyCode, curre
   return <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
     <ErpModalContent size="review" data-testid="invoice-detail-modal">
       <ErpModalHeader>
-        <div className="flex flex-wrap items-center gap-3"><DialogTitle className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{invoice.name || (isBill ? "Vendor bill" : "Invoice")}</DialogTitle>{state === undefined ? (
+        <div className="flex flex-wrap items-center gap-3"><DialogTitle className="min-w-0 text-base font-semibold tracking-tight [overflow-wrap:anywhere]">{invoice.name || (isBill ? "Vendor bill" : "Invoice")}</DialogTitle>{state === undefined ? (
             <Badge variant="outline">{t("accounting.journalEntries.statusUnavailable", { defaultValue: "Status unavailable" })}</Badge>
           ) : <Badge className={invoiceStatusBadgeClass[status]}>{t(`accounting.states.${status}`)}</Badge>}</div>
         <DialogDescription className="[overflow-wrap:anywhere]">{partner}</DialogDescription>
@@ -104,8 +104,8 @@ export function InvoiceDetailModal({ invoice, open, onClose, currencyCode, curre
                   {isDraft && moveTypeIsInvoiceOrRefund(invoice.moveType) && onRecalculateTotals ? <DropdownMenuItem disabled={recalculateTotalsPending} onSelect={onRecalculateTotals}><Calculator />{t("accounting.invoices.invoiceActions.recalculateTotals")}</DropdownMenuItem> : null}
                 </DropdownMenuContent></DropdownMenu> : null}
               </ModalSection>
-              {invoice.invoiceOrigin ? <section className="border-t pt-4"><h3 className="text-xs font-medium text-muted-foreground">{t("accounting.invoices.origin")}</h3><p className="mt-2 break-words text-sm">{invoice.invoiceOrigin}</p></section> : null}
-              <section className="border-t pt-4"><h3 className="text-xs font-medium text-muted-foreground">{t("accounting.invoices.activity")}</h3><p className="mt-2 text-sm">{t("accounting.invoices.invoiceCreated")}</p><p className="mt-1 text-xs text-muted-foreground">{t("accounting.invoices.createdOn", { date: formatTimestamp(invoice.createDate) })}</p></section>
+              {invoice.invoiceOrigin ? <section className="border-t pt-4"><h3 className="text-xs font-semibold text-muted-foreground">{t("accounting.invoices.origin")}</h3><p className="mt-2 break-words text-sm">{invoice.invoiceOrigin}</p></section> : null}
+              <section className="border-t pt-4"><h3 className="text-xs font-semibold text-muted-foreground">{t("accounting.invoices.activity")}</h3><p className="mt-2 text-sm">{t("accounting.invoices.invoiceCreated")}</p><p className="mt-1 text-xs text-muted-foreground">{t("accounting.invoices.createdOn", { date: formatTimestamp(invoice.createDate) })}</p></section>
           </ModalStack>
         }>
           <ModalStack className="rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding)">

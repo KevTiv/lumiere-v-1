@@ -954,7 +954,7 @@ function AccountingWorklistTable({
                 aria-label={group.label}
                 className={`${workspaceStyles.surface} min-w-0 space-y-2 p-(--panel-padding) text-sm`}
               >
-                <h3 className="font-medium [overflow-wrap:anywhere]">{group.label}</h3>
+                <h3 className="font-semibold [overflow-wrap:anywhere]">{group.label}</h3>
                 <dl className="space-y-2">
                   <div className="flex flex-wrap justify-between gap-2">
                     <dt className="text-xs text-muted-foreground">

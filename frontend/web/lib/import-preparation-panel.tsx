@@ -218,7 +218,7 @@ function PreparationEditor({
       className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       data-testid="import-preparation-rules"
     >
-      <h3 className="font-medium">
+      <h3 className="font-semibold">
         {t("settings.importPreparation.title", {
           defaultValue: "Repeatable source preparation",
         })}
@@ -245,7 +245,7 @@ function PreparationEditor({
       )}
       {!!task.coverage?.shopSalesTotals?.length && (
         <div className="space-y-1 text-sm">
-          <h4 className="font-medium">{t("settings.importPreparation.shopSalesTotals", { defaultValue: "Prepared Shop Sales totals" })}</h4>
+          <h4 className="font-semibold">{t("settings.importPreparation.shopSalesTotals", { defaultValue: "Prepared Shop Sales totals" })}</h4>
           <ul className="space-y-1">
             {task.coverage.shopSalesTotals.map(({ currency, rows, amount }) => (
               <li key={currency}>

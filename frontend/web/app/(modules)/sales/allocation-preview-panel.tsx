@@ -212,7 +212,7 @@ export function AllocationPreviewPanel({
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-(--panel-radius) bg-background/60 px-3 py-2">
-          <dt className="text-[11px] text-muted-foreground">
+          <dt className="text-xs text-muted-foreground">
             {t('sales.allocation.requested', { defaultValue: 'Requested' })}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
@@ -220,7 +220,7 @@ export function AllocationPreviewPanel({
           </dd>
         </div>
         <div className="rounded-(--panel-radius) bg-background/60 px-3 py-2">
-          <dt className="text-[11px] text-muted-foreground">
+          <dt className="text-xs text-muted-foreground">
             {t('sales.allocation.reserved', { defaultValue: 'Reserved' })}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
@@ -228,7 +228,7 @@ export function AllocationPreviewPanel({
           </dd>
         </div>
         <div className="rounded-(--panel-radius) bg-background/60 px-3 py-2">
-          <dt className="text-[11px] text-muted-foreground">
+          <dt className="text-xs text-muted-foreground">
             {t('sales.allocation.backordered', { defaultValue: 'Backordered' })}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
@@ -236,7 +236,7 @@ export function AllocationPreviewPanel({
           </dd>
         </div>
         <div className="rounded-(--panel-radius) bg-background/60 px-3 py-2">
-          <dt className="text-[11px] text-muted-foreground">
+          <dt className="text-xs text-muted-foreground">
             {t('sales.allocation.warehouses', { defaultValue: 'Warehouses' })}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
@@ -293,7 +293,7 @@ export function AllocationPreviewPanel({
                 <tr key={line.lineId} className="align-top">
                   <td className="py-2 pr-3 font-medium text-foreground">
                     <div>{line.productName}</div>
-                    <div className="text-[11px] font-normal text-muted-foreground tabular-nums">
+                    <div className="text-xs font-normal text-muted-foreground tabular-nums">
                       {t('sales.allocation.reqQty', {
                         defaultValue: 'Req: {{qty}}',
                         qty: String(line.requestedQty),

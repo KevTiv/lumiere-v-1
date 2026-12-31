@@ -68,7 +68,7 @@ export function HrRecruitmentPanel({ organizationId, companyId }: HrRecruitmentP
   return (
     <div className="flex flex-col gap-(--group-gap) p-(--panel-padding)">
       <section className="space-y-2">
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-semibold">
           {t("hr.recruitment.openPositions", {
             defaultValue: "Open positions (recruit)",
           })}
@@ -94,7 +94,7 @@ export function HrRecruitmentPanel({ organizationId, companyId }: HrRecruitmentP
       </section>
 
       <section className="space-y-3 border-t pt-4">
-        <h3 className="text-sm font-medium">{t("hr.recruitment.addApplicant", { defaultValue: "Add applicant" })}</h3>
+        <h3 className="text-sm font-semibold">{t("hr.recruitment.addApplicant", { defaultValue: "Add applicant" })}</h3>
         <div className="flex flex-wrap gap-2 items-end">
           <Input
             placeholder={t("hr.recruitment.namePlaceholder", {
@@ -158,7 +158,7 @@ export function HrRecruitmentPanel({ organizationId, companyId }: HrRecruitmentP
       </section>
 
       <section className="space-y-2 border-t pt-4">
-        <h3 className="text-sm font-medium">
+        <h3 className="text-sm font-semibold">
           {t("hr.recruitment.applicantCount", {
             defaultValue: "Applicants ({{count}})",
             count: (applicants as QueryRows).length,

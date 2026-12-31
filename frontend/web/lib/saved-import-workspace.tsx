@@ -369,7 +369,7 @@ export function SavedImportWorkspace({
           <h2
             ref={heading}
             tabIndex={-1}
-            className="break-words text-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="break-words text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {savedImportGoal(t, task, workflowData)}
           </h2>
@@ -885,7 +885,7 @@ export function SavedImportWorkspace({
               ) : null}
               {executionView === "results" && pendingReviews.length > 0 && (
                 <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t("settings.importWorkflow.pendingSourceTitle")}>
-                  <h3 className="font-medium">{t("settings.importWorkflow.pendingSourceTitle")}</h3>
+                  <h3 className="font-semibold">{t("settings.importWorkflow.pendingSourceTitle")}</h3>
                   <ul className="space-y-1">
                     {pendingReviews.map(review => (
                       <li key={review.id}>

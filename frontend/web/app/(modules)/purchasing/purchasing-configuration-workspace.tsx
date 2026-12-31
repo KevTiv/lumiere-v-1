@@ -276,7 +276,7 @@ export function PurchasingConfigurationWorkspace({
   return (
     <section className={embedded ? "space-y-4" : "rounded-(--panel-radius) border bg-card p-(--panel-padding) shadow-sm"}>
       <div className="mb-4">
-        <h2 className="text-lg font-semibold">{t("purchasing.configuration.title", { defaultValue: "Purchasing configuration" })}</h2>
+        <h2 className="text-base font-semibold">{t("purchasing.configuration.title", { defaultValue: "Purchasing configuration" })}</h2>
         <p className="text-muted-foreground text-sm">
           {t("purchasing.configuration.description", { defaultValue: "Maintain vendor controls, sourcing settings, and integration requests." })}
         </p>

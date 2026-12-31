@@ -36,7 +36,7 @@ function ScopedBillSourceDocuments(props: BillSourceDocumentsProps) {
   const busy = submitting || props.uploadState?.phase === "pending"
   const blocked = busy || props.uploadState?.phase === "unknown" || props.sourceState.status !== "ready" || linked == null
   return <section className="space-y-3 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)" aria-label={t("accounting.billDocuments.title", { defaultValue: "Supplier documents and receipts" })}>
-    <h4 className="text-sm font-medium">{t("accounting.billDocuments.title", { defaultValue: "Supplier documents and receipts" })}</h4>
+    <h4 className="text-sm font-semibold">{t("accounting.billDocuments.title", { defaultValue: "Supplier documents and receipts" })}</h4>
     {props.sourceState.status !== "ready" ? props.sourceState.status === "loading" ? <p role="status" className="text-sm">{t("common.loading", { defaultValue: "Loading…" })}</p> : <ModuleDataNotice state={props.sourceState} /> : linked == null ? <p role="alert" className="text-sm text-destructive">{t("accounting.billDocuments.scopeUnavailable", { defaultValue: "Document links or ownership could not be verified. Refresh before attaching a file." })}</p> : <>
       {linked.length ? (
         <ul className="divide-y divide-border text-sm">

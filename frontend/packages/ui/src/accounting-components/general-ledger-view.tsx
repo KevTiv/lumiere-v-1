@@ -452,7 +452,7 @@ export function GeneralLedgerView({
           {selectedMove && selected && (
             <>
               <ErpModalHeader>
-                <DialogTitle className="text-lg leading-snug [overflow-wrap:anywhere]">
+                <DialogTitle className="text-base leading-snug [overflow-wrap:anywhere]">
                   {selectedMove.name || `#${selectedMove.id}`}
                 </DialogTitle>
                 <DialogDescription className="flex flex-wrap items-center gap-2">
@@ -532,7 +532,7 @@ export function GeneralLedgerView({
                     aria-labelledby="ledger-entry-lines"
                     className="min-w-0 space-y-2"
                   >
-                    <h3 id="ledger-entry-lines" className="font-medium">
+                    <h3 id="ledger-entry-lines" className="font-semibold">
                       {t("accounting.tabs.moveLines")}
                     </h3>
                     <ErpDataGrid

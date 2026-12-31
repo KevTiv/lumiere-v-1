@@ -62,7 +62,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
     const currency = currencies.find((row) => String(row.id) === String(order?.currencyId));
     const orderLabel = order ? String(order.reference ?? order.id) : t('subscriptions.workflow.notSelected');
     return <section className="space-y-4 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t('subscriptions.workflow.review')}>
-      <h3 className="font-medium">{t('subscriptions.workflow.review')}</h3>
+      <h3 className="font-semibold">{t('subscriptions.workflow.review')}</h3>
       <dl className="space-y-3 text-sm [&_dd]:break-words [&_dt]:text-muted-foreground">
         <div><dt>{t('subscriptions.workflow.steps.order')}</dt><dd>{orderLabel}</dd></div>
         <div><dt>{t('subscriptions.workflow.steps.plan')}</dt><dd>{String(plan?.name ?? t('subscriptions.workflow.notSelected'))}</dd></div>
@@ -106,7 +106,7 @@ export function SubscriptionCreateDialog({ open, onClose, scope, orders, plans, 
         {needsSetup ? <>
           <ErpModalBody>
             {!verified ? <><SubscriptionSourceNotice state={sourceState} /><Button variant="outline" onClick={onRetry}>{t('common.retry')}</Button></> : <>
-              <h3 className="font-medium">{t('subscriptions.workflow.setupNeeded')}</h3>
+              <h3 className="font-semibold">{t('subscriptions.workflow.setupNeeded')}</h3>
               {missingOrder && <p className="text-sm">{t('subscriptions.workflow.missingOrder')}</p>}
               {missingPlan && <p className="text-sm">{t('subscriptions.workflow.missingPlan')}</p>}
               <div className="flex flex-wrap items-center gap-2">

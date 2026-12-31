@@ -60,7 +60,7 @@ export function CatalogQualityReviewDialog({
             <ul className="space-y-2">
               {review.findings.map((finding) => (
                 <li key={`${finding.kind}:${finding.products[0]?.id}:${finding.products[1]?.id}`} className="space-y-2 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)">
-                  <h3 className="text-sm font-medium">{titles[finding.kind]}</h3>
+                  <h3 className="text-sm font-semibold">{titles[finding.kind]}</h3>
                   <ul className="divide-y">
                     {finding.products.slice(0, MAX_GROUP_RECORDS).map((product) => {
                       const href = historyRecordHref('product', product.id);

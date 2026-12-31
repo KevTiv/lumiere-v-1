@@ -131,7 +131,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
   return <section className="min-w-0 space-y-5" aria-label={t("availableHistory.title", { defaultValue: "Available source history" })}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 space-y-1">
-        <h2 className="text-lg font-semibold">{t("availableHistory.title", { defaultValue: "Available source history" })}</h2>
+        <h2 className="text-base font-semibold">{t("availableHistory.title", { defaultValue: "Available source history" })}</h2>
         <p className="max-w-3xl text-sm text-muted-foreground">{t("availableHistory.description", { defaultValue: "Inspect dates, original rows and review decisions from your onboarding files. Confirmed source values still need their business import before they appear in sales, expenses or stock balances." })}</p>
       </div>
       <Button variant="outline" onClick={refresh} disabled={!enabled || coverageQuery.isFetching || rowsQuery.isFetching}>{t("common.refresh", { defaultValue: "Refresh" })}</Button>
@@ -188,7 +188,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
       </> : null}
 
       {!coverageError ? <div className="grid min-w-0 gap-3 rounded-(--panel-radius) border p-(--panel-padding) sm:grid-cols-2 xl:grid-cols-3">
-        <h3 ref={rowFilters} tabIndex={-1} className="scroll-mt-6 font-medium sm:col-span-2 xl:col-span-3">
+        <h3 ref={rowFilters} tabIndex={-1} className="scroll-mt-6 font-semibold sm:col-span-2 xl:col-span-3">
           {t("availableHistory.filterRows", { defaultValue: "Filter source rows" })}
         </h3>
         <label className="flex items-center gap-2 text-sm sm:col-span-2 xl:col-span-3" htmlFor={`${controlId}-verified`}>
@@ -227,7 +227,7 @@ function ScopedAvailableHistory({ organizationId, companyId, actorIdentity, time
       </div> : null}
 
       {coverageError ? null : coverageLoading || rowsLoading ? <p role="status">{t("availableHistory.loadingRows", { defaultValue: "Loading source rows…" })}</p> : rowsError ? errorNotice(rowsError) : rowsQuery.data ? <div className="space-y-3">
-        <h3 className="font-medium">{t("availableHistory.loadedRows", { defaultValue: "{{count}} source rows loaded", count: rows.length })}</h3>
+        <h3 className="font-semibold">{t("availableHistory.loadedRows", { defaultValue: "{{count}} source rows loaded", count: rows.length })}</h3>
         {!rows.length ? <p role="status" className="text-sm text-muted-foreground">{t("availableHistory.noMatches", { defaultValue: "No saved source rows match these filters." })}</p> : <Table pagination={false}><TableHeader><TableRow>
           <TableHead>{t("availableHistory.businessDate", { defaultValue: "Business date" })}</TableHead><TableHead>{t("availableHistory.item", { defaultValue: "Item" })}</TableHead><TableHead>{t("availableHistory.reviewState", { defaultValue: "Review status" })}</TableHead><TableHead>{t("availableHistory.source", { defaultValue: "Source" })}</TableHead><TableHead>{t("availableHistory.interpretation", { defaultValue: "Interpretation" })}</TableHead>
         </TableRow></TableHeader><TableBody>{rowPager.pageRows.map((row) => <HistoryRowView key={row.id} row={row} stateLabel={stateLabel(row.state)} dateLabel={dateLabel} verifiedOnly={filters.verifiedOnly === true} selectedRowId={filters.rowId} />)}</TableBody></Table>}

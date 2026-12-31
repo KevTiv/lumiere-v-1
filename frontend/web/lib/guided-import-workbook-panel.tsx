@@ -129,7 +129,7 @@ export function GuidedWorkbookRevision({
   }
   return (
     <section aria-labelledby={titleId} className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="guided-workbook-preview">
-      <h3 id={titleId} className="text-sm font-medium">{t("settings.import.workbook.previewTitle")}</h3>
+      <h3 id={titleId} className="text-sm font-semibold">{t("settings.import.workbook.previewTitle")}</h3>
       <div role="group" aria-label={t("settings.import.workbook.filterRows")} className="flex flex-wrap gap-1.5">
         {workbookFilters.map((state) => (
           <Button type="button" key={state} size="sm" variant={state === position.filter ? "secondary" : "outline"}
@@ -199,7 +199,7 @@ export function GuidedWorkbookRevision({
       </div>}
       {preview.workbookReviewSha256 && preview.workbookReview && (
         <div className="space-y-2 border-t pt-3 text-sm">
-          <h4 className="font-medium">{t("settings.import.formulaReview.title")}</h4>
+          <h4 className="font-semibold">{t("settings.import.formulaReview.title")}</h4>
           <p>{[preview.fileName, preview.sheetName].filter(Boolean).join(" · ")}</p>
           <WorkbookFormulaCells review={preview.workbookReview} />
           <label className="flex items-start gap-2">

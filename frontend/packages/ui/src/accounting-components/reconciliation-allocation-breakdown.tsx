@@ -44,7 +44,7 @@ export function ReconciliationAllocationBreakdown({
       aria-label={title}
       className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
     >
-      <h5 className="font-medium">{title}</h5>
+      <h5 className="font-semibold">{title}</h5>
       <div
         aria-hidden="true"
         className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted"

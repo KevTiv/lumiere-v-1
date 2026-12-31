@@ -184,7 +184,7 @@ function Schedule({ title, openTransferHref, ...scope }: ScheduleProps & { title
       <TablePager {...pager} />
       {group && selected && (
         <div aria-live="polite">
-          <h4 className="font-medium">
+          <h4 className="font-semibold">
             {[group.day ?? undated, group.location, labels[selected.task]].join(" · ")}
           </h4>
           <Table bounded viewportLabel={labels[selected.task]}>

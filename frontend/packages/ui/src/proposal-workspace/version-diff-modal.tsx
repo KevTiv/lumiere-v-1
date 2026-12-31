@@ -58,7 +58,7 @@ function computeLineDiff(oldText: string, newText: string): VersionLine[] {
 
 function DiffLineView({ lines }: { lines: VersionLine[] }) {
   return (
-    <div className="font-mono text-[11px] leading-relaxed">
+    <div className="font-mono text-xs leading-relaxed">
       {lines.map((line, idx) => (
         <div
           key={idx}

@@ -116,7 +116,7 @@ export function WorkspaceNav({ moduleId, tabs, config, activeTab, onTabChange, h
             <ContextTabsTrigger
               key={tab.id}
               value={tab.id}
-              className="px-2.5 py-1.5 text-[13px]"
+              className="px-2.5 py-1.5 text-sm"
               data-testid={`module-tab-${moduleId}-${tab.id}`}
             >
               {tab.label}

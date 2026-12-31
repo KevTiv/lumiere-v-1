@@ -85,7 +85,7 @@ function Review({
           aria-label={title}
           data-testid="stock-draft-review"
         >
-          <h5 className="font-medium" ref={heading} tabIndex={-1}>
+          <h5 className="font-semibold" ref={heading} tabIndex={-1}>
             {title}
           </h5>
           {sameSource && (

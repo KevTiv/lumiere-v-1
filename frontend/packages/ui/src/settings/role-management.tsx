@@ -273,7 +273,7 @@ export function RoleManagement() {
       {roleError && <p role="alert" className="text-sm text-destructive">{roleError}</p>}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-lg font-medium">{t("settings.roles.title")}</h3>
+          <h3 className="text-base font-semibold">{t("settings.roles.title")}</h3>
           <p className="text-sm text-muted-foreground">
             {t("settings.roles.description")}
           </p>
@@ -570,7 +570,7 @@ export function RoleManagement() {
             </div>
 
             <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm [overflow-wrap:anywhere]" aria-live="polite">
-              <h3 className="font-medium">Review permission changes</h3>
+              <h3 className="font-semibold">Review permission changes</h3>
               {!!changes.added.length && <p>Adding · {changes.added.join(", ")}</p>}
               {!!changes.removed.length && <p>Removing · {changes.removed.join(", ")}</p>}
               {!changes.added.length && !changes.removed.length && <p>No permission changes</p>}

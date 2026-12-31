@@ -83,7 +83,7 @@ export function PlatformAiProfileForm({ state, pending, error, saved, onPublish 
     catch (error) { setValidationError(error instanceof Error ? error.message : t("aiHarness.platformProfile.invalid")) }
   }}>
     <div className="space-y-2">
-      <h2 className="text-lg font-semibold">{t("aiHarness.platformProfile.title")}</h2>
+      <h2 className="text-base font-semibold">{t("aiHarness.platformProfile.title")}</h2>
       <p className="max-w-3xl text-sm text-muted-foreground">{t("aiHarness.platformProfile.description")}</p>
       <p className="text-sm">{current
         ? t("aiHarness.platformProfile.active", { key: current.template_key, version: current.template_version })

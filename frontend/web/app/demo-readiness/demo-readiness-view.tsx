@@ -46,7 +46,7 @@ export function DemoReadinessView({ checks }: { checks: DemoReadinessCheck[] }) 
  <p className="text-xs font-medium text-muted-foreground">
           {t("demo.readiness.eyebrow")}
         </p>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("demo.readiness.title")}</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{t("demo.readiness.title")}</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">{t("demo.readiness.liveReadsNote")}</p>
         <p className="text-sm text-muted-foreground">{t("demo.readiness.syntheticNote")}</p>
       </header>

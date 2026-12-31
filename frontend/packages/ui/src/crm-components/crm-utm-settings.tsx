@@ -234,7 +234,7 @@ export function CrmUtmSettings({ organizationId, className }: CrmUtmSettingsProp
   return (
     <div className={cn("space-y-4", className)}>
       <div>
-        <h2 className="text-lg font-semibold">{t("crm.attribution.title")}</h2>
+        <h2 className="text-base font-semibold">{t("crm.attribution.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("crm.attribution.subtitle")}</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

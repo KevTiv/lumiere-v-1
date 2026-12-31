@@ -51,7 +51,7 @@ function FindingCard({ finding }: { finding: Finding }) {
     <div className="px-3 py-2 hover:bg-muted/20">
       <div className="flex items-start justify-between gap-2 mb-1">
         <p className="text-xs font-medium text-foreground leading-snug">{finding.title}</p>
-        <span className={cn("text-[11px] font-medium px-1.5 py-0.5 rounded shrink-0", relevanceBadgeClass(finding.relevance))}>
+        <span className={cn("text-xs font-medium px-1.5 py-0.5 rounded shrink-0", relevanceBadgeClass(finding.relevance))}>
           {finding.relevance}
         </span>
       </div>
@@ -77,7 +77,7 @@ function RequirementRow({ req, onToggle }: { req: Requirement; onToggle: () => v
         <div className="flex items-center gap-1.5 mt-0.5">
           <span className="text-xs text-muted-foreground">{req.category}</span>
           {req.mandatory && (
-            <span className="text-[11px] bg-destructive/10 text-destructive px-1 rounded">{t("proposalWorkspace.aiPanel.required")}</span>
+            <span className="text-xs bg-destructive/10 text-destructive px-1 rounded">{t("proposalWorkspace.aiPanel.required")}</span>
           )}
         </div>
       </div>
@@ -129,7 +129,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
         </button>
         {analysis && (
           <div className="flex flex-col items-center gap-1 mt-1">
-            <span className="text-[11px] text-muted-foreground writing-vertical-lr rotate-180 tracking-wider" style={{ writingMode: "vertical-lr" }}>
+            <span className="text-xs text-muted-foreground writing-vertical-lr rotate-180 tracking-wider" style={{ writingMode: "vertical-lr" }}>
               {t("proposalWorkspace.aiPanel.aiAnalysis")}
             </span>
             <FileSearch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />

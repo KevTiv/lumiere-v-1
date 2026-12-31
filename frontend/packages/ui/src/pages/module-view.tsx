@@ -712,8 +712,8 @@ export function ModuleView({
                             size="sm"
                             className={
                               pressed
-                                ? "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm bg-card px-2.5 text-[13px] font-medium text-foreground shadow-xs ring-1 ring-border hover:bg-card"
-                                : "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+                                ? "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm bg-card px-2.5 text-sm font-medium text-foreground shadow-xs ring-1 ring-border hover:bg-card"
+                                : "h-7 pointer-coarse:min-h-11 gap-1.5 rounded-sm px-2.5 text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
                             }
                             aria-pressed={pressed}
                             onClick={() => chooseAltView(tab.id, choice)}

@@ -222,7 +222,7 @@ export function ChatHistoryPanel({
         {sections.map(({ label, rows }) => (
           <section key={label} className="min-w-0">
             {label ? (
-              <h4 className="flex items-center justify-between gap-2 px-2.5 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+              <h4 className="flex items-center justify-between gap-2 px-2.5 pt-3 pb-1 text-xs font-semibold text-muted-foreground">
                 <span className="truncate">{label}</span>
                 <span className="tabular-nums">{rows.length}</span>
               </h4>

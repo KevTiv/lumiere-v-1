@@ -130,7 +130,7 @@ function Threshold({ gate, currencies, patch }: {
   // Preserve partial decimal input while editing, but also reflect undo/redo.
   const value = amountMinor(text, scale) === gate.amount_minor ? text : amountText(gate.amount_minor, scale)
   return <>
-    <h3 className="border-t pt-4 font-medium">When confirmation is requested</h3>
+    <h3 className="border-t pt-4 font-semibold">When confirmation is requested</h3>
     <Choice label="Threshold currency" value={gate.currency} onChange={value => {
       setText("")
       patch({ purchase_gate: { currency: value, amount_minor: -1 } })
@@ -205,7 +205,7 @@ function TaskSettings({ step, change, roles }: StepSettings & Pick<DesignerOptio
   ]
   return <>
     {step.kind === "Task" && <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
-      <h4 className="text-sm font-medium">Parallel review</h4>
+      <h4 className="text-sm font-semibold">Parallel review</h4>
       {parallel.map((role, i) => <div key={i} className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <Choice label={`Additional role ${i + 1}`} value={String(role || "")} options={roleOptions(role)}
@@ -275,7 +275,7 @@ function ConditionSettings({ step, change, model, currencies }: StepSettings & {
 function DispatchSettings({ step, change, model }: StepSettings & { model: Model }) {
   return <>
     <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
-      <h4 className="font-medium">Send record reference</h4>
+      <h4 className="font-semibold">Send record reference</h4>
       <Hint>The registered webhook receives the record type and ID. Select additional fields to share.</Hint>
       {[["state", "Status"], [amountField(model), "Amount and currency"]].map(([key, label]) =>
         <label key={key} className="flex items-center gap-2">

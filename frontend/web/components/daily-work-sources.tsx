@@ -389,7 +389,7 @@ export function DailyWorkSources({
       className="min-w-0 pt-2"
       data-testid="daily-work-sources"
     >
-      <h2 id={headingId} className="mb-3 text-lg font-semibold">
+      <h2 id={headingId} className="mb-3 text-base font-semibold">
         {t("workspace.dailyWork.sourceTitle")}
       </h2>
       {scope ? (

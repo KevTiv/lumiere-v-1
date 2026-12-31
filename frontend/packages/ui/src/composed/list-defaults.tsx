@@ -130,7 +130,7 @@ export function ListDefaults({ draft, close }: { draft: ListDraft; close: () => 
       )}
       {targets.length > 0 && (
         <div className="space-y-2 border-t pt-3 @min-[40rem]/tools:col-span-2">
-          <h3 className="text-sm font-medium">
+          <h3 className="text-sm font-semibold">
             {t("common.listToolbar.manage", {
               defaultValue: "Manage defaults for company {{company}}",
               company: sync.companyId,

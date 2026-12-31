@@ -68,7 +68,7 @@ export function MemberAccessPreview({
       ) : (
         Object.entries(financeDuties).map(([moduleId, duties]) => (
           <section key={moduleId} className="mt-4">
-            <h4 className="font-medium capitalize">{moduleId}</h4>
+            <h4 className="font-semibold capitalize">{moduleId}</h4>
             {duties.map((duty) => {
               const needs: Requirement[] = [[`module:${moduleId}`, "read"], ...duty.requires]
               const previous = !missingRequirements(needs, before).length

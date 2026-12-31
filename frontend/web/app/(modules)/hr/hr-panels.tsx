@@ -138,7 +138,7 @@ export function OrgChartPanel({
   return (
     <div className="space-y-4 p-1">
       <div>
-        <h2 className="text-lg font-semibold">{t("hr.orgChart.title")}</h2>
+        <h2 className="text-base font-semibold">{t("hr.orgChart.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("hr.orgChart.description")}</p>
       </div>
       {tree.length === 0 ? (
@@ -252,7 +252,7 @@ export function LeaveApprovalTimelinePanel({
     <div className="@container/leave space-y-3 text-sm" data-testid="hr-leave-approval-timeline">
       <div className="space-y-3 rounded-(--panel-radius) border border-border bg-muted/30 p-(--panel-padding)">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-medium">{t("hr.workflow.currentRequest")}</h3>
+          <h3 className="font-semibold">{t("hr.workflow.currentRequest")}</h3>
           {state && <Badge variant="outline">{hrLeaveLabels.label(state, t)}</Badge>}
         </div>
         {request.length > 0 && (

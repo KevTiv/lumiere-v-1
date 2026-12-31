@@ -124,7 +124,7 @@ export function ReportComposerPanel({
     <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h2 className="text-xl font-semibold tracking-tight">
+          <h2 className="text-base font-semibold tracking-tight">
             {t("aiHarness.reportComposer.title")}
           </h2>
 

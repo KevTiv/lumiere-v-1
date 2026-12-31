@@ -214,7 +214,7 @@ export function SectionEditor({
           onChange={(e) => setLocalTitle(e.target.value)}
           onBlur={handleTitleBlur}
           placeholder={t("proposalWorkspace.sectionEditor.sectionTitle")}
-          className="min-w-0 flex-1 text-lg font-semibold bg-transparent border-none placeholder:text-muted-foreground text-foreground"
+          className="min-w-0 flex-1 text-base font-semibold bg-transparent border-none placeholder:text-muted-foreground text-foreground"
         />
         {/* Status selector */}
         <div className="relative group shrink-0">

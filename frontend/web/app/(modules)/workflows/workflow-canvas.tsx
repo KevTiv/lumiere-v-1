@@ -71,7 +71,7 @@ function Port({ id, position, label, color = neutral, target = false, left, hidd
       style={{ left, width: 13, height: 13, backgroundColor: color, visibility: hidden ? "hidden" : undefined }}
       isConnectable={hidden ? false : undefined}
       className="rounded-full border-2 border-card transition-shadow hover:ring-4 hover:ring-primary/25" />
-    {label && <span className={`pointer-events-none absolute whitespace-nowrap rounded-md bg-background px-1 text-[11px] font-semibold ${labelClass}
+    {label && <span className={`pointer-events-none absolute whitespace-nowrap rounded-md bg-background px-1 text-xs font-semibold ${labelClass}
       ${color === negative ? "text-destructive" : color === neutral ? "text-muted-foreground" : "text-success"}`}>{label}</span>}
   </>
 }

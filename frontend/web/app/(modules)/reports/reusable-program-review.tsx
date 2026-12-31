@@ -114,7 +114,7 @@ function ScopedProgramReview({ scope, candidate, onInspectRun }: ReusableProgram
       </form>}
       <Button type="button" disabled>Run program</Button>
       <section className="space-y-2" aria-label="Existing governed runs">
-        <h3 className="font-medium">Existing governed runs</h3>
+        <h3 className="font-semibold">Existing governed runs</h3>
         <p className="text-sm text-muted-foreground">These runs are not verified as executions of this candidate version.</p>
         <Button type="button" variant="outline" disabled={!validScope || historyStatus === "loading"} onClick={() => void loadHistory()}>Load existing runs</Button>
         {historyStatus === "loading" ? <p role="status">Loading authorized run history…</p> : null}

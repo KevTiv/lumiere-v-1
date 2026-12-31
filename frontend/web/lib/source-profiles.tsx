@@ -408,7 +408,7 @@ export default function SourceProfiles({ scope }: { scope: Scope }) {
       )}
       {inbox && (
         <section className="space-y-2 border-t pt-2">
-          <h4 className="font-medium">{label("requests", "Review requests")}</h4>
+          <h4 className="font-semibold">{label("requests", "Review requests")}</h4>
           {!active ? (
             <p>{label("emptyRequests", "No requests for the current section.")}</p>
           ) : (

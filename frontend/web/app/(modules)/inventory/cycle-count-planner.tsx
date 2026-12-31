@@ -291,7 +291,7 @@ export function CycleCountPlanner({
       disabled={progress !== null || pause.isPending}
       className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
     >
-      <h3 className="font-medium">{t("inventory.cycleCountWizard.stepPlan")}</h3>
+      <h3 className="font-semibold">{t("inventory.cycleCountWizard.stepPlan")}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Choice
           id="cc-by"

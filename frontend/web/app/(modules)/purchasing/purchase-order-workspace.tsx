@@ -134,7 +134,7 @@ export function PurchaseOrderWorkspace({
         {totals.map((total) => (
           <div key={total.label}>
             <dt className="text-sm text-muted-foreground">{total.label}</dt>
-            <dd className="mt-1 text-lg font-semibold tabular-nums">{total.value}</dd>
+            <dd className="mt-1 text-xl font-semibold tabular-nums">{total.value}</dd>
           </div>
         ))}
       </dl>

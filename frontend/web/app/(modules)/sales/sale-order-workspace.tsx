@@ -49,7 +49,7 @@ export function SaleOrderWorkspace({ nextAction, lines, handoffs, details, total
   return <div className="space-y-5" data-testid="sale-order-workspace">
     {nextAction}
     <dl className="grid grid-cols-1 gap-4 rounded-(--panel-radius) border p-(--panel-padding) sm:grid-cols-3" data-testid="sale-order-totals">
-      {totals.map((total) => <div key={total.label}><dt className="text-sm text-muted-foreground">{total.label}</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{total.value}</dd></div>)}
+      {totals.map((total) => <div key={total.label}><dt className="text-sm text-muted-foreground">{total.label}</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{total.value}</dd></div>)}
     </dl>
     <section className="min-w-0 space-y-3"><h2 className="font-semibold">{t('sales.workspace.products', { defaultValue: 'Products' })}</h2>{lines}</section>
     <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"><h2 className="font-semibold">{t('sales.workspace.linkedRecords', { defaultValue: 'Deliveries, invoices and payments' })}</h2>{handoffs}</section>

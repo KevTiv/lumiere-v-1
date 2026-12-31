@@ -1011,11 +1011,11 @@ function InvoicePageLoaded({
               aria-label={t('accounting.invoices.summary', { defaultValue: 'Document summary' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('accounting.invoices.summary', { defaultValue: 'Document summary' })}
                 </h2>
               </div>
-              <dl className="divide-y divide-divider px-4 text-[13px]">
+              <dl className="divide-y divide-divider px-4 text-sm">
                 <div className="flex items-baseline justify-between gap-3 py-2.5">
                   <dt className="shrink-0 text-muted-foreground">{t('accounting.journalEntries.type', { defaultValue: 'Type' })}</dt>
                   <dd className="min-w-0 truncate text-right font-medium text-foreground">{documentTitle}</dd>
@@ -1071,11 +1071,11 @@ function InvoicePageLoaded({
               aria-label={t('common.related', { defaultValue: 'Related' })}
             >
               <div className="border-b border-divider px-4 py-3">
-                <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
                   {t('common.related', { defaultValue: 'Related' })}
                 </h2>
               </div>
-              <div className="divide-y divide-divider text-[13px]">
+              <div className="divide-y divide-divider text-sm">
                 <button
                   type="button"
                   onClick={() => setActiveTab('lines')}
@@ -1185,7 +1185,7 @@ function InvoicePageLoaded({
                   editor={<div className="min-w-0 space-y-(--group-gap)">
                   <div className="min-w-0 space-y-4 rounded-xl bg-muted/40 p-3 sm:p-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                      <h2 className="text-sm font-medium">{t('accounting.invoices.documentPreview', { defaultValue: 'Document preview' })}</h2>
+                      <h2 className="text-sm font-semibold">{t('accounting.invoices.documentPreview', { defaultValue: 'Document preview' })}</h2>
                       <span className="text-xs text-muted-foreground">{t('accounting.invoices.pdfHint', { defaultValue: 'Download PDF for the printable document' })}</span>
                     </div>
                     <ModuleDataNotice state={linesRead.state} />

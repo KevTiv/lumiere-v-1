@@ -328,7 +328,7 @@ export function EntityTableToolbar({
           )}
         >
           <span>{t("common.all", { defaultValue: "All" })}</span>
-          <span className="tabular-nums text-[11px] text-muted-foreground">
+          <span className="tabular-nums text-xs text-muted-foreground">
             {data.length}
           </span>
         </button>
@@ -352,7 +352,7 @@ export function EntityTableToolbar({
               )}
             >
               <span>{option.label}</span>
-              <span className="tabular-nums text-[11px] text-muted-foreground">
+              <span className="tabular-nums text-xs text-muted-foreground">
                 {count}
               </span>
             </button>

@@ -86,7 +86,7 @@ function RevisionDiff({ from, to }: { from: AgreementRevision; to: AgreementRevi
   return (
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{t("recordChanges.title")} ({fields.length})</h3>
+        <h3 className="text-sm font-semibold">{t("recordChanges.title")} ({fields.length})</h3>
         {comparison.hasMaterialChanges && <Badge variant="warning">{t("documents.revisions.materialChanges")}</Badge>}
       </div>
       <ChangeReview

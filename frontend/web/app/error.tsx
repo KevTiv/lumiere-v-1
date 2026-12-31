@@ -19,7 +19,7 @@ export default function RootError({
         className="w-full max-w-md space-y-5 rounded-(--panel-radius) border bg-card p-8 text-center shadow-xs"
       >
         <div className="space-y-2">
-          <h1 id="root-error-title" className="text-2xl font-semibold tracking-tight">
+          <h1 id="root-error-title" className="text-xl font-semibold tracking-tight">
             {t("common.errorPage.title")}
           </h1>
           <p className="text-sm text-muted-foreground">

@@ -97,7 +97,7 @@ export function StockSidebar() {
 
       {/* View mode */}
       <div>
-        <h3 className="text-sm font-medium text-foreground mb-3">{t('ui.stock3d.sidebar.viewMode')}</h3>
+        <h3 className="text-sm font-semibold text-foreground mb-3">{t('ui.stock3d.sidebar.viewMode')}</h3>
         <div className="space-y-1">
           {(
             [
@@ -115,7 +115,7 @@ export function StockSidebar() {
                 setFilterCategory(null)
               }}
               className={cn(
-                'flex h-8 w-full items-center gap-2 rounded-md px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-8 w-full items-center gap-2 rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 viewMode === mode
                   ? 'bg-primary text-primary-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -132,7 +132,7 @@ export function StockSidebar() {
 
       {/* Categories */}
       <div>
-        <h3 className="text-sm font-medium text-foreground mb-3">{t('ui.stock3d.sidebar.categories')}</h3>
+        <h3 className="text-sm font-semibold text-foreground mb-3">{t('ui.stock3d.sidebar.categories')}</h3>
         <div className="space-y-1">
           {categoryStats.map(([category, count]) => (
             <button
@@ -146,7 +146,7 @@ export function StockSidebar() {
                 )
               }}
               className={cn(
-                'flex h-8 w-full items-center gap-2 rounded-md px-3 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-8 w-full items-center gap-2 rounded-md px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 viewMode === 'category' && filterCategory === category
                   ? 'bg-primary text-primary-foreground'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -159,7 +159,7 @@ export function StockSidebar() {
               <span className="flex-1 truncate text-left">
                 {categoryLabel(category)}
               </span>
-              <Badge variant="secondary" className="h-5 tabular-nums text-[11px]">
+              <Badge variant="secondary" className="h-5 tabular-nums text-xs">
                 {count}
               </Badge>
             </button>
@@ -171,13 +171,13 @@ export function StockSidebar() {
 
       {/* Zones */}
       <div>
-        <h3 className="text-sm font-medium text-foreground mb-3">{t('ui.stock3d.sidebar.zones')}</h3>
+        <h3 className="text-sm font-semibold text-foreground mb-3">{t('ui.stock3d.sidebar.zones')}</h3>
         <div className="space-y-2">
           {zoneStats.map(({ zone, totalSlots, occupiedSlots, utilizationPercent: pct }) => (
             <div key={zone.id} className="rounded-lg border border-border bg-card p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="min-w-0 text-sm font-medium text-foreground">{zone.name}</span>
-                <Badge variant="outline" className="text-[11px]">
+                <Badge variant="outline" className="text-xs">
                   {zoneTypeLabels[zone.type]}
                 </Badge>
               </div>
@@ -201,7 +201,7 @@ export function StockSidebar() {
 
       {/* Color legend */}
       <div>
-        <h3 className="text-sm font-medium text-foreground mb-3">{t('ui.stock3d.sidebar.colorLegend')}</h3>
+        <h3 className="text-sm font-semibold text-foreground mb-3">{t('ui.stock3d.sidebar.colorLegend')}</h3>
         <div className="grid grid-cols-2 gap-2">
           {categoryStats.map(([category]) => (
             <div key={category} className="flex items-center gap-2">

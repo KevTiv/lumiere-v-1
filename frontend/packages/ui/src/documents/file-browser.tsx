@@ -421,7 +421,7 @@ export function FileBrowser({
                         {t("documents.browser.filesLoaded", { count: folder.fileCount, defaultValue: "{{count}} loaded files" })} · {sizeLabel(folder.totalSize)}
                       </p>
                     </div>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       {t("documents.browser.updated", { date: formatDate(folder.updatedAt) })}
                     </p>
                   </button>

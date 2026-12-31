@@ -246,7 +246,7 @@ function ReviewResult({ review }: { review: PrivateReview }) {
     <>
       <div>
         <p className="text-xs font-medium tracking-wide text-muted-foreground">{review.watermark}</p>
-        <p className="mt-1 text-lg font-medium" role="status">{review.summary}</p>
+        <p className="mt-1 text-base font-semibold" role="status">{review.summary}</p>
         <p className="mt-1 text-sm text-muted-foreground">
           Company currency #{currency.currencyId} · {currency.minorUnitScale} decimal places · As of <time dateTime={review.generatedAt}>{review.generatedAt}</time>
         </p>
@@ -260,7 +260,7 @@ function ReviewResult({ review }: { review: PrivateReview }) {
         ))}
       </dl>
       <div className="space-y-2 text-sm">
-        <h4 className="font-medium">Source coverage</h4>
+        <h4 className="font-semibold">Source coverage</h4>
         <p className="break-words">{sourceWatermark.cutoffLabel}</p>
         <ul className="flex flex-wrap gap-x-5 gap-y-1">
           {sourceWatermark.sourceRows.map(({ source, rows }) => <li key={source}>{sources[source]} <strong>{rows}</strong></li>)}

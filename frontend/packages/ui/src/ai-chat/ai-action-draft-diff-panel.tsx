@@ -192,7 +192,7 @@ export function AiActionDraftDiffPanel({
             )}
           </button>
           {showRawJson ? (
-            <pre className="mt-1 max-h-32 overflow-auto rounded-(--panel-radius) bg-muted/40 p-2 font-mono text-[11px] leading-relaxed">
+            <pre className="mt-1 max-h-32 overflow-auto rounded-(--panel-radius) bg-muted/40 p-2 font-mono text-xs leading-relaxed">
               {rawJson}
             </pre>
           ) : null}

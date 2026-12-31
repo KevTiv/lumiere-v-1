@@ -288,7 +288,7 @@ export function CycleCountWizard({
 
       {step === 2 ? (
         <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
-          <h3 className="font-medium">{stepLabels[2]}</h3>
+          <h3 className="font-semibold">{stepLabels[2]}</h3>
           {savedIds.length > 0 && <p role="status" className="break-words text-xs">{t('inventory.countPlan.saved', { ids: savedIds.join(', ') })}</p>}
           <p className="text-muted-foreground text-xs">{t('inventory.warehouseWorkspace.selectCount', { defaultValue: 'Choose the count plan to continue. New plans are never selected automatically.' })}</p>
           <div className="space-y-1">
@@ -324,7 +324,7 @@ export function CycleCountWizard({
 
       {step === 3 ? (
         <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
-          <h3 className="font-medium">{stepLabels[3]}</h3>
+          <h3 className="font-semibold">{stepLabels[3]}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="cc-prod">
@@ -407,7 +407,7 @@ export function CycleCountWizard({
 
       {step === 4 ? (
         <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
-          <h3 className="font-medium">{stepLabels[4]}</h3>
+          <h3 className="font-semibold">{stepLabels[4]}</h3>
           <p className="text-muted-foreground text-xs">
             {t('inventory.cycleCountWizard.validateHint')}
           </p>
@@ -432,7 +432,7 @@ export function CycleCountWizard({
 
       {step === 5 ? (
         <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
-          <h3 className="font-medium">{stepLabels[5]}</h3>
+          <h3 className="font-semibold">{stepLabels[5]}</h3>
           <p className="text-muted-foreground text-xs">
             {t('inventory.cycleCountWizard.postHint')}
           </p>

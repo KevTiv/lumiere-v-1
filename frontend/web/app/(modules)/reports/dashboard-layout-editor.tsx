@@ -106,7 +106,7 @@ export function DashboardLayoutEditor({
       data-testid="dashboard-layout-editor"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">{t("reports.placement.version", { revision })}</h3>
+        <h3 className="font-semibold">{t("reports.placement.version", { revision })}</h3>
         {personal.personal && <span>{t("reports.placement.personal")}</span>}
         {!draft && personal.ready && (
           <Button size="sm" variant="outline" type="button" onClick={() => start(false)}>

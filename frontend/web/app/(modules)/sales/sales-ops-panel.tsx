@@ -530,7 +530,7 @@ export function SalesOpsPanel({
       </div>}
       {queueReady && <div className="grid gap-(--section-gap) lg:grid-cols-2">
         <div className="min-h-[240px] space-y-2">
-          <h3 className="text-sm font-medium">
+          <h3 className="text-sm font-semibold">
             {queueLabel(activeQueue)} ({queueRows.length})
           </h3>
           <ul className="divide-y divide-divider rounded-(--panel-radius) border border-border bg-card">
@@ -982,7 +982,7 @@ export function SalesOpsPanel({
         data-testid="sales-ops-promise-atp"
       >
         <div>
-          <h3 className="text-sm font-medium text-foreground">Delivery promise dates</h3>
+          <h3 className="text-sm font-semibold text-foreground">Delivery promise dates</h3>
           <p className="text-xs text-muted-foreground">
             Refresh promised dates using warehouse availability and lead times.
           </p>
@@ -1028,7 +1028,7 @@ export function SalesOpsPanel({
         className="space-y-2.5 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)"
         data-testid="sales-ops-advanced-oms"
       >
-        <h3 className="text-sm font-medium text-foreground">
+        <h3 className="text-sm font-semibold text-foreground">
           {t('sales.ops.advancedTitle', {
             defaultValue: 'Advanced OMS',
           })}

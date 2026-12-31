@@ -319,7 +319,7 @@ function ExecutionPanel({
   return (
     <section className="space-y-4" data-testid="import-task-execution">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">
+        <h3 className="font-semibold">
           {t(
             view === "preview"
               ? "settings.importWorkflow.previewTitle"
@@ -350,7 +350,7 @@ function ExecutionPanel({
       </p>
       {view === "preview" && (
         <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm" aria-label={t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}>
-          <h4 className="font-medium">{t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}</h4>
+          <h4 className="font-semibold">{t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}</h4>
           {companySetup && reviewPlan ? (
             <>
               <p>{companySetup.name} · {companySetup.countryCode || t("settings.importWorkflow.countryUnspecified", { defaultValue: "Country unspecified" })} · {currencyCode || t("settings.importWorkflow.currencyUnknown", { defaultValue: "Base currency unavailable" })}</p>
@@ -750,7 +750,7 @@ function ExecutionPanel({
             defaultValue: "Saved native import receipts",
           })}
         >
-          <h4 className="font-medium">
+          <h4 className="font-semibold">
             {t("settings.importWorkflow.nativeResults", {
               defaultValue: "Saved native import receipts",
             })}
@@ -834,7 +834,7 @@ function NativeResult({
   const receipt = result.receipt
   return (
     <article className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
-      <h5 className="break-words font-medium">
+      <h5 className="break-words font-semibold">
         {result.fileName ??
           t("settings.importWorkflow.savedNativeFile", {
             defaultValue: "Saved import file",
@@ -980,7 +980,7 @@ function ProposalDetails({
       className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       data-testid="import-proposal"
     >
-      <h4 className="font-medium">
+      <h4 className="font-semibold">
         {t(`settings.importWorkflow.status.${proposal.status}`)}
       </h4>
       <p>

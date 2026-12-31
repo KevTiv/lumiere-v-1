@@ -114,7 +114,7 @@ function PaymentDialog({
           <div className="space-y-4">
             <div className="text-center">
               <p className="text-sm text-muted-foreground">{t("pos.payment.amountDue")}</p>
-              <p className="text-3xl font-semibold tabular-nums">{fmt(total)}</p>
+              <p className="text-2xl font-semibold tabular-nums">{fmt(total)}</p>
             </div>
             <fieldset disabled={pending} className="flex flex-wrap gap-2">
               <legend className="mb-1.5 text-sm font-medium">{t("pos.payment.method", { defaultValue: "Payment method" })}</legend>
@@ -668,7 +668,7 @@ export function POSPage({
               <span>{fmt(taxTotal)}</span>
             </div>
             <Separator />
-            <div className="flex justify-between font-bold text-lg">
+            <div className="flex justify-between font-bold text-xl">
               <span>{t("pos.cart.total")}</span>
               <span className="text-primary">{fmt(total)}</span>
             </div>

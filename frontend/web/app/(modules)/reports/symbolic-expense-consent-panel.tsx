@@ -254,7 +254,7 @@ export function SymbolicExpenseConsent({
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
-          <h4 className="font-medium">External client consent · {companyName}</h4>
+          <h4 className="font-semibold">External client consent · {companyName}</h4>
           <p className="text-muted-foreground">
             External clients require three separate approvals: platform endpoint verification, tenant activation, and your bounded personal grant.
           </p>
@@ -296,7 +296,7 @@ export function SymbolicExpenseConsent({
           className="min-w-0 space-y-3 rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding) sm:p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h5 id={`${formId}-heading`} className="font-medium">
+            <h5 id={`${formId}-heading`} className="font-semibold">
               {editor.mode === "create"
                 ? "Register external client endpoint"
                 : `Update endpoint registration (expected revision ${editor.draft.expectedRevision})`}
@@ -431,7 +431,7 @@ export function SymbolicExpenseConsent({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h5 className="break-all font-medium">
+                      <h5 className="break-all font-semibold">
                         Client <bdi>{endpoint.clientId}</bdi>
                       </h5>
                       <Badge variant={endpoint.zeroRetention ? "default" : "destructive"}>

@@ -835,7 +835,7 @@ function ReviewWorkspace({
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">
+          <h2 className="text-base font-semibold">
             {t("settings.importReview.title")}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -892,7 +892,7 @@ function ReviewWorkspace({
         <>
           {pinnedReview && <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">{t("businessHistory.pinnedReview", { revision: pinnedReview.revision })} <a className="underline underline-offset-4" href="#source-review-history">{t("businessHistory.openSourceReview")}</a></p>}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-medium">{detail.data.title}</h3>
+            <h3 className="font-semibold">{detail.data.title}</h3>
             <div className="flex flex-wrap gap-2">
               {allowImport && !standaloneSource && detail.data.targetEntity !== "farm_event" ? <Button
                 variant="outline"

@@ -141,7 +141,7 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
                   {status.label}
                 </Badge>
               </div>
-              <DialogTitle className="text-xl font-semibold">{report.title}</DialogTitle>
+              <DialogTitle className="text-base font-semibold">{report.title}</DialogTitle>
             </div>
             <div className="flex items-center gap-2">
               <Button

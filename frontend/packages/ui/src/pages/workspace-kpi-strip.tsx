@@ -53,14 +53,14 @@ export function WorkspaceKpiStrip({
             <span
               className={cn(
                 workspaceStyles.metricValue,
-                "mt-0.5 block text-lg leading-tight [overflow-wrap:anywhere]",
+                "mt-0.5 block text-xl leading-tight [overflow-wrap:anywhere]",
                 toneClasses[item.tone ?? "default"],
               )}
             >
               {item.value}
             </span>
             {item.hint ? (
-              <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                 {item.hint}
               </span>
             ) : null}

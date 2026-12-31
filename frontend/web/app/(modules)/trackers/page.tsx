@@ -24,7 +24,7 @@ export default function TrackersPage() {
       {canReadWidgets ? (
         <ModulePageComposition actionTarget={target} moduleId="trackers" pageId="dashboard" title={title}>
           <div className="rounded-(--panel-radius) border border-dashed p-6 text-sm" role="status">
-            <h2 className="font-medium">{t("trackers.page.emptyTitle", { defaultValue: "No trackers on this page" })}</h2>
+            <h2 className="font-semibold">{t("trackers.page.emptyTitle", { defaultValue: "No trackers on this page" })}</h2>
             <p className="mt-1 text-muted-foreground">
               {t("trackers.page.emptyHint", { defaultValue: "Edit this page to add a saved KPI, chart, or table for the active company." })}
             </p>

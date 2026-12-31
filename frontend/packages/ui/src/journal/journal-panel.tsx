@@ -744,7 +744,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                           <Badge
                             key={tag}
                             variant="secondary"
-                            className="h-auto min-h-5 max-w-full cursor-pointer gap-1 whitespace-normal px-1.5 py-0 text-[11px] hover:bg-destructive/20"
+                            className="h-auto min-h-5 max-w-full cursor-pointer gap-1 whitespace-normal px-1.5 py-0 text-xs hover:bg-destructive/20"
                             onClick={() => handleRemoveTag(tag)}
                           >
                             #{tag}
@@ -835,7 +835,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[11px]">
+                        <Badge variant="outline" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-xs">
                           {noteTypeLabels[note.type]}
                         </Badge>
                         {note.priority !== "normal" && (
@@ -864,7 +864,7 @@ function ScopedJournalPanel({ open, onClose, scope }: JournalPanelProps & { scop
                       {note.tags.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1">
                           {note.tags.map((tag) => (
-                            <Badge key={tag} variant="secondary" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-[11px]">
+                            <Badge key={tag} variant="secondary" className="h-auto min-h-4 max-w-full whitespace-normal px-1.5 py-0 text-xs">
                               #{tag}
                             </Badge>
                           ))}

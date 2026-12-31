@@ -113,19 +113,19 @@ export function ChatContextDetails({
   return (
     <>
       <section className="space-y-2 border-b px-4 py-3">
-        <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.workspace.modules")}</h4>
+        <h4 className="text-xs font-semibold text-muted-foreground">{t("aiChat.workspace.modules")}</h4>
         <p className="text-sm font-medium capitalize [overflow-wrap:anywhere]">{moduleLabel ?? t("aiChat.workspace.noModule", { defaultValue: "No active module" })}</p>
         {importCompanyLabel ? <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{importCompanyLabel}</p> : null}
         {selectionSummary ? <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{selectionSummary}</p> : null}
       </section>
       {enableFileUpload ? (
         <section className="space-y-2 border-b px-4 py-3">
-          <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.import.filesTitle", { defaultValue: "Import files" })}</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">{t("aiChat.import.filesTitle", { defaultValue: "Import files" })}</h4>
           <ChatFileNames names={importFileNames} />
         </section>
       ) : null}
       <section className="space-y-2 px-4 py-3">
-        <h4 className="text-xs font-medium text-muted-foreground">{t("aiChat.deck.selected")}</h4>
+        <h4 className="text-xs font-semibold text-muted-foreground">{t("aiChat.deck.selected")}</h4>
         {selectedSkills.length ? (
           <ul className="space-y-1 text-sm">
             {selectedSkills.map(skill => <li key={skill.id} className="[overflow-wrap:anywhere]">{skill.label}</li>)}

@@ -123,7 +123,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
       <dl className="grid grid-cols-2 gap-2 border-t pt-3 text-xs">
         <div>
           <dt className="text-muted-foreground">Last receipt</dt>
-          <dd className="mt-0.5 font-mono text-[11px] break-all">
+          <dd className="mt-0.5 font-mono text-xs break-all">
             {row.lastReceipt ? row.lastReceipt.receiptId : "No executions yet"}
           </dd>
           {row.lastReceipt && (
@@ -196,7 +196,7 @@ export function WorkerProvisioningPanel({ organizationId, companyId }: Props) {
     <section aria-label="Company worker provisioning" className="space-y-4 pt-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
             <ServerCog className="size-5 text-primary" />
             Company Worker Provisioning
           </h2>

@@ -271,7 +271,7 @@ function ApprovalsLoaded({
           title: t("approvals.review.inboxSummary", { defaultValue: "Approval inbox summary" }),
           width: "1/2",
           content: <div className="rounded-(--panel-radius) border p-(--panel-padding)">
-            <h3 className="font-medium">{t("approvals.review.inboxSummary", { defaultValue: "Approval inbox summary" })}</h3>
+            <h3 className="font-semibold">{t("approvals.review.inboxSummary", { defaultValue: "Approval inbox summary" })}</h3>
             <p className="mt-1 text-sm text-muted-foreground">{operatingCompanyId == null || inboxQuery.isPending || inboxQuery.isError
               ? t("approvals.errors.countUnavailable", { defaultValue: "Task count unavailable" })
               : t("approvals.companyTaskCount", { defaultValue: "{{open}} open and {{claimed}} claimed tasks in this company, across all source records.", open: pendingTasks.filter((row) => taskStatusTag(row) === "Open").length, claimed: pendingTasks.filter((row) => taskStatusTag(row) === "Claimed").length })}</p>
@@ -391,7 +391,7 @@ function ApprovalsLoaded({
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="space-y-1">
-                        <h2 className="flex flex-wrap items-center gap-2 font-medium">
+                        <h2 className="flex flex-wrap items-center gap-2 font-semibold">
                           {row.stepName && <span>{row.stepName} ·</span>}
                           {kindLabels[kind]} {resId > 0 ? `#${resId}` : ""}
                           {isAiDraft ? (
@@ -614,7 +614,7 @@ function ApprovalsLoaded({
           )}
 
           {canReviewRules && <section className="space-y-2 border-t border-divider pt-4">
-            <h2 className="font-medium">{t("approvals.policy.title", { defaultValue: "Approval rules" })}</h2>
+            <h2 className="font-semibold">{t("approvals.policy.title", { defaultValue: "Approval rules" })}</h2>
             <p className="text-sm text-muted-foreground">
               {t("approvals.policy.description", { defaultValue: "Approval rules determine which business actions need review." })}{" "}
               <Link href="/workflows" className="text-primary hover:underline">

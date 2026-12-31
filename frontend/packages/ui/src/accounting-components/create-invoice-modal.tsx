@@ -391,7 +391,7 @@ function ReleasedCreateInvoiceModal({
 
   return <Dialog open={open} onOpenChange={(next) => !next && close()}>
     <ErpModalContent size="document" data-testid="create-invoice-modal" className="h-[min(94dvh,60rem)] sm:w-[min(92.5rem,calc(100%-3rem))]">
-      <ErpModalHeader><DialogTitle className="text-xl font-semibold tracking-tight">{t(`accounting.forms.${copyKey}.createTitle`)}</DialogTitle><DialogDescription>Prepare the details and review the document before saving a draft.</DialogDescription></ErpModalHeader>
+      <ErpModalHeader><DialogTitle className="text-base font-semibold tracking-tight">{t(`accounting.forms.${copyKey}.createTitle`)}</DialogTitle><DialogDescription>Prepare the details and review the document before saving a draft.</DialogDescription></ErpModalHeader>
       <ErpModalBody ref={scrollBodyRef} data-testid="create-invoice-scroll-body">
       {error ? <div className="space-y-2 rounded-(--panel-radius) border bg-destructive/5 p-(--panel-padding) text-sm [overflow-wrap:anywhere]"><p role="alert" className="text-destructive">{error}</p>{onExplainError ? <Button type="button" variant="outline" size="sm" onClick={() => onExplainError(error)}>{t("common.explainError", { defaultValue: "Explain this error" })}</Button> : null}</div> : null}
       {assistantRequest ? <AssistantFormProposals key={`${assistantRequest.scopeKey}:${formId}`} scopeKey={assistantRequest.scopeKey} prompt={assistantRequest.prompt} companyId={Number(companyId)} entityType="account_move" formId={formId} blocked={locked || saving || companyMismatch || !personalizationReady} fields={[

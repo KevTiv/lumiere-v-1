@@ -261,7 +261,7 @@ export function WorkspaceAccountMenu({
         {!collapsed ? (
           <>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium leading-tight text-sidebar-foreground">
+              <span className="block truncate text-sm font-medium leading-tight text-sidebar-foreground">
                 {userLabel}
               </span>
               <span className="mt-0.5 block truncate text-xs leading-tight text-sidebar-foreground/75">
@@ -425,7 +425,7 @@ export function DashboardWorkspace({ sidebar, children, overlays, dockRequest, n
                   data-testid="workspace-search" className="h-8 min-w-0 gap-2 rounded-md border border-border bg-transparent px-2.5 text-header-foreground/75 hover:border-border hover:bg-foreground/10 hover:text-header-foreground pointer-coarse:min-w-11 @lg:w-52 @lg:justify-start">
                   <Search className="size-3.5 shrink-0" />
                   <span className="hidden truncate text-xs @lg:inline">{t("workspaceShell.searchShort", { defaultValue: "Search..." })}</span>
-                  <kbd aria-hidden="true" className="ml-auto hidden rounded border border-border bg-foreground/5 px-1.5 py-0.5 font-mono text-[10px] leading-none text-header-foreground/75 @lg:inline-block">{shortcutLabel}</kbd>
+                  <kbd aria-hidden="true" className="ml-auto hidden rounded border border-border bg-foreground/5 px-1.5 py-0.5 font-mono text-xs leading-none text-header-foreground/75 @lg:inline-block">{shortcutLabel}</kbd>
                 </Button>
                 {headerTools}
                 {notifications}
