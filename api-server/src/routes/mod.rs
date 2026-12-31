@@ -14,6 +14,7 @@ pub(crate) mod auth;
 mod bootstrap;
 mod chat_context;
 mod country_packs;
+mod document_triage;
 mod documents;
 pub(crate) use documents::workbook_remote::automation::start_worker as start_workbook_automation;
 mod evidence_inspection;
@@ -87,6 +88,7 @@ pub fn domain_router() -> Router<Arc<AppState>> {
         .merge(sales::router())
         .merge(accounting::router())
         .merge(history::router())
+        .merge(document_triage::router())
         .merge(documents::router())
         .merge(knowledge_guides::router())
         .merge(mail::router())

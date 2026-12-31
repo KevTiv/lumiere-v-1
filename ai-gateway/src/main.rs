@@ -422,6 +422,10 @@ async fn main() -> anyhow::Result<()> {
             post(routes::reviewed_plans::post_plan_action),
         )
         .route(
+            "/v1/internal/documents/triage",
+            post(routes::document_triage::post_triage),
+        )
+        .route(
             "/v1/internal/local-runner/devices",
             get(routes::local_runner::get_devices),
         )

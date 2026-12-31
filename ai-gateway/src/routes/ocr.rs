@@ -17,6 +17,8 @@ use crate::{
     state::AppState,
 };
 
+pub use crate::providers::vision::{compute_ocr_diagnostics, OcrDiagnostics};
+
 const OCR_CAPABILITY: &str = "ai.document.ocr";
 const MAX_DOCUMENT_BYTES: usize = 10 * 1024 * 1024;
 const MAX_TEXT_CHARS: usize = 32_768;
@@ -48,6 +50,19 @@ pub struct OcrResponse {
     pub pages_processed: u32,
     pub confidence: Option<f32>,
     pub pages: serde_json::Value,
+}
+
+/// Compute structured OCR diagnostics for an `OcrResponse` without changing
+/// the wire schema of `/v1/documents/ocr` (which `evidence_ingestion.rs`
+/// decodes with `#[serde(deny_unknown_fields)]`).
+pub fn diagnostics_for_ocr_response(response: &OcrResponse, provider: &str) -> OcrDiagnostics {
+    compute_ocr_diagnostics(
+        &response.text,
+        &response.pages,
+        response.pages_processed,
+        provider,
+        &response.model,
+    )
 }
 
 fn decode_document(req: &OcrRequest, max_pages: u32) -> AppResult<Vec<u8>> {
@@ -337,5 +352,51 @@ mod tests {
         assert_ne!(key, request_key(&request(), &actor, "mistral-ocr-2512"));
         let other = ActorContext::new(&"b".repeat(64), "token", 1, 2).unwrap();
         assert_ne!(key, request_key(&request(), &other, "mistral-ocr-2505"));
+    }
+
+    #[test]
+    fn ocr_response_wire_shape_stays_strictly_compatible_with_evidence_ingestion() {
+        let response = OcrResponse {
+            organization_id: 1,
+            company_id: 2,
+            document_id: 3,
+            version_id: 4,
+            source_sha256: "a".repeat(64),
+            text: "| Col A | Col B |\n|---|---|\n| 1 | 2 |".into(),
+            model: "mistral-ocr-2505".into(),
+            pages_processed: 1,
+            confidence: None,
+            pages: serde_json::json!([
+                {"index": 0, "markdown": "| Col A | Col B |\n|---|---|\n| 1 | 2 |"}
+            ]),
+        };
+        let encoded = serde_json::to_value(&response).unwrap();
+        let keys: std::collections::BTreeSet<&str> = encoded
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let expected: std::collections::BTreeSet<&str> = [
+            "organizationId",
+            "companyId",
+            "documentId",
+            "versionId",
+            "sourceSha256",
+            "text",
+            "model",
+            "pagesProcessed",
+            "confidence",
+            "pages",
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(keys, expected);
+
+        let diag = diagnostics_for_ocr_response(&response, "mistral-ocr");
+        assert_eq!(diag.pages_processed, 1);
+        assert!(diag.empty_page_indices.is_empty());
+        assert!(diag.has_markdown_tables);
+        assert!(!diag.truncated);
     }
 }

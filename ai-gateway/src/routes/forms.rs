@@ -3,7 +3,7 @@ use axum::{extract::State, Json};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::wire_decode::clean_json_response;
+use crate::wire_decode::{clean_json_response, row_string_with_alias, row_u64};
 use crate::{
     ai_agent::{
         enforce_chargeable_limits, ensure_allowed_action, ensure_model_allowed,
@@ -21,6 +21,7 @@ use crate::{
 };
 
 const FORM_SUGGEST_MAX_TOKENS: u32 = 2048;
+const MAX_DOCUMENT_EXCERPT_CHARS: usize = 4_096;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct FormOption {
@@ -276,14 +277,114 @@ fn coerce_suggestion_value(field: &FormField, value: Value) -> Option<Value> {
     }
 }
 
-fn build_suggestion_prompt(req: &FormSuggestRequest) -> String {
+fn parse_positive_document_job_id(value: Option<&Value>) -> Option<u64> {
+    let value = value?;
+    match value {
+        Value::Number(n) => n.as_u64().filter(|id| *id > 0),
+        Value::String(s) => s.trim().parse::<u64>().ok().filter(|id| *id > 0),
+        _ => None,
+    }
+}
+
+fn sanitize_bounded_excerpt(input: &str, max_chars: usize) -> Option<String> {
+    let cleaned: String = input
+        .chars()
+        .filter(|&ch| {
+            matches!(ch, '\n' | '\t')
+                || (!ch.is_control()
+                    && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        })
+        .take(max_chars)
+        .collect();
+    let trimmed = cleaned.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+/// Authorized, strictly company-scoped lookup of verified document processing
+/// job output or evidence passages for `req.document_job_id`. Never leaks rows
+/// belonging to another organization or company.
+async fn resolve_document_job_excerpt(
+    state: &AppState,
+    org_id: u64,
+    company_id: u64,
+    document_job_id: Option<&Value>,
+) -> Option<String> {
+    let id = parse_positive_document_job_id(document_job_id)?;
+    let mut parts: Vec<String> = Vec::new();
+    let mut linked_document_id: Option<u64> = None;
+
+    // 1. Check `ai_document_processing_job` strictly scoped to `(org_id, company_id)`.
+    let job_sql = format!(
+        "SELECT id, organization_id, company_id, document_id, document_type, extracted_data \
+         FROM ai_document_processing_job \
+         WHERE organization_id = {org_id} AND id = {id} LIMIT 2"
+    );
+    if let Ok(rows) = state.stdb.query_sql(&job_sql).await {
+        if rows.len() == 1 {
+            let row = &rows[0];
+            let row_org = row_u64(row, "organizationId", "organization_id");
+            let row_company = row_u64(row, "companyId", "company_id");
+            if row_org == Some(org_id) && row_company == Some(company_id) {
+                linked_document_id = row_u64(row, "documentId", "document_id").filter(|d| *d > 0);
+                if let Some(extracted) =
+                    row_string_with_alias(row, "extractedData", "extracted_data")
+                {
+                    if let Some(cleaned) =
+                        sanitize_bounded_excerpt(&extracted, MAX_DOCUMENT_EXCERPT_CHARS)
+                    {
+                        parts.push(cleaned);
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Check verified `ai_evidence_passage_read` via `spend_read_stdb` strictly
+    //    scoped to `(org_id, company_id)` for either the job's `document_id` or `id`.
+    let candidate_doc_id = linked_document_id.unwrap_or(id);
+    if let Some(reader) = state.spend_read_stdb.as_deref() {
+        let passage_sql = format!(
+            "SELECT organization_id, company_id, passage_text \
+             FROM ai_evidence_passage_read \
+             WHERE organization_id = {org_id} AND company_id = {company_id} \
+             AND source_kind = 'document' AND source_key = 'document:{candidate_doc_id}' \
+             LIMIT 4"
+        );
+        if let Ok(rows) = reader.query_sql_sats(&passage_sql).await {
+            for row in rows {
+                if row_u64(&row, "organizationId", "organization_id") != Some(org_id)
+                    || row_u64(&row, "companyId", "company_id") != Some(company_id)
+                {
+                    continue;
+                }
+                if let Some(text) = row_string_with_alias(&row, "passageText", "passage_text") {
+                    if let Some(cleaned) =
+                        sanitize_bounded_excerpt(&text, MAX_DOCUMENT_EXCERPT_CHARS)
+                    {
+                        parts.push(cleaned);
+                    }
+                }
+            }
+        }
+    }
+
+    if parts.is_empty() {
+        None
+    } else {
+        sanitize_bounded_excerpt(&parts.join("\n\n"), MAX_DOCUMENT_EXCERPT_CHARS)
+    }
+}
+
+fn build_suggestion_prompt(req: &FormSuggestRequest, document_excerpt: Option<&str>) -> String {
     let schema = serde_json::to_string_pretty(&req.fields).unwrap_or_else(|_| "[]".to_string());
     let raw_text = req.raw_text.as_deref().unwrap_or("");
-    let document_context = req
-        .document_job_id
-        .as_ref()
-        .map(|id| format!("Document job id: {id}\n"))
-        .unwrap_or_default();
+    let document_context = match (req.document_job_id.as_ref(), document_excerpt) {
+        (Some(id), Some(excerpt)) => {
+            format!("Verified document excerpt (id {id}):\n{excerpt}\n\n")
+        }
+        (Some(id), None) => format!("Document job id: {id}\n"),
+        (None, _) => String::new(),
+    };
 
     format!(
         "ERP form: {form_id}\nEntity type: {entity_type}\nOrganization id: {org_id}\nCompany id: {company_id}\n\nAllowed field schema:\n{schema}\n\n{document_context}User/source text:\n{raw_text}\n\nReturn ONLY valid JSON matching this shape:\n{{\"suggestions\":{{\"field_name\":{{\"value\":<schema-compatible value>,\"confidence\":0.0,\"note\":\"short reason\",\"sources\":[{{\"type\":\"text\",\"label\":\"source text\",\"value\":\"short quote\",\"field\":\"field_name\"}}]}}}},\"validation_notes\":[{{\"field\":\"field_name\",\"message\":\"note\",\"severity\":\"info\"}}],\"sources\":[{{\"type\":\"text\",\"label\":\"source text\",\"value\":\"short quote\"}}]}}\nOnly include fields from the allowed schema. Use option values, not option labels, for select and radio fields. Do not invent required identifiers.",
@@ -399,13 +500,15 @@ fn parse_sources(raw: &Value) -> Vec<FormSuggestionSource> {
         .collect()
 }
 
-fn validate_suggest_source(
+fn validate_suggest_source_with_excerpt(
     raw_text: Option<&str>,
     document_job_id: Option<&Value>,
+    document_excerpt: Option<&str>,
 ) -> AppResult<()> {
     let has_document_job_id = document_job_id
         .is_some_and(|value| !value.is_null() && value.as_str().map_or(true, non_empty));
-    if !raw_text.is_some_and(non_empty) {
+    let has_excerpt = document_excerpt.is_some_and(non_empty);
+    if !raw_text.is_some_and(non_empty) && !has_excerpt {
         if has_document_job_id {
             return Err(AppError::BadRequest(
                 "document_job_id extraction is not supported yet; provide raw_text".into(),
@@ -413,12 +516,20 @@ fn validate_suggest_source(
         }
         return Err(AppError::BadRequest("raw_text is required".into()));
     }
-    if has_document_job_id {
+    if has_document_job_id && !has_excerpt {
         tracing::warn!(
-            "document_job_id extraction is not supported in /v1/forms/suggest; using raw_text only"
+            "document_job_id had no verified excerpt in /v1/forms/suggest; using raw_text only"
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+fn validate_suggest_source(
+    raw_text: Option<&str>,
+    document_job_id: Option<&Value>,
+) -> AppResult<()> {
+    validate_suggest_source_with_excerpt(raw_text, document_job_id, None)
 }
 
 pub async fn post_suggest(
@@ -441,7 +552,6 @@ pub async fn post_suggest(
     if req.fields.is_empty() {
         return Err(AppError::BadRequest("fields must not be empty".into()));
     }
-    validate_suggest_source(req.raw_text.as_deref(), req.document_job_id.as_ref())?;
 
     let skill_access = ActorSkillAccess::new(
         &state,
@@ -451,6 +561,18 @@ pub async fn post_suggest(
         &req.identity_hex,
     )?;
     skill_access.require("form_suggestion").await?;
+    let document_excerpt = resolve_document_job_excerpt(
+        &state,
+        req.org_id,
+        req.company_id,
+        req.document_job_id.as_ref(),
+    )
+    .await;
+    validate_suggest_source_with_excerpt(
+        req.raw_text.as_deref(),
+        req.document_job_id.as_ref(),
+        document_excerpt.as_deref(),
+    )?;
     let actor =
         crate::harness::ActorCredentials::new(req.stdb_token.clone(), req.identity_hex.clone())
             .map_err(|error| AppError::Forbidden(error.to_string()))?;
@@ -464,7 +586,7 @@ pub async fn post_suggest(
         .require_generation()
         .await
         .map_err(AppError::from_generation)?;
-    let prompt = build_suggestion_prompt(&req);
+    let prompt = build_suggestion_prompt(&req, document_excerpt.as_deref());
 
     let agent = resolve_surface_agent(
         &state.stdb,
@@ -800,5 +922,46 @@ mod tests {
 
         assert!(validate_suggest_source(Some("Invoice #100"), None).is_ok());
         assert!(validate_suggest_source(Some("Invoice #100"), Some(&job_id)).is_ok());
+        assert!(validate_suggest_source_with_excerpt(
+            None,
+            Some(&job_id),
+            Some("Verified invoice text")
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn build_suggestion_prompt_includes_bounded_verified_document_excerpt() {
+        let req = FormSuggestRequest {
+            org_id: 1,
+            company_id: 2,
+            form_id: "vendor-bill".into(),
+            entity_type: "account_move".into(),
+            fields: vec![FormField {
+                name: "ref".into(),
+                label: Some("Reference".into()),
+                field_type: "text".into(),
+                required: false,
+                options: None,
+                validation: None,
+            }],
+            raw_text: None,
+            document_job_id: Some(json!(55)),
+            agent_id: None,
+            team_member_id: None,
+            identity_hex: "a".repeat(64),
+            stdb_token: "token".into(),
+        };
+
+        let with_excerpt = build_suggestion_prompt(&req, Some("INVOICE #INV-55 Total 25000 RWF"));
+        assert!(with_excerpt.contains("Verified document excerpt (id 55):"));
+        assert!(with_excerpt.contains("INVOICE #INV-55 Total 25000 RWF"));
+
+        let without_excerpt = build_suggestion_prompt(&req, None);
+        assert!(without_excerpt.contains("Document job id: 55"));
+
+        let oversized = "x".repeat(MAX_DOCUMENT_EXCERPT_CHARS + 500);
+        let bounded = sanitize_bounded_excerpt(&oversized, MAX_DOCUMENT_EXCERPT_CHARS).unwrap();
+        assert_eq!(bounded.chars().count(), MAX_DOCUMENT_EXCERPT_CHARS);
     }
 }
