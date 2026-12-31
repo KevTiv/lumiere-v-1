@@ -37,7 +37,7 @@ export function MomoDialCodePanel({
 
   if (!result.ok) {
     return (
-      <p role="status" className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+      <p role="status" className="rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-sm text-muted-foreground">
         {result.reason === "amount"
           ? t("accounting.momoDial.needAmount")
           : result.reason === "phone"
@@ -58,7 +58,7 @@ export function MomoDialCodePanel({
   }
 
   return (
-    <div className="space-y-3 rounded-lg border bg-muted/20 p-3" data-testid="momo-dial-code">
+    <div className="space-y-3 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)" data-testid="momo-dial-code">
       <div className="text-center">
         <p className="text-xs text-muted-foreground">{t("accounting.momoDial.dialThis")}</p>
         <p className="mt-1 select-all break-all font-mono text-xl font-semibold" dir="ltr">{result.code}</p>
