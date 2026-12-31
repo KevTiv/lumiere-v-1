@@ -65,14 +65,14 @@ export function MarginSupplySuggestionReview({ data }: { data: unknown }) {
 
   return (
     <div className="space-y-3" data-testid="margin-supply-suggestions">
-      <div className="rounded-md border border-warning/35 bg-warning/10 p-3 text-sm text-foreground">
+      <div className="rounded-(--panel-radius) border border-warning/35 bg-warning/10 p-(--panel-padding) text-sm text-foreground">
         These are deterministic review warnings, not automatic actions. Marking an item reviewed does not change a price, create a purchase order, or update a replenishment rule.
       </div>
       {suggestions.map((suggestion) => {
         const config = SUGGESTION_KIND_CONFIG[suggestion.kind]
         const isReviewed = reviewed.has(suggestion.suggestionId)
         return (
-          <article key={suggestion.suggestionId} className="space-y-3 rounded-lg border p-4" data-testid={`margin-supply-suggestion-${suggestion.suggestionId}`}>
+          <article key={suggestion.suggestionId} className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" data-testid={`margin-supply-suggestion-${suggestion.suggestionId}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -109,7 +109,7 @@ export function MarginSupplySuggestionReview({ data }: { data: unknown }) {
 
             <details className="text-sm">
               <summary className="cursor-pointer font-medium">Calculation evidence and provenance</summary>
-              <div className="mt-2 space-y-2 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+              <div className="mt-2 space-y-2 rounded-(--panel-radius) bg-muted/50 p-(--panel-padding) text-xs text-muted-foreground">
                 <ul className="list-disc space-y-1 pl-4">
                   {suggestion.evidence.map((item, index) => (
                     <li key={`${item.metric}-${item.source}-${index}`}>

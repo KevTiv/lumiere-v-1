@@ -46,7 +46,7 @@ export function ReviewStatus({ review, live, label, groups }: Props & { groups: 
   const active = hasSelection(review)
   const ready = readyGroups(groups, review).length
   return (
-    <div className="space-y-2 rounded-md bg-muted p-3">
+    <div className="space-y-2 rounded-(--panel-radius) bg-muted p-(--panel-padding)">
       <p role="status" className="font-medium">
         {label(review.status === "draft" ? "changesetDraft" : review.status)}
         {active && (
@@ -208,7 +208,7 @@ export function GroupActions({ group, review, live, label }: Props & { group: Gr
 export function SelectionImpact({ review, label }: Pick<Props, "review" | "label">) {
   if (!hasSelection(review) || !review.staged.length) return null
   return (
-    <div className="space-y-2 rounded-md border p-3">
+    <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
       {!!review.impact.length && <p>{label("safeEffect")}</p>}
       {review.effects?.some((e) =>
         ["period_sale", "physical_count", "customer_summary"].includes(e.adapter),

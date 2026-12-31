@@ -119,7 +119,7 @@ function LiveChangeset({
         <p role="alert">{label(failure === "invalid" ? "rejected" : failure)}</p>
       )}
       {disabled.length > 0 && (
-        <p role="status" className="rounded-md border p-3">
+        <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)">
           <strong>
             {producer === "erp" ? "ERP" : "Harness"} · {disabled.map(label).join(", ")}
           </strong>{" "}
@@ -194,7 +194,7 @@ export function SavedChangeset({
     <div className="mb-3 min-w-0 space-y-2 text-sm">
       <details
         open={open}
-        className="rounded-md border px-3"
+        className="rounded-(--panel-radius) border px-3"
         onToggle={(event) => setExpanded({ focusKey, open: event.currentTarget.open })}
       >
         <summary className="cursor-pointer py-3 font-medium">{label("title")}</summary>
@@ -213,7 +213,7 @@ export function SavedChangeset({
       </details>
       {Sample && (
         <details
-          className="rounded-md border border-dashed px-3"
+          className="rounded-(--panel-radius) border border-dashed px-3"
           onToggle={(event) => setSample(event.currentTarget.open)}
         >
           <summary className="cursor-pointer py-3">{label("example")}</summary>

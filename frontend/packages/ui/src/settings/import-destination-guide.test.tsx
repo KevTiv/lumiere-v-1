@@ -1,3 +1,4 @@
+import { chooseSelectValue } from "@lumiere/ui/components/select-test-utils"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import ImportDestinationPicker from "../../../../web/lib/import-destination-picker"
@@ -29,7 +30,7 @@ it("switches an empty guided wizard using the native target and keeps unsupporte
   const onChoose = vi.fn()
   render(<ImportDestinationPicker kind="guided" target="contact" onChoose={onChoose} />)
   const destination = screen.getByRole("combobox")
-  fireEvent.change(destination, { target: { value: "tax_rate" } })
+  chooseSelectValue(destination, "tax_rate")
   expect(screen.getByRole("link").getAttribute("href")).toBe("/accounting?tab=taxes&companyId=7")
   fireEvent.click(screen.getByRole("button", { name: "Download CSV template" }))
   expect(downloadCsv).toHaveBeenCalledWith(
@@ -38,7 +39,7 @@ it("switches an empty guided wizard using the native target and keeps unsupporte
   )
   fireEvent.click(screen.getByRole("button", { name: /Select Tax rates/ }))
   expect(onChoose).toHaveBeenCalledWith("tax_rate")
-  fireEvent.change(destination, { target: { value: "lot" } })
+  chooseSelectValue(destination, "lot")
   expect(screen.queryByRole("link")).toBeNull()
   expect(screen.queryByRole("button")).toBeNull()
   expect(screen.getByText(/no Finance Alpha action/)).toBeTruthy()
@@ -84,7 +85,7 @@ it("requires the selected approved source context and matching runtime support f
   expect(screen.queryByRole("button")).toBeNull()
   view.rerender(<ImportDestinationPicker {...props} capabilities={undefined} />)
   expect(screen.queryByRole("button")).toBeNull()
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "account_move" } })
+  chooseSelectValue(screen.getByRole("combobox"), "account_move")
   expect(screen.getByRole("link").getAttribute("href")).toBe(
     "/settings?section=imports&companyId=7#guided-import",
   )

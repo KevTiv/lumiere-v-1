@@ -88,7 +88,7 @@ function ResultRow({ row }: { row: unknown }) {
 
   const headline = firstText(record, ["title", "name", "label", "message", "text_snippet", "snippet"])
   return (
-    <div className="rounded-md border border-border bg-background/60 p-3">
+    <div className="rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
       {headline ? <p className="mb-2 text-sm font-medium">{headline}</p> : null}
       <dl className="grid gap-2 text-xs sm:grid-cols-2">
         {objectEntries(record).map(([key, value]) => (
@@ -121,8 +121,8 @@ export function AiResultPanel({ title, result, onDismiss }: AiResultPanelProps) 
   )
 
   return (
-    <section className="rounded-lg border border-border bg-card p-4">
-      <div className="mb-3 flex items-start justify-between gap-3">
+    <section className="flex flex-col gap-(--section-gap) rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
+      <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-semibold">{title}</p>
           {meta.length > 0 ? (
@@ -141,12 +141,12 @@ export function AiResultPanel({ title, result, onDismiss }: AiResultPanelProps) 
       </div>
 
       {summary ? (
-        <div className="mb-4 rounded-md bg-muted/50 p-3 text-sm leading-6 whitespace-pre-wrap">
+        <div className="rounded-(--panel-radius) bg-muted/50 p-(--panel-padding) text-sm leading-6 whitespace-pre-wrap">
           {summary}
         </div>
       ) : null}
 
-      <div className="space-y-4">
+      <div className="flex flex-col gap-(--section-gap) empty:hidden">
         {arrays.map((entry) => (
           <div key={entry.label}>
             <div className="mb-2 flex items-center justify-between">
@@ -167,7 +167,7 @@ export function AiResultPanel({ title, result, onDismiss }: AiResultPanelProps) 
       {!summary && arrays.length === 0 ? (
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
           {Object.entries(result).map(([key, value]) => (
-            <div key={key} className="rounded-md border border-border p-3">
+            <div key={key}>
               <dt className="text-xs text-muted-foreground">{key.replace(/_/g, " ")}</dt>
               <dd className="mt-1 break-words font-medium">{valueText(value)}</dd>
             </div>
@@ -175,11 +175,11 @@ export function AiResultPanel({ title, result, onDismiss }: AiResultPanelProps) 
         </dl>
       ) : null}
 
-      <details className="mt-4">
+      <details>
         <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
           Technical response
         </summary>
-        <pre className="mt-2 max-h-72 overflow-auto rounded-md bg-muted/40 p-3 text-xs text-muted-foreground whitespace-pre-wrap">
+        <pre className="mt-2 max-h-72 overflow-auto rounded-(--panel-radius) bg-muted/40 p-(--panel-padding) text-xs text-muted-foreground whitespace-pre-wrap">
           {JSON.stringify(result, null, 2)}
         </pre>
       </details>

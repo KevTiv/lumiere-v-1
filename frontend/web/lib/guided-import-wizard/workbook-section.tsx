@@ -43,7 +43,7 @@ export function GuidedImportWorkbookSection({
   return (
     <>
       {connectedWorkbooks && workbook.workbookRecovery === "unavailable" ? (
-        <div className="space-y-2 rounded-(--control-radius) border p-3 text-sm">
+        <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
           <p role="status">{t("settings.import.workbook.recoveryUnavailable")}</p>
           <Button type="button" size="sm" variant="outline" disabled={operationBusy} onClick={workbook.discardWorkbookProposal}>
             {t("settings.import.workbook.reviewAgain")}
@@ -80,7 +80,7 @@ export function GuidedImportWorkbookSection({
             />
           ) : null}
           {workbook.linkedWorkbook && !workbook.workbookProposal ? (
-            <section className="space-y-2 rounded-(--control-radius) border p-3 text-sm" aria-label={t("settings.import.workbook.connection")}>
+            <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm" aria-label={t("settings.import.workbook.connection")}>
               <p>{t("settings.import.workbook.usingKey", { column: workbook.linkedWorkbook.rowKeyColumn })}</p>
               {workbook.workbookIssues.length ? (
                 <ul className="list-disc space-y-1 pl-4 text-destructive">{workbook.workbookIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
