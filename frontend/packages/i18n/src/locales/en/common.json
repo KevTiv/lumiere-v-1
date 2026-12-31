@@ -421,6 +421,9 @@
       }
     },
     "historyPeriod": {
+      "thisWeek": "This week",
+      "thisMonth": "This month",
+      "thisQuarter": "This quarter",
       "all": "All history",
       "label": "Date range",
       "invalidFrom": "Enter a valid start date.",

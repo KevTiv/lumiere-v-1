@@ -780,7 +780,7 @@ export function ModularForm({
                 : <Check className="mr-2 h-4 w-4" />
               }
               {config.submitLabel || t("common.submit")}
-              <Kbd aria-hidden="true" className="ml-1.5 hidden bg-primary-foreground/15 text-primary-foreground sm:inline-flex">
+              <Kbd aria-hidden="true" className="ml-1.5 hidden h-4 bg-primary-foreground/15 text-primary-foreground sm:inline-flex">
                 ⌘↵
               </Kbd>
             </Button>
