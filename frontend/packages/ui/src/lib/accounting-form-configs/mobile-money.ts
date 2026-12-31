@@ -93,6 +93,9 @@ export const momoRwandaSetupForm = (t: TFunction): FormConfig => ({
       title: t("accounting.forms.momoSetup.connectionSection", {
         defaultValue: "MTN MoMo API connection",
       }),
+      description: t("accounting.forms.momoSetup.environmentHint", {
+        defaultValue: "To take real payments, save a Manual wallet, then choose Edit once MTN approves you.",
+      }),
       fields: [
         {
           id: "mode",
@@ -115,10 +118,7 @@ export const momoRwandaSetupForm = (t: TFunction): FormConfig => ({
           defaultValue: "sandbox",
           width: "1/2",
           visibleWhen: { field: "mode", equals: "direct_api" },
-          options: [
-            { value: "sandbox", label: "Sandbox (EUR · momodeveloper.mtn.com)" },
-            { value: "live", label: "Rwanda Live (RWF · mtnrwanda)" },
-          ],
+          options: [{ value: "sandbox", label: "Sandbox (EUR · momodeveloper.mtn.com)" }],
         },
         {
           id: "subscriptionKey",
@@ -153,6 +153,171 @@ export const momoRwandaSetupForm = (t: TFunction): FormConfig => ({
     },
   ],
 })
+
+const inDirectApi = { field: "mode", equals: "direct_api" }
+
+/**
+ * A wallet's currency is fixed by its accounts, and MTN ties each environment
+ * to one currency, so the caller names the only environment this wallet can use.
+ */
+export const momoWalletEditForm = (
+  t: TFunction,
+  { directApi, needsEvidence, hasCredentials }: {
+    directApi: "sandbox" | "live" | null
+    needsEvidence: boolean
+    hasCredentials: boolean
+  },
+): FormConfig => {
+  const keepHint = hasCredentials
+    ? t("accounting.forms.momoEdit.keepSaved", { defaultValue: "Leave blank to keep the saved value" })
+    : undefined
+  return {
+    id: "momo-wallet-edit",
+    title: t("accounting.forms.momoEdit.title", { defaultValue: "Edit MTN MoMo wallet" }),
+    description: directApi
+      ? undefined
+      : t("accounting.forms.momoEdit.liveUnavailable", {
+          defaultValue: "Payment prompts for RWF wallets are not switched on for this system yet.",
+        }),
+    submitLabel: t("accounting.forms.momoEdit.submit", { defaultValue: "Save changes" }),
+    cancelLabel: t("common.cancel"),
+    size: "xl",
+    sections: [
+      {
+        id: "wallet",
+        fields: [
+          {
+            id: "displayName",
+            name: "displayName",
+            type: "text",
+            label: t("accounting.forms.momoSetup.displayName", { defaultValue: "Wallet name" }),
+            required: true,
+            width: "1/2",
+          },
+          {
+            id: "accountHolderName",
+            name: "accountHolderName",
+            type: "text",
+            label: t("accounting.forms.momoSetup.accountHolderName", {
+              defaultValue: "Account holder name (shown on invoices)",
+            }),
+            width: "1/2",
+          },
+          {
+            id: "showOnInvoices",
+            name: "showOnInvoices",
+            type: "switch",
+            label: t("accounting.forms.momoSetup.showOnInvoices", { defaultValue: "Show on customer invoices" }),
+            width: "1/2",
+          },
+          {
+            id: "mode",
+            name: "mode",
+            type: "select",
+            label: t("accounting.forms.momoSetup.mode", { defaultValue: "Connection mode" }),
+            required: true,
+            width: "1/2",
+            options: [
+              { value: "manual", label: t("accounting.forms.momoEdit.manual", { defaultValue: "Manual" }) },
+              ...(directApi === "sandbox"
+                ? [{
+                    value: "direct_api",
+                    label: t("accounting.forms.momoEdit.directSandbox", { defaultValue: "MTN API, sandbox (test, EUR)" }),
+                  }]
+                : []),
+              ...(directApi === "live"
+                ? [{
+                    value: "direct_api",
+                    label: t("accounting.forms.momoEdit.directLive", { defaultValue: "MTN API, live (real payments, RWF)" }),
+                  }]
+                : []),
+            ],
+          },
+          ...(directApi
+            ? [
+                {
+                  id: "subscriptionKey",
+                  name: "subscriptionKey",
+                  type: "password" as const,
+                  label: t("accounting.forms.momoSetup.subscriptionKey", {
+                    defaultValue: "Collections Primary Key (Ocp-Apim-Subscription-Key)",
+                  }),
+                  placeholder: keepHint,
+                  width: "full" as const,
+                  visibleWhen: inDirectApi,
+                },
+                {
+                  id: "apiUser",
+                  name: "apiUser",
+                  type: "text" as const,
+                  label: t("accounting.forms.momoSetup.apiUser", { defaultValue: "API User (UUID)" }),
+                  placeholder: keepHint,
+                  width: "1/2" as const,
+                  visibleWhen: inDirectApi,
+                },
+                {
+                  id: "apiKey",
+                  name: "apiKey",
+                  type: "password" as const,
+                  label: t("accounting.forms.momoSetup.apiKey", { defaultValue: "API Key" }),
+                  placeholder: keepHint,
+                  width: "1/2" as const,
+                  visibleWhen: inDirectApi,
+                },
+              ]
+            : []),
+          ...(directApi === "live" && needsEvidence
+            ? [
+                {
+                  id: "approvalReference",
+                  name: "approvalReference",
+                  type: "text" as const,
+                  label: t("accounting.forms.momoEdit.approvalReference", { defaultValue: "MTN approval reference" }),
+                  required: true,
+                  width: "1/2" as const,
+                  validation: { minLength: 3, maxLength: 128 },
+                  visibleWhen: inDirectApi,
+                },
+                {
+                  id: "approvedBy",
+                  name: "approvedBy",
+                  type: "text" as const,
+                  label: t("accounting.forms.momoEdit.approvedBy", { defaultValue: "Approved by" }),
+                  required: true,
+                  width: "1/2" as const,
+                  validation: { minLength: 2, maxLength: 128 },
+                  visibleWhen: inDirectApi,
+                },
+                {
+                  id: "evidenceReference",
+                  name: "evidenceReference",
+                  type: "text" as const,
+                  label: t("accounting.forms.momoEdit.evidenceReference", {
+                    defaultValue: "Where the sandbox test record is kept",
+                  }),
+                  required: true,
+                  width: "full" as const,
+                  validation: { minLength: 3, maxLength: 256 },
+                  visibleWhen: inDirectApi,
+                },
+                {
+                  id: "sandboxVerified",
+                  name: "sandboxVerified",
+                  type: "switch" as const,
+                  label: t("accounting.forms.momoEdit.sandboxVerified", {
+                    defaultValue: "A sandbox payment was tested successfully",
+                  }),
+                  defaultValue: false,
+                  width: "full" as const,
+                  visibleWhen: inDirectApi,
+                },
+              ]
+            : []),
+        ],
+      },
+    ],
+  }
+}
 
 export const requestMomoPaymentForm = (t: TFunction): FormConfig => ({
   id: "request-momo-payment",

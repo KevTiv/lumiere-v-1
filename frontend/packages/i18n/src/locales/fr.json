@@ -1751,9 +1751,23 @@
         "connectionSection": "Connexion à l'API MTN MoMo",
         "mode": "Mode de connexion",
         "environment": "Environnement",
+        "environmentHint": "Pour recevoir de vrais paiements, enregistrez un portefeuille Manuel, puis choisissez Modifier une fois approuvé par MTN.",
         "subscriptionKey": "Clé principale d'encaissement (Ocp-Apim-Subscription-Key)",
         "apiUser": "Utilisateur API (UUID)",
         "apiKey": "Clé API"
+      },
+      "momoEdit": {
+        "title": "Modifier le portefeuille MTN MoMo",
+        "submit": "Enregistrer les modifications",
+        "keepSaved": "Laissez vide pour conserver la valeur enregistrée",
+        "liveUnavailable": "Les demandes de paiement pour les portefeuilles en RWF ne sont pas encore activées sur ce système.",
+        "manual": "Manuel",
+        "directSandbox": "API MTN, bac à sable (test, EUR)",
+        "directLive": "API MTN, réel (vrais paiements, RWF)",
+        "approvalReference": "Référence d'approbation MTN",
+        "approvedBy": "Approuvé par",
+        "evidenceReference": "Emplacement de la preuve du test en bac à sable",
+        "sandboxVerified": "Un paiement en bac à sable a été testé avec succès"
       },
       "momoRequest": {
         "title": "Demander un paiement MTN MoMo",
@@ -2937,6 +2951,32 @@
       "saved": "Brouillon de paiement enregistré",
       "unlinked": "Le lien vers le rapport n'a pas pu être vérifié. Vérifiez le brouillon existant avant d'en créer un autre.",
       "currency": "Sélectionnez la devise de paiement approuvée ({{currency}})."
+    },
+    "momoDial": {
+      "collectTitle": "Le client paie avec MoMo",
+      "payTitle": "Payer avec MoMo",
+      "collectDescription": "Le client compose ce code sur son téléphone MTN. Aucune configuration API n’est nécessaire.",
+      "payDescription": "Indiquez le bénéficiaire, puis composez le code sur le téléphone MTN qui contient l’argent.",
+      "collectAction": "Code MoMo client",
+      "payAction": "Payer avec MoMo",
+      "wallet": "Verser sur",
+      "payTo": "Payer à",
+      "merchantCode": "Code MoMoPay",
+      "phoneNumber": "Numéro MTN",
+      "amount": "Montant (RWF)",
+      "dialThis": "À composer sur une ligne MTN",
+      "checkName": "Le téléphone doit afficher le nom {{name}}",
+      "copy": "Copier le code",
+      "copied": "Copié",
+      "copyFailed": "Copie impossible. Sélectionnez le code et copiez-le.",
+      "openDialler": "Ouvrir le clavier d’appel",
+      "pinHint": "Vérifiez le nom et le montant sur le téléphone, puis saisissez-y le code PIN MoMo. Si le code ne fonctionne pas, composez *182# et suivez le menu.",
+      "needAmount": "Saisissez un montant entier en RWF pour obtenir le code.",
+      "needPhone": "Saisissez un numéro MTN commençant par 078 ou 079.",
+      "needMerchant": "Saisissez un code MoMoPay de 5 à 10 chiffres.",
+      "noWallet": "Aucun portefeuille MTN MoMo actif en RWF. Ajoutez votre numéro ou code MoMoPay dans Paramètres → Mobile Money.",
+      "walletsFailed": "Impossible de charger vos portefeuilles MoMo.",
+      "record": "Enregistrer le paiement"
     }
   },
   "aiHarness": {
@@ -19231,10 +19271,12 @@
     "roles": {
       "deleteRole": "Supprimer le rôle {{name}}",
       "groups": {
-        "inventoryOperations": "Opérations de stock"
+        "inventoryOperations": "Opérations de stock",
+        "customerMessaging": "Messagerie client"
       },
       "resources": {
-        "replenishmentRule": "Règles de réapprovisionnement"
+        "replenishmentRule": "Règles de réapprovisionnement",
+        "operationalMessage": "Messages clients"
       },
       "actions": {
         "read": "lire",
@@ -19247,7 +19289,8 @@
         "post": "comptabiliser",
         "reverse": "contrepasser",
         "reconcile": "rapprocher",
-        "cancel": "annuler"
+        "cancel": "annuler",
+        "send": "envoyer"
       },
       "title": "Rôles",
       "description": "Configurer les rôles et leurs permissions associées à l'aide de politiques de type Casbin",

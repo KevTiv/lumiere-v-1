@@ -277,4 +277,42 @@ fi
 grep -Fq 'project-integration-worker is missing or has invalid LUMIERE_PROJECT_WORKER_ORG_IDS' \
   "$TMP/invalid.out"
 
+# WhatsApp and MTN MoMo gate on their own worker and API settings when selected.
+channel_secret="$(printf 'c%.0s' {1..64})"
+jq -n --arg secret "$channel_secret" '{
+  LUMIERE_ENV: "production", STDB_HOST: "https://stdb.example.com", STDB_MODULE: "erp",
+  STDB_SERVER_TOKEN: $secret, PG_HOST: "postgres.railway.internal",
+  LUMIERE_PLACEMENT_GENERATION: "1", LUMIERE_CELL_ID: "cell-1", LUMIERE_DURABLE_STORE_ID: "store-1",
+  LUMIERE_WHATSAPP_META_ENABLED: "1", LUMIERE_WHATSAPP_ACCOUNT_TOKENS: null,
+  LUMIERE_WHATSAPP_WORKER_PORT: "8097",
+  LUMIERE_PAYMENT_WORKER_ENABLED: "1", LUMIERE_MOMO_ENABLED: "1",
+  LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY: $secret, LUMIERE_PAYMENT_WORKER_PORT: "8096"
+}' >"$TMP/channel.json"
+for worker in whatsapp-inbox-worker payment-integration-worker; do
+  jq --arg name "$worker" '. + {LUMIERE_BIN: $name}' "$TMP/channel.json" >"$TMP/$worker.variables.json"
+done
+channel_env=("${common_env[@]}" RAILWAY_ENABLE_INTEGRATIONS=false RAILWAY_ENABLE_WHATSAPP=true
+  RAILWAY_ENABLE_MOMO=true)
+cp "$TMP/api-server-base.variables.json" "$TMP/api-server.variables.json"
+if env "${channel_env[@]}" bash "$ROOT/scripts/railway-production-preflight.sh" "$MANIFEST" >"$TMP/channel.out" 2>&1; then
+  echo "production preflight accepted WhatsApp and MoMo without API settings" >&2
+  exit 1
+fi
+grep -Fq 'api-server is missing or has invalid LUMIERE_WHATSAPP_META_VERIFY_TOKEN' "$TMP/channel.out"
+grep -Fq 'api-server is missing or has invalid LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY' "$TMP/channel.out"
+jq --slurpfile channel "$TMP/channel.json" --arg secret "$channel_secret" '. + $channel[0] + {
+  LUMIERE_WHATSAPP_GRAPH_VERSION: "v1.0", LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET: $secret,
+  LUMIERE_WHATSAPP_META_VERIFY_TOKEN: $secret, LUMIERE_PUBLIC_API_BASE_URL: "https://erp.example.com"
+}' "$TMP/api-server-base.variables.json" >"$TMP/api-server.variables.json"
+env "${channel_env[@]}" bash "$ROOT/scripts/railway-production-preflight.sh" "$MANIFEST"
+# A separate worker identity would not be the one linked to the wallet.
+jq --arg secret "$channel_secret" '. + {STDB_PAYMENT_WORKER_TOKEN: $secret}' \
+  "$TMP/payment-integration-worker.variables.json" >"$TMP/separate.json"
+mv "$TMP/separate.json" "$TMP/payment-integration-worker.variables.json"
+if env "${channel_env[@]}" bash "$ROOT/scripts/railway-production-preflight.sh" "$MANIFEST" >"$TMP/channel.out" 2>&1; then
+  echo "production preflight accepted a separate payment worker identity" >&2
+  exit 1
+fi
+grep -Fq 'payment-integration-worker is missing or has invalid STDB_PAYMENT_WORKER_TOKEN' "$TMP/channel.out"
+
 echo "railway production preflight tests passed"

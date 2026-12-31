@@ -20,7 +20,8 @@ use stdb_auth::permission_allowed;
 
 use crate::cold_tier::pg_pool;
 use crate::commands::{
-    dispatch_internal_reducer, dispatch_session_reducer, InternalRouteAuthority,
+    dispatch_internal_reducer, dispatch_payment_provider_command, dispatch_session_reducer,
+    InternalRouteAuthority,
 };
 use crate::error::ApiError;
 use crate::mobile_money::crypto::{
@@ -372,6 +373,107 @@ async fn scoped_company(
     Ok((ctx, resolved))
 }
 
+/// Register this server's own identity as the connection's executor. The
+/// identity is read from the server credential, never from the request, and
+/// repeating the call for the same identity changes nothing.
+async fn link_payment_server(
+    state: &AppState,
+    session: &crate::session::ApiSession,
+    company_id: u64,
+    connection_id: u64,
+) -> Result<(), ApiError> {
+    if !state
+        .config
+        .stdb_server_token
+        .as_deref()
+        .is_some_and(crate::auth_password::is_usable_admin_token)
+    {
+        return Err(ApiError::Unavailable(
+            "STDB_SERVER_TOKEN is not configured".into(),
+        ));
+    }
+    let server_id = state
+        .stdb
+        .authenticated_identity()
+        .await
+        .map_err(ApiError::unavailable)?;
+    dispatch_payment_provider_command(
+        state,
+        session,
+        company_id,
+        "register_payment_provider_principal",
+        json!({
+            "connection_id": connection_id,
+            "executor_identity": {
+                "__identity__": format!("0x{}", server_id.trim().trim_start_matches("0x")),
+            },
+        }),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The wallet itself is already saved when linking fails, so say so and name
+/// the action that repairs it. A missing permission is reported unchanged.
+fn link_failure(error: ApiError, organization_id: u64, connection_id: u64) -> ApiError {
+    if matches!(error, ApiError::Forbidden(_)) {
+        return error;
+    }
+    tracing::error!(organization_id, connection_id, %error, "payment server link failed");
+    ApiError::Unavailable(
+        "The wallet was saved, but Lumière could not be linked to it for payment confirmations. Choose Test connection to try again.".into(),
+    )
+}
+
+/// `reference_normalized` is optional and SpacetimeDB SQL cannot compare an
+/// optional column with a value, so the reference is matched here.
+async fn payment_accounts_by_reference(
+    ctx: &TrustedOperationContext,
+    organization_id: u64,
+    company_id: u64,
+    reference: &str,
+) -> Result<Vec<Value>, ApiError> {
+    let mut accounts = ctx
+        .client()
+        .query_sql(&format!(
+            "SELECT * FROM payment_account WHERE organization_id = {organization_id} AND company_id = {company_id}"
+        ))
+        .await
+        .map_err(ApiError::internal)?;
+    accounts.retain(|row| {
+        val_str(row, "reference_normalized", "referenceNormalized").as_deref() == Some(reference)
+    });
+    Ok(accounts)
+}
+
+/// Find the payment account left behind by a setup that stopped before its
+/// provider connection was created, so the same setup can finish it.
+fn resumable_payment_account(
+    accounts: &[Value],
+    has_connection: bool,
+    provider_variant: &str,
+    currency_id: u64,
+    journal_id: u64,
+) -> Option<u64> {
+    let [account] = accounts else { return None };
+    let from_setup = val_str(account, "metadata", "metadata")
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .is_some_and(|meta| meta.get("source") == Some(&json!("mobile_money_setup")));
+    let archived = field(account, "archived_at", "archivedAt")
+        .and_then(unwrap_opt)
+        .is_some();
+    (!has_connection
+        && from_setup
+        && !archived
+        && val_bool(account, "active", "active")
+        && val_enum(account, "provider_code", "providerCode")
+            .eq_ignore_ascii_case(provider_variant)
+        && val_u64(account, "currency_id", "currencyId") == Some(currency_id)
+        && val_u64(account, "account_journal_id", "accountJournalId") == Some(journal_id))
+    .then(|| val_u64(account, "id", "id"))
+    .flatten()
+}
+
 async fn ensure_account_type(
     state: &AppState,
     session: &crate::session::ApiSession,
@@ -382,16 +484,23 @@ async fn ensure_account_type(
     kind: &str,
     group: &str,
 ) -> Result<u64, ApiError> {
+    // `company_id` is optional on this table and SpacetimeDB SQL cannot compare
+    // an optional column with a value, so match it here.
     let sql = format!(
-        "SELECT id FROM account_account_type WHERE organization_id = {org_id} AND company_id = {company_id} AND type = {} LIMIT 1",
+        "SELECT id, company_id FROM account_account_type WHERE organization_id = {org_id} AND type = {}",
         sql_str(kind)
     );
+    let company_type = |rows: &[Value]| {
+        rows.iter()
+            .find(|row| val_u64(row, "company_id", "companyId") == Some(company_id))
+            .and_then(|row| val_u64(row, "id", "id"))
+    };
     let rows = ctx
         .client()
         .query_sql(&sql)
         .await
         .map_err(ApiError::internal)?;
-    if let Some(id) = rows.first().and_then(|r| val_u64(r, "id", "id")) {
+    if let Some(id) = company_type(&rows) {
         return Ok(id);
     }
     let params = json!({
@@ -414,8 +523,7 @@ async fn ensure_account_type(
         .query_sql(&sql)
         .await
         .map_err(ApiError::internal)?;
-    rows.first()
-        .and_then(|r| val_u64(r, "id", "id"))
+    company_type(&rows)
         .ok_or_else(|| ApiError::Internal("failed to read created account type".into()))
 }
 
@@ -706,10 +814,13 @@ async fn setup_mobile_money(
     let id_kind = req.identifier_kind.trim().to_ascii_lowercase();
     let (reference_raw, display_number) = match id_kind.as_str() {
         "msisdn" => {
+            // Only MTN's sandbox uses made-up numbers. A Manual wallet is a real
+            // number that customers dial, whatever environment was submitted.
+            let is_test_number = is_sandbox && mode_str == "direct_api";
             let norm =
-                normalize_rwanda_msisdn(&req.identifier, is_sandbox || country_upper != "RW")
+                normalize_rwanda_msisdn(&req.identifier, is_test_number || country_upper != "RW")
                     .map_err(ApiError::BadRequest)?;
-            let display = if is_sandbox {
+            let display = if is_test_number {
                 norm.digits.clone()
             } else {
                 format!("+{}", norm.digits)
@@ -833,59 +944,84 @@ async fn setup_mobile_money(
     };
 
     // Guard duplicate wallet reference within company.
-    let dup_sql = format!(
-        "SELECT id FROM payment_account WHERE organization_id = {organization_id} AND company_id = {company_id} AND reference_normalized = {} LIMIT 2",
-        sql_str(&reference_raw.to_ascii_lowercase())
+    let normalized_reference = reference_raw.to_ascii_lowercase();
+    let existing_accts =
+        payment_accounts_by_reference(&ctx, organization_id, company_id, &normalized_reference)
+            .await?;
+    let has_connection = match existing_accts.first().and_then(|r| val_u64(r, "id", "id")) {
+        Some(id) => !ctx
+            .client()
+            .query_sql(&format!(
+                "SELECT id FROM payment_provider_connection WHERE organization_id = {organization_id} AND company_id = {company_id} AND payment_account_id = {id} LIMIT 1"
+            ))
+            .await
+            .map_err(ApiError::internal)?
+            .is_empty(),
+        None => false,
+    };
+    let resumed_account = resumable_payment_account(
+        &existing_accts,
+        has_connection,
+        provider.stdb_variant(),
+        currency_id,
+        journal_id,
     );
-    let existing_accts = ctx
-        .client()
-        .query_sql(&dup_sql)
-        .await
-        .map_err(ApiError::internal)?;
-    if !existing_accts.is_empty() {
+    let payment_account_id = if let Some(id) = resumed_account {
+        id
+    } else if !existing_accts.is_empty() {
         return Err(ApiError::Conflict(
             "a payment account with this phone number or merchant code already exists".into(),
         ));
-    }
+    } else {
+        // Create PaymentAccount in SpacetimeDB.
+        let create_acct_params = json!({
+            "company_id": company_id,
+            "provider_code": to_unit_enum(&json!(provider.stdb_variant()))?,
+            "name": req.display_name.trim(),
+            "provider_label": sats_option(None::<String>),
+            "reference_raw": sats_option(Some(&reference_raw)),
+            "currency_id": currency_id,
+            "account_journal_id": journal_id,
+            "fee_account_id": sats_option(fee_account_id),
+            "clearing_account_id": sats_option(req.clearing_account_id),
+            "is_primary": req.is_primary,
+            "metadata": sats_option(Some(json!({
+                "source": "mobile_money_setup",
+                "identifier_kind": id_kind,
+                "show_on_invoices": req.show_on_invoices,
+            }).to_string())),
+        });
+        dispatch_session_reducer(
+            &state,
+            &session,
+            "create_payment_account",
+            json!([organization_id, create_acct_params]),
+        )
+        .await?;
 
-    // Create PaymentAccount in SpacetimeDB.
-    let create_acct_params = json!({
-        "company_id": company_id,
-        "provider_code": to_unit_enum(&json!(provider.stdb_variant()))?,
-        "name": req.display_name.trim(),
-        "provider_label": sats_option(None::<String>),
-        "reference_raw": sats_option(Some(&reference_raw)),
-        "currency_id": currency_id,
-        "account_journal_id": journal_id,
-        "fee_account_id": sats_option(fee_account_id),
-        "clearing_account_id": sats_option(req.clearing_account_id),
-        "is_primary": req.is_primary,
-        "metadata": sats_option(Some(json!({
-            "source": "mobile_money_setup",
-            "identifier_kind": id_kind,
-            "show_on_invoices": req.show_on_invoices,
-        }).to_string())),
-    });
-    dispatch_session_reducer(
-        &state,
-        &session,
-        "create_payment_account",
-        json!([organization_id, create_acct_params]),
-    )
-    .await?;
+        let acct_rows =
+            payment_accounts_by_reference(&ctx, organization_id, company_id, &normalized_reference)
+                .await?;
+        acct_rows
+            .first()
+            .and_then(|r| val_u64(r, "id", "id"))
+            .ok_or_else(|| ApiError::Internal("failed to read created payment account".into()))?
+    };
 
-    let acct_rows = ctx
-        .client()
-        .query_sql(&dup_sql)
-        .await
-        .map_err(ApiError::internal)?;
-    let payment_account_id = acct_rows
-        .first()
-        .and_then(|r| val_u64(r, "id", "id"))
-        .ok_or_else(|| ApiError::Internal("failed to read created payment account".into()))?;
-
-    // Optional POS payment method.
-    if req.enable_in_pos {
+    // Optional POS payment method. A resumed setup may already have created it.
+    let pos_method_exists = req.enable_in_pos
+        && resumed_account.is_some()
+        && ctx
+            .client()
+            .query_sql(&format!(
+                "SELECT journal_id FROM pos_payment_method WHERE organization_id = {organization_id} AND company_id = {company_id} AND name = {} AND active = true",
+                sql_str(req.display_name.trim())
+            ))
+            .await
+            .map_err(ApiError::internal)?
+            .iter()
+            .any(|row| val_u64(row, "journal_id", "journalId") == Some(journal_id));
+    if req.enable_in_pos && !pos_method_exists {
         let pos_params = json!({
             "name": req.display_name.trim(),
             "payment_method_type": to_unit_enum(&json!("DigitalWallet"))?,
@@ -1003,11 +1139,12 @@ async fn setup_mobile_money(
         "is_active": true,
         "metadata": sats_option(conn_metadata.as_deref()),
     });
-    dispatch_session_reducer(
+    dispatch_payment_provider_command(
         &state,
         &session,
+        company_id,
         "upsert_payment_provider_connection",
-        json!([organization_id, conn_params]),
+        conn_params,
     )
     .await?;
 
@@ -1025,24 +1162,11 @@ async fn setup_mobile_money(
     let connection_id = val_u64(conn_row, "id", "id")
         .ok_or_else(|| ApiError::Internal("missing connection id".into()))?;
 
-    // Register server executor principal for DirectApi connections.
+    // MTN results can only be recorded once this server is linked to the wallet.
     if mode_str == "direct_api" {
-        if let Ok(server_id) = state.stdb.authenticated_identity().await {
-            let principal_hex = format!("0x{}", server_id.trim().trim_start_matches("0x"));
-            let _ = dispatch_session_reducer(
-                &state,
-                &session,
-                "register_payment_provider_principal",
-                json!([
-                    organization_id,
-                    {
-                        "connection_id": connection_id,
-                        "executor_identity": { "__identity__": principal_hex },
-                    }
-                ]),
-            )
-            .await;
-        }
+        link_payment_server(&state, &session, company_id, connection_id)
+            .await
+            .map_err(|error| link_failure(error, organization_id, connection_id))?;
     }
 
     let is_admin = require_credential_admin(&ctx).is_ok();
@@ -1136,6 +1260,24 @@ async fn update_connection(
         .environment
         .unwrap_or_else(|| val_enum(existing, "environment", "environment"));
     let (is_sandbox, _env_str, env_variant) = parse_env(&env_raw)?;
+
+    let currency_code = req
+        .currency_code
+        .map(|s| s.trim().to_ascii_uppercase())
+        .unwrap_or_else(|| val_str(existing, "currency_code", "currencyCode").unwrap_or_default());
+    if mode_str == "direct_api" {
+        let country = val_str(existing, "country_code", "countryCode").unwrap_or_default();
+        if !capabilities_for(MobileMoneyProvider::MtnMomo).supports_market_currency(
+            &country,
+            &currency_code,
+            is_sandbox,
+        ) {
+            return Err(ApiError::BadRequest(format!(
+                "MTN MoMo {} does not support a {currency_code} wallet",
+                if is_sandbox { "sandbox" } else { "live" }
+            )));
+        }
+    }
 
     let creds_ref = credentials_reference_for(organization_id, company_id, payment_account_id);
     let wh_ref = webhook_secret_reference_for(organization_id, company_id, payment_account_id);
@@ -1237,10 +1379,6 @@ async fn update_connection(
         }
     }
 
-    let currency_code = req
-        .currency_code
-        .map(|s| s.trim().to_ascii_uppercase())
-        .unwrap_or_else(|| val_str(existing, "currency_code", "currencyCode").unwrap_or_default());
     let target_env = req.target_environment.unwrap_or_else(|| {
         if is_sandbox {
             "sandbox".to_string()
@@ -1274,11 +1412,12 @@ async fn update_connection(
         "is_active": req.is_active.unwrap_or_else(|| val_bool(existing, "is_active", "isActive")),
         "metadata": sats_option(updated_metadata.as_deref()),
     });
-    dispatch_session_reducer(
+    dispatch_payment_provider_command(
         &state,
         &session,
+        company_id,
         "upsert_payment_provider_connection",
-        json!([organization_id, params]),
+        params,
     )
     .await?;
 
@@ -1290,6 +1429,13 @@ async fn update_connection(
     let updated = updated_rows
         .first()
         .ok_or_else(|| ApiError::Internal("failed to reload provider connection".into()))?;
+    if mode_str == "direct_api" && val_bool(updated, "is_active", "isActive") {
+        let connection_id = val_u64(updated, "id", "id")
+            .ok_or_else(|| ApiError::Internal("missing connection id".into()))?;
+        link_payment_server(&state, &session, company_id, connection_id)
+            .await
+            .map_err(|error| link_failure(error, organization_id, connection_id))?;
+    }
     let pool = pg_pool::required_pool().ok();
     let enc_key = require_encryption_key().ok();
     let secret = if let Some(p) = pool {
@@ -1346,6 +1492,9 @@ async fn test_connection(
         .as_deref()
         .ok_or_else(|| ApiError::BadRequest("connection is in manual mode".into()))?;
     let secrets = decrypt_secrets(&enc_key, enc_creds)?;
+    link_payment_server(&state, &session, company_id, connection_id)
+        .await
+        .map_err(|error| link_failure(error, organization_id, connection_id))?;
 
     let env = val_enum(row, "environment", "environment");
     let sandbox = env.eq_ignore_ascii_case("sandbox");
@@ -1598,11 +1747,12 @@ async fn create_intent(
         "payee_note": sats_option(Some(&payee_note)),
         "metadata": sats_option(None::<String>),
     });
-    dispatch_session_reducer(
+    dispatch_payment_provider_command(
         &state,
         &session,
+        company_id,
         "create_payment_collection_intent",
-        json!([organization_id, create_params]),
+        create_params,
     )
     .await?;
 
@@ -1891,15 +2041,16 @@ async fn materialize_intent(
     if req.auto_post {
         require_perm(&ctx, "payment_transaction", "post")?;
     }
-    dispatch_session_reducer(
+    dispatch_payment_provider_command(
         &state,
         &session,
+        company_id,
         "materialize_payment_collection_intent",
-        json!([organization_id, {
+        json!({
             "company_id": company_id,
             "intent_id": intent_id,
             "auto_post": req.auto_post,
-        }]),
+        }),
     )
     .await?;
 
@@ -2993,4 +3144,55 @@ pub fn router() -> Router<Arc<AppState>> {
                 .post(receive_momo_webhook)
                 .layer(DefaultBodyLimit::max(MAX_WEBHOOK_BYTES)),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup_account() -> Value {
+        json!({
+            "id": 9,
+            "provider_code": "mtn",
+            "currency_id": 3,
+            "account_journal_id": 5,
+            "active": true,
+            "archived_at": { "none": [] },
+            "metadata": { "some": "{\"source\":\"mobile_money_setup\"}" },
+        })
+    }
+
+    #[test]
+    fn an_interrupted_setup_can_be_resumed() {
+        assert_eq!(
+            resumable_payment_account(&[setup_account()], false, "Mtn", 3, 5),
+            Some(9)
+        );
+    }
+
+    #[test]
+    fn a_finished_or_unrelated_account_is_never_reused() {
+        let account = setup_account();
+        let resume = |rows: &[Value], connected, provider, currency, journal| {
+            resumable_payment_account(rows, connected, provider, currency, journal)
+        };
+        assert_eq!(resume(&[], false, "Mtn", 3, 5), None);
+        assert_eq!(resume(&[account.clone()], true, "Mtn", 3, 5), None);
+        assert_eq!(resume(&[account.clone()], false, "Airtel", 3, 5), None);
+        assert_eq!(resume(&[account.clone()], false, "Mtn", 4, 5), None);
+        assert_eq!(resume(&[account.clone()], false, "Mtn", 3, 6), None);
+        assert_eq!(
+            resume(&[account.clone(), account.clone()], false, "Mtn", 3, 5),
+            None
+        );
+        for (field, value) in [
+            ("active", json!(false)),
+            ("archived_at", json!({ "some": 1 })),
+            ("metadata", json!({ "none": [] })),
+        ] {
+            let mut changed = account.clone();
+            changed[field] = value;
+            assert_eq!(resume(&[changed], false, "Mtn", 3, 5), None, "{field}");
+        }
+    }
 }

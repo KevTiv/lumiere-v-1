@@ -103,5 +103,7 @@ jobs:
       enable_ai: true
       enable_integrations: ${{ vars.RAILWAY_ENABLE_INTEGRATIONS == 'true' }}
       enable_owner_reports: ${{ vars.RAILWAY_ENABLE_OWNER_REPORTS == 'true' }}
+      enable_whatsapp: ${{ vars.RAILWAY_ENABLE_WHATSAPP == 'true' }}
+      enable_momo: ${{ vars.RAILWAY_ENABLE_MOMO == 'true' }}
       edge_readiness_url: https://api-gateway-production-d680.up.railway.app/health/ready
     secrets: inherit

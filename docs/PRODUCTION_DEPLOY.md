@@ -150,7 +150,8 @@ executables (matching `Dockerfile.rust-runtime` and
 | `projection-worker` | `projection-worker` | SpacetimeDB to PostgreSQL projection |
 | `project-integration-worker` | `project-integration-worker` | Project payroll, calendar, and e-invoice integration |
 | `workflow-worker` | `workflow-worker` | Workflow execution |
-| `whatsapp-inbox-worker` | `whatsapp-inbox-worker` | WhatsApp inbox event delivery worker |
+| `whatsapp-inbox-worker` | `whatsapp-inbox-worker` | WhatsApp inbox event delivery worker (optional, `RAILWAY_ENABLE_WHATSAPP`, port 8097) |
+| `payment-integration-worker` | `payment-integration-worker` | MTN MoMo payment confirmation (optional, `RAILWAY_ENABLE_MOMO`, port 8096) |
 | `owner-report-worker` | `owner-report-worker` | Owner report generation |
 | `storage-migrate` | `storage-migrate` | One-shot PostgreSQL migration gate |
 
@@ -338,7 +339,11 @@ and does not depend on an SSH key or account-scoped token. It does not move volu
    both must pass their configured readiness gates.
 9. The expense, HR, and project integration workers deploy together from the
    same immutable image and must reach readiness with dedicated service tokens
-   registered for every configured organization.
+   registered for every configured organization. The optional
+   `whatsapp-inbox-worker` and `payment-integration-worker` follow when
+   `enable_whatsapp` or `enable_momo` is true. Run each one once with
+   `--migrate` first. Both use the API's `STDB_SERVER_TOKEN`. See
+   [tenant activation](plans/alpha-whatsapp-momo-tenant-activation.md).
 10. `web` deploys only after the backend and worker graph is settled.
 11. `api-gateway` deploys last. Production dispatches require a public edge
    readiness URL and do not complete until it returns HTTP 2xx.

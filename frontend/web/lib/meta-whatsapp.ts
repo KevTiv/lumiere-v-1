@@ -1,5 +1,10 @@
 import { z } from "zod"
 
+/** The API reads the same flag, so both processes accept `1` and `true`. */
+export function whatsappSendEnabled(value = process.env.LUMIERE_WHATSAPP_SEND_ENABLED) {
+  return value === "1" || value === "true"
+}
+
 /** All Meta identifiers stay strings. In particular, never round-trip them through Number. */
 const accountSchema = z.object({
   accountId: z.string().refine(validId),

@@ -130,7 +130,7 @@ fn id(row: &Value, key: &str) -> Result<u64, ApiError> {
     })
 }
 
-pub(super) fn transport() -> Result<MetaTransport, ApiError> {
+pub(in crate::routes::whatsapp_meta) fn transport() -> Result<MetaTransport, ApiError> {
     let version = std::env::var("LUMIERE_WHATSAPP_GRAPH_VERSION")
         .map_err(|_| ApiError::Unavailable("Meta Graph version is not configured".into()))?;
     MetaTransport::new(&version)
@@ -145,6 +145,20 @@ fn quiet_minute_allowed(start: u32, end: u32, minute: u32) -> bool {
     } else {
         false
     }
+}
+
+pub(in crate::routes::whatsapp_meta) fn sender_timezone(
+    org: u64,
+    account: u64,
+) -> Result<chrono_tz::Tz, ApiError> {
+    let encoded = std::env::var("LUMIERE_WHATSAPP_TIMEZONES").unwrap_or_default();
+    let zones: Value = serde_json::from_str(&encoded).unwrap_or(Value::Null);
+    let key = format!("{org}:{account}");
+    zones
+        .get(key.as_str())
+        .and_then(Value::as_str)
+        .and_then(|value| value.parse::<chrono_tz::Tz>().ok())
+        .ok_or_else(|| ApiError::Unavailable("sender quiet-hour timezone is not configured".into()))
 }
 
 fn quiet_hours(preference: &Value, org: u64, account: u64) -> Result<bool, ApiError> {
@@ -165,16 +179,7 @@ fn quiet_hours(preference: &Value, org: u64, account: u64) -> Result<bool, ApiEr
             "quiet-hour policy is restricted".into(),
         ));
     };
-    let encoded = std::env::var("LUMIERE_WHATSAPP_TIMEZONES").unwrap_or_default();
-    let zones: Value = serde_json::from_str(&encoded).unwrap_or(Value::Null);
-    let key = format!("{org}:{account}");
-    let zone = zones
-        .get(key.as_str())
-        .and_then(Value::as_str)
-        .and_then(|value| value.parse::<chrono_tz::Tz>().ok())
-        .ok_or_else(|| {
-            ApiError::Unavailable("sender quiet-hour timezone is not configured".into())
-        })?;
+    let zone = sender_timezone(org, account)?;
     let now = chrono::Utc::now().with_timezone(&zone);
     Ok(quiet_minute_allowed(
         start,

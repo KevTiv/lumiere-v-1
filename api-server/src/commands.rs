@@ -380,6 +380,113 @@ pub(crate) async fn dispatch_ai_skill_certification_request(
     Ok(context)
 }
 
+/// Denied operations that a reviewed route runs as the signed-in user. They
+/// must never be reachable through the generic session command surface.
+fn fixed_denied_params_contract(
+    reducer: &str,
+    params_type: &str,
+) -> Result<&'static ReducerContract, ApiError> {
+    let contract = stdb_client::reducer_contract(reducer).ok_or_else(|| {
+        ApiError::Forbidden(format!("Reducer '{reducer}' is absent from the contract"))
+    })?;
+    let expected = [
+        ("organization_id", ScalarKind::UnsignedInteger, None),
+        ("params", ScalarKind::Composite, Some(params_type)),
+    ];
+    if contract.exposure != Exposure::Denied
+        || contract.organization_position != Some(0)
+        || contract.company_position.is_some()
+        || contract.params.len() != expected.len()
+        || !contract
+            .params
+            .iter()
+            .zip(expected)
+            .all(|(actual, (name, kind, target))| {
+                actual.name == name && actual.kind == kind && actual.ref_target == target
+            })
+    {
+        return Err(ApiError::Forbidden(format!(
+            "operation '{reducer}' must retain its fixed denied contract"
+        )));
+    }
+    Ok(contract)
+}
+
+/// Mobile-money route operations.
+fn payment_provider_session_contract(reducer: &str) -> Result<&'static ReducerContract, ApiError> {
+    let params_type = match reducer {
+        "upsert_payment_provider_connection" => "UpsertPaymentProviderConnectionParams",
+        "register_payment_provider_principal" => "RegisterPaymentProviderPrincipalParams",
+        "create_payment_collection_intent" => "CreatePaymentCollectionIntentParams",
+        "materialize_payment_collection_intent" => "MaterializePaymentCollectionIntentParams",
+        _ => {
+            return Err(ApiError::Forbidden(format!(
+                "Reducer '{reducer}' is not a mobile-money operation"
+            )))
+        }
+    };
+    fixed_denied_params_contract(reducer, params_type)
+}
+
+/// The module still checks the user's permissions and records them in the
+/// audit. The denied contracts carry no top-level company; the route's company
+/// is authorized against the user's membership here.
+async fn dispatch_fixed_denied_command(
+    state: &AppState,
+    session: &ApiSession,
+    company_id: u64,
+    contract: &'static ReducerContract,
+    params: Value,
+) -> Result<TrustedOperationContext, ApiError> {
+    let context = TrustedOperationContext::from_session_with_placement(
+        session,
+        state.client_with_token(&session.stdb_token),
+        contract.contract_operation_id,
+        &state.organization_placements,
+    )?;
+    let args = vec![json!(context.organization_id()), params];
+    let _ = validate_reducer_scope(contract, &args, context.organization_id())?;
+    let company_scope = authorize_reducer_company_scope(&context, vec![company_id]).await?;
+    let context = context.with_company_scope(company_scope)?;
+    context.require_company_scope(&[company_id])?;
+    context.require_current_placement(&state.organization_placements)?;
+    let _ = execute_authorized_reducer_call(&context, contract, args).await?;
+    Ok(context)
+}
+
+/// Dispatch one reviewed mobile-money operation as the session actor.
+pub(crate) async fn dispatch_payment_provider_command(
+    state: &AppState,
+    session: &ApiSession,
+    company_id: u64,
+    reducer: &'static str,
+    params: Value,
+) -> Result<TrustedOperationContext, ApiError> {
+    let contract = payment_provider_session_contract(reducer)?;
+    dispatch_fixed_denied_command(state, session, company_id, contract, params).await
+}
+
+/// Link a WhatsApp sender to `executor_identity`, which the route must read
+/// from the server credential and never from the request.
+pub(crate) async fn dispatch_crm_provider_principal_registration(
+    state: &AppState,
+    session: &ApiSession,
+    company_id: u64,
+    provider_account_id: u64,
+    executor_identity: &str,
+) -> Result<TrustedOperationContext, ApiError> {
+    let contract = fixed_denied_params_contract(
+        "register_crm_provider_principal",
+        "RegisterCrmProviderPrincipalParams",
+    )?;
+    let executor = executor_identity.trim().trim_start_matches("0x");
+    let params = json!({
+        "provider_account_id": provider_account_id,
+        "executor_identity": { "__identity__": format!("0x{executor}") },
+    });
+    dispatch_fixed_denied_command(state, session, company_id, contract, params).await
+}
+
 /// Only the fixed reviewed-email route may claim provider work. The reducer
 /// remains denied to generic operations and runs as the session actor.
 pub(crate) async fn dispatch_reviewed_mail_mutation(

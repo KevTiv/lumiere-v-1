@@ -88,6 +88,8 @@ test("quotation checks active company warehouses and only links allowed setup af
     { id: "3", organizationId: "1", currencyId: "4", fiscalYearEndMonth: 12, fiscalYearEndDay: 31 },
   ] } }))
   await page.route("**/api/query/contacts", route => route.fulfill({ json: { data: [] } }))
+  await page.route("**/api/query/pricelists", route => route.fulfill({ json: { data: [] } }))
+  await page.route("**/api/bootstrap/currencies", route => route.fulfill({ json: { data: [{ id: "4", code: "RWF", decimalPlaces: 0 }] } }))
   let requests = 0
   let releaseLookup: (() => void) | undefined
   const pendingLookup = new Promise<void>(resolve => { releaseLookup = resolve })
