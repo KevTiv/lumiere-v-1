@@ -150,7 +150,7 @@ export function AiResultPanel({ title, result, onDismiss }: AiResultPanelProps) 
         {arrays.map((entry) => (
           <div key={entry.label}>
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="text-xs font-semibold text-muted-foreground">
                 {entry.label}
               </p>
               <span className="text-xs text-muted-foreground">{entry.rows.length}</span>
