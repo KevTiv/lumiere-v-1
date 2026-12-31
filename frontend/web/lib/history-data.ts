@@ -41,6 +41,8 @@ interface HistoryPage {
 export interface HistoryImportProgress {
   imported: number
   blocked: number
+  /** Sent for import, but no result is saved here. */
+  pending: number
 }
 
 export interface HistoryCoverage extends HistoryPage {
@@ -184,18 +186,19 @@ function page(value: JsonObject, scope: HistoryScope, snapshot?: string): Histor
 function importProgress(value: unknown): HistoryCoverage["importProgress"] {
   if (value === undefined) return null
   const row = object(value)
-  const parsed = (item: JsonObject): HistoryImportProgress => ({ imported: count(item.imported), blocked: count(item.blocked) })
+  const parsed = (item: JsonObject): HistoryImportProgress => ({ imported: count(item.imported), blocked: count(item.blocked), pending: item.pending === undefined ? 0 : count(item.pending) })
   return {
     ...parsed(row),
     datasets: new Map(array(row.datasets, (item) => [id(object(item).id), parsed(object(item))] as const)),
   }
 }
 
-export type HistoryNextStep = { step: "review" | "blocked" | "import"; count: number } | { step: "done" }
+export type HistoryNextStep = { step: "review" | "blocked" | "check" | "import"; count: number } | { step: "done" }
 
 /** The first thing left to do before these source rows are business records. */
 export function historyNextStep(states: HistoryCounts["states"], progress: HistoryImportProgress): HistoryNextStep {
   if (progress.blocked > 0) return { step: "blocked", count: progress.blocked }
+  if (progress.pending > 0) return { step: "check", count: progress.pending }
   if (states.needs_review > 0) return { step: "review", count: states.needs_review }
   const waiting = states.confirmed - progress.imported
   return waiting > 0 ? { step: "import", count: waiting } : { step: "done" }

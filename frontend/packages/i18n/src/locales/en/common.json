@@ -1366,6 +1366,8 @@
       "review_other": "{{count}} rows to review",
       "blocked_one": "{{count}} row stopped during import: open the saved import to fix it",
       "blocked_other": "{{count}} rows stopped during import: open the saved import to fix them",
+      "check_one": "{{count}} row was sent for import: open the saved import to check the result before importing again",
+      "check_other": "{{count}} rows were sent for import: open the saved import to check the result before importing again",
       "import_one": "{{count}} confirmed row has no import result yet",
       "import_other": "{{count}} confirmed rows have no import result yet",
       "done": "Nothing left to do"

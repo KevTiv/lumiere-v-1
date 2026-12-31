@@ -6449,6 +6449,8 @@
       "review_other": "Mistari {{count}} ya kukagua",
       "blocked_one": "Mstari {{count}} umesimama wakati wa kuingiza: fungua uingizaji uliohifadhiwa urekebishe",
       "blocked_other": "Mistari {{count}} imesimama wakati wa kuingiza: fungua uingizaji uliohifadhiwa urekebishe",
+      "check_one": "Mstari {{count}} umetumwa kuingizwa: fungua uingizaji uliohifadhiwa uangalie matokeo kabla ya kuingiza tena",
+      "check_other": "Mistari {{count}} imetumwa kuingizwa: fungua uingizaji uliohifadhiwa uangalie matokeo kabla ya kuingiza tena",
       "import_one": "Mstari {{count}} uliothibitishwa hauna matokeo ya uingizaji",
       "import_other": "Mistari {{count}} iliyothibitishwa haina matokeo ya uingizaji",
       "done": "Hakuna kilichobaki"

@@ -58,15 +58,18 @@ test("cursor requests retain dataset, review state and coverage snapshot", () =>
 test("import progress is unknown without server data and names the first step left", () => {
   const fixture = sourceHistoryCoverage()
   assert.equal(parseHistoryCoverage(fixture, scope).importProgress, null)
-  const known = parseHistoryCoverage({ ...fixture, importProgress: { imported: 2, blocked: 1, datasets: [{ id: "11", imported: 2, blocked: 1 }] } }, scope).importProgress
+  const known = parseHistoryCoverage({ ...fixture, importProgress: { imported: 2, blocked: 1, pending: 4, datasets: [{ id: "11", imported: 2, blocked: 1 }] } }, scope).importProgress
   assert.equal(known?.imported, 2)
-  assert.deepEqual(known?.datasets.get("11"), { imported: 2, blocked: 1 })
+  assert.equal(known?.pending, 4)
+  // Servers that predate pending rows leave the field out.
+  assert.deepEqual(known?.datasets.get("11"), { imported: 2, blocked: 1, pending: 0 })
   assert.throws(() => parseHistoryCoverage({ ...fixture, importProgress: { imported: -1, blocked: 0, datasets: [] } }, scope))
   const states = { needs_review: 3, confirmed: 5, excluded: 1 }
-  assert.deepEqual(historyNextStep(states, { imported: 2, blocked: 1 }), { step: "blocked", count: 1 })
-  assert.deepEqual(historyNextStep(states, { imported: 2, blocked: 0 }), { step: "review", count: 3 })
-  assert.deepEqual(historyNextStep({ ...states, needs_review: 0 }, { imported: 2, blocked: 0 }), { step: "import", count: 3 })
-  assert.deepEqual(historyNextStep({ ...states, needs_review: 0 }, { imported: 5, blocked: 0 }), { step: "done" })
+  assert.deepEqual(historyNextStep(states, { imported: 2, blocked: 1, pending: 1 }), { step: "blocked", count: 1 })
+  assert.deepEqual(historyNextStep(states, { imported: 2, blocked: 0, pending: 1 }), { step: "check", count: 1 })
+  assert.deepEqual(historyNextStep(states, { imported: 2, blocked: 0, pending: 0 }), { step: "review", count: 3 })
+  assert.deepEqual(historyNextStep({ ...states, needs_review: 0 }, { imported: 2, blocked: 0, pending: 0 }), { step: "import", count: 3 })
+  assert.deepEqual(historyNextStep({ ...states, needs_review: 0 }, { imported: 5, blocked: 0, pending: 0 }), { step: "done" })
 })
 
 test("coverage distinguishes full aggregates from an incomplete dataset page", () => {

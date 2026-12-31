@@ -6449,6 +6449,8 @@
       "review_other": "{{count}} lignes à vérifier",
       "blocked_one": "{{count}} ligne arrêtée pendant l'importation : ouvrez l'importation enregistrée pour la corriger",
       "blocked_other": "{{count}} lignes arrêtées pendant l'importation : ouvrez l'importation enregistrée pour les corriger",
+      "check_one": "{{count}} ligne envoyée à l'importation : ouvrez l'importation enregistrée pour vérifier le résultat avant d'importer à nouveau",
+      "check_other": "{{count}} lignes envoyées à l'importation : ouvrez l'importation enregistrée pour vérifier le résultat avant d'importer à nouveau",
       "import_one": "{{count}} ligne confirmée sans résultat d'importation",
       "import_other": "{{count}} lignes confirmées sans résultat d'importation",
       "done": "Plus rien à faire"

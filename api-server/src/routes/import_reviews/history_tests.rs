@@ -442,8 +442,8 @@ async fn exercise_history(pool: &deadpool_postgres::Pool) -> Result<()> {
     Ok(())
 }
 
-/// Only verified receipts count as imported; stopped rows are reported once, and
-/// queued work, released claims and other companies are not reported at all.
+/// Every import path that saves a result for a row counts it once. Stopped rows and
+/// rows sent without a saved result stay separate; released claims are not reported.
 async fn exercise_import_progress(
     client: &tokio_postgres::Client,
     pool: &deadpool_postgres::Pool,
@@ -453,6 +453,11 @@ async fn exercise_import_progress(
         include_str!("../../cold_tier/import_tasks_expand.sql"),
         include_str!("../../cold_tier/import_workflow_expand.sql"),
         include_str!("../../cold_tier/import_durable_runs_expand.sql"),
+        include_str!("../../cold_tier/import_native_requests_expand.sql"),
+        include_str!("../../cold_tier/module_backfill_expand.sql"),
+        include_str!("../../cold_tier/module_backfill_matches_expand.sql"),
+        include_str!("../../cold_tier/import_changesets_expand.sql"),
+        include_str!("../../cold_tier/import_changeset_operations_expand.sql"),
     ] {
         client.batch_execute(sql).await?;
     }
@@ -484,17 +489,66 @@ async fn exercise_import_progress(
         let proposal: i64 = client.query_one("INSERT INTO lumiere_platform.import_workflow_proposal (organization_id,company_id,actor_identity,task_request_id,request_key,request_sha256,proposal_sha256,definition_json,state,execution_json) VALUES (8001,9001,'actor-one',$1,repeat($2,32),repeat($2,64),repeat($2,64),'{}',$3,'{}') RETURNING id", &[&task, &key, &state]).await?.get(0);
         client.execute("INSERT INTO lumiere_platform.import_workflow_source_claim (organization_id,company_id,effect_kind,source_key,proposal_id,item_id,source_revision,posting_date,business_date_from,business_date_to,amount,currency_id,released_at) VALUES (8001,9001,'expense',repeat($1,64),$2,$3,1,'2022-01-01','2022-01-01','2022-01-02',1,1,CASE WHEN $4 THEN now() END)", &[&key, &proposal, &item, &(state == "blocked")]).await?;
     }
+    exercise_other_import_paths(client, batch, &task, items[0]).await?;
     let mut other = pool.get().await?;
     let tx = other.transaction().await?;
+    // Imported: the verified run and proposal rows, then record, match, observation,
+    // expense link and amendment. Pending: the queued run row and the CSV request without a result.
     ensure!(
         import_progress(&tx, "8001", "9001").await?
-            == json!({"imported":2,"blocked":1,"datasets":[{"id":batch.to_string(),"imported":2,"blocked":1}]})
+            == json!({"imported":7,"blocked":1,"pending":2,
+                "datasets":[{"id":batch.to_string(),"imported":7,"blocked":1,"pending":2}]})
     );
     ensure!(
         import_progress(&tx, "8001", "9002").await?
-            == json!({"imported":0,"blocked":0,"datasets":[]})
+            == json!({"imported":0,"blocked":0,"pending":0,"datasets":[]})
     );
     tx.rollback().await?;
+    Ok(())
+}
+
+async fn exercise_other_import_paths(
+    client: &tokio_postgres::Client,
+    batch: i64,
+    task: &str,
+    imported: i64,
+) -> Result<()> {
+    let mut items = Vec::new();
+    for key in [
+        "recorded", "matched", "observed", "sent", "linked", "amended",
+    ] {
+        items.push(add_item(client, batch, key, None, None, "confirmed").await?);
+    }
+    let record: i64 = client.query_one("INSERT INTO lumiere_platform.module_backfill_record (organization_id,company_id,module,batch_id,item_id,source_revision,source_sha256,source_row,source_file,period_start,period_end,facts,created_by) VALUES (8001,9001,'sales',$1,$2,1,repeat('a',64),2,'historic.csv','2022-01-01','2022-01-01','{}','actor-one') RETURNING id", &[&batch, &items[0]]).await?.get(0);
+    client.execute("INSERT INTO lumiere_platform.module_backfill_review_match (organization_id,company_id,batch_id,item_id,source_revision,record_id) VALUES (8001,9001,$1,$2,1,$3)", &[&batch, &items[1], &record]).await?;
+    client.execute("INSERT INTO lumiere_platform.import_changeset_revision (organization_id,company_id,actor_identity,request_id,revision,schema_version,policy_version,producer,proposal,baselines) VALUES (8001,9001,'actor-one',$1,repeat('a',64),1,1,'erp','{}','[]')", &[&task]).await?;
+    client.execute("INSERT INTO lumiere_platform.import_changeset_approval (organization_id,company_id,actor_identity,request_id,revision,selection,approver,grant_revision) VALUES (8001,9001,'actor-one',$1,repeat('a',64),repeat('b',64),'actor-one',1)", &[&task]).await?;
+    for (operation, kind) in [
+        ("1", "period_sale"),
+        ("2", "expense_link"),
+        ("3", "draft_amendment"),
+    ] {
+        client.execute("INSERT INTO lumiere_platform.import_changeset_receipt (organization_id,company_id,actor_identity,request_id,revision,selection,approver,grant_revision,executor,request_key,operation_id,target_id,readback,verified_at,operation_type) VALUES (8001,9001,'actor-one',$1,repeat('a',64),repeat('b',64),'actor-one',1,'actor-one',$2,repeat($2,64),'1',repeat('c',64),now(),$3)", &[&task, &operation, &kind]).await?;
+    }
+    client.execute("INSERT INTO lumiere_platform.import_changeset_observation (organization_id,company_id,operation_id,group_id,source_key,batch_id,item_id,source_revision,adapter,start_day,end_exclusive,facts) VALUES (8001,9001,repeat('1',64),repeat('d',64),repeat('e',64),$1,$2,1,'period_sale','2022-01-01','2022-01-08','{}')", &[&batch, &items[2]]).await?;
+    // Expense links keep the row under `origin`; amendments keep it on the source itself.
+    for (operation, kind, source) in [
+        (
+            "2",
+            "expense_link",
+            json!({"origin":{"itemId":items[4].to_string()}}),
+        ),
+        (
+            "3",
+            "draft_amendment",
+            json!({"itemId":items[5].to_string()}),
+        ),
+    ] {
+        client.execute("INSERT INTO lumiere_platform.import_changeset_finance (organization_id,company_id,operation_id,group_id,kind,journal_entry_id,source_key,evidence,readback) VALUES (8001,9001,repeat($1,64),repeat('d',64),$2,$1::text::numeric,repeat($1,64),$3,'{}')", &[&operation, &kind, &json!({"sources":[source]})]).await?;
+    }
+    // The second row already has a verified run, so its request adds nothing.
+    let rows = json!([{"itemId":items[3].to_string()},{"itemId":imported.to_string()}]);
+    client.execute("INSERT INTO lumiere_platform.import_task_native_request (organization_id,company_id,actor_identity,task_request_id,native_request_id,entity,content_sha256,review_rows) VALUES (8001,9001,'actor-one',$1,repeat('9',32),'product',repeat('a',64),$2)", &[&task, &rows]).await?;
     Ok(())
 }
 
