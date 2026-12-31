@@ -353,7 +353,7 @@ export function CreateReportModal({ open, onClose, onSubmit }: CreateReportModal
                       <Badge key={tag} variant="secondary" className="gap-1">
                         {tag}
                         <button type="button" onClick={() => handleRemoveTag(tag)} className="ml-1 rounded-xs hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                          <X className="h-3 w-3" />
+                          <X className="size-3.5" />
                         </button>
                       </Badge>
                     ))}

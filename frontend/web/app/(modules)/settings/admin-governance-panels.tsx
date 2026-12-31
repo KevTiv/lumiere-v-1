@@ -1302,11 +1302,11 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
           </span>
           <Link href="/settings?section=users" className="inline-flex items-center gap-1 text-primary hover:underline">
             {t("settings.sections.users.title")}
-            <ExternalLink className="h-3 w-3" aria-hidden />
+            <ExternalLink className="size-3.5" aria-hidden />
           </Link>
           <Link href="/settings?section=roles" className="inline-flex items-center gap-1 text-primary hover:underline">
             {t("settings.sections.roles.title")}
-            <ExternalLink className="h-3 w-3" aria-hidden />
+            <ExternalLink className="size-3.5" aria-hidden />
           </Link>
         </div>
 

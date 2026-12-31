@@ -197,9 +197,9 @@ export function PayoutOperationsPanel({
                         <Badge variant={payoutBadgeVariant(payout.state)} className="capitalize">{payout.state.replace(/_/g, " ")}</Badge>
                         <Badge variant={linkage.verified ? "outline" : "destructive"} className="gap-1">
                           {linkage.verified ? (
-                            <CheckCircle2Icon className="size-3" />
+                            <CheckCircle2Icon className="size-3.5" />
                           ) : (
-                            <AlertTriangleIcon className="size-3" />
+                            <AlertTriangleIcon className="size-3.5" />
                           )}
                           {linkage.verified ? "Ledger & Receipt Linked" : "Linkage Check Failed"}
                         </Badge>

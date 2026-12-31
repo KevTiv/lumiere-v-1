@@ -21,7 +21,7 @@ import { FormFieldRenderer } from "./form-field-renderer"
 import type { ParsedFormField, MergedFormConfiguration } from "../config/types"
 import { isCustomField } from "../config/types"
 import { fieldWidthClasses, type FieldWidth } from "../../lib/form-types"
-import { Loader2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 // ═════════════════════════════════════════════════════════════════════════════
 // CONFIGURABLE FORM COMPONENT
@@ -211,7 +211,7 @@ export function ConfigurableForm({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-8">
-        <Loader2 className="h-8 w-8 animate-spin" />
+        <Spinner aria-hidden="true" className="size-5" />
       </div>
     )
   }
@@ -261,7 +261,7 @@ export function ConfigurableForm({
               </Button>
             )}
             <Button type="submit" disabled={disabled || form.formState.isSubmitting}>
-              {form.formState.isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {form.formState.isSubmitting && <Spinner aria-hidden="true" className="mr-2" />}
               {resolvedSubmitLabel}
             </Button>
           </div>

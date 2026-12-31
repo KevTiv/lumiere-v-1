@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { SlidersHorizontal, X } from "lucide-react"
+import { Settings, X } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { cn } from "../lib/utils"
@@ -109,7 +109,7 @@ export function CanvasWorkspace({
             }
           }}
         >
-          <SlidersHorizontal aria-hidden="true" />
+          <Settings aria-hidden="true" />
           {controlsLabel}
         </Button>
       </div>

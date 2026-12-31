@@ -374,7 +374,7 @@ function MobileMoneySection() {
                       <span className="font-medium">Webhook URL:</span>
                       <code className="truncate font-mono">{conn.webhookUrl}</code>
                       <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => void handleCopyWebhook(conn)}>
-                        <CopyIcon className="mr-1 size-3" />
+                        <CopyIcon className="mr-1 size-3.5" />
                         {copiedId === conn.id ? "Copied" : "Copy"}
                       </Button>
                       <Button
@@ -384,7 +384,7 @@ function MobileMoneySection() {
                         disabled={rotateWebhook.isPending}
                         onClick={() => void handleRotateWebhook(conn)}
                       >
-                        <RefreshCwIcon className="mr-1 size-3" />
+                        <RefreshCwIcon className="mr-1 size-3.5" />
                         Rotate
                       </Button>
                     </div>

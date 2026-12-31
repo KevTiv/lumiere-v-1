@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode, type ComponentProps } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowDown, ArrowUp, Clock3, Copy, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, Clock, Copy, Trash2 } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { BuilderSelect } from "./builder-select"
@@ -113,7 +113,7 @@ function Schedule({ draft, patch, options, editable }: {
     </Field>
     <Hint>Minute, hour, day, month, weekday (0–6, Sunday first). Use * for any value, commas for lists, - for ranges and / for steps.</Hint>
     {runs.length ? <div className="space-y-1 rounded-(--panel-radius) bg-muted/60 p-(--panel-padding) text-xs">
-      <p className="mb-2 flex items-center gap-1.5 font-medium"><Clock3 className="size-3.5" />Next scheduled times · {schedule.timezone}</p>
+      <p className="mb-2 flex items-center gap-1.5 font-medium"><Clock className="size-3.5" />Next scheduled times · {schedule.timezone}</p>
       {runs.map(run => <time key={run.date} dateTime={run.date} className="block tabular-nums">{run.label}</time>)}
     </div> : <p role="alert" className="text-xs text-destructive">Check the time zone, cron fields and calendar dates.</p>}
     {schedule.timezone !== "UTC" && <Hint>When clocks change, skipped local times do not run. Repeated times run once, at the first occurrence.</Hint>}

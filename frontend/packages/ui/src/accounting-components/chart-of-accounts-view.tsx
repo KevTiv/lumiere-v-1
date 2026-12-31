@@ -31,7 +31,7 @@ import { ContextTabsList, ContextTabsTrigger } from "../components/context-tabs"
 import {
   Search,
   Plus,
-  Edit,
+  Pencil,
   TrendingUp,
   TrendingDown,
   Wallet,
@@ -213,7 +213,7 @@ function AccountsTable({ accounts, t, onAccountClick, onToggleDeprecated, onEdit
                         void onEdit(account)
                       }}
                     >
-                      <Edit className="h-4 w-4" />
+                      <Pencil className="h-4 w-4" />
                     </Button>
                   ) : null}
                   {onToggleDeprecated ? (

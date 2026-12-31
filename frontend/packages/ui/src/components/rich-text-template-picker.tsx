@@ -243,7 +243,7 @@ function ScopedTemplatePicker({
             })}
             <ChevronDown
               aria-hidden="true"
-              className="size-3 text-muted-foreground"
+              className="size-3.5 text-muted-foreground"
             />
           </button>
         }
@@ -441,7 +441,7 @@ function ScopedTemplatePicker({
                         })}{" "}
                         <ArrowRight
                           aria-hidden="true"
-                          className="size-3 transition-transform motion-safe:group-hover/template:translate-x-0.5"
+                          className="size-3.5 transition-transform motion-safe:group-hover/template:translate-x-0.5"
                         />
                       </span>
                     </span>

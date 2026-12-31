@@ -162,7 +162,7 @@ export function DocumentInputPanel({
                 onClick={() => setActiveSourceId(src.id)}
                 className="flex min-h-9 items-center gap-1.5 rounded px-2"
               >
-                <FileText className="h-3 w-3" aria-hidden="true" />
+                <FileText className="size-3.5" aria-hidden="true" />
                 <span className="max-w-28 truncate">{src.name}</span>
               </button>
               <Button
@@ -195,7 +195,7 @@ export function DocumentInputPanel({
           >
             <div className="space-y-2 text-center">
               <div className="mx-auto w-12 h-12 rounded-full bg-muted flex items-center justify-center">
-                <FileText className="h-6 w-6 text-muted-foreground" />
+                <FileText className="size-5 text-muted-foreground" />
               </div>
               <p className="text-sm font-medium text-foreground">{t("proposalWorkspace.documentInputPanel.pasteOrDropDocument")}</p>
               <p className="text-xs text-muted-foreground">

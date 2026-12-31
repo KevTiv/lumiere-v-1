@@ -5,11 +5,10 @@ import {
   BookOpen,
   CheckSquare,
   Download,
-  Edit,
+  Pencil,
   FileText,
   HelpCircle,
   Layout,
-  Loader2,
   Package,
   PlusCircle,
   Search,
@@ -19,6 +18,7 @@ import {
   Users,
   X,
 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useTranslation } from "@lumiere/i18n"
@@ -32,7 +32,7 @@ export const iconMap: Record<string, ReactNode> = {
   "users": <Users className="h-4 w-4" />,
   "file-text": <FileText className="h-4 w-4" />,
   "plus-circle": <PlusCircle className="h-4 w-4" />,
-  "edit": <Edit className="h-4 w-4" />,
+  "edit": <Pencil className="h-4 w-4" />,
   "trash": <Trash className="h-4 w-4" />,
   "download": <Download className="h-4 w-4" />,
   "layout": <Layout className="h-4 w-4" />,
@@ -66,7 +66,7 @@ export function ChatReplyProgress({ progress, stopping }: { progress: AIChatPane
   }
   return (
     <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground" role="status">
-      <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+      <Spinner aria-hidden="true" className="size-3.5" />
       {labels[stopping ? "stopping" : progress ?? "sending"]}
     </div>
   )

@@ -3,7 +3,7 @@
 import { PowerListToolbar, type PowerListTools } from "./power-list-toolbar"
 import { useWorkspaceView } from "../lib/power-view"
 import { Children, useCallback, useEffect, useId, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react"
-import { ChevronLeft, ChevronRight, Settings2 } from "lucide-react"
+import { ChevronLeft, ChevronRight, Settings } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/collapsible"
@@ -348,7 +348,7 @@ export function ListToolbarSettingsTrigger() {
     <CollapsibleTrigger
       render={<Button variant="outline" size="icon-sm" aria-label={label} title={label} />}
     >
-      <Settings2 aria-hidden />
+      <Settings aria-hidden />
     </CollapsibleTrigger>
   )
 }

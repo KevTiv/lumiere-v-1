@@ -14,11 +14,11 @@ import {
   ListChecks,
   ListOrdered,
   Quote,
-  Redo2,
+  RotateCw,
   SquareCode,
   Strikethrough,
   Table as TableIcon,
-  Undo2,
+  RotateCcw,
   Unlink,
 } from "lucide-react"
 
@@ -289,10 +289,10 @@ function RichTextToolbar({
       </ToolbarButton>
       <span className="ml-auto flex shrink-0 items-center">
         <ToolbarButton label="Undo" shortcut="Ctrl+Z" disabled={disabled || !state.canUndo} onClick={() => chain().undo().run()}>
-          <Undo2 />
+          <RotateCcw />
         </ToolbarButton>
         <ToolbarButton label="Redo" shortcut="Ctrl+Shift+Z" disabled={disabled || !state.canRedo} onClick={() => chain().redo().run()}>
-          <Redo2 />
+          <RotateCw />
         </ToolbarButton>
       </span>
     </div>

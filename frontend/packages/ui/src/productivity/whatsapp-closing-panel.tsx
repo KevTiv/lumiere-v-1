@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { AlertTriangle, CheckCircle2, FileCheck2, ShieldAlert } from "lucide-react"
+import { AlertTriangle, CheckCircle2, FileCheck2 } from "lucide-react"
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
 import { Input } from "../components/input"
@@ -68,7 +68,7 @@ export function WhatsAppClosingPanel({
       <section className="space-y-3 rounded-(--panel-radius) border border-border p-(--panel-padding)">
         <div className="flex items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-semibold">
-            <ShieldAlert className="h-4 w-4 text-warning" />
+            <AlertTriangle className="h-4 w-4 text-warning" />
             {t("messages.whatsapp.quarantinedReceipts.title", {
               defaultValue: "Quarantined & uncertain receipts",
             })}

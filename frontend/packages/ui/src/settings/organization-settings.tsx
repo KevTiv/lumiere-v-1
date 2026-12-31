@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
-import { Building, Save, Loader2, Cloud, MessageCircle, ExternalLink, Upload, Trash2 } from "lucide-react"
+import { Building, Save, Cloud, MessageCircle, ExternalLink, Upload, Trash2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import {
   useDelegatedAdminScopes,
   useGrantDelegatedAdminScope,
@@ -429,7 +430,7 @@ export function OrganizationSettings({
     <div className="space-y-(--group-gap)">
       <div className="flex items-center gap-4">
         <div className="p-(--panel-padding) rounded-(--panel-radius) bg-primary/10">
-          <Building className="h-6 w-6 text-primary" />
+          <Building className="size-5 text-primary" />
         </div>
         <div>
           <h2 className="text-base font-semibold">{t("settings.organization.title")}</h2>
@@ -477,7 +478,7 @@ export function OrganizationSettings({
             <Button onClick={handleUpdateOrganization} disabled={isLoading} variant="outline" size="sm">
               {isLoading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Spinner aria-hidden="true" className="mr-2" />
                   {t("common.saving")}
                 </>
               ) : (
@@ -1035,7 +1036,7 @@ export function OrganizationSettings({
                   >
                     {executeRetentionPurge.isPending ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        <Spinner aria-hidden="true" className="mr-2" />
                         {t("settings.organization.privacy.retentionPurgeRunning")}
                       </>
                     ) : (
@@ -1262,7 +1263,7 @@ export function OrganizationSettings({
         <Button onClick={handleSave} disabled={isLoading} size="lg">
           {isLoading ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Spinner aria-hidden="true" className="mr-2" />
               {t("common.saving")}
             </>
           ) : (

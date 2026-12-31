@@ -344,7 +344,7 @@ export function UserManagement() {
                       </Badge>
                     </div>
                     <div className="text-sm text-muted-foreground flex items-center gap-2">
-                      <Mail className="h-3 w-3" />
+                      <Mail className="size-3.5" />
                       {user.email}
                       {user.department && (
                         <>

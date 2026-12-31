@@ -96,7 +96,7 @@ export function TaskCardContent({ task }: { task: Task }) {
                 isOverdue ? "text-destructive" : "text-muted-foreground",
               )}
             >
-              <Calendar className="h-3 w-3" />
+              <Calendar className="size-3.5" />
               {new Date(task.dueDate).toLocaleDateString(locale, {
                 month: "short",
                 day: "numeric",
@@ -106,7 +106,7 @@ export function TaskCardContent({ task }: { task: Task }) {
 
           {task.comments.length > 0 ? (
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <MessageSquare className="h-3 w-3" />
+              <MessageSquare className="size-3.5" />
               {task.comments.length}
             </div>
           ) : null}

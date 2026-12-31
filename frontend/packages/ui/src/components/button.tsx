@@ -24,12 +24,12 @@ const buttonVariants = cva(
       size: {
         default:
           "h-(--control-height) gap-1.5 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",
-        xs: "h-6 gap-1 rounded-[min(var(--radius-md),var(--control-radius))] px-2 text-xs in-data-[slot=button-group]:rounded-(--control-radius) has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
+        xs: "h-6 gap-1 rounded-[min(var(--radius-md),var(--control-radius))] px-2 text-xs in-data-[slot=button-group]:rounded-(--control-radius) has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
         sm: "h-(--control-height-sm) gap-1 px-2.5 text-sm has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-4",
         lg: "h-10 gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
         icon: "size-(--control-height) pointer-coarse:min-w-11",
         "icon-xs":
-          "size-6 pointer-coarse:min-w-11 rounded-[min(var(--radius-md),var(--control-radius))] in-data-[slot=button-group]:rounded-(--control-radius) [&_svg:not([class*='size-'])]:size-3",
+          "size-6 pointer-coarse:min-w-11 rounded-[min(var(--radius-md),var(--control-radius))] in-data-[slot=button-group]:rounded-(--control-radius) [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm":
           "size-(--control-height-sm) pointer-coarse:min-w-11",
         "icon-lg": "size-10 pointer-coarse:min-w-11",

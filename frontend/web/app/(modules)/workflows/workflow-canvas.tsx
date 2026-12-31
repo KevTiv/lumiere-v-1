@@ -7,8 +7,23 @@ import {
 } from "@xyflow/react"
 import "@xyflow/react/dist/base.css"
 import {
-  Check, ChevronLeft, ChevronRight, CircleCheckBig, ClipboardCheck, Clock3, Flag, GitBranch, ListChecks, Maximize, Minus, MousePointerClick,
-  Plus, Timer, UsersRound, Webhook, Workflow,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+  ClipboardCheck,
+  CalendarClock,
+  Flag,
+  GitBranch,
+  ListChecks,
+  Maximize,
+  Minus,
+  MousePointerClick,
+  Plus,
+  Clock,
+  UsersRound,
+  Webhook,
+  Workflow,
 } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { type Currency, type Draft, type NodeLayout, type Step, type StepKind } from "./workflow-design"
@@ -18,10 +33,10 @@ const styles = {
   Task: { icon: ListChecks, color: "bg-info/12 text-info" },
   Parallel: { icon: UsersRound, color: "bg-info/12 text-info" },
   External: { icon: Webhook, color: "bg-category-1/12 text-category-1" },
-  Approval: { icon: CircleCheckBig, color: "bg-category-3/12 text-category-3" },
-  Delay: { icon: Timer, color: "bg-warning/12 text-warning" },
+  Approval: { icon: CheckCircle2, color: "bg-category-3/12 text-category-3" },
+  Delay: { icon: Clock, color: "bg-warning/12 text-warning" },
   Trigger: { icon: MousePointerClick, color: "bg-primary/12 text-primary" },
-  Schedule: { icon: Clock3, color: "bg-primary/12 text-primary" },
+  Schedule: { icon: CalendarClock, color: "bg-primary/12 text-primary" },
   Condition: { icon: GitBranch, color: "bg-warning/12 text-warning" },
   Confirm: { icon: ClipboardCheck, color: "bg-primary/12 text-primary" },
   Finish: { icon: Flag, color: "bg-muted text-muted-foreground" },

@@ -120,7 +120,7 @@ export function EntryDetailModal({
             </div>
           ) : (
             <div className="h-32 w-32 rounded-lg bg-secondary/50 flex items-center justify-center">
-              <ImageIcon className="h-8 w-8 text-muted-foreground" />
+              <ImageIcon className="size-5 text-muted-foreground" />
             </div>
           )}
         </div>

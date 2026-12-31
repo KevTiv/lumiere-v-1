@@ -1,7 +1,8 @@
 "use client"
 
 import { Fragment, type Dispatch, type ReactNode, type SetStateAction } from "react"
-import { Check, ChevronRight, Copy, Loader2 } from "lucide-react"
+import { Check, ChevronRight, Copy } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { cn } from "@/lib/utils"
 import { isWithheldAnswerNotice } from "@lumiere/erp-shared/ai-withheld-notice"
 import { workspaceStyles } from "../../lib/workspace-styles"
@@ -330,9 +331,9 @@ export function ChatMessageItem({
                         )}
                       >
                         {status === "pending" ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
+                          <Spinner aria-hidden="true" className="size-3.5" />
                         ) : status === "done" ? (
-                          <Check className="h-3 w-3" />
+                          <Check className="size-3.5" />
                         ) : null}
                         {status === "pending"
                           ? t("aiChat.citeSourcePending")
@@ -403,7 +404,7 @@ export function ChatMessageItem({
                 aria-label="Copy answer"
                 title="Copy answer"
               >
-                {copiedId === message.id ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
+                {copiedId === message.id ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
               </button>
             )}
             {message.role === "assistant" && message.content && !readOnly && !withheld && !message.contextRecovery && !message.recoveryPath && !message.reviewBriefTaskId && (

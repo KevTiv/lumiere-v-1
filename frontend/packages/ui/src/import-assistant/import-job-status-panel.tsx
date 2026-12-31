@@ -9,7 +9,8 @@ import {
   type ImportJobErrorRow,
   type ImportJobRow,
 } from "@lumiere/query-hooks/hooks/import-jobs"
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Undo2 } from "lucide-react"
+import { AlertCircle, AlertTriangle, CheckCircle2, RotateCcw } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { Badge } from "../components/badge"
 import { Button } from "../components/button"
@@ -45,7 +46,7 @@ export function ImportJobStatusPanel({
   if (isLoading && !job) {
     return (
       <div className="flex items-center gap-2 rounded-(--panel-radius) border border-border p-(--panel-padding) text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <Spinner aria-hidden="true" />
         {t("common.importAssistant.jobPending")}
       </div>
     )
@@ -83,13 +84,13 @@ export function ImportJobStatusPanel({
         {isSuccess ? (
           <CheckCircle2 className="h-5 w-5 text-success" />
         ) : isPartial ? (
-          <AlertCircle className="h-5 w-5 text-warning" />
+          <AlertTriangle className="h-5 w-5 text-warning" />
         ) : status === "failed" ? (
           <AlertCircle className="h-5 w-5 text-destructive" />
         ) : isRolledBack ? (
-          <Undo2 className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+          <RotateCcw className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
         ) : status === "pending" ? (
-          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" />
+          <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
         ) : null}
         <p className="font-medium">{t("common.importAssistant.jobStatusTitle")}</p>
         <Badge variant={isSuccess ? "default" : isPartial ? "secondary" : status === "failed" ? "destructive" : "outline"}>
@@ -176,9 +177,9 @@ export function ImportJobStatusPanel({
             onClick={onRollback}
           >
             {isRollbackPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Spinner aria-hidden="true" className="mr-2" />
             ) : (
-              <Undo2 className="mr-2 h-4 w-4" />
+              <RotateCcw className="mr-2 h-4 w-4" />
             )}
             {t("common.importAssistant.rollbackImport")}
           </Button>

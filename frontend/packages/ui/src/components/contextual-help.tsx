@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { AlertCircle, ArrowUpRight, HelpCircle, Info, Lock } from "lucide-react"
+import { AlertTriangle, ArrowUpRight, HelpCircle, Info, Lock } from "lucide-react"
 
 import { cn } from "../lib/utils"
 import { Kbd, KbdGroup } from "./kbd"
@@ -173,7 +173,7 @@ export function ExplainPopover({
               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {learnMoreLabel}
-              <ArrowUpRight className="size-3" aria-hidden="true" />
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </Link>
           </div>
         )}
@@ -270,7 +270,7 @@ export function BlockerPopover({
   align = "center",
   className,
 }: BlockerPopoverProps) {
-  const Icon = tone === "warning" ? AlertCircle : Lock
+  const Icon = tone === "warning" ? AlertTriangle : Lock
   const triggerEl = children ? (
     <span
       tabIndex={0}
@@ -332,7 +332,7 @@ export function BlockerPopover({
                 className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
                 {actionLabel}
-                <ArrowUpRight className="size-3" aria-hidden="true" />
+                <ArrowUpRight className="size-3.5" aria-hidden="true" />
               </Link>
             ) : (
               <button

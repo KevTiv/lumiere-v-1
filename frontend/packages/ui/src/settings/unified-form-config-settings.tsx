@@ -56,15 +56,15 @@ import {
   Trash2,
   Eye,
   EyeOff,
-  MoreVertical,
+  MoreHorizontal,
   Save,
   Search,
   ChevronRight,
   AlertCircle,
-  RotateCcw,
+  AlertTriangle,
+  RefreshCw,
   LayoutGrid,
   List,
-  // Module icons
   BookMarked,
   FileSearch,
   Users,
@@ -78,12 +78,10 @@ import {
   LifeBuoy,
   Receipt,
   Calendar,
-  RefreshCw,
   FileText,
   BarChart,
-  // Form icons
   UserPlus,
-  Settings2,
+  Settings,
 } from "lucide-react"
 
 // ── Icon map — module-level constant (never re-created on render) ────────────
@@ -105,11 +103,11 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   FileText,
   BarChart,
   UserPlus,
-  Settings2,
+  Settings2: Settings,
 }
 
 function getIcon(name: string) {
-  return ICON_MAP[name] ?? Settings2
+  return ICON_MAP[name] ?? Settings
 }
 
 interface UnifiedFormConfigSettingsProps {
@@ -558,7 +556,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
             </>
           )}
           <Button variant="outline" size="sm" className="gap-2" onClick={() => refetch()}>
-            <RotateCcw className="h-4 w-4" />
+            <RefreshCw className="h-4 w-4" />
             {t("settings.formConfig.refresh")}
           </Button>
         </div>
@@ -580,7 +578,7 @@ function FormConfigurationDetail({ className, formEntry, onBack }: FormConfigura
 
       {dbConfigurationId === 0 && organizationId ? (
         <div className="flex items-center gap-2 px-(--panel-padding) py-(--item-padding) bg-warning/10 border border-warning/25 rounded-(--panel-radius) text-sm">
-          <AlertCircle className="h-4 w-4 text-warning shrink-0" />
+          <AlertTriangle className="h-4 w-4 text-warning shrink-0" />
           {t("settings.formConfig.registryOnlyHint")}
         </div>
       ) : null}
@@ -887,7 +885,7 @@ function FieldConfigCard({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" aria-label={t("settings.formConfig.fieldCard.actionsFor", { field: field.label })}>
-                  <MoreVertical className="h-4 w-4" />
+                  <MoreHorizontal className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">

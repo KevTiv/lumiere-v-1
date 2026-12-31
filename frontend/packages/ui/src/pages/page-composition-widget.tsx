@@ -9,7 +9,7 @@ import {
   GripVertical,
   LayoutDashboard,
   Plus,
-  SlidersHorizontal,
+  Settings,
 } from "lucide-react"
 import { Button } from "../components/button"
 import {
@@ -47,7 +47,7 @@ export function PageCompositionWidgetBody({
   if (preview && item?.widget?.type === "custom") {
     return (
       <div className="flex min-h-36 flex-col items-center justify-center gap-3 rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-center text-sm text-muted-foreground">
-        <LayoutDashboard aria-hidden="true" className="size-8" />
+        <LayoutDashboard aria-hidden="true" className="size-5" />
         <p>
           {t("pageComposition.gallery.pageBlock", {
             defaultValue: "This page block becomes available in the layout.",
@@ -267,7 +267,7 @@ export function PageCompositionSortableWidget({
           title={label("properties", "Properties of {{title}}")}
           disabled={disabled}
         >
-          <SlidersHorizontal />
+          <Settings />
         </Button>
       </div>
       <Button

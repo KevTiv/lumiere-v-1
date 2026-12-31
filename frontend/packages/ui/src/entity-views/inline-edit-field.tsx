@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useRef, type ReactNode } from "react"
-import { Loader2, Pencil } from "lucide-react"
+import { Pencil } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { useTranslation } from "@lumiere/i18n"
 
 import type { EntityInlineEdit, EntityRow } from "../lib/entity-view-types"
@@ -179,7 +180,7 @@ export function InlineEditField({ edit, record, fieldKey, label, value, renderVa
               />
             )}
           </div>
-          {pending ? <Loader2 className="mt-2 h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /> : null}
+          {pending ? <Spinner aria-hidden="true" className="mt-2 shrink-0" /> : null}
         </div>
         {multiline ? (
           <span className="text-xs text-muted-foreground">

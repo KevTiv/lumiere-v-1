@@ -302,7 +302,7 @@ export function RoleManagement() {
                 variant="outline" 
                 className="absolute top-3 right-3 gap-1 text-xs"
               >
-                <Lock className="h-3 w-3" />
+                <Lock className="size-3.5" />
                 {t("settings.roles.system")}
               </Badge>
             )}

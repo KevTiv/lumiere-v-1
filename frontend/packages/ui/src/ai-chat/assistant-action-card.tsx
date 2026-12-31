@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { Loader2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { Badge } from "../components/badge"
 import { cn } from "../lib/utils"
 import { workspaceStyles } from "../lib/workspace-styles"
@@ -61,10 +61,7 @@ export function AssistantActionCard({
               className="h-auto max-w-full whitespace-normal"
             >
               {status.tone === "working" ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="shrink-0 motion-safe:animate-spin"
-                />
+                <Spinner aria-hidden="true" className="shrink-0" />
               ) : null}
               {status.label}
             </Badge>

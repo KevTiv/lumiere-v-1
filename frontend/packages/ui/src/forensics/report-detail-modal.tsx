@@ -366,11 +366,11 @@ export function ReportDetailModal({ report, open, onClose, onUpdateStatus }: Rep
                               <p className="text-sm font-medium">{action.description}</p>
                               <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
                                 <span className="flex items-center gap-1">
-                                  <User className="h-3 w-3" />
+                                  <User className="size-3.5" />
                                   {action.assignee}
                                 </span>
                                 <span className="flex items-center gap-1">
-                                  <Calendar className="h-3 w-3" />
+                                  <Calendar className="size-3.5" />
                                   {t("forensics.detailModal.due", { date: formatShortDate(action.dueDate) })}
                                 </span>
                               </div>

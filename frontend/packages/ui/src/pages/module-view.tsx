@@ -20,7 +20,7 @@ import { Button } from "../components/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 import { Label } from "../components/label"
 import { useTranslation } from "@lumiere/i18n"
-import { AlertTriangle, CalendarRange, LayoutGrid, Plus, Table as TableIcon } from "lucide-react"
+import { AlertCircle, CalendarRange, LayoutGrid, Plus, Table as TableIcon } from "lucide-react"
 import { useClearModuleUrlFilter, useModuleUrlFilters } from "../lib/module-url-filters"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { DashboardGrid } from "./dashboard-grid"
@@ -776,7 +776,7 @@ export function ModuleView({
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             {historyFilter.status === "invalid" ? (
-                              <AlertTriangle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
+                              <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden="true" />
                             ) : (
                               <CalendarRange className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                             )}

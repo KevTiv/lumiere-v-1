@@ -126,12 +126,12 @@ export function VersionDiffModal({ open, onClose, version, currentSections, onRe
           <div className="flex items-center gap-2">
             {totalAdded > 0 && (
               <span className="flex items-center gap-0.5 text-xs text-success">
-                <Plus className="h-3 w-3" />{totalAdded}
+                <Plus className="size-3.5" />{totalAdded}
               </span>
             )}
             {totalRemoved > 0 && (
               <span className="flex items-center gap-0.5 text-xs text-destructive">
-                <Minus className="h-3 w-3" />{totalRemoved}
+                <Minus className="size-3.5" />{totalRemoved}
               </span>
             )}
           </div>

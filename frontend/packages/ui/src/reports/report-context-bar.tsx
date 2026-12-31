@@ -110,9 +110,9 @@ export function ReportContextBar({
             )}
           >
             {readiness.tone === "ready" ? (
-              <CheckCircle2 className="size-3 shrink-0" aria-hidden="true" />
+              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
             )}
             <span>{readiness.label}</span>
             {readiness.detail ? (

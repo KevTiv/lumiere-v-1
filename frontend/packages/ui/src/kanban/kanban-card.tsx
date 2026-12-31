@@ -143,19 +143,19 @@ export function KanbanCardContent({
                 className={cn("flex min-w-0 max-w-full items-center gap-1", overdue && "font-medium text-destructive")}
                 data-overdue={overdue ? "true" : undefined}
               >
-                <CalendarDays className="h-3 w-3 shrink-0" />
+                <CalendarDays className="size-3.5 shrink-0" />
                 {dueLabel}
               </span>
             ) : null}
             {commentCount > 0 ? (
               <span className="flex items-center gap-1" title={labels?.comments?.(commentCount)}>
-                <MessageSquare className="h-3 w-3 shrink-0" />
+                <MessageSquare className="size-3.5 shrink-0" />
                 {commentCount}
               </span>
             ) : null}
             {attachmentCount > 0 ? (
               <span className="flex items-center gap-1" title={labels?.attachments?.(attachmentCount)}>
-                <Paperclip className="h-3 w-3 shrink-0" />
+                <Paperclip className="size-3.5 shrink-0" />
                 {attachmentCount}
               </span>
             ) : null}

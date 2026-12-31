@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { ChevronDown, ChevronRight, CheckCircle2, Circle, FileSearch, ListPlus, Loader2, AlertCircle, PanelRightClose, PanelRightOpen } from "lucide-react"
+import { ChevronDown, ChevronRight, CheckCircle2, Circle, FileSearch, ListPlus, AlertCircle, PanelRightClose, PanelRightOpen } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { riskLevelBadgeClass } from "@/lib/theme-colors"
@@ -160,7 +161,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
       <div className="flex-1 overflow-y-auto">
         {isAnalyzing && (
           <div className="flex flex-col items-center justify-center py-12 gap-3">
-            <Loader2 className="h-5 w-5 text-muted-foreground animate-spin" aria-hidden="true" />
+            <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
             <p className="text-xs text-muted-foreground text-center px-4">{t("proposalWorkspace.aiPanel.analysingContent")}</p>
           </div>
         )}
@@ -193,7 +194,7 @@ export function AIPanel({ analysis, isAnalyzing, analyzeError, onApplyStructure,
             {/* Apply structure */}
             {analysis.suggestedSections.length > 0 && (
               <Button size="sm" variant="outline" className="w-full gap-1.5 text-xs" onClick={onApplyStructure}>
-                <ListPlus className="h-3 w-3" aria-hidden="true" />
+                <ListPlus className="size-3.5" aria-hidden="true" />
                 {t("proposalWorkspace.aiPanel.applySuggestedStructure", { count: analysis.suggestedSections.length })}
               </Button>
             )}

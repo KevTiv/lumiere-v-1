@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useErpSession } from '@lumiere/erp-session';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Eye, Layers, MoreHorizontal, PenLine } from 'lucide-react';
+import { Eye, Layers, MoreHorizontal, Signature } from 'lucide-react';
 import { useTranslation } from '@lumiere/i18n';
 import {
   Button,
@@ -663,7 +663,7 @@ function DocumentPageLoaded({
                       id: 'signatures',
                       label: t('documents.page.signatures', { defaultValue: 'Signatures' }),
                       count: signatures.length,
-                      icon: <PenLine className="h-4 w-4" />,
+                      icon: <Signature className="h-4 w-4" />,
                       onClick: () => setActiveTab('signatures'),
                     },
                   ]

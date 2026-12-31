@@ -119,7 +119,7 @@ export function CalendarView({
       <span className="min-w-0 space-y-0.5">
         <span className={cn("block break-words font-medium", compact ? "text-xs" : "text-sm", event.status === "cancelled" && "line-through")}>{event.title}</span>
         <span className="block text-xs text-muted-foreground tabular-nums">{timeLabel(event)}</span>
-        {!compact && event.location && <span className="flex items-center gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]"><MapPin className="size-3 shrink-0" aria-hidden="true" />{event.location}</span>}
+        {!compact && event.location && <span className="flex items-center gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]"><MapPin className="size-3.5 shrink-0" aria-hidden="true" />{event.location}</span>}
         {!compact && event.attendees.length > 0 && <span className="block text-xs text-muted-foreground">{t("calendar.workspace.attendeeCount", { defaultValue: "{{count}} attendees", count: event.attendees.length })}</span>}
       </span>
       {event.status === "cancelled" && <Badge variant="secondary" className="shrink-0">{t("calendar.workspace.cancelled", { defaultValue: "Cancelled" })}</Badge>}
@@ -220,7 +220,7 @@ export function CalendarView({
         </div>
         {dayEvents.length === 0 ? (
           <div className="flex min-h-48 flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground">
-            <CalendarIcon className="size-6" />
+            <CalendarIcon className="size-5" />
             <p className="text-sm">{t("calendar.view.noEventsScheduled")}</p>
           </div>
         ) : (
@@ -396,7 +396,7 @@ export function CalendarView({
             </section>
           ))}
         </div>
-      ) : <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-center text-muted-foreground"><CalendarIcon className="size-6" /><p className="text-sm">{t("calendar.view.noEventsScheduled")}</p></div>}
+      ) : <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-center text-muted-foreground"><CalendarIcon className="size-5" /><p className="text-sm">{t("calendar.view.noEventsScheduled")}</p></div>}
       {selectedEvent && <EventDetailPanel event={selectedEvent} timeZone={timezone} onClose={() => onSelectEvent(null)} onEdit={onEditEvent && !selectedEvent.seriesId ? () => onEditEvent(selectedEvent.id) : undefined} onDelete={onDeleteEvent && !selectedEvent.seriesId ? () => onDeleteEvent(selectedEvent.id) : undefined} openHref={eventHref?.(selectedEvent.seriesId ?? selectedEvent.id)} />}
     </div>
   )

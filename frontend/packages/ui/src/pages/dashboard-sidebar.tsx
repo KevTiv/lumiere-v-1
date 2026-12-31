@@ -141,7 +141,7 @@ function DashboardSidebarContent({
                 onClick={() => toggleGroup(groupKey)}
                 className={cn("mb-1 flex min-h-7 w-full items-center justify-between gap-2 rounded-(--control-radius) px-2.5 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground pointer-coarse:min-h-11", itemInteraction)}>
                 <span className="truncate">{group.label}</span>
-                <ChevronDown aria-hidden="true" className={cn("size-3 shrink-0 transition-transform", !expanded && "-rotate-90")} />
+                <ChevronDown aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", !expanded && "-rotate-90")} />
               </button>
             )}
             <div id={groupId} hidden={!expanded} className="flex flex-col gap-0.5">
@@ -210,7 +210,7 @@ function DashboardSidebarContent({
                     {!isCollapsed && (
                       <>
                         <span className="flex-1 truncate font-medium">{item.label}</span>
-                        <Lock className="h-3 w-3 text-muted-foreground" />
+                        <Lock className="size-3.5 text-muted-foreground" />
                       </>
                     )}
                   </div>

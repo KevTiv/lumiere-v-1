@@ -9,8 +9,7 @@ import {
   Copy,
   LockKeyhole,
   Plus,
-  Settings2,
-  SlidersHorizontal,
+  Settings,
   Trash2,
   X,
 } from "lucide-react"
@@ -336,7 +335,7 @@ export function PageCompositionInspector({
               disabled={disabled || !!item?.unavailableReason}
               onClick={onConfigure}
             >
-              <Settings2 />
+              <Settings />
               {t("pageComposition.configureCopy", {
                 defaultValue: "Configure a copy",
               })}
@@ -417,7 +416,7 @@ export function PageCompositionInspector({
       className="sticky top-20 max-h-[calc(100dvh-6rem)] min-w-0 overflow-y-auto rounded-(--panel-radius) border bg-background"
     >
       <div className="flex items-center gap-2 border-b px-4 py-2 text-sm font-medium">
-        <SlidersHorizontal className="size-4 text-primary" />
+        <Settings className="size-4 text-primary" />
         {heading}
         <Button
           type="button"

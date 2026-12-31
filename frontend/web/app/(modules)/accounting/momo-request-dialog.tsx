@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CheckCircle2Icon, Loader2Icon, RefreshCwIcon, Smartphone, XCircleIcon } from "lucide-react"
+import { CheckCircle2Icon, RefreshCwIcon, Smartphone, CircleAlertIcon } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 import { useTranslation } from "@lumiere/i18n"
 import {
@@ -287,9 +288,9 @@ export function MomoRequestDialog({
               {activeState === "materialized" || activeState === "confirmed" ? (
                 <CheckCircle2Icon className="size-5 text-success" />
               ) : activeState === "failed" || activeState === "expired" ? (
-                <XCircleIcon className="size-5 text-destructive" />
+                <CircleAlertIcon className="size-5 text-destructive" />
               ) : (
-                <Loader2Icon className="size-5 animate-spin text-muted-foreground" />
+                <Spinner aria-hidden="true" className="size-5 text-muted-foreground" />
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">

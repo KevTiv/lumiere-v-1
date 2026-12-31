@@ -34,7 +34,7 @@ import {
   Clock,
   Send,
   X,
-  Edit2,
+  Pencil,
   Save,
 } from "lucide-react"
 import type {
@@ -173,7 +173,7 @@ export function TaskDetailModal({
                 </>
               ) : (
                 <Button size="sm" variant="outline" onClick={handleEdit}>
-                  <Edit2 className="h-4 w-4 mr-1" />
+                  <Pencil className="h-4 w-4 mr-1" />
                   {t("common.edit")}
                 </Button>
               )}
@@ -333,7 +333,7 @@ export function TaskDetailModal({
               {/* Assignee */}
               <div>
                 <h4 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1">
-                  <User className="h-3 w-3" />
+                  <User className="size-3.5" />
                   {t("tasks.fields.assignee")}
                 </h4>
                 {isEditing ? (
@@ -392,7 +392,7 @@ export function TaskDetailModal({
               {/* Due Date */}
               <div>
                 <h4 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1">
-                  <Calendar className="h-3 w-3" />
+                  <Calendar className="size-3.5" />
                   {t("tasks.fields.dueDate")}
                 </h4>
                 {isEditing ? (
@@ -413,7 +413,7 @@ export function TaskDetailModal({
               {/* Labels */}
               <div>
                 <h4 className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1">
-                  <Tag className="h-3 w-3" />
+                  <Tag className="size-3.5" />
                   {t("tasks.fields.labels")}
                 </h4>
                 <div className="flex flex-wrap gap-1">
@@ -452,13 +452,13 @@ export function TaskDetailModal({
               {/* Timestamps */}
               <div className="pt-4 border-t border-border space-y-2">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Clock className="h-3 w-3" />
+                  <Clock className="size-3.5" />
                   {t("tasks.detail.createdOn", {
                     date: new Date(currentTask.createdAt).toLocaleDateString(locale),
                   })}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Clock className="h-3 w-3" />
+                  <Clock className="size-3.5" />
                   {t("tasks.detail.updatedOn", {
                     date: new Date(currentTask.updatedAt).toLocaleDateString(locale),
                   })}

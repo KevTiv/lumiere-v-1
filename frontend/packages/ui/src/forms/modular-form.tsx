@@ -22,7 +22,8 @@ import { modalBodyClass, modalRegionClass } from "../components/erp-modal-styles
 import { Kbd } from "../components/kbd"
 import { Separator } from "../components/separator"
 import { Textarea } from "../components/textarea"
-import { Bot, Check, Loader2 } from "lucide-react"
+import { Bot, Check } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import * as Icons from "lucide-react"
 import { toast } from "sonner"
 
@@ -588,7 +589,7 @@ export function ModularForm({
                   onClick={handleAiSuggest}
                   disabled={busy || aiSuggest.isPending}
                 >
-                  {aiSuggest.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {aiSuggest.isPending ? <Spinner aria-hidden="true" className="mr-2" /> : null}
                   {t("forms.aiAssist.suggest", { defaultValue: "Suggest values" })}
                 </Button>
                 <Button
@@ -776,7 +777,7 @@ export function ModularForm({
               data-testid={`form-submit-${config.id}`}
             >
               {busy
-                ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ? <Spinner aria-hidden="true" className="mr-2" />
                 : <Check className="mr-2 h-4 w-4" />
               }
               {config.submitLabel || t("common.submit")}

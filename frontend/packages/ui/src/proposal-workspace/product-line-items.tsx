@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useTranslation } from "@lumiere/i18n"
-import { SlidersHorizontal, Trash2, ChevronUp, ChevronDown } from "lucide-react"
+import { Settings, Trash2, ChevronUp, ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -150,7 +150,7 @@ function LineItemRow({ item, product, currencyCode, onUpdate, onDelete, onMove, 
               aria-expanded={expanded}
               onClick={() => setExpanded((v) => !v)}
             >
-              <SlidersHorizontal />
+              <Settings />
             </Button>
             <Button
               type="button"

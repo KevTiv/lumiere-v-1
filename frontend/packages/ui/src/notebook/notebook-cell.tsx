@@ -183,7 +183,7 @@ export function NotebookCellComponent({
         </div>
 
         <span className="inline-flex items-center gap-1 px-1.5 text-xs text-muted-foreground">
-          {cell.type === "code" ? <Code className="h-3 w-3" aria-hidden="true" /> : <FileText className="h-3 w-3" aria-hidden="true" />}
+          {cell.type === "code" ? <Code className="size-3.5" aria-hidden="true" /> : <FileText className="size-3.5" aria-hidden="true" />}
           {cell.type}
         </span>
 
@@ -200,9 +200,9 @@ export function NotebookCellComponent({
               title={executionAvailable ? "Run cell (Shift+Enter)" : "Code execution unavailable"}
             >
               {cell.status === "running" ? (
-                <Square className="h-3 w-3" />
+                <Square className="size-3.5" />
               ) : (
-                <Play className="h-3 w-3" />
+                <Play className="size-3.5" />
               )}
             </Button>
           )}
@@ -214,7 +214,7 @@ export function NotebookCellComponent({
             onClick={(e) => { e.stopPropagation(); onAIAssist(cell.content) }}
             title="AI Assist"
           >
-            <Bot className="h-3 w-3" aria-hidden="true" />
+            <Bot className="size-3.5" aria-hidden="true" />
           </Button>
 
           <Button
@@ -224,13 +224,13 @@ export function NotebookCellComponent({
             onClick={(e) => { e.stopPropagation(); handleCopy() }}
             title="Copy"
           >
-            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-6 w-6">
-                <MoreHorizontal className="h-3 w-3" />
+                <MoreHorizontal className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-40">

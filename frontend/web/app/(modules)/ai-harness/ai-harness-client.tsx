@@ -23,7 +23,7 @@ import {
   BarChart3,
   CheckSquare,
   PackageSearch,
-  Settings2,
+  Settings,
 } from "lucide-react"
 
 import { EvidenceReviewerPanel } from "./evidence-reviewer-panel"
@@ -192,7 +192,7 @@ export function AiHarnessClient({
       ? [
           {
             id: "settings",
-            icon: Settings2,
+            icon: Settings,
             title: t("aiHarness.decomposed.settings.title", {
               defaultValue: "AI operations in Settings",
             }),

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useTranslation } from "@lumiere/i18n"
 import { ConfigurableForm, useFormConfiguration } from "@lumiere/ui/forms"
-import { Loader2 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 
 interface ForensicEntryFormProps {
   organizationId: number
@@ -52,7 +52,7 @@ export function ForensicEntryForm({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-8">
-        <Loader2 className="h-8 w-8 animate-spin" />
+        <Spinner aria-hidden="true" className="size-5" />
       </div>
     )
   }
