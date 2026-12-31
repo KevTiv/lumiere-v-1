@@ -285,7 +285,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     {boundElsewhere ? <p role="status">Switch to the company that owns this draft’s evidence to preview or update it.</p> : null}
     {savedRevision && !draft.dirty && !evidenceDirty ? <p role="status">Draft saved.</p> : null}
     {conflict && !pendingSaved ? <div role="alert" className="space-y-2"><p>This draft changed elsewhere. Your edits are preserved.</p><Button type="button" onClick={() => void reopen()}>Reload saved draft</Button></div> : null}
-    {pendingSaved ? <section className="space-y-3 rounded-lg border p-4">
+    {pendingSaved ? <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
       <h2 className="font-semibold" role="status">{t('workflows.builder.saved', { revision: pendingSaved.revision })}</h2>
       {changes.length > 0 && <HistoryFieldDiff
         beforeLabel={t('workflows.builder.saved', { revision: draft.revision })}

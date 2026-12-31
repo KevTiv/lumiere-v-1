@@ -116,7 +116,7 @@ export function NotebookCellComponent({
         )
       case "error":
         return (
-          <pre className="text-xs text-destructive whitespace-pre-wrap font-mono bg-destructive/10 p-2 rounded">
+          <pre className="text-xs text-destructive whitespace-pre-wrap font-mono bg-destructive/10 p-2 rounded-(--panel-radius)">
             {output.content}
           </pre>
         )
@@ -149,7 +149,7 @@ export function NotebookCellComponent({
         )
       case "chart":
         return (
-          <div className="bg-muted/30 rounded-lg p-4 flex items-center justify-center min-h-[200px]">
+          <div className="bg-muted/30 rounded-(--panel-radius) p-(--panel-padding) flex items-center justify-center min-h-[200px]">
             <div className="text-center text-muted-foreground">
               <div className="text-4xl mb-2">📊</div>
               <p className="text-xs">Chart visualization</p>
@@ -165,7 +165,7 @@ export function NotebookCellComponent({
   return (
     <div
       className={cn(
-        "group relative border rounded-lg transition-[border-color,box-shadow]",
+        "group relative border rounded-(--panel-radius) transition-[border-color,box-shadow]",
         isSelected ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground/50"
       )}
       onClick={onSelect}
@@ -258,7 +258,7 @@ export function NotebookCellComponent({
       </div>
 
       {/* Cell content */}
-      <div className={cell.type === "code" ? "" : "p-3"}>
+      <div className={cell.type === "code" ? "" : "p-(--panel-padding)"}>
         {cell.type === "code" ? (
           <CodeMirrorEditor
             value={cell.content}
@@ -294,7 +294,7 @@ export function NotebookCellComponent({
 
       {/* Output section */}
       {cell.outputs.length > 0 && showOutput && (
-        <div className="space-y-2 border-t border-divider bg-muted/20 p-3">
+        <div className="space-y-2 border-t border-divider bg-muted/20 p-(--panel-padding)">
           {cell.outputs.map((output) => (
             <div key={output.id}>
               {renderOutput(output)}

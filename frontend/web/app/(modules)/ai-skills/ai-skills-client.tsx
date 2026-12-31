@@ -405,7 +405,7 @@ function AiSkillsLoaded({
         ]}
       />
 
-      {canProvisionSurfaces ? <section aria-labelledby="ai-feature-setup-title" className="space-y-3 rounded-xl border border-border bg-card p-4">
+      {canProvisionSurfaces ? <section aria-labelledby="ai-feature-setup-title" className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <h2 id="ai-feature-setup-title" className="text-sm font-semibold">AI workspace setup</h2>
@@ -478,7 +478,7 @@ function AiSkillsLoaded({
         {matchingSkills.map((skill) => (
           <div
             key={`${skill.skill_key}-${skill.id}`}
-            className="min-w-0 rounded-(--panel-radius) border border-border bg-card p-4 [overflow-wrap:anywhere]"
+            className="min-w-0 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) [overflow-wrap:anywhere]"
           >
             <div className="flex items-start justify-between gap-2">
               <p className="text-sm font-semibold">{skill.name}</p>
@@ -536,7 +536,7 @@ function AiSkillsLoaded({
         skills={sortedSkills.filter((skill) => !skill.is_system && !skill.execution_route)}
       />
 
-      <section className="rounded-lg border border-border bg-card" data-testid="ai-skill-assignments-panel">
+      <section className="rounded-(--panel-radius) border border-border bg-card" data-testid="ai-skill-assignments-panel">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-divider px-4 py-4">
           <div>
             <h2 className="text-base font-semibold">{t("aiSkills.assignments.title")}</h2>
@@ -667,7 +667,7 @@ function AiSkillsLoaded({
         />
       ) : null}
 
-      <section className="rounded-lg border border-border bg-card p-4 space-y-3" data-testid="ai-agent-runs-panel">
+      <section className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) space-y-3" data-testid="ai-agent-runs-panel">
         <h2 className="text-base font-semibold">{t("aiSkills.agentRuns.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("aiSkills.agentRuns.description")}</p>
         {operatingCompanyId === null ? (
@@ -685,7 +685,7 @@ function AiSkillsLoaded({
         ) : (
           <ul className="space-y-2">
             {agentRunsQuery.data.map((run) => (
-              <li key={run.id} className="flex items-center justify-between gap-3 rounded-md border border-divider px-3 py-2 text-sm">
+              <li key={run.id} className="flex items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/30 px-3 py-2 text-sm">
                 <div>
                   <p className="font-medium">{run.runKey || t("aiSkills.labels.number", { id: run.id })}</p>
                   <p className="text-xs text-muted-foreground">
