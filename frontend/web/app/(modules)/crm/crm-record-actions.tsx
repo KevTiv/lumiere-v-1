@@ -29,7 +29,7 @@ export function CrmRecordActions({ kind, record, context, onAction }: Props) {
   const reasons = [...new Set(actions.flatMap((action) => (action.reason ? [action.reason] : [])))]
   return (
     <section
-      className="w-full space-y-3 rounded-lg border bg-muted/20 p-3"
+      className="w-full space-y-3 rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)"
       aria-label={t("crm.workflow.nextActions")}
     >
       <p className="text-xs font-medium text-muted-foreground">{t("crm.workflow.nextActions")}</p>

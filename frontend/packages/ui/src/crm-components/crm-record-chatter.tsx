@@ -490,7 +490,7 @@ export function CrmRecordChatter({
       </div>
 
       {canScheduleActivities ? (
-      <div className="space-y-3 rounded-md border p-3 bg-muted/20">
+      <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) bg-muted/20">
  <p className="text-xs font-medium text-muted-foreground">
           {t("crm.chatter.logActivity")}
         </p>
@@ -591,7 +591,7 @@ function TimelineItem({
 }) {
   if (entry.kind === "message") {
     return (
-      <li className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
+      <li className="rounded-(--panel-radius) border bg-muted/30 px-3 py-2 text-sm">
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
  <span>{messageTypeLabel(entry.messageType)}</span>
         </div>
@@ -602,7 +602,7 @@ function TimelineItem({
 
   return (
     <li
-      className="rounded-md border bg-background px-3 py-2 text-sm"
+      className="rounded-(--panel-radius) border bg-background px-3 py-2 text-sm"
       data-testid={`record-chatter-activity-${entry.id.toString()}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground mb-1">
