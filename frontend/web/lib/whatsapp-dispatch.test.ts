@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
   canReviewWhatsApp,
+  connectWhatsApp,
   matchesWhatsAppReview,
   reminderTemplateParameters,
   whatsappReviewSchema,
@@ -88,6 +89,22 @@ test("transport acceptance and actual recipient delivery remain distinct", () =>
       .success,
     false,
   )
+})
+
+test("connecting an account reports every gap and never claims sending is ready early", async (context) => {
+  const gap = (message: string) => ({ code: "x", message })
+  let reply = { accountId: "4", connected: false, missing: [gap("Turn on Messaging."), gap("Not enrolled.")], sendingReady: false, sendingMissing: [gap("Sending is off.")] }
+  const calls: unknown[] = []
+  context.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    calls.push([url, init.method, init.body])
+    return new Response(JSON.stringify(reply), { status: 200 })
+  })
+  await assert.rejects(() => connectWhatsApp("4", "3"), /Turn on Messaging\. Not enrolled\./)
+  reply = { ...reply, connected: true, missing: [] }
+  assert.match(await connectWhatsApp("4", "3"), /can receive messages\. Before sending: Sending is off\./)
+  reply = { ...reply, sendingReady: true, sendingMissing: [] }
+  assert.match(await connectWhatsApp("4", "3"), /receive and send/)
+  assert.deepEqual(calls[0], ["/api/whatsapp/accounts/4/connect", "POST", '{"companyId":"3"}'])
 })
 
 test("a lost send response is not retried by the transport helper", async (context) => {

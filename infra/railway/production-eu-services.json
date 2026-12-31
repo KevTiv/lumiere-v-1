@@ -56,6 +56,30 @@
           }
         },
         {
+          "name": "whatsapp",
+          "selectionVariable": "RAILWAY_ENABLE_WHATSAPP",
+          "requiredVariables": {
+            "LUMIERE_WHATSAPP_META_ENABLED": { "kind": "exact", "value": "1" },
+            "LUMIERE_WHATSAPP_GRAPH_VERSION": { "kind": "non-placeholder" },
+            "LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET": { "kind": "secret" },
+            "LUMIERE_WHATSAPP_META_VERIFY_TOKEN": { "kind": "secret" },
+            "LUMIERE_WHATSAPP_ACCOUNT_TOKENS": { "kind": "secret" },
+            "PG_HOST": { "kind": "non-placeholder" },
+            "STDB_SERVER_TOKEN": { "kind": "secret" }
+          }
+        },
+        {
+          "name": "mtn-momo",
+          "selectionVariable": "RAILWAY_ENABLE_MOMO",
+          "requiredVariables": {
+            "LUMIERE_MOMO_ENABLED": { "kind": "exact", "value": "1" },
+            "LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY": { "kind": "secret" },
+            "LUMIERE_PUBLIC_API_BASE_URL": { "kind": "url" },
+            "PG_HOST": { "kind": "non-placeholder" },
+            "STDB_SERVER_TOKEN": { "kind": "secret" }
+          }
+        },
+        {
           "name": "reviewed-email",
           "selectionVariable": "RAILWAY_ENABLE_REVIEWED_MAIL",
           "configuredVariables": [
@@ -209,6 +233,52 @@
         "LUMIERE_CELL_ID": { "kind": "non-placeholder" },
         "LUMIERE_DURABLE_STORE_ID": { "kind": "non-placeholder" },
         "AI_GATEWAY_URL": { "kind": "url" }
+      }
+    },
+    {
+      "name": "whatsapp-inbox-worker",
+      "required": false,
+      "featureGate": "RAILWAY_ENABLE_WHATSAPP",
+      "role": "whatsapp-inbox",
+      "runtimeBinary": "whatsapp-inbox-worker",
+      "healthPort": 8097,
+      "requiredVariables": {
+        "LUMIERE_BIN": { "kind": "exact", "value": "whatsapp-inbox-worker" },
+        "LUMIERE_ENV": { "kind": "exact", "value": "production" },
+        "STDB_HOST": { "kind": "url" },
+        "STDB_MODULE": { "kind": "non-placeholder" },
+        "STDB_SERVER_TOKEN": { "kind": "secret" },
+        "LUMIERE_WHATSAPP_META_ENABLED": { "kind": "exact", "value": "1" },
+        "LUMIERE_WHATSAPP_ACCOUNT_TOKENS": { "kind": "secret" },
+        "LUMIERE_WHATSAPP_WORKER_PORT": { "kind": "exact", "value": "8097" },
+        "PG_HOST": { "kind": "non-placeholder" },
+        "LUMIERE_PLACEMENT_GENERATION": { "kind": "positive-integer" },
+        "LUMIERE_CELL_ID": { "kind": "non-placeholder" },
+        "LUMIERE_DURABLE_STORE_ID": { "kind": "non-placeholder" }
+      }
+    },
+    {
+      "name": "payment-integration-worker",
+      "required": false,
+      "featureGate": "RAILWAY_ENABLE_MOMO",
+      "role": "payment-integration",
+      "runtimeBinary": "payment-integration-worker",
+      "healthPort": 8096,
+      "requiredVariables": {
+        "LUMIERE_BIN": { "kind": "exact", "value": "payment-integration-worker" },
+        "LUMIERE_ENV": { "kind": "exact", "value": "production" },
+        "STDB_HOST": { "kind": "url" },
+        "STDB_MODULE": { "kind": "non-placeholder" },
+        "STDB_SERVER_TOKEN": { "kind": "secret" },
+        "STDB_PAYMENT_WORKER_TOKEN": { "kind": "empty" },
+        "LUMIERE_PAYMENT_WORKER_ENABLED": { "kind": "exact", "value": "1" },
+        "LUMIERE_MOMO_ENABLED": { "kind": "exact", "value": "1" },
+        "LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY": { "kind": "secret" },
+        "LUMIERE_PAYMENT_WORKER_PORT": { "kind": "exact", "value": "8096" },
+        "PG_HOST": { "kind": "non-placeholder" },
+        "LUMIERE_PLACEMENT_GENERATION": { "kind": "positive-integer" },
+        "LUMIERE_CELL_ID": { "kind": "non-placeholder" },
+        "LUMIERE_DURABLE_STORE_ID": { "kind": "non-placeholder" }
       }
     },
     { "name": "web", "role": "web" },

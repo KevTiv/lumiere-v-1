@@ -16,7 +16,7 @@ This guide covers safe production rollout, opt-in schema migration, explicit wor
 | `LUMIERE_PAYMENT_WORKER_OPT_IN_MIGRATION` | `0` (off) | Must be set to `1` when executing `payment-integration-worker --migrate`. |
 | `LUMIERE_MOMO_ENABLED` | `0` (off) | Enables mobile-money direct API transport in `api-server` and worker. |
 | `LUMIERE_PAYMENT_WORKER_IDENTITY` | `payment-integration-worker` | Explicit ASCII worker identity (`a-z`, `0-9`, `-`, `_`, `.`, `@`, max 96 chars) logged and embedded in lease tokens and probe reports. |
-| `STDB_PAYMENT_WORKER_TOKEN` | (fallback: `STDB_SERVER_TOKEN`) | Dedicated SpacetimeDB executor token registered as `PaymentProviderPrincipal`. |
+| `STDB_PAYMENT_WORKER_TOKEN` | (fallback: `STDB_SERVER_TOKEN`) | SpacetimeDB executor token. `api-server` registers the identity of its own `STDB_SERVER_TOKEN` as the wallet's one active `PaymentProviderPrincipal`, so leave this unset or use that same token; a different identity cannot record payment results. |
 | `LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY` | (required) | 64-hex (32-byte) AES-256-GCM key dedicated to `lumiere_payments` secrets. |
 | `LUMIERE_PAYMENT_WORKER_PORT` | `8096` | HTTP probe port for `/health` and `/health/ready`. |
 | `LUMIERE_PAYMENT_WORKER_POLL_INTERVAL_MS` | `2000` | Idle polling cadence in milliseconds (clamped `250..=60000`). |

@@ -1751,9 +1751,23 @@
         "connectionSection": "Ihuza rya API ya MTN MoMo",
         "mode": "Uburyo bw'ihuza",
         "environment": "Imikorere y'urubuga",
+        "environmentHint": "Kugira ngo wakire ubwishyu nyakuri, bika konti ikoreshwa n'intoki, hanyuma uhitemo Hindura MTN imaze kukwemerera.",
         "subscriptionKey": "Urufunguzo rw'ibanze rwo kwishyuza (Ocp-Apim-Subscription-Key)",
         "apiUser": "Ukoresha API (UUID)",
         "apiKey": "Urufunguzo rwa API"
+      },
+      "momoEdit": {
+        "title": "Hindura konti ya MTN MoMo",
+        "submit": "Bika impinduka",
+        "keepSaved": "Siga ubusa kugira ngo ugumane ibyabitswe",
+        "liveUnavailable": "Ubusabe bwo kwishyura kuri konti za RWF ntiburafungurwa muri iyi sisitemu.",
+        "manual": "Bikorwa n'intoki",
+        "directSandbox": "API ya MTN, igerageza (EUR)",
+        "directLive": "API ya MTN, nyakuri (ubwishyu nyakuri, RWF)",
+        "approvalReference": "Nimero y'icyemezo cya MTN",
+        "approvedBy": "Byemejwe na",
+        "evidenceReference": "Aho icyemezo cy'igerageza kibitse",
+        "sandboxVerified": "Ubwishyu bw'igerageza bwagenze neza"
       },
       "momoRequest": {
         "title": "Saba ubwishyu bwa MTN MoMo",
@@ -2937,6 +2951,32 @@
       "saved": "Inyandiko y'ibanze y'ubwishyu yabitswe",
       "unlinked": "Ihuza kuri raporo ntiryashoboye kugenzurwa. Suzuma inyandiko y'ibanze isanzwe mbere yo gukora indi.",
       "currency": "Hitamo ifaranga ry'ubwishyu ryemewe ({{currency}})."
+    },
+    "momoDial": {
+      "collectTitle": "Umukiriya yishyura na MoMo",
+      "payTitle": "Ishyura na MoMo",
+      "collectDescription": "Umukiriya akanda iyi kode kuri telefone ye ya MTN. Nta API ikenewe.",
+      "payDescription": "Andika uwo wishyura, hanyuma ukande kode kuri telefone ya MTN iriho amafaranga.",
+      "collectAction": "Kode ya MoMo y’umukiriya",
+      "payAction": "Ishyura na MoMo",
+      "wallet": "Yishyurwa kuri",
+      "payTo": "Ishyura",
+      "merchantCode": "Kode ya MoMoPay",
+      "phoneNumber": "Numero ya MTN",
+      "amount": "Amafaranga (RWF)",
+      "dialThis": "Kanda kuri numero ya MTN",
+      "checkName": "Telefone igomba kwerekana izina {{name}}",
+      "copy": "Koporora kode",
+      "copied": "Byakoporowe",
+      "copyFailed": "Gukoporora ntibyakunze. Hitamo kode uyikoporore.",
+      "openDialler": "Fungura aho bakandira numero",
+      "pinHint": "Reba izina n’amafaranga kuri telefone, hanyuma ushyiremo PIN ya MoMo aho kuri telefone. Niba kode idakora, kanda *182# ukurikize amabwiriza.",
+      "needAmount": "Andika umubare wuzuye w’amafaranga ya RWF kugira ngo ubone kode.",
+      "needPhone": "Andika numero ya MTN itangira na 078 cyangwa 079.",
+      "needMerchant": "Andika kode ya MoMoPay ifite imibare 5 kugeza 10.",
+      "noWallet": "Nta MTN MoMo ikora muri RWF ihari. Ongeraho numero yawe cyangwa kode ya MoMoPay mu Igenamiterere → Mobile Money.",
+      "walletsFailed": "Ntibyashobotse kubona MoMo zawe.",
+      "record": "Andika ubwishyu"
     }
   },
   "aiHarness": {
@@ -19231,10 +19271,12 @@
     "roles": {
       "deleteRole": "Siba uruhare {{name}}",
       "groups": {
-        "inventoryOperations": "Ibikorwa by'ububiko"
+        "inventoryOperations": "Ibikorwa by'ububiko",
+        "customerMessaging": "Ubutumwa bw'abakiliya"
       },
       "resources": {
-        "replenishmentRule": "Amategeko yo kongera ububiko"
+        "replenishmentRule": "Amategeko yo kongera ububiko",
+        "operationalMessage": "Ubutumwa bw'abakiliya"
       },
       "actions": {
         "read": "gusoma",
@@ -19247,7 +19289,8 @@
         "post": "kwemeza mu bitabo",
         "reverse": "gusubiza inyuma",
         "reconcile": "guhuza",
-        "cancel": "guhagarika"
+        "cancel": "guhagarika",
+        "send": "kohereza"
       },
       "title": "Inshingano",
       "description": "Gena inshingano n'uburenganzira bijyana hakoreshejwe amategeko yo mu bwoko bwa Casbin",

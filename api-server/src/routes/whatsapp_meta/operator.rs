@@ -48,7 +48,7 @@ struct DispatchRequest {
     review_id: String,
 }
 
-fn company(value: &str) -> Result<u64, ApiError> {
+pub(super) fn company(value: &str) -> Result<u64, ApiError> {
     value
         .parse::<u64>()
         .ok()
@@ -60,9 +60,22 @@ fn now_seconds() -> u64 {
     chrono::Utc::now().timestamp().max(0) as u64
 }
 
+/// The web server and the API read the same flag, so both accept `1` and `true`.
+fn is_on(value: Option<&str>) -> bool {
+    matches!(value, Some("1" | "true"))
+}
+
+pub(super) fn sending_switched_on() -> bool {
+    is_on(
+        std::env::var("LUMIERE_WHATSAPP_SEND_ENABLED")
+            .ok()
+            .as_deref(),
+    )
+}
+
 fn send_enabled() -> Result<(), ApiError> {
     require_enabled()?;
-    if std::env::var("LUMIERE_WHATSAPP_SEND_ENABLED").as_deref() != Ok("1") {
+    if !sending_switched_on() {
         return Err(ApiError::Unavailable("WhatsApp sending is disabled".into()));
     }
     Ok(())
@@ -295,6 +308,14 @@ pub(super) fn router() -> Router<Arc<AppState>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sending_is_on_only_for_the_two_documented_values() {
+        assert!(is_on(Some("1")) && is_on(Some("true")));
+        for value in [None, Some(""), Some("0"), Some("false"), Some("yes")] {
+            assert!(!is_on(value), "{value:?}");
+        }
+    }
 
     #[test]
     fn send_requests_cannot_supply_recipient_authority_or_provider_ids() {

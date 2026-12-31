@@ -1772,9 +1772,23 @@
         "connectionSection": "MTN MoMo API connection",
         "mode": "Connection mode",
         "environment": "Environment",
+        "environmentHint": "To take real payments, save a Manual wallet, then choose Edit once MTN approves you.",
         "subscriptionKey": "Collections Primary Key (Ocp-Apim-Subscription-Key)",
         "apiUser": "API User (UUID)",
         "apiKey": "API Key"
+      },
+      "momoEdit": {
+        "title": "Edit MTN MoMo wallet",
+        "submit": "Save changes",
+        "keepSaved": "Leave blank to keep the saved value",
+        "liveUnavailable": "Payment prompts for RWF wallets are not switched on for this system yet.",
+        "manual": "Manual",
+        "directSandbox": "MTN API, sandbox (test, EUR)",
+        "directLive": "MTN API, live (real payments, RWF)",
+        "approvalReference": "MTN approval reference",
+        "approvedBy": "Approved by",
+        "evidenceReference": "Where the sandbox test record is kept",
+        "sandboxVerified": "A sandbox payment was tested successfully"
       },
       "momoRequest": {
         "title": "Request MTN MoMo payment",
@@ -2965,6 +2979,32 @@
       "saved": "Payment draft saved",
       "unlinked": "The link to the report could not be verified. Check the existing draft before creating another.",
       "currency": "Select the approved payment currency ({{currency}})."
+    },
+    "momoDial": {
+      "collectTitle": "Customer pays with MoMo",
+      "payTitle": "Pay with MoMo",
+      "collectDescription": "The customer dials this code on their MTN phone. No API setup is needed.",
+      "payDescription": "Enter who you are paying, then dial the code on the MTN phone that holds the money.",
+      "collectAction": "Customer MoMo code",
+      "payAction": "Pay with MoMo",
+      "wallet": "Pay into",
+      "payTo": "Pay to",
+      "merchantCode": "MoMoPay code",
+      "phoneNumber": "MTN phone number",
+      "amount": "Amount (RWF)",
+      "dialThis": "Dial on an MTN line",
+      "checkName": "The phone should show the name {{name}}",
+      "copy": "Copy code",
+      "copied": "Copied",
+      "copyFailed": "Could not copy. Select the code and copy it.",
+      "openDialler": "Open phone dialler",
+      "pinHint": "Check the name and amount on the phone, then enter the MoMo PIN there. If the code does not work, dial *182# and follow the menu.",
+      "needAmount": "Enter a whole amount in RWF to get the code.",
+      "needPhone": "Enter an MTN number that starts with 078 or 079.",
+      "needMerchant": "Enter a MoMoPay code with 5 to 10 digits.",
+      "noWallet": "No active MTN MoMo wallet in RWF. Add your number or MoMoPay code in Settings → Mobile Money.",
+      "walletsFailed": "Could not load your MoMo wallets.",
+      "record": "Record payment"
     }
   }
 }

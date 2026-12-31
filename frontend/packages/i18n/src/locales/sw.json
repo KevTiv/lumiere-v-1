@@ -1751,9 +1751,23 @@
         "connectionSection": "Muunganisho wa API ya MTN MoMo",
         "mode": "Hali ya muunganisho",
         "environment": "Mazingira",
+        "environmentHint": "Ili kupokea malipo halisi, hifadhi pochi ya Mwongozo, kisha chagua Hariri MTN itakapokuidhinisha.",
         "subscriptionKey": "Ufunguo mkuu wa makusanyo (Ocp-Apim-Subscription-Key)",
         "apiUser": "Mtumiaji wa API (UUID)",
         "apiKey": "Ufunguo wa API"
+      },
+      "momoEdit": {
+        "title": "Hariri pochi ya MTN MoMo",
+        "submit": "Hifadhi mabadiliko",
+        "keepSaved": "Acha wazi ili kubaki na thamani iliyohifadhiwa",
+        "liveUnavailable": "Maombi ya malipo kwa pochi za RWF bado hayajawashwa kwenye mfumo huu.",
+        "manual": "Kwa mkono",
+        "directSandbox": "API ya MTN, majaribio (EUR)",
+        "directLive": "API ya MTN, halisi (malipo halisi, RWF)",
+        "approvalReference": "Rejea ya idhini ya MTN",
+        "approvedBy": "Imeidhinishwa na",
+        "evidenceReference": "Mahali rekodi ya jaribio imehifadhiwa",
+        "sandboxVerified": "Malipo ya majaribio yalifanikiwa"
       },
       "momoRequest": {
         "title": "Omba malipo ya MTN MoMo",
@@ -2937,6 +2951,32 @@
       "saved": "Rasimu ya malipo imehifadhiwa",
       "unlinked": "Kiungo cha ripoti hakikuweza kuthibitishwa. Angalia rasimu iliyopo kabla ya kuunda nyingine.",
       "currency": "Chagua sarafu ya malipo iliyoidhinishwa ({{currency}})."
+    },
+    "momoDial": {
+      "collectTitle": "Mteja analipa kwa MoMo",
+      "payTitle": "Lipa kwa MoMo",
+      "collectDescription": "Mteja anapiga msimbo huu kwenye simu yake ya MTN. Hakuna usanidi wa API unaohitajika.",
+      "payDescription": "Weka unayemlipa, kisha piga msimbo kwenye simu ya MTN yenye pesa.",
+      "collectAction": "Msimbo wa MoMo wa mteja",
+      "payAction": "Lipa kwa MoMo",
+      "wallet": "Lipa kwenye",
+      "payTo": "Mlipe",
+      "merchantCode": "Msimbo wa MoMoPay",
+      "phoneNumber": "Nambari ya MTN",
+      "amount": "Kiasi (RWF)",
+      "dialThis": "Piga kwenye laini ya MTN",
+      "checkName": "Simu inapaswa kuonyesha jina {{name}}",
+      "copy": "Nakili msimbo",
+      "copied": "Imenakiliwa",
+      "copyFailed": "Imeshindwa kunakili. Chagua msimbo na uunakili.",
+      "openDialler": "Fungua kipiga simu",
+      "pinHint": "Angalia jina na kiasi kwenye simu, kisha weka PIN ya MoMo hapo. Msimbo usipofanya kazi, piga *182# na ufuate menyu.",
+      "needAmount": "Weka kiasi kamili cha RWF ili kupata msimbo.",
+      "needPhone": "Weka nambari ya MTN inayoanza na 078 au 079.",
+      "needMerchant": "Weka msimbo wa MoMoPay wenye tarakimu 5 hadi 10.",
+      "noWallet": "Hakuna pochi ya MTN MoMo inayotumika kwa RWF. Ongeza nambari yako au msimbo wa MoMoPay katika Mipangilio → Mobile Money.",
+      "walletsFailed": "Imeshindwa kupakia pochi zako za MoMo.",
+      "record": "Rekodi malipo"
     }
   },
   "aiHarness": {
@@ -19231,10 +19271,12 @@
     "roles": {
       "deleteRole": "Futa jukumu {{name}}",
       "groups": {
-        "inventoryOperations": "Shughuli za hesabu ya bidhaa"
+        "inventoryOperations": "Shughuli za hesabu ya bidhaa",
+        "customerMessaging": "Ujumbe wa wateja"
       },
       "resources": {
-        "replenishmentRule": "Kanuni za kujaza tena hesabu"
+        "replenishmentRule": "Kanuni za kujaza tena hesabu",
+        "operationalMessage": "Ujumbe wa wateja"
       },
       "actions": {
         "read": "soma",
@@ -19247,7 +19289,8 @@
         "post": "rekodi",
         "reverse": "tengua",
         "reconcile": "linganisha",
-        "cancel": "ghairi"
+        "cancel": "ghairi",
+        "send": "tuma"
       },
       "title": "Majukumu",
       "description": "Sanidi majukumu na ruhusa zake husika kwa kutumia sera za mtindo wa Casbin",

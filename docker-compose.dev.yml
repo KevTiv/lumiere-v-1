@@ -198,6 +198,21 @@ services:
       PG_USER: ${PG_USER:-lumiere}
       PG_PASSWORD: ${PG_PASSWORD:-lumiere}
       PG_TLS_MODE: disable
+      # WhatsApp and MTN MoMo stay off until these are set. See
+      # docs/plans/alpha-whatsapp-momo-tenant-activation.md.
+      LUMIERE_WHATSAPP_META_ENABLED: ${LUMIERE_WHATSAPP_META_ENABLED:-0}
+      LUMIERE_WHATSAPP_SEND_ENABLED: ${LUMIERE_WHATSAPP_SEND_ENABLED:-0}
+      LUMIERE_WHATSAPP_GRAPH_VERSION: ${LUMIERE_WHATSAPP_GRAPH_VERSION:-}
+      LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET: ${LUMIERE_WHATSAPP_WEBHOOK_APP_SECRET:-}
+      LUMIERE_WHATSAPP_META_VERIFY_TOKEN: ${LUMIERE_WHATSAPP_META_VERIFY_TOKEN:-}
+      LUMIERE_WHATSAPP_ACCOUNT_TOKENS: ${LUMIERE_WHATSAPP_ACCOUNT_TOKENS:-}
+      LUMIERE_WHATSAPP_TIMEZONES: ${LUMIERE_WHATSAPP_TIMEZONES:-}
+      LUMIERE_WHATSAPP_PERMITTED_RECIPIENTS: ${LUMIERE_WHATSAPP_PERMITTED_RECIPIENTS:-}
+      LUMIERE_WHATSAPP_STAFF_BINDINGS: ${LUMIERE_WHATSAPP_STAFF_BINDINGS:-}
+      LUMIERE_MOMO_ENABLED: ${LUMIERE_MOMO_ENABLED:-0}
+      LUMIERE_MOMO_LIVE_COLLECTION_ENABLED: ${LUMIERE_MOMO_LIVE_COLLECTION_ENABLED:-0}
+      LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY: ${LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY:-}
+      LUMIERE_PUBLIC_API_BASE_URL: ${LUMIERE_PUBLIC_API_BASE_URL:-}
     ports:
       - "8082:8082"
     volumes:
@@ -251,6 +266,88 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8091/health/ready >/dev/null"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 20s
+
+  # Optional. Run each worker once with --migrate before starting its profile.
+  whatsapp-inbox-worker:
+    profiles: [whatsapp]
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: cargo watch -w api-server -w crates -w Cargo.toml -x 'run -p api-server --bin whatsapp-inbox-worker'
+    restart: unless-stopped
+    environment:
+      CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-1}
+      CARGO_INCREMENTAL: ${CARGO_INCREMENTAL:-0}
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-0}
+      STDB_HOST: http://spacetimedb:3000
+      STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE in .env.docker}
+      STDB_SERVER_TOKEN: ${STDB_SERVER_TOKEN:?set STDB_SERVER_TOKEN in .env.docker}
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_DATABASE: ${PG_DATABASE:-lumiere}
+      PG_USER: ${PG_USER:-lumiere}
+      PG_PASSWORD: ${PG_PASSWORD:-lumiere}
+      PG_TLS_MODE: disable
+      LUMIERE_WHATSAPP_META_ENABLED: ${LUMIERE_WHATSAPP_META_ENABLED:-0}
+      LUMIERE_WHATSAPP_ACCOUNT_TOKENS: ${LUMIERE_WHATSAPP_ACCOUNT_TOKENS:-}
+      LUMIERE_WHATSAPP_WORKER_PORT: 8097
+    volumes:
+      - .:/workspace
+      - cargo-target:/cargo-target
+    depends_on:
+      spacetimedb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8097/health/ready >/dev/null"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 20s
+
+  payment-integration-worker:
+    profiles: [momo]
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: cargo watch -w api-server -w crates -w Cargo.toml -x 'run -p api-server --bin payment-integration-worker'
+    restart: unless-stopped
+    environment:
+      CARGO_BUILD_JOBS: ${CARGO_BUILD_JOBS:-1}
+      CARGO_INCREMENTAL: ${CARGO_INCREMENTAL:-0}
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_PROFILE_DEV_DEBUG: ${CARGO_PROFILE_DEV_DEBUG:-0}
+      STDB_HOST: http://spacetimedb:3000
+      STDB_MODULE: ${STDB_MODULE:?set STDB_MODULE in .env.docker}
+      STDB_SERVER_TOKEN: ${STDB_SERVER_TOKEN:?set STDB_SERVER_TOKEN in .env.docker}
+      PG_HOST: postgres
+      PG_PORT: 5432
+      PG_DATABASE: ${PG_DATABASE:-lumiere}
+      PG_USER: ${PG_USER:-lumiere}
+      PG_PASSWORD: ${PG_PASSWORD:-lumiere}
+      PG_TLS_MODE: disable
+      LUMIERE_PAYMENT_WORKER_ENABLED: ${LUMIERE_PAYMENT_WORKER_ENABLED:-0}
+      LUMIERE_PAYMENT_WORKER_OPT_IN_MIGRATION: ${LUMIERE_PAYMENT_WORKER_OPT_IN_MIGRATION:-0}
+      LUMIERE_MOMO_ENABLED: ${LUMIERE_MOMO_ENABLED:-0}
+      LUMIERE_MOMO_LIVE_COLLECTION_ENABLED: ${LUMIERE_MOMO_LIVE_COLLECTION_ENABLED:-0}
+      LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY: ${LUMIERE_PAYMENT_CREDENTIAL_ENCRYPTION_KEY:-}
+      LUMIERE_PAYMENT_WORKER_PORT: 8096
+    volumes:
+      - .:/workspace
+      - cargo-target:/cargo-target
+    depends_on:
+      spacetimedb:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8096/health/ready >/dev/null"]
       interval: 10s
       timeout: 4s
       retries: 12

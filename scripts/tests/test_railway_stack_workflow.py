@@ -108,6 +108,8 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
             "expense-integration-worker",
             "hr-integration-worker",
             "project-integration-worker",
+            "whatsapp-inbox-worker",
+            "payment-integration-worker",
             "web",
             "api-gateway",
         ):
@@ -139,6 +141,8 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
             "redeploy-source workflow-worker",
             "redeploy-source owner-report-worker",
             "expense-integration-worker hr-integration-worker project-integration-worker",
+            "redeploy-source whatsapp-inbox-worker",
+            "redeploy-source payment-integration-worker",
             'promote-image web "$WEB_IMAGE"',
             'promote-image api-gateway "$API_GATEWAY_IMAGE"',
         ]
@@ -188,6 +192,34 @@ printf '[{"id":"service-test","name":"api-server"}]\\n'
         self.assertIn("enable_integrations:", workflow)
         self.assertIn("RAILWAY_ENABLE_INTEGRATIONS: ${{ inputs.enable_integrations }}", workflow)
         self.assertIn("if: inputs.environment == 'production' && inputs.enable_integrations", workflow)
+
+    def test_whatsapp_and_momo_stay_off_until_selected(self):
+        workflow = (ROOT / ".github/workflows/release-railway-stack.yml").read_text()
+        main = (ROOT / ".github/workflows/release-main.yml").read_text()
+        manifest = json.loads(
+            (ROOT / "infra/railway/production-eu-services.json").read_text()
+        )
+        services = {service["name"]: service for service in manifest["services"]}
+        features = {feature["selectionVariable"]: feature["requiredVariables"]
+                    for feature in services["api-server"]["optionalFeatures"]}
+        for name, gate, flag in (
+            ("whatsapp-inbox-worker", "RAILWAY_ENABLE_WHATSAPP", "enable_whatsapp"),
+            ("payment-integration-worker", "RAILWAY_ENABLE_MOMO", "enable_momo"),
+        ):
+            with self.subTest(service=name):
+                service = services[name]
+                self.assertFalse(service["required"])
+                self.assertEqual(service["featureGate"], gate)
+                self.assertEqual(service["runtimeBinary"], name)
+                self.assertIn(f"{gate}: ${{{{ inputs.{flag} }}}}", workflow)
+                self.assertIn(f"if: inputs.{flag}\n", workflow)
+                self.assertIn(f"{flag}: ${{{{ vars.{gate} == 'true' }}}}", main)
+                # The worker writes as the identity the API linked.
+                self.assertEqual(features[gate]["STDB_SERVER_TOKEN"]["kind"], "secret")
+                self.assertEqual(service["requiredVariables"]["STDB_SERVER_TOKEN"]["kind"], "secret")
+        self.assertEqual(
+            services["payment-integration-worker"]["requiredVariables"]
+            ["STDB_PAYMENT_WORKER_TOKEN"]["kind"], "empty")
 
     def test_production_manifest_covers_exact_runtime_workers(self):
         manifest = json.loads(

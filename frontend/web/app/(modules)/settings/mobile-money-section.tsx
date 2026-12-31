@@ -5,6 +5,7 @@ import {
   CheckCircle2Icon,
   CopyIcon,
   KeyRoundIcon,
+  PencilIcon,
   PlusIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
@@ -17,14 +18,16 @@ import { useTranslation } from "@lumiere/i18n"
 import {
   useArchivePaymentAccount,
   useMobileMoneyConnections,
+  useMtnLiveCollectionEnabled,
   useRotateMobileMoneyWebhook,
   useSandboxProvisionMomo,
   useSetupMobileMoney,
   useTestMobileMoneyConnection,
+  useUpdateMobileMoneyConnection,
   type MobileMoneyConnectionView,
 } from "@lumiere/query-hooks/hooks/accounting"
 import { FormModal, InlineMeta, ProviderLogo, type SettingsExtraSection } from "@lumiere/ui"
-import { momoRwandaSetupForm } from "@lumiere/ui/lib/accounting-form-configs"
+import { momoRwandaSetupForm, momoWalletEditForm } from "@lumiere/ui/lib/accounting-form-configs"
 import { mergeFieldDefaultValues } from "@lumiere/ui/lib/form-config-merge"
 import { mergeModuleStates, moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
@@ -49,6 +52,28 @@ export function mobileMoneySection(): SettingsExtraSection {
 
 function asTrimmed(value: unknown): string {
   return typeof value === "string" ? value.trim() : ""
+}
+
+function isDirectApi(conn: MobileMoneyConnectionView): boolean {
+  return conn.mode.toLowerCase() === "directapi" || conn.mode === "direct_api"
+}
+
+function isLive(conn: MobileMoneyConnectionView): boolean {
+  return isDirectApi(conn) && conn.environment.toLowerCase() === "live"
+}
+
+type WalletEditFields = {
+  mode?: unknown
+  displayName?: unknown
+  accountHolderName?: unknown
+  showOnInvoices?: unknown
+  subscriptionKey?: unknown
+  apiUser?: unknown
+  apiKey?: unknown
+  approvalReference?: unknown
+  approvedBy?: unknown
+  evidenceReference?: unknown
+  sandboxVerified?: unknown
 }
 
 type WalletSetupFields = {
@@ -79,6 +104,8 @@ function MobileMoneySection() {
     isLoading: connectionsQuery.isPending,
   })
   const setupMutation = useSetupMobileMoney()
+  const updateMutation = useUpdateMobileMoneyConnection()
+  const liveEnabled = useMtnLiveCollectionEnabled(companyId).data === true
   const provisionSandbox = useSandboxProvisionMomo()
   const testMutation = useTestMobileMoneyConnection()
   const rotateWebhook = useRotateMobileMoneyWebhook()
@@ -91,6 +118,7 @@ function MobileMoneySection() {
   const [liveMode, setLiveMode] = useState<string>("manual")
   const [liveEnv, setLiveEnv] = useState<string>("sandbox")
 
+  const [editing, setEditing] = useState<MobileMoneyConnectionView | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -100,6 +128,30 @@ function MobileMoneySection() {
   const setupConfig = useMemo(
     () => mergeFieldDefaultValues(momoRwandaSetupForm(t), formDefaults),
     [formDefaults, t],
+  )
+
+  // MTN's sandbox only takes EUR wallets and live collection only takes RWF.
+  const editEnvironment = editing?.currencyCode === "EUR"
+    ? "sandbox"
+    : editing && (liveEnabled || isLive(editing)) ? "live" : null
+  const editConfig = useMemo(
+    () =>
+      editing
+        ? mergeFieldDefaultValues(
+            momoWalletEditForm(t, {
+              directApi: editEnvironment,
+              needsEvidence: !isLive(editing),
+              hasCredentials: editing.credentialsConfigured,
+            }),
+            {
+              displayName: editing.displayName,
+              accountHolderName: editing.accountHolderName ?? "",
+              showOnInvoices: editing.showOnInvoices,
+              mode: isDirectApi(editing) ? "direct_api" : "manual",
+            },
+          )
+        : null,
+    [editEnvironment, editing, t],
   )
 
   if (switchingCompany) {
@@ -196,6 +248,58 @@ function MobileMoneySection() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unable to save MTN MoMo wallet."
       setFormError(msg)
+      throw err
+    }
+  }
+
+  const handleEditSubmit = async (data: WalletEditFields) => {
+    if (!editing) return
+    setFormError(null)
+    setNotice(null)
+    const fail = (message: string) => {
+      setFormError(message)
+      throw new Error(message)
+    }
+    const direct = asTrimmed(data.mode) === "direct_api"
+    if (direct && !editEnvironment) fail("Payment prompts are not switched on for this wallet.")
+    const credentials = {
+      subscriptionKey: asTrimmed(data.subscriptionKey) || undefined,
+      apiUser: asTrimmed(data.apiUser) || undefined,
+      apiKey: asTrimmed(data.apiKey) || undefined,
+    }
+    const entered = Object.values(credentials).filter(Boolean).length
+    if (direct && !editing.credentialsConfigured && entered < 3) {
+      fail("Enter the Primary Key, API User and API Key from your MTN MoMo account.")
+    }
+    const goingLive = direct && editEnvironment === "live" && !isLive(editing)
+    if (goingLive && data.sandboxVerified !== true) {
+      fail("Test a sandbox payment before taking real payments, then confirm it here.")
+    }
+    try {
+      await updateMutation.mutateAsync({
+        paymentAccountId: editing.paymentAccountId,
+        companyId,
+        displayName: asTrimmed(data.displayName) || editing.displayName,
+        accountHolderName: asTrimmed(data.accountHolderName) || undefined,
+        showOnInvoices: data.showOnInvoices === true,
+        mode: direct ? "direct_api" : "manual",
+        ...(direct && editEnvironment ? { environment: editEnvironment } : {}),
+        ...(direct && entered > 0 ? { credentials } : {}),
+        ...(goingLive
+          ? {
+              liveActivationEvidence: {
+                approvalReference: asTrimmed(data.approvalReference),
+                approvedBy: asTrimmed(data.approvedBy),
+                evidenceReference: asTrimmed(data.evidenceReference),
+                sandboxVerified: true,
+              },
+            }
+          : {}),
+      })
+      setEditing(null)
+      setNotice(direct ? "Wallet saved. Use Test connection below to check it with MTN." : "Wallet saved.")
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Unable to save the wallet.")
       throw err
     }
   }
@@ -310,7 +414,7 @@ function MobileMoneySection() {
           ) : (
             connections.map((conn) => {
               const test = testResults[conn.id]
-              const isDirect = conn.mode.toLowerCase() === "directapi" || conn.mode === "direct_api"
+              const isDirect = isDirectApi(conn)
               return (
                 <div key={conn.id} className="space-y-2 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -361,6 +465,17 @@ function MobileMoneySection() {
                       <Button
                         size="sm"
                         variant="outline"
+                        onClick={() => {
+                          setFormError(null)
+                          setEditing(conn)
+                        }}
+                      >
+                        <PencilIcon data-icon="inline-start" />
+                        {t("common.edit")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
                         disabled={archiveAccount.isPending}
                         onClick={() => void handleArchive(conn)}
                       >
@@ -406,7 +521,7 @@ function MobileMoneySection() {
         draft={false}
         closeOnSubmit={false}
         isPending={setupMutation.isPending}
-        submitError={formError}
+        submitError={setupOpen ? formError : null}
         onValuesChange={(values) => {
           liveValuesRef.current = values
           const m = asTrimmed(values.mode) || "manual"
@@ -429,6 +544,23 @@ function MobileMoneySection() {
         }
         onSubmit={handleSetupSubmit}
       />
+
+      {editing && editConfig ? (
+        <FormModal
+          key={`momo-edit-${editing.id}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditing(null)
+          }}
+          config={editConfig}
+          // Carries API keys; keep them out of browser storage.
+          draft={false}
+          closeOnSubmit={false}
+          isPending={updateMutation.isPending}
+          submitError={formError}
+          onSubmit={handleEditSubmit}
+        />
+      ) : null}
     </div>
   )
 }

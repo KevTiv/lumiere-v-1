@@ -54,11 +54,11 @@
     "generated_contract_release": "0.3.212"
   },
   "deployment": {
-    "config_generation": 9,
+    "config_generation": 10,
     "config_sources": [
       {
         "path": ".env.docker.example",
-        "sha256": "5d375b7ff28c57b35f4c1752d2038d38152799e6f780e89cfc4b2d3e9f94cb93"
+        "sha256": "8551353ce05e95c9bf4f344196a02237cd9325645b3722de3084ae2d98342687"
       },
       {
         "path": "frontend/web/.env.example",

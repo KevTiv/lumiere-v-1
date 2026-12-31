@@ -156,3 +156,19 @@ it("uses high-contrast semantic tokens on POS product tiles and thumbnails in da
   const catThumb = buttons[1]?.querySelector('[aria-hidden="true"]');
   expect(catThumb?.className).toContain("dark:text-neutral-50");
 });
+
+it("shows wallet payer instructions only for the balanced digital-wallet amount", () => {
+  const page = registerPage();
+  const renderWalletCode = vi.fn((label: string, amount: number) => <p>{`${label}:${amount}`}</p>);
+  render(<POSPage {...page} renderWalletCode={renderWalletCode} />);
+  const dialog = within(screen.getByRole("dialog"));
+  expect(renderWalletCode).not.toHaveBeenCalled();
+  fireEvent.click(dialog.getByRole("button", { name: "Mobile Money" }));
+  expect(dialog.getByText("Mobile Money:32000")).toBeTruthy();
+  fireEvent.click(dialog.getByRole("button", { name: "pos.payment.split" }));
+  fireEvent.change(dialog.getByLabelText("Drawer"), { target: { value: "20000" } });
+  expect(dialog.queryByText(/^Mobile Money:/)).toBeNull();
+  fireEvent.change(dialog.getByLabelText("Mobile Money"), { target: { value: "12000" } });
+  expect(dialog.getByText("Mobile Money:12000")).toBeTruthy();
+  expect(dialog.queryByText(/^Drawer:/)).toBeNull();
+});

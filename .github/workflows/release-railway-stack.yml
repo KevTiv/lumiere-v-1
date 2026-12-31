@@ -39,6 +39,16 @@ on:
         required: true
         default: false
         type: boolean
+      enable_whatsapp:
+        description: Activate the provisioned WhatsApp inbox worker
+        required: true
+        default: false
+        type: boolean
+      enable_momo:
+        description: Activate the provisioned MTN MoMo payment worker
+        required: true
+        default: false
+        type: boolean
       edge_readiness_url:
         description: Public API-gateway URL to probe after cutover (required for production)
         required: false
@@ -70,6 +80,12 @@ on:
         default: false
         type: boolean
       enable_owner_reports:
+        default: false
+        type: boolean
+      enable_whatsapp:
+        default: false
+        type: boolean
+      enable_momo:
         default: false
         type: boolean
       edge_readiness_url:
@@ -115,6 +131,8 @@ jobs:
       RAILWAY_ENABLE_AI: ${{ inputs.enable_ai }}
       RAILWAY_ENABLE_INTEGRATIONS: ${{ inputs.enable_integrations }}
       RAILWAY_ENABLE_OWNER_REPORTS: ${{ inputs.enable_owner_reports }}
+      RAILWAY_ENABLE_WHATSAPP: ${{ inputs.enable_whatsapp }}
+      RAILWAY_ENABLE_MOMO: ${{ inputs.enable_momo }}
       API_READINESS_URL: ${{ secrets.RAILWAY_API_READINESS_URL }}
       AI_READINESS_URL: ${{ secrets.RAILWAY_AI_READINESS_URL }}
       CHROMIUM_READINESS_URL: ${{ secrets.RAILWAY_CHROMIUM_READINESS_URL }}
@@ -124,6 +142,8 @@ jobs:
       EXPENSE_INTEGRATION_READINESS_URL: ${{ secrets.RAILWAY_EXPENSE_INTEGRATION_READINESS_URL }}
       HR_INTEGRATION_READINESS_URL: ${{ secrets.RAILWAY_HR_INTEGRATION_READINESS_URL }}
       PROJECT_INTEGRATION_READINESS_URL: ${{ secrets.RAILWAY_PROJECT_INTEGRATION_READINESS_URL }}
+      WHATSAPP_WORKER_READINESS_URL: ${{ secrets.RAILWAY_WHATSAPP_WORKER_READINESS_URL }}
+      PAYMENT_WORKER_READINESS_URL: ${{ secrets.RAILWAY_PAYMENT_WORKER_READINESS_URL }}
       WEB_READINESS_URL: ${{ secrets.RAILWAY_WEB_READINESS_URL }}
       EDGE_READINESS_URL: ${{ inputs.edge_readiness_url }}
     steps:
@@ -346,6 +366,26 @@ jobs:
             "hr-integration=$HR_INTEGRATION_READINESS_URL" \
             "project-integration=$PROJECT_INTEGRATION_READINESS_URL"
 
+      - name: Phase 9 — deploy provisioned WhatsApp inbox worker
+        if: inputs.enable_whatsapp
+        shell: bash
+        run: bash scripts/railway-stack-release.sh redeploy-source whatsapp-inbox-worker
+
+      - name: Phase 9 — deploy provisioned payment integration worker
+        if: inputs.enable_momo
+        shell: bash
+        run: bash scripts/railway-stack-release.sh redeploy-source payment-integration-worker
+
+      - name: Phase 9 gate — WhatsApp and payment worker readiness
+        if: (inputs.enable_whatsapp && env.WHATSAPP_WORKER_READINESS_URL != '') || (inputs.enable_momo && env.PAYMENT_WORKER_READINESS_URL != '')
+        shell: bash
+        run: |
+          set -euo pipefail
+          probes=()
+          [[ "$RAILWAY_ENABLE_WHATSAPP" != true || -z "$WHATSAPP_WORKER_READINESS_URL" ]] || probes+=("whatsapp-inbox=$WHATSAPP_WORKER_READINESS_URL")
+          [[ "$RAILWAY_ENABLE_MOMO" != true || -z "$PAYMENT_WORKER_READINESS_URL" ]] || probes+=("payment-integration=$PAYMENT_WORKER_READINESS_URL")
+          bash scripts/railway-stack-release.sh probe "${probes[@]}"
+
       - name: Phase 10 — deploy web
         shell: bash
         run: bash scripts/railway-stack-release.sh promote-image web "$WEB_IMAGE"
@@ -373,7 +413,8 @@ jobs:
             Postgres kong-postgres qdrant spacetimedb spacetimedb-publisher storage-migrate \
             api-server ai-gateway chromium-worker owner-report-worker \
             workflow-worker projection-worker expense-integration-worker \
-            hr-integration-worker project-integration-worker web api-gateway; do
+            hr-integration-worker project-integration-worker \
+            whatsapp-inbox-worker payment-integration-worker web api-gateway; do
             echo "::group::$service deployments"
             railway deployment list \
               --project "$RAILWAY_PROJECT_ID" \

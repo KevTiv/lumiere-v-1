@@ -190,6 +190,154 @@ async fn certification_enqueue_rechecks_company_and_uses_only_the_actor_credenti
     server.abort();
 }
 
+const PAYMENT_PROVIDER_COMMANDS: [&str; 4] = [
+    "upsert_payment_provider_connection",
+    "register_payment_provider_principal",
+    "create_payment_collection_intent",
+    "materialize_payment_collection_intent",
+];
+
+#[test]
+fn payment_provider_commands_stay_off_the_generic_session_surface() {
+    for reducer in PAYMENT_PROVIDER_COMMANDS {
+        let contract = payment_provider_session_contract(reducer).expect(reducer);
+        assert_eq!(contract.exposure, Exposure::Denied, "{reducer}");
+        assert!(session_reducer_contract(reducer).is_err(), "{reducer}");
+        assert!(
+            session_operation_contract(contract.contract_operation_id).is_err(),
+            "{reducer}"
+        );
+    }
+    for reducer in [
+        "record_payment_provider_verification",
+        "retire_payment_provider_principal",
+        "create_payment_account",
+        "not_a_reducer",
+    ] {
+        assert!(
+            payment_provider_session_contract(reducer).is_err(),
+            "{reducer}"
+        );
+    }
+}
+
+#[test]
+fn whatsapp_principal_registration_stays_off_the_generic_session_surface() {
+    let reducer = "register_crm_provider_principal";
+    let contract =
+        fixed_denied_params_contract(reducer, "RegisterCrmProviderPrincipalParams").unwrap();
+    assert!(session_reducer_contract(reducer).is_err());
+    assert!(session_operation_contract(contract.contract_operation_id).is_err());
+    assert!(payment_provider_session_contract(reducer).is_err());
+    assert!(fixed_denied_params_contract(reducer, "OtherParams").is_err());
+}
+
+#[tokio::test]
+async fn payment_provider_commands_recheck_company_and_use_only_the_actor_credential() {
+    use axum::{extract::Path, http::HeaderMap, routing::post, Router};
+    use std::sync::{Arc, Mutex};
+
+    let calls: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+    let observed = Arc::clone(&calls);
+    let app = Router::new()
+        .route(
+            "/v1/database/test-module/sql",
+            post(|headers: HeaderMap, sql: String| async move {
+                assert_eq!(headers["authorization"], "Bearer payment-session");
+                let rows = if sql.contains("FROM user_organization") {
+                    vec![vec![json!(1), json!(7), json!(42), json!(true)]]
+                } else {
+                    vec![]
+                };
+                Json(json!([{
+                    "schema": {"elements": [
+                        {"name": {"some": "id"}},
+                        {"name": {"some": "organization_id"}},
+                        {"name": {"some": "company_id"}},
+                        {"name": {"some": "is_active"}},
+                    ]},
+                    "rows": rows,
+                }]))
+            }),
+        )
+        .route(
+            "/v1/database/test-module/call/:reducer",
+            post(
+                move |Path(reducer): Path<String>, headers: HeaderMap, Json(args): Json<Value>| {
+                    let observed = Arc::clone(&observed);
+                    async move {
+                        assert_eq!(headers["authorization"], "Bearer payment-session");
+                        observed.lock().expect("calls").push((reducer, args));
+                        ""
+                    }
+                },
+            ),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let mut config =
+        crate::session::test_support::test_config(Some("server-token-must-not-be-used"));
+    config.stdb_host = format!("http://{}", listener.local_addr().expect("address"));
+    let state = AppState::new(config);
+    let identity = "a".repeat(64);
+    let session = ApiSession {
+        stdb_token: "payment-session".into(),
+        identity_hex: identity.clone(),
+        organization_id: Some(7),
+        field_access: Some(stdb_auth::FieldAccessContext {
+            organization_id: 7,
+            role_id: 1,
+            role_name: "accountant".into(),
+            is_superuser: false,
+            role_permissions: vec![],
+            identity_hex: identity,
+            field_permissions: vec![],
+            role_ids: vec![],
+            org_permissions: vec![],
+        }),
+    };
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app).await.expect("test server");
+    });
+
+    for reducer in PAYMENT_PROVIDER_COMMANDS {
+        dispatch_payment_provider_command(&state, &session, 42, reducer, json!({"probe": 1}))
+            .await
+            .expect(reducer);
+        assert!(matches!(
+            dispatch_payment_provider_command(&state, &session, 43, reducer, json!({})).await,
+            Err(ApiError::Forbidden(_))
+        ));
+    }
+    dispatch_crm_provider_principal_registration(&state, &session, 42, 9, "0xabc")
+        .await
+        .expect("whatsapp principal");
+    assert!(matches!(
+        dispatch_crm_provider_principal_registration(&state, &session, 43, 9, "abc").await,
+        Err(ApiError::Forbidden(_))
+    ));
+    assert!(dispatch_payment_provider_command(
+        &state,
+        &session,
+        42,
+        "record_payment_provider_verification",
+        json!({}),
+    )
+    .await
+    .is_err());
+    let mut expected: Vec<_> = PAYMENT_PROVIDER_COMMANDS
+        .iter()
+        .map(|reducer| (reducer.to_string(), json!([7, {"probe": 1}])))
+        .collect();
+    expected.push((
+        "register_crm_provider_principal".into(),
+        json!([7, {"provider_account_id": 9, "executor_identity": {"__identity__": "0xabc"}}]),
+    ));
+    assert_eq!(*calls.lock().expect("calls"), expected);
+    server.abort();
+}
+
 #[test]
 fn zero_arg_and_unknown_reducers_are_not_session_exposed() {
     let zero_arg =

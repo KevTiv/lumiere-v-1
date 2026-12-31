@@ -6,11 +6,15 @@ import { once } from "node:events"
 import test from "node:test"
 import { FacebookAdsApi } from "facebook-nodejs-business-sdk"
 import { toCreateWhatsAppBusinessAccountParams } from "@lumiere/erp-shared/settings-create-params"
-import { activeGroups, authorizedAccounts, groupPage, metaFailure, reportLink, verifiedReportNumber } from "./meta-whatsapp"
+import { activeGroups, authorizedAccounts, groupPage, metaFailure, reportLink, verifiedReportNumber, whatsappSendEnabled } from "./meta-whatsapp"
 
 const scope = { organizationId: "7", companyId: "2" }
 const account = { accountId: "3", businessAccountId: "123", phoneNumberId: "900719925474099300001" }
 const binding = { ...scope, accounts: [account] }
+
+test("sending is on only for the values the API also accepts", () => {
+  assert.deepEqual(["1", "true", "0", "false", "", "yes"].map(value => whatsappSendEnabled(value)), [true, true, false, false, false, false])
+})
 
 test("account settings preserve a selected company and never silently broaden invalid IDs", () => {
   const values = {

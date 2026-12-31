@@ -14,7 +14,18 @@ pub(crate) fn sats_option<T: Serialize>(value: Option<T>) -> Value {
 
 pub(crate) fn to_unit_enum(value: &Value) -> Result<Value, ApiError> {
     match value {
-        Value::String(s) => Ok(json!({ s: [] })),
+        Value::String(s) => {
+            // The module's wire names are lower camel case ("directApi"), while
+            // callers name the Rust variant ("DirectApi").
+            let mut chars = s.chars();
+            let wire: String = chars
+                .next()
+                .into_iter()
+                .flat_map(char::to_lowercase)
+                .chain(chars)
+                .collect();
+            Ok(json!({ wire: [] }))
+        }
         _ => Err(ApiError::BadRequest("expected enum variant string".into())),
     }
 }
@@ -33,8 +44,14 @@ mod tests {
     }
 
     #[test]
-    fn unit_enums_keep_the_callers_variant_and_reject_non_strings() {
-        assert_eq!(to_unit_enum(&json!("Draft")).unwrap(), json!({"Draft": []}));
+    fn unit_enums_use_wire_names_and_reject_non_strings() {
+        for (variant, wire) in [
+            ("Draft", json!({"draft": []})),
+            ("DirectApi", json!({"directApi": []})),
+            ("digitalWallet", json!({"digitalWallet": []})),
+        ] {
+            assert_eq!(to_unit_enum(&json!(variant)).unwrap(), wire);
+        }
         for invalid in [Value::Null, json!(1), json!({"Draft": []})] {
             assert!(
                 matches!(to_unit_enum(&invalid), Err(ApiError::BadRequest(message)) if message == "expected enum variant string")

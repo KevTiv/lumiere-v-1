@@ -88,6 +88,14 @@ export interface SetupMobileMoneyInput {
   }
 }
 
+/** Proof the server requires before a wallet may take real payments. */
+export interface MobileMoneyLiveActivationEvidence {
+  approvalReference: string
+  approvedBy: string
+  sandboxVerified: boolean
+  evidenceReference: string
+}
+
 export interface UpdateMobileMoneyConnectionInput {
   paymentAccountId: number
   companyId: number
@@ -101,6 +109,7 @@ export interface UpdateMobileMoneyConnectionInput {
   targetEnvironment?: string
   currencyCode?: string
   isActive?: boolean
+  liveActivationEvidence?: MobileMoneyLiveActivationEvidence
   credentials?: {
     apiUser?: string
     apiKey?: string
@@ -158,6 +167,21 @@ export function useMobileMoneyConnections(companyId: number | null | undefined, 
   })
 }
 
+/** Whether this deployment allows MTN MoMo to take real payments. Off until known. */
+export function useMtnLiveCollectionEnabled(companyId: number | null | undefined) {
+  return useQuery<boolean>({
+    queryKey: ["mobile-money", "live-collection", companyId ?? 0],
+    enabled: typeof companyId === "number" && companyId > 0,
+    queryFn: async () => {
+      const res = await apiFetch(`/api/payments/mobile-money/capabilities?companyId=${companyId}`)
+      const json = await readJsonOrThrow<{
+        data?: { providers?: { stdbProviderCode: string; liveExecutionEnabled: boolean }[] }
+      }>(res)
+      return json.data?.providers?.some((p) => p.stdbProviderCode === "Mtn" && p.liveExecutionEnabled) ?? false
+    },
+  })
+}
+
 export function useSetupMobileMoney() {
   const qc = useQueryClient()
   return useMutation<MobileMoneyConnectionView, Error, SetupMobileMoneyInput>({
@@ -170,7 +194,8 @@ export function useSetupMobileMoney() {
       const json = await readJsonOrThrow<{ data: MobileMoneyConnectionView }>(res)
       return json.data
     },
-    onSuccess: (_data, vars) => {
+    // A failed setup can still have saved the wallet, so refresh either way.
+    onSettled: (_data, _error, vars) => {
       void qc.invalidateQueries({ queryKey: mobileMoneyConnectionsKey(vars.companyId) })
       void qc.invalidateQueries({ queryKey: ["payment-accounts"] })
     },
@@ -225,7 +250,8 @@ export function useUpdateMobileMoneyConnection() {
       const json = await readJsonOrThrow<{ data: MobileMoneyConnectionView }>(res)
       return json.data
     },
-    onSuccess: (_data, vars) => {
+    // The wallet can be saved even when linking the payment server fails.
+    onSettled: (_data, _error, vars) => {
       void qc.invalidateQueries({ queryKey: mobileMoneyConnectionsKey(vars.companyId) })
     },
   })

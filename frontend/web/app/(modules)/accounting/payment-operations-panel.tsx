@@ -70,6 +70,7 @@ import {
   useMobileMoneyIntents,
   useRefreshMobileMoneyIntent,
 } from "@lumiere/query-hooks/hooks/accounting"
+import { MomoDialDialog } from "../../../components/momo-dial-code"
 import { MomoRequestDialog, readIntentOpt, readIntentState } from "./momo-request-dialog"
 
 type Row = Record<string, unknown>
@@ -187,6 +188,7 @@ export function PaymentOperationsPanel({
   const refreshMomoIntent = useRefreshMobileMoneyIntent()
   const materializeMomoIntent = useMaterializeMobileMoneyIntent()
   const [momoDialogOpen, setMomoDialogOpen] = useState(false)
+  const [momoDialDirection, setMomoDialDirection] = useState<"collect" | "pay" | null>(null)
 
   const [accountDialogOpen, setAccountDialogOpen] = useState(false)
   const [transactionDialogOpen, setTransactionDialogOpen] = useState(false)
@@ -1008,6 +1010,12 @@ export function PaymentOperationsPanel({
         <CardHeader>
           <div><CardTitle>Transactions & reconciliation</CardTitle><CardDescription>Record provider events, post them to the ledger, then match them to invoice or bill lines. Original-total history imports use the internal transaction ID shown below. Eligible migration payments must use source historical_accounting_import and an operator-supplied positive numeric migration batch reference.</CardDescription></div>
           <CardAction className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" disabled={!canRecordPayment} onClick={() => setMomoDialDirection("collect")}>
+              {t("accounting.momoDial.collectAction")}
+            </Button>
+            <Button size="sm" variant="outline" disabled={!canRecordPayment} onClick={() => setMomoDialDirection("pay")}>
+              {t("accounting.momoDial.payAction")}
+            </Button>
             <Button size="sm" variant="outline" disabled={!canRecordPayment} onClick={() => setMomoDialogOpen(true)}>
               <SmartphoneIcon data-icon="inline-start" />
               Request MoMo
@@ -1100,6 +1108,14 @@ export function PaymentOperationsPanel({
       />
       <RuntimeFormModal key={reversingTransaction ? `reverse-${String(reversingTransaction.id)}` : "reverse-none"} open={reversingTransaction != null} onOpenChange={(open) => !open && setReversingTransaction(null)} staticConfig={reverseOperationalPaymentForm(t)} moduleId="accounting" organizationId={organizationId} isPending={reverseTransaction.isPending} closeOnSubmit={false} showSubmitSuccessToast submitError={formError} onSubmit={saveReversal} />
       <RuntimeFormModal key={feeTransaction ? `fee-${String(feeTransaction.id)}` : "fee-none"} open={feeTransaction != null} onOpenChange={(open) => !open && setFeeTransaction(null)} staticConfig={paymentFeeForm} moduleId="accounting" organizationId={organizationId} isPending={createFee.isPending} closeOnSubmit={false} showSubmitSuccessToast submitError={formError} onSubmit={saveFee} />
+      <MomoDialDialog
+        key={momoDialDirection ?? "closed"}
+        open={momoDialDirection != null}
+        onOpenChange={(open) => !open && setMomoDialDirection(null)}
+        companyId={companyNum}
+        direction={momoDialDirection ?? "collect"}
+        onRecordPayment={activeAccounts.length > 0 ? () => { setFormError(null); setTransactionDialogOpen(true) } : undefined}
+      />
       <MomoRequestDialog
         open={momoDialogOpen}
         onOpenChange={setMomoDialogOpen}
