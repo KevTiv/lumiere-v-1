@@ -63,9 +63,7 @@ export default function DocumentTriagePage() {
         <DocumentTriagePanel
           organizationId={orgId}
           companyId={companyId ?? null}
-          documents={
-            (documentsQuery.data ?? []) as unknown as Record<string, unknown>[]
-          }
+          documents={documentsQuery.data ?? []}
           onCompleted={() => {
             void documentsQuery.refetch()
           }}
