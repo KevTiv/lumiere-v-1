@@ -153,7 +153,7 @@ export function ManufacturingTrackingPanel({ order, organizationId, companyId }:
     } catch (error) { setError(error instanceof Error ? error.message : String(error)) }
     finally { inFlight.current = false; setBusy(false) }
   }
-  return <section className="rounded-lg border p-4" data-testid="manufacturing-tracking-panel">
+  return <section className="rounded-(--panel-radius) border p-(--panel-padding)" data-testid="manufacturing-tracking-panel">
     <Button variant="outline" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>{title}</Button>
     <ManufacturingActionResult links={links} onDismiss={() => setLinks([])} />
     {open ? <div className="mt-3 space-y-3">

@@ -27,7 +27,7 @@ export function FleetReadinessPanel({ workspace }: { workspace: ReturnType<typeo
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" })
   const link = "text-primary underline-offset-4 hover:underline"
   return (
-    <section className="min-w-0 space-y-2 rounded-lg border p-3" data-testid="fleet-readiness">
+    <section className="min-w-0 space-y-2 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="fleet-readiness">
       <h2 className="text-sm font-semibold">{title}</h2>
       <p className="text-sm text-muted-foreground">
         {t("operationalWorkspaces.p2.fleet.explanation", {
@@ -40,7 +40,7 @@ export function FleetReadinessPanel({ workspace }: { workspace: ReturnType<typeo
         getRowId={(row) => row.id}
         viewportLabel={title}
         pagination
-        emptyState={<p className="p-3 text-sm text-muted-foreground">{t("fleet.empty")}</p>}
+        emptyState={<p className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">{t("fleet.empty")}</p>}
         columns={[
           {
             id: "vehicle",

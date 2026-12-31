@@ -23,7 +23,7 @@ export function WorkcenterBacklogPanel({
   const format = new Intl.NumberFormat(formattingLocale(i18n.language), { maximumFractionDigits: 2 })
   return (
     <section
-      className="min-w-0 space-y-2 rounded-lg border p-3 text-sm"
+      className="min-w-0 space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
       aria-label={title}
       data-testid="workcenter-backlog"
     >
@@ -47,7 +47,7 @@ export function WorkcenterBacklogPanel({
           viewportLabel={title}
           pagination
           emptyState={
-            <p className="p-3 text-muted-foreground">
+            <p className="px-(--panel-padding) py-(--item-padding) text-muted-foreground">
               {t("operationalWorkspaces.p2.manufacturing.noWork", {
                 defaultValue: "No unfinished work on released orders.",
               })}

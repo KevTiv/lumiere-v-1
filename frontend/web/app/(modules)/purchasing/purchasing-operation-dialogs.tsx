@@ -268,7 +268,7 @@ function OperationDialog({
           <ValidatedForm id={formId} onSubmit={onSubmit}>
             <ModalStack>
               {error ? (
-                <p role="alert" className="rounded-md border border-destructive/35 bg-destructive/5 px-3 py-2 text-destructive">
+                <p role="alert" className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-3 py-2 text-destructive">
                   {error}
                 </p>
               ) : null}
@@ -773,13 +773,13 @@ function CreateVendorCreditDialog({ request, options, t, onDismiss, onSubmit }: 
         />
       ) : null}
       {preview?.status === "blocked" ? (
-        <div role="alert" data-testid="vendor-credit-blocked-review" className="rounded-md border border-destructive/35 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        <div role="alert" data-testid="vendor-credit-blocked-review" className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           <p className="font-medium">{t("purchasing.forms.vendorCredit.blockedTitle", { defaultValue: "Blocked for manual review" })}</p>
           <p className="mt-1">{preview.message}</p>
         </div>
       ) : null}
       {preview?.status === "ready" ? (
-        <div data-testid="vendor-credit-preview" className="space-y-2 rounded-md border bg-muted/40 px-3 py-2.5 text-sm">
+        <div data-testid="vendor-credit-preview" className="space-y-2 rounded-(--panel-radius) border bg-muted/40 px-3 py-2.5 text-sm">
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-medium">{t("purchasing.forms.vendorCredit.sourceBill", { defaultValue: "Linked posted bill" })}</span>
             <span className="font-mono text-xs">{preview.plan.sourceBillName}</span>

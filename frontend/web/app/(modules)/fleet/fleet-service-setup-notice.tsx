@@ -67,7 +67,7 @@ export function FleetServiceSetupNotice({
   return (
     <section
       aria-label={t("fleet.workspace.setupTitle")}
-      className="space-y-3 rounded-md border p-4 text-sm"
+      className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
       data-testid="fleet-service-setup"
     >
       <p className="font-medium">{t("fleet.workspace.setupTitle")}</p>
