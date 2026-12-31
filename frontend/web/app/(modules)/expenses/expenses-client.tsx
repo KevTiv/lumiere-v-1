@@ -1117,7 +1117,7 @@ function ExpensesClientLoaded({
               {t("expenses.workflow.actionsTitle")} · {selectedExpenseState ? expenseLabels.label(selectedExpenseState, t) : ""}
             </p>
             {rowAction?.tabId === "expenses" && (
-              <div className="space-y-1.5 rounded-md border border-border/60 p-2.5" data-testid="expense-linked-accounting">
+              <div className="space-y-1.5 rounded-(--panel-radius) border border-border p-2.5" data-testid="expense-linked-accounting">
                 <p className="text-xs font-medium text-foreground">
                   {t("expenses.workflow.linkedJournalEntries", { defaultValue: "Linked accounting entries" })}
                 </p>

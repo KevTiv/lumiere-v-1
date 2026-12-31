@@ -1050,8 +1050,8 @@ function IotClientLoaded({
           role={banner.kind === 'err' ? 'alert' : 'status'}
           className={
             banner.kind === 'err'
-              ? 'mb-4 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive'
-              : 'mb-4 rounded-lg border border-success/30 bg-success/10 px-3.5 py-2.5 text-sm text-success'
+              ? 'mb-4 rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive'
+              : 'mb-4 rounded-(--panel-radius) border border-success/30 bg-success/10 px-3.5 py-2.5 text-sm text-success'
           }
         >
           {banner.text}
@@ -1059,7 +1059,7 @@ function IotClientLoaded({
       )}
       {toolbarError ? (
         <p
-          className="mb-4 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
+          className="mb-(--section-gap) rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive"
           role="alert"
         >
           {toolbarError}
