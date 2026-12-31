@@ -38,7 +38,7 @@ export function ModuleDataNotice({ state }: { state?: ModuleDataState }) {
   return (
     <div
       role={status === "denied" ? "status" : "alert"}
-      className={cn("flex items-start gap-3 rounded-(--panel-radius) border p-3.5 text-sm", container)}
+      className={cn("flex items-start gap-3 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm", container)}
     >
       <Icon className={cn("mt-0.5 size-4 shrink-0", iconClass)} aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-2">

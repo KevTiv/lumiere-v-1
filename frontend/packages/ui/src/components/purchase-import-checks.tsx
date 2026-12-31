@@ -178,7 +178,7 @@ function ManualChecks({
   }
 
   return (
-    <details className="rounded-lg border border-border bg-card p-4" data-testid="purchase-import-checks">
+    <details className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)" data-testid="purchase-import-checks">
       <summary className="cursor-pointer text-sm font-medium">
         <Ship aria-hidden="true" className="mx-2 inline size-4" />
         {t("purchasing.checks.title")}
@@ -216,7 +216,7 @@ function ManualChecks({
       </div>
       {mode === "shipment" && line && assigned.length > 0 && (
         <section
-          className="mb-3 rounded-md border p-3 text-xs"
+          className="mb-(--section-gap) rounded-(--panel-radius) bg-muted/30 p-(--panel-padding) text-xs"
           aria-label={t("purchasing.checks.allocations")}
         >
           <div className="flex flex-wrap justify-between gap-2 font-medium">
@@ -433,7 +433,7 @@ function ManualChecks({
         </Button>
       </ValidatedForm>
       {result && (
-        <div role="status" className="mt-4 space-y-1 rounded-md bg-muted p-3 text-sm tabular-nums">
+        <div role="status" className="mt-4 space-y-1 rounded-(--panel-radius) bg-muted px-(--panel-padding) py-(--item-padding) text-sm tabular-nums">
           {result.kind === "ignored" ? (
             t(`purchasing.checks.${result.reason}`)
           ) : (

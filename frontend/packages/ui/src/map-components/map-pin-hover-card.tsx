@@ -29,7 +29,7 @@ export function MapPinHoverCard({ pin, layer, className }: MapPinHoverCardProps)
   return (
     <div
       className={cn(
-        "w-56 rounded-xl border border-border bg-card text-card-foreground shadow-lg ring-1 ring-foreground/5",
+        "w-56 rounded-(--panel-radius) border border-border bg-card text-card-foreground shadow-lg ring-1 ring-foreground/5",
         className
       )}
     >

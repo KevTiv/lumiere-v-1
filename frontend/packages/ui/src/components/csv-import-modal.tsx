@@ -265,7 +265,7 @@ export function CsvImportModal({
                 </p>
               ) : null}
               {review && !sourceScopeChanged ? <AccountingImportReview review={review} reviewed={reviewed} onReviewedChange={setReviewed} /> : null}
-              <div className="min-w-0 rounded-md border">
+              <div className="min-w-0 rounded-(--panel-radius) border">
                 <Table bounded viewportLabel={t("common.importAssistant.preview")}>
                   <TableHeader>
                     <TableRow>

@@ -106,7 +106,7 @@ export const StoredDashboardView = forwardRef<HTMLDivElement, StoredDashboardVie
         resolution.state === "unavailable")
     ) {
       return (
-        <div className="rounded-md border border-destructive/35 bg-destructive/5 p-3" role="alert" data-testid={`${testId}-${resolution.state}`}>
+        <div className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding)" role="alert" data-testid={`${testId}-${resolution.state}`}>
           <p className="text-sm font-medium">Dashboard data cannot be rendered.</p>
           <p className="text-sm text-muted-foreground">{firstIssue?.message}</p>
         </div>
@@ -125,7 +125,7 @@ export const StoredDashboardView = forwardRef<HTMLDivElement, StoredDashboardVie
       <div ref={ref} data-testid={testId}>
         {resolution.state === "invalid-definition" ? (
           <div
-            className="mb-3 rounded-md border border-destructive/35 bg-destructive/5 p-3"
+            className="mb-(--section-gap) rounded-(--panel-radius) border border-destructive/35 bg-destructive/5 px-(--panel-padding) py-(--item-padding)"
             role="alert"
             data-testid={`${testId}-invalid-definition`}
           >
@@ -134,7 +134,7 @@ export const StoredDashboardView = forwardRef<HTMLDivElement, StoredDashboardVie
           </div>
         ) : null}
         {resolution.state === "partial" ? (
-          <div className="mb-3 rounded-md border border-warning/35 bg-warning/8 p-3" role="status" data-testid={`${testId}-partial`}>
+          <div className="mb-(--section-gap) rounded-(--panel-radius) border border-warning/35 bg-warning/8 px-(--panel-padding) py-(--item-padding)" role="status" data-testid={`${testId}-partial`}>
             <p className="text-sm font-medium">Dashboard data is partial.</p>
             <p className="text-sm text-muted-foreground">{firstIssue?.message}</p>
           </div>

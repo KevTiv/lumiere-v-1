@@ -150,13 +150,13 @@ export function ExplainPopover({
         </PopoverHeader>
 
         {formula && (
-          <div className="rounded-md border border-border/60 bg-muted/50 px-2.5 py-1.5 font-mono text-[11px] leading-snug text-foreground">
+          <div className="rounded-md border border-border bg-muted/50 px-2.5 py-1.5 font-mono text-[11px] leading-snug text-foreground">
             {formula}
           </div>
         )}
 
         {details && details.length > 0 && (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-border/60 pt-2.5 text-xs">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t border-divider pt-2.5 text-xs">
             {details.map((item) => (
               <React.Fragment key={item.label}>
                 <dt className="text-muted-foreground">{item.label}</dt>
@@ -167,7 +167,7 @@ export function ExplainPopover({
         )}
 
         {learnMoreHref && (
-          <div className="border-t border-border/60 pt-2">
+          <div className="border-t border-divider pt-2">
             <Link
               href={learnMoreHref}
               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -325,7 +325,7 @@ export function BlockerPopover({
         )}
 
         {actionLabel && (actionHref || onAction) && (
-          <div className="border-t border-border/60 pt-2">
+          <div className="border-t border-divider pt-2">
             {actionHref ? (
               <Link
                 href={actionHref}

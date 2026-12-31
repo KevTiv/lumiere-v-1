@@ -140,7 +140,7 @@ export function HistoryFieldDiff({
   return (
     <dl
       className={cn(
-        'min-w-0 overflow-hidden rounded-md border border-border divide-y divide-border',
+        'min-w-0 overflow-hidden rounded-(--panel-radius) border border-border divide-y divide-border',
         className,
       )}
       data-testid="history-field-diff"
