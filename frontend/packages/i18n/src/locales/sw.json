@@ -68,7 +68,6 @@
       "title": "Muhtasari wa fedha",
       "description": "Elewa namba, kisha chukua hatua kwa yanayohitaji umakini.",
       "insightsTitle": "Maarifa ya uhasibu",
-      "queuesTitle": "Foleni za vitendo",
       "sections": "Sehemu za muhtasari wa uhasibu",
       "currency": "Sarafu ya uchambuzi",
       "currencyUnavailable": "Sarafu haipatikani",
@@ -78,7 +77,7 @@
       "utcHint": "Siku za kalenda ya UTC; leo bado inaendelea.",
       "openInvoices": "Salio la ankara ambazo hazijalipwa",
       "openBills": "Salio la bili ambazo hazijalipwa",
-      "currentBalanceHint": "Salio la sasa la hati zilizorekodiwa, bila kutegemea kiteuzi cha kipindi.",
+      "currentBalanceHint": "Salio ambalo halijalipwa kufikia leo",
       "postedInvoices": "Jumla ya ankara zilizorekodiwa",
       "postedBills": "Jumla ya bili zilizorekodiwa",
       "cashPosition": "Hali ya fedha taslimu",
@@ -170,7 +169,6 @@
       "bankSummaryHint": "Kagua ulinganishaji wa taarifa za benki",
       "workspace": "Eneo la kazi la kampuni",
       "title": "Uhasibu",
-      "deskTitle": "Dawati lako la uhasibu",
       "currency": "Sarafu",
       "currencyUnspecified": "Sarafu haijabainishwa",
       "activityTitle": "Shughuli za hati",
@@ -16548,7 +16546,6 @@
       "rowsLoaded_other": "Safu mlalo {{count}} zimepakiwa"
     },
     "ownerReports": {
-      "title": "Ripoti za mmiliki",
       "description": "Ripoti za kila siku zilizopangwa na kulengwa kwa wamiliki wa biashara.",
       "companyLabel": "Kampuni",
       "companyPlaceholder": "Chagua kampuni…",
@@ -17083,7 +17080,6 @@
       }
     },
     "pivot": {
-      "title": "Kichanganuzi cha pivot",
       "description": "Chunguza data ya urari wa majaribio ukitumia fasili za jedwali egemeo zilizohifadhiwa na uhamishe kwenda Excel.",
       "sourceReport": "Ripoti chanzo ya kifedha",
       "sourceReportPlaceholder": "Chagua ripoti iliyozalishwa",
@@ -22638,7 +22634,7 @@
     "lastDays": "Siku {{count}} zilizopita",
     "comparedWith": "ikilinganishwa na",
     "utc": "Siku za kalenda ya UTC; leo bado inaendelea.",
-    "currentHint": "Hali ya sasa, haitegemei kiteuzi cha kipindi.",
+    "currentHint": "Kufikia leo",
     "previous": "Kipindi kilichopita",
     "noBaseline": "Hakuna kipimo cha msingi cha kipindi kilichopita",
     "vsPrevious": "ukilinganisha na kipindi kilichopita",
@@ -22650,7 +22646,7 @@
     "state": "Hali",
     "zero": "Kiasi chote au hesabu zote katika uteuzi huu ni sifuri.",
     "viewData": "Tazama data ya chati",
-    "distributionHint": "Idadi ya sasa ya rekodi kulingana na hali, haitegemei kiteuzi cha kipindi. Wigo wa kampuni na uteuzi wowote wa sarafu bado unatumika.",
+    "distributionHint": "Rekodi katika kila hali kufikia leo, kwa kampuni hii na sarafu hii.",
     "queueHint": "Kazi ya sasa katika wigo uliochaguliwa. Chagua foleni ili kukagua rekodi zake halisi; kubadilisha kipindi cha uchambuzi hakubadilishi foleni.",
     "firstFive": "Hakiki: hadi rekodi tano, zikiwa zimepangwa kwa ID halisi ya rekodi. Vinjari eneo la kazi kwa orodha kamili.",
     "queueEmpty": "Hakuna rekodi katika uteuzi huu.",

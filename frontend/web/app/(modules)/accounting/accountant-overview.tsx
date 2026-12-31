@@ -8,7 +8,7 @@ import { Badge } from "@lumiere/ui/components/badge"
 import { Button } from "@lumiere/ui/components/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
-import { paymentMinorUnitsText } from "@lumiere/erp-shared/payment-allocation-projection"
+import { useCurrencyText } from "@lumiere/ui/lib/currency-context"
 import { invoiceRecordHref } from "./invoice-record"
 import { AccountantInsights } from "./accountant-insights"
 import { useHistoryPeriod } from "@/lib/use-history-period"
@@ -35,6 +35,7 @@ export interface AccountantOverviewProps {
 export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreateBill, onCreateJournalEntry, onOpenBankLine, now, postedActivity }: AccountantOverviewProps) {
   const { t } = useTranslation()
   const tr = (key: string, defaultValue: string) => t(`accounting.overview.${key}`, { defaultValue })
+  const moneyText = useCurrencyText()
   const [historyPeriod, setHistoryPeriod, invalidPeriod] = useHistoryPeriod()
   const model = useMemo(() => buildAccountantOverview(data, now, historyPeriod), [data, now, historyPeriod])
   const [selectedQueue, setSelectedQueue] = useState<OverviewQueueKey>("overdue")
@@ -99,9 +100,8 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
     if (collection.state.status !== "ready") return <p className="text-sm text-muted-foreground" role="status">{stateText(collection)}</p>
     const totals = overviewMoneyTotals(collection.rows, data.currencies)
     if (!totals.length) return <p className={large ? "text-xl font-medium tracking-tight" : "text-sm text-muted-foreground"}>{empty}</p>
-    return <div className="space-y-1">{totals.map((total) => <p key={total.currencyId} className={large ? `${workspaceStyles.metricValue} flex flex-wrap items-baseline gap-x-2 break-words text-(length:--metric-size) leading-tight` : "text-sm tabular-nums"}>
-      {new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 }).format(total.amount)}
-      <span className={large ? "text-xs font-normal tracking-normal text-muted-foreground" : "ml-1 text-xs text-muted-foreground"}>{currencyLabel(total)}</span>
+    return <div className="space-y-1">{totals.map((total) => <p key={total.currencyId} className={large ? `${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight` : "text-sm tabular-nums"}>
+      {moneyText(total.amount, currencyLabel(total))}
     </p>)}</div>
   }
   function currencyLabel(total: { currencyId: string; currencyLabel: string }): string {
@@ -113,10 +113,10 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
     if (row.allocationBalance) {
       const balance = row.allocationBalance
       const currency = data.currencies.rows.find((candidate) => String(candidate.id) === balance.currencyId)
-      return `${paymentMinorUnitsText(balance.remainingMinor, balance.decimalPlaces)} ${String(currency?.code ?? currency?.name ?? `${tr("currency", "Currency")} #${balance.currencyId}`)}`
+      return moneyText(Number(balance.remainingMinor) / 10 ** balance.decimalPlaces, String(currency?.code ?? currency?.name ?? `${tr("currency", "Currency")} #${balance.currencyId}`))
     }
     const totals = overviewMoneyTotals([row], data.currencies, residual ? overviewResidual : (record) => overviewNumber(record.amountTotal ?? record.amount_total ?? record.amount))
-    return totals.map((total) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(total.amount)} ${currencyLabel(total)}`).join(", ")
+    return totals.map((total) => moneyText(total.amount, currencyLabel(total))).join(", ")
   }
   function recordLink(row: OverviewRow, key: OverviewQueueKey): string | undefined {
     if (["overdue", "bills-due", "draft-invoices", "draft-bills"].includes(key)) return invoiceRecordHref({ id: row.id, moveType: row.moveType ?? row.move_type })
@@ -139,21 +139,11 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
       </div>
     )}
 
-    <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-      {[
-        ["financial-overview-title", t("accounting.insights.title")],
-        ["accounting-insights-title", t("accounting.insights.insightsTitle")],
-        ["insight-aging", t("operationalWorkspaces.p1.agingShortcut", { defaultValue: "Aging and cash outlook" })],
-      ].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-primary underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
-    </nav>
-
-    <h2 id="accountant-action-queues" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.queuesTitle")}</h2>
-
     <div className="grid gap-(--section-gap) xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
       <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-attention-title">
         <div className="space-y-3 px-4 py-3 xl:space-y-0 xl:border-b xl:px-5 xl:py-4">
           <div className="flex items-center justify-between gap-3">
-            <h3 id="accountant-attention-title" className="font-semibold leading-6">{tr("attention", "Needs attention")}</h3>
+            <h2 id="accountant-attention-title" className="font-semibold leading-6">{tr("attention", "Needs attention")}</h2>
             <span id="accountant-selected-queue-status" className="flex xl:hidden">{queueStatus(selectedQueue)}</span>
           </div>
           <div className="xl:hidden">
@@ -192,7 +182,7 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
 
       <section id="accountant-queue-records" className="flex min-w-0 flex-col overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-queue-title" aria-live="polite">
         <div className="border-b px-4 py-3 xl:px-5 xl:py-4">
-          <h3 id="accountant-queue-title" className="font-semibold leading-6">{activeDef.label}</h3>
+          <h2 id="accountant-queue-title" className="font-semibold leading-6">{activeDef.label}</h2>
           <p className="mt-1 text-xs leading-4 text-muted-foreground">{activeDef.hint}</p>
         </div>
         <div className="flex-1">
@@ -216,6 +206,14 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
         </div>
       </section>
     </div>
+
+    <nav aria-label={t("accounting.insights.sections")} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      {[
+        ["financial-overview-title", t("accounting.insights.title")],
+        ["accounting-insights-title", t("accounting.insights.insightsTitle")],
+        ["insight-aging", t("operationalWorkspaces.p1.agingShortcut", { defaultValue: "Aging and cash outlook" })],
+      ].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-primary underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
+    </nav>
 
     {postedActivity}
 

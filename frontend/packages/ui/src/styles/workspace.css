@@ -97,6 +97,44 @@
   display: none;
 }
 
+/* On phones a tab row is one line that scrolls sideways; a faded edge says there are more tabs. */
+@media (width < 40rem) {
+  .ui-tab-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 2rem;
+    scrollbar-width: none;
+    --fade-start: 0px;
+    --fade-end: 0px;
+    mask-image: linear-gradient(to right, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
+  }
+  .ui-tab-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .ui-tab-strip[data-more-start] {
+    --fade-start: 2rem;
+  }
+  .ui-tab-strip[data-more-end] {
+    --fade-end: 2rem;
+  }
+  .ui-tab-strip > * {
+    flex: none;
+    max-width: none;
+    margin-block-end: 0;
+    white-space: nowrap;
+  }
+  .ui-tab-strip > * > span {
+    white-space: inherit;
+  }
+  /* The strip clips anything drawn outside it, so the ring goes inside. */
+  .ui-tab-strip > :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+}
+
 /* Container-query collapse for narrow list toolbars:
  * - Search narrows cleanly on medium widths so status segments & filters stay single-row.
  * - On very narrow widths, filter/toolbar button text labels visually collapse (keeping icons & count badges).
