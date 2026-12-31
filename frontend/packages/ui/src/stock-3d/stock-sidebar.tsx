@@ -74,7 +74,7 @@ export function StockSidebar() {
 
       {/* Low stock alert */}
       {lowStockItems.length > 0 && (
-        <div className="rounded-lg border border-destructive/25 bg-destructive/10 p-3">
+        <div className="rounded-lg border border-destructive/35 bg-destructive/10 p-3">
           <div className="mb-2 flex items-center gap-2 text-destructive">
             <AlertTriangle className="h-4 w-4" />
             <span className="text-sm font-medium">{t('ui.stock3d.sidebar.lowStockAlert')}</span>

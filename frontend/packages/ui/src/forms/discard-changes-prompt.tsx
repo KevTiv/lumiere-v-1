@@ -15,7 +15,7 @@ export function DiscardChangesPrompt({ onKeep, onDiscard }: { onKeep: () => void
       aria-labelledby={`${id}-title`}
       aria-describedby={`${id}-description`}
       data-testid="discard-changes-dialog"
-      className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/25 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
+      className="flex flex-wrap items-center justify-between gap-3 border-b border-destructive/35 bg-destructive/5 px-4 py-3 sm:px-(--modal-padding-inline)"
     >
       <div className="min-w-0 space-y-0.5">
         <p id={`${id}-title`} className="text-sm font-medium text-foreground">

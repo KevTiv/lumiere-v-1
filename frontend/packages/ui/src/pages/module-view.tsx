@@ -768,7 +768,7 @@ export function ModuleView({
                           className={cn(
                             "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3",
                             historyFilter.status === "invalid"
-                              ? "border-destructive/30 bg-destructive/5 py-2 text-sm text-destructive"
+                              ? "border-destructive/35 bg-destructive/5 py-2 text-sm text-destructive"
                               : "border-border bg-muted/40 py-1.5 text-xs text-muted-foreground",
                           )}
                           role={historyFilter.status === "invalid" ? "alert" : "status"}

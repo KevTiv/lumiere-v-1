@@ -107,7 +107,7 @@ function AccountingClientLoaded(props: AccountingClientLoadedProps) {
         <p>Select an active company to open the accounting workspace.</p>
         <a
           href="/settings?section=finance-setup"
-          className="inline-flex min-h-(--control-height) items-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
+          className="inline-flex min-h-(--control-height) items-center rounded-(--control-radius) bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Complete Finance setup
         </a>
