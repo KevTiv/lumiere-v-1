@@ -12,6 +12,7 @@ import { Label } from "@lumiere/ui/components/label"
 import { redirectToWorkOsSignInForPasswordReset } from "@/app/actions/workos-auth"
 
 import { useWorkOsAuthMode } from '@/lib/auth-mode-context'
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export default function ResetPasswordPage() {
   const useWorkOsAuth = useWorkOsAuthMode()
@@ -97,7 +98,7 @@ export default function ResetPasswordPage() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <ValidatedForm onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="password">{t("auth.fields.newPassword")}</Label>
             <Input
@@ -133,7 +134,7 @@ export default function ResetPasswordPage() {
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading ? t("auth.resetPassword.submitting") : t("auth.resetPassword.submit")}
           </Button>
-        </form>
+        </ValidatedForm>
       </CardContent>
 
       <CardFooter className="justify-center">

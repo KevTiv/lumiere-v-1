@@ -5269,7 +5269,8 @@
       "invalidFormat": "Format non valide",
       "invalidEmail": "Adresse e-mail non valide",
       "invalidUrl": "Adresse web non valide",
-      "invalidNumber": "Saisissez un nombre"
+      "invalidNumber": "Saisissez un nombre",
+      "wholeNumber": "Saisissez un nombre entier"
     },
     "form": {
       "unavailableSelection": "Sélection indisponible : {{value}}",

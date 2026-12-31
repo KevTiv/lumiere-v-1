@@ -27,6 +27,7 @@ import {
   type LedgerSourceLink,
   type LedgerSourceScope,
 } from "./ledger-source-links"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 function sheetFile(mime: unknown): boolean {
   if (typeof mime !== "string") return false
@@ -210,7 +211,7 @@ export function LedgerSourceAttach({
   }
 
   return (
-    <form className="min-w-0 space-y-3 rounded-md border p-3" onSubmit={submit}>
+    <ValidatedForm className="min-w-0 space-y-3 rounded-md border p-3" onSubmit={submit}>
       {candidates.isError || workbook.isError ? (
         <p role="alert">{t("businessHistory.sourcesError")}</p>
       ) : null}
@@ -404,6 +405,6 @@ export function LedgerSourceAttach({
           onOpenChange={setShowPreview}
         />
       ) : null}
-    </form>
+    </ValidatedForm>
   )
 }

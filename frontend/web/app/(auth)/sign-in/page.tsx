@@ -16,6 +16,7 @@ import { phCapture, phCaptureException } from "@/lib/posthog-browser"
 
 import { safeAuthReturnTo } from '@/lib/auth-mode'
 import { useWorkOsAuthMode } from '@/lib/auth-mode-context'
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 
 export default function SignInPage() {
@@ -80,7 +81,7 @@ export default function SignInPage() {
           </p>
         )}
         {!useWorkOsAuth && (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <ValidatedForm onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">{t("auth.fields.email")}</Label>
             <Input
@@ -114,7 +115,7 @@ export default function SignInPage() {
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
             {loading ? t("auth.signIn.submitting") : t("auth.signIn.submit")}
           </Button>
-          </form>
+          </ValidatedForm>
         )}
 
         {useWorkOsAuth && (

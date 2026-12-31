@@ -32,6 +32,7 @@ import {
   type GrantDurationDays,
   type PersonalGrantStatus,
 } from "./symbolic-expense-consent"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 type Props = {
   scope: ReviewScope
@@ -289,7 +290,7 @@ export function SymbolicExpenseConsent({
       )}
 
       {consent.canConfigureEndpoints && editor && (
-        <form
+        <ValidatedForm
           aria-labelledby={`${formId}-heading`}
           onSubmit={handleSaveEndpoint}
           className="min-w-0 space-y-3 rounded-md border bg-muted/30 p-3 sm:p-4"
@@ -395,7 +396,7 @@ export function SymbolicExpenseConsent({
               {editor.mode === "create" ? "Save endpoint registration" : "Update endpoint registration"}
             </Button>
           </div>
-        </form>
+        </ValidatedForm>
       )}
 
       {consent.endpoints.length === 0 ? (

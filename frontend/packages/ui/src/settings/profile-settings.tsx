@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { AppearancePicker } from "../components/appearance-picker"
 import { useTranslation, languageOptions, languagePreference, profileLanguage, type DisplayLanguage, type LoanwordLanguage } from "@lumiere/i18n"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 interface ProfileSettingsProps {
   section: "profile" | "appearance"
@@ -65,7 +66,7 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
           </CardHeader>
           <CardContent className="space-y-4">
             {isLoading ? <p role="status">{t("settings.profile.loading")}</p> : profile ? (
-              <form key={`${profile.name}:${profile.timezone}`} className="space-y-4" onSubmit={async event => {
+              <ValidatedForm key={`${profile.name}:${profile.timezone}`} className="space-y-4" onSubmit={async event => {
                 event.preventDefault()
                 const form = new FormData(event.currentTarget)
                 setProfileError(null)
@@ -95,7 +96,7 @@ export function ProfileSettings({ section }: ProfileSettingsProps) {
                 {profileError && <p role="alert" className="text-sm text-destructive">{profileError}</p>}
                 {saved && <p role="status" className="text-sm">{t("settings.profile.saveSuccess")}</p>}
                 <div className="flex justify-end"><Button type="submit" disabled={saveProfile.isPending}>{t('settings.profile.saveChanges')}</Button></div>
-              </form>
+              </ValidatedForm>
             ) : <p role="alert">{t("settings.profile.loadError")}</p>}
           </CardContent>
         </Card>

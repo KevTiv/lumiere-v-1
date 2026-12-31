@@ -63,6 +63,7 @@ import {
   updateOrgMemberDetailsForm,
   updateOrgMemberRoleForm,
 } from "../lib/settings-platform-form-configs"
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 function identityHexForAssign(value: string): string {
   const normalized = value.trim().replace(/^0x/i, "").toLowerCase()
@@ -437,7 +438,7 @@ export function UserManagement() {
             </DialogDescription>
           </ErpModalHeader>
           {memberGuard.discardPrompt}
-          <form
+          <ValidatedForm
             onSubmit={(event) => {
               event.preventDefault()
               void handleSaveUser(new FormData(event.currentTarget))
@@ -536,7 +537,7 @@ export function UserManagement() {
                 {editingUser ? t("settings.users.saveChanges") : t("settings.users.createUser")}
               </Button>
             </ErpModalFooter>
-          </form>
+          </ValidatedForm>
         </ErpModalContent>
       </Dialog>
 

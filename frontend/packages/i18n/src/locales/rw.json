@@ -5269,7 +5269,8 @@
       "invalidFormat": "Imiterere ntiyemewe",
       "invalidEmail": "Aderesi ya imeyili ntiyemewe",
       "invalidUrl": "Aderesi y’urubuga ntiyemewe",
-      "invalidNumber": "Andika umubare"
+      "invalidNumber": "Andika umubare",
+      "wholeNumber": "Andika umubare wuzuye"
     },
     "form": {
       "unavailableSelection": "Ibyatoranyijwe ntibihari: {{value}}",

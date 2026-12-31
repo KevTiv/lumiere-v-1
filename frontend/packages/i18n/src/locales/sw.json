@@ -5269,7 +5269,8 @@
       "invalidFormat": "Umbizo si sahihi",
       "invalidEmail": "Anwani ya barua pepe si sahihi",
       "invalidUrl": "Anwani ya tovuti si sahihi",
-      "invalidNumber": "Weka nambari"
+      "invalidNumber": "Weka nambari",
+      "wholeNumber": "Weka nambari kamili"
     },
     "form": {
       "unavailableSelection": "Chaguo halipatikani: {{value}}",

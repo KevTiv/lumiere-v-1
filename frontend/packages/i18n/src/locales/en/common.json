@@ -147,7 +147,8 @@
       "invalidFormat": "Invalid format",
       "invalidEmail": "Invalid email address",
       "invalidUrl": "Invalid web address",
-      "invalidNumber": "Enter a number"
+      "invalidNumber": "Enter a number",
+      "wholeNumber": "Enter a whole number"
     },
     "form": {
       "unavailableSelection": "Unavailable selection: {{value}}",
