@@ -35,12 +35,18 @@ test("Turbopack keeps framework React resolution instead of forcing workspace pa
   assert.ok(config.turbopack?.root)
 })
 
-test("private ERP responses discourage indexing without caching private data", async () => {
+test("private ERP responses discourage indexing and restrict framing and sniffing", async () => {
   assert.ok(nextConfig.headers)
   const headers = await nextConfig.headers()
   assert.deepEqual(headers, [{
     source: '/:path*',
-    headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
+    headers: [
+      { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+      { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+    ],
   }])
 })
 

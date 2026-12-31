@@ -2912,6 +2912,9 @@ pub fn apply_reconciliation_rules(
         .id()
         .find(&line.statement_id)
         .ok_or("Parent statement not found")?;
+    if line.organization_id != organization_id || statement.organization_id != organization_id {
+        return Err("Statement line does not belong to this organization".to_string());
+    }
 
     let history_before = ctx
         .db

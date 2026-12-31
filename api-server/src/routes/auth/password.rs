@@ -45,7 +45,11 @@ pub(super) async fn signin(
     let email = normalized_auth_email(&body.email)?;
     let cred = find_credential_by_email(&state, &email)
         .await?
-        .ok_or(ApiError::InvalidEmailOrPassword)?;
+        .ok_or_else(|| {
+            // Never log the submitted address: it is personal data and may be mistyped.
+            tracing::warn!(target: "api_server::auth", reason = "unknown_account", "password sign-in failed");
+            ApiError::InvalidEmailOrPassword
+        })?;
 
     let ph = cred.password_hash.as_deref().unwrap_or("");
     if ph.is_empty() {
@@ -54,6 +58,12 @@ pub(super) async fn signin(
 
     let ok = verify_native_password(body.password, ph.to_owned()).await?;
     if !ok {
+        tracing::warn!(
+            target: "api_server::auth",
+            reason = "wrong_password",
+            user = %cred.platform_user_id,
+            "password sign-in failed"
+        );
         return Err(ApiError::InvalidEmailOrPassword);
     }
 

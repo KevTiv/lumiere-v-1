@@ -178,11 +178,15 @@ pub fn create_data_classification_rule(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "data_classification_rule", "create")?;
 
-    ctx.db
+    let classification = ctx
+        .db
         .data_classification()
         .id()
         .find(&params.classification_id)
         .ok_or("Data classification not found")?;
+    if classification.organization_id != organization_id {
+        return Err("Data classification does not belong to this organization".to_string());
+    }
 
     let row = ctx
         .db

@@ -1327,6 +1327,9 @@ pub fn update_company_hierarchy(
         .ok_or("Company not found")?;
 
     check_permission(ctx, company.organization_id, "company", "write")?;
+    if let Some(parent_id) = params.parent_id {
+        require_company_in_organization(ctx, company.organization_id, parent_id)?;
+    }
 
     let history_before = native_row_snapshot(&company)?;
     ctx.db.company().id().update(Company {
