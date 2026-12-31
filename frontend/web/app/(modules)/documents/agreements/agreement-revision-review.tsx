@@ -86,7 +86,7 @@ function RevisionDiff({ from, to }: { from: AgreementRevision; to: AgreementRevi
   return (
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{t("recordChanges.title")} ({fields.length})</h3>
+        <h3 className="text-sm font-semibold">{t("recordChanges.title")} ({fields.length})</h3>
         {comparison.hasMaterialChanges && <Badge variant="warning">{t("documents.revisions.materialChanges")}</Badge>}
       </div>
       <ChangeReview
@@ -108,9 +108,9 @@ export function AgreementRevisionReview({ revisions }: { revisions: AgreementRev
   const earlier = to ? ordered.filter(rev => rev.revisionNumber < to.revisionNumber) : []
   const from = earlier.find(rev => rev.revisionNumber === base) ?? earlier.at(-1)
   const activity = (
-    <ol className="divide-y rounded-md border text-sm wrap-anywhere">
+    <ol className="divide-y rounded-(--panel-radius) border text-sm wrap-anywhere">
       {ordered.map(rev => (
-        <li key={rev.revisionNumber} className="space-y-1 p-3">
+        <li key={rev.revisionNumber} className="space-y-1 px-(--panel-padding) py-(--item-padding)">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong className="font-medium">{t("documents.revisions.revision", { number: rev.revisionNumber })}</strong>
             <code className="text-xs text-muted-foreground">{rev.contentHash.slice(0, 12)}</code>

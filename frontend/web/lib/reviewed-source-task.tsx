@@ -8,6 +8,7 @@ import { apiFetch } from "./api-fetch"
 import type { ReviewDetail } from "./import-review-model"
 import { importTaskHref } from "./import-task-navigation"
 import { connectionTaskId, reviewedSources } from "./reviewed-source"
+import { OptionSelect } from "@lumiere/ui/components/option-select"
 
 const labels = {
   open: [
@@ -154,17 +155,16 @@ function SourcePicker({
     }
   }
   return (
-    <div className="grid gap-3 rounded-lg border p-3">
+    <div className="grid gap-3 rounded-(--panel-radius) border p-(--panel-padding)">
       <p>{label("explain")}</p>
       {sources.map(({ key, file, choices }) => (
         <label key={key} className="grid min-w-0 gap-1 break-all">
           {file}
-          <select
-            className="rounded border bg-background p-2"
+          <OptionSelect
             disabled={busy || disabled}
             value={selected[key] ?? ""}
-            onChange={(event) => {
-              setSelected({ ...selected, [key]: event.target.value })
+            onValueChange={(value) => {
+              setSelected({ ...selected, [key]: value })
               setFailed(false)
             }}
           >
@@ -174,7 +174,7 @@ function SourcePicker({
                 #{documentId} · v{versionId}
               </option>
             ))}
-          </select>
+          </OptionSelect>
         </label>
       ))}
       <Button type="button" className="w-fit" disabled={!ready} onClick={save}>

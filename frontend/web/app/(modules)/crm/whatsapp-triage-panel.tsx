@@ -118,7 +118,7 @@ export function WhatsAppTriagePanel({
 
   return (
     <section
-      className="min-w-0 space-y-3 rounded-md border p-3"
+      className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       aria-label={t("crm.whatsapp.exceptions", "Incoming exceptions")}
     >
       <p className="text-sm text-muted-foreground">
@@ -134,7 +134,7 @@ export function WhatsAppTriagePanel({
       )}
       <ul className="max-h-80 space-y-3 overflow-y-auto">
         {items.map((item) => (
-          <li key={item.id} className="space-y-2 rounded border p-2">
+          <li key={item.id} className="space-y-2 rounded-(--panel-radius) bg-muted/30 p-2">
             <p className="break-words text-sm">
               {item.sender ?? "—"} · {item.kind} · {item.state}
             </p>

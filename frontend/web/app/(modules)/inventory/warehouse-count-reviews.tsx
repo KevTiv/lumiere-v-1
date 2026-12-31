@@ -149,9 +149,9 @@ function AssignedCounts(scope: Scope & { intentId?: string }) {
   if (status === "revoked") return <p role="alert">{t("inventory.warehouseWorkspace.scopeChanged")}</p>
   const title = t("inventory.offlineWarehouse.reviews")
   return (
-    <section aria-label={title} className="min-w-0 space-y-2 rounded-lg border p-3 text-sm">
+    <section aria-label={title} className="min-w-0 space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       <header className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">{title}</h3>
+        <h3 className="font-semibold">{title}</h3>
         <Button
           type="button"
           size="sm"

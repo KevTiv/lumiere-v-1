@@ -113,9 +113,9 @@ export function HistoryImportPanel({ scope, contacts, sources, onImport }: Props
           defaultValue: "Company {{company}} will receive {{count}} messages and {{files}} files. Staff with history access in this company can read the original text, sender, time and proposed fields and download files that pass a malware scan.",
           company: scope.companyId, count: review.messages.length, files,
         })}</p>
-        <ul className="max-h-64 divide-y overflow-auto rounded-lg border">
+        <ul className="max-h-64 divide-y overflow-auto rounded-(--panel-radius) border">
           {review.messages.slice(page * PAGE, (page + 1) * PAGE).map((item, index) => (
-            <li className="space-y-1 p-3" key={index}>
+            <li className="space-y-1 px-(--panel-padding) py-(--item-padding)" key={index}>
               <p className="font-medium">{item.sender} · {item.timestamp}</p>
               <p dir="auto" className="whitespace-pre-wrap">{item.text}</p>
               {item.attachment && <p>{item.attachment.name}</p>}
@@ -124,7 +124,7 @@ export function HistoryImportPanel({ scope, contacts, sources, onImport }: Props
           ))}
         </ul>
         <HistoryPager page={page} hasNext={(page + 1) * PAGE < review.messages.length} change={setPage} />
-        <label className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3">
+        <label className="flex items-start gap-2 rounded-(--control-radius) border bg-muted/40 px-(--panel-padding) py-(--item-padding)">
           <input type="checkbox" className="mt-1" checked={authorized} onChange={event => setAuthorized(event.target.checked)} />
           {t("messages.history.authorization", { defaultValue: "I am authorized to share these selected messages and files with this company and have checked them for sensitive information." })}
         </label>
@@ -202,12 +202,12 @@ export function HistoryImportPanel({ scope, contacts, sources, onImport }: Props
         </Button>
       )}
       {!matches.length && <p role="status">{t("messages.history.emptySearch", { defaultValue: "No matching messages." })}</p>}
-      <ul className="max-h-80 divide-y overflow-auto rounded-lg border" key={page}>
+      <ul className="max-h-80 divide-y overflow-auto rounded-(--panel-radius) border" key={page}>
         {visible.map(index => {
           const row = archive.messages[index]!
           return (
             <li key={index}>
-              <label className="flex cursor-pointer items-start gap-3 p-3 has-checked:bg-muted/50">
+              <label className="flex cursor-pointer items-start gap-3 px-(--panel-padding) py-(--item-padding) has-checked:bg-muted/50">
                 <input type="checkbox" className="mt-1" checked={selection.has(index)}
                   disabled={!selection.has(index) && selection.size >= MAX_MESSAGES}
                   onChange={event => select([index], event.target.checked)} />

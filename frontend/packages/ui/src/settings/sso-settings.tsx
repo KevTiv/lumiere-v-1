@@ -18,7 +18,7 @@ export function SsoSettings() {
   return (
     <div className="space-y-(--group-gap)" data-testid="sso-settings">
       <div>
-        <h3 className="text-lg font-medium">{t("settings.sso.title")}</h3>
+        <h3 className="text-base font-semibold">{t("settings.sso.title")}</h3>
         <p className="text-sm text-muted-foreground mt-1">{t("settings.sso.description")}</p>
       </div>
 

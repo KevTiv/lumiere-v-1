@@ -8,8 +8,8 @@ import type { ModuleDataState } from '../lib/module-data-state';
 import { Button } from '../components/button';
 import { Input } from '../components/input';
 import { ModuleDataNotice } from '../pages/module-data-notice';
-import { formatInvoiceMoney } from './invoice-document';
-import { accountingCurrencySummaries, accountingListMoney, type AccountingListCurrencyOption } from './accounting-list-display';
+import { useCurrencyFormat } from '../lib/currency-context';
+import { accountingCurrencySummaries, accountingListMoney, listMoney, type AccountingListCurrencyOption } from './accounting-list-display';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/select"
 
 export type CollectionsAge = 'all' | '1-30' | '31-60' | '61-90' | '90+';
@@ -47,6 +47,7 @@ export interface CollectionsWorkspaceProps {
 
 /** A collection action always enters the exact invoice's reviewed single-message queue flow. */
 export function CollectionsWorkspace({ invoices, scope, currencyOptions = [], dataState, canReview, onReviewReminder, now }: CollectionsWorkspaceProps) {
+  const { locale } = useCurrencyFormat();
   const [search, setSearch] = useState('');
   const [age, setAge] = useState<CollectionsAge>('all');
   const ready = dataState.status === 'ready';
@@ -56,7 +57,7 @@ export function CollectionsWorkspace({ invoices, scope, currencyOptions = [], da
     && `${row.invoice.name ?? ''} ${row.invoice.invoicePartnerDisplayName ?? ''}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   const summaries = accountingCurrencySummaries(visible.map((row) => row.invoice), currencyOptions);
   return <section className="space-y-4" aria-label="Collections workspace">
-    <div><h2 className="text-lg font-semibold">Collections</h2><p className="mt-1 text-sm text-muted-foreground">Review overdue customer invoices and prepare one reminder at a time. Each reminder requires a recipient and an exact message review before queueing.</p></div>
+    <div><h2 className="text-base font-semibold">Collections</h2><p className="mt-1 text-sm text-muted-foreground">Review overdue customer invoices and prepare one reminder at a time. Each reminder requires a recipient and an exact message review before queueing.</p></div>
     <ModuleDataNotice state={dataState} />
     {dataState.status === 'loading' ? <p role="status">Loading overdue invoices…</p> : null}
     {ready ? <>
@@ -79,10 +80,10 @@ export function CollectionsWorkspace({ invoices, scope, currencyOptions = [], da
           <SelectItem value={"90+"}>Over 90 days</SelectItem>
         </SelectContent>{" "}
       </Select></div>
-      <div className="flex flex-wrap gap-3" aria-label="Overdue balance by currency">{summaries.map((group) => <div key={group.key} className="rounded-lg border p-3 text-sm"><p className="text-muted-foreground">{group.label}</p><p className="mt-1 font-medium">{group.residual === null ? 'Balance unavailable' : formatInvoiceMoney(group.residual, group.currency)} outstanding</p></div>)}</div>
+      <div className="flex flex-wrap gap-3" aria-label="Overdue balance by currency">{summaries.map((group) => <div key={group.key} className="rounded-(--panel-radius) border p-(--panel-padding) text-sm"><p className="text-muted-foreground">{group.label}</p><p className="mt-1 font-medium">{group.residual === null ? 'Balance unavailable' : listMoney(group.residual, group.currency, locale)} outstanding</p></div>)}</div>
       <p className="text-sm text-muted-foreground">{visible.length} overdue invoice{visible.length === 1 ? '' : 's'}. Balances remain separate by currency.</p>
       {!canReview ? <p role="status" className="text-sm">Invoice and email review access is required to prepare reminders.</p> : null}
-      {visible.length === 0 ? <p className="rounded-lg border p-5 text-sm">No overdue invoices match this view.</p> : <ul className="space-y-3">{visible.map(({ invoice, daysOverdue, dueDate }) => <li key={String(invoice.id)} className="flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4"><div className="min-w-0"><p className="font-medium break-words">{invoice.name || `Invoice #${invoice.id}`}</p><p className="break-words text-sm text-muted-foreground">{invoice.invoicePartnerDisplayName || 'Customer unavailable'}</p><p className="mt-1 text-sm">Due {dueDate} · {daysOverdue} day{daysOverdue === 1 ? '' : 's'} overdue · {accountingListMoney(invoice.amountResidual, invoice, currencyOptions)} outstanding</p></div><Button variant="outline" className="pointer-coarse:min-h-11" disabled={!canReview} onClick={() => onReviewReminder(invoice)}>Review reminder<span className="sr-only"> for {invoice.name || `invoice ${invoice.id}`}</span></Button></li>)}</ul>}
+      {visible.length === 0 ? <p className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">No overdue invoices match this view.</p> : <ul className="space-y-3">{visible.map(({ invoice, daysOverdue, dueDate }) => <li key={String(invoice.id)} className="flex flex-wrap items-center justify-between gap-4 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding)"><div className="min-w-0"><p className="font-medium break-words">{invoice.name || `Invoice #${invoice.id}`}</p><p className="break-words text-sm text-muted-foreground">{invoice.invoicePartnerDisplayName || 'Customer unavailable'}</p><p className="mt-1 text-sm">Due {dueDate} · {daysOverdue} day{daysOverdue === 1 ? '' : 's'} overdue · {accountingListMoney(invoice.amountResidual, invoice, currencyOptions, locale)} outstanding</p></div><Button variant="outline" className="pointer-coarse:min-h-11" disabled={!canReview} onClick={() => onReviewReminder(invoice)}>Review reminder<span className="sr-only"> for {invoice.name || `invoice ${invoice.id}`}</span></Button></li>)}</ul>}
     </> : null}
   </section>;
 }

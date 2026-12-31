@@ -54,7 +54,7 @@ export function VehicleLocationMap({ vehicle }: { vehicle: Record<string, unknow
             : t('fleet.position.lastKnown', { defaultValue: 'Last known position · {{timestamp}}', timestamp })
           : t('fleet.position.timestampUnavailable', { defaultValue: 'Position timestamp unavailable' })}
       </p>
-      <div className="h-72 overflow-hidden rounded-md border">
+      <div className="h-72 overflow-hidden rounded-(--panel-radius) border">
         <MapView pins={[pin]} layers={defaultMapLayers} visibleLayers={visibleLayers} defaultCenter={[latitude, longitude]} defaultZoom={13} className="h-full w-full" />
       </div>
     </div>

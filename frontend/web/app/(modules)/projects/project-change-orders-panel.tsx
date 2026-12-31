@@ -207,12 +207,12 @@ export function ProjectChangeOrdersPanel({
         data-testid="project-baseline-summary"
       >
         <div className="border-b border-divider px-4 py-2.5">
-          <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+          <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {t('projects.changeOrders.baseline.title', { defaultValue: 'Project baseline' })}
           </h3>
         </div>
         {baseline ? (
-          <dl className="grid grid-cols-2 gap-4 px-4 py-3 text-[13px] sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-4 px-4 py-3 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-muted-foreground">
                 {t('projects.changeOrders.baseline.originalBudget', { defaultValue: 'Original budget' })}
@@ -283,7 +283,7 @@ export function ProjectChangeOrdersPanel({
           ) : null}
         </Empty>
       ) : (
-        <div className="overflow-x-auto rounded-md border" data-testid="project-change-orders-table">
+        <div className="overflow-x-auto rounded-(--panel-radius) border" data-testid="project-change-orders-table">
           <Table className="w-full text-left text-sm">
             <thead className="border-b bg-muted/40">
               <tr>
@@ -416,7 +416,7 @@ export function ProjectChangeOrdersPanel({
 
               <ErpModalBody className="space-y-4 text-sm">
                 {preview.scopeDelta ? (
-                  <p className="rounded-md border bg-muted/30 px-3 py-2 text-muted-foreground">
+                  <p className="rounded-(--panel-radius) border bg-muted/30 px-3 py-2 text-muted-foreground">
                     {preview.scopeDelta}
                   </p>
                 ) : null}
@@ -424,7 +424,7 @@ export function ProjectChangeOrdersPanel({
                 {preview.baselineDrifted ? (
                   <p
                     role="status"
-                    className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground"
+                    className="rounded-(--panel-radius) border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-foreground"
                     data-testid="change-order-baseline-drift-warning"
                   >
                     {t('projects.changeOrders.preview.baselineDriftWarning', {
@@ -434,7 +434,7 @@ export function ProjectChangeOrdersPanel({
                   </p>
                 ) : null}
 
-                <div className="overflow-x-auto rounded-md border">
+                <div className="overflow-x-auto rounded-(--panel-radius) border">
                   <Table className="w-full text-left text-sm">
                     <thead className="border-b bg-muted/40">
                       <tr>
@@ -504,7 +504,7 @@ export function ProjectChangeOrdersPanel({
                 {Math.abs(preview.plannedHoursDelta) > 1e-9 ? (
                   preview.noTasksWarning ? (
                     <p
-                      className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+                      className="rounded-(--panel-radius) border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
                       data-testid="change-order-no-tasks-note"
                     >
                       {t('projects.changeOrders.preview.noTasksNote', {
@@ -513,7 +513,7 @@ export function ProjectChangeOrdersPanel({
                       })}
                     </p>
                   ) : (
-                    <div className="space-y-3 rounded-md border p-3">
+                    <div className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
                       <div className="space-y-2">
                         <p className="font-medium text-foreground">
                           {t('projects.changeOrders.preview.hourAllocationHeading', {
@@ -603,7 +603,7 @@ export function ProjectChangeOrdersPanel({
                               defaultValue: 'Task hour adjustments',
                             })}
                           </p>
-                          <div className="max-h-44 overflow-y-auto rounded-md border">
+                          <div className="max-h-44 overflow-y-auto ">
                             <Table className="w-full text-left text-xs">
                               <thead className="border-b bg-muted/40">
                                 <tr>
@@ -663,7 +663,7 @@ export function ProjectChangeOrdersPanel({
                 {applyError ? (
                   <p
                     role="alert"
-                    className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                    className="rounded-(--panel-radius) border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-destructive"
                     data-testid="apply-change-order-error"
                   >
                     {applyError}

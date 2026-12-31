@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
-import { SlidersHorizontal, X } from "lucide-react"
+import { Settings, X } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "../components/button"
 import { cn } from "../lib/utils"
@@ -83,7 +83,7 @@ export function CanvasWorkspace({
           <X aria-hidden="true" />
         </Button>
       </div>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 [overflow-wrap:anywhere]" data-slot="canvas-controls-body">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-(--panel-padding) [overflow-wrap:anywhere]" data-slot="canvas-controls-body">
         {controls}
       </div>
     </aside>
@@ -109,7 +109,7 @@ export function CanvasWorkspace({
             }
           }}
         >
-          <SlidersHorizontal aria-hidden="true" />
+          <Settings aria-hidden="true" />
           {controlsLabel}
         </Button>
       </div>

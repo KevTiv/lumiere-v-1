@@ -147,7 +147,7 @@ export function ContactPaymentsAndMessagesPanel({ organizationId, contactId }: {
             const allocations = reconciliationsByTransaction.get(id) ?? []
             const transactionFees = feesByTransaction.get(id) ?? []
             const status = paymentTransactionStatus.id(transaction.status) ?? ""
-            return <div key={id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3">
+            return <div key={id} className="flex flex-wrap items-start justify-between gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 font-medium">{String(scalar(transaction.externalReference) ?? t("crm.paymentHistory.payment", { id }))}</p><Badge variant={statusVariant(status)}>{status || t("crm.paymentHistory.statusUnavailable")}</Badge></div>
                 <p className="mt-1 text-sm text-muted-foreground tabular-nums">{paymentDirection.id(transaction.direction) ?? unavailable} · {moneyLabel(numeric(transaction.settlementAmount), format.codeFor(transaction.currencyId), format, unavailable)} · {formatTimestamp(transaction.occurredAt, i18n.language)}</p>
@@ -174,7 +174,7 @@ export function ContactPaymentsAndMessagesPanel({ organizationId, contactId }: {
             const batch = batchById.get(String(message.messageBatchId))
             const status = operationalMessageStatus.id(message.status) ?? ""
             const batchStatus = messageBatchStatus.id(batch?.status) ?? t("crm.paymentHistory.approvalUnavailable")
-            return <div key={String(message.id)} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3">
+            return <div key={String(message.id)} className="flex flex-wrap items-start justify-between gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-center gap-2"><p className="min-w-0 font-medium">{String(scalar(message.renderedSubject) ?? message.subjectModel ?? t("crm.paymentHistory.message"))}</p><Badge variant={statusVariant(status)}>{status || t("crm.paymentHistory.statusUnavailable")}</Badge></div>
                 <p className="mt-1 text-sm text-muted-foreground">{operationalMessageChannel.id(message.channel) ?? unavailable} · {t("crm.paymentHistory.batch", { id: String(message.messageBatchId), status: batchStatus })}</p>

@@ -123,7 +123,7 @@ export function FormFieldRenderer({
             inputMode={inputModeForField(field)}
             aria-invalid={!!error}
             aria-describedby={describedBy}
-            className={cn(inputBase, error && "border-destructive focus-visible:ring-destructive/20")}
+            className={cn(inputBase, error && "border-destructive")}
           />
         )
 
@@ -148,7 +148,7 @@ export function FormFieldRenderer({
             inputMode={inputModeForField(field)}
             aria-invalid={!!error}
             aria-describedby={describedBy}
-            className={cn(inputBase, error && "border-destructive focus-visible:ring-destructive/20")}
+            className={cn(inputBase, error && "border-destructive")}
           />
         )
 
@@ -171,7 +171,7 @@ export function FormFieldRenderer({
             required={field.required}
             aria-invalid={!!error}
             aria-describedby={describedBy}
-            className={cn(inputBase, error && "border-destructive focus-visible:ring-destructive/20")}
+            className={cn(inputBase, error && "border-destructive")}
           />
         )
 
@@ -193,7 +193,7 @@ export function FormFieldRenderer({
             className={cn(
               inputBase,
               "min-h-[80px] resize-none",
-              error && "border-destructive focus-visible:ring-destructive/20"
+              error && "border-destructive"
             )}
           />
         )
@@ -231,7 +231,7 @@ export function FormFieldRenderer({
               className={cn(
                 "w-full",
                 inputBase,
-                error && "border-destructive focus-visible:ring-destructive/20"
+                error && "border-destructive"
               )}
               aria-invalid={!!error}
               aria-describedby={describedBy}
@@ -363,7 +363,7 @@ export function FormFieldRenderer({
                   onClick={() => onChange(option.value)}
                   className={cn(
                     "min-h-(--control-height) rounded-(--control-radius) border px-3 py-(--control-padding-y) text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-11",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     selected
                       ? "border-primary bg-primary text-primary-foreground"
                       : "bg-background text-foreground border-input hover:bg-muted/50",
@@ -394,7 +394,7 @@ export function FormFieldRenderer({
             required={field.required}
             aria-invalid={!!error}
             aria-describedby={describedBy}
-            className={cn(inputBase, error && "border-destructive focus-visible:ring-destructive/20")}
+            className={cn(inputBase, error && "border-destructive")}
           />
         )
       }
@@ -414,7 +414,7 @@ export function FormFieldRenderer({
             required={field.required}
             aria-invalid={!!error}
             aria-describedby={describedBy}
-            className={cn(inputBase, error && "border-destructive focus-visible:ring-destructive/20")}
+            className={cn(inputBase, error && "border-destructive")}
           />
         )
 

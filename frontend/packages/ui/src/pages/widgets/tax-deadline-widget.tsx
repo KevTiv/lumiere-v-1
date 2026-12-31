@@ -37,7 +37,7 @@ export function TaxDeadlineWidget({ data }: { data: TaxDeadlineData }) {
         return (
           <div
             key={i}
-            className="flex items-center justify-between gap-2 rounded-lg border border-border/50 px-3 py-2"
+            className="flex items-center justify-between gap-2 rounded-(--panel-radius) border border-border px-3 py-2"
           >
             <div className="min-w-0">
               <p className="text-sm font-medium truncate">{d.title}</p>

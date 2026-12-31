@@ -8,6 +8,7 @@ import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { ErpModal } from "@lumiere/ui/components/erp-modal"
+import { useCurrencyText } from "@lumiere/ui/lib/currency-context"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import { reportExportSourceProvenance } from "@lumiere/ui/lib/report-export-provenance"
 import type { BarChartWidget, AreaChartWidget } from "@lumiere/ui/lib/dashboard-types"
@@ -25,7 +26,7 @@ type ChartWidget = BarChartWidget | AreaChartWidget
 function ReadNotice({ state }: { state: ModuleDataState }) {
   const { t } = useTranslation()
   const text = state.status === "loading" ? t("accounting.insights.loading") : state.status === "denied" ? t("accounting.insights.denied") : state.status === "partial" ? t("accounting.insights.partial") : t("accounting.insights.error")
-  return <div role={state.status === "error" ? "alert" : "status"} className="flex min-h-24 flex-col items-start justify-center gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+  return <div role={state.status === "error" ? "alert" : "status"} className="flex min-h-24 flex-col items-start justify-center gap-3 rounded-(--panel-radius) border border-dashed px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
     <p>{text}</p>{"onRetry" in state && state.onRetry && <Button variant="outline" onClick={state.onRetry}>{t("accounting.insights.retry")}</Button>}
   </div>
 }
@@ -43,7 +44,8 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   const isComparing = comparePrevious && historyPeriod !== "all" && model.previousStartMs !== null && model.startMs !== null
   const currency = model.currency
   const currencyLabel = currency ? `${currency.label} (#${currency.id})` : t("accounting.insights.currencyUnavailable")
-  const money = (value: number) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: currency?.decimals ?? 2, maximumFractionDigits: currency?.decimals ?? 2 }).format(value)} ${currency?.label ?? ""}`
+  const moneyText = useCurrencyText()
+  const money = (value: number) => moneyText(value, currency?.label ?? "", currency?.decimals ?? undefined)
   const date = (value: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: model.timeZone }).format(value)
   const month = (value: number) => model.buckets.find((bucket) => bucket.startMs === value)?.label ?? date(value)
   const periodLabel = model.startMs === null || model.endMs === null ? t("common.historyPeriod.all") : `${date(model.startMs)} – ${date(model.endMs - 1)}`
@@ -88,7 +90,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   }
   function metric(title: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, testId: string) {
     return <div className="min-w-0 space-y-3 p-(--panel-padding)" data-testid={testId}>
-      <h3 className="text-xs font-medium leading-5 text-muted-foreground">{title}</h3>
+      <h3 className="text-xs font-semibold leading-5 text-muted-foreground">{title}</h3>
       {state.status === "ready" && value !== undefined ? <><p className={`${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight`}>{money(value)}</p>{hint}</> : <ReadNotice state={state} />}
     </div>
   }
@@ -120,7 +122,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
     </section>
   }
   const dayMetric = (title: string, value: number | null | undefined, hint: string, testId: string) => <div className="min-w-0 space-y-3 p-(--panel-padding)" data-testid={testId}>
-    <h3 className="text-xs font-medium leading-5 text-muted-foreground">{title}</h3>
+    <h3 className="text-xs font-semibold leading-5 text-muted-foreground">{title}</h3>
     {model.turnover.state.status === "ready" && value !== undefined
       ? <><p className={`${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight`}>{value === null ? "—" : t("accounting.insights.daysValue", { count: Math.round(value) })}</p><p className="text-xs leading-5 text-muted-foreground">{model.days === null ? t("accounting.insights.allDuration") : value === null ? t("accounting.insights.noPostings") : hint}</p></>
       : <ReadNotice state={model.turnover.state} />}
@@ -147,7 +149,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   return <div className="min-w-0 space-y-5 [&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11 pointer-coarse:[&_summary]:min-h-11" data-testid="accountant-insights">
     <section aria-labelledby="financial-overview-title" className="space-y-(--section-gap)">
       <div className="flex min-w-0 flex-col justify-between gap-(--section-gap) xl:flex-row xl:items-end">
-        <div className="space-y-1"><h2 id="financial-overview-title" className="flex scroll-mt-24 items-center gap-2 text-lg font-semibold tracking-tight"><ChartNoAxesCombined className="size-5 text-primary" aria-hidden="true" />{t("accounting.insights.title")}</h2><p className={workspaceStyles.sectionDescription}>{t("accounting.insights.description")}</p></div>
+        <div className="space-y-1"><h2 id="financial-overview-title" className="flex scroll-mt-24 items-center gap-2 text-base font-semibold tracking-tight"><ChartNoAxesCombined className="size-5 text-primary" aria-hidden="true" />{t("accounting.insights.title")}</h2><p className={workspaceStyles.sectionDescription}>{t("accounting.insights.description")}</p></div>
         <div className="flex min-w-0 flex-wrap items-end gap-3">
           <label className="min-w-0 space-y-1 text-xs font-medium"><span>{t("accounting.insights.currency")}</span><Select
             value={model.selectedId || "__none__"}
@@ -181,7 +183,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       <p className="text-xs leading-5 text-muted-foreground" data-testid="insights-period-label">{periodLabel} · {previousLabel}. {model.timeZone} ({t(data.timeZone !== model.timeZone ? "accounting.insights.timezoneFallback" : "accounting.insights.organizationTimezone")}). {t("accounting.insights.historyDatesHint")}</p>
       {isComparing && model.previousStartMs !== null && model.startMs !== null && (
         <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--panel-radius) border border-border bg-muted/40 px-3 py-2 text-xs leading-5 text-muted-foreground"
           data-testid="accountant-insights-compare-summary"
         >
           <span className="inline-flex items-center rounded-sm bg-card px-1.5 py-0.5 font-medium text-foreground ring-1 ring-border">
@@ -228,7 +230,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.basisHint")}</p>
     </section>
     <section aria-labelledby="accounting-insights-title" className="space-y-(--section-gap)">
-      <h2 id="accounting-insights-title" className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("accounting.insights.insightsTitle")}</h2>
+      <h2 id="accounting-insights-title" className="scroll-mt-24 text-base font-semibold tracking-tight">{t("accounting.insights.insightsTitle")}</h2>
       {chart(trend, model.period.state, t("accounting.insights.historyTrendHint"), <>{head(t("common.historyPeriod.label"), invoiceLabel, billLabel)}<TableBody>{model.period.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{month(point.startMs)}</th><td className="px-2 py-3">{money(point.invoices)}</td><td className="pl-2 py-3">{money(point.bills)}</td></tr>)}</TableBody></>)}
       {chart(bankBalance, model.cash.state, t("accounting.insights.historyBankHint"), <>
         <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{t("common.historyPeriod.label")}</th><th scope="col" className="pl-2 py-3 font-medium">{balanceLabel}</th></tr></thead>

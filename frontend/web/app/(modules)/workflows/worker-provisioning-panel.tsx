@@ -36,7 +36,7 @@ function statusBadgeStyle(status: CompanyWorkerProvisioningRow["status"]): strin
       return "border-border bg-muted text-muted-foreground"
     case "revoked":
     case "denied":
-      return "border-destructive/30 bg-destructive/10 text-destructive"
+      return "border-destructive/35 bg-destructive/10 text-destructive"
   }
 }
 
@@ -44,7 +44,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
   const showSetupChecklist = row.status !== "enabled"
   return (
     <article
-      className="flex flex-col justify-between gap-4 rounded-(--panel-radius) border border-border bg-card p-4 text-card-foreground"
+      className="flex flex-col justify-between gap-4 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-card-foreground"
       aria-label={row.label}
     >
       <div className="space-y-3">
@@ -81,7 +81,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
         {row.lastDenial && (
           <div
             role="status"
-            className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs"
+            className="rounded-(--panel-radius) bg-destructive/5 p-2.5 text-xs"
           >
             <p className="flex items-center gap-1.5 font-medium text-destructive">
               <AlertTriangle className="size-3.5 shrink-0" />
@@ -97,7 +97,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
         )}
 
         {showSetupChecklist && (
-          <div className="space-y-1.5 rounded-lg border bg-muted/30 p-3">
+          <div className="space-y-1.5 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
             <p className="text-xs font-medium">Company setup prerequisites</p>
             <ul className="space-y-1">
               {row.prerequisites.map((step) => (
@@ -123,7 +123,7 @@ function WorkerCard({ row }: { row: CompanyWorkerProvisioningRow }) {
       <dl className="grid grid-cols-2 gap-2 border-t pt-3 text-xs">
         <div>
           <dt className="text-muted-foreground">Last receipt</dt>
-          <dd className="mt-0.5 font-mono text-[11px] break-all">
+          <dd className="mt-0.5 font-mono text-xs break-all">
             {row.lastReceipt ? row.lastReceipt.receiptId : "No executions yet"}
           </dd>
           {row.lastReceipt && (
@@ -196,7 +196,7 @@ export function WorkerProvisioningPanel({ organizationId, companyId }: Props) {
     <section aria-label="Company worker provisioning" className="space-y-4 pt-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
             <ServerCog className="size-5 text-primary" />
             Company Worker Provisioning
           </h2>

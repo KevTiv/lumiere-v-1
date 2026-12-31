@@ -320,8 +320,8 @@ export function DrawerReview(props: Session) {
     closed: t('pos.drawer.closed', { defaultValue: 'Count within the approval limit' }),
   };
   return (
-    <section className="space-y-3 rounded-lg border p-4" data-testid="pos-drawer-decision">
-      <h3 className="font-medium">{headings[decision.status]}</h3>
+    <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" data-testid="pos-drawer-decision">
+      <h3 className="font-semibold">{headings[decision.status]}</h3>
       <DrawerFigures {...decision} currencyId={config.currencyId} />
       {decision.reason && (
         <p className="break-words text-sm">

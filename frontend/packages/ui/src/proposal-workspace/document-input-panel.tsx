@@ -124,7 +124,7 @@ export function DocumentInputPanel({
   const totalWords = sources.reduce((sum, s) => sum + s.wordCount, 0)
 
   return (
-    <div className="flex min-w-0 flex-col rounded-md border border-border">
+    <div className="flex min-w-0 flex-col rounded-(--panel-radius) border border-border">
       {/* Panel header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-3">
         <div className="min-w-0">
@@ -162,7 +162,7 @@ export function DocumentInputPanel({
                 onClick={() => setActiveSourceId(src.id)}
                 className="flex min-h-9 items-center gap-1.5 rounded px-2"
               >
-                <FileText className="h-3 w-3" aria-hidden="true" />
+                <FileText className="size-3.5" aria-hidden="true" />
                 <span className="max-w-28 truncate">{src.name}</span>
               </button>
               <Button
@@ -189,13 +189,13 @@ export function DocumentInputPanel({
             onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
             onDragLeave={() => setIsDragging(false)}
             className={cn(
-              "m-3 flex flex-1 flex-col items-center justify-center gap-4 rounded-lg border-2 border-dashed p-3 transition-colors",
+              "m-3 flex flex-1 flex-col items-center justify-center gap-4 rounded-(--panel-radius) border-2 border-dashed p-(--panel-padding) transition-colors",
               isDragging ? "border-primary bg-primary/5" : "border-border bg-muted/20"
             )}
           >
             <div className="space-y-2 text-center">
               <div className="mx-auto w-12 h-12 rounded-full bg-muted flex items-center justify-center">
-                <FileText className="h-6 w-6 text-muted-foreground" />
+                <FileText className="size-5 text-muted-foreground" />
               </div>
               <p className="text-sm font-medium text-foreground">{t("proposalWorkspace.documentInputPanel.pasteOrDropDocument")}</p>
               <p className="text-xs text-muted-foreground">

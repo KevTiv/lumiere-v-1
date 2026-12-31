@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { CheckCircle2, Download, FileText, LoaderCircle } from "lucide-react"
+import { CheckCircle2, Download, FileText } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
 import { useDocumentTemplates } from "@lumiere/query-hooks/hooks/templates"
@@ -148,7 +149,7 @@ export function QuotationDocumentDialog({ organizationId, companyId, identity, o
             asideClassName="@min-[51rem]/modal-split:overflow-y-auto"
             mainClassName="flex flex-col rounded-lg border bg-muted/40 p-3 @min-[51rem]/modal-split:overflow-auto"
             aside={
-              <ModalStack className="rounded-lg border bg-muted/20 p-4">
+              <ModalStack className="rounded-(--panel-radius) border bg-muted/20 p-(--panel-padding)">
                 <div className="space-y-2">
                   <Label htmlFor="quotation-document-template">{t("sales.quotationDocument.layout")}</Label>
                   <Select
@@ -181,13 +182,13 @@ export function QuotationDocumentDialog({ organizationId, companyId, identity, o
                   <Button variant="outline" onClick={() => void templatesQuery.refetch()}>{t("sales.quotationDocument.retry")}</Button>
                 </div> : !templatesLoading && layouts.length === 0 ? <p className="text-sm text-muted-foreground">{t("sales.quotationDocument.noLayouts")}</p> : null}
                 <Button variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={!selectedLayout || previewing || generating || Boolean(output)} onClick={() => void loadPreview()}>
-                  {previewing ? <LoaderCircle className="size-4 animate-spin" /> : <FileText className="size-4" />}
+                  {previewing ? <Spinner aria-hidden="true" /> : <FileText className="size-4" />}
                   {t(previewing ? "sales.quotationDocument.previewing" : readyPreview ? "sales.quotationDocument.refreshPreview" : "sales.quotationDocument.preview")}
                 </Button>
                 {readable && checkPermission("document_template", "create").allowed ? <a className="text-sm text-primary underline-offset-4 hover:underline" href="/documents?tab=document-templates" target="_blank" rel="noopener noreferrer">{t("sales.quotationDocument.manageTemplates")}</a> : null}
                 {!writable ? <p className="text-sm text-muted-foreground">{t("sales.quotationDocument.readOnly")}</p> : null}
                 {error ? <p role="alert" className="break-words text-sm text-destructive">{error}</p> : null}
-                {output ? <div role="status" className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+                {output ? <div role="status" className="space-y-3 rounded-(--panel-radius) bg-primary/5 px-(--panel-padding) py-(--item-padding) text-sm">
                   <CheckCircle2 className="size-5 text-primary" />
                   <p>{t("sales.quotationDocument.saved")}</p>
                   <p className="break-all text-xs text-muted-foreground">{output.fileName}</p>
@@ -216,10 +217,10 @@ export function QuotationDocumentDialog({ organizationId, companyId, identity, o
           <ModalActions className="flex-wrap">
             <Button variant="outline" disabled={generating} onClick={onClose}>{t("sales.quotationDocument.close")}</Button>
             {output ? <Button disabled={downloading || !readable} onClick={() => void download()}>
-              {downloading ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
+              {downloading ? <Spinner aria-hidden="true" /> : <Download className="size-4" />}
               {t(downloading ? "sales.quotationDocument.downloading" : "sales.quotationDocument.download")}
             </Button> : <Button disabled={!writable || !readyPreview || generating || previewing} onClick={() => void generate()}>
-              {generating ? <LoaderCircle className="size-4 animate-spin" /> : <FileText className="size-4" />}
+              {generating ? <Spinner aria-hidden="true" /> : <FileText className="size-4" />}
               {t(generating ? "sales.quotationDocument.generating" : "sales.quotationDocument.generate")}
             </Button>}
           </ModalActions>

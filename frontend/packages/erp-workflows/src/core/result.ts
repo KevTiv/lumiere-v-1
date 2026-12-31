@@ -7,6 +7,9 @@ import type { ErpRecordRef } from "./record-ref"
  */
 export type WorkflowOutcome = "applied" | "approval_pending"
 
+/** Explains a success that has no record to show. Surfaces translate it as `erpWorkflow.notes.<note>`. */
+export type WorkflowNote = "restock_not_needed" | "restock_record_restricted"
+
 export interface WorkflowResult {
   outcome: WorkflowOutcome
   /** Transport observation, independent of canonical effect certainty. */
@@ -16,6 +19,7 @@ export interface WorkflowResult {
   createdRecords?: ErpRecordRef[]
   /** Where a user most plausibly continues (opened after success when the surface navigates). */
   next?: ErpRecordRef
+  note?: WorkflowNote
 }
 
 export function mergeWorkflowResults(results: readonly WorkflowResult[]): WorkflowResult {

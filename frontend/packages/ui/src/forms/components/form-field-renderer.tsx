@@ -551,7 +551,7 @@ function TagsField({
             {tag}
             {!disabled && (
               <X
-                className="h-3 w-3 cursor-pointer"
+                className="size-3.5 cursor-pointer"
                 onClick={() => removeTag(tag)}
               />
             )}
@@ -641,7 +641,7 @@ function AISuggestions({
 }) {
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      <Bot className="h-3 w-3 text-primary" aria-hidden="true" />
+      <Bot className="size-3.5 text-primary" aria-hidden="true" />
       <span className="text-xs text-muted-foreground">Suggestions:</span>
       {suggestions.map((suggestion, index) => (
         <button

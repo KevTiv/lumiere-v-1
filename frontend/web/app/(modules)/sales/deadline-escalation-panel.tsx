@@ -40,7 +40,7 @@ export function OrderDeadlineEscalationCard({ escalation }: OrderDeadlineEscalat
 
   return (
     <section
-      className="space-y-3 rounded-lg border border-border bg-card p-4"
+      className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)"
       data-testid="sale-order-deadline-escalation"
       aria-label={t('sales.escalation.title', { defaultValue: 'Deadline & SLA escalation' })}
     >
@@ -81,7 +81,7 @@ export function OrderDeadlineEscalationCard({ escalation }: OrderDeadlineEscalat
 
       {escalation.notification ? (
         <div
-          className="rounded-md border border-border/70 bg-muted/30 p-2.5 text-xs"
+          className="rounded-(--panel-radius) bg-muted/30 p-2.5 text-xs"
           data-testid="sale-order-escalation-notification"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -91,7 +91,7 @@ export function OrderDeadlineEscalationCard({ escalation }: OrderDeadlineEscalat
             </Badge>
           </div>
           <p className="mt-1 text-muted-foreground">{escalation.notification.body}</p>
-          <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+          <p className="mt-1 font-mono text-xs text-muted-foreground">
             {t('sales.escalation.dedupKey', {
               defaultValue: 'Dedup key: {{key}}',
               key: escalation.notification.dedupKey,
@@ -105,14 +105,14 @@ export function OrderDeadlineEscalationCard({ escalation }: OrderDeadlineEscalat
 
       {escalation.history.length > 0 ? (
         <div className="space-y-1.5">
-          <h4 className="text-xs font-medium text-muted-foreground">
+          <h4 className="text-xs font-semibold text-muted-foreground">
             {t('sales.escalation.resolutionHistory', { defaultValue: 'Resolution history' })}
           </h4>
           <ol className="space-y-1.5 text-xs" data-testid="sale-order-escalation-history">
             {escalation.history.map((entry) => (
               <li
                 key={entry.seq}
-                className="flex flex-wrap items-baseline justify-between gap-2 rounded border border-border/50 px-2.5 py-1.5"
+                className="flex flex-wrap items-baseline justify-between gap-2 rounded-(--panel-radius) bg-muted/30 px-2.5 py-1.5"
               >
                 <div className="space-y-0.5">
                   <span className="font-medium text-foreground">
@@ -120,7 +120,7 @@ export function OrderDeadlineEscalationCard({ escalation }: OrderDeadlineEscalat
                   </span>
                   <span className="ml-2 text-muted-foreground">{entry.reason}</span>
                 </div>
-                <span className="text-[11px] tabular-nums text-muted-foreground">
+                <span className="text-xs tabular-nums text-muted-foreground">
                   {entry.atLocal} · {entry.actor}
                 </span>
               </li>
@@ -149,7 +149,7 @@ export function SalesDeadlineWatchlist({
 
   return (
     <section
-      className="space-y-3 rounded-lg border border-border bg-card p-4"
+      className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)"
       data-testid="sales-deadline-watchlist"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -228,7 +228,7 @@ export function SalesDeadlineWatchlist({
                   </td>
                   <td className="py-2 pr-3 tabular-nums text-foreground">
                     <div>{item.policy.cutoffLocal}</div>
-                    <div className="text-[11px] text-muted-foreground">{item.policy.timezone}</div>
+                    <div className="text-xs text-muted-foreground">{item.policy.timezone}</div>
                   </td>
                   <td className="py-2 pr-3">
                     <Badge variant={STATUS_VARIANT[item.status]}>

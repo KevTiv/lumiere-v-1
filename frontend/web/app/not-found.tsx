@@ -10,11 +10,11 @@ export default function NotFound() {
     <main className="flex min-h-screen items-center justify-center bg-background px-6 py-16 text-foreground">
       <section
         aria-labelledby="not-found-title"
-        className="w-full max-w-md space-y-5 rounded-xl border bg-card p-8 text-center shadow-xs"
+        className="w-full max-w-md space-y-5 rounded-(--panel-radius) border bg-card p-8 text-center shadow-xs"
       >
         <p className="text-sm font-medium text-muted-foreground">404</p>
         <div className="space-y-2">
-          <h1 id="not-found-title" className="text-2xl font-semibold tracking-tight">
+          <h1 id="not-found-title" className="text-xl font-semibold tracking-tight">
             {t("common.notFoundPage.title")}
           </h1>
           <p className="text-sm text-muted-foreground">

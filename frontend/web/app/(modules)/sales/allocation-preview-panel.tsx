@@ -82,8 +82,8 @@ export function AllocationPreviewPanel({
     <section
       className={
         compact
-          ? 'space-y-3 rounded-lg border border-border bg-muted/20 p-3'
-          : 'space-y-4 rounded-lg border border-border bg-card p-4'
+          ? 'space-y-3 rounded-(--panel-radius) border border-border bg-muted/20 p-(--panel-padding)'
+          : 'space-y-4 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding)'
       }
       data-testid={compact ? 'sale-order-confirm-allocation-preview' : 'sale-order-allocation-preview'}
       aria-label={t('sales.allocation.title', {
@@ -151,7 +151,7 @@ export function AllocationPreviewPanel({
       </div>
 
       {editable && !compact && onChannelChange ? (
-        <div className="flex flex-wrap items-center gap-4 border-y border-border/60 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-4 border-y border-divider py-2.5 text-xs">
           <div className="flex items-center gap-2">
             <span className="font-medium text-muted-foreground">
               {t('sales.allocation.channelLabel', { defaultValue: 'Channel' })}
@@ -211,32 +211,32 @@ export function AllocationPreviewPanel({
       ) : null}
 
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-md border border-border/60 bg-background/60 px-3 py-2">
-          <dt className="text-[11px] text-muted-foreground">
+        <div className="rounded-(--panel-radius) bg-background/60 px-3 py-2">
+          <dt className="text-xs text-muted-foreground">
             {t('sales.allocation.requested', { defaultValue: 'Requested' })}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
             {plan.totalRequestedQty}
           </dd>
         </div>
-        <div className="rounded-md border border-border/60 bg-background/60 px-3 py-2">
-          <dt className="text-[11px] text-muted-foreground">
+        <div className="rounded-(--panel-radius) bg-background/60 px-3 py-2">
+          <dt className="text-xs text-muted-foreground">
             {t('sales.allocation.reserved', { defaultValue: 'Reserved' })}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
             {plan.totalAllocatedQty}
           </dd>
         </div>
-        <div className="rounded-md border border-border/60 bg-background/60 px-3 py-2">
-          <dt className="text-[11px] text-muted-foreground">
+        <div className="rounded-(--panel-radius) bg-background/60 px-3 py-2">
+          <dt className="text-xs text-muted-foreground">
             {t('sales.allocation.backordered', { defaultValue: 'Backordered' })}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
             {plan.totalBackorderedQty}
           </dd>
         </div>
-        <div className="rounded-md border border-border/60 bg-background/60 px-3 py-2">
-          <dt className="text-[11px] text-muted-foreground">
+        <div className="rounded-(--panel-radius) bg-background/60 px-3 py-2">
+          <dt className="text-xs text-muted-foreground">
             {t('sales.allocation.warehouses', { defaultValue: 'Warehouses' })}
           </dt>
           <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
@@ -293,7 +293,7 @@ export function AllocationPreviewPanel({
                 <tr key={line.lineId} className="align-top">
                   <td className="py-2 pr-3 font-medium text-foreground">
                     <div>{line.productName}</div>
-                    <div className="text-[11px] font-normal text-muted-foreground tabular-nums">
+                    <div className="text-xs font-normal text-muted-foreground tabular-nums">
                       {t('sales.allocation.reqQty', {
                         defaultValue: 'Req: {{qty}}',
                         qty: String(line.requestedQty),

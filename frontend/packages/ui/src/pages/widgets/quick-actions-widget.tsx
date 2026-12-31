@@ -71,7 +71,7 @@ export function QuickActionsWidget({ data, title }: { data: QuickActionsData; ti
         {title && (
           <h3
             id={titleId}
-            className="flex items-center text-[13px] font-semibold text-muted-foreground [overflow-wrap:anywhere] @min-[43rem]/quick-actions:min-h-(--control-height) @min-[43rem]/quick-actions:max-w-1/3 @min-[43rem]/quick-actions:self-start @min-[43rem]/quick-actions:pointer-coarse:min-h-11"
+            className="flex items-center text-sm font-semibold text-muted-foreground [overflow-wrap:anywhere] @min-[43rem]/quick-actions:min-h-(--control-height) @min-[43rem]/quick-actions:max-w-1/3 @min-[43rem]/quick-actions:self-start @min-[43rem]/quick-actions:pointer-coarse:min-h-11"
           >
             {title}
           </h3>
@@ -92,7 +92,7 @@ export function QuickActionsWidget({ data, title }: { data: QuickActionsData; ti
                 variant="outline"
                 onClick={action.onClick}
                 data-testid={`quick-action-${action.id}`}
-                className="min-h-(--control-height) min-w-0 justify-start gap-2 px-2.5 text-start text-[13px] leading-[1.125rem]"
+                className="min-h-(--control-height) min-w-0 justify-start gap-2 px-2.5 text-start text-sm leading-[1.125rem]"
               >
                 <Icon aria-hidden="true" className="size-4 text-primary" />
                 <span className="min-w-0 [overflow-wrap:anywhere]">{action.label}</span>

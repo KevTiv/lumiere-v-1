@@ -1,13 +1,8 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import {
-  ArrowLeft,
-  Check,
-  FileText,
-  LoaderCircle,
-  X,
-} from "lucide-react"
+import { ArrowLeft, Check, FileText, X } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { useErpSession } from "@lumiere/erp-session"
 import { useTranslation } from "@lumiere/i18n"
 import {
@@ -645,7 +640,7 @@ export function DocumentTemplateDesignerDialog({
                 }}
               >
                 {pending ? (
-                  <LoaderCircle className="animate-spin" aria-hidden="true" />
+                  <Spinner aria-hidden="true" />
                 ) : (
                   <Check aria-hidden="true" />
                 )}
@@ -869,7 +864,7 @@ export function DocumentTemplateDesignerDialog({
             />
           </ErpModalBody>
           {designError || saveError ? (
-            <ErpModalFooter className="border-destructive/20 bg-destructive/5 sm:justify-start">
+            <ErpModalFooter className="border-destructive/35 bg-destructive/5 sm:justify-start">
               <p role="alert" className="text-xs text-destructive">{designError ?? saveError}</p>
             </ErpModalFooter>
           ) : null}

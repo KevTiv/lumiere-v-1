@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDown, ArrowUp, ArrowUpDown, Loader2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { cn } from "../lib/utils"
 import { Checkbox } from "../components/checkbox"
 import { Button } from "../components/button"
@@ -242,7 +243,7 @@ export function ErpDataGrid<T>({
           role="region"
           aria-label="Bulk actions"
           data-testid="erp-grid-bulk-bar"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border border-primary/30 bg-primary/5 px-3 py-2 text-sm"
         >
           <span className="font-medium tabular-nums">{selectedCount} selected</span>
           <div className="flex flex-wrap items-center gap-2">
@@ -384,7 +385,7 @@ export function ErpDataGrid<T>({
                     >
                       {pending && colIdx === 0 ? (
                         <span className="inline-flex items-center gap-1.5">
-                          <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
+                          <Spinner aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                           <span className="min-w-0">{content}</span>
                         </span>
                       ) : (

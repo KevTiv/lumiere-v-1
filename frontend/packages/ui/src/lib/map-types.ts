@@ -34,5 +34,7 @@ export interface MapPinData {
   lng: number
   /** Primary label shown above the hover card */
   label: string
+  /** ISO 4217 code for this pin's `currency` fields; amounts say so when it is unknown. */
+  currencyCode?: string
   data: Record<string, unknown>
 }

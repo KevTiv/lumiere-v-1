@@ -29,9 +29,9 @@ import {
   Settings,
   FileText,
   AlertTriangle,
-  CheckCircle,
-  Loader2,
+  CheckCircle2,
 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import { useTranslation } from "@lumiere/i18n"
 import type { AuditLogEntry } from "@/lib/rbac-types"
 import { cn } from "@/lib/utils"
@@ -45,8 +45,8 @@ const actionIcons: Record<string, React.ReactNode> = {
   CREATE: <FileText className="h-4 w-4" />,
   UPDATE: <Settings className="h-4 w-4" />,
   DELETE: <AlertTriangle className="h-4 w-4" />,
-  LOGIN: <CheckCircle className="h-4 w-4" />,
-  LOGOUT: <CheckCircle className="h-4 w-4" />,
+  LOGIN: <CheckCircle2 className="h-4 w-4" />,
+  LOGOUT: <CheckCircle2 className="h-4 w-4" />,
 }
 
 function actionPillClass(action: string): string {
@@ -173,7 +173,7 @@ export function AuditLog() {
             />
           </div>
           <Select value={actionFilter} onValueChange={setActionFilter}>
-            <SelectTrigger className="w-40" data-testid="audit-log-filter">
+            <SelectTrigger className="w-auto min-w-40" data-testid="audit-log-filter">
               <Filter className="h-4 w-4 mr-2" />
               <SelectValue placeholder={t("settings.auditLog.filter")} />
             </SelectTrigger>
@@ -225,15 +225,15 @@ export function AuditLog() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
-            <CheckCircle className="h-5 w-5 text-primary" />
+            <CheckCircle2 className="h-5 w-5 text-primary" />
             {t("settings.auditLog.activityLog", { count: filteredLogs.length })}
-            {auditQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
+            {auditQuery.isFetching ? <Spinner aria-hidden="true" className="text-muted-foreground" /> : null}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {auditQuery.isLoading ? (
             <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Spinner aria-hidden="true" />
               Loading audit log…
             </div>
           ) : null}
@@ -256,7 +256,7 @@ export function AuditLog() {
                 <div
                   key={log.id}
                   data-testid={`audit-log-entry-${log.id}`}
-                  className="flex items-start justify-between p-4 hover:bg-muted/50 transition-colors"
+                  className="flex items-start justify-between px-(--panel-padding) py-(--item-padding) hover:bg-muted/50 transition-colors"
                 >
                   <div className="flex items-start gap-4">
                     <div className={cn("p-2 rounded-lg", actionPillClass(actionKey))}>

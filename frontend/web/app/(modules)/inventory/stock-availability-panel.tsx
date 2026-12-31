@@ -378,7 +378,7 @@ function StockResult({
   const stocks = usePagedRows(result.quantIds, reset, 10)
   return (
     <>
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2 rounded-md bg-muted/50 p-3">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2 rounded-(--panel-radius) bg-muted/50 p-(--panel-padding)">
         {metrics.map(([label, value]) => (
           <div key={label}>
             <dt className={workspaceStyles.sectionDescription}>{label}</dt>

@@ -470,7 +470,7 @@ export function BudgetsWorkspace({
         </Button>
       </div>
 
-      <Card className="bg-card border-border/50">
+      <Card className="bg-card border-divider">
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <div>
             <CardTitle>{t("accounting.budgets.workspace.postsTitle")}</CardTitle>
@@ -555,7 +555,7 @@ export function BudgetsWorkspace({
 
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-medium">
+                    <h4 className="text-sm font-semibold">
                       {t("accounting.budgets.workspace.linesTitle")}
                     </h4>
                     {selectedState === "Draft" && (
@@ -564,7 +564,7 @@ export function BudgetsWorkspace({
                       </Button>
                     )}
                   </div>
-                  <div className="rounded-md border border-border/50">
+                  <div className="rounded-(--panel-radius) border border-border">
                     <Table pagination={false}>
                       <TableHeader>
                         <TableRow>

@@ -69,7 +69,7 @@ export function ExpensePatternsPanel({
   if (!patterns) return <p role="status">{t("common.recordsUnavailable")}</p>
   const review = t("operationalWorkspaces.p1.expenseReview", { defaultValue: "Review expense patterns" })
   return (
-    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-3 text-sm`}>
+    <section className={`${workspaceStyles.surface} min-w-0 space-y-3 p-(--panel-padding) text-sm`}>
       <div className={workspaceStyles.actions}>
         <Button
           type="button"

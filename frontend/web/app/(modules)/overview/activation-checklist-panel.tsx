@@ -209,7 +209,7 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
   })
   const content = <section aria-labelledby="activation-title" data-testid="activation-checklist" className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding) sm:p-(--group-gap)">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
-      {!completed && <h2 id="activation-title" className="text-lg font-semibold">{t("activation.title", { defaultValue: "Getting started" })}</h2>}
+      {!completed && <h2 id="activation-title" className="text-base font-semibold">{t("activation.title", { defaultValue: "Getting started" })}</h2>}
       {permissionsCurrent && progress.totalCount > 0 && (
         <span data-testid="activation-progress-summary" className="text-xs font-medium tabular-nums text-muted-foreground">
           {progressSummary}
@@ -281,13 +281,13 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
                     aria-hidden="true"
                     className={`flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${isDone ? "bg-primary text-primary-foreground" : isNext ? "border border-primary text-primary" : "border border-border text-muted-foreground"}`}
                   >
-                    {isDone ? <Check className="size-3" /> : step.number}
+                    {isDone ? <Check className="size-3.5" /> : step.number}
                   </span>
                   <span className={`min-w-0 flex-1 ${isDone ? "text-muted-foreground" : "font-medium"}`}>
                     {taskLabels[step.task]}
                   </span>
                   {isNext && (
-                    <Badge variant="secondary" aria-hidden="true" className="shrink-0 text-[11px]">
+                    <Badge variant="secondary" aria-hidden="true" className="shrink-0 text-xs">
                       {t("activation.stepNext", { defaultValue: "Next" })}
                     </Badge>
                   )}
@@ -331,7 +331,7 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
   </section>
   return completed ? <details className="min-w-0 rounded-(--panel-radius) border p-(--panel-padding) sm:p-(--group-gap)">
     <summary className="w-fit cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <h2 id="activation-title" className="inline text-lg font-semibold">{t("activation.title", { defaultValue: "Getting started" })}</h2>
+      <h2 id="activation-title" className="inline text-base font-semibold">{t("activation.title", { defaultValue: "Getting started" })}</h2>
       <span className="ml-3 text-sm text-muted-foreground">{t("activation.reviewSetup", { defaultValue: "Review setup and first tasks" })}</span>
     </summary>
     <div className="mt-4">{content}</div>

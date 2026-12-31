@@ -81,7 +81,7 @@ export function DailyWorkWorkspace({
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-2xl font-semibold tracking-tight">
+              <h2 className="text-base font-semibold tracking-tight">
                 {t("workBoard.title")}
               </h2>
               <span

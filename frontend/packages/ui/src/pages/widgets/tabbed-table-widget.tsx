@@ -35,7 +35,7 @@ export function TabbedTableWidget({ data }: { data: TabbedTableWidgetType["data"
             {data.tabs.map((tab) => (
               <TabsTrigger key={tab.id} value={tab.id} className="flex-none">
                 {tab.label}
-                <span className="ml-1 rounded-full bg-muted px-1.5 text-[11px] tabular-nums text-muted-foreground">
+                <span className="ml-1 rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
                   {rowsForTab(data.rows, tab.id).length}
                 </span>
               </TabsTrigger>

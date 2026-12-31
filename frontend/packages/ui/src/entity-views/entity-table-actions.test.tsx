@@ -247,6 +247,53 @@ describe("EntityTable action execution", () => {
     await waitFor(() => expect(onClick).toHaveBeenCalledWith([rows[0]]))
   })
 
+  const confirm = { title: "Run rule?", description: "Checks stock", confirmLabel: "Confirm run", cancelLabel: "Cancel" }
+
+  it.each(["resolves", "rejects"])("closes the toolbar confirmation and runs once when the action %s", async (outcome) => {
+    const onClick = vi.fn(async () => {
+      if (outcome === "rejects") throw new Error("Rule is not active")
+    })
+    renderTable([{ id: "run", label: "Run", requiresSelection: true, successMessage: "Ran", confirm, onClick }])
+
+    selectRow("1")
+    fireEvent.click(screen.getByTestId("entity-action-run"))
+    const button = await screen.findByText("Confirm run")
+    fireEvent.click(button)
+    fireEvent.click(button)
+
+    await waitFor(() => expect(screen.queryByTestId("entity-action-confirm")).toBeNull())
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onClick).toHaveBeenCalledWith([rows[0]])
+    expect(toast.show.mock.calls).toEqual([[
+      outcome === "rejects"
+        ? { kind: "error", title: "Run failed", description: "Rule is not active" }
+        : { kind: "success", title: "Ran" },
+    ]])
+  })
+
+  it.each(["resolves", "rejects"])("closes the row confirmation and runs once when the action %s", async (outcome) => {
+    const onClick = vi.fn(async () => {
+      if (outcome === "rejects") throw new Error("Rule is not active")
+    })
+    renderTable([], {
+      rowActions: [{ id: "run", label: "Run", quickAction: true, successMessage: "Ran", confirm, onClick }],
+    })
+
+    fireEvent.click(screen.getByTestId("entity-row-quick-action-run-2"))
+    const button = await screen.findByText("Confirm run")
+    fireEvent.click(button)
+    fireEvent.click(button)
+
+    await waitFor(() => expect(screen.queryByTestId("entity-action-confirm")).toBeNull())
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(onClick).toHaveBeenCalledWith(rows[1])
+    expect(toast.show.mock.calls).toEqual([[
+      outcome === "rejects"
+        ? { kind: "error", title: "Run failed", description: "Rule is not active" }
+        : { kind: "success", title: "Ran" },
+    ]])
+  })
+
   it("disables an action whose isApplicable rejects the selection", () => {
     renderTable([
       {

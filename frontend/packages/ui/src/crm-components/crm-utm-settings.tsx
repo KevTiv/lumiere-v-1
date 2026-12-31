@@ -146,7 +146,7 @@ function UtmColumn({
               <div
                 key={String(r.id)}
                 className={cn(
-                  "flex items-center justify-between gap-2 rounded-md border px-2 py-1.5 text-sm",
+                  "flex items-center justify-between gap-2 rounded-(--panel-radius) bg-muted/30 px-2 py-1.5 text-sm",
                   !r.isActive && "opacity-60",
                 )}
               >
@@ -234,7 +234,7 @@ export function CrmUtmSettings({ organizationId, className }: CrmUtmSettingsProp
   return (
     <div className={cn("space-y-4", className)}>
       <div>
-        <h2 className="text-lg font-semibold">{t("crm.attribution.title")}</h2>
+        <h2 className="text-base font-semibold">{t("crm.attribution.title")}</h2>
         <p className="text-sm text-muted-foreground">{t("crm.attribution.subtitle")}</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

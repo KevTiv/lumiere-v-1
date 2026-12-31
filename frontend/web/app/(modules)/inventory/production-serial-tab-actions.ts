@@ -11,7 +11,7 @@ import {
   useUpdateStockProductionSerial,
   useDeleteStockProductionSerial,
 } from '@lumiere/query-hooks/hooks/inventory';
-import { CheckCircle, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { InventoryTab, ScalarId } from './inventory-tab-actions';
 import { rowState } from './inventory-tab-actions';
 
@@ -145,7 +145,7 @@ export function useProductionSerialTabActions({
               {
                 id: 'use-serial',
                 label: t('inventory.productionSerials.actions.markInUse'),
-                icon: CheckCircle,
+                icon: CheckCircle2,
                 requiresSelection: true,
                 isApplicable: (rows) =>
                   rows.every((row) =>

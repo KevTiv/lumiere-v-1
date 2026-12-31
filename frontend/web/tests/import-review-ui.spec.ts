@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { chooseOption } from "./choose-option"
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { parseCsvText } from "@lumiere/erp-shared/csv-import-safety"
@@ -520,10 +521,12 @@ test("connecting reviewed sources pins a selected copy, retries and preserves de
   await page.goto("/import-review")
   await page.getByRole("button", { name: "Connect reviewed source" }).click()
   const choice = page.getByRole("combobox", { name: /historic-shop\.csv/ })
-  await expect(choice.locator("option")).toHaveCount(3)
+  await choice.click()
+  await expect(page.getByRole("option")).toHaveCount(3)
+  await page.keyboard.press("Escape")
   const save = page.getByRole("button", { name: "Save for comparison" })
   await expect(save).toBeDisabled()
-  await choice.selectOption("22:24")
+  await chooseOption(choice, "22:24")
   await save.click()
   await expect(page.getByText(/Could not connect/)).toBeVisible()
   await save.click()
@@ -1570,9 +1573,9 @@ test("connected Sales review retains an opaque proposal and retries the same rev
   })
   await wizard.getByTestId("guided-import-entity").click()
   await page.getByRole("option", { name: "Sale orders", exact: true }).click()
-  await wizard.getByRole("combobox", { name: "Workbook connection" }).selectOption("new")
+  await chooseOption(wizard.getByRole("combobox", { name: "Workbook connection" }), "new")
   await wizard.getByTestId("guided-import-file").setInputFiles({ name: fileName, mimeType: "text/csv", buffer: Buffer.from(csv) })
-  await wizard.getByRole("combobox", { name: "Stable row key" }).selectOption("client_order_ref")
+  await chooseOption(wizard.getByRole("combobox", { name: "Stable row key" }), "client_order_ref")
   await wizard.getByRole("button", { name: "Analyze with AI", exact: true }).click()
   await wizard.getByRole("button", { name: "Compare workbook revision", exact: true }).click()
   const review = wizard.getByTestId("guided-workbook-preview")
@@ -1766,6 +1769,8 @@ test("review handoff cannot replace a busy or unknown import and explicit recove
 })
 
 test("a saved issue reopens on another device without replaying a decision", async ({ context, page }) => {
+  // Three devices each load the uncached fixture.
+  test.setTimeout(90_000)
   let saved: Record<string, unknown> | null = null
   let item = source()
   let checkpointWrites = 0
@@ -1835,7 +1840,7 @@ test("guided Sale order workbook lets users choose a sheet and confirm its saved
   await wizard.getByTestId("guided-import-file").setInputFiles({
     name: "orders.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: file,
   })
-  await wizard.getByRole("combobox", { name: "Choose a worksheet from orders.xlsx" }).selectOption("1")
+  await chooseOption(wizard.getByRole("combobox", { name: "Choose a worksheet from orders.xlsx" }), "1")
   const evidence = wizard.getByTestId("sales-workbook-formula-review")
   const formula = evidence.getByRole("row", { name: /B8/ })
   await expect(formula).toContainText("=40+1")
@@ -1891,7 +1896,7 @@ test("connected Sales workbook requires confirmation before publishing to Drive"
   })
   await wizard.getByTestId("guided-import-entity").click()
   await page.getByRole("option", { name: "Sale orders", exact: true }).click()
-  await wizard.getByRole("combobox", { name: "Workbook connection" }).selectOption(workbookId)
+  await chooseOption(wizard.getByRole("combobox", { name: "Workbook connection" }), workbookId)
   const panel = wizard.getByRole("group", { name: "Original Google Drive workbook" })
   await panel.getByLabel("Linked document ID").fill("201")
   await panel.getByRole("button", { name: "Connect original" }).click()
@@ -1981,7 +1986,7 @@ test("linked workbook automation hands a prepared revision to its reviewer and r
   })
   await wizard.getByTestId("guided-import-entity").click()
   await page.getByRole("option", { name: "Sale orders", exact: true }).click()
-  await wizard.getByRole("combobox", { name: "Workbook connection" }).selectOption(workbookId)
+  await chooseOption(wizard.getByRole("combobox", { name: "Workbook connection" }), workbookId)
   const panel = wizard.getByRole("region", { name: "Automatic review preparation" })
   await panel.getByRole("button", { name: "Prepare a review now" }).click()
   await expect(panel.getByText("The original matches the approved revision.")).toBeVisible()

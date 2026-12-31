@@ -169,7 +169,7 @@ export function ChatterAttachmentPicker({
           {items.map((item) => (
             <li
               key={item.key}
-              className="flex items-start justify-between gap-2 rounded-md border px-2 py-2 text-sm"
+              className="flex items-start justify-between gap-2 rounded-(--panel-radius) border px-2 py-2 text-sm"
               data-testid={`record-chatter-attachment-${item.status}`}
             >
               <div className="min-w-0 flex-1">

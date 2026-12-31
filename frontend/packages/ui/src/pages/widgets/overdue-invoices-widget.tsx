@@ -30,7 +30,7 @@ export function OverdueInvoicesWidget({ data }: { data: OverdueInvoicesData }) {
           </p>
         </div>
         <div className="ml-auto text-right">
-          <p className={`text-lg font-semibold ${colorClass}`}>{money(data.totalAmount)}</p>
+          <p className={`text-xl font-semibold ${colorClass}`}>{money(data.totalAmount)}</p>
           <p className="text-xs text-muted-foreground">total outstanding</p>
         </div>
       </div>

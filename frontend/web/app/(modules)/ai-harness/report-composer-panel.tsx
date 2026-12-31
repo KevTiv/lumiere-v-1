@@ -115,7 +115,7 @@ export function ReportComposerPanel({
     }} />
   }
   if (!reportOptions.length) {
-    return <p role="status" className="rounded-md border p-(--panel-padding) text-sm">
+    return <p role="status" className="rounded-(--panel-radius) border p-(--panel-padding) text-sm">
       {t("aiHarness.reportComposer.catalogEmpty", { defaultValue: "No reports are available for composition." })}
     </p>
   }
@@ -124,7 +124,7 @@ export function ReportComposerPanel({
     <div className="flex flex-col gap-(--group-gap)">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h2 className="text-xl font-semibold tracking-tight">
+          <h2 className="text-base font-semibold tracking-tight">
             {t("aiHarness.reportComposer.title")}
           </h2>
 
@@ -325,7 +325,7 @@ function ReportComposerResultView({ result }: { result: ReportComposerResult }) 
                 {result.citations.map((citation, index) => (
                   <div
                     key={`${citation.source}-${citation.label}-${index}`}
-                    className="flex flex-col gap-1 rounded-lg border p-3"
+                    className="flex flex-col gap-1 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)"
                   >
  <span className="text-xs font-medium text-muted-foreground">
                       {citation.source}

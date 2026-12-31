@@ -121,7 +121,7 @@ export function StatDelta({ change, label, invert = false }: { change: number; l
           !good && !bad && "bg-muted text-muted-foreground",
         )}
       >
-        {change !== 0 ? <Icon className="h-3 w-3 shrink-0" /> : null}
+        {change !== 0 ? <Icon className="size-3.5 shrink-0" /> : null}
         {change > 0 ? "+" : ""}
         {change.toFixed(1)}%
       </span>

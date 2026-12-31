@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { CheckCircle2, ChevronRight, RotateCcw } from "lucide-react"
+import { CheckCircle2, ChevronRight, RefreshCw } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { Input } from "@lumiere/ui/components/input"
 import { amountField, amountMinor, amountText, conditionMatches, eventLabels, needsApproval, previewNext, stateLabels, type Draft, type Step } from "./workflow-design"
@@ -49,7 +49,7 @@ function PurchasePreview({ draft, options, advance }: {
     </div>
     {required !== undefined && currency ?
       <>
-        <p className="rounded-lg bg-muted p-3 text-xs">{required
+        <p className="rounded-(--panel-radius) bg-muted px-(--panel-padding) py-(--item-padding) text-xs">{required
           ? currency.code !== gate.currency ? "Approval required for other currencies." : "Above the threshold. Approval required."
           : "At or below the threshold. Confirmation proceeds without extra approval."}</p>
         <Button onClick={() => advance(required ? draft.steps[0]!.key : "confirm", currency.code + " " + amountText(minor, currency.scale))}>
@@ -99,11 +99,11 @@ function DataPreview({ step, draft, options, initial, resolve }: {
       </Field>
     </>}
     {ready ? condition ? <>
-      <p className="rounded-lg bg-muted p-3 text-xs">{matches ? "Matches. Continue to the next step." : "No match. Follow the false branch."}</p>
+      <p className="rounded-(--panel-radius) bg-muted px-(--panel-padding) py-(--item-padding) text-xs">{matches ? "Matches. Continue to the next step." : "No match. Follow the false branch."}</p>
       <Button onClick={() => resolve(example, matches)}>Follow branch<ChevronRight /></Button>
     </> : <>
       <p className="text-xs text-muted-foreground">The webhook would receive these fields. Preview sends nothing.</p>
-      <pre className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-xs">{JSON.stringify({
+      <pre className="whitespace-pre-wrap rounded-(--panel-radius) bg-muted p-(--panel-padding) text-xs">{JSON.stringify({
         subjectModel: model, subjectId: example.recordId || "example",
         fields: {
           ...(status ? { state } : {}),
@@ -181,7 +181,7 @@ export function PreviewInspector({ draft, options, preview, update }: {
     </>}
     {selected === "end" && <>
       <p className="font-medium">{draft.purchase_gate && !path.includes("confirm") ? "Rejected. The order stays unconfirmed." : "Run finished"}</p>
-      <Button variant="outline" onClick={() => update(startPreview(draft))}><RotateCcw />Restart preview</Button>
+      <Button variant="outline" onClick={() => update(startPreview(draft))}><RefreshCw />Restart preview</Button>
     </>}
   </div>
 }

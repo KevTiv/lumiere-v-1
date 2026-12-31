@@ -34,8 +34,8 @@ function MethodTotals({ methods, currencyId, names }: DrawerProps & { names?: Ma
   const { t } = useTranslation();
   const { money } = useCurrencyFormat();
   return (
-    <section className="rounded-lg border p-4" data-testid="pos-session-methods">
-      <h3 className="text-sm font-medium">
+    <section className="rounded-(--panel-radius) border p-(--panel-padding)" data-testid="pos-session-methods">
+      <h3 className="text-sm font-semibold">
         {t('pos.session.methodTotals', { defaultValue: 'Net payments by method' })}
       </h3>
       <dl className="mt-2 divide-y text-sm">

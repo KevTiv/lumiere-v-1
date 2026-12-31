@@ -142,7 +142,7 @@ function statusBadge(status: StepStatus, t: (key: string) => string) {
   if (status === "done") {
     return (
       <Badge variant="default" className="gap-1">
-        <CheckCircle2 className="h-3 w-3" />
+        <CheckCircle2 className="size-3.5" />
         {t("accounting.periodClose.status.done")}
       </Badge>
     )
@@ -150,14 +150,14 @@ function statusBadge(status: StepStatus, t: (key: string) => string) {
   if (status === "blocked") {
     return (
       <Badge variant="destructive" className="gap-1">
-        <AlertCircle className="h-3 w-3" />
+        <AlertCircle className="size-3.5" />
         {t("accounting.periodClose.status.blocked")}
       </Badge>
     )
   }
   return (
     <Badge variant="secondary" className="gap-1">
-      <Circle className="h-3 w-3" />
+      <Circle className="size-3.5" />
       {t("accounting.periodClose.status.pending")}
     </Badge>
   )
@@ -615,7 +615,7 @@ export function PeriodCloseChecklist({
     <div className="space-y-(--group-gap) p-1" data-testid="period-close-checklist">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">{t("accounting.periodClose.title")}</h2>
+          <h2 className="text-base font-semibold">{t("accounting.periodClose.title")}</h2>
           {companyId > 0n && (
             <a
               className="text-sm underline"

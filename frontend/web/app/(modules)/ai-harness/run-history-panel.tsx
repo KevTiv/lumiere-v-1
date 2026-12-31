@@ -126,7 +126,7 @@ export function RunHistoryPanel({ companyId, onSelectRun, selectRunDisabled = fa
         ) : null}
         {state.status === "success" && data?.runs.length === 0 ? <p className="text-sm text-muted-foreground">{t("aiHarness.runHistory.empty")}</p> : null}
         {data?.runs.map((run) => (
-          <div key={run.runId} className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-md border p-3">
+          <div key={run.runId} className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
             <div className="min-w-0 text-sm">
               <div className="flex flex-wrap items-center gap-2">
                 {onSelectRun ? (

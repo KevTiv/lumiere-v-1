@@ -124,11 +124,11 @@ export function ExpensesAdminPanel({ organizationId }: { organizationId: number 
 
   return (
     <div
-      className="rounded-lg border p-4 space-y-4 mb-4"
+      className="rounded-(--panel-radius) border p-(--panel-padding) space-y-4 mb-(--section-gap)"
       data-testid="expenses-admin-panel"
     >
       <div>
-        <h2 className="text-sm font-medium">{t("expenses.admin.title")}</h2>
+        <h2 className="text-sm font-semibold">{t("expenses.admin.title")}</h2>
         <p className="text-xs text-muted-foreground">{t("expenses.admin.description")}</p>
       </div>
 
@@ -142,7 +142,7 @@ export function ExpensesAdminPanel({ organizationId }: { organizationId: number 
       {sources.some(source => source.state.status === "loading") && <p role="status">{t("common.loading")}</p>}
       {/* Advances */}
       <section className="space-y-2 border-t pt-3" data-testid="expenses-admin-advances">
-        <h3 className="text-sm font-medium">{t("expenses.admin.advancesTitle")}</h3>
+        <h3 className="text-sm font-semibold">{t("expenses.admin.advancesTitle")}</h3>
         <p className="text-xs text-muted-foreground">{t("expenses.admin.advancesDescription")}</p>
         <FieldGroup className="grid items-start gap-4 sm:grid-cols-2">
           <ExpenseRecordPicker label={t("expenses.workflowUi.employee")} value={advEmployeeId} onChange={setAdvEmployeeId}
@@ -253,7 +253,7 @@ export function ExpensesAdminPanel({ organizationId }: { organizationId: number 
 
       {/* Policy exceptions */}
       <section className="space-y-2 border-t pt-3" data-testid="expenses-admin-exceptions">
-        <h3 className="text-sm font-medium">{t("expenses.admin.exceptionsTitle")}</h3>
+        <h3 className="text-sm font-semibold">{t("expenses.admin.exceptionsTitle")}</h3>
         <p className="text-xs text-muted-foreground">{t("expenses.admin.exceptionsDescription")}</p>
         <FieldGroup className="grid items-start gap-4 sm:grid-cols-2">
           <ExpenseRecordPicker label={t("expenses.workflowUi.expense")} value={excExpenseId} onChange={setExcExpenseId}
@@ -289,7 +289,7 @@ export function ExpensesAdminPanel({ organizationId }: { organizationId: number 
               return (
                 <li
                   key={id}
-                  className="flex flex-wrap items-center gap-2 text-xs border rounded-md p-2"
+                  className="flex flex-wrap items-center gap-2 text-xs bg-muted/30 rounded-(--panel-radius) p-2"
                 >
                   <span className="font-medium">#{id}</span>
                   <span className="text-muted-foreground">
@@ -345,7 +345,7 @@ export function ExpensesAdminPanel({ organizationId }: { organizationId: number 
 
       {/* Fraud hold */}
       <section className="space-y-2 border-t pt-3" data-testid="expenses-admin-fraud">
-        <h3 className="text-sm font-medium">{t("expenses.admin.fraudTitle")}</h3>
+        <h3 className="text-sm font-semibold">{t("expenses.admin.fraudTitle")}</h3>
         <p className="text-xs text-muted-foreground">{t("expenses.admin.fraudDescription")}</p>
         <FieldGroup className="grid items-start gap-4 sm:grid-cols-2">
           <ExpenseRecordPicker label={t("expenses.workflowUi.expense")} value={fraudExpenseId} onChange={setFraudExpenseId}

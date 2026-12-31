@@ -18,6 +18,7 @@ import type { PreviewOptions, PreviewRequest, PreviewResponse } from '@lumiere/p
 import type { SavedDraft, SavedDraftList, SavedDraftSummary } from '@lumiere/presentation-core'
 import { createInitialDraft, draftScopeKey, saveRequest, stateAfterConflict, stateAfterSave, stateFromSavedDraft, type DraftEditorState, updateDraft } from './draft-state'
 import { savedLayoutChanges } from './saved-layout-review'
+import { ValidatedForm } from "@lumiere/ui/components/validated-form"
 
 export function PreviewComposer({ organizationId }: { organizationId: number }) {
   const { identity, activeCompanyId, activeCompanyReady } = useErpSession()
@@ -284,7 +285,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
     {boundElsewhere ? <p role="status">Switch to the company that owns this draft’s evidence to preview or update it.</p> : null}
     {savedRevision && !draft.dirty && !evidenceDirty ? <p role="status">Draft saved.</p> : null}
     {conflict && !pendingSaved ? <div role="alert" className="space-y-2"><p>This draft changed elsewhere. Your edits are preserved.</p><Button type="button" onClick={() => void reopen()}>Reload saved draft</Button></div> : null}
-    {pendingSaved ? <section className="space-y-3 rounded-lg border p-4">
+    {pendingSaved ? <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)">
       <h2 className="font-semibold" role="status">{t('workflows.builder.saved', { revision: pendingSaved.revision })}</h2>
       {changes.length > 0 && <HistoryFieldDiff
         beforeLabel={t('workflows.builder.saved', { revision: draft.revision })}
@@ -302,7 +303,7 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
         <Button type="button" onClick={() => setPendingSaved(null)}>{t('common.discardChanges.keep')}</Button>
       </div>
     </section> : null}
-    <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void preview() }}>
+    <ValidatedForm className="space-y-4" onSubmit={(event) => { event.preventDefault(); void preview() }}>
       <fieldset className="space-y-4">
         <Field>
           <FieldLabel htmlFor="presentation-module-title">Module title</FieldLabel>
@@ -351,10 +352,10 @@ function Composer({ organizationId, identity, companyId }: { organizationId: num
         <Button type="button" variant="secondary" disabled={!companyId || boundElsewhere || saving || conflict || !!pendingSaved || (!draft.dirty && !evidenceDirty)} onClick={() => void save()}>Save draft</Button>
         {savedSummary && !conflict && !pendingSaved ? <Button type="button" variant="ghost" disabled={saving} onClick={() => void reopen()}>Reopen saved draft</Button> : null}
       </div>
-    </form>
+    </ValidatedForm>
     {currentPreview ? <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
-        <h2 ref={previewHeading} tabIndex={-1} className="scroll-mt-20 text-xl font-semibold [overflow-wrap:anywhere]">
+        <h2 ref={previewHeading} tabIndex={-1} className="scroll-mt-20 text-base font-semibold [overflow-wrap:anywhere]">
           {currentPreview.definition.title}
         </h2>
         <p className="text-sm text-muted-foreground">

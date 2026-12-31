@@ -58,6 +58,9 @@ describe("shared theme roles", () => {
           return alias ? colour(alias[1]!) : rgb(value)
         }
 
+        const tint = (token: string, alpha: number) =>
+          colour(token).map((channel, index) => channel * alpha + colour("card")[index]! * (1 - alpha))
+
         for (const [foreground, background] of [
           ["header-foreground", "header"], ["sidebar-title", "sidebar-title-bg"],
           ["primary", "card"], ["primary", "background"],
@@ -66,19 +69,29 @@ describe("shared theme roles", () => {
           ["muted-foreground", "muted"], ["muted-foreground", "card"],
           ["primary-foreground", "primary"], ["secondary-foreground", "secondary"],
           ["accent-foreground", "accent"], ["sidebar-foreground", "sidebar"],
+          ["sidebar-muted-foreground", "sidebar"], ["header-muted-foreground", "header"],
           ["sidebar-accent-foreground", "sidebar-accent"], ["sidebar-primary-foreground", "sidebar-primary"],
         ]) expect(contrast(colour(foreground!), colour(background!)), `${foreground}/${background}`).toBeGreaterThanOrEqual(4.5)
         expect(contrast(colour("sidebar-ring"), colour("sidebar")), "sidebar focus").toBeGreaterThanOrEqual(3)
         for (const index of [1, 2, 3, 4, 5]) {
           expect(contrast(colour(`chart-${index}`), colour("card")), `chart ${index}`).toBeGreaterThanOrEqual(3)
         }
-        for (const role of ["ring", "input"]) expect(contrast(colour(role), colour("background")), role).toBeGreaterThanOrEqual(3)
+        for (const role of ["ring", "input"]) {
+          for (const surface of ["background", "card"]) {
+            expect(contrast(colour(role), colour(surface)), `${role}/${surface}`).toBeGreaterThanOrEqual(3)
+          }
+        }
         for (const role of ["success", "warning", "info", "destructive"]) {
           expect(contrast(colour(role), colour("card")), `${role} text`).toBeGreaterThanOrEqual(4.5)
           expect(contrast(colour(`${role}-foreground`), colour(role)), `${role} solid`).toBeGreaterThanOrEqual(4.5)
-          const alpha = role === "destructive" ? 0.2 : 0.15
-          const softBackground = colour(role).map((channel, index) => channel * alpha + colour("card")[index]! * (1 - alpha))
-          expect(contrast(colour(role), softBackground), `${role} soft badge`).toBeGreaterThanOrEqual(4.5)
+          expect(contrast(colour(role), tint(role, 0.2)), `${role} soft badge`).toBeGreaterThanOrEqual(4.5)
+        }
+        // Color vision support swaps the category hues for the chart ones, which are tuned as fills.
+        if (!enabled) {
+          for (const role of ["category-1", "category-2", "category-3", "category-4", "category-5", "category-6"]) {
+            expect(contrast(colour(role), colour("card")), `${role} text`).toBeGreaterThanOrEqual(4.5)
+            expect(contrast(colour(role), tint(role, 0.1)), `${role} badge`).toBeGreaterThanOrEqual(4.5)
+          }
         }
       })
     }

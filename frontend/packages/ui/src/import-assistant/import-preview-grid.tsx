@@ -73,7 +73,7 @@ export function ImportPreviewGrid({ preview, viewportLabel }: ImportPreviewGridP
       )}
 
       {preview.rows.length > 0 && previewColumns.length > 0 ? (
-        <div className="min-w-0 rounded-md border">
+        <div className="min-w-0 rounded-(--panel-radius) border">
           <ErpDataGrid
             rows={preview.rows}
             columns={previewColumns}

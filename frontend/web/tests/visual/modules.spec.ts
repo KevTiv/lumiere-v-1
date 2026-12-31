@@ -143,7 +143,7 @@ test.describe("touch layouts", () => {
   })
 
   for (const module of ["crm", "purchasing", "expenses"]) {
-    test(`${module} navigation wraps workspace links at 320px`, async ({ page }) => {
+    test(`${module} navigation keeps workspace links on one line at 320px`, async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 844 })
       await open(page, `/navigation?module=${module}`, "navigation-disclosure")
       const nav = page.getByRole("navigation", { name: "Module workspaces" })

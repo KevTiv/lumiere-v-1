@@ -129,7 +129,7 @@ function FarmImportEditor({ detail, companyId, disabled }: {
   )?.error
 
   return (
-    <section className="space-y-3 rounded-lg border p-3 text-sm" aria-label="Farm batch import">
+    <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm" aria-label="Farm batch import">
       <p>Save dated activity and link posted costs to Production &amp; Jobs. Current stock and ledger balances stay the same.</p>
       <div className="flex flex-wrap gap-2">
         <Button

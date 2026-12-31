@@ -59,7 +59,7 @@ export function ImportReviewDecisionSummary({
   }, [detail.items])
   return (
     <section
-      className="space-y-2 rounded-md border p-3 text-sm"
+      className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
       aria-label={t("settings.importReview.decisionSummary.title")}
     >
       <dl className="flex flex-wrap gap-x-6 gap-y-2">

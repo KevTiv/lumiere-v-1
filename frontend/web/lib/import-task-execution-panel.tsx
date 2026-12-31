@@ -319,7 +319,7 @@ function ExecutionPanel({
   return (
     <section className="space-y-4" data-testid="import-task-execution">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">
+        <h3 className="font-semibold">
           {t(
             view === "preview"
               ? "settings.importWorkflow.previewTitle"
@@ -349,8 +349,8 @@ function ExecutionPanel({
         })}
       </p>
       {view === "preview" && (
-        <section className="space-y-2 rounded-md border p-3 text-sm" aria-label={t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}>
-          <h4 className="font-medium">{t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}</h4>
+        <section className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm" aria-label={t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}>
+          <h4 className="font-semibold">{t("settings.importWorkflow.companySetup", { defaultValue: "Company setup for this import" })}</h4>
           {companySetup && reviewPlan ? (
             <>
               <p>{companySetup.name} · {companySetup.countryCode || t("settings.importWorkflow.countryUnspecified", { defaultValue: "Country unspecified" })} · {currencyCode || t("settings.importWorkflow.currencyUnknown", { defaultValue: "Base currency unavailable" })}</p>
@@ -380,7 +380,7 @@ function ExecutionPanel({
       {workflow.isLoading && <p role="status">{t("common.loading")}</p>}
       {(workflow.error || actionError || preparation.error) && (
         <div
-          className="rounded border border-destructive p-3 text-sm"
+          className="rounded-(--panel-radius) border border-destructive/35 px-(--panel-padding) py-(--item-padding) text-sm"
           role="alert"
         >
           <p>{preparation.error ?? actionError ?? workflow.error?.message}</p>
@@ -389,7 +389,7 @@ function ExecutionPanel({
       )}
       {preparation.pending && (
         <section
-          className="space-y-2 rounded border p-3 text-sm"
+          className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm"
           aria-label={t("settings.importWorkflow.savedPreviewAttempt", {
             defaultValue: "Saved preview request",
           })}
@@ -461,7 +461,7 @@ function ExecutionPanel({
           {expenseSource && (
             <fieldset
               disabled={busy || preparationLocked}
-              className="space-y-4 rounded border p-4"
+              className="space-y-4 rounded-(--panel-radius) border p-(--panel-padding)"
             >
               <legend className="px-1 font-medium">
                 {t("settings.importWorkflow.expenseTreatment")}
@@ -750,7 +750,7 @@ function ExecutionPanel({
             defaultValue: "Saved native import receipts",
           })}
         >
-          <h4 className="font-medium">
+          <h4 className="font-semibold">
             {t("settings.importWorkflow.nativeResults", {
               defaultValue: "Saved native import receipts",
             })}
@@ -833,8 +833,8 @@ function NativeResult({
   const { t } = useTranslation()
   const receipt = result.receipt
   return (
-    <article className="space-y-2 rounded border p-3 text-sm">
-      <h5 className="break-words font-medium">
+    <article className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding) text-sm">
+      <h5 className="break-words font-semibold">
         {result.fileName ??
           t("settings.importWorkflow.savedNativeFile", {
             defaultValue: "Saved import file",
@@ -977,10 +977,10 @@ function ProposalDetails({
     )
   return (
     <article
-      className="space-y-3 rounded border p-4"
+      className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)"
       data-testid="import-proposal"
     >
-      <h4 className="font-medium">
+      <h4 className="font-semibold">
         {t(`settings.importWorkflow.status.${proposal.status}`)}
       </h4>
       <p>
@@ -1034,7 +1034,7 @@ function ProposalDetails({
               return (
                 <li
                   key={`${issue.itemId}:${issue.code}:${index}`}
-                  className="space-y-2 rounded border p-3"
+                  className="space-y-2 border-t border-divider pt-(--item-padding)"
                 >
                   <p>{issue.message}</p>
                   {source && (
@@ -1072,7 +1072,7 @@ function ProposalDetails({
                       {issue.candidates.map((candidate, candidateIndex) => (
                         <li
                           key={`${candidate.proposalId}:${candidate.itemId}:${candidateIndex}`}
-                          className="rounded bg-muted/30 p-2"
+                          className="rounded-(--panel-radius) bg-muted/30 p-2"
                         >
                           <p className="font-medium">
                             {candidate.amount}{" "}

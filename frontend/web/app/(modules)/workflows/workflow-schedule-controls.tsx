@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Pause, Play, RotateCw } from "lucide-react"
+import { Pause, Play } from "lucide-react"
 import { Button } from "@lumiere/ui/components/button"
 import { decodeOperationDispatch } from "@lumiere/api-client"
 import { apiFetch, fetchQueryList } from "@lumiere/query-hooks/http"
@@ -79,7 +79,7 @@ export function WorkflowScheduleControls({ organizationId, companyId, versionId,
           {paused ? <><Play />Resume</> : <><Pause />Pause</>}
         </Button>
         {!paused && <Button size="sm" variant="outline" disabled={busy || uncertain} onClick={() => setConfirm(true)}>
-          <RotateCw />Run now
+          <Play />Run now
         </Button>}
       </>}
     </div>

@@ -18,11 +18,11 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Loader2,
   Pencil,
   ShieldAlert,
   X,
 } from "lucide-react"
+import { Spinner } from "@lumiere/ui/components/spinner"
 import type { ChatActionDraftPayload } from "@/lib/ai-chat-types"
 import { AiActionDraftDiffPanel } from "./ai-action-draft-diff-panel"
 import { AssistantActionCard } from "./assistant-action-card"
@@ -503,10 +503,7 @@ export function AiActionDraftCard({
                 onClick={() => void handleApprove()}
               >
                 {busy === "approve" ? (
-                  <Loader2
-                    aria-hidden="true"
-                    className="motion-safe:animate-spin"
-                  />
+                  <Spinner aria-hidden="true" />
                 ) : (
                   <Check aria-hidden="true" />
                 )}
@@ -522,10 +519,7 @@ export function AiActionDraftCard({
                 onClick={() => void handleReject()}
               >
                 {busy === "reject" ? (
-                  <Loader2
-                    aria-hidden="true"
-                    className="motion-safe:animate-spin"
-                  />
+                  <Spinner aria-hidden="true" />
                 ) : (
                   <X aria-hidden="true" />
                 )}
@@ -601,7 +595,7 @@ export function AiActionDraftCard({
           {draft.elevated ? (
             <div className="space-y-1.5">
               <div className="flex items-center gap-1 text-xs text-warning">
-                <ShieldAlert className="h-3 w-3 shrink-0" />
+                <ShieldAlert className="size-3.5 shrink-0" />
                 <span>
                   {needsOtherReviewer
                     ? t("specialistTools.independentReviewer")
@@ -632,7 +626,7 @@ export function AiActionDraftCard({
             <ul className="space-y-0.5 text-xs text-muted-foreground">
               {draft.warnings.map((warning) => (
                 <li key={warning} className="flex items-start gap-1">
-                  <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5 text-warning" />
+                  <AlertTriangle className="size-3.5 shrink-0 mt-0.5 text-warning" />
                   <span>{warning}</span>
                 </li>
               ))}
@@ -674,7 +668,7 @@ export function AiActionDraftCard({
         nested
       />
 
-      <div className="border-t border-border/60 pt-1">
+      <div className="border-t border-divider pt-1">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -685,9 +679,9 @@ export function AiActionDraftCard({
           >
             <span>Parameters</span>
             {expanded ? (
-              <ChevronUp className="h-3 w-3" />
+              <ChevronUp className="size-3.5" />
             ) : (
-              <ChevronDown className="h-3 w-3" />
+              <ChevronDown className="size-3.5" />
             )}
           </button>
           {isPending && !draft.reviewLocked && onUpdateDraft ? (
@@ -704,7 +698,7 @@ export function AiActionDraftCard({
                 setEditJson(paramsPreview)
               }}
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="size-3.5" />
               {editing ? "Cancel edit" : "Edit"}
             </Button>
           ) : null}
@@ -734,14 +728,14 @@ export function AiActionDraftCard({
                   onClick={() => void handleSaveParams()}
                 >
                   {busy === "save" ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <Spinner aria-hidden="true" className="size-3.5" />
                   ) : (
                     "Save parameters"
                   )}
                 </Button>
               </div>
             ) : (
-              <pre className="mt-1 max-h-40 overflow-auto rounded bg-background/80 p-2 text-xs leading-relaxed">
+              <pre className="mt-1 max-h-40 overflow-auto rounded-(--panel-radius) bg-background/80 p-2 text-xs leading-relaxed">
                 {paramsPreview}
               </pre>
             )

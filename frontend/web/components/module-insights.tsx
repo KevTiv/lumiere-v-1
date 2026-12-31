@@ -9,6 +9,7 @@ import { serializeHistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { useHistoryPeriod } from "../lib/use-history-period"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { Button } from "@lumiere/ui/components/button"
+import { useCurrencyText } from "@lumiere/ui/lib/currency-context"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
 import type { ModuleDataState } from "@lumiere/ui/lib/module-data-state"
 import type { DashboardSection, AreaChartWidget, BarChartWidget } from "@lumiere/ui/lib/dashboard-types"
@@ -22,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 function SourceNotice({ state }: { state: ModuleDataState }) {
   const { t } = useTranslation()
-  return <div role={state.status === "error" ? "alert" : "status"} className="flex min-h-24 flex-col items-start justify-center gap-3 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+  return <div role={state.status === "error" ? "alert" : "status"} className="flex min-h-24 flex-col items-start justify-center gap-3 rounded-(--panel-radius) border border-dashed px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
     <p>{t(`moduleInsights.source.${state.status === "ready" ? "partial" : state.status}`)}</p>
     {"onRetry" in state && state.onRetry && <Button variant="outline" onClick={state.onRetry}>{t("common.retry")}</Button>}
   </div>
@@ -64,7 +65,8 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   useEffect(() => { onPeriodRangeChange?.({ startMs: model.startMs, endMs: model.endMs }) }, [model.startMs, model.endMs, onPeriodRangeChange])
   const label = (key: string) => t(`moduleInsights.modules.${input.module}.${key}`)
   const status = (key: string) => t(`moduleInsights.states.${key}`)
-  const money = (value: number) => `${new Intl.NumberFormat(undefined, { minimumFractionDigits: model.currency?.decimals ?? 2, maximumFractionDigits: model.currency?.decimals ?? 2 }).format(value)} ${model.currency?.label ?? ""}`
+  const moneyText = useCurrencyText()
+  const money = (value: number) => moneyText(value, model.currency?.label ?? "", model.currency?.decimals ?? undefined)
   const formatValue = (value: number) => model.monetary ? money(value) : new Intl.NumberFormat().format(value)
   const date = (value: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: model.timeZone }).format(value)
   const unit = model.monetary ? (model.currency?.label ?? t("moduleInsights.unknownCurrency")) : t("moduleInsights.records")
@@ -80,14 +82,14 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   const selectedQueue = model.queues.value?.find((queue) => queue.key === queueKey)
   const shownQueue = selectedQueue ?? model.queues.value?.[0]
   const trend: AreaChartWidget = { id: sectionId("trend"), title: `${label("trend")} · ${unit}`, type: "area-chart", width: "full", useCard: false, data: { xAxisKey: "month", allowDecimals: model.monetary ? undefined : false, series: [{ name: label("measure"), color: "hsl(var(--chart-1))" }], values: (model.period.value?.months ?? []).map((point) => ({ month: point.label, [label("measure")]: point.value })) } }
-  const breakdown: BarChartWidget = { id: sectionId("states"), title: label("distribution"), type: "bar-chart", width: "full", useCard: false, data: { categoryKey: "state", layout: "horizontal", allowDecimals: false, series: [{ name: t("moduleInsights.records"), color: "hsl(var(--chart-2))" }], values: (model.counts.value?.states ?? []).map((point) => ({ state: status(point.status), [t("moduleInsights.records")]: point.count })) } }
+  const breakdown: BarChartWidget = { id: sectionId("states"), title: label("distribution"), type: "bar-chart", width: "full", useCard: false, data: { categoryKey: "state", layout: "horizontal", allowDecimals: false, series: [{ name: t("moduleInsights.records"), color: "hsl(var(--chart-1))" }], values: (model.counts.value?.states ?? []).map((point) => ({ state: status(point.status), [t("moduleInsights.records")]: point.count })) } }
   const previous = (value: number | null | undefined) => value == null ? null : <p className={isComparing ? "rounded-sm bg-muted/60 px-1.5 py-0.5 text-xs font-medium leading-5 tabular-nums text-foreground ring-1 ring-border/60" : "text-xs leading-5 text-muted-foreground"}>{t("moduleInsights.previous")}: {new Intl.NumberFormat().format(value)}</p>
   const metric = (key: string, state: ModuleDataState, value: number | undefined, hint: ReactNode, monetary = false) => <div key={key} className="min-w-0 space-y-0.5 px-4 py-2.5 [overflow-wrap:anywhere]" data-testid={sectionId(key)}>
-    <h3 className="text-xs font-medium leading-5 text-muted-foreground">{label(key)}</h3>
-    {state.status === "ready" && value !== undefined ? <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><p className={`${workspaceStyles.metricValue} min-w-0 text-lg leading-6`}>{monetary ? formatValue(value) : new Intl.NumberFormat().format(value)}</p>{hint}</div> : <SourceNotice state={state} />}
+    <h3 className="text-xs font-semibold leading-5 text-muted-foreground">{label(key)}</h3>
+    {state.status === "ready" && value !== undefined ? <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><p className={`${workspaceStyles.metricValue} min-w-0 text-xl leading-6`}>{monetary ? formatValue(value) : new Intl.NumberFormat().format(value)}</p>{hint}</div> : <SourceNotice state={state} />}
   </div>
   const tableHead = (first: string, second: string) => <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{first}</th><th scope="col" className="py-3 text-right font-medium">{second}</th></tr></thead>
-  const chart = (widget: AreaChartWidget | BarChartWidget, state: ModuleDataState, hint: string, table: ReactNode, current = false) => <section className={`${workspaceStyles.surface} min-w-0 p-4 sm:p-5`} aria-label={widget.title} data-testid={widget.id}>
+  const chart = (widget: AreaChartWidget | BarChartWidget, state: ModuleDataState, hint: string, table: ReactNode, current = false) => <section className={`${workspaceStyles.surface} min-w-0 p-(--panel-padding) sm:p-5`} aria-label={widget.title} data-testid={widget.id}>
     <p className="mb-3 text-xs leading-5 text-muted-foreground">{hint}</p>
     {state.status === "ready" ? <>
       <DashboardWidgetRenderer widget={widget} widthClass="min-w-0" emptyMessage={t("moduleInsights.zero")} exportProvenance={reportExportSourceProvenance({ organizationId: input.organizationId, companyId: input.companyId, dashboardId: `${input.module}-overview`, widgetId: widget.id, model: model.definition.model, domain: JSON.stringify({ currencyId: model.monetary ? model.selectedId : null, basis: current ? "current-record-states" : "current-eligible-records-by-creation-or-order-date", eligibleStates: current ? model.definition.states : model.definition.eligible, dateField: current ? null : model.definition.dateField, measure: current || !model.monetary ? "count" : input.module === "crm" ? "expectedRevenue" : input.module === "expenses" ? "totalAmount" : "amountTotal" }), groupBy: current ? "state" : model.period.value?.months[0]?.unit, timeZone: model.timeZone, period: current ? undefined : serializeHistoryPeriod(period), dateField: current ? undefined : model.definition.dateField, endExclusive: !current, startMs: current ? model.asOfMs : model.bounds.startMs ?? undefined, endMs: current ? model.asOfMs : model.bounds.endMs ?? undefined })} />
@@ -95,7 +97,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
     </> : <><h3 className={`${workspaceStyles.sectionTitle} mb-3`}>{widget.title}</h3><SourceNotice state={state} /></>}
   </section>
   const browseHref = `/${input.module}?tab=${insightDefinitions[input.module].tab}&period=${encodeURIComponent(serializeHistoryPeriod(period))}&periodTimeZone=${encodeURIComponent(model.timeZone)}&filter=${encodeURIComponent(`companyId:${String(input.companyId)}`)}${model.monetary && model.selectedId ? `&filter=${encodeURIComponent(`${input.module === "crm" ? "companyCurrencyId" : "currencyId"}:${model.selectedId}`)}` : ""}`
-  const linkClass = "inline-flex max-w-full min-h-8 py-1 [overflow-wrap:anywhere] pointer-coarse:min-h-11 items-center justify-between gap-2 rounded-md border border-ctl-border bg-card px-2.5 text-[13px] font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+  const linkClass = "inline-flex max-w-full min-h-8 py-1 [overflow-wrap:anywhere] pointer-coarse:min-h-11 items-center justify-between gap-2 rounded-md border border-ctl-border bg-card px-2.5 text-sm font-medium hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
   const metricCards = [
     { key: "currentValue", content: metric("currentValue", model.totals.state, model.totals.value?.amount, <p className="text-xs leading-5 text-muted-foreground">{t("moduleInsights.currentHint")}</p>, true) },
     { key: "currentCount", content: metric("currentCount", model.counts.state, model.counts.value?.current, <p className="text-xs leading-5 text-muted-foreground">{t("moduleInsights.currentHint")}</p>) },
@@ -118,7 +120,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
       <section aria-labelledby={sectionId("queues")} className="space-y-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id={sectionId("queues")} className="text-[15px] font-semibold tracking-tight">{t("moduleInsights.actions")}</h2>
+            <h2 id={sectionId("queues")} className="text-base font-semibold tracking-tight">{t("moduleInsights.actions")}</h2>
             {model.queues.value && (
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" title={t("moduleInsights.queueHint")}>
                 <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />Live
@@ -217,7 +219,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
       </section>
     </div>
   )
-  const recentContent = <section aria-labelledby={sectionId("recent")} className={`${workspaceStyles.surface} min-w-0 space-y-3 p-4 sm:p-5`}><h2 id={sectionId("recent")} className={workspaceStyles.sectionTitle}>{t("moduleInsights.recent")}</h2><p className="text-xs text-muted-foreground">{t("moduleInsights.recentHint")}</p>{model.recent.value ? <ul className="divide-y">{model.recent.value.length ? model.recent.value.map((record) => <li key={record.id}><Link className="flex pointer-coarse:min-h-11 flex-wrap items-center justify-between gap-2 rounded-sm py-3 text-sm hover:text-primary focus-visible:outline-2 focus-visible:outline-ring" href={insightRecordHref(input.module, record.id)}><span className="min-w-0 break-words">{record.name}</span><span className="text-xs text-muted-foreground">{status(record.status)} · {date(record.time)}</span></Link></li>) : <li className="py-3 text-sm text-muted-foreground">{t("moduleInsights.queueEmpty")}</li>}</ul> : <SourceNotice state={model.recent.state} />}</section>
+  const recentContent = <section aria-labelledby={sectionId("recent")} className={`${workspaceStyles.surface} min-w-0 space-y-3 p-(--panel-padding) sm:p-5`}><h2 id={sectionId("recent")} className={workspaceStyles.sectionTitle}>{t("moduleInsights.recent")}</h2><p className="text-xs text-muted-foreground">{t("moduleInsights.recentHint")}</p>{model.recent.value ? <ul className="divide-y">{model.recent.value.length ? model.recent.value.map((record) => <li key={record.id}><Link className="flex pointer-coarse:min-h-11 flex-wrap items-center justify-between gap-2 rounded-sm py-3 text-sm hover:text-primary focus-visible:outline-2 focus-visible:outline-ring" href={insightRecordHref(input.module, record.id)}><span className="min-w-0 break-words">{record.name}</span><span className="text-xs text-muted-foreground">{status(record.status)} · {date(record.time)}</span></Link></li>) : <li className="py-3 text-sm text-muted-foreground">{t("moduleInsights.queueEmpty")}</li>}</ul> : <SourceNotice state={model.recent.state} />}</section>
   const compositionSections: DashboardSection[] = [
     ...metricCards.map(({ key, content }) => createPageContentSection({ id: sectionId(key), title: label(key), kind: "kpi", content: <div className={workspaceStyles.surface}>{content}</div>, width: "1/4" })),
     createPageContentSection({ id: sectionId("trend"), title: trend.title, kind: "chart", content: trendContent, width: "1/2" }),
@@ -228,7 +230,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
   ]
   return <div className="@container/insights min-w-0 space-y-6 [&_button]:pointer-coarse:min-h-11 [&_button]:pointer-coarse:min-w-11" data-testid={`module-insights-${input.module}`}>
     <section aria-labelledby={sectionId("overview")} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 space-y-0.5"><h2 id={sectionId("overview")} className="flex scroll-mt-24 items-center gap-2 text-[15px] font-semibold tracking-tight"><ChartNoAxesCombined aria-hidden="true" className="size-4 text-primary" />{label("title")}</h2><p className={workspaceStyles.sectionDescription}>{label("description")}</p></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 space-y-0.5"><h2 id={sectionId("overview")} className="flex scroll-mt-24 items-center gap-2 text-base font-semibold tracking-tight"><ChartNoAxesCombined aria-hidden="true" className="size-4 text-primary" />{label("title")}</h2><p className={workspaceStyles.sectionDescription}>{label("description")}</p></div>
         <div className="flex flex-wrap items-center gap-2">{model.monetary && <Select
           value={model.selectedId || "__none__"}
           onValueChange={(nextValue) => {
@@ -238,7 +240,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
         >
           <SelectTrigger
             aria-label={t("moduleInsights.currency")}
-            className="h-8 w-auto min-w-[7.5rem] rounded-md border-ctl-border bg-card px-2.5 text-[13px] font-medium"
+            className="h-8 w-auto min-w-[7.5rem] rounded-md border-ctl-border bg-card px-2.5 text-sm font-medium"
           >
             <SelectValue />
           </SelectTrigger>
@@ -275,7 +277,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
       </div>
       {isComparing && model.previousBounds?.startMs != null && model.previousBounds.endMs != null && (
         <div
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs leading-5 text-muted-foreground"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--panel-radius) border border-border bg-muted/40 px-3 py-1.5 text-xs leading-5 text-muted-foreground"
           data-testid={sectionId("compare-summary")}
         >
           <span className="font-medium text-foreground">
@@ -310,7 +312,7 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
           {metricCards.map(({ content }) => content)}
         </div>
         <section aria-labelledby={sectionId("insights")} className="space-y-4">
-          <h2 id={sectionId("insights")} className="scroll-mt-24 text-lg font-semibold tracking-tight">{t("moduleInsights.insights")}</h2>
+          <h2 id={sectionId("insights")} className="scroll-mt-24 text-base font-semibold tracking-tight">{t("moduleInsights.insights")}</h2>
           <div className="grid min-w-0 gap-5 @min-[60rem]/insights:grid-cols-2">{trendContent}{breakdownContent}</div>
           {curatedDomainSections.length > 0 && <DashboardGrid sections={curatedDomainSections} />}
         </section>

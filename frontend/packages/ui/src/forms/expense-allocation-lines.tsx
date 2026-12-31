@@ -67,7 +67,7 @@ export function ExpenseAllocationLines({ field, value, onChange, error }: {
     {sourceNotice(choices.projectsState, projectLabel)}
     {sourceNotice(choices.analyticAccountsState, accountLabel)}
     {choices.projectsState.status === "ready" && choices.analyticAccountsState.status === "ready" && choices.projectOptions.length === 0 && choices.analyticAccountOptions.length === 0 ? <p role="status" className="text-sm">{t("expenses.allocations.noChoices", { defaultValue: "No company projects or active analytic accounts are available. Ask an administrator to complete allocation setup." })}</p> : null}
-    {rows.map((row, index) => <fieldset key={index} className="min-w-0 space-y-3 rounded-lg border p-3" disabled={field.disabled}>
+    {rows.map((row, index) => <fieldset key={index} className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" disabled={field.disabled}>
       <legend className="px-1 text-sm font-medium">{t("expenses.allocations.row", { defaultValue: "Allocation {{number}}", number: index + 1 })}</legend>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="min-w-0 space-y-1.5">

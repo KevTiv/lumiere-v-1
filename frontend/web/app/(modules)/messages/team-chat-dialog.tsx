@@ -143,7 +143,7 @@ function Session(props: Props & { busy: boolean; setBusy: (busy: boolean) => voi
       ) : (
         <>
           {attempt && canWrite && (
-            <div className="space-y-2 rounded-lg border p-3">
+            <div className="space-y-2 rounded-(--panel-radius) border p-(--panel-padding)">
               <p role="alert">{t("messages.team.unknown", { defaultValue: "The request is unconfirmed. Retry the same request to check without duplicating it." })}</p>
               <Button variant="outline" disabled={props.busy} onClick={() => void post(attempt)}>
                 {t("messages.team.retry", { defaultValue: "Retry request" })}
@@ -295,7 +295,7 @@ function Conversation({ chat, title, data, person, canWrite, post, manage, befor
       </div>
       {chat.kind === "group" && <p className="text-muted-foreground">{active.map(person).join(", ")}</p>}
       {canWrite && active.length > 1 && <div className="space-y-2">
-        {replyId && <div className="flex items-center justify-between gap-2 rounded-lg border p-2">
+        {replyId && <div className="flex items-center justify-between gap-2 rounded-(--panel-radius) border p-2">
           <span className="line-clamp-2">{reply?.body ?? t("messages.team.expired", { defaultValue: "The selected reply is no longer on this page." })}</span>
           <Button variant="ghost" size="sm" onClick={() => setReplyId(undefined)}>
             {t("messages.team.cancelReply", { defaultValue: "Cancel reply" })}

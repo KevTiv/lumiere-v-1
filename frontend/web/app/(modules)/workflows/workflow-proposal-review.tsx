@@ -25,7 +25,7 @@ export default function WorkflowProposalReview({ text, onReview, onCancel }: Pro
   return (
     <section
       aria-label={title}
-      className="max-h-[42dvh] space-y-2 overflow-y-auto rounded-lg border bg-background p-3 text-xs"
+      className="max-h-[42dvh] space-y-2 overflow-y-auto rounded-(--panel-radius) border bg-background p-(--panel-padding) text-xs"
     >
       <h3 className="text-sm font-semibold">{title}</h3>
       <div className="grid gap-2 @min-[29rem]/chat-workspace:grid-cols-2">

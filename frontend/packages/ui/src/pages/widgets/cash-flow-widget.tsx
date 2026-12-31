@@ -18,13 +18,13 @@ export function CashFlowWidget({ data }: { data: CashFlowData }) {
   return (
     <div className="space-y-(--section-gap) tabular-nums [overflow-wrap:anywhere]">
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
-        <div className="rounded-lg bg-success/10 p-3 text-center">
+        <div className="rounded-(--panel-radius) bg-success/10 p-(--panel-padding) text-center">
           <p className="text-xs text-muted-foreground">Receivable (AR)</p>
-          <p className="text-lg font-bold text-success">{fmt.format(data.arTotal)}</p>
+          <p className="text-xl font-bold text-success">{fmt.format(data.arTotal)}</p>
         </div>
-        <div className="rounded-lg bg-destructive/10 p-3 text-center">
+        <div className="rounded-(--panel-radius) bg-destructive/10 p-(--panel-padding) text-center">
           <p className="text-xs text-muted-foreground">Payable (AP)</p>
-          <p className="text-lg font-bold text-destructive">{fmt.format(data.apTotal)}</p>
+          <p className="text-xl font-bold text-destructive">{fmt.format(data.apTotal)}</p>
         </div>
       </div>
       <div className="h-2 w-full rounded-full bg-destructive/20 dark:bg-destructive/35 overflow-hidden">

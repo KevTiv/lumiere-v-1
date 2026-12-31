@@ -522,7 +522,7 @@ export function SalesOpsPanel({
         </p>
       )}
 
-      {!queueReady && <div role="status" className="space-y-3 rounded-lg border p-(--panel-padding) text-sm text-muted-foreground" data-testid="sales-ops-source-notice">
+      {!queueReady && <div role="status" className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding) text-sm text-muted-foreground" data-testid="sales-ops-source-notice">
         <p>{queueState?.status === 'denied'
           ? t('sales.workspace.queueDenied', { defaultValue: 'Your role does not have access to this queue. Choose another queue.' })
           : t('sales.workspace.queueUnavailable', { defaultValue: 'This queue is unavailable. Wait for loading to finish or try again.' })}</p>
@@ -530,12 +530,12 @@ export function SalesOpsPanel({
       </div>}
       {queueReady && <div className="grid gap-(--section-gap) lg:grid-cols-2">
         <div className="min-h-[240px] space-y-2">
-          <h3 className="text-sm font-medium">
+          <h3 className="text-sm font-semibold">
             {queueLabel(activeQueue)} ({queueRows.length})
           </h3>
-          <ul className="divide-y divide-divider rounded-lg border border-border bg-card">
+          <ul className="divide-y divide-divider rounded-(--panel-radius) border border-border bg-card">
             {queueRows.length === 0 && (
-              <li className="p-3 text-sm text-muted-foreground">
+              <li className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
                 {t('sales.ops.emptyQueue', {
                   defaultValue: 'No items in this queue',
                 })}
@@ -904,7 +904,7 @@ export function SalesOpsPanel({
           )}
         </div>
 
-        <section className="space-y-3 rounded-lg border border-border bg-card p-4 text-card-foreground">
+        <section className="space-y-3 rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-card-foreground">
           <h3 className="text-sm font-semibold tracking-[-0.01em] text-foreground">
             {t('sales.ops.drillTitle', { defaultValue: 'Order drill-down' })}
           </h3>
@@ -976,13 +976,13 @@ export function SalesOpsPanel({
       </div>
 
       }
-      <details className="rounded-lg border p-(--panel-padding)" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-(--section-gap)">
+      <details className="rounded-(--panel-radius) border p-(--panel-padding)" data-testid="sales-ops-tools"><summary className="cursor-pointer text-sm font-medium">{t('sales.workspace.specialistTools', { defaultValue: 'Specialist sales tools' })}</summary><div className="mt-4 space-y-(--section-gap)">
       <div
-        className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider bg-muted/20 p-3.5"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)"
         data-testid="sales-ops-promise-atp"
       >
         <div>
-          <h3 className="text-sm font-medium text-foreground">Delivery promise dates</h3>
+          <h3 className="text-sm font-semibold text-foreground">Delivery promise dates</h3>
           <p className="text-xs text-muted-foreground">
             Refresh promised dates using warehouse availability and lead times.
           </p>
@@ -1025,10 +1025,10 @@ export function SalesOpsPanel({
       </div>
 
       <div
-        className="space-y-2.5 rounded-md border border-divider bg-muted/20 p-3.5"
+        className="space-y-2.5 rounded-(--panel-radius) bg-muted/20 p-(--panel-padding)"
         data-testid="sales-ops-advanced-oms"
       >
-        <h3 className="text-sm font-medium text-foreground">
+        <h3 className="text-sm font-semibold text-foreground">
           {t('sales.ops.advancedTitle', {
             defaultValue: 'Advanced OMS',
           })}

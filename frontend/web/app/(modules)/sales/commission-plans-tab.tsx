@@ -43,7 +43,7 @@ export function CommissionPlansTab({
       />
       {splitRows.length > 0 ? (
         <div className="space-y-2">
-          <h3 className="text-sm font-medium">{t('sales.commissionPlans.splitsTitle', { defaultValue: 'Commission splits' })}</h3>
+          <h3 className="text-sm font-semibold">{t('sales.commissionPlans.splitsTitle', { defaultValue: 'Commission splits' })}</h3>
           <ReadOnlyRows
             id="sale-commission-plan-splits-read"
             testId="sales-commission-splits-table"

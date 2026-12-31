@@ -46,7 +46,7 @@ export function DemoReadinessView({ checks }: { checks: DemoReadinessCheck[] }) 
  <p className="text-xs font-medium text-muted-foreground">
           {t("demo.readiness.eyebrow")}
         </p>
-        <h1 className="text-2xl font-semibold tracking-tight">{t("demo.readiness.title")}</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{t("demo.readiness.title")}</h1>
         <p className="max-w-3xl text-sm text-muted-foreground">{t("demo.readiness.liveReadsNote")}</p>
         <p className="text-sm text-muted-foreground">{t("demo.readiness.syntheticNote")}</p>
       </header>
@@ -54,7 +54,7 @@ export function DemoReadinessView({ checks }: { checks: DemoReadinessCheck[] }) 
         {checks.map((check) => (
           <section
             key={check.name}
-            className="rounded-(--panel-radius) border border-border bg-card p-4 text-card-foreground shadow-2xs"
+            className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-card-foreground shadow-2xs"
           >
             <Link
               className="font-semibold text-foreground transition-colors hover:text-primary hover:underline underline-offset-4"

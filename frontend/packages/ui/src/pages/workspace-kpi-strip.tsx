@@ -40,7 +40,7 @@ export function WorkspaceKpiStrip({
       aria-label={label}
       data-slot="workspace-kpi-strip"
       className={cn(
-        "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] divide-y divide-border overflow-hidden rounded-(--control-radius) border border-border bg-card sm:divide-x sm:divide-y-0",
+        "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] divide-y divide-border overflow-hidden rounded-(--panel-radius) border border-border bg-card sm:divide-x sm:divide-y-0",
         className,
       )}
     >
@@ -53,14 +53,14 @@ export function WorkspaceKpiStrip({
             <span
               className={cn(
                 workspaceStyles.metricValue,
-                "mt-0.5 block text-lg leading-tight [overflow-wrap:anywhere]",
+                "mt-0.5 block text-xl leading-tight [overflow-wrap:anywhere]",
                 toneClasses[item.tone ?? "default"],
               )}
             >
               {item.value}
             </span>
             {item.hint ? (
-              <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                 {item.hint}
               </span>
             ) : null}
