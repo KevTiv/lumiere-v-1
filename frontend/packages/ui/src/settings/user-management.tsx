@@ -55,6 +55,7 @@ import { useTranslation } from "@lumiere/i18n"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { rolePillClassForColor, userStatusPillClass } from "@/lib/theme-colors"
+import { useDiscardGuard } from "../forms/use-discard-guard"
 import { FormModal } from "../forms/form-modal"
 import {
   addOrgMemberForm,
@@ -90,6 +91,8 @@ export function UserManagement() {
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
   const [memberStatus, setMemberStatus] = useState("active")
   const [primaryRoleId, setPrimaryRoleId] = useState("")
+  const [inviteEmail, setInviteEmail] = useState("")
+  const [jobTitle, setJobTitle] = useState("")
   const [isSaving, setIsSaving] = useState(false)
   const [memberModal, setMemberModal] = useState<"addByName" | "addById" | "updateDetails" | "updateRole" | null>(null)
   const [memberError, setMemberError] = useState<string | null>(null)
@@ -117,6 +120,20 @@ export function UserManagement() {
     [employees],
   )
 
+  const savedRoles = editingUser?.roles.filter(id => id !== editingUser.primaryRoleId) ?? []
+  const memberGuard = useDiscardGuard({
+    open: isDialogOpen,
+    dirty:
+      inviteEmail !== "" ||
+      jobTitle !== (editingUser?.department ?? "") ||
+      memberStatus !== (editingUser?.status === "inactive" ? "inactive" : "active") ||
+      primaryRoleId !== (editingUser?.primaryRoleId ?? "") ||
+      selectedRoles.length !== savedRoles.length ||
+      selectedRoles.some(id => !savedRoles.includes(id)),
+    pending: isSaving,
+    onClose: () => setIsDialogOpen(false),
+  })
+
   const canEdit = checkPermission("admin:users", "update").allowed
   const canDelete = checkPermission("admin:users", "delete").allowed
   const canCreate = checkPermission("admin:users", "create").allowed
@@ -132,6 +149,8 @@ export function UserManagement() {
 
   const handleEditUser = (user: SettingsUserRecord) => {
     setEditingUser(user)
+    setInviteEmail("")
+    setJobTitle(user.department ?? "")
     setMemberStatus(user.status === "inactive" ? "inactive" : "active")
     setSelectedRoles(user.roles.filter(id => id !== user.primaryRoleId))
     setPrimaryRoleId(user.primaryRoleId)
@@ -141,6 +160,8 @@ export function UserManagement() {
 
   const handleCreateUser = () => {
     setEditingUser(null)
+    setInviteEmail("")
+    setJobTitle("")
     setMemberStatus("active")
     setSelectedRoles([])
     setPrimaryRoleId("")
@@ -349,7 +370,12 @@ export function UserManagement() {
 
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" data-testid={`settings-user-actions-${user.email}`}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("settings.users.actionsFor", { name: user.name || user.email })}
+                        data-testid={`settings-user-actions-${user.email}`}
+                      >
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -397,7 +423,7 @@ export function UserManagement() {
       </Card>
       )}
 
-      <Dialog open={isDialogOpen} onOpenChange={(open) => { if (!isSaving) setIsDialogOpen(open) }}>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => { if (open) setIsDialogOpen(true); else memberGuard.requestClose() }}>
         <ErpModalContent size="form" showCloseButton={!isSaving}>
           <ErpModalHeader>
             <DialogTitle>
@@ -410,6 +436,7 @@ export function UserManagement() {
               }
             </DialogDescription>
           </ErpModalHeader>
+          {memberGuard.discardPrompt}
           <form
             onSubmit={(event) => {
               event.preventDefault()
@@ -442,7 +469,7 @@ export function UserManagement() {
                 />
               </div>
             </div>}
-            {!editingUser && <div className="space-y-2"><Label htmlFor="invite-email">{t("settings.users.email")}</Label><Input id="invite-email" name="email" type="email" required autoComplete="email" /></div>}
+            {!editingUser && <div className="space-y-2"><Label htmlFor="invite-email">{t("settings.users.email")}</Label><Input id="invite-email" name="email" type="email" required autoComplete="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} /></div>}
             {editingUser && <p className="text-sm text-muted-foreground">Identity email is managed through WorkOS. Members can edit their display name in account settings.</p>}
             {editingUser && <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -450,7 +477,8 @@ export function UserManagement() {
                 <Input 
                   id="department" 
                   name="department"
-                  defaultValue={editingUser?.department}
+                  value={jobTitle}
+                  onChange={(event) => setJobTitle(event.target.value)}
                 />
               </div>
               <div className="space-y-2">
@@ -501,7 +529,7 @@ export function UserManagement() {
             </fieldset>
             </ErpModalBody>
             <ErpModalFooter>
-              <Button type="button" variant="outline" disabled={isSaving} onClick={() => setIsDialogOpen(false)}>
+              <Button type="button" variant="outline" disabled={isSaving} onClick={memberGuard.requestClose}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" data-testid="settings-user-save" disabled={isSaving || !orgReady}>

@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "@lumiere/ui/components/select"
 import { TablePager, usePagedRows } from "@lumiere/ui/components/table-pager"
+import { useDiscardGuard } from "@lumiere/ui/forms/use-discard-guard"
 import { useConfirmDialog } from "@lumiere/ui/hooks/use-confirm-dialog"
 import { moduleQueryState } from "@lumiere/ui/lib/module-data-state"
 import type { EntityRow } from "@lumiere/ui/lib/entity-view-types"
@@ -1143,6 +1144,19 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
     [usersQuery.data],
   )
 
+  const { requestClose: requestCloseGrant, discardPrompt: grantDiscardPrompt } = useDiscardGuard({
+    open: grantOpen,
+    dirty:
+      subjectType !== "Role" ||
+      // The first role is preselected, so it is not the user's edit.
+      (subjectValue !== "" && subjectValue !== roleOptions[0]?.value) ||
+      resource !== "" ||
+      action !== "Read" ||
+      effect !== "Allow",
+    pending: submitting,
+    onClose: () => setGrantOpen(false),
+  })
+
   const rows = useMemo(
     () =>
       [...((permissionsQuery.data ?? []) as unknown as AnyRow[])].sort(
@@ -1399,7 +1413,7 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
         )}
       </CardContent>
 
-      <Dialog open={grantOpen} onOpenChange={setGrantOpen}>
+      <Dialog open={grantOpen} onOpenChange={(open) => { if (open) setGrantOpen(true); else requestCloseGrant() }}>
         <ErpModalContent size="form">
           <form onSubmit={(event) => void handleGrant(event)}>
             <ErpModalHeader>
@@ -1412,6 +1426,7 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
                 })}
               </DialogDescription>
             </ErpModalHeader>
+            {grantDiscardPrompt}
             <ErpModalBody>
               <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field>
@@ -1526,7 +1541,7 @@ export function OrgPermissionsPanel({ organizationId }: { organizationId: number
               ) : null}
             </ErpModalBody>
             <ErpModalFooter>
-              <Button type="button" variant="outline" onClick={() => setGrantOpen(false)} disabled={submitting}>
+              <Button type="button" variant="outline" onClick={requestCloseGrant} disabled={submitting}>
                 {t("common.cancel", { defaultValue: "Cancel" })}
               </Button>
               <Button type="submit" disabled={submitting} data-testid="settings-permissions-grant-submit">
