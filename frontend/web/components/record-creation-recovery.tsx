@@ -55,7 +55,7 @@ export function RecordCreationRecovery({ organizationId, companyId, models, refr
     try { fields = enteredValues(active.pending); } catch { invalidEntries = true; }
   }
   if (!recovery.items.length) return null;
-  return <section className="mx-4 mb-3 space-y-3 rounded-lg border p-4" aria-label={t('common.creationRecovery.title')} data-testid="record-creation-recovery">
+  return <section className="mx-4 mb-3 space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t('common.creationRecovery.title')} data-testid="record-creation-recovery">
     <h2 className="font-medium">{t('common.creationRecovery.title')}</h2>
     <p className="text-sm text-muted-foreground">{t('common.creationRecovery.hint')}</p>
     {recovery.items.map((item) => <div key={item.model} className="flex min-w-0 flex-wrap items-center justify-between gap-3">

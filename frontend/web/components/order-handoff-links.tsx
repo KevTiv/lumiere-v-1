@@ -26,7 +26,7 @@ export function CrossRecordLinks({
           <Link
             href={link.href}
             data-testid={`${testIdPrefix}-${link.kind}-${link.id}`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-border hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-border hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="size-1.5 shrink-0 rounded-full bg-primary/70" aria-hidden="true" />
             <span className="text-muted-foreground">{link.kind}:</span>
