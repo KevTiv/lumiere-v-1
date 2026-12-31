@@ -91,7 +91,7 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
   }
   function stateNotice(collection: OverviewCollection) {
     if (collection.state.status === "ready") return null
-    return <div role={collection.state.status === "error" ? "alert" : "status"} className="space-y-3 rounded-lg border border-dashed p-(--panel-padding) text-sm text-muted-foreground">
+    return <div role={collection.state.status === "error" ? "alert" : "status"} className="space-y-3 rounded-(--panel-radius) border border-dashed p-(--panel-padding) text-sm text-muted-foreground">
       <p>{stateText(collection)}</p>
       {"onRetry" in collection.state && collection.state.onRetry && <Button variant="outline" size="sm" onClick={collection.state.onRetry}>{tr("retry", "Retry")}</Button>}
     </div>
@@ -229,7 +229,7 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
         {stateNotice({ rows: [], state: model.activity.state })}
         {model.activity.state.status === "ready" && <>
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-1" />{tr("activityInvoices", "Customer invoices")}</span><span className="flex items-center gap-2"><span className="size-2 rounded-sm ui-chart-striped bg-chart-2" />{tr("activityBills", "Vendor bills")}</span></div>
-          {activityTotal === 0 ? <p className="flex min-h-36 items-center justify-center rounded-lg border border-dashed px-4 text-center text-sm text-muted-foreground">{tr("activityEmpty", "No posted documents in this period")}</p> : <div role="img" aria-label={tr("activityAccessible", "Posted document counts by period. Expand period counts below for exact values.")}>
+          {activityTotal === 0 ? <p className="flex min-h-36 items-center justify-center rounded-(--panel-radius) bg-muted/30 px-4 text-center text-sm text-muted-foreground">{tr("activityEmpty", "No posted documents in this period")}</p> : <div role="img" aria-label={tr("activityAccessible", "Posted document counts by period. Expand period counts below for exact values.")}>
             <div className="grid h-40 items-end gap-1 border-b border-dashed px-1" style={{ gridTemplateColumns: `repeat(${model.activity.months.length}, minmax(0, 1fr))` }} aria-hidden="true">
               {model.activity.months.map((month) => <div key={month.startMs} className="flex h-full items-end justify-center gap-1.5 sm:gap-3">
                 {[{ count: month.invoices, className: "bg-chart-1" }, { count: month.bills, className: "ui-chart-striped bg-chart-2" }].map((bar, index) => <div key={index} className="flex h-full w-full max-w-7 flex-col justify-end gap-1">

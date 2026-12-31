@@ -22,7 +22,7 @@ export function PaymentTimingPreview({ model, money, date }: PreviewProps) {
   if (!model.aging.value) return null
   return (
     <details
-      className={`${workspaceStyles.surface} min-w-0 p-3 text-sm`}
+      className={`${workspaceStyles.surface} min-w-0 p-(--panel-padding) text-sm`}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer font-medium pointer-coarse:min-h-11">
