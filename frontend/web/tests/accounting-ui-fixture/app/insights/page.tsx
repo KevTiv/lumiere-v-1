@@ -17,7 +17,11 @@ function InsightsFixture() {
   const [currenciesState, setCurrenciesState] = useState<ModuleDataState["status"]>("ready")
   const [companyId, setCompanyId] = useState(1n)
   const [message, setMessage] = useState("")
-  useEffect(() => setHydrated(true), [])
+  const [journalOnly, setJournalOnly] = useState(false)
+  useEffect(() => {
+    setJournalOnly(new URLSearchParams(window.location.search).has("journal-only"))
+    setHydrated(true)
+  }, [])
   const state = (status: ModuleDataState["status"]): ModuleDataState => ({ status })
   const data = {
     ...overviewFixture, companyId,
@@ -32,6 +36,12 @@ function InsightsFixture() {
     currencies: { rows: currenciesState === "ready" ? overviewFixture.currencies.rows : [], state: state(currenciesState) },
     companies: { rows: [{ id: 1, organizationId: 1, currencyId: 1 }, { id: 2, organizationId: 1, currencyId: 2 }], state: state("ready") },
   }
+  // A company whose only history is imported journal entries.
+  const entries = {
+    ...data,
+    moves: { rows: [{ id: "900", organizationId: 1, companyId: 1, name: "SYNTHETIC IMPORTED SALES", moveType: "Entry", state: "Posted", amountTotal: 0, amountResidual: 0, currencyId: 1, date: sourceDate("2024-03-10") }], state: state("ready") },
+    bankStatements: { rows: [], state: state("ready") }, bankLines: { rows: [], state: state("ready") }, budgets: { rows: [], state: state("ready") },
+  }
   return <main className="mx-auto min-w-0 max-w-7xl space-y-5 p-4 sm:p-6">
     <p className="text-xs text-muted-foreground" data-testid="insights-fixture-disclosure" data-hydrated={hydrated}>Synthetic financial UI preview — no database or API operations.</p>
     <div className="flex flex-wrap gap-3">
@@ -41,7 +51,8 @@ function InsightsFixture() {
       <Button variant="outline" onClick={() => setTheme("dark")}>Synthetic dark theme</Button>
     </div>
     <p role="status" data-testid="insights-fixture-action">{message}</p>
-    <AccountantOverview data={data} now={fixtureNow}
+    <AccountantOverview data={journalOnly ? entries : data} now={fixtureNow}
+      postedActivity={journalOnly ? <p>Synthetic posted activity</p> : undefined}
       onNavigate={(tab) => setMessage(`Synthetic navigation: ${tab}`)}
       onCreateInvoice={() => setMessage("Synthetic draft review requested")}
       onOpenBankLine={(line) => setMessage(`Synthetic bank line: ${String(line.id)}`)} />

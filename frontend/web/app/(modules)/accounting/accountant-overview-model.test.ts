@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import {
-  buildAccountantOverview, overviewMoneyTotals,
+  buildAccountantOverview, emptyOverviewSources, overviewMoneyTotals,
   type AccountantOverviewData, type OverviewCollection, type OverviewRow,
 } from "./accountant-overview-model"
 
@@ -206,4 +206,18 @@ test("unknown move states cannot turn incomplete invoice coverage into a zero ba
     assert.equal(result.receivables.state.status, "partial")
     assert.equal(result.receivables.rows.length, 0)
   }
+})
+
+test("only a company with nothing but posted journal entries has empty document panels", () => {
+  const entry = move(1, { moveType: "Entry" })
+  const empty = (extra: Partial<AccountantOverviewData>) => emptyOverviewSources(data({ budgets: read(), ...extra }))
+  assert.deepEqual(empty({ moves: read([entry]) }), { documents: true, bank: true, budgets: true })
+  assert.deepEqual(empty({ moves: read([entry]), bankStatements: read([{ id: 1, companyId: 7 }]) }), { documents: true, bank: false, budgets: true })
+  const none = { documents: false, bank: false, budgets: false }
+  assert.deepEqual(empty({ moves: read([entry, move(2)]) }), none)
+  assert.deepEqual(empty({ moves: read([]) }), none)
+  assert.deepEqual(empty({ moves: read([move(1, { moveType: undefined })]) }), none)
+  // An unreadable source is not an empty one.
+  assert.deepEqual(empty({ moves: { rows: [], state: { status: "denied" } } }), none)
+  assert.equal(empty({ moves: read([entry]), budgets: { rows: [], state: { status: "error" } } }).budgets, false)
 })

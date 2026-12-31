@@ -17,6 +17,7 @@ mod postgres_tests;
 mod product_vocabulary;
 mod recipes;
 pub(crate) mod rollout_guard;
+mod shop_records;
 mod tasks;
 pub(crate) use tasks::assessment::start as start_import_assessments;
 mod workbook_activity;
@@ -560,6 +561,7 @@ pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/history/source/coverage", get(history_data::coverage))
         .route("/history/source/rows", get(history_data::rows))
+        .route("/history/source/shop-records", get(shop_records::read))
         .route("/import-reviews", get(list).post(create))
         .route("/import-reviews/:id", get(read))
         .route(

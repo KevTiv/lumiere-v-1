@@ -3447,6 +3447,15 @@
   "postedActivity": {
     "salesHint": "Inyandiko zemejwe kuri account z'ibyinjiye mu gihe cyahiswemo."
   },
+  "shopRecords": {
+    "description": "Bishingiye kuri report z'amaduka winjije, zahujwe n'ibyagurishijwe byemejwe by'iduka rimwe n'amatariki amwe.",
+    "unavailable": "Report z'amaduka winjije ntizashoboye gusomwa, ni yo mpamvu nta mibare yerekanwa.",
+    "cashHint": "Harimo {{amount}} bifatwa nk'amafaranga yo mu ntoki kuko report zitavuga ubundi buryo.",
+    "coverage": "Bikubiyemo report {{covered}} muri {{periods}} z'ibyagurishijwe byemejwe; izindi nta makuru y'ubwishyu zifite.",
+    "expensesByTypeHint": "Account z'ibyakoreshejwe byemejwe, hiyongereyeho ibindi biri muri report z'amaduka.",
+    "emptyPeriod": "Nta report z'amaduka zahujwe muri iki gihe.",
+    "emptyPanelsHint": "Bikenera inyemezabuguzi, report za banki cyangwa ingengo y'imari. Hitamo kugira ngo ubifungure."
+  },
   "moduleInsights": {
     "recentHint": "Kugeza ku nyandiko eshanu za nyuma hakurikijwe itariki yo gukorwa cyangwa ya order, harimo imiterere yose muri uru rwego. Ntibigarukira ku gihe cy'isesengura.",
     "workspaces": {

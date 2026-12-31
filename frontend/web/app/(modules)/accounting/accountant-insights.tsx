@@ -4,7 +4,7 @@ import { Table, TableBody } from "@lumiere/ui/components/table"
 
 import { useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
-import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, ChartNoAxesCombined, ChevronRight } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { Button } from "@lumiere/ui/components/button"
 import { ErpModal } from "@lumiere/ui/components/erp-modal"
@@ -18,7 +18,7 @@ import { buildAccountantInsights, type InsightAging, type InsightAgingSide, type
 import { serializeHistoryPeriod, type HistoryPeriod } from "@lumiere/erp-shared/history-period"
 import { invoiceRecordPageHref } from "@lumiere/erp-shared/record-links"
 import { HistoryPeriodSelect } from "@lumiere/ui/components/history-period-select"
-import type { AccountantOverviewData } from "./accountant-overview-model"
+import type { AccountantOverviewData, EmptyOverviewSources } from "./accountant-overview-model"
 import { PaymentTimingPreview } from "./payment-timing-preview"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@lumiere/ui/components/select"
 
@@ -31,7 +31,21 @@ function ReadNotice({ state }: { state: ModuleDataState }) {
   </div>
 }
 
-export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodChange }: { data: AccountantOverviewData; now?: Date; historyPeriod: HistoryPeriod; onHistoryPeriodChange: (period: HistoryPeriod) => void }) {
+export interface AccountantInsightsProps {
+  data: AccountantOverviewData
+  now?: Date
+  historyPeriod: HistoryPeriod
+  onHistoryPeriodChange: (period: HistoryPeriod) => void
+  /** Panels built on these sources are folded, never removed: one click opens them. */
+  empty?: EmptyOverviewSources
+  /** Shown right under the period control, ahead of the folded panels. */
+  activity?: ReactNode
+  /** More panels without data, folded together with this page's own. */
+  emptyPanels?: ReactNode
+}
+const NOTHING_EMPTY: EmptyOverviewSources = { documents: false, bank: false, budgets: false }
+
+export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodChange, empty = NOTHING_EMPTY, activity, emptyPanels }: AccountantInsightsProps) {
   const { t } = useTranslation()
   const [currencyId, setCurrencyId] = useState<string>()
   const [agingSelection, setAgingSelection] = useState<{
@@ -146,6 +160,41 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   const bankBalance: AreaChartWidget = { id: "insight-bank-balance", type: "area-chart", width: "full", title: t("accounting.insights.bankBalanceTitle"), data: { xAxisKey: "month", series: [{ name: balanceLabel, color: "hsl(var(--chart-1))" }], values: (model.cash.value?.months ?? []).flatMap((point) => point.balance === null ? [] : [{ month: point.label, [balanceLabel]: point.balance }]) } }
   const budgets: BarChartWidget = { id: "insight-budgets", type: "bar-chart", width: "full", title: t("accounting.insights.budgetTitle"), data: { categoryKey: "budget", series: [{ name: plannedLabel, color: "hsl(var(--chart-1))" }, { name: actualLabel, color: "hsl(var(--chart-2))" }], values: (model.budgets.value ?? []).slice(0, 8).map((point) => ({ budget: `#${point.id}`, [plannedLabel]: point.planned, [actualLabel]: point.actual })) } }
 
+  const cashEmpty = empty.documents && empty.bank
+  const allEmpty = cashEmpty && empty.budgets
+  const hasEmpty = empty.documents || empty.bank || empty.budgets
+  const documentMetrics = (
+      <div className={`${workspaceStyles.surface} grid min-w-0 divide-y sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 [&>div]:sm:border-b [&>div]:xl:border-b-0 [&>div:nth-child(even)]:sm:border-l [&>div:nth-child(3)]:xl:border-l`}>
+        {metric(t("accounting.insights.openInvoices"), model.balances.state, model.balances.value?.invoices, <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.currentBalanceHint")}</p>, "insight-open-invoices")}
+        {metric(t("accounting.insights.openBills"), model.balances.state, model.balances.value?.bills, <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.currentBalanceHint")}</p>, "insight-open-bills")}
+        {metric(t("accounting.insights.postedInvoices"), model.period.state, model.period.value?.invoices.current, model.period.value ? comparison(model.period.value.invoices) : null, "insight-posted-invoices")}
+        {metric(t("accounting.insights.postedBills"), model.period.state, model.period.value?.bills.current, model.period.value ? comparison(model.period.value.bills) : null, "insight-posted-bills")}
+      </div>
+  )
+  const cashMetrics = (
+      <div className={`${workspaceStyles.surface} grid min-w-0 divide-y sm:grid-cols-3 sm:divide-y-0 [&>div:not(:first-child)]:sm:border-l`}>
+        {metric(t("accounting.insights.cashPosition"), model.cash.state, model.cash.value?.position, model.cash.value ? <p className="text-xs leading-5 text-muted-foreground">{model.cash.value.accounts === 0 ? t("accounting.insights.noBankStatements") : t("accounting.insights.cashHint", { count: model.cash.value.accounts, date: date(model.cash.value.asOfMs) })}</p> : null, "insight-cash-position")}
+        {dayMetric(t("accounting.insights.dso"), model.turnover.value?.dso, t("accounting.insights.dsoHint", { count: model.days ?? 0 }), "insight-dso")}
+        {dayMetric(t("accounting.insights.dpo"), model.turnover.value?.dpo, t("accounting.insights.dpoHint", { count: model.days ?? 0 }), "insight-dpo")}
+      </div>
+  )
+  const trendChart = chart(trend, model.period.state, t("accounting.insights.historyTrendHint"), <>{head(t("common.historyPeriod.label"), invoiceLabel, billLabel)}<TableBody>{model.period.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{month(point.startMs)}</th><td className="px-2 py-3">{money(point.invoices)}</td><td className="pl-2 py-3">{money(point.bills)}</td></tr>)}</TableBody></>)
+  const bankChart = chart(bankBalance, model.cash.state, t("accounting.insights.historyBankHint"), <>
+        <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{t("common.historyPeriod.label")}</th><th scope="col" className="pl-2 py-3 font-medium">{balanceLabel}</th></tr></thead>
+        <TableBody>{model.cash.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{point.label}</th><td className="pl-2 py-3">{point.balance === null ? "—" : money(point.balance)}</td></tr>)}</TableBody></>, "account_bank_statement")
+  const agingChart = chart(aging, model.aging.state, t("accounting.insights.agingHint"), <>
+          {head(t("accounting.insights.daysOverdue"), invoiceLabel, billLabel)}
+          <TableBody>{model.aging.value?.map((point) => (
+            <tr key={point.bucket} className="border-b last:border-0">
+              <th scope="row" className="py-3 pr-3 text-left font-normal">{agingNames[point.bucket]}</th>
+              <td className="px-2 py-3">{agingAmount(point, "invoices")}</td>
+              <td className="pl-2 py-3">{agingAmount(point, "bills")}</td>
+            </tr>
+          ))}</TableBody>
+        </>)
+  const budgetChart = chart(budgets, model.budgets.state, `${t("accounting.insights.budgetHint")} ${model.companyCurrencyId && model.companyCurrencyId !== model.selectedId ? t("accounting.insights.budgetCurrencyHint", { currency: model.currencies.find((item) => item.id === model.companyCurrencyId)?.label ?? `#${model.companyCurrencyId}` }) : ""}`, <>{head(t("accounting.insights.budget"), plannedLabel, actualLabel)}<TableBody>{model.budgets.value?.map((point) => <tr key={point.id} className="border-b last:border-0"><th scope="row" className="max-w-48 break-words py-3 pr-3 text-left font-normal">{point.name} (#{point.id})</th><td className="px-2 py-3">{money(point.planned)}</td><td className="pl-2 py-3">{money(point.actual)}<span className="block text-muted-foreground">{t("accounting.insights.variance")}: {money(point.variance)}</span></td></tr>)}</TableBody></>, "crossovered_budget")
+  const paymentTiming = <PaymentTimingPreview key={agingScope} model={model} money={money} date={date} />
+
   return <div className="min-w-0 space-y-5 [&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11 pointer-coarse:[&_summary]:min-h-11" data-testid="accountant-insights">
     <section aria-labelledby="financial-overview-title" className="space-y-(--section-gap)">
       <div className="flex min-w-0 flex-col justify-between gap-(--section-gap) xl:flex-row xl:items-end">
@@ -216,44 +265,44 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
           )}
         </div>
       )}
-      <div className={`${workspaceStyles.surface} grid min-w-0 divide-y sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 [&>div]:sm:border-b [&>div]:xl:border-b-0 [&>div:nth-child(even)]:sm:border-l [&>div:nth-child(3)]:xl:border-l`}>
-        {metric(t("accounting.insights.openInvoices"), model.balances.state, model.balances.value?.invoices, <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.currentBalanceHint")}</p>, "insight-open-invoices")}
-        {metric(t("accounting.insights.openBills"), model.balances.state, model.balances.value?.bills, <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.currentBalanceHint")}</p>, "insight-open-bills")}
-        {metric(t("accounting.insights.postedInvoices"), model.period.state, model.period.value?.invoices.current, model.period.value ? comparison(model.period.value.invoices) : null, "insight-posted-invoices")}
-        {metric(t("accounting.insights.postedBills"), model.period.state, model.period.value?.bills.current, model.period.value ? comparison(model.period.value.bills) : null, "insight-posted-bills")}
-      </div>
-      <div className={`${workspaceStyles.surface} grid min-w-0 divide-y sm:grid-cols-3 sm:divide-y-0 [&>div:not(:first-child)]:sm:border-l`}>
-        {metric(t("accounting.insights.cashPosition"), model.cash.state, model.cash.value?.position, model.cash.value ? <p className="text-xs leading-5 text-muted-foreground">{model.cash.value.accounts === 0 ? t("accounting.insights.noBankStatements") : t("accounting.insights.cashHint", { count: model.cash.value.accounts, date: date(model.cash.value.asOfMs) })}</p> : null, "insight-cash-position")}
-        {dayMetric(t("accounting.insights.dso"), model.turnover.value?.dso, t("accounting.insights.dsoHint", { count: model.days ?? 0 }), "insight-dso")}
-        {dayMetric(t("accounting.insights.dpo"), model.turnover.value?.dpo, t("accounting.insights.dpoHint", { count: model.days ?? 0 }), "insight-dpo")}
-      </div>
-      <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.basisHint")}</p>
+      {!empty.documents && documentMetrics}
+      {!cashEmpty && cashMetrics}
+      {!empty.documents && <p className="text-xs leading-5 text-muted-foreground">{t("accounting.insights.basisHint")}</p>}
     </section>
-    <section aria-labelledby="accounting-insights-title" className="space-y-(--section-gap)">
+    {activity}
+    {!allEmpty && <section aria-labelledby="accounting-insights-title" className="space-y-(--section-gap)">
       <h2 id="accounting-insights-title" className="scroll-mt-24 text-base font-semibold tracking-tight">{t("accounting.insights.insightsTitle")}</h2>
-      {chart(trend, model.period.state, t("accounting.insights.historyTrendHint"), <>{head(t("common.historyPeriod.label"), invoiceLabel, billLabel)}<TableBody>{model.period.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{month(point.startMs)}</th><td className="px-2 py-3">{money(point.invoices)}</td><td className="pl-2 py-3">{money(point.bills)}</td></tr>)}</TableBody></>)}
-      {chart(bankBalance, model.cash.state, t("accounting.insights.historyBankHint"), <>
-        <thead><tr className="border-b"><th scope="col" className="py-3 pr-3 text-left font-medium">{t("common.historyPeriod.label")}</th><th scope="col" className="pl-2 py-3 font-medium">{balanceLabel}</th></tr></thead>
-        <TableBody>{model.cash.value?.months.map((point) => <tr key={point.startMs} className="border-b last:border-0"><th scope="row" className="py-3 pr-3 text-left font-normal">{point.label}</th><td className="pl-2 py-3">{point.balance === null ? "—" : money(point.balance)}</td></tr>)}</TableBody></>, "account_bank_statement")}
-      <div className="grid min-w-0 gap-(--section-gap) xl:grid-cols-2">
-        {chart(aging, model.aging.state, t("accounting.insights.agingHint"), <>
-          {head(t("accounting.insights.daysOverdue"), invoiceLabel, billLabel)}
-          <TableBody>{model.aging.value?.map((point) => (
-            <tr key={point.bucket} className="border-b last:border-0">
-              <th scope="row" className="py-3 pr-3 text-left font-normal">{agingNames[point.bucket]}</th>
-              <td className="px-2 py-3">{agingAmount(point, "invoices")}</td>
-              <td className="pl-2 py-3">{agingAmount(point, "bills")}</td>
-            </tr>
-          ))}</TableBody>
-        </>)}
-        {chart(budgets, model.budgets.state, `${t("accounting.insights.budgetHint")} ${model.companyCurrencyId && model.companyCurrencyId !== model.selectedId ? t("accounting.insights.budgetCurrencyHint", { currency: model.currencies.find((item) => item.id === model.companyCurrencyId)?.label ?? `#${model.companyCurrencyId}` }) : ""}`, <>{head(t("accounting.insights.budget"), plannedLabel, actualLabel)}<TableBody>{model.budgets.value?.map((point) => <tr key={point.id} className="border-b last:border-0"><th scope="row" className="max-w-48 break-words py-3 pr-3 text-left font-normal">{point.name} (#{point.id})</th><td className="px-2 py-3">{money(point.planned)}</td><td className="pl-2 py-3">{money(point.actual)}<span className="block text-muted-foreground">{t("accounting.insights.variance")}: {money(point.variance)}</span></td></tr>)}</TableBody></>, "crossovered_budget")}
-      </div>
-      <PaymentTimingPreview key={agingScope} model={model} money={money} date={date} />
+      {!empty.documents && trendChart}
+      {!empty.bank && bankChart}
+      {!(empty.documents && empty.budgets) && <div className="grid min-w-0 gap-(--section-gap) xl:grid-cols-2">
+        {!empty.documents && agingChart}
+        {!empty.budgets && budgetChart}
+      </div>}
+      {!empty.documents && paymentTiming}
       <nav aria-label={t("accounting.insights.browse")} className="flex flex-wrap gap-2">
         {[{ tab: "invoices", label: t("accounting.insights.browseInvoices") }, { tab: "bills", label: t("accounting.insights.browseBills") }].map((item) => <Link key={item.tab} className="inline-flex min-h-(--control-height) items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href={`/accounting?tab=${item.tab}&filter=${encodeURIComponent(`currencyId:${model.selectedId}`)}`}>{item.label}<ArrowUpRight className="size-3.5" /></Link>)}
         <Link className="inline-flex min-h-(--control-height) items-center gap-2 rounded-md border px-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" href="/accounting?tab=budgets">{t("accounting.insights.browseBudgets")}<ArrowUpRight className="size-3.5" /></Link>
       </nav>
-    </section>
+    </section>}
+    {hasEmpty && <details className="group rounded-(--panel-radius) border border-dashed" data-testid="overview-empty-panels">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-(--panel-radius) p-4 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
+        <span className="text-sm font-medium">{t("shopRecords.emptyPanels")}</span>
+        <span className="text-xs leading-5 text-muted-foreground">{t("shopRecords.emptyPanelsHint")}</span>
+      </summary>
+      <div className="space-y-(--section-gap) p-4 pt-0">
+        {empty.documents && documentMetrics}
+        {cashEmpty && cashMetrics}
+        {empty.documents && trendChart}
+        {empty.bank && bankChart}
+        {(empty.documents || empty.budgets) && <div className="grid min-w-0 gap-(--section-gap) xl:grid-cols-2">
+          {empty.documents && agingChart}
+          {empty.budgets && budgetChart}
+        </div>}
+        {empty.documents && paymentTiming}
+        {emptyPanels}
+      </div>
+    </details>}
     {agingDetail && agingSide && (
       <ErpModal
         open

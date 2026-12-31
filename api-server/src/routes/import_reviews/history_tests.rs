@@ -439,6 +439,63 @@ async fn exercise_history(pool: &deadpool_postgres::Pool) -> Result<()> {
     exercise_confirmed_facts(&client, pool, batch, oldest, invalid).await?;
     exercise_module_history(&client, pool, batch).await?;
     exercise_import_progress(&client, pool, batch).await?;
+    exercise_shop_records(&client, pool, batch).await?;
+    Ok(())
+}
+
+/// Overview figures read every usable shop fact once, never excluded or held rows,
+/// and refuse to answer rather than return a partial set.
+async fn exercise_shop_records(
+    client: &tokio_postgres::Client,
+    pool: &deadpool_postgres::Pool,
+    batch: i64,
+) -> Result<()> {
+    use super::super::shop_records::records_data;
+    let momo = json!({"observation_kind":"settlement_note","source_text_1":"MOMO HQ | 500","shop":"ZINIA",
+        "period_start":"2024-05-01","period_end":"2024-05-01","amount":"500","reported_method":"mobile_money"});
+    let mut held = momo.clone();
+    held["business_interpretation"] = json!("HELD: figure is in the wrong column");
+    let mut blank = momo.clone();
+    blank["amount"] = Value::Null;
+    for (key, state, facts) in [
+        ("shop-momo", "needs_review", momo.clone()),
+        ("shop-excluded", "excluded", momo),
+        ("shop-held", "needs_review", held),
+        ("shop-blank", "needs_review", blank),
+        (
+            "shop-balance",
+            "confirmed",
+            json!({"balance_kind":"Customer","party_name":"HOTEL","as_of":"2023-01-14","amount":"900"}),
+        ),
+        (
+            "shop-customer",
+            "confirmed",
+            json!({"customer_name":"HOTEL","period_start":"2022-06-13","period_end":"2022-06-18","amount":"70"}),
+        ),
+    ] {
+        let id = add_item(client, batch, key, None, None, state).await?;
+        client
+            .execute(
+                "UPDATE lumiere_platform.import_review_item SET proposed_json=$2 WHERE id=$1",
+                &[&id, &facts],
+            )
+            .await?;
+    }
+    let mut reader = pool.get().await?;
+    let tx = reader.transaction().await?;
+    let value = records_data(&tx, "8001", "9001", 100).await?;
+    ensure!(value["records"].as_array().unwrap().len() == 1);
+    ensure!(value["records"][0]["label"] == "MOMO HQ | 500");
+    ensure!(value["records"][0]["confirmed"] == false);
+    ensure!(value["balances"].as_array().unwrap().len() == 1);
+    ensure!(value["balances"][0]["party"] == "HOTEL");
+    ensure!(value["customerSales"].as_array().unwrap().len() == 1);
+    let other = records_data(&tx, "8001", "9002", 100).await?;
+    ensure!(other["records"] == json!([]) && other["balances"] == json!([]));
+    ensure!(matches!(
+        records_data(&tx, "8001", "9001", 2).await,
+        Err(ApiError::Unavailable(_))
+    ));
     Ok(())
 }
 
