@@ -428,6 +428,7 @@
       "label": "Date range",
       "invalidFrom": "Enter a valid start date.",
       "invalidThrough": "Enter a valid end date.",
+      "createdDate": "Created",
       "reversed": "The end date must be on or after the start date.",
       "custom": "Custom dates",
       "customDates": "Custom date range",

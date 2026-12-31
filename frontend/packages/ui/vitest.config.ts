@@ -19,6 +19,8 @@ export default defineConfig({
       { find: /^@\/lib\/(assistant-guides|use-assistant-guide-revisions|ai-workspace-scope|record-page-href|meta-whatsapp)$/, replacement: fileURLToPath(new URL("../../web/lib/$1.ts", import.meta.url)) },
       // Mounted feature tests use the production web form adapters, not UI helpers.
       { find: /^@\/lib\/(inventory-ext-params|form-lookup|stb-timestamp|id-list|org-scoped)$/, replacement: fileURLToPath(new URL("../../web/lib/$1.ts", import.meta.url)) },
+      // The restocking test mounts the production workflow surface.
+      { find: /^@\/lib\/posthog-browser$/, replacement: fileURLToPath(new URL("../../web/lib/posthog-browser.ts", import.meta.url)) },
       { find: /^@\/components\/ui\/(.*)$/, replacement: src("components/$1") },
       { find: /^@\/lib\/(.*)$/, replacement: src("lib/$1") },
     ],

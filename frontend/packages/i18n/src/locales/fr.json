@@ -5550,6 +5550,7 @@
       "label": "Plage de dates",
       "invalidFrom": "Saisissez une date de début valide.",
       "invalidThrough": "Saisissez une date de fin valide.",
+      "createdDate": "Créé",
       "reversed": "La date de fin doit être égale ou postérieure à la date de début.",
       "custom": "Dates personnalisées",
       "customDates": "Plage de dates personnalisée",
@@ -10837,10 +10838,9 @@
     },
     "replenishmentRules": {
       "title": "Réapprovisionnement",
-      "description": "Règles de réapprovisionnement et seuils min/max (lecture seule)",
+      "description": "Règles de réapprovisionnement et seuils min/max",
       "emptyMessage": "Aucune règle de réapprovisionnement trouvée.",
       "columns": {
-        "name": "Nom",
         "active": "Actif",
         "sequence": "Séq."
       }
@@ -10968,8 +10968,8 @@
     },
     "replenishmentActions": {
       "trigger": "Déclencher maintenant",
-      "executeRule": "Horodater l'exécution de la règle",
-      "executeRuleHint": "Met à jour last_run / next_run pour cette règle (différent de « Déclencher maintenant », qui évalue le stock).",
+      "executeRule": "Exécuter la règle de réapprovisionnement",
+      "executeRuleHint": "Vérifie le stock actuel pour cette règle. S'il est inférieur au minimum, un bon de commande brouillon ou un transfert interne peut être créé. Si le stock est suffisant, rien n'est créé.",
       "scheduleRun": "Planifier les exécutions automatiques",
       "cancelSchedule": "Annuler les exécutions automatiques",
       "cancelRun": "Annuler l'exécution automatique",
@@ -21752,6 +21752,10 @@
     "approvalPending": "Envoyé pour approbation",
     "retry": "Réessayer",
     "refreshed": "La liste a été actualisée.",
+    "notes": {
+      "restock_not_needed": "Le stock est suffisant : rien n'a été commandé.",
+      "restock_record_restricted": "Un bon de commande ou un transfert est en place, mais vous n'avez pas accès à sa consultation."
+    },
     "hints": {
       "outcome_unknown": "Nous n'avons pas pu confirmer si cette opération a abouti. Vérifiez l'enregistrement avant de réessayer.",
       "already_applied": "Cette action a déjà été effectuée.",

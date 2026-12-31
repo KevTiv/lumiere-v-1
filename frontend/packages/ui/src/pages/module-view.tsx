@@ -236,6 +236,11 @@ export function ModuleView({
     : activeEntityView?.mode === "table-or-board" ? activeEntityView.table.columns : []
   const historyField = configuredModuleHistoryField(config.id, activeTab, historyColumns)
   const historyFieldKey = historyField?.dateField
+  // Inferred fields always come from a labelled column. An admitted creation date may have none.
+  const historyFieldLabel = historyColumns.find((column) => column.key === historyFieldKey)?.label
+    ?? (historyFieldKey === "createdAt" || historyFieldKey === "createDate"
+      ? t("common.historyPeriod.createdDate", { defaultValue: "Created" })
+      : null)
   const historyPeriodStorageKey = `lumiere:workspace-period:${config.id}`
   const [sessionHistoryPeriod, setSessionHistoryPeriod] = useState<string | null>(null)
   useEffect(() => {
@@ -755,7 +760,7 @@ export function ModuleView({
                             enableShortcuts
                             onChange={updateHistoryPeriod}
                           />
-                          <span className="text-xs text-muted-foreground">{historyColumns.find((column) => column.key === historyField.dateField)?.label ?? historyField.dateField}</span>
+                          <span className="text-xs text-muted-foreground">{historyFieldLabel}</span>
                         </div>
                       )}
                       {activeTab === tab.id && historyFilter.status !== "inactive" && (
