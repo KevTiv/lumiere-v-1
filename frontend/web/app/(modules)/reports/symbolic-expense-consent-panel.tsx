@@ -293,7 +293,7 @@ export function SymbolicExpenseConsent({
         <ValidatedForm
           aria-labelledby={`${formId}-heading`}
           onSubmit={handleSaveEndpoint}
-          className="min-w-0 space-y-3 rounded-md border bg-muted/30 p-3 sm:p-4"
+          className="min-w-0 space-y-3 rounded-(--panel-radius) border bg-muted/30 p-(--panel-padding) sm:p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h5 id={`${formId}-heading`} className="font-medium">
@@ -400,7 +400,7 @@ export function SymbolicExpenseConsent({
       )}
 
       {consent.endpoints.length === 0 ? (
-        <p role="status" className="rounded-md border p-3 text-muted-foreground">
+        <p role="status" className="rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-muted-foreground">
           No external client endpoints are registered for this company.
         </p>
       ) : (
@@ -426,7 +426,7 @@ export function SymbolicExpenseConsent({
               <article
                 key={endpoint.endpointRowId}
                 aria-label={`External client ${endpoint.clientId}`}
-                className="min-w-0 space-y-3 rounded-md border p-3 sm:p-4"
+                className="min-w-0 space-y-3 rounded-(--panel-radius) border p-(--panel-padding) sm:p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 space-y-1">
@@ -492,7 +492,7 @@ export function SymbolicExpenseConsent({
                   </div>
                 </dl>
 
-                <div className="grid min-w-0 grid-cols-1 gap-3 rounded-md bg-muted/40 p-3 sm:grid-cols-2">
+                <div className="grid min-w-0 grid-cols-1 gap-3 rounded-(--panel-radius) bg-muted/40 p-(--panel-padding) sm:grid-cols-2">
                   <div className="min-w-0 space-y-1">
                     <p className="text-xs font-medium">Permitted actions</p>
                     <ul className="list-disc space-y-1 pl-4 text-xs">
@@ -521,7 +521,7 @@ export function SymbolicExpenseConsent({
                   <div className="space-y-2 border-t pt-3">
                     <p className="text-xs font-medium text-muted-foreground">Tenant activation</p>
                     {isConfirmingActivation ? (
-                      <div className="space-y-2 rounded-md border p-2.5 text-xs">
+                      <div className="space-y-2 rounded-(--panel-radius) bg-muted/30 p-2.5 text-xs">
                         <p>
                           {pendingConfirm.enabled
                             ? `Enable ${endpoint.clientId} (revision v${endpoint.revision}) for ${companyName}? Authorized members will still need to issue a personal grant.`
@@ -593,7 +593,7 @@ export function SymbolicExpenseConsent({
 
                     {canGrantNow && previewExpiry && (
                       isConfirmingGrant ? (
-                        <div className="space-y-2 rounded-md border p-2.5 text-xs">
+                        <div className="space-y-2 rounded-(--panel-radius) bg-muted/30 p-2.5 text-xs">
                           <p>
                             Authorize <bdi className="font-medium">{endpoint.clientId}</bdi> to submit unbound monthly expense layout proposals for your account in {companyName} until{" "}
                             <time dateTime={formatUnixUtc(previewExpiry.expiresAtUnix).iso}>
@@ -671,7 +671,7 @@ export function SymbolicExpenseConsent({
 
                     {canRevokeNow && (
                       isConfirmingRevoke ? (
-                        <div className="space-y-2 rounded-md border border-destructive/35 p-2.5 text-xs">
+                        <div className="space-y-2 rounded-(--panel-radius) bg-destructive/10 p-2.5 text-xs">
                           <p>
                             Revoke your personal grant for <bdi className="font-medium">{endpoint.clientId}</bdi>? Any pending proposals from this client will immediately become invalid.
                           </p>

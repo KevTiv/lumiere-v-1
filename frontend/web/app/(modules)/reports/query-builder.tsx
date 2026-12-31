@@ -394,7 +394,7 @@ export function QueryBuilder({
                 </p>
               ) : sourceState === "denied" || sourceState === "error" || sourceState === "unavailable" ? (
                 <div
-                  className="space-y-2 rounded-md border border-destructive/35 bg-destructive/5 p-3 text-sm"
+                  className="space-y-2 rounded-(--panel-radius) bg-destructive/5 px-(--panel-padding) py-(--item-padding) text-sm"
                   role="alert"
                   data-testid={sourceState === "denied" ? "qb-source-denied" : "qb-source-error"}
                 >
@@ -547,7 +547,7 @@ export function QueryBuilder({
           {widgetKind === "table" && fields.length > 0 ? (
             <div className="space-y-1.5">
               <p id={`${id}-display-fields`} className="text-sm font-medium">{t("reports.queryBuilder.displayFields")}</p>
-              <div role="group" aria-labelledby={`${id}-display-fields`} className="grid max-h-48 gap-1.5 overflow-y-auto rounded-md border p-3 @min-[26rem]/query-form:grid-cols-2">
+              <div role="group" aria-labelledby={`${id}-display-fields`} className="grid max-h-48 gap-1.5 overflow-y-auto @min-[26rem]/query-form:grid-cols-2">
                 {fields.map((f) => (
                   <label key={f.field} className="flex items-center gap-2 text-sm">
                     <Checkbox

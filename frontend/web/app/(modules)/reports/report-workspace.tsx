@@ -135,7 +135,7 @@ export function AgingReportView({
       : t("reports.workspace.aging.captionPayable", { defaultValue: "Aged payable balances" })
 
   return (
-    <div className="min-w-0 rounded-lg border" data-testid="aging-report-table">
+    <div className="min-w-0 rounded-(--panel-radius) border" data-testid="aging-report-table">
       <Table pagination={false} bounded={aging.partners.length >= 10} viewportLabel={caption}>
         <TableHeader>
           <TableRow>

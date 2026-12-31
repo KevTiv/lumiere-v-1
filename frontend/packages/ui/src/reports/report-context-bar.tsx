@@ -53,7 +53,7 @@ export function ReportContextBar({
     <div
       data-testid={testId}
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/25 px-3 py-2 text-xs",
+        "flex flex-wrap items-center justify-between gap-2 rounded-(--panel-radius) border border-border bg-muted/25 px-3 py-2 text-xs",
         className,
       )}
     >
