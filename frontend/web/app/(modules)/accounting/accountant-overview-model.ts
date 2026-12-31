@@ -228,3 +228,21 @@ export function overviewMoneyTotals(rows: readonly OverviewRow[], currencies: Ov
     currencyId, amount, currencyLabel: labels.get(currencyId) || (currencyId ? `Currency #${currencyId}` : "Currency unspecified"),
   }))
 }
+
+export interface EmptyOverviewSources { documents: boolean; bank: boolean; budgets: boolean }
+
+/**
+ * Sources with nothing to show for a company that keeps its books only as journal entries, such as
+ * imported history. A company that has not started, or a source that could not be read completely,
+ * keeps the full layout: an unread source is not an empty one.
+ */
+export function emptyOverviewSources(data: AccountantOverviewData): EmptyOverviewSources {
+  const none = { documents: false, bank: false, budgets: false }
+  const company = String(data.companyId)
+  const rows = (source: OverviewCollection | undefined) => source?.state.status === "ready"
+    ? source.rows.filter((row) => String(row.companyId ?? row.company_id) === company) : null
+  const moves = rows(data.moves)
+  const isEntry = (row: OverviewRow) => overviewTag(row.moveType ?? row.move_type) === "entry"
+  if (!moves || !moves.every(isEntry) || !moves.some((row) => overviewTag(row.state) === "posted")) return none
+  return { documents: true, bank: rows(data.bankStatements)?.length === 0, budgets: rows(data.budgets)?.length === 0 }
+}

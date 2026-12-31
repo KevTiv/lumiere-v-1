@@ -14,7 +14,7 @@ import { AccountantInsights } from "./accountant-insights"
 import { useHistoryPeriod } from "@/lib/use-history-period"
 import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
 import {
-  buildAccountantOverview, overviewDate, overviewDueDate, overviewLabel, overviewMoneyTotals,
+  buildAccountantOverview, emptyOverviewSources, overviewDate, overviewDueDate, overviewLabel, overviewMoneyTotals,
   overviewNumber, overviewResidual, overviewTag,
   type AccountantOverviewData, type OverviewCollection, type OverviewQueueKey, type OverviewRow,
 } from "./accountant-overview-model"
@@ -30,14 +30,17 @@ export interface AccountantOverviewProps {
   now?: Date
   /** Posted ledger sales and costs, shown ahead of the invoice and bill figures. */
   postedActivity?: ReactNode
+  /** Invoice and bill charts that the page folds away when there are no such documents. */
+  documentCharts?: ReactNode
 }
 
-export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreateBill, onCreateJournalEntry, onOpenBankLine, now, postedActivity }: AccountantOverviewProps) {
+export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreateBill, onCreateJournalEntry, onOpenBankLine, now, postedActivity, documentCharts }: AccountantOverviewProps) {
   const { t } = useTranslation()
   const tr = (key: string, defaultValue: string) => t(`accounting.overview.${key}`, { defaultValue })
   const moneyText = useCurrencyText()
   const [historyPeriod, setHistoryPeriod, invalidPeriod] = useHistoryPeriod()
   const model = useMemo(() => buildAccountantOverview(data, now, historyPeriod), [data, now, historyPeriod])
+  const empty = useMemo(() => emptyOverviewSources(data), [data])
   const [selectedQueue, setSelectedQueue] = useState<OverviewQueueKey>("overdue")
   const [showAll, setShowAll] = useState(false)
   const queueDefs: Array<{ key: OverviewQueueKey; label: string; hint: string; icon: ReactNode; tab: string }> = [
@@ -130,6 +133,51 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
     : selectedQueue === "draft-invoices" ? "/accounting?tab=invoices&filter=status%3ADraft"
     : selectedQueue === "draft-bills" ? "/accounting?tab=bills&filter=status%3ADraft" : undefined
 
+  const documentActivity = <section className={`${workspaceStyles.surface} min-w-0 overflow-hidden`} aria-labelledby="accountant-activity-title">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3 xl:px-5 xl:py-4">
+        <div><h3 id="accountant-activity-title" className="font-semibold leading-6">{tr("activityTitle", "Document activity")}</h3><p className="mt-1 text-xs leading-4 text-muted-foreground">{tr("activityHint", "Posted invoices and vendor bills in the selected analysis period")}</p></div>
+        {model.activity.state.status === "ready" && <span className="text-xs tabular-nums text-muted-foreground">{tr("activityPosted", "Posted documents")}: {activityTotal}</span>}
+      </div>
+      <div className="space-y-(--section-gap) p-(--panel-padding)">
+        {stateNotice({ rows: [], state: model.activity.state })}
+        {model.activity.state.status === "ready" && <>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-1" />{tr("activityInvoices", "Customer invoices")}</span><span className="flex items-center gap-2"><span className="size-2 rounded-sm ui-chart-striped bg-chart-2" />{tr("activityBills", "Vendor bills")}</span></div>
+          {activityTotal === 0 ? <p className="flex min-h-36 items-center justify-center rounded-(--panel-radius) bg-muted/30 px-4 text-center text-sm text-muted-foreground">{tr("activityEmpty", "No posted documents in this period")}</p> : <div role="img" aria-label={tr("activityAccessible", "Posted document counts by period. Expand period counts below for exact values.")}>
+            <div className="grid h-40 items-end gap-1 border-b border-dashed px-1" style={{ gridTemplateColumns: `repeat(${model.activity.months.length}, minmax(0, 1fr))` }} aria-hidden="true">
+              {model.activity.months.map((month) => <div key={month.startMs} className="flex h-full items-end justify-center gap-1.5 sm:gap-3">
+                {[{ count: month.invoices, className: "bg-chart-1" }, { count: month.bills, className: "ui-chart-striped bg-chart-2" }].map((bar, index) => <div key={index} className="flex h-full w-full max-w-7 flex-col justify-end gap-1">
+                  <span className="text-center text-xs tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
+                </div>)}
+              </div>)}
+            </div>
+            <div className="mt-2 flex flex-wrap justify-between gap-2 text-center text-xs text-muted-foreground" aria-hidden="true">{model.activity.months.map((month) => <span key={month.startMs}>{month.label}</span>)}</div>
+          </div>}
+          <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-muted-foreground">
+            <p>{tr("activityPeriodHint", "Adaptive reporting-calendar buckets in the selected analysis period; future postings excluded. Current queues and open balances are unaffected.")}</p>
+            <details className="w-full">
+              <summary className="w-fit cursor-pointer rounded-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring">{tr("activityTable", "View period counts")}</summary>
+              <table className="mt-3 w-full text-right tabular-nums">
+                <caption className="sr-only">{tr("activityTitle", "Document activity")}</caption>
+                <thead><tr className="border-b"><th scope="col" className="py-2 text-left font-medium">{tr("activityMonth", "Period")}</th><th scope="col" className="py-2 font-medium">{tr("activityInvoices", "Customer invoices")}</th><th scope="col" className="py-2 font-medium">{tr("activityBills", "Vendor bills")}</th></tr></thead>
+                <tbody>{model.activity.months.map((month) => <tr key={month.startMs} className="border-b last:border-0"><th scope="row" className="py-2 text-left font-normal">{month.label}</th><td className="py-2">{month.invoices}</td><td className="py-2">{month.bills}</td></tr>)}</tbody>
+              </table>
+            </details>
+          </div>
+        </>}
+      </div>
+    </section>
+  const recentDocuments = <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-recent-title">
+      <div className="border-b px-4 py-3 xl:px-5"><h3 id="accountant-recent-title" className="font-semibold leading-6">{tr("recent", "Recent invoices and bills")}</h3></div>
+      <div>{model.recent.state.status !== "ready" && <div className="p-(--panel-padding)">{stateNotice(model.recent)}</div>}{model.recent.state.status === "ready" && (model.recent.rows.length === 0
+        ? <p className="px-5 py-8 text-center text-sm text-muted-foreground">{tr("noRecent", "Your invoices and bills will appear here.")}</p>
+        : <div className="divide-y">{model.recent.rows.map((row) => <Link key={String(row.id)} href={invoiceRecordHref({ id: row.id, moveType: row.moveType ?? row.move_type })!} className="group/recent flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring xl:px-5">
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{overviewLabel(row)}</span><span className="mt-0.5 block text-xs text-muted-foreground">{overviewDate(row) ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(overviewDate(row)!) : "—"}</span></span>
+          <span className="max-w-[40%] break-words text-right text-sm tabular-nums">{recordAmount(row)}</span>
+          <span className="hidden text-xs capitalize text-muted-foreground sm:inline">{overviewTag(row.state)}</span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 transition-transform group-hover/recent:translate-x-0.5 group-hover/recent:text-foreground" aria-hidden="true" />
+        </Link>)}</div>)}</div>
+    </section>
+
   return <div className="space-y-(--group-gap)" data-testid="accountant-overview">
     {(onCreateJournalEntry || onCreateBill || onCreateInvoice) && (
       <div className={`${workspaceStyles.actions} sm:justify-end`}>
@@ -212,60 +260,19 @@ export function AccountantOverview({ data, onNavigate, onCreateInvoice, onCreate
         ["financial-overview-title", t("accounting.insights.title")],
         ["accounting-insights-title", t("accounting.insights.insightsTitle")],
         ["insight-aging", t("operationalWorkspaces.p1.agingShortcut", { defaultValue: "Aging and cash outlook" })],
-      ].map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-primary underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
+      ].filter(([target]) => !empty.documents || target === "financial-overview-title").map(([target, label]) => <a key={target} href={`#${target}`} className="inline-flex min-h-8 items-center rounded-sm text-primary underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">{label}</a>)}
     </nav>
 
-    {postedActivity}
+    {!empty.documents && postedActivity}
 
     {invalidPeriod ? <InvalidHistoryPeriod onClear={() => setHistoryPeriod("all")} /> : <>
-    <AccountantInsights key={`${data.organizationId}:${data.companyId}`} data={data} now={now} historyPeriod={historyPeriod} onHistoryPeriodChange={setHistoryPeriod} />
+    <AccountantInsights key={`${data.organizationId}:${data.companyId}`} data={data} now={now} historyPeriod={historyPeriod} onHistoryPeriodChange={setHistoryPeriod}
+      empty={empty} activity={empty.documents ? postedActivity : undefined}
+      emptyPanels={empty.documents ? <>{documentActivity}{recentDocuments}{documentCharts}</> : undefined} />
 
-    <section className={`${workspaceStyles.surface} min-w-0 overflow-hidden`} aria-labelledby="accountant-activity-title">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3 xl:px-5 xl:py-4">
-        <div><h3 id="accountant-activity-title" className="font-semibold leading-6">{tr("activityTitle", "Document activity")}</h3><p className="mt-1 text-xs leading-4 text-muted-foreground">{tr("activityHint", "Posted invoices and vendor bills in the selected analysis period")}</p></div>
-        {model.activity.state.status === "ready" && <span className="text-xs tabular-nums text-muted-foreground">{tr("activityPosted", "Posted documents")}: {activityTotal}</span>}
-      </div>
-      <div className="space-y-(--section-gap) p-(--panel-padding)">
-        {stateNotice({ rows: [], state: model.activity.state })}
-        {model.activity.state.status === "ready" && <>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"><span className="flex items-center gap-2"><span className="size-2 rounded-sm bg-chart-1" />{tr("activityInvoices", "Customer invoices")}</span><span className="flex items-center gap-2"><span className="size-2 rounded-sm ui-chart-striped bg-chart-2" />{tr("activityBills", "Vendor bills")}</span></div>
-          {activityTotal === 0 ? <p className="flex min-h-36 items-center justify-center rounded-(--panel-radius) bg-muted/30 px-4 text-center text-sm text-muted-foreground">{tr("activityEmpty", "No posted documents in this period")}</p> : <div role="img" aria-label={tr("activityAccessible", "Posted document counts by period. Expand period counts below for exact values.")}>
-            <div className="grid h-40 items-end gap-1 border-b border-dashed px-1" style={{ gridTemplateColumns: `repeat(${model.activity.months.length}, minmax(0, 1fr))` }} aria-hidden="true">
-              {model.activity.months.map((month) => <div key={month.startMs} className="flex h-full items-end justify-center gap-1.5 sm:gap-3">
-                {[{ count: month.invoices, className: "bg-chart-1" }, { count: month.bills, className: "ui-chart-striped bg-chart-2" }].map((bar, index) => <div key={index} className="flex h-full w-full max-w-7 flex-col justify-end gap-1">
-                  <span className="text-center text-xs tabular-nums text-muted-foreground">{bar.count || ""}</span><div className={`rounded-t-sm ${bar.className}`} style={{ height: `${bar.count / activityMax * 82}%` }} />
-                </div>)}
-              </div>)}
-            </div>
-            <div className="mt-2 flex flex-wrap justify-between gap-2 text-center text-xs text-muted-foreground" aria-hidden="true">{model.activity.months.map((month) => <span key={month.startMs}>{month.label}</span>)}</div>
-          </div>}
-          <div className="flex flex-wrap items-start justify-between gap-3 text-xs text-muted-foreground">
-            <p>{tr("activityPeriodHint", "Adaptive reporting-calendar buckets in the selected analysis period; future postings excluded. Current queues and open balances are unaffected.")}</p>
-            <details className="w-full">
-              <summary className="w-fit cursor-pointer rounded-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring">{tr("activityTable", "View period counts")}</summary>
-              <table className="mt-3 w-full text-right tabular-nums">
-                <caption className="sr-only">{tr("activityTitle", "Document activity")}</caption>
-                <thead><tr className="border-b"><th scope="col" className="py-2 text-left font-medium">{tr("activityMonth", "Period")}</th><th scope="col" className="py-2 font-medium">{tr("activityInvoices", "Customer invoices")}</th><th scope="col" className="py-2 font-medium">{tr("activityBills", "Vendor bills")}</th></tr></thead>
-                <tbody>{model.activity.months.map((month) => <tr key={month.startMs} className="border-b last:border-0"><th scope="row" className="py-2 text-left font-normal">{month.label}</th><td className="py-2">{month.invoices}</td><td className="py-2">{month.bills}</td></tr>)}</tbody>
-              </table>
-            </details>
-          </div>
-        </>}
-      </div>
-    </section>
-
+    {!empty.documents && documentActivity}
     </>}
 
-    <section className="min-w-0 overflow-hidden rounded-(--panel-radius) border bg-card" aria-labelledby="accountant-recent-title">
-      <div className="border-b px-4 py-3 xl:px-5"><h3 id="accountant-recent-title" className="font-semibold leading-6">{tr("recent", "Recent invoices and bills")}</h3></div>
-      <div>{model.recent.state.status !== "ready" && <div className="p-(--panel-padding)">{stateNotice(model.recent)}</div>}{model.recent.state.status === "ready" && (model.recent.rows.length === 0
-        ? <p className="px-5 py-8 text-center text-sm text-muted-foreground">{tr("noRecent", "Your invoices and bills will appear here.")}</p>
-        : <div className="divide-y">{model.recent.rows.map((row) => <Link key={String(row.id)} href={invoiceRecordHref({ id: row.id, moveType: row.moveType ?? row.move_type })!} className="group/recent flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring xl:px-5">
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{overviewLabel(row)}</span><span className="mt-0.5 block text-xs text-muted-foreground">{overviewDate(row) ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" }).format(overviewDate(row)!) : "—"}</span></span>
-          <span className="max-w-[40%] break-words text-right text-sm tabular-nums">{recordAmount(row)}</span>
-          <span className="hidden text-xs capitalize text-muted-foreground sm:inline">{overviewTag(row.state)}</span>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 transition-transform group-hover/recent:translate-x-0.5 group-hover/recent:text-foreground" aria-hidden="true" />
-        </Link>)}</div>)}</div>
-    </section>
+    {(!empty.documents || invalidPeriod) && recentDocuments}
   </div>
 }

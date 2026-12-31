@@ -23,7 +23,10 @@ import {
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import { formatChartValue, type ChartValueFormat } from "@lumiere/ui/lib/chart-format"
 import { AccountantOverview } from "../accountant-overview"
+import { emptyOverviewSources } from "../accountant-overview-model"
 import { PostedActivityInsights } from "../../../../components/posted-activity-insights"
+import { ShopRecordsInsights } from "../../../../components/shop-records-insights"
+import { DashboardWidgetRenderer } from "../../../../../packages/ui/src/pages/dashboard-widget-renderer"
 import { useMemo } from "react"
 import { mergeModuleStates } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
@@ -133,23 +136,32 @@ export function useAccountingOverviewPanels({
       return w
     }).map((section) => ({ ...section, widgets: section.widgets.filter((widget) => ids.includes(widget.id)) })).filter((section) => section.widgets.length > 0)
   }, [companies, invoices, bills, accountPayments, operatingCompanyId, currencies, allMovesRead.state, accountPaymentsRead.state, currenciesRead.state, moduleConfigBase, partnerLabelMap, locale])
+  const overviewData = {
+    organizationId,
+    companyId: operatingCompanyId,
+    moves: allMovesRead,
+    payments: accountPaymentsRead,
+    paymentAllocationSources: { moveLines: accountMoveLinesRead, transactions: paymentTransactionsRead, reversals: paymentReversalsRead },
+    bankStatements: bankStatementsRead,
+    bankLines: bankStatementLinesRead,
+    deadlines: taxDeadlinesRead,
+    periods: accountPeriodsRawRead,
+    currencies: currenciesRead,
+    companies: companiesRead,
+    budgets: budgetsRead,
+  }
+  // Without invoices or bills these charts move into the overview's folded panels.
+  const foldCharts = emptyOverviewSources(overviewData).documents
   const accountantOverview = (
     <AccountantOverview
-      data={{
-        organizationId,
-        companyId: operatingCompanyId,
-        moves: allMovesRead,
-        payments: accountPaymentsRead,
-        paymentAllocationSources: { moveLines: accountMoveLinesRead, transactions: paymentTransactionsRead, reversals: paymentReversalsRead },
-        bankStatements: bankStatementsRead,
-        bankLines: bankStatementLinesRead,
-        deadlines: taxDeadlinesRead,
-        periods: accountPeriodsRawRead,
-        currencies: currenciesRead,
-        companies: companiesRead,
-        budgets: budgetsRead,
-      }}
-      postedActivity={<PostedActivityInsights organizationId={organizationId} companyId={operatingCompanyId} />}
+      data={overviewData}
+      postedActivity={<>
+        <PostedActivityInsights organizationId={organizationId} companyId={operatingCompanyId} />
+        <ShopRecordsInsights organizationId={organizationId} companyId={operatingCompanyId} />
+      </>}
+      documentCharts={foldCharts ? financeChartSections.flatMap((section) => section.widgets).map((widget) => (
+        <DashboardWidgetRenderer key={widget.id} widget={widget} widthClass="min-w-0" />
+      )) : undefined}
       onNavigate={setAccountingActiveTab}
       onCreateInvoice={checkPermission("account_move", "create").allowed && manualInvoiceReadState.status === "ready" ? openInvoiceCreate : undefined}
       onCreateBill={checkPermission("account_move", "create").allowed && manualInvoiceReadState.status === "ready" ? openBillCreate : undefined}
@@ -210,7 +222,7 @@ export function useAccountingOverviewPanels({
 
 
   return {
-    financeChartSections,
+    financeChartSections: foldCharts ? [] : financeChartSections,
     accountantOverview,
     chartStructurePanel,
   }

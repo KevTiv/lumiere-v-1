@@ -279,7 +279,7 @@ fn changed_inventory() -> ApiError {
     )
 }
 
-fn storage_error(error: impl std::fmt::Display) -> ApiError {
+pub(super) fn storage_error(error: impl std::fmt::Display) -> ApiError {
     tracing::warn!(error = %error, "source history store unavailable");
     ApiError::Unavailable(
         "source history is unavailable; no complete coverage could be verified".into(),
@@ -293,7 +293,7 @@ fn cursor_secret(state: &AppState) -> Vec<u8> {
     digest.finalize().to_vec()
 }
 
-async fn reauthorize(
+pub(super) async fn reauthorize(
     state: &AppState,
     context: &TrustedOperationContext,
     company: u64,
