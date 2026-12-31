@@ -272,7 +272,8 @@ const serviceJobsTest = productionJobsFixture(async (page, writes) => {
 })
 
 serviceJobsTest("Production & Jobs templates and service handover retain scoped ERP evidence", async ({ page, writes }) => {
-  const dialog = page.getByRole("dialog")
+  // A closing dropdown is a dialog too; match only the form window.
+  const dialog = page.locator("[role=dialog][data-erp-modal]")
   for (const [label, kind] of [["Crop farming", "farming"], ["Manufacturing", "manufacturing"], ["Service work", "service"]]) {
     await page.getByRole("button", { name: label, exact: true }).click()
     await expect(dialog.getByLabel("Workflow name")).toHaveValue(label)
@@ -297,7 +298,11 @@ serviceJobsTest("Production & Jobs templates and service handover retain scoped 
   await dialog.getByLabel(/Work time/).fill("90")
   await dialog.getByRole("combobox").click()
   await expect(page.getByText(/Other company/)).toHaveCount(0)
-  await page.getByText(/Close repair/).click()
+  // The list can still slide just after opening, so pick with the keyboard.
+  await expect(page.getByRole("option", { name: /Close repair/ })).toBeVisible()
+  await page.keyboard.type("Close repair")
+  await page.keyboard.press("Enter")
+  await expect(dialog.getByRole("combobox")).toContainText("Close repair")
   await dialog.getByRole("button", { name: "Complete step" }).click()
   await expect(dialog).toBeHidden()
   expect(writes[3]).toMatchObject({
