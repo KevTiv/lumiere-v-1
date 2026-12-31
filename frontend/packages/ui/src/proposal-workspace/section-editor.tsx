@@ -221,7 +221,7 @@ export function SectionEditor({
           <Badge variant={STATUS_VARIANT[status]} className="cursor-pointer text-xs">
             {getStatusOptions(t).find((o) => o.value === status)?.label ?? status}
           </Badge>
-          <div className="absolute top-full right-0 mt-1 z-20 rounded-lg border border-border bg-popover shadow-lg hidden group-hover:block min-w-[120px]">
+          <div className="absolute top-full right-0 mt-1 z-20 rounded-(--panel-radius) border border-border bg-popover shadow-lg hidden group-hover:block min-w-[120px]">
             {getStatusOptions(t).map((opt) => (
               <button
                 type="button"
@@ -241,7 +241,7 @@ export function SectionEditor({
 
       {/* AI suggestion strip */}
       {section.aiSuggestion && (
-        <div className="mb-3 flex items-start gap-2 rounded-md bg-primary/5 border border-primary/20 px-3 py-2">
+        <div className="mb-(--section-gap) flex items-start gap-2 rounded-(--panel-radius) bg-primary/5 border border-primary/20 px-3 py-2">
           <MessageSquare className="h-3.5 w-3.5 text-primary mt-0.5 shrink-0" aria-hidden="true" />
           <p className="text-xs text-muted-foreground leading-relaxed">{section.aiSuggestion}</p>
         </div>
@@ -259,7 +259,7 @@ export function SectionEditor({
 
         {/* @-mention popover */}
         {mention && (
-          <div className="absolute left-0 z-30 w-64 max-w-full rounded-lg border border-border bg-popover shadow-lg" style={{ top: "2rem" }}>
+          <div className="absolute left-0 z-30 w-64 max-w-full rounded-(--panel-radius) border border-border bg-popover shadow-lg" style={{ top: "2rem" }}>
             <div className="px-3 py-2 border-b border-border">
               <p className="text-xs text-muted-foreground">{t("proposalWorkspace.sectionEditor.linkProductService")}</p>
               {mentionSearch && (

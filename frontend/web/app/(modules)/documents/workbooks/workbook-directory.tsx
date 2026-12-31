@@ -87,7 +87,7 @@ export function WorkbookDirectory({ context, onPrepare }: { context: DirectorySc
     {query.isError ? <ModuleDataNotice state={{ status: "error", message: t("workbookActivity.error") }} />
       : !books ? <PageSkeleton kind="workspace" aria-label={t("workbookActivity.loading")} />
       : books.length === 0 ? <Empty><EmptyHeader><EmptyDescription>{t("workbookActivity.noMatches")}</EmptyDescription></EmptyHeader></Empty>
-      : <ul className="divide-y divide-border rounded-lg border">{books.map(book => <li key={book.id} className="space-y-2 p-3">
+      : <ul className="divide-y divide-border rounded-(--panel-radius) border">{books.map(book => <li key={book.id} className="space-y-2 px-(--panel-padding) py-(--item-padding)">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {onPrepare ? <div className="min-w-0">
             <p className="break-all font-medium">{book.name}</p>

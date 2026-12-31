@@ -67,8 +67,8 @@ function SelectionPicker({ field, value, onChange, error }: { field: CustomField
   return <div className="space-y-2">
     <Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label={t("messages.batchReview.searchChoices", { defaultValue: "Search available recipients or invoices" })} placeholder={t("common.search", { defaultValue: "Search" })} />
     <p className="text-xs text-muted-foreground" role="status">{t("messages.batchReview.selectedCount", { defaultValue: "{{count}} selected", count: selected.size })}</p>
-    <ScrollArea className="max-h-56 rounded-md border">
-    <div className="flex flex-col gap-2 p-3">
+    <ScrollArea className="max-h-56 rounded-(--panel-radius) border">
+    <div className="flex flex-col gap-2 p-(--panel-padding)">
       {visible.map((option) => {
         const checked = selected.has(option.value)
         return <label key={option.value} className="flex cursor-pointer items-start gap-2 text-sm">
@@ -268,7 +268,7 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
               : provider?.status === "accepted" ? t("messages.batchReview.providerAccepted", { defaultValue: "Provider accepted; delivery is not confirmed" })
                 : provider?.status === "failed" ? t("messages.batchReview.providerFailed", { defaultValue: "Provider reported failure" })
                   : t("messages.batchReview.providerUnavailable", { defaultValue: "No verified provider delivery receipt is available." })
-            return <li key={String(message.id)} className="space-y-1 rounded border p-3 text-sm">
+            return <li key={String(message.id)} className="space-y-1 rounded-(--panel-radius) border px-(--panel-padding) py-(--item-padding) text-sm">
             <p className="font-medium">{contactOptions.find((option) => option.value === String(message.contactId ?? message.contact_id))?.label ?? t("messages.batchReview.recipientUnavailable", { defaultValue: "Recipient name unavailable" })}</p>
             {typeof (message.renderedSubject ?? message.rendered_subject) === "string" ? <p>{String(message.renderedSubject ?? message.rendered_subject)}</p> : null}
             <p className="whitespace-pre-wrap break-words">{typeof (message.renderedBody ?? message.rendered_body) === "string" ? String(message.renderedBody ?? message.rendered_body) : t("messages.batchReview.bodyUnavailable", { defaultValue: "Message content unavailable" })}</p>
@@ -281,7 +281,7 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
       </> : null}
       <ModuleDataNotice state={exclusionsState} />
       {exclusions == null ? <p role="status" className="text-xs text-muted-foreground">{t("messages.batchReview.exclusionsUnavailable", { defaultValue: "The complete creation-time exclusion reasons are unavailable for this batch. Current contact preferences cannot establish why a recipient was excluded earlier." })}</p>
-        : exclusions.length > 0 ? <section className="space-y-2"><p className="text-sm font-medium">{t("messages.batchReview.excludedRecipients", { defaultValue: "Excluded at batch creation" })}</p><ul className="max-h-60 space-y-2 overflow-y-auto">{exclusions.map((excluded) => <li key={`${excluded.model}:${excluded.recordId}`} className="rounded border p-2 text-sm">
+        : exclusions.length > 0 ? <section className="space-y-2"><p className="text-sm font-medium">{t("messages.batchReview.excludedRecipients", { defaultValue: "Excluded at batch creation" })}</p><ul className="max-h-60 space-y-2 overflow-y-auto">{exclusions.map((excluded) => <li key={`${excluded.model}:${excluded.recordId}`} className="rounded-(--panel-radius) border p-2 text-sm">
           <p>{contactOptions.find((option) => option.value === excluded.contactId)?.label ?? t("messages.batchReview.recipientUnavailable", { defaultValue: "Recipient name unavailable" })} · {excluded.model === "account_move" ? t("messages.batchReview.invoice", { defaultValue: "Invoice" }) : t("messages.batchReview.contact", { defaultValue: "Contact" })} #{excluded.recordId}</p>
           <p className="text-muted-foreground">{t(`messages.batchReview.exclusionReasons.${excluded.reason}`, { defaultValue: batchExclusionReason(excluded.reason) ?? "" })}</p>
         </li>)}</ul></section> : null}
@@ -331,7 +331,7 @@ export function MessageBatchesPanel({ organizationId, companyId, contacts, invoi
         const status = messageBatchStatus.id(batch.status)
         const awaitingReview = status === "PendingApproval"
         const isInvoiceReminder = ["account_move", "account.move"].includes(stringValue(batch.subjectModel ?? batch.subject_model))
-        return <div key={String(batch.id)} className="space-y-3 rounded-lg border p-3">
+        return <div key={String(batch.id)} className="space-y-3 rounded-(--panel-radius) bg-muted/30 p-(--panel-padding)">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2"><p className="font-medium">{isInvoiceReminder ? "Invoice reminder batch" : String(batch.subjectModel ?? batch.subject_model ?? "Message batch")}</p><Badge variant={awaitingReview ? "secondary" : status === "Approved" ? "default" : "outline"}>{status ?? "—"}</Badge></div>

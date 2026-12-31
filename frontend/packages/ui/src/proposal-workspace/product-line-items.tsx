@@ -68,8 +68,8 @@ function LineItemRow({ item, product, currencyCode, onUpdate, onDelete, onMove, 
   const notesLabel = t("proposalWorkspace.productLineItems.notes")
 
   return (
-    <div role="group" aria-label={name} className="@container/line rounded-lg border bg-background">
-      <div className="grid items-center gap-3 p-3 @3xl/line:grid-cols-[minmax(0,1fr)_15rem_auto]">
+    <div role="group" aria-label={name} className="@container/line rounded-(--panel-radius) border bg-background">
+      <div className="grid items-center gap-3 p-(--panel-padding) @3xl/line:grid-cols-[minmax(0,1fr)_15rem_auto]">
         <div className="flex min-w-0 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
@@ -167,7 +167,7 @@ function LineItemRow({ item, product, currencyCode, onUpdate, onDelete, onMove, 
       </div>
 
       {expanded && (
-        <div className="grid gap-3 border-t p-3 text-xs text-muted-foreground @xl/line:grid-cols-[12rem_minmax(0,1fr)]">
+        <div className="grid gap-3 border-t p-(--panel-padding) text-xs text-muted-foreground @xl/line:grid-cols-[12rem_minmax(0,1fr)]">
           <div>
             <label className="grid gap-1">
               {discountLabel}

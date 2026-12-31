@@ -108,9 +108,9 @@ export function AgreementRevisionReview({ revisions }: { revisions: AgreementRev
   const earlier = to ? ordered.filter(rev => rev.revisionNumber < to.revisionNumber) : []
   const from = earlier.find(rev => rev.revisionNumber === base) ?? earlier.at(-1)
   const activity = (
-    <ol className="divide-y rounded-md border text-sm wrap-anywhere">
+    <ol className="divide-y rounded-(--panel-radius) border text-sm wrap-anywhere">
       {ordered.map(rev => (
-        <li key={rev.revisionNumber} className="space-y-1 p-3">
+        <li key={rev.revisionNumber} className="space-y-1 px-(--panel-padding) py-(--item-padding)">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong className="font-medium">{t("documents.revisions.revision", { number: rev.revisionNumber })}</strong>
             <code className="text-xs text-muted-foreground">{rev.contentHash.slice(0, 12)}</code>

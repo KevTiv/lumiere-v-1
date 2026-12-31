@@ -98,7 +98,7 @@ export function SectionSidebar({
 
       {/* Template picker */}
       {showTemplates && (
-        <div className="mx-2 mb-2 rounded-md border border-border bg-popover shadow-md z-10">
+        <div className="mx-2 mb-2 rounded-(--panel-radius) border border-border bg-popover shadow-md z-10">
           <p className="px-3 pt-2 pb-1 text-xs text-muted-foreground font-medium">{t("proposalWorkspace.sectionSidebar.chooseTemplate")}</p>
           <div className="max-h-48 overflow-y-auto">
             {libraryTemplates.length > 0 && (
