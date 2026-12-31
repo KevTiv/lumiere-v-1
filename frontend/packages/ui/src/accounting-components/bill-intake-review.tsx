@@ -34,7 +34,7 @@ export function BillIntakeReview(props: BillIntakeReviewProps) {
     balance: t("accounting.billIntake.issues.balance", { defaultValue: "Balance journal lines" }),
     total: t("accounting.billIntake.issues.total", { defaultValue: "Recalculate bill total" }),
   }
-  return <section className="space-y-3 rounded-lg border p-4" aria-label={t("accounting.billIntake.title", { defaultValue: "Bill intake review" })}>
+  return <section className="space-y-3 rounded-(--panel-radius) border p-(--panel-padding)" aria-label={t("accounting.billIntake.title", { defaultValue: "Bill intake review" })}>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h3 className="font-semibold">{t("accounting.billIntake.title", { defaultValue: "Bill intake review" })}</h3>
         <p className="text-sm text-muted-foreground">{t("accounting.billIntake.description", { defaultValue: "Review draft bills, source references and journal lines before posting. Purchase order receipt and matching exceptions are available in Purchasing." })}</p></div>

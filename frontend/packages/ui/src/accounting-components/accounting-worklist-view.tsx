@@ -103,7 +103,7 @@ export function AccountingWorklistView(props: AccountingWorklistViewProps) {
   const { t } = useTranslation()
   if (props.sourceState && props.sourceState.status !== "ready")
     return props.sourceState.status === "loading" ? (
-      <p role="status" className="p-4 text-sm text-muted-foreground">
+      <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">
         {t("common.loading", { defaultValue: "Loading…" })}
       </p>
     ) : (
@@ -203,7 +203,7 @@ function ReadyAccountingWorklist(props: AccountingWorklistViewProps) {
       ? { ...EMPTY_WORKLIST, hiddenColumns: current.hiddenColumns } : current
   })
   // Mount the table owner only after its effective saved filters are known.
-  if (!preferences) return <p role="status" className="p-4 text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
+  if (!preferences) return <p role="status" className="px-(--panel-padding) py-(--item-padding) text-sm text-muted-foreground">{t("common.loading", { defaultValue: "Loading…" })}</p>
   return <AccountingWorklistTable {...props} preferences={startingView ? {...preferences, current: startingView} : preferences}
     update={startingView ? (next) => setStartingView(next.current) : update} persistent={persistent} storageKey={storageKey} />
 }
@@ -952,7 +952,7 @@ function AccountingWorklistTable({
                 key={group.key}
                 role="group"
                 aria-label={group.label}
-                className={`${workspaceStyles.surface} min-w-0 space-y-2 p-3 text-sm`}
+                className={`${workspaceStyles.surface} min-w-0 space-y-2 p-(--panel-padding) text-sm`}
               >
                 <h3 className="font-medium [overflow-wrap:anywhere]">{group.label}</h3>
                 <dl className="space-y-2">

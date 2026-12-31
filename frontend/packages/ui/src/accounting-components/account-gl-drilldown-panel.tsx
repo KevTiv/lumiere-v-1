@@ -146,7 +146,7 @@ export function AccountGlDrilldownPanel({
               </div>
             </div>
 
-            <div className="min-w-0 rounded-lg border">
+            <div className="min-w-0 rounded-(--panel-radius) border">
               <Table pagination={false}>
                 <TableHeader>
                   <TableRow>

@@ -1766,6 +1766,8 @@ test("review handoff cannot replace a busy or unknown import and explicit recove
 })
 
 test("a saved issue reopens on another device without replaying a decision", async ({ context, page }) => {
+  // Three devices each load the uncached fixture.
+  test.setTimeout(90_000)
   let saved: Record<string, unknown> | null = null
   let item = source()
   let checkpointWrites = 0
