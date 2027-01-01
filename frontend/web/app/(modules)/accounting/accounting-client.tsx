@@ -575,7 +575,7 @@ function AccountingClientReady({
           open: (tabId, prompt, scopeKey) => {
             if (!checkPermission("account_move", "create").allowed) return "denied"
             if (tabId === "journal-entries") {
-              const state = mergeModuleStates([allMovesRead.state, accountsRead.state, journalsRead.state, saleOrdersRead.state])
+              const state = mergeModuleStates([allMovesRead.state, accountsRead.state, journalsRead.state])
               if (state.status === "loading") return "loading"
               if (state.status !== "ready") return state.status === "denied" ? "denied" : "unavailable"
               setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" })

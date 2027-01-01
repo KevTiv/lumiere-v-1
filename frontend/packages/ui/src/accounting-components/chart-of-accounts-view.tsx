@@ -117,9 +117,18 @@ function accountOpeningBalance(account: AccountAccount): number {
     : 0
 }
 
+export interface ChartOfAccountsMoveLine {
+  accountId?: unknown
+  account_id?: unknown
+  parentState?: unknown
+  parent_state?: unknown
+  debit?: unknown
+  credit?: unknown
+}
+
 type PostedAccountActivity = { net: number; count: number }
 
-function isPostedMoveLine(line: Record<string, unknown>): boolean {
+function isPostedMoveLine(line: ChartOfAccountsMoveLine): boolean {
   const raw = line.parentState ?? line.parent_state
   const canonical = accountMoveState.id(raw)
   if (canonical !== undefined) return canonical === "Posted"
@@ -128,7 +137,7 @@ function isPostedMoveLine(line: Record<string, unknown>): boolean {
 }
 
 function aggregatePostedMoveLines(
-  moveLines: Record<string, unknown>[] | undefined,
+  moveLines: readonly ChartOfAccountsMoveLine[] | undefined,
 ): Map<string, PostedAccountActivity> {
   const activity = new Map<string, PostedAccountActivity>()
   if (!moveLines) return activity
@@ -295,7 +304,7 @@ function AccountsTable({ accounts, postedActivityByAccountId, t, onAccountClick,
 
 interface ChartOfAccountsViewProps {
   accounts: AccountAccount[]
-  accountMoveLines?: Record<string, unknown>[]
+  accountMoveLines?: readonly ChartOfAccountsMoveLine[]
   onCreate?: (data: Record<string, unknown>) => void | Promise<void>
   onImportAccountsCsv?: () => void
   /** Click account row to open GL move-line drilldown. */

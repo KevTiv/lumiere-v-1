@@ -192,7 +192,7 @@ export function useAccountingOverviewPanels({
       onCreateInvoice={checkPermission("account_move", "create").allowed && manualInvoiceReadState.status === "ready" ? openInvoiceCreate : undefined}
       onCreateBill={checkPermission("account_move", "create").allowed && manualInvoiceReadState.status === "ready" ? openBillCreate : undefined}
       onCreateJournalEntry={checkPermission("account_move", "create").allowed && mergeModuleStates([
-        allMovesRead.state, accountsRead.state, journalsRead.state, saleOrdersRead.state,
+        allMovesRead.state, accountsRead.state, journalsRead.state,
       ]).status === "ready" ? () => setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" }) : undefined}
       onOpenBankLine={(line, statement) => {
         setBankStatementDetail({ ...statement })

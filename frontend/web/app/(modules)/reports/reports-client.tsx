@@ -1354,7 +1354,7 @@ function ReportsClientLoaded({
       }
       if (tab.id === "vat-report") {
         const company = companies.find((row) => String(row.id) === String(operatingCompanyId))
-        const companyRecord = company as Record<string, unknown> | undefined
+        const companyRecord = company as { addressCountryCode?: unknown; countryCode?: unknown } | undefined
         const companyCountryCode =
           typeof companyRecord?.addressCountryCode === "string"
             ? companyRecord.addressCountryCode

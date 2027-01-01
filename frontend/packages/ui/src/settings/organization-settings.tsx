@@ -463,7 +463,12 @@ export function OrganizationSettings({
               Number(c.id) > 0,
           )
         : undefined
-      const payload: Record<string, unknown> = {
+      const payload: {
+        name: string
+        description: string
+        timezone?: string
+        currencyId?: bigint
+      } = {
         name: settings.name,
         description: settings.description,
         timezone: settings.timezone.trim() || undefined,

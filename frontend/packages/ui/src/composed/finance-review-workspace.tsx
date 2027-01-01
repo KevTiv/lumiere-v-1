@@ -27,9 +27,9 @@ export function FinanceReviewWorkspace({ editor, preview, context, editorLabel, 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">{t("financeReview.layout", { defaultValue: "Layout" })}</span>
         <TabsList aria-label={t("financeReview.view", { defaultValue: "Review view" })} className="h-auto min-h-10 max-w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto">
-          <TabsTrigger value="review" className="flex-none whitespace-nowrap px-3">{t("financeReview.compare", { defaultValue: "Compare" })}</TabsTrigger>
-          <TabsTrigger value="edit" className="flex-none whitespace-nowrap px-3">{editorLabel ?? t("accounting.authoring.editDocument", { defaultValue: "Edit document" })}</TabsTrigger>
-          <TabsTrigger value="document" className="flex-none whitespace-nowrap px-3" data-testid={previewTabTestId}>{previewLabel ?? t("accounting.authoring.documentPreview", { defaultValue: "Document preview" })}</TabsTrigger>
+          <TabsTrigger value="review">{t("financeReview.compare", { defaultValue: "Compare" })}</TabsTrigger>
+          <TabsTrigger value="edit">{editorLabel ?? t("accounting.authoring.editDocument", { defaultValue: "Edit document" })}</TabsTrigger>
+          <TabsTrigger value="document" data-testid={previewTabTestId}>{previewLabel ?? t("accounting.authoring.documentPreview", { defaultValue: "Document preview" })}</TabsTrigger>
         </TabsList>
         </div>
         <TabsContent value={mode} keepMounted>

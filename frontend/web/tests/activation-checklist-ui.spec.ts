@@ -5,9 +5,11 @@ test("readiness alone keeps onboarding open and a verified outcome can be reopen
     { id: "2", organizationId: "1", currencyId: "4", fiscalYearEndMonth: 12, fiscalYearEndDay: 31 },
     { id: "3", organizationId: "1", currencyId: "4", fiscalYearEndMonth: 6, fiscalYearEndDay: 30 },
   ] } }))
-  await page.route("**/api/query/contacts", route => route.fulfill({ json: { data: [
-    { id: "9", organizationId: "1", companyId: "2", isCustomer: true },
-  ] } }))
+  await page.route(/\/api\/query\/contacts(?:\?companyId=[23])?$/, route => {
+    const companyId = new URL(route.request().url()).searchParams.get("companyId")
+    const rows = companyId === "3" ? [] : [{ id: "9", organizationId: "1", companyId: "2", isCustomer: true }]
+    return route.fulfill({ json: { data: rows } })
+  })
   let savedCompany = "3"
   await page.route("**/api/authoritative/contacts/9?companyId=2", route => route.fulfill({ json: { data:
     { id: "9", organizationId: "1", companyId: savedCompany },
@@ -47,9 +49,12 @@ for (const width of [320, 390, 768, 1440]) {
       { id: "3", organizationId: "1", currencyId: "4", fiscalYearEndMonth: 6, fiscalYearEndDay: 30 },
     ] } }))
     let denied = false
-    await page.route("**/api/query/contacts", route => denied
-      ? route.fulfill({ status: 403, json: { error: "Denied" } })
-      : route.fulfill({ json: { data: [{ id: "9", organizationId: "1", companyId: "2", isCustomer: true }] } }))
+    await page.route(/\/api\/query\/contacts(?:\?companyId=[23])?$/, route => {
+      if (denied) return route.fulfill({ status: 403, json: { error: "Denied" } })
+      const companyId = new URL(route.request().url()).searchParams.get("companyId")
+      const rows = companyId === "3" ? [] : [{ id: "9", organizationId: "1", companyId: "2", isCustomer: true }]
+      return route.fulfill({ json: { data: rows } })
+    })
     await page.goto("/activation")
     const panel = page.getByTestId("activation-checklist")
     await expect(panel.locator('[data-check="company"]')).toHaveAttribute("data-state", "ready")
@@ -87,7 +92,7 @@ test("quotation checks active company warehouses and only links allowed setup af
     { id: "2", organizationId: "1", currencyId: "4", fiscalYearEndMonth: 12, fiscalYearEndDay: 31 },
     { id: "3", organizationId: "1", currencyId: "4", fiscalYearEndMonth: 12, fiscalYearEndDay: 31 },
   ] } }))
-  await page.route("**/api/query/contacts", route => route.fulfill({ json: { data: [] } }))
+  await page.route(/\/api\/query\/contacts(?:\?companyId=[23])?$/, route => route.fulfill({ json: { data: [] } }))
   await page.route("**/api/query/pricelists", route => route.fulfill({ json: { data: [] } }))
   await page.route("**/api/bootstrap/currencies", route => route.fulfill({ json: { data: [{ id: "4", code: "RWF", decimalPlaces: 0 }] } }))
   let requests = 0
@@ -150,7 +155,7 @@ test("quotation price setup reacts to same-company readback and does not infer s
     { id: "2", organizationId: "1", currencyId: "4", fiscalYearEndMonth: 12, fiscalYearEndDay: 31 },
     { id: "3", organizationId: "1", currencyId: "4", fiscalYearEndMonth: 12, fiscalYearEndDay: 31 },
   ] } }))
-  await page.route("**/api/query/contacts", route => route.fulfill({ json: { data: [] } }))
+  await page.route(/\/api\/query\/contacts(?:\?companyId=[23])?$/, route => route.fulfill({ json: { data: [] } }))
   await page.route("**/api/query/warehouses?companyId=2", route => route.fulfill({ json: { data: [{ id: "10", organizationId: "1", companyId: "2", active: true }] } }))
   await page.route("**/api/bootstrap/currencies", route => route.fulfill({ json: { data: [{ id: "4", code: "RWF", decimalPlaces: 0 }] } }))
   await page.route("**/api/query/pricelists", route => denied

@@ -36,6 +36,10 @@ export interface OrganizationRecord {
   [key: string]: unknown
 }
 
+interface OrganizationPayloadEnvelope extends OrganizationRecord {
+  data?: unknown
+}
+
 function unwrapOrganizationRow(payload: unknown): OrganizationRecord | null {
   if (!payload || typeof payload !== "object") return null
   if (Array.isArray(payload)) {
@@ -44,7 +48,7 @@ function unwrapOrganizationRow(payload: unknown): OrganizationRecord | null {
       ? (first as OrganizationRecord)
       : null
   }
-  const obj = payload as Record<string, unknown>
+  const obj = payload as OrganizationPayloadEnvelope
   if ("data" in obj) {
     const inner = obj.data
     if (Array.isArray(inner)) {
