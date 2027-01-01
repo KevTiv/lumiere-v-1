@@ -1,11 +1,11 @@
 //! Platform module smoke tests — helpdesk, HR, manufacturing, documents, workflow, subscriptions.
 mod country_pack_test;
+mod cross_tenant_record_test;
 mod document_folders_test;
 mod document_templates_test;
 mod knowledge_guides_test;
 mod platform_smoke;
 pub(crate) mod record_creation_test;
-mod cross_tenant_record_test;
 mod tenant_isolation_test;
 
 use spacetimedb::ReducerContext;

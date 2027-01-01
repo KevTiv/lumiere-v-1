@@ -11,9 +11,8 @@ use crate::accounting::bank_reconciliation::{
     CreateAccountBankStatementParams, UpdateAccountReconciliationWidgetParams,
 };
 use crate::accounting::chart_of_accounts::{
-    account_account_type, account_journal, create_account_account_type, create_account_journal,
-    update_account_account_type, CreateAccountAccountTypeParams, CreateAccountJournalParams,
-    UpdateAccountAccountTypeParams,
+    account_account_type, account_journal, create_account_journal, update_account_account_type,
+    AccountAccountType, CreateAccountJournalParams, UpdateAccountAccountTypeParams,
 };
 use crate::accounting::journal_entries::AddAccountMoveLineParams;
 use crate::core::organization::{company, update_company_hierarchy, UpdateCompanyHierarchyParams};
@@ -197,25 +196,26 @@ pub fn test_foreign_record_ids_are_rejected(ctx: &ReducerContext) -> Result<(), 
         ),
     )?;
 
-    // Shared (company-less) account types are where the company check alone was not enough
-    create_account_account_type(
-        ctx,
-        org_b,
-        CreateAccountAccountTypeParams {
+    // Shared (company-less) account types are where the company check alone was not enough.
+    // Inserted directly because create_account_account_type now requires an explicit company_id.
+    let account_type = ctx
+        .db
+        .account_account_type()
+        .insert(AccountAccountType {
+            id: 0,
+            organization_id: org_b,
             name: "Victim type".into(),
             type_: "asset".into(),
             internal_group: AccountInternalGroup::Asset,
             include_initial_balance: false,
+            is_deprecated: false,
             company_id: None,
+            create_uid: Some(ctx.sender()),
+            create_date: Some(ctx.timestamp),
+            write_uid: Some(ctx.sender()),
+            write_date: Some(ctx.timestamp),
             metadata: None,
-        },
-    )?;
-    let account_type = ctx
-        .db
-        .account_account_type()
-        .iter()
-        .find(|row| row.organization_id == org_b && row.name == "Victim type")
-        .ok_or("victim account type missing")?
+        })
         .id;
     let rename_type = |company: u64| UpdateAccountAccountTypeParams {
         company_id: Some(company),
