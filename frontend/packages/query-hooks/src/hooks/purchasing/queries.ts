@@ -1,6 +1,8 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
+import { useErpSession } from "@lumiere/erp-session"
+import type { QueryResourceKey } from "@lumiere/stdb/generated/query-registry"
 import type {
   PurchaseBlanketOrder,
   PurchaseBlanketOrderLine,
@@ -18,162 +20,244 @@ import type {
 import { coalesceQueryInitialData, fetchQueryList, rqBigIntKey, type QueryRow } from "../../http"
 import { useSubscriptionAwareQuery } from "../../subscription-query"
 
-export const purchaseOrdersQueryOptions = (organizationId: bigint) => ({
-  queryKey: ["purchase-orders", rqBigIntKey(organizationId)] as const,
-  queryFn: () => fetchQueryList("/api/query/purchase-orders", "Failed to fetch purchase orders"),
-  staleTime: 30_000,
-})
+function usePurchasingCompanyScope(organizationId: bigint) {
+  const { activeCompanyId, activeCompanyReady } = useErpSession()
+  const companyId =
+    activeCompanyReady && activeCompanyId != null && activeCompanyId > 0
+      ? activeCompanyId
+      : null
+  return {
+    companyId,
+    enabled: organizationId > 0n && Boolean(activeCompanyReady) && companyId != null,
+  }
+}
+
+function purchasingListQueryOptions<Resource extends QueryResourceKey>(
+  resource: Resource,
+  organizationId: bigint,
+  errorMessage: string,
+  companyId?: bigint | number | null,
+) {
+  const validCompanyId = companyId != null && Number(companyId) > 0 ? companyId : null
+  return {
+    queryKey:
+      validCompanyId != null
+        ? ([resource, rqBigIntKey(organizationId), "company", String(validCompanyId)] as const)
+        : ([resource, rqBigIntKey(organizationId)] as const),
+    queryFn: () =>
+      validCompanyId != null
+        ? fetchQueryList<Resource>(
+            `/api/query/${resource}?companyId=${encodeURIComponent(String(validCompanyId))}`,
+            errorMessage,
+          )
+        : fetchQueryList<Resource>(`/api/query/${resource}`, errorMessage),
+    staleTime: 30_000,
+  }
+}
+
+export const purchaseOrdersQueryOptions = (
+  organizationId: bigint,
+  companyId?: bigint | number | null,
+) =>
+  purchasingListQueryOptions(
+    "purchase-orders",
+    organizationId,
+    "Failed to fetch purchase orders",
+    companyId,
+  )
 
 export function usePurchaseOrders(
   organizationId: bigint,
-  initialData?: PurchaseOrder[],
+  _initialData?: PurchaseOrder[],
 ) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<PurchaseOrder[]>({
-    ...purchaseOrdersQueryOptions(organizationId),
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchaseOrdersQueryOptions(organizationId, companyId),
+    enabled,
   })
 }
 
 /** Server-bounded: `purchase_order.state = ToApprove`. */
-export function usePurchaseOrdersToApprove(organizationId: bigint, initialData?: PurchaseOrder[]) {
+export function usePurchaseOrdersToApprove(organizationId: bigint, _initialData?: PurchaseOrder[]) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<PurchaseOrder[]>({
-    queryKey: ["purchase-orders-to-approve", rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        "/api/query/purchase-orders-to-approve",
-        "Failed to fetch purchase orders awaiting approval",
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchasingListQueryOptions(
+      "purchase-orders-to-approve",
+      organizationId,
+      "Failed to fetch purchase orders awaiting approval",
+      companyId,
+    ),
+    enabled,
   })
 }
 
 /** Server-bounded: `purchase_order.receipt_status = partial`. */
-export function usePurchaseOrdersPartialReceipt(organizationId: bigint, initialData?: PurchaseOrder[]) {
+export function usePurchaseOrdersPartialReceipt(organizationId: bigint, _initialData?: PurchaseOrder[]) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<PurchaseOrder[]>({
-    queryKey: ["purchase-orders-partial-receipt", rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        "/api/query/purchase-orders-partial-receipt",
-        "Failed to fetch partially received purchase orders",
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchasingListQueryOptions(
+      "purchase-orders-partial-receipt",
+      organizationId,
+      "Failed to fetch partially received purchase orders",
+      companyId,
+    ),
+    enabled,
   })
 }
 
 /** Server-bounded: `purchase_order_line.match_state = over_billed`. */
-export function usePurchaseOrderLinesOverBilled(organizationId: bigint, initialData?: PurchaseOrderLine[]) {
+export function usePurchaseOrderLinesOverBilled(organizationId: bigint, _initialData?: PurchaseOrderLine[]) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<PurchaseOrderLine[]>({
-    queryKey: ["purchase-order-lines-over-billed", rqBigIntKey(organizationId)],
-    queryFn: () =>
-      fetchQueryList(
-        "/api/query/purchase-order-lines-over-billed",
-        "Failed to fetch over-billed purchase order lines",
-      ),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchasingListQueryOptions(
+      "purchase-order-lines-over-billed",
+      organizationId,
+      "Failed to fetch over-billed purchase order lines",
+      companyId,
+    ),
+    enabled,
   })
 }
 
 export function usePurchaseOrderLines(
   organizationId: bigint,
-  initialData?: PurchaseOrderLine[],
+  _initialData?: PurchaseOrderLine[],
 ) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<PurchaseOrderLine[]>({
-    queryKey: ["purchase-order-lines", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/purchase-order-lines", "Failed to fetch purchase order lines"),
+    ...purchasingListQueryOptions(
+      "purchase-order-lines",
+      organizationId,
+      "Failed to fetch purchase order lines",
+      companyId,
+    ),
+    enabled,
     staleTime: 5_000,
     refetchOnMount: "always",
-    initialData: coalesceQueryInitialData(initialData),
   })
 }
 
-export const purchaseRequisitionsQueryOptions = (organizationId: bigint) => ({
-  queryKey: ["purchase-requisitions", rqBigIntKey(organizationId)] as const,
-  queryFn: () => fetchQueryList("/api/query/purchase-requisitions", "Failed to fetch purchase requisitions"),
-  staleTime: 30_000,
-})
+export const purchaseRequisitionsQueryOptions = (
+  organizationId: bigint,
+  companyId?: bigint | number | null,
+) =>
+  purchasingListQueryOptions(
+    "purchase-requisitions",
+    organizationId,
+    "Failed to fetch purchase requisitions",
+    companyId,
+  )
 
 export function usePurchaseRequisitions(
   organizationId: bigint,
-  initialData?: PurchaseRequisition[],
+  _initialData?: PurchaseRequisition[],
 ) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<PurchaseRequisition[]>({
-    ...purchaseRequisitionsQueryOptions(organizationId),
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchaseRequisitionsQueryOptions(organizationId, companyId),
+    enabled,
   })
 }
 
-export const purchaseReturnsQueryOptions = (organizationId: bigint) => ({
-  queryKey: ["purchase-returns", rqBigIntKey(organizationId)] as const,
-  queryFn: () => fetchQueryList("/api/query/purchase-returns", "Failed to fetch purchase returns"),
-  staleTime: 30_000,
-})
+export const purchaseReturnsQueryOptions = (
+  organizationId: bigint,
+  companyId?: bigint | number | null,
+) =>
+  purchasingListQueryOptions(
+    "purchase-returns",
+    organizationId,
+    "Failed to fetch purchase returns",
+    companyId,
+  )
 
 export function usePurchaseReturns(
   organizationId: bigint,
-  initialData?: QueryRow[],
+  _initialData?: QueryRow[],
 ) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<QueryRow[]>({
-    ...purchaseReturnsQueryOptions(organizationId),
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchaseReturnsQueryOptions(organizationId, companyId),
+    enabled,
   })
 }
 
-export const purchaseReturnLinesQueryOptions = (organizationId: bigint) => ({
-  queryKey: ["purchase-return-lines", rqBigIntKey(organizationId)] as const,
-  queryFn: () => fetchQueryList("/api/query/purchase-return-lines", "Failed to fetch purchase return lines"),
-  staleTime: 30_000,
-})
+export const purchaseReturnLinesQueryOptions = (
+  organizationId: bigint,
+  companyId?: bigint | number | null,
+) =>
+  purchasingListQueryOptions(
+    "purchase-return-lines",
+    organizationId,
+    "Failed to fetch purchase return lines",
+    companyId,
+  )
 
 export function usePurchaseReturnLines(
   organizationId: bigint,
-  initialData?: QueryRow[],
+  _initialData?: QueryRow[],
 ) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<QueryRow[]>({
-    ...purchaseReturnLinesQueryOptions(organizationId),
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchaseReturnLinesQueryOptions(organizationId, companyId),
+    enabled,
   })
 }
 
-export const purchaseRfqsQueryOptions = (organizationId: bigint) => ({
-  queryKey: ["purchase-rfqs", rqBigIntKey(organizationId)] as const,
-  queryFn: () => fetchQueryList("/api/query/purchase-rfqs", "Failed to fetch purchase RFQs"),
-  staleTime: 30_000,
-})
+export const purchaseRfqsQueryOptions = (
+  organizationId: bigint,
+  companyId?: bigint | number | null,
+) =>
+  purchasingListQueryOptions(
+    "purchase-rfqs",
+    organizationId,
+    "Failed to fetch purchase RFQs",
+    companyId,
+  )
 
-export function usePurchaseRfqs(organizationId: bigint, initialData?: PurchaseRfq[]) {
+export function usePurchaseRfqs(organizationId: bigint, _initialData?: PurchaseRfq[]) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<PurchaseRfq[]>({
-    ...purchaseRfqsQueryOptions(organizationId),
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchaseRfqsQueryOptions(organizationId, companyId),
+    enabled,
   })
 }
 
-export function usePurchaseRfqBids(organizationId: bigint, initialData?: PurchaseRfqBid[]) {
+export function usePurchaseRfqBids(organizationId: bigint, _initialData?: PurchaseRfqBid[]) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<PurchaseRfqBid[]>({
-    queryKey: ["purchase-rfq-bids", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/purchase-rfq-bids", "Failed to fetch RFQ bids"),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchasingListQueryOptions(
+      "purchase-rfq-bids",
+      organizationId,
+      "Failed to fetch RFQ bids",
+      companyId,
+    ),
+    enabled,
   })
 }
 
-export function useLandedCosts(organizationId: bigint, initialData?: StockLandedCost[]) {
+export function useLandedCosts(organizationId: bigint, _initialData?: StockLandedCost[]) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<StockLandedCost[]>({
-    queryKey: ["landed-costs", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/landed-costs", "Failed to fetch landed costs"),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchasingListQueryOptions(
+      "landed-costs",
+      organizationId,
+      "Failed to fetch landed costs",
+      companyId,
+    ),
+    enabled,
   })
 }
 
-export function useLandedCostLines(organizationId: bigint, initialData?: StockLandedCostLines[]) {
+export function useLandedCostLines(organizationId: bigint, _initialData?: StockLandedCostLines[]) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<StockLandedCostLines[]>({
-    queryKey: ["landed-cost-lines", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/landed-cost-lines", "Failed to fetch landed cost lines"),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchasingListQueryOptions(
+      "landed-cost-lines",
+      organizationId,
+      "Failed to fetch landed cost lines",
+      companyId,
+    ),
+    enabled,
   })
 }
 
@@ -186,12 +270,16 @@ export function useSupplierIntakes(organizationId: bigint, initialData?: Supplie
   })
 }
 
-export function usePartnerBanks(organizationId: bigint, initialData?: ResPartnerBank[]) {
+export function usePartnerBanks(organizationId: bigint, _initialData?: ResPartnerBank[]) {
+  const { companyId, enabled } = usePurchasingCompanyScope(organizationId)
   return useQuery<ResPartnerBank[]>({
-    queryKey: ["partner-banks", rqBigIntKey(organizationId)],
-    queryFn: () => fetchQueryList("/api/query/partner-banks", "Failed to fetch partner bank accounts"),
-    staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
+    ...purchasingListQueryOptions(
+      "partner-banks",
+      organizationId,
+      "Failed to fetch partner bank accounts",
+      companyId,
+    ),
+    enabled,
   })
 }
 

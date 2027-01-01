@@ -248,7 +248,7 @@ export function usePOS(
 
   const postReceipts = registerConfig?.updateStockQuantities === 'real_time';
   const liveProducts = useMemo(() => {
-    if (!registerConfig || registerConfig.usePricelist) return [];
+    if (!registerConfig || (postReceipts && registerConfig.usePricelist)) return [];
     return productRows.flatMap((row) => {
       if (postReceipts && !canPostPosProduct(row)) return [];
       if (!row.active || !row.availableInPos || !row.saleOk || !parseStrictU64(row.uomId)

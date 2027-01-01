@@ -519,6 +519,20 @@ fn recompute_sheet_total(ctx: &ReducerContext, sheet_id: u64) -> f64 {
         .sum()
 }
 
+fn sync_draft_sheet_total(ctx: &ReducerContext, sheet_id: u64) {
+    let Some(sheet) = ctx.db.expense_sheet().id().find(&sheet_id) else {
+        return;
+    };
+    if sheet.state != ExpenseSheetState::Draft {
+        return;
+    }
+    let total_amount = recompute_sheet_total(ctx, sheet_id);
+    ctx.db.expense_sheet().id().update(HrExpenseSheet {
+        total_amount,
+        ..sheet
+    });
+}
+
 fn merge_metadata(existing: Option<&str>, patch: serde_json::Value) -> Option<String> {
     let mut map = match existing.and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok()) {
         Some(serde_json::Value::Object(m)) => m,
@@ -1415,6 +1429,9 @@ pub fn update_expense(
         has_receipt,
         ..expense
     });
+    if let Some(sid) = saved.sheet_id {
+        sync_draft_sheet_total(ctx, sid);
+    }
     write_business_audit(
         ctx,
         organization_id,
@@ -1501,8 +1518,9 @@ pub fn submit_expense(
     )?;
     // Imported drafts can already be assigned. Moving one must not remove it
     // from a report that's been submitted.
-    if let Some(previous_sheet_id) = expense.sheet_id {
-        validate_draft_expense_sheet(ctx, &expense, previous_sheet_id)?;
+    let previous_sheet_id = expense.sheet_id;
+    if let Some(prev_sid) = previous_sheet_id {
+        validate_draft_expense_sheet(ctx, &expense, prev_sid)?;
     }
     validate_draft_expense_sheet(ctx, &expense, sheet_id)?;
     let company_id = expense.company_id;
@@ -1513,6 +1531,12 @@ pub fn submit_expense(
         state: ExpenseState::Submitted,
         ..expense
     });
+    sync_draft_sheet_total(ctx, sheet_id);
+    if let Some(prev_sid) = previous_sheet_id {
+        if prev_sid != sheet_id {
+            sync_draft_sheet_total(ctx, prev_sid);
+        }
+    }
     write_business_audit(
         ctx,
         organization_id,

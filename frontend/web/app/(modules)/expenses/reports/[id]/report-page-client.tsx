@@ -39,7 +39,7 @@ import { Badge } from '@lumiere/ui/components/badge';
 import { PageSkeleton } from '@lumiere/ui/components/skeleton';
 import { showWorkflowToast } from '@lumiere/ui/lib/workflow-toast';
 import { useExpenseReportDecision, type ExpenseReportDecision } from '../../expense-report-decision';
-import { companyWorkflowRows } from '../../expense-workflow-model';
+import { companyWorkflowRows, withDraftSheetTotalFallback } from '../../expense-workflow-model';
 import { moduleCollection } from '@lumiere/ui/lib/module-data-state';
 import { ModuleDataNotice } from '@lumiere/ui/pages/module-data-notice';
 import { useExpenseSheetApprovalTimeline } from '@lumiere/query-hooks/hooks/approvals';
@@ -351,7 +351,8 @@ function ExpenseReportPageLoaded({
   const sheetCurrencyId = sheet.currencyId ?? sheet.currency_id;
   const sheetCurrencyRow = (currencies as unknown as Row[]).find((row) => String(row.id) === String(sheetCurrencyId));
   const sheetCurrencyCode = resolveCurrencyCode(sheetCurrencyRow?.code ?? sheetCurrencyId);
-  const rawTotalAmount = sheet.totalAmount ?? sheet.total_amount;
+  const displaySheet = withDraftSheetTotalFallback(sheet, expenses);
+  const rawTotalAmount = displaySheet.totalAmount ?? displaySheet.total_amount;
   const totalAmountLabel =
     rawTotalAmount != null && rawTotalAmount !== '' && Number.isFinite(Number(rawTotalAmount))
       ? formatCurrencyAmount(Number(rawTotalAmount), sheetCurrencyCode)
@@ -596,7 +597,7 @@ function ExpenseReportPageLoaded({
           {
             id: 'overview',
             label: t('common.overview', { defaultValue: 'Overview' }),
-            content: <EntityDetail config={detailConfig} data={sheet} />,
+            content: <EntityDetail config={detailConfig} data={displaySheet} />,
           },
           {
             id: 'expenses',

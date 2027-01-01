@@ -12,6 +12,7 @@
   "import-job-errors",
   "import-mapping-templates",
   "org-permissions",
+  "organization",
   "policy-snapshots",
   "queued-mail-messages",
   "workflow-activities",

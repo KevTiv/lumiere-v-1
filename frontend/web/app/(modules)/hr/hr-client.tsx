@@ -66,7 +66,7 @@ import { useHistoryPeriod } from "@/lib/use-history-period"
 import { InvalidHistoryPeriod } from "../../../components/invalid-history-period"
 import { cancellableLeaveId, cancellationReason } from "@lumiere/query-hooks/hooks/hr-leave-approval"
 import { showWorkflowToast } from "@lumiere/ui/lib/workflow-toast"
-import { canCancelContract, canCancelPayslip, contractState, isPendingLeave, leaveRowState, payslipState } from "./hr-states"
+import { canCancelContract, canCancelPayslip, contractState, isOpenJobPosition, isPendingLeave, leaveRowState, payslipState } from "./hr-states"
 import {
   buildArchiveEmployeeExecutionPlan,
   buildArchiveEmployeeForm,
@@ -840,8 +840,8 @@ function HrClientLoaded({
   }, [t, compensationEvents])
 
   const recruitmentPositions = useMemo(
-    () => jobPositions.filter((j) => String(j.state ?? "") === "recruit"),
-    [jobPositions],
+    () => jobPositions.filter((j) => isOpenJobPosition(j, operatingCompanyId)),
+    [jobPositions, operatingCompanyId],
   )
 
   const orgChartTab = useMemo(
@@ -912,7 +912,7 @@ function HrClientLoaded({
     const activeEmployees = employees.filter((e) => e.isActive)
     const payslipExportQueue = payslipsToExport.length
     const runningContracts = contracts.filter((c) => contractState(c) === "Open").length
-    const openPositions = jobPositions.filter((j) => String(j.state) === "recruit").length
+    const openPositions = jobPositions.filter((j) => isOpenJobPosition(j, operatingCompanyId)).length
 
     const visibleLeaves = leaves.filter(l => leaveInHistory(l, dashboardTimeRange))
     const currentContracts = contracts.filter((c) => inCurrentRange(c as Record<string, unknown>)).length
@@ -1015,7 +1015,7 @@ function HrClientLoaded({
             if (w.id === "hr-open-roles") {
               const applicantRows = applicants as QueryRows
               const rows = jobPositions
-                .filter((j) => String(j.state ?? "") === "recruit")
+                .filter((j) => isOpenJobPosition(j, operatingCompanyId))
                 .slice(0, 5)
                 .map((j) => {
                   const dept = departments.find((d) => d.id === j.departmentId)
@@ -1046,6 +1046,7 @@ function HrClientLoaded({
     payslipsToExport,
     contracts,
     jobPositions,
+    operatingCompanyId,
     applicants,
     moduleConfig,
     dashboardTimeRange,

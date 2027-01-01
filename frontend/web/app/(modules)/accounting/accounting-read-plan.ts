@@ -11,7 +11,7 @@ export const ACCOUNTING_SHARED_READS = [
 /** Include joined labels, form options and operational panel reads, not just each list's primary table. */
 export const ACCOUNTING_WORKSPACE_READS = {
   dashboard: ["account-move-lines", "account-payments", "payment-transactions", "payment-reversals", "bank-statements", "bank-statement-lines", "tax-deadlines", "budgets"],
-  accounts: ["account-groups"],
+  accounts: ["account-groups", "account-move-lines"],
   "journal-entries": ["account-move-lines"],
   invoices: ["account-move-lines"],
   bills: ["account-move-lines"],

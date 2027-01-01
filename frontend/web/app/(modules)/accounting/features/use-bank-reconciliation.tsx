@@ -100,7 +100,20 @@ export function useBankReconciliation({
   const { bankStatementRecordSheet } = recordSheets
   const { bankStatementDetail, bankLineMatchFocus } = ui
 
-  const bankStatementsEntityConfig = useMemo(() => bankStatementsTableConfig(t, { journalLabelMap }), [t, journalLabelMap])
+  const lineCountByStatementId = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const line of bankStatementLines) {
+      const sid = line.statementId != null ? String(line.statementId) : ""
+      if (!sid) continue
+      counts.set(sid, (counts.get(sid) ?? 0) + 1)
+    }
+    return counts
+  }, [bankStatementLines])
+
+  const bankStatementsEntityConfig = useMemo(
+    () => bankStatementsTableConfig(t, { journalLabelMap, lineCountByStatementId }),
+    [t, journalLabelMap, lineCountByStatementId],
+  )
 
   const detailStatementLines = useMemo(() => {
     if (!bankStatementDetail?.id) return []

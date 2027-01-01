@@ -426,7 +426,7 @@ export function useCompanyScopedTypedQuery<Row>(
       hasPositiveOrganizationId(organizationId) &&
       companyId != null &&
       companyId > 0,
-    staleTime: options?.staleTime ?? 30_000,
+    staleTime: options?.staleTime ?? 120_000,
   })
 }
 
@@ -470,7 +470,7 @@ export function useTypedStdbQuery<Resource extends TypedResourceReadKey>(
       activeCompanyReady &&
       companyId != null &&
       companyId > 0,
-    staleTime: options?.staleTime ?? 30_000,
+    staleTime: options?.staleTime ?? 120_000,
     initialData: coalesceQueryInitialData(options?.initialData),
   })
 }

@@ -27,6 +27,7 @@ fn runtime_form_metadata_reads_require_the_active_tenant_context_and_honor_denie
     let mut access = authoritative_access("organization:read");
     access.identity_hex = identity.clone();
     for resource in [
+        "organization",
         "form-configs",
         "form-config-fields",
         "form-role-configs",
@@ -556,6 +557,8 @@ fn inventory_resource_classification_covers_expected_resources() {
     assert!(!inventory_resource("quality-teams"));
     assert!(inventory_resource("replenishment-rules"));
     assert!(inventory_resource("picking-batches"));
+    assert!(inventory_resource("product-categories"));
+    assert!(inventory_resource("products"));
     for resource in [
         "inventory-adjustments",
         "inventory-valuations",

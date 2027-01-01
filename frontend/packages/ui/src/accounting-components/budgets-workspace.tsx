@@ -485,6 +485,7 @@ export function BudgetsWorkspace({
             config={postsConfig}
             data={budgetPosts}
             useCard={false}
+            moduleHeading={{ title: postsConfig.title, description: postsConfig.description }}
             onRowClick={(row: Record<string, unknown>) => openEditPost(row)}
           />
         </CardContent>

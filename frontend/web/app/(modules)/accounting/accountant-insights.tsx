@@ -108,6 +108,14 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
       {state.status === "ready" && value !== undefined ? <><p className={`${workspaceStyles.metricValue} break-words text-(length:--metric-size) leading-tight`}>{money(value)}</p>{hint}</> : <ReadNotice state={state} />}
     </div>
   }
+  const topBudgets = (model.budgets.value ?? []).slice(0, 8)
+  const topBudgetNameCounts = new Map<string, number>()
+  for (const item of topBudgets) {
+    topBudgetNameCounts.set(item.name, (topBudgetNameCounts.get(item.name) ?? 0) + 1)
+  }
+  const budgetCategoryLabel = (item: { id: string; name: string }) =>
+    (topBudgetNameCounts.get(item.name) ?? 0) > 1 ? `${item.name} (#${item.id})` : item.name
+
   function chart(widget: ChartWidget, state: ModuleDataState, hint: string, table: ReactNode, sourceModel = "account_move") {
     const title = `${widget.title} · ${currencyLabel}`
     const provenance = reportExportSourceProvenance({
@@ -126,7 +134,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
         {state.status === "ready" ? <>
           <DashboardWidgetRenderer widget={{ ...widget, title, useCard: false }} widthClass="min-w-0" exportProvenance={provenance} emptyMessage={t(sourceModel === "crossovered_budget" && model.budgets.value?.length === 0 ? "accounting.insights.noBudgets" : "accounting.insights.zeroAmounts")} />
           {widget.data.series.length === 1 && <p className="mb-3 text-xs text-muted-foreground">{widget.data.series[0]!.name}</p>}
-          {sourceModel === "crossovered_budget" && <ul className="mb-3 space-y-1 text-xs leading-5 text-muted-foreground">{model.budgets.value?.slice(0, 8).map((item) => <li key={item.id} className="break-words">#{item.id} · {item.name}</li>)}</ul>}
+          {sourceModel === "crossovered_budget" && <ul className="mb-3 space-y-1 text-xs leading-5 text-muted-foreground">{topBudgets.map((item) => <li key={item.id} className="break-words">{budgetCategoryLabel(item)}</li>)}</ul>}
           {sourceModel === "crossovered_budget" && (model.budgets.value?.length ?? 0) > 8 && <p className="mb-3 text-xs text-muted-foreground">{t("accounting.insights.budgetChartLimit")}</p>}
           <details><summary className="flex w-fit cursor-pointer items-center rounded-sm text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring">{t("accounting.insights.viewData")}</summary>
             <div className="max-h-80 overflow-auto"><Table className="w-full min-w-[26rem] text-right text-xs tabular-nums"><caption className="sr-only">{title}</caption>{table}</Table></div>
@@ -158,7 +166,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
   }
   const balanceLabel = t("accounting.insights.bankBalance")
   const bankBalance: AreaChartWidget = { id: "insight-bank-balance", type: "area-chart", width: "full", title: t("accounting.insights.bankBalanceTitle"), data: { xAxisKey: "month", series: [{ name: balanceLabel, color: "hsl(var(--chart-1))" }], values: (model.cash.value?.months ?? []).flatMap((point) => point.balance === null ? [] : [{ month: point.label, [balanceLabel]: point.balance }]) } }
-  const budgets: BarChartWidget = { id: "insight-budgets", type: "bar-chart", width: "full", title: t("accounting.insights.budgetTitle"), data: { categoryKey: "budget", series: [{ name: plannedLabel, color: "hsl(var(--chart-1))" }, { name: actualLabel, color: "hsl(var(--chart-2))" }], values: (model.budgets.value ?? []).slice(0, 8).map((point) => ({ budget: `#${point.id}`, [plannedLabel]: point.planned, [actualLabel]: point.actual })) } }
+  const budgets: BarChartWidget = { id: "insight-budgets", type: "bar-chart", width: "full", title: t("accounting.insights.budgetTitle"), data: { categoryKey: "budget", series: [{ name: plannedLabel, color: "hsl(var(--chart-1))" }, { name: actualLabel, color: "hsl(var(--chart-2))" }], values: topBudgets.map((point) => ({ budget: budgetCategoryLabel(point), [plannedLabel]: point.planned, [actualLabel]: point.actual })) } }
 
   const cashEmpty = empty.documents && empty.bank
   const allEmpty = cashEmpty && empty.budgets
@@ -192,7 +200,7 @@ export function AccountantInsights({ data, now, historyPeriod, onHistoryPeriodCh
             </tr>
           ))}</TableBody>
         </>)
-  const budgetChart = chart(budgets, model.budgets.state, `${t("accounting.insights.budgetHint")} ${model.companyCurrencyId && model.companyCurrencyId !== model.selectedId ? t("accounting.insights.budgetCurrencyHint", { currency: model.currencies.find((item) => item.id === model.companyCurrencyId)?.label ?? `#${model.companyCurrencyId}` }) : ""}`, <>{head(t("accounting.insights.budget"), plannedLabel, actualLabel)}<TableBody>{model.budgets.value?.map((point) => <tr key={point.id} className="border-b last:border-0"><th scope="row" className="max-w-48 break-words py-3 pr-3 text-left font-normal">{point.name} (#{point.id})</th><td className="px-2 py-3">{money(point.planned)}</td><td className="pl-2 py-3">{money(point.actual)}<span className="block text-muted-foreground">{t("accounting.insights.variance")}: {money(point.variance)}</span></td></tr>)}</TableBody></>, "crossovered_budget")
+  const budgetChart = chart(budgets, model.budgets.state, `${t("accounting.insights.budgetHint")} ${model.companyCurrencyId && model.companyCurrencyId !== model.selectedId ? t("accounting.insights.budgetCurrencyHint", { currency: model.currencies.find((item) => item.id === model.companyCurrencyId)?.label ?? `#${model.companyCurrencyId}` }) : ""}`, <>{head(t("accounting.insights.budget"), plannedLabel, actualLabel)}<TableBody>{model.budgets.value?.map((point) => <tr key={point.id} className="border-b last:border-0"><th scope="row" className="max-w-48 break-words py-3 pr-3 text-left font-normal">{point.name}</th><td className="px-2 py-3">{money(point.planned)}</td><td className="pl-2 py-3">{money(point.actual)}<span className="block text-muted-foreground">{t("accounting.insights.variance")}: {money(point.variance)}</span></td></tr>)}</TableBody></>, "crossovered_budget")
   const paymentTiming = <PaymentTimingPreview key={agingScope} model={model} money={money} date={date} />
 
   return <div className="min-w-0 space-y-5 [&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11 pointer-coarse:[&_summary]:min-h-11" data-testid="accountant-insights">

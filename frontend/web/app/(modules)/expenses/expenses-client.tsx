@@ -28,7 +28,7 @@ import { createPageContentSection } from "@lumiere/ui/lib/page-composition"
 import { ExpensePatternsPanel } from "./expense-patterns-panel"
 import { ExpensesInboxPanel } from "./expenses-inbox-panel"
 import { useExpenseReportDecision } from "./expense-report-decision"
-import { companyWorkflowRows, eligibleExpenseReports, reportCurrencyTotals, workflowOptions } from "./expense-workflow-model"
+import { companyWorkflowRows, eligibleExpenseReports, reportCurrencyTotals, withDraftSheetTotalFallback, workflowOptions } from "./expense-workflow-model"
 import {
   inlineNumberAbove,
   isDraftExpense,
@@ -281,8 +281,8 @@ function ExpensesClientLoaded({
     [expensesRaw],
   )
   const sheets = useMemo(
-    () => sheetsRaw.map((s) => mapExpenseSheetRow(s as Record<string, unknown>)),
-    [sheetsRaw],
+    () => sheetsRaw.map((s) => withDraftSheetTotalFallback(mapExpenseSheetRow(s as Record<string, unknown>), expensesRaw)),
+    [sheetsRaw, expensesRaw],
   )
 
   const createExpense = useCreateExpense(orgId, operatingCompanyId)
@@ -481,7 +481,10 @@ function ExpensesClientLoaded({
     const pendingApproval = sheetsToApprove.length
     const missingReceiptCount = missingReceipts.length
     const unmatchedCardCount = unmatchedCards.length
-    const scopedSheets = companyWorkflowRows(sheetsRaw, orgId, operatingCompanyId)
+    const chartExpenses = companyWorkflowRows(expensesRaw, orgId, operatingCompanyId)
+    const scopedSheets = companyWorkflowRows(sheetsRaw, orgId, operatingCompanyId).map((sheet) =>
+      withDraftSheetTotalFallback(sheet, chartExpenses),
+    )
     const approved = sheets.filter((s) => {
       const st = expenseSheetState.id(s.state)
       return st === "Approved" || st === "Posted" || st === "Done"
@@ -494,10 +497,9 @@ function ExpensesClientLoaded({
     const employeeNames = new Map(employees.map((employee) => [String(employee.id), String(employee.name ?? "")]))
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
     const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime()
-    const chartExpenses = expensesRaw.filter((expense) => expense.companyId === operatingCompanyId)
     const expenseCurrencies = new Set(chartExpenses.map((expense) => currencyCodeById.get(String(expense.currencyId)) ?? ""))
     if (chartExpenses.length === 0) {
-      const base = companyCurrencyRows.find(company => company.id === operatingCompanyId)?.currencyId
+      const base = companyCurrencyRows.find(company => String(company.id) === String(operatingCompanyId))?.currencyId
       const code = base == null ? undefined : currencyCodeById.get(String(base))
       if (code) expenseCurrencies.add(code)
     }

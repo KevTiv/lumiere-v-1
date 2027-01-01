@@ -210,6 +210,16 @@ pub(super) async fn read_org_permissions(
     return client.query_sql(&sql).await.map_err(ApiError::internal);
 }
 
+pub(super) async fn read_organization(
+    client: &StdbClient,
+    organization_id: u64,
+) -> Result<Vec<Value>, ApiError> {
+    let sql = format!(
+        "SELECT id, name, code, description, timezone, date_format, language, currency_id, logo_url, website, email, phone FROM organization WHERE id = {organization_id}"
+    );
+    client.query_sql(&sql).await.map_err(ApiError::internal)
+}
+
 pub(super) async fn read_field_permissions(
     client: &StdbClient,
     organization_id: u64,

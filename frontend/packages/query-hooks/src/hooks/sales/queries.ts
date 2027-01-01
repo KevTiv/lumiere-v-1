@@ -89,39 +89,73 @@ export function usePickingBatches(
   })
 }
 
-export function useDeliveryCarriers(companyId: bigint, initialData?: DeliveryCarrier[]) {
+export function useDeliveryCarriers(
+  companyId: bigint,
+  initialData?: DeliveryCarrier[],
+  options?: { enabled?: boolean },
+) {
   return useQuery<DeliveryCarrier[]>({
     queryKey: ["delivery-carriers", rqBigIntKey(companyId)],
-    queryFn: () => fetchQueryList("/api/query/delivery-carriers", "Failed to fetch delivery carriers"),
+    queryFn: () =>
+      fetchQueryList(
+        `/api/query/delivery-carriers?companyId=${encodeURIComponent(String(companyId))}`,
+        "Failed to fetch delivery carriers",
+      ),
+    enabled: (options?.enabled ?? true) && companyId > 0n,
     staleTime: 30_000,
     initialData: coalesceQueryInitialData(initialData),
   })
 }
 
-export function useDeliveryPriceRules(companyId: bigint, initialData?: DeliveryPriceRule[]) {
+export function useDeliveryPriceRules(
+  companyId: bigint,
+  initialData?: DeliveryPriceRule[],
+  options?: { enabled?: boolean },
+) {
   return useQuery<DeliveryPriceRule[]>({
     queryKey: ["delivery-price-rules", rqBigIntKey(companyId)],
     queryFn: () =>
-      fetchQueryList("/api/query/delivery-price-rules", "Failed to fetch delivery price rules"),
+      fetchQueryList(
+        `/api/query/delivery-price-rules?companyId=${encodeURIComponent(String(companyId))}`,
+        "Failed to fetch delivery price rules",
+      ),
+    enabled: (options?.enabled ?? true) && companyId > 0n,
     staleTime: 30_000,
     initialData: coalesceQueryInitialData(initialData),
   })
 }
 
-export function useShippingMethods(companyId: bigint, initialData?: ShippingMethod[]) {
+export function useShippingMethods(
+  companyId: bigint,
+  initialData?: ShippingMethod[],
+  options?: { enabled?: boolean },
+) {
   return useQuery<ShippingMethod[]>({
     queryKey: ["shipping-methods", rqBigIntKey(companyId)],
-    queryFn: () => fetchQueryList("/api/query/shipping-methods", "Failed to fetch shipping methods"),
+    queryFn: () =>
+      fetchQueryList(
+        `/api/query/shipping-methods?companyId=${encodeURIComponent(String(companyId))}`,
+        "Failed to fetch shipping methods",
+      ),
+    enabled: (options?.enabled ?? true) && companyId > 0n,
     staleTime: 30_000,
     initialData: coalesceQueryInitialData(initialData),
   })
 }
 
-export function usePosPaymentMethods(companyId: bigint, initialData?: PosPaymentMethod[]) {
+export function usePosPaymentMethods(
+  companyId: bigint,
+  initialData?: PosPaymentMethod[],
+  options?: { enabled?: boolean },
+) {
   return useQuery<PosPaymentMethod[]>({
     queryKey: ["pos-payment-methods", rqBigIntKey(companyId)],
     queryFn: () =>
-      fetchQueryList("/api/query/pos-payment-methods", "Failed to fetch POS payment methods"),
+      fetchQueryList(
+        `/api/query/pos-payment-methods?companyId=${encodeURIComponent(String(companyId))}`,
+        "Failed to fetch POS payment methods",
+      ),
+    enabled: (options?.enabled ?? true) && companyId > 0n,
     staleTime: 30_000,
     initialData: coalesceQueryInitialData(initialData),
   })

@@ -250,14 +250,36 @@ pub(crate) fn ensure_builtin_skill_catalog(ctx: &ReducerContext) -> Result<(), S
         return Err("compiled AI skill catalog does not match its policy keys".into());
     }
     for skill in skills {
-        if ctx
+        if let Some(existing) = ctx
             .db
             .ai_skill()
             .ai_skill_by_org_key()
             .filter((&0u64, &skill.skill_key))
             .next()
-            .is_some()
         {
+            let pinned_by_template = ctx
+                .db
+                .ai_platform_template()
+                .iter()
+                .any(|template| template.skill_ids.contains(&existing.id));
+            if existing.organization_id == 0 && existing.is_system && !pinned_by_template {
+                let expected_description = Some(skill.description);
+                let expected_metadata = Some(skill.metadata.to_string());
+                if existing.description != expected_description
+                    || existing.prompt_template != skill.prompt_template
+                    || existing.metadata != expected_metadata
+                {
+                    let updated_id = existing.id;
+                    ctx.db.ai_skill().id().update(AiSkill {
+                        description: expected_description,
+                        prompt_template: skill.prompt_template,
+                        metadata: expected_metadata,
+                        write_date: ctx.timestamp,
+                        ..existing
+                    });
+                    audit(ctx, 0, updated_id, "ai_skill", "UPDATE");
+                }
+            }
             continue;
         }
         let row = ctx.db.ai_skill().insert(AiSkill {

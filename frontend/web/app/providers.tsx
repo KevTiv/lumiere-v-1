@@ -54,36 +54,110 @@ function ProfileLanguageBridge() {
   return null
 }
 
+function errorHttpStatus(error: unknown): number | undefined {
+  if (error != null && typeof error === "object" && "status" in error) {
+    const status = (error as { status?: unknown }).status
+    if (typeof status === "number") return status
+  }
+  return undefined
+}
+
+const REALTIME_SESSION_TTL_MS = 45_000
+
+let realtimeSessionInFlight: Promise<void> | null = null
+let realtimeSessionMintedAt = 0
+let realtimeSessionScope: string | null = null
+
+function resetRealtimeSessionCache() {
+  realtimeSessionMintedAt = 0
+  realtimeSessionScope = null
+}
+
+function ensureRealtimeSession(scope: string): Promise<void> {
+  if (realtimeSessionScope !== scope) {
+    resetRealtimeSessionCache()
+    realtimeSessionScope = scope
+  }
+  if (realtimeSessionMintedAt > 0 && Date.now() - realtimeSessionMintedAt < REALTIME_SESSION_TTL_MS) {
+    return Promise.resolve()
+  }
+  if (realtimeSessionInFlight) {
+    return realtimeSessionInFlight
+  }
+  const request = fetch('/api/auth/realtime-session', {
+    method: 'POST',
+    credentials: 'same-origin',
+    keepalive: true,
+  })
+    .then((response) => {
+      if (!response.ok) {
+        resetRealtimeSessionCache()
+        throw Object.assign(new Error('Realtime session unavailable'), { status: response.status })
+      }
+      realtimeSessionMintedAt = Date.now()
+      realtimeSessionScope = scope
+    })
+    .catch((error) => {
+      resetRealtimeSessionCache()
+      throw error
+    })
+    .finally(() => {
+      if (realtimeSessionInFlight === request) {
+        realtimeSessionInFlight = null
+      }
+    })
+  realtimeSessionInFlight = request
+  return request
+}
+
 // ─── REST-based RBAC Bridge ───────────────────────────────────────────────────
 function RBACBridge({
   children,
   serverIdentity,
   organizationId,
+  initialFieldAccess,
 }: {
   children: React.ReactNode
   serverIdentity?: string
   organizationId?: number
+  initialFieldAccess?: FieldAccessContext
 }) {
   const hasIdentity = Boolean(serverIdentity && serverIdentity !== "unknown")
+  const seededAccess = useMemo(
+    () =>
+      hasIdentity && organizationId
+        ? sessionFieldAccess({
+            identityHex: serverIdentity ?? "",
+            organizationId,
+            fieldAccess: initialFieldAccess,
+          })
+        : undefined,
+    [hasIdentity, organizationId, serverIdentity, initialFieldAccess],
+  )
   const accessQuery = useQuery({
     queryKey: ['auth-access', organizationId, serverIdentity],
     enabled: hasIdentity && Boolean(organizationId),
     queryFn: async () => {
       const response = await apiFetch('/api/session/field-access')
-      if (!response.ok) throw new Error('Unable to resolve current permissions')
+      if (!response.ok) {
+        throw Object.assign(new Error('Unable to resolve current permissions'), { status: response.status })
+      }
       const result = await response.json() as { identityHex: string; organizationId: number | undefined; fieldAccess?: FieldAccessContext }
       const access = sessionFieldAccess(result)
       if (result.identityHex !== serverIdentity || result.organizationId !== organizationId || !access) {
-        throw new Error('Session identity or organization changed')
+        throw Object.assign(new Error('Session identity or organization changed'), { status: 401 })
       }
       return access
     },
+    initialData: seededAccess,
     staleTime: 0,
     refetchInterval: 15_000,
     refetchOnWindowFocus: 'always',
     retry: false,
   })
-  const access = accessQuery.isError ? undefined : accessQuery.data
+  const errorStatus = errorHttpStatus(accessQuery.error)
+  const isAuthRevoked = accessQuery.isError && (errorStatus === 401 || errorStatus === 403)
+  const access = isAuthRevoked ? undefined : accessQuery.data
   const rbacRoles = useMemo<Role[]>(() => access ? mapBackendRolesToRoles([{
     id: EFFECTIVE_ACCESS_ROLE_ID, name: 'Effective permissions', isActive: true,
     permissions: [...access.rolePermissions],
@@ -145,6 +219,7 @@ function LumiereRealtimeBridge({
   const { currentUser, permissionsReady, checkPermission } = useRBAC()
   const workflowRead = permissionsReady !== false && currentUser != null && canReadWorkflowWork(checkPermission)
   const resources = useMemo(() => withAuthorizedWorkRealtimeResources(FULL_CLIENT_SUBSCRIPTION_RESOURCES, workflowRead), [workflowRead])
+  const realtimeScope = `${organizationId ?? ''}:${identity ?? ''}`
   useLumiereRealtime({
     queryClient,
     organizationId,
@@ -153,9 +228,9 @@ function LumiereRealtimeBridge({
     resources,
     enabled: permissionsReady !== false && currentUser?.id === identity,
     sameOrigin: workOsEnabled,
-    beforeConnect: workOsEnabled ? async (signal) => {
-      const response = await fetch('/api/auth/realtime-session', { method: 'POST', credentials: 'same-origin', signal })
-      if (!response.ok) throw new Error('Realtime session unavailable')
+    beforeConnect: workOsEnabled ? async (_signal, failures = 0) => {
+      if (failures > 0) resetRealtimeSessionCache()
+      await ensureRealtimeSession(realtimeScope)
     } : undefined,
   })
   return null
@@ -239,7 +314,25 @@ export function Providers({
   companyIds?: readonly number[]
   fieldAccess?: FieldAccessContext
 }) {
-  const [queryClient] = useState(() => new QueryClient())
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 60_000,
+            refetchOnWindowFocus: false,
+            retry: (failureCount, error) => {
+              if (failureCount >= 2) return false
+              const status = errorHttpStatus(error)
+              if (status === 401 || status === 403 || status === 404 || status === 429) {
+                return false
+              }
+              return true
+            },
+          },
+        },
+      }),
+  )
   const [authorityUnavailable, setAuthorityUnavailable] = useState(false)
   const markAuthorityUnavailable = useCallback(() => {
     queryClient.clear()
@@ -280,6 +373,7 @@ export function Providers({
                   <RBACBridge
                     serverIdentity={serverIdentity}
                     organizationId={organizationId}
+                    initialFieldAccess={fieldAccess}
                   >
                     <LumiereRealtimeBridge organizationId={organizationId} />
                     <DocumentTemplateProvider>

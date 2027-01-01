@@ -39,6 +39,8 @@ interface ModuleInsightsProps {
   now?: Date
   onPeriodRangeChange?: (range: InsightPeriodRange) => void
   actionReadback?: ReactNode
+  /** Omit the top-level heading when an enclosing container already titles this section. */
+  hideTitle?: boolean
 }
 
 export function CompanyModuleInsights(props: ModuleInsightsProps) {
@@ -49,12 +51,12 @@ export function CompanyModuleInsights(props: ModuleInsightsProps) {
   return <ModuleInsights {...props} input={{ ...input, companyCurrencyId: input.companyCurrencyId ?? companyCurrencyId }} />
 }
 
-export function ModuleInsights({ input, sections = [], domainSections = [], now, onPeriodRangeChange, actionReadback }: ModuleInsightsProps) {
+export function ModuleInsights({ input, sections = [], domainSections = [], now, onPeriodRangeChange, actionReadback, hideTitle }: ModuleInsightsProps) {
   // A company switch remounts controls instead of retaining an old company's currency or queue.
-  return <ScopedModuleInsights key={`${input.module}:${input.organizationId}:${input.companyId}`} input={input} sections={sections} domainSections={domainSections} now={now} onPeriodRangeChange={onPeriodRangeChange} actionReadback={actionReadback} />
+  return <ScopedModuleInsights key={`${input.module}:${input.organizationId}:${input.companyId}`} input={input} sections={sections} domainSections={domainSections} now={now} onPeriodRangeChange={onPeriodRangeChange} actionReadback={actionReadback} hideTitle={hideTitle} />
 }
 
-function ScopedModuleInsights({ input, sections = [], domainSections = [], now, onPeriodRangeChange, actionReadback }: ModuleInsightsProps) {
+function ScopedModuleInsights({ input, sections = [], domainSections = [], now, onPeriodRangeChange, actionReadback, hideTitle }: ModuleInsightsProps) {
   const { t } = useTranslation()
   const [period, setPeriod, invalidPeriod] = useHistoryPeriod()
   const [comparePrevious, setComparePrevious] = useState(false)
@@ -229,8 +231,13 @@ function ScopedModuleInsights({ input, sections = [], domainSections = [], now, 
     createPageContentSection({ id: sectionId("recent"), title: t("moduleInsights.recent"), kind: "table", content: recentContent }),
   ]
   return <div className="@container/insights min-w-0 space-y-6 [&_button]:pointer-coarse:min-h-11 [&_button]:pointer-coarse:min-w-11" data-testid={`module-insights-${input.module}`}>
-    <section aria-labelledby={sectionId("overview")} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 space-y-0.5"><h2 id={sectionId("overview")} className="flex scroll-mt-24 items-center gap-2 text-base font-semibold tracking-tight"><ChartNoAxesCombined aria-hidden="true" className="size-4 text-primary" />{label("title")}</h2><p className={workspaceStyles.sectionDescription}>{label("description")}</p></div>
+    <section
+      id={hideTitle ? sectionId("overview") : undefined}
+      aria-labelledby={hideTitle ? undefined : sectionId("overview")}
+      aria-label={hideTitle ? label("title") : undefined}
+      className={hideTitle ? "scroll-mt-24 space-y-3" : "space-y-3"}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0 space-y-0.5">{!hideTitle && <h2 id={sectionId("overview")} className="flex scroll-mt-24 items-center gap-2 text-base font-semibold tracking-tight"><ChartNoAxesCombined aria-hidden="true" className="size-4 text-primary" />{label("title")}</h2>}<p className={workspaceStyles.sectionDescription}>{label("description")}</p></div>
         <div className="flex flex-wrap items-center gap-2">{model.monetary && <Select
           value={model.selectedId || "__none__"}
           onValueChange={(nextValue) => {

@@ -63,7 +63,7 @@ import {
   type CrossoveredBudget,
 } from "@lumiere/query-hooks/hooks/accounting"
 import { useFinancialReports } from "@lumiere/query-hooks/hooks/reports"
-import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
+import { useCurrencies, useOrganization } from "@lumiere/query-hooks/hooks/settings"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useSaleOrders } from "@lumiere/query-hooks/hooks/sales"
 import { useContacts } from "@lumiere/query-hooks/hooks/crm"
@@ -219,6 +219,8 @@ export function useAccountingData({
   const depreciationLines = depreciationLinesRead.rows
   const companiesRead = moduleCollection(useCompanies(organizationId, organizationId > 0))
   const companies = companiesRead.rows
+  const organizationQuery = useOrganization(orgId, { enabled: organizationId > 0 })
+  const organization = organizationQuery.data ?? null
   const invoicePersonalization = useInvoicePersonalization({ organizationId, companyId: operatingCompanyId, enabled: organizationId > 0 && operatingCompanyId > 0n })
   const invoiceCompany = companies.find((company) => String(company.id) === String(operatingCompanyId))
   const invoiceSellerCompany = invoiceSellerCompanyFromQueryRow(invoiceCompany)
@@ -285,7 +287,6 @@ export function useAccountingData({
   const fiscalYearsRawRead = moduleCollection(useAccountFiscalYears(orgId, {
     enabled: organizationId > 0,
     initialData: initialFiscalYears,
-    staleTime: 0,
   }))
   const fiscalYearsRaw = fiscalYearsRawRead.rows
   const accountPeriodsQuery = useAccountPeriods(orgId, {
@@ -332,7 +333,7 @@ export function useAccountingData({
     paymentTermsRead, paymentTerms,
     paymentTermLinesRead, paymentTermLines,
     depreciationLinesQuery, depreciationLinesRead, depreciationLines,
-    companiesRead, companies,
+    companiesRead, companies, organization,
     invoicePersonalization, invoiceCompany, invoiceSellerCompany,
     invoiceIdentityReady, invoiceIdentityState, invoiceSeller,
     currenciesQuery, currenciesRead, currencies,

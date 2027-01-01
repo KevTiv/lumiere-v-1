@@ -1,9 +1,10 @@
 "use client"
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useErpSession } from '@lumiere/erp-session'
 import { stdbBffCommandPost } from "@lumiere/stdb/commands"
 import { responseErrorMessage } from "@lumiere/api-client/response-error"
-import { apiFetch, fetchQueryList, coalesceQueryInitialData, type QueryRows, rqBigIntKey } from "../../http"
+import { apiFetch, fetchQueryList, type QueryRows, rqBigIntKey } from "../../http"
 import { stdbParamsToJson } from "@lumiere/erp-shared/stdb-params-json"
 import { scalarToU64 as toScalarU64, type ScalarId } from "@lumiere/erp-shared/u64"
 import { finalizeUpdateProductParams } from "../inventory-params-merge"
@@ -119,16 +120,27 @@ import type {
 
 export function useProducts(
   organizationId: bigint,
-  initialData?: Product[],
+  _initialData?: Product[],
   enabled = true,
 ) {
+  const { activeCompanyId, activeCompanyReady } = useErpSession();
+  const companyId =
+    activeCompanyReady && activeCompanyId != null && activeCompanyId > 0
+      ? activeCompanyId
+      : null;
   return useQuery<Product[]>({
-    enabled,
-    queryKey: ['products', rqBigIntKey(organizationId)],
+    enabled:
+      enabled && organizationId > 0n && Boolean(activeCompanyReady) && companyId != null,
+    queryKey:
+      companyId != null
+        ? ['products', rqBigIntKey(organizationId), 'company', String(companyId)]
+        : ['products', rqBigIntKey(organizationId)],
     queryFn: () =>
-      fetchQueryList('/api/query/products', 'Failed to fetch products'),
+      fetchQueryList(
+        `/api/query/products?companyId=${encodeURIComponent(String(companyId))}`,
+        'Failed to fetch products',
+      ),
     staleTime: 30_000,
-    initialData: coalesceQueryInitialData(initialData),
   });
 }
 

@@ -1,6 +1,7 @@
 "use client"
 
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
+import { useErpSession } from "@lumiere/erp-session"
 
 import { isSubscriptionReady, useSubscriptionCache } from "@lumiere/stdb/live"
 
@@ -36,15 +37,41 @@ export function useSubscriptionAwareQuery<K extends QueryRowResourceKey>(
     staleTime?: number
     /** Require a fresh, session-authorized HTTP projection for sensitive views. */
     scopeKey?: string
+    /** Scope cache key and HTTP query to the active operating company (default: true). */
+    companyScoped?: boolean
   },
 ) {
   const qc = useQueryClient()
   const { subscriptionReady } = useSubscriptionCache()
+  const { activeCompanyId, activeCompanyReady } = useErpSession()
   const scope = options?.scopeKey
-  const useLiveCache = subscriptionReady && !scope
+  const companyScoped = options?.companyScoped !== false
+  const scopedCompanyId =
+    companyScoped && activeCompanyReady && activeCompanyId != null && activeCompanyId > 0
+      ? activeCompanyId
+      : null
+  const useLiveCache = subscriptionReady && !scope && scopedCompanyId == null
+
+  const baseKey = [resource, rqBigIntKey(organizationId)] as const
+  const queryKey: QueryKey = scope
+    ? scopedCompanyId != null
+      ? [...baseKey, scope, "company", String(scopedCompanyId)]
+      : [...baseKey, scope]
+    : scopedCompanyId != null
+      ? [...baseKey, "company", String(scopedCompanyId)]
+      : [...baseKey]
+
+  const path =
+    scopedCompanyId != null
+      ? `/api/query/${resource}?companyId=${encodeURIComponent(String(scopedCompanyId))}`
+      : `/api/query/${resource}`
+
+  const companyEnabled =
+    !companyScoped || (Boolean(activeCompanyReady) && activeCompanyId != null && activeCompanyId > 0)
+  const enabled = (options?.enabled ?? true) && companyEnabled
 
   return useQuery<QueryRowFor<K>[]>({
-    queryKey: scope ? [resource, rqBigIntKey(organizationId), scope] : [resource, rqBigIntKey(organizationId)],
+    queryKey,
     queryFn: async (): Promise<QueryRowFor<K>[]> => {
       if (useLiveCache) {
         for (const key of realtimeQueryKeysForResource(resource, organizationId)) {
@@ -52,13 +79,14 @@ export function useSubscriptionAwareQuery<K extends QueryRowResourceKey>(
           if (Array.isArray(cached)) return cached as QueryRowFor<K>[]
         }
       }
-      return fetchQueryList(`/api/query/${resource}`, `Failed to fetch ${resource}`) as Promise<QueryRowFor<K>[]>
+      return fetchQueryList(path, `Failed to fetch ${resource}`) as Promise<QueryRowFor<K>[]>
     },
     staleTime: useLiveCache ? Number.POSITIVE_INFINITY : (options?.staleTime ?? 30_000),
     refetchOnMount: !useLiveCache,
-    refetchOnWindowFocus: !useLiveCache,
-    enabled: options?.enabled,
-    initialData: scope ? undefined : coalesceQueryInitialData(options?.initialData),
+    ...(useLiveCache ? { refetchOnWindowFocus: false } : {}),
+    enabled,
+    initialData:
+      scope || companyScoped ? undefined : coalesceQueryInitialData(options?.initialData),
     ...(scope && { staleTime: 0, gcTime: 0, retry: false }),
   })
 }

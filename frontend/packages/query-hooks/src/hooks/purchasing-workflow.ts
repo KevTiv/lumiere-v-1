@@ -196,8 +196,8 @@ export function usePurchasingWorkflow(
   const specs = useMemo(() => {
     const fresh = <T,>(options: { queryKey: readonly unknown[]; queryFn: () => Promise<unknown>; staleTime: number }) =>
       qc.fetchQuery({ ...options, staleTime: 0 }) as Promise<T>
-    const orders = () => fresh<RowValueMap[]>(purchaseOrdersQueryOptions(organizationId))
-    const requisitions = () => fresh<RowValueMap[]>(purchaseRequisitionsQueryOptions(organizationId))
+    const orders = () => fresh<RowValueMap[]>(purchaseOrdersQueryOptions(organizationId, companyId))
+    const requisitions = () => fresh<RowValueMap[]>(purchaseRequisitionsQueryOptions(organizationId, companyId))
     const requireCompany = (what: string) => {
       if (companyId == null || companyId === 0n) throw companyRequired(what)
       return companyId
@@ -387,7 +387,7 @@ export function usePurchasingWorkflow(
         affects: AWARD_RFQ_BID_AFFECTS,
         observe: async ({ rfqId }) => {
           const [rfqs, currentOrders] = await Promise.all([
-            fresh<RowValueMap[]>(purchaseRfqsQueryOptions(organizationId)),
+            fresh<RowValueMap[]>(purchaseRfqsQueryOptions(organizationId, companyId)),
             orders(),
           ])
           return observeAwardedRfq(rfqId, rfqs, currentOrders)
@@ -447,7 +447,7 @@ export function usePurchasingWorkflow(
         CONFIRM_PURCHASE_RETURN_AFFECTS,
         {
           observe: async (id) =>
-            observeConfirmedPurchaseReturn(id, await fresh<RowValueMap[]>(purchaseReturnsQueryOptions(organizationId))),
+            observeConfirmedPurchaseReturn(id, await fresh<RowValueMap[]>(purchaseReturnsQueryOptions(organizationId, companyId))),
         },
       ),
       createVendorCredit: typed<VendorCreditInput>({
@@ -456,7 +456,7 @@ export function usePurchasingWorkflow(
           createVendorCreditFromPurchaseReturnCommand(requireCompany("create a vendor credit"), input),
         affects: VENDOR_CREDIT_FROM_RETURN_AFFECTS,
         observe: async ({ purchaseReturnId }) =>
-          observeReturnVendorCredit(purchaseReturnId, await fresh<RowValueMap[]>(purchaseReturnsQueryOptions(organizationId))),
+          observeReturnVendorCredit(purchaseReturnId, await fresh<RowValueMap[]>(purchaseReturnsQueryOptions(organizationId, companyId))),
       }),
 
       releaseBlanket: typed<ReleaseInput>({
@@ -497,7 +497,7 @@ export function usePurchasingWorkflow(
           execute: async (requisitionId, context) => {
             const purchaseIdsBefore = requisitionPurchaseIds(
               requisitionId,
-              (await qc.fetchQuery({ ...purchaseRequisitionsQueryOptions(organizationId), staleTime: 0 })) as RowValueMap[],
+              (await qc.fetchQuery({ ...purchaseRequisitionsQueryOptions(organizationId, companyId), staleTime: 0 })) as RowValueMap[],
             )
             if (!purchaseIdsBefore) {
               throw new WorkflowError("validation", "Requisition is unavailable for purchase order readback")
@@ -546,7 +546,7 @@ export function usePurchasingWorkflow(
         label: labels.createBill,
         execute: async (input, context) => {
           const currentOrders = (await qc.fetchQuery({
-            ...purchaseOrdersQueryOptions(organizationId),
+            ...purchaseOrdersQueryOptions(organizationId, companyId),
             staleTime: 0,
           })) as RowValueMap[]
           const invoiceIdsBefore = purchaseOrderInvoiceIds(input.orderId, currentOrders)

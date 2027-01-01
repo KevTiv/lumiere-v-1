@@ -871,6 +871,8 @@
       "date",
       "balance_start",
       "balance_end",
+      "balance_end_real",
+      "line_ids",
       "currency_id",
       "state",
       "journal_id",
@@ -2074,6 +2076,8 @@
       "job_title",
       "job_id",
       "parent_id",
+      "date_hired",
+      "date_terminated",
       "is_active",
       "user_id",
       "deleted_at"
@@ -3208,7 +3212,11 @@
     "default_restricted": [
       "name",
       "company_id",
-      "department_id"
+      "department_id",
+      "state",
+      "expected_employees",
+      "no_of_employee",
+      "is_active"
     ],
     "mandatory": [
       "id",
@@ -6716,6 +6724,11 @@
       "quantity",
       "reserved_quantity",
       "available_quantity",
+      "value",
+      "cost",
+      "currency_id",
+      "inventory_quantity",
+      "inventory_quantity_set",
       "company_id",
       "lot_id",
       "package_id",

@@ -379,7 +379,7 @@
         },
         "vatReport": {
           "title": "VAT report generated",
-          "description": "Generate and review the EU VAT return for the period."
+          "description": "Generate and review the VAT return for the period."
         },
         "closePeriod": {
           "title": "Close accounting period",

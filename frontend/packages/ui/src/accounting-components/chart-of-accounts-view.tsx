@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -116,6 +117,40 @@ function accountOpeningBalance(account: AccountAccount): number {
     : 0
 }
 
+type PostedAccountActivity = { net: number; count: number }
+
+function isPostedMoveLine(line: Record<string, unknown>): boolean {
+  const raw = line.parentState ?? line.parent_state
+  const canonical = accountMoveState.id(raw)
+  if (canonical !== undefined) return canonical === "Posted"
+  const unwrapped = unwrapEntityValue(raw)
+  return typeof unwrapped === "string" && unwrapped.trim().toLowerCase() === "posted"
+}
+
+function aggregatePostedMoveLines(
+  moveLines: Record<string, unknown>[] | undefined,
+): Map<string, PostedAccountActivity> {
+  const activity = new Map<string, PostedAccountActivity>()
+  if (!moveLines) return activity
+  for (const line of moveLines) {
+    if (!isPostedMoveLine(line)) continue
+    const rawAccountId = unwrapEntityValue(line.accountId ?? line.account_id)
+    if (rawAccountId == null || rawAccountId === "") continue
+    const accountId = String(rawAccountId)
+    const debit = Number(line.debit ?? 0)
+    const credit = Number(line.credit ?? 0)
+    const delta = (Number.isFinite(debit) ? debit : 0) - (Number.isFinite(credit) ? credit : 0)
+    const existing = activity.get(accountId)
+    if (existing) {
+      existing.net += delta
+      existing.count += 1
+    } else {
+      activity.set(accountId, { net: delta, count: 1 })
+    }
+  }
+  return activity
+}
+
 /**
  * Debit-normal groups (assets, expenses) carry positive balances and
  * credit-normal groups (liabilities, equity, income) negative ones. Only a
@@ -131,13 +166,14 @@ type TFunction = ReturnType<typeof useTranslation>["t"]
 
 interface AccountsTableProps {
   accounts: AccountAccount[]
+  postedActivityByAccountId: ReadonlyMap<string, PostedAccountActivity>
   t: TFunction
   onAccountClick?: (account: AccountAccount) => void
   onToggleDeprecated?: (account: AccountAccount) => void | Promise<void>
   onEdit?: (account: AccountAccount) => void | Promise<void>
 }
 
-function AccountsTable({ accounts, t, onAccountClick, onToggleDeprecated, onEdit }: AccountsTableProps) {
+function AccountsTable({ accounts, postedActivityByAccountId, t, onAccountClick, onToggleDeprecated, onEdit }: AccountsTableProps) {
   const { money: formatCurrency } = useCurrencyFormat()
   const accountsPager = usePagedRows(accounts)
   const [togglingId, setTogglingId] = useState<string | null>(null)
@@ -160,6 +196,9 @@ function AccountsTable({ accounts, t, onAccountClick, onToggleDeprecated, onEdit
         ) : accountsPager.pageRows.map((account) => {
           const group = getDisplayGroup(account)
           const conf = groupConfig[group]
+          const posted = postedActivityByAccountId.get(String(account.id))
+          const postedLineCount = posted?.count ?? 0
+          const balance = accountOpeningBalance(account) + (posted?.net ?? 0)
           return (
             <TableRow
               key={String(account.id)}
@@ -182,7 +221,7 @@ function AccountsTable({ accounts, t, onAccountClick, onToggleDeprecated, onEdit
                     </button>
                   ) : account.name}
                   {account.isBankAccount === true && <Badge variant="outline" className="text-xs">{t("accounting.accounts.badges.bank")}</Badge>}
-                  {account.used === false && <Badge variant="outline" className="text-xs text-muted-foreground">{t("accounting.accounts.badges.unused")}</Badge>}
+                  {account.used === false && postedLineCount === 0 && <Badge variant="outline" className="text-xs text-muted-foreground">{t("accounting.accounts.badges.unused")}</Badge>}
                 </div>
               </TableCell>
               <TableCell>
@@ -190,8 +229,8 @@ function AccountsTable({ accounts, t, onAccountClick, onToggleDeprecated, onEdit
                   {conf.icon}{t(conf.labelKey as any)}
                 </Badge>
               </TableCell>
-              <TableCell className={cn("font-medium tabular-nums", isAbnormalBalance(group, accountOpeningBalance(account)) && "text-destructive")}>
-                {formatCurrency(accountOpeningBalance(account))}
+              <TableCell className={cn("font-medium tabular-nums", isAbnormalBalance(group, balance) && "text-destructive")}>
+                {formatCurrency(balance)}
               </TableCell>
               <TableCell>
                 <Badge variant={account.deprecated === true ? "secondary" : "default"}>
@@ -256,6 +295,7 @@ function AccountsTable({ accounts, t, onAccountClick, onToggleDeprecated, onEdit
 
 interface ChartOfAccountsViewProps {
   accounts: AccountAccount[]
+  accountMoveLines?: Record<string, unknown>[]
   onCreate?: (data: Record<string, unknown>) => void | Promise<void>
   onImportAccountsCsv?: () => void
   /** Click account row to open GL move-line drilldown. */
@@ -276,6 +316,7 @@ interface ChartOfAccountsViewProps {
 
 export function ChartOfAccountsView({
   accounts,
+  accountMoveLines,
   onCreate,
   onImportAccountsCsv,
   onAccountClick,
@@ -293,6 +334,14 @@ export function ChartOfAccountsView({
   const [newPurpose, setNewPurpose] = useState<AccountPurpose>("asset")
   const [newOpening, setNewOpening] = useState("")
 
+  const postedActivityByAccountId = useMemo(
+    () => aggregatePostedMoveLines(accountMoveLines),
+    [accountMoveLines],
+  )
+
+  const accountBalance = (account: AccountAccount) =>
+    accountOpeningBalance(account) + (postedActivityByAccountId.get(String(account.id))?.net ?? 0)
+
   const filtered = accounts.filter((a) =>
     String(a.name ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
     String(a.code ?? "").includes(searchQuery)
@@ -301,12 +350,12 @@ export function ChartOfAccountsView({
   const byGroup = (g: DisplayGroup) => accounts.filter((a) => getDisplayGroup(a) === g)
 
   const totals = {
-    asset: byGroup("asset").reduce((s, a) => s + accountOpeningBalance(a), 0),
-    liability: byGroup("liability").reduce((s, a) => s + accountOpeningBalance(a), 0),
-    equity: byGroup("equity").reduce((s, a) => s + accountOpeningBalance(a), 0),
-    income: byGroup("income").reduce((s, a) => s + accountOpeningBalance(a), 0),
-    expense: byGroup("expense").reduce((s, a) => s + accountOpeningBalance(a), 0),
-    other: byGroup("other").reduce((s, a) => s + accountOpeningBalance(a), 0),
+    asset: byGroup("asset").reduce((s, a) => s + accountBalance(a), 0),
+    liability: byGroup("liability").reduce((s, a) => s + accountBalance(a), 0),
+    equity: byGroup("equity").reduce((s, a) => s + accountBalance(a), 0),
+    income: byGroup("income").reduce((s, a) => s + accountBalance(a), 0),
+    expense: byGroup("expense").reduce((s, a) => s + accountBalance(a), 0),
+    other: byGroup("other").reduce((s, a) => s + accountBalance(a), 0),
   }
 
   const tabGroups: { value: string; label: string; accounts: AccountAccount[] }[] = [
@@ -372,7 +421,7 @@ export function ChartOfAccountsView({
             </TabsList>
             {tabGroups.map(({ value, accounts: tabAccounts }) => (
               <TabsContent key={value} value={value}>
-                <AccountsTable accounts={tabAccounts} t={t} onAccountClick={onAccountClick} onToggleDeprecated={onToggleDeprecated} onEdit={onEdit} />
+                <AccountsTable accounts={tabAccounts} postedActivityByAccountId={postedActivityByAccountId} t={t} onAccountClick={onAccountClick} onToggleDeprecated={onToggleDeprecated} onEdit={onEdit} />
               </TabsContent>
             ))}
           </Tabs>

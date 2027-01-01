@@ -715,10 +715,19 @@ pub fn approve_bank_statement_import(
         .id()
         .find(&statement_id)
         .ok_or("Statement import approval lost the created bank statement")?;
+    let mut line_ids: Vec<u64> = ctx
+        .db
+        .account_bank_statement_line()
+        .statement_line_by_statement()
+        .filter(&statement_id)
+        .map(|line| line.id)
+        .collect();
+    line_ids.sort_unstable();
     ctx.db
         .account_bank_statement()
         .id()
         .update(AccountBankStatement {
+            line_ids,
             balance_end_real: statement.balance_start + total_amount,
             balance_end: statement.balance_start + total_amount,
             total_entry_encoding: total_amount,
@@ -1061,6 +1070,35 @@ pub fn delete_account_bank_statement(
     Ok(())
 }
 
+fn recompute_bank_statement_totals(ctx: &ReducerContext, statement_id: u64) {
+    let Some(statement) = ctx.db.account_bank_statement().id().find(&statement_id) else {
+        return;
+    };
+    let lines: Vec<AccountBankStatementLine> = ctx
+        .db
+        .account_bank_statement_line()
+        .statement_line_by_statement()
+        .filter(&statement_id)
+        .collect();
+    let mut line_ids: Vec<u64> = lines.iter().map(|line| line.id).collect();
+    line_ids.sort_unstable();
+    let total_amount: f64 = lines.iter().map(|line| line.amount).sum();
+    let balance_end = statement.balance_start + total_amount;
+    ctx.db
+        .account_bank_statement()
+        .id()
+        .update(AccountBankStatement {
+            line_ids,
+            total_entry_encoding: total_amount,
+            total_amount,
+            total_amount_currency: total_amount,
+            balance_end,
+            write_uid: Some(ctx.sender()),
+            write_date: Some(ctx.timestamp),
+            ..statement
+        });
+}
+
 #[spacetimedb::reducer]
 pub fn create_account_bank_statement_line(
     ctx: &ReducerContext,
@@ -1149,6 +1187,8 @@ pub fn create_account_bank_statement_line(
             write_date: Some(ctx.timestamp),
             metadata: params.metadata,
         });
+
+    recompute_bank_statement_totals(ctx, statement_id);
 
     write_business_audit(
         ctx,
@@ -1333,6 +1373,8 @@ pub fn update_account_bank_statement_line(
             metadata: new_metadata,
         });
 
+    recompute_bank_statement_totals(ctx, statement.id);
+
     write_business_audit(
         ctx,
         organization_id,
@@ -1431,6 +1473,7 @@ pub fn delete_account_bank_statement_line(
     )?;
 
     ctx.db.account_bank_statement_line().id().delete(&line_id);
+    recompute_bank_statement_totals(ctx, statement.id);
 
     Ok(())
 }

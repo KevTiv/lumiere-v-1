@@ -28,6 +28,8 @@ import { PostedActivityInsights } from "../../../../components/posted-activity-i
 import { ShopRecordsInsights } from "../../../../components/shop-records-insights"
 import { DashboardWidgetRenderer } from "@lumiere/ui/pages/dashboard-widget-renderer"
 import { useMemo } from "react"
+import { previousHistoryPeriod, resolveHistoryPeriod } from "@lumiere/erp-shared/history-period"
+import { useHistoryPeriod } from "@/lib/use-history-period"
 import { mergeModuleStates } from "@lumiere/ui/lib/module-data-state"
 import { useTranslation } from "@lumiere/i18n"
 import {
@@ -91,6 +93,7 @@ export function useAccountingOverviewPanels({
   ui,
 }: UseAccountingOverviewPanelsParams) {
   const {
+    organization,
     accountsRead, allMovesRead, accountMoveLinesRead, budgetsRead,
     taxDeadlinesRead, bankStatementsRead, bankStatementLinesRead,
     accountPayments, accountPaymentsRead, paymentTransactionsRead, paymentReversalsRead,
@@ -108,10 +111,32 @@ export function useAccountingOverviewPanels({
   const { setQuickActionForm, setBankStatementDetail, setBankLineMatchFocus } = ui
 
   const { locale } = useCurrencyFormat()
+  const [historyPeriod] = useHistoryPeriod()
+  const organizationTimeZone =
+    typeof organization?.timezone === "string" && organization.timezone.trim()
+      ? organization.timezone
+      : undefined
+  const safeTimeZone = useMemo(() => {
+    if (!organizationTimeZone) return "UTC"
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: organizationTimeZone })
+      return organizationTimeZone
+    } catch {
+      return "UTC"
+    }
+  }, [organizationTimeZone])
   const financeChartSections = useMemo(() => {
     const now = new Date()
-    const currentRange = { startMs: new Date(now.getFullYear(), now.getMonth(), 1).getTime(), endMs: now.getTime() }
-    const previousRange = { startMs: new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(), endMs: currentRange.startMs - 1 }
+    const currentBounds = resolveHistoryPeriod(historyPeriod, { now, timeZone: safeTimeZone })
+    const previousBounds = previousHistoryPeriod(currentBounds, safeTimeZone)
+    const currentRange = {
+      startMs: currentBounds.startMs ?? -Infinity,
+      endMs: currentBounds.endMs != null ? currentBounds.endMs - 1 : now.getTime(),
+    }
+    const previousRange =
+      previousBounds != null && previousBounds.startMs != null && previousBounds.endMs != null
+        ? { startMs: previousBounds.startMs, endMs: previousBounds.endMs - 1 }
+        : { startMs: Infinity, endMs: -Infinity }
     const chartInvoices = invoices.filter((move) => move.companyId === operatingCompanyId)
     const chartBills = bills.filter((move) => move.companyId === operatingCompanyId)
     const chartPayments = accountPayments.filter((payment) => payment.companyId === operatingCompanyId)
@@ -135,9 +160,10 @@ export function useAccountingOverviewPanels({
       }
       return w
     }).map((section) => ({ ...section, widgets: section.widgets.filter((widget) => ids.includes(widget.id)) })).filter((section) => section.widgets.length > 0)
-  }, [companies, invoices, bills, accountPayments, operatingCompanyId, currencies, allMovesRead.state, accountPaymentsRead.state, currenciesRead.state, moduleConfigBase, partnerLabelMap, locale])
+  }, [companies, invoices, bills, accountPayments, operatingCompanyId, currencies, allMovesRead.state, accountPaymentsRead.state, currenciesRead.state, moduleConfigBase, partnerLabelMap, locale, historyPeriod, safeTimeZone])
   const overviewData = {
     organizationId,
+    timeZone: organizationTimeZone,
     companyId: operatingCompanyId,
     moves: allMovesRead,
     payments: accountPaymentsRead,

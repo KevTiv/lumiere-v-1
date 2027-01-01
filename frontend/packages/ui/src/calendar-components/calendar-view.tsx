@@ -120,7 +120,7 @@ export function CalendarView({
         <span className={cn("block break-words font-medium", compact ? "text-xs" : "text-sm", event.status === "cancelled" && "line-through")}>{event.title}</span>
         <span className="block text-xs text-muted-foreground tabular-nums">{timeLabel(event)}</span>
         {!compact && event.location && <span className="flex items-center gap-1 text-xs text-muted-foreground [overflow-wrap:anywhere]"><MapPin className="size-3.5 shrink-0" aria-hidden="true" />{event.location}</span>}
-        {!compact && event.attendees.length > 0 && <span className="block text-xs text-muted-foreground">{t("calendar.workspace.attendeeCount", { defaultValue: "{{count}} attendees", count: event.attendees.length })}</span>}
+        {!compact && event.attendees.length > 0 && <span className="block text-xs text-muted-foreground">{t("calendar.workspace.attendeeCount", { defaultValue_one: "{{count}} attendee", defaultValue_other: "{{count}} attendees", count: event.attendees.length })}</span>}
       </span>
       {event.status === "cancelled" && <Badge variant="secondary" className="shrink-0">{t("calendar.workspace.cancelled", { defaultValue: "Cancelled" })}</Badge>}
     </Button>

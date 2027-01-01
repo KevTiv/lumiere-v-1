@@ -59,7 +59,7 @@ async function fetchReads(
       tolerate,
     ),
     readRows(
-      qc.fetchQuery({ ...purchaseOrdersQueryOptions(organizationId), staleTime: 0 }),
+      qc.fetchQuery({ ...purchaseOrdersQueryOptions(organizationId, companyId), staleTime: 0 }),
       tolerate,
     ),
     readRows(

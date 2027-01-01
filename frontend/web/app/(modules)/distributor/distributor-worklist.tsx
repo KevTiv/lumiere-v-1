@@ -6,7 +6,7 @@ import { useTranslation } from "@lumiere/i18n"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useMemo, useRef } from "react"
-import { useAccountMoves, useAccountPayments, usePartnerCreditHolds, usePaymentTransactions } from "@lumiere/query-hooks/hooks/accounting"
+import { useAccountMoves, useAccountPayments, usePartnerCreditHolds } from "@lumiere/query-hooks/hooks/accounting"
 import { useContacts } from "@lumiere/query-hooks/hooks/crm"
 import { useStockPickings, useStockQuants } from "@lumiere/query-hooks/hooks/inventory"
 import {
@@ -80,13 +80,15 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
 
   const { permissionsReady } = useRBAC()
   const canReadOrders = usePermission("sale_order", "read").allowed
+  const canReadPayments = usePermission("account_payment", "read").allowed
+  const canReadAccounting = usePermission("module:accounting", "read").allowed
   const orders = moduleCollection(useSaleOrders(organizationId))
   const pickings = moduleCollection(useStockPickings(organizationId, undefined, canReadOrders, companyId))
   const invoices = moduleCollection(useAccountMoves(organizationId))
   const holds = moduleCollection(usePartnerCreditHolds(organizationId, { enabled: canReadOrders }))
   const contacts = moduleCollection(useContacts(organizationId))
   const quants = moduleCollection(useStockQuants(organizationId, undefined, true, companyId))
-  const payments = moduleCollection(usePaymentTransactions(organizationId))
+  const payments = moduleCollection(useAccountPayments(organizationId, { enabled: permissionsReady === true && canReadPayments }))
   const sourceState = permissionsReady === false
     ? { status: "loading" } as const
     : !canReadOrders
@@ -132,8 +134,6 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
   if (sort === "stage") visibleRows.sort((left, right) => STAGE_LABELS[left.stage].localeCompare(STAGE_LABELS[right.stage]))
   const pager = usePagedRows(visibleRows, `${search}:${stage}:${sort}`)
   const selected = visibleRows.find((row) => selection === `${companyId}:${row.orderId}`)
-  const canReadPayments = usePermission("account_payment", "read").allowed
-  const canReadAccounting = usePermission("module:accounting", "read").allowed
   const showPayments = permissionsReady === true && canReadPayments && canReadAccounting &&
     selected?.handoffs.invoices.some((invoice) => invoice.state === "posted") === true
   const collections = moduleCollection(useAccountPayments(organizationId, { enabled: showPayments }))
@@ -246,8 +246,8 @@ export function DistributorWorklist({ organizationId, companyId }: { organizatio
         {
           id: "posted-payments",
           label: t("distributor.payments"),
-          value: payments.state.status === "ready"
-            ? payments.rows.filter((row) => String(row.companyId) === String(companyId) && stateName(row.status) === "posted").length
+          value: canReadPayments && payments.state.status === "ready"
+            ? payments.rows.filter((row) => String(row.companyId) === String(companyId) && stateName(row.state) === "paid").length
             : "—",
         },
         {

@@ -39,6 +39,7 @@ type VatReportPanelProps = {
   organizationId: bigint
   companyId?: bigint
   companyCurrencyId?: string
+  companyCountryCode?: string
   financialReports: Record<string, unknown>[]
   periodContext?: PeriodReportContext
   sourceState?: ModuleDataState
@@ -56,7 +57,7 @@ function mutationErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message.trim() !== "" ? error.message : fallback
 }
 
-export function VatReportPanel({ organizationId, companyId, companyCurrencyId, financialReports, periodContext, sourceState }: VatReportPanelProps) {
+export function VatReportPanel({ organizationId, companyId, companyCurrencyId, companyCountryCode, financialReports, periodContext, sourceState }: VatReportPanelProps) {
   const { t } = useTranslation()
   const { locale: displayLocale } = useCurrencyFormat()
   const generateEuVatReport = useGenerateEuVatReport(organizationId, companyId)
@@ -66,10 +67,12 @@ export function VatReportPanel({ organizationId, companyId, companyCurrencyId, f
   const { data: currencies = [] } = currenciesQuery
   const currenciesReady = moduleQueryState(currenciesQuery).status === "ready"
 
-  const [name, setName] = useState("EU VAT Return")
+  const defaultLocale = companyCountryCode?.trim().toUpperCase() || ""
+  const [name, setName] = useState("VAT Return")
   const [dateFrom, setDateFrom] = useState(periodContext?.dateFrom.slice(0, 10) ?? "")
   const [dateTo, setDateTo] = useState(periodContext?.dateTo.slice(0, 10) ?? "")
-  const [locale, setLocale] = useState("EU")
+  const [localeOverride, setLocaleOverride] = useState<string | null>(null)
+  const locale = localeOverride ?? defaultLocale
   const [selectedCurrency, setCurrencyId] = useState("")
   const currencyOptions = useMemo(() => currencyOptionsFromRows(currencies), [currencies])
   const currencyId = currencyOptions.find(({ value }) => value === (selectedCurrency || companyCurrencyId))?.value
@@ -212,7 +215,7 @@ export function VatReportPanel({ organizationId, companyId, companyCurrencyId, f
         </div>
         <div className="space-y-2">
           <Label>{t("reports.vat.locale")}</Label>
-          <Input value={locale} onChange={(e) => setLocale(e.target.value)} />
+          <Input value={locale} onChange={(e) => setLocaleOverride(e.target.value)} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="vat-report-currency">Currency</Label>

@@ -728,7 +728,7 @@
       }
     },
     "vat": {
-      "title": "EU VAT return",
+      "title": "VAT return",
       "description": "Summarize posted invoices, register sales, and refunds for the selected period.",
       "name": "Report name",
       "dateFrom": "Period start",

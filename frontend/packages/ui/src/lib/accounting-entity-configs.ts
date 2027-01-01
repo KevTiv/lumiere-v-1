@@ -4,6 +4,7 @@ import type { TFunction } from "i18next"
 import { createElement, type ReactNode } from "react"
 import { resolveAccountingRelationLabel } from "@lumiere/stdb/read-models"
 import { entityColumnLayouts } from "./entity-column-layouts"
+import { useCurrencyFormat } from "./currency-context"
 import { getRowField, unwrapEntityValue } from "./entity-row-values"
 import { ledgerProductSku, ledgerReference } from "./accounting-ledger-references"
 import type { EntityColumn, EntityColumnLayout, EntityDetailConfig, EntityRow, EntityViewConfig } from "./entity-view-types"
@@ -83,6 +84,27 @@ export const bankStatementStateBadges = (t: TFunction) => ({
 
 export type BankStatementsTableConfigOptions = Pick<AccountingRelationLabelMaps, "journalLabelMap"> & {
   onEmptyAction?: () => void
+  lineCountByStatementId?: ReadonlyMap<string, number>
+}
+
+function BankClosingBalanceCell({
+  value,
+  currencyValue,
+}: {
+  value: unknown
+  currencyValue: unknown
+}) {
+  const { money } = useCurrencyFormat()
+  const amount = unwrapEntityValue(value)
+  if (amount == null || amount === "") {
+    return createElement("span", { className: "text-muted-foreground" }, "—")
+  }
+  const numeric = typeof amount === "number" ? amount : Number(amount)
+  if (!Number.isFinite(numeric)) return String(amount)
+  const formatted = money(numeric, currencyValue)
+  return numeric < 0
+    ? createElement("span", { className: "text-destructive" }, formatted)
+    : formatted
 }
 
 export const bankStatementDetailConfig = (
@@ -217,12 +239,25 @@ export const bankStatementsTableConfig = (
         type: "currency",
         currencyKey: "currencyId",
         align: "right",
+        render: (value, row) => {
+          const effective = unwrapEntityValue(value) ?? unwrapEntityValue(getRowField(row, "balanceEnd"))
+          if (effective == null || effective === "") {
+            return createElement("span", { className: "text-muted-foreground" }, "—")
+          }
+          return createElement(BankClosingBalanceCell, {
+            value: effective,
+            currencyValue: getRowField(row, "currencyId"),
+          })
+        },
       },
       {
         key: "lineIds",
         label: t("accounting.entities.bankStatements.columns.lineIds"),
         align: "right",
-        render: (value) => {
+        render: (value, row) => {
+          const rowId = unwrapEntityValue(getRowField(row, "id"))
+          const mappedCount = rowId != null ? options?.lineCountByStatementId?.get(String(rowId)) : undefined
+          if (mappedCount !== undefined) return mappedCount
           const ids = unwrapEntityValue(value)
           return Array.isArray(ids) ? ids.length : "—"
         },

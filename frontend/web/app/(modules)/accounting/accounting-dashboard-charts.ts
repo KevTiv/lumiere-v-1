@@ -2,6 +2,8 @@
  * Pure data behind the accounting dashboard charts. Every figure comes from the subscribed
  * account_move / account_payment rows the dashboard already loads; nothing here talks to the server.
  */
+import { accountMoveState } from "@lumiere/erp-shared/state-registry"
+import { stbTimestampMicros } from "@lumiere/erp-shared/stb-timestamp"
 import { variantTag } from "@lumiere/erp-workflows"
 import type { AccountMoveQueryRow, ResourceQueryRowMap } from "@lumiere/stdb/resource-reads"
 import type { RankedBarItem, TabbedTableRow } from "@lumiere/ui"
@@ -20,22 +22,20 @@ export interface MsRange {
 
 const DAY_MS = 86_400_000
 
-/** Milliseconds since the epoch of a timestamp cell (`{ microsSinceUnixEpoch }`, micros or millis). */
+/** Milliseconds since the epoch of a timestamp cell (`{ microsSinceUnixEpoch }`, ISO, Date, micros or millis). */
 export function timestampMs(value: unknown): number | null {
   if (value == null) return null
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.getTime()
-  let raw: unknown = value
-  let isMicros = false
-  if (typeof value === "object") {
-    isMicros = "microsSinceUnixEpoch" in value || "__timestamp_micros_since_unix_epoch__" in value
-    if ("microsSinceUnixEpoch" in value) raw = (value as { microsSinceUnixEpoch: unknown }).microsSinceUnixEpoch
-    else if ("__timestamp_micros_since_unix_epoch__" in value) {
-      raw = (value as { __timestamp_micros_since_unix_epoch__: unknown }).__timestamp_micros_since_unix_epoch__
-    }
+  const micros = stbTimestampMicros(value)
+  if (micros !== null) {
+    const ms = Number(micros / 1000n)
+    return Number.isFinite(ms) ? ms : null
   }
-  const n = Number(raw)
-  if (!Number.isFinite(n)) return null
-  return isMicros || n > 1e15 ? n / 1000 : n
+  if (typeof value === "number" || typeof value === "bigint") {
+    const n = Number(value)
+    if (!Number.isFinite(n)) return null
+    return n > 1e15 ? n / 1000 : n
+  }
+  return null
 }
 
 function inRange(ms: number | null, range: MsRange): boolean {
@@ -48,7 +48,7 @@ export function moveDateMs(move: AccountMoveQueryRow): number | null {
 }
 
 export function isPosted(move: AccountMoveQueryRow): boolean {
-  return variantTag(move.state) === "Posted"
+  return accountMoveState.id(move.state) === "Posted"
 }
 
 function amountTotal(move: AccountMoveQueryRow): number {

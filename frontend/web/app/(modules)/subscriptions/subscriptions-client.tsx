@@ -1061,6 +1061,7 @@ function SubscriptionsClientLoaded({
         id: "subscription-billing-calendar",
         title: calendarTitle,
         shortcut: calendarTitle,
+        hideTitle: true,
         content: <BillingCalendarPanel key={String(operatingCompanyId)} rows={subscriptions} locale={locale}
           scope={{ organizationId: orgId, companyId: operatingCompanyId }}
           currencies={currencyCodeMap(currenciesRead.state.status === "ready" ? currencies : [])} />,
