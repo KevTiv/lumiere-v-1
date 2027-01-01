@@ -465,6 +465,7 @@ function ProposalsClientLoaded({
       id: "proposal-followups",
       title,
       shortcut: title,
+      hideTitle: true,
       content: <ProposalFollowupPanel rows={proposalsRead.rows} scope={{ organizationId: orgId, companyId: operatingCompanyId }}
         onConvert={canConvert && !isPending ? setConvertProposalId : undefined} />,
     })]

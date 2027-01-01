@@ -148,6 +148,39 @@ export function PurchasingDialogs({
     return landedCostLines.filter((line) => String(line.landedCostId ?? '') === costId);
   }, [landedCostDetailRow, landedCostLines]);
 
+  const activeQuickActionConfig = useMemo(() => {
+    if (!quickActionForm) return purchaseOrderFormConfig;
+    if (quickActionForm.preserveForm) return quickActionForm.form;
+    switch (quickActionForm.action) {
+      case 'createPurchaseOrder':
+        return purchasingForms.purchaseOrderFormConfig;
+      case 'createPurchaseRequisition':
+        return purchasingForms.purchaseRequisitionFormConfig;
+      case 'addPurchaseOrderLine':
+        return purchasingForms.addLineFormConfig;
+      case 'updatePurchaseOrderLine':
+        return purchasingForms.editLineFormConfig;
+      case 'receivePurchaseOrderLine':
+        return purchasingForms.receiveLineFormConfig;
+      case 'invoicePurchaseOrderLine':
+        return purchasingForms.invoiceLineFormConfig;
+      case 'updatePartnerBank':
+        return purchasingForms.editPartnerBankFormConfig;
+      case 'updateLandedCost':
+        return purchasingForms.editLandedCostFormConfig;
+      case 'addLandedCostLine':
+        return purchasingForms.addLandedCostLineFormConfig;
+      case 'removeLandedCostLine':
+        return purchasingForms.removeLandedCostLineFormConfig;
+      case 'reviewSupplierIntake':
+        return purchasingForms.reviewSupplierIntakeFormConfig;
+      case 'updateSupplierIntake':
+        return purchasingForms.editSupplierIntakeFormConfig;
+      default:
+        return quickActionForm.form;
+    }
+  }, [quickActionForm, purchasingForms, purchaseOrderFormConfig]);
+
   return (
     <>
       <PurchasingOperationDialogs
@@ -237,7 +270,7 @@ export function PurchasingDialogs({
         key={quickActionForm?.history?.reference ?? formModalKey}
         open={quickActionForm !== null && quickActionUsable}
         onOpenChange={(open) => !open && setQuickActionForm(null)}
-        staticConfig={quickActionForm?.form ?? purchaseOrderFormConfig}
+        staticConfig={activeQuickActionConfig}
         moduleId="purchasing"
         organizationId={organizationId}
         roleId={runtimeRoleId}

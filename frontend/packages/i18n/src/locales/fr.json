@@ -358,7 +358,7 @@
         },
         "vatReport": {
           "title": "Rapport de TVA généré",
-          "description": "Générez et examinez la déclaration VAT de l'UE pour la période."
+          "description": "Générez et examinez la déclaration de TVA pour la période."
         },
         "closePeriod": {
           "title": "Clôturer la période comptable",
@@ -17140,7 +17140,7 @@
       "searchPlaceholder": "Rechercher dans les lignes du tableau…"
     },
     "vat": {
-      "title": "Déclaration de TVA de l’UE",
+      "title": "Déclaration de TVA",
       "description": "Synthétiser les factures comptabilisées, les ventes en caisse et les remboursements pour la période sélectionnée.",
       "name": "Nom du rapport",
       "dateFrom": "Début de période",

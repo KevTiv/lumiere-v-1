@@ -126,6 +126,8 @@ vi.mock("@lumiere/query-hooks/hooks/organization-company", () => ({
   useUpdateCompanyHierarchy: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock("@lumiere/query-hooks/hooks/settings", () => ({
+  useOrganization: () => ({ data: null }),
+  useCurrencies: () => ({ data: [] }),
   useUpdateOrganization: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpsertOrganizationSettings: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCreateCountry: () => ({ mutateAsync: vi.fn(), isPending: false }),

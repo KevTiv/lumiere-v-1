@@ -42,6 +42,7 @@ export interface PurchasingQuickActionState {
   form: FormConfig;
   action: string;
   history?: StockDraft;
+  preserveForm?: boolean;
 }
 
 /** Forms that render their own failure inline instead of a toast. */

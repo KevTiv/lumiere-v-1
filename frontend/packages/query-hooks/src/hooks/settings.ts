@@ -16,7 +16,73 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useErpSession } from '@lumiere/erp-session'
 import { currenciesQueryOptions } from './settings-currencies'
 
-// ── Organization Mutations ─────────────────────────────────────────────────
+// ── Organization Queries & Mutations ───────────────────────────────────────
+
+export interface OrganizationRecord {
+  id?: bigint | number | string
+  organizationId?: bigint | number | string
+  name?: string
+  code?: string
+  description?: string | null
+  logoUrl?: string | null
+  website?: string | null
+  email?: string | null
+  phone?: string | null
+  currencyId?: bigint | number | string | null
+  timezone?: string | null
+  dateFormat?: string | null
+  language?: string | null
+  isActive?: boolean
+  [key: string]: unknown
+}
+
+interface OrganizationPayloadEnvelope extends OrganizationRecord {
+  data?: unknown
+}
+
+function unwrapOrganizationRow(payload: unknown): OrganizationRecord | null {
+  if (!payload || typeof payload !== "object") return null
+  if (Array.isArray(payload)) {
+    const first = payload[0]
+    return first && typeof first === "object" && !Array.isArray(first)
+      ? (first as OrganizationRecord)
+      : null
+  }
+  const obj = payload as OrganizationPayloadEnvelope
+  if ("data" in obj) {
+    const inner = obj.data
+    if (Array.isArray(inner)) {
+      const first = inner[0]
+      return first && typeof first === "object" && !Array.isArray(first)
+        ? (first as OrganizationRecord)
+        : null
+    }
+    if (inner && typeof inner === "object" && !Array.isArray(inner)) {
+      return inner as OrganizationRecord
+    }
+    return null
+  }
+  return obj as OrganizationRecord
+}
+
+export function useOrganization(
+  organizationId: bigint,
+  options?: { enabled?: boolean },
+) {
+  return useQuery<OrganizationRecord | null>({
+    queryKey: ["organization", rqBigIntKey(organizationId)],
+    enabled: (options?.enabled ?? true) && organizationId > 0n,
+    staleTime: 120_000,
+    queryFn: async () => {
+      const response = await apiFetch("/api/query/organization")
+      if (!response.ok) {
+        throw Object.assign(new Error("Failed to fetch organization"), { status: response.status })
+      }
+      const json: unknown = await response.json()
+      return unwrapOrganizationRow(json)
+    },
+  })
+}
 
 export function useUpsertOrganizationSettings(organizationId: bigint) {
   const qc = useQueryClient()

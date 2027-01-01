@@ -432,7 +432,7 @@ export function ExpensesCapturePanel({
   return (
     <Card
       data-testid="expenses-capture-panel"
-      className="min-w-0 max-w-full [overflow-wrap:anywhere] [&_button]:h-auto [&_button]:min-h-7 [&_button]:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal"
+      className="min-w-0 max-w-full [overflow-wrap:anywhere] [&_button]:h-auto [&_button]:min-h-7 [&_button:not([role='tab'])]:min-w-0 [&_button]:max-w-full [&_button:not([role='tab'])]:whitespace-normal"
     >
       <CardHeader className="min-w-0 max-w-full">
         <div className="flex min-w-0 max-w-full flex-wrap items-start justify-between gap-3">

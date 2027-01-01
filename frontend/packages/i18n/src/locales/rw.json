@@ -358,7 +358,7 @@
         },
         "vatReport": {
           "title": "Raporo ya TVA yakozwe",
-          "description": "Kora kandi usuzume imenyekanisha rya VAT ry'Ubumwe bw'Uburayi muri iki gihe."
+          "description": "Kora kandi usuzume imenyekanisha rya TVA muri iki gihe."
         },
         "closePeriod": {
           "title": "Funga igihe cy’ibaruramari",
@@ -17140,7 +17140,7 @@
       "searchPlaceholder": "Shakisha mu mirongo y'imbonerahamwe…"
     },
     "vat": {
-      "title": "Imenyekanisha rya TVA ry’Ubumwe bw’Uburayi",
+      "title": "Imenyekanisha rya TVA",
       "description": "Kora incamake ya fagitire zemejwe, ibyagurishijwe muri kesi n'amafaranga yasubijwe ku gihe cyahiswemo.",
       "name": "Izina rya raporo",
       "dateFrom": "Itangiriro ry'igihe",

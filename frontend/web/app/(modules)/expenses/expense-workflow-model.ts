@@ -64,6 +64,28 @@ export function eligibleExpenseReports(rows: readonly ExpenseWorkflowRow[], expe
     && expense.currencyId != null && String(row.currencyId) === String(expense.currencyId))
 }
 
+/** Derive display totalAmount for Draft sheets whose stored totalAmount is 0 from linked expense lines. */
+export function withDraftSheetTotalFallback<T extends ExpenseWorkflowRow>(
+  sheet: T,
+  expenses: readonly ExpenseWorkflowRow[],
+): T {
+  if (expenseSheetState.id(sheet.state) !== "Draft") return sheet
+  const stored = sheet.totalAmount ?? sheet.total_amount
+  if (stored != null && stored !== "" && (!Number.isFinite(Number(stored)) || Number(stored) !== 0)) {
+    return sheet
+  }
+  const sheetId = sheet.id
+  if (sheetId == null || sheetId === "") return sheet
+  const linkedSum = expenses.reduce((sum, expense) => {
+    const link = expense.sheetId ?? expense.sheet_id
+    if (link == null || String(link) !== String(sheetId)) return sum
+    const amount = Number(expense.totalAmount ?? expense.total_amount ?? 0)
+    return Number.isFinite(amount) ? sum + amount : sum
+  }, 0)
+  if (linkedSum <= 0) return sheet
+  return { ...sheet, totalAmount: linkedSum } as T
+}
+
 /** Report totals remain separate by currency; unknown currency/amount cannot become a dollar total. */
 export function reportCurrencyTotals(rows: readonly ExpenseWorkflowRow[], codes: ReadonlyMap<string, string>, locale: string | undefined, unavailable: string) {
   if (rows.length === 0) return "—"

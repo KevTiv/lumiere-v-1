@@ -16,8 +16,11 @@ export function moduleQueryState(query: {
   if (query.isError && (status === 401 || status === 403)) return { status: "denied" }
   if (query.isError) return {
     // Unknown failures may represent revoked access, so only a concrete server failure
-    // may retain cached rows. Never infer authorization from an error message.
-    status: typeof status === "number" && status >= 500 && query.data?.length ? "partial" : "error",
+    // or transient rate limit (429) may retain cached rows. Never infer authorization from an error message.
+    status:
+      typeof status === "number" && (status >= 500 || status === 429) && query.data?.length
+        ? "partial"
+        : "error",
     onRetry: () => { void query.refetch() },
   }
   return { status: query.isLoading ? "loading" : "ready" }

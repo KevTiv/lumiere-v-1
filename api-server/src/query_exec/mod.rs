@@ -484,6 +484,9 @@ async fn read_resource_query_for_company(
         "org-permissions" => {
             return access_control::read_org_permissions(client, organization_id).await;
         }
+        "organization" => {
+            return access_control::read_organization(client, organization_id).await;
+        }
         "field-permissions" => {
             return access_control::read_field_permissions(client, organization_id).await;
         }
@@ -579,6 +582,9 @@ async fn read_resource_query_for_company(
                 &mut rows,
             )
             .await?;
+        } else if resource == "products" {
+            inventory::filter_product_company_rows(client, organization_id, company_id, &mut rows)
+                .await?;
         } else {
             inventory::filter_inventory_company_rows(resource, company_id, &mut rows);
         }

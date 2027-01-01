@@ -20,6 +20,7 @@ import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useErpSession } from "@lumiere/erp-session"
 import { QuickCreateCompanyNotice } from "@lumiere/ui/pages/module-quick-create"
+import { ModuleDataNotice } from "@lumiere/ui/pages/module-data-notice"
 import { PageSkeleton } from "@lumiere/ui/components/skeleton"
 import { OwnerQueueScope } from "../../../components/owner-queue-scope"
 import { useClearModuleUrlFilter, useModuleUrlFilters } from "@lumiere/ui/lib/module-url-filters"
@@ -488,29 +489,41 @@ function AccountingClientReady({
   const showPaymentOperations = paymentOperationsLocked ||
     (accountingActiveTab === "payment-operations" && dataState["payment-operations"].status === "ready")
 
+  const setupReady = accountingSetupDataState.status === "ready"
+  const setupUnavailable =
+    accountingSetupDataState.status === "error" ||
+    accountingSetupDataState.status === "denied" ||
+    accountingSetupDataState.status === "partial"
   const currentAccountingReadiness = useMemo(
     () => evaluateAccountingSetupReadiness(accountingSetup, readinessAction),
     [accountingSetup, readinessAction],
   )
-  const showReadinessAbove = !currentAccountingReadiness.isReady || readinessAction !== undefined
+  const showReadinessAbove =
+    setupUnavailable || (setupReady && (!currentAccountingReadiness.isReady || readinessAction !== undefined))
   const readinessCompact = readinessAction === undefined && !config.tabGroups?.find((group) => group.tabIds.includes("taxes"))?.tabIds.includes(accountingActiveTab)
-  const readinessPanel = companyAvailable ? (
-    <div className={showReadinessAbove ? "mb-4 space-y-1.5" : "mt-6 space-y-1.5"}>
-      <AccountingSetupReadinessPanel
-        setup={accountingSetup}
-        compact={readinessCompact}
-        action={readinessAction}
-        onResolve={handleReadinessResolve}
-      />
-      <div className="flex justify-end px-1">
-        <Link
-          href="/settings?section=finance-setup"
-          className="text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-        >
-          Guided company setup
-        </Link>
+  const readinessPanel = companyAvailable && accountingSetupDataState.status !== "loading" ? (
+    setupUnavailable ? (
+      <div className="mb-4">
+        <ModuleDataNotice state={accountingSetupDataState} />
       </div>
-    </div>
+    ) : (
+      <div className={showReadinessAbove ? "mb-4 space-y-1.5" : "mt-6 space-y-1.5"}>
+        <AccountingSetupReadinessPanel
+          setup={accountingSetup}
+          compact={readinessCompact}
+          action={readinessAction}
+          onResolve={handleReadinessResolve}
+        />
+        <div className="flex justify-end px-1">
+          <Link
+            href="/settings?section=finance-setup"
+            className="text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+          >
+            Guided company setup
+          </Link>
+        </div>
+      </div>
+    )
   ) : null
 
   return (
@@ -562,7 +575,7 @@ function AccountingClientReady({
           open: (tabId, prompt, scopeKey) => {
             if (!checkPermission("account_move", "create").allowed) return "denied"
             if (tabId === "journal-entries") {
-              const state = mergeModuleStates([allMovesRead.state, accountsRead.state, journalsRead.state, saleOrdersRead.state])
+              const state = mergeModuleStates([allMovesRead.state, accountsRead.state, journalsRead.state])
               if (state.status === "loading") return "loading"
               if (state.status !== "ready") return state.status === "denied" ? "denied" : "unavailable"
               setQuickActionForm({ form: journalEntryFormConfig, action: "createMove" })

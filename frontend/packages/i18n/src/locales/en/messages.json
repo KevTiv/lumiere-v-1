@@ -762,6 +762,8 @@
       "noEventsScheduled": "No events scheduled",
       "moreEvents": "+{{count}} more",
       "attendeesCount": "{{count}} attendees",
+      "attendeesCount_one": "{{count}} attendee",
+      "attendeesCount_other": "{{count}} attendees",
       "weekdaysShort": {
         "sun": "Sun",
         "mon": "Mon",
@@ -813,6 +815,8 @@
         "browserUnavailable": "Your account and browser timezone are unavailable. UTC is in use."
       },
       "attendeeCount": "{{count}} attendees",
+      "attendeeCount_one": "{{count}} attendee",
+      "attendeeCount_other": "{{count}} attendees",
       "detailTimezone": "Times shown in {{timezone}}",
       "listTimezone": "Event times use {{timezone}}. All-day events display dates."
     },

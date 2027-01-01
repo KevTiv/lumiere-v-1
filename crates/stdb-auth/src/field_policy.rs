@@ -534,6 +534,10 @@ static HTTP_SQL_INCLUDED_COLUMNS: Lazy<HashMap<String, HashSet<String>>> = Lazy:
             .collect(),
     );
     m.insert(
+        "bank-statements".to_string(),
+        ["line_ids"].into_iter().map(String::from).collect(),
+    );
+    m.insert(
         "bank-statement-lines".to_string(),
         // Settlement readback needs its exact payment link and persisted
         // lifecycle hints, under the registry's existing field authorization.
@@ -790,6 +794,7 @@ pub fn session_read_resource(resource: &str) -> bool {
         "auth"
             | "user-profile"
             | "user-organization"
+            | "organization"
             | "user-roles"
             | "roles"
             | "policy-snapshots"

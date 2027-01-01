@@ -520,6 +520,7 @@ pub(crate) fn inventory_resource(resource: &str) -> bool {
             | "replenishment-run-jobs"
             | "picking-batches"
             | "product-categories"
+            | "products"
     )
 }
 

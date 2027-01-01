@@ -2312,3 +2312,60 @@ fn purchase_tax_selection_has_canonical_flags_without_bypassing_field_policy() {
     assert!(!restricted.iter().any(|column| column == "tax_group_id"));
     assert!(restricted.iter().any(|column| column == "company_id"));
 }
+
+#[test]
+fn multi_company_finance_inventory_hr_projections_expose_expected_fields_and_respect_masks() {
+    for (resource, row_type, fields) in [
+        (
+            "bank-statements",
+            "AccountBankStatement",
+            &["balance_end_real", "line_ids"][..],
+        ),
+        (
+            "stock-quants",
+            "StockQuant",
+            &[
+                "value",
+                "cost",
+                "currency_id",
+                "inventory_quantity",
+                "inventory_quantity_set",
+            ][..],
+        ),
+        (
+            "job-positions",
+            "HrJobPosition",
+            &["state", "expected_employees", "no_of_employee", "is_active"][..],
+        ),
+        (
+            "employees",
+            "HrEmployee",
+            &["date_hired", "date_terminated"][..],
+        ),
+    ] {
+        let schema = sql_column_list_for_generated_type(row_type).expect("released SQL schema");
+        let projected = resolve_http_sql_columns(resource, None).expect("default projection");
+        for field in fields {
+            assert!(
+                schema.iter().any(|column| column == field),
+                "{row_type}.{field} missing from generated schema"
+            );
+            assert!(
+                projected.iter().any(|column| column == field),
+                "{resource}.{field} missing from HTTP projection: {projected:?}"
+            );
+        }
+        let permission = format!("{resource}:read");
+        let mut access = field_access(&[&permission]);
+        select_fields(&mut access, resource, &["id"]);
+        let masked = resolve_http_sql_columns(resource, Some(&access)).expect("masked projection");
+        for field in fields {
+            assert!(
+                !masked.iter().any(|column| column == field),
+                "field mask exposed {resource}.{field}"
+            );
+        }
+    }
+    assert!(!HR_EMPLOYEE_SENSITIVE.contains(&"date_hired"));
+    assert!(!HR_EMPLOYEE_SENSITIVE.contains(&"date_terminated"));
+}

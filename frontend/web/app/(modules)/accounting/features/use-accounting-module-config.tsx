@@ -190,6 +190,7 @@ export function useAccountingModuleConfig({
                   createPageContentSection({
                     id: "accounting-overview",
                     title: t("accounting.insights.title"),
+                    hideTitle: true,
                     content: accountantOverview,
                   }),
                   ...financeChartSections,
@@ -296,6 +297,15 @@ export function useAccountingModuleConfig({
                 customContent: (
                   <ChartOfAccountsView
                     accounts={invoiceFilters.id ? accounts.filter((account) => String(account.id) === invoiceFilters.id) : accounts}
+                    accountMoveLines={
+                      canUseModuleData(accountMoveLinesRead.state)
+                        ? copyAsRecords(
+                            accountMoveLines.filter(
+                              (line) => String(line.companyId ?? "") === String(operatingCompanyId),
+                            ),
+                          )
+                        : undefined
+                    }
                     chartStructureContent={chartStructurePanel}
                     onImportAccountsCsv={canImportCsv("account") ? () => setCsvKind("account") : undefined}
                     onAccountClick={(account) => setGlDrilldownAccount(account)}

@@ -358,7 +358,7 @@
         },
         "vatReport": {
           "title": "Ripoti ya VAT imetengenezwa",
-          "description": "Tengeneza na ukague ripoti ya VAT ya Umoja wa Ulaya kwa kipindi hiki."
+          "description": "Tengeneza na ukague ripoti ya VAT kwa kipindi hiki."
         },
         "closePeriod": {
           "title": "Funga kipindi cha uhasibu",
@@ -17140,7 +17140,7 @@
       "searchPlaceholder": "Tafuta safumlalo za jedwali egemeo…"
     },
     "vat": {
-      "title": "Rejesho la VAT la Umoja wa Ulaya",
+      "title": "Rejesho la VAT",
       "description": "Fanya muhtasari wa ankara zilizopitishwa, mauzo ya rejista, na marejesho ya fedha kwa kipindi kilichochaguliwa.",
       "name": "Jina la ripoti",
       "dateFrom": "Mwanzo wa kipindi",

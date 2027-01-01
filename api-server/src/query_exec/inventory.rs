@@ -52,6 +52,41 @@ pub(super) fn retain_warehouse_owned_rows(rows: &mut Vec<Value>, warehouse_ids: 
     });
 }
 
+pub(super) async fn filter_product_company_rows(
+    client: &StdbClient,
+    organization_id: u64,
+    company_id: u64,
+    rows: &mut Vec<Value>,
+) -> Result<(), ApiError> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let categories = client
+        .query_sql(&format!(
+            "SELECT id, company_id FROM product_category WHERE organization_id = {organization_id}"
+        ))
+        .await
+        .map_err(ApiError::internal)?;
+    let allowed_category_ids = categories
+        .iter()
+        .filter(|category| row_company_matches(category, company_id, true))
+        .filter_map(|category| row_u64(category, "id", "id").ok().flatten())
+        .collect();
+    retain_company_product_rows(rows, &allowed_category_ids);
+    Ok(())
+}
+
+pub(super) fn retain_company_product_rows(
+    rows: &mut Vec<Value>,
+    allowed_category_ids: &HashSet<u64>,
+) {
+    rows.retain(|row| match row_u64(row, "categId", "categ_id") {
+        Ok(Some(0)) | Ok(None) => true,
+        Ok(Some(categ_id)) => allowed_category_ids.contains(&categ_id),
+        Err(_) => false,
+    });
+}
+
 pub(super) async fn read_pos_configs(
     client: &StdbClient,
     organization_id: u64,
@@ -225,5 +260,33 @@ mod tests {
             vec![json!({"id": 1, "warehouse_id": 6, "latitude": 0.0, "longitude": 30.0})];
         retain_warehouse_owned_rows(&mut rows, &HashSet::new());
         assert!(rows.is_empty());
+    }
+
+    #[test]
+    fn company_product_rows_retain_selected_shared_and_uncategorized_only() {
+        let categories = [
+            json!({"id": 10, "companyId": 4098}),
+            json!({"id": 11, "company_id": {"none": []}}),
+            json!({"id": 12, "companyId": 4097}),
+        ];
+        let allowed: HashSet<u64> = categories
+            .iter()
+            .filter(|cat| row_company_matches(cat, 4098, true))
+            .filter_map(|cat| row_u64(cat, "id", "id").ok().flatten())
+            .collect();
+        let mut rows = vec![
+            json!({"id": 1, "name": "[Farm UI] Broiler Feed", "categId": 10}),
+            json!({"id": 2, "name": "Shared Product", "categ_id": "11"}),
+            json!({"id": 3, "name": "Other Co Product", "categId": 12}),
+            json!({"id": 4, "name": "Zero Category", "categId": 0}),
+            json!({"id": 5, "name": "Masked Category"}),
+            json!({"id": 6, "name": "Malformed Category", "categId": "bad"}),
+        ];
+        retain_company_product_rows(&mut rows, &allowed);
+        let ids: Vec<u64> = rows
+            .iter()
+            .filter_map(|row| row.get("id").and_then(Value::as_u64))
+            .collect();
+        assert_eq!(ids, vec![1, 2, 4, 5]);
     }
 }

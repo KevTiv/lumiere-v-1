@@ -52,7 +52,7 @@ it("activates bounded reads across workspace changes and keeps excluded reads id
     return { products, quants, locations, quality, waves, view };
   }, { initialProps: { workspace: "products" }, wrapper });
   await waitFor(() => expect(hook.result.current.products.isSuccess).toBe(true));
-  expect(state.rows.mock.calls.map(([path]) => path)).toEqual(["/api/query/products"]);
+  expect(state.rows.mock.calls.map(([path]) => path)).toEqual(["/api/query/products?companyId=41"]);
   expect(hook.result.current.quants.fetchStatus).toBe("idle");
 
   hook.rerender({ workspace: "warehouse" });

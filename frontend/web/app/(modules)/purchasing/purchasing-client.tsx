@@ -457,7 +457,7 @@ function PurchasingClientLoaded(props: PurchasingClientLoadedProps) {
             ? mergeFieldDefaultValues(purchasingForms.addLandedCostLineFormConfig, { landedCostId })
             : purchasingForms.addLandedCostLineFormConfig
         setLandedCostDetailRow(null)
-        setQuickActionForm({ form, action })
+        setQuickActionForm({ form, action, preserveForm: true })
         return
       }
       const linesForCost =
@@ -473,7 +473,7 @@ function PurchasingClientLoaded(props: PurchasingClientLoadedProps) {
         })),
       })
       setLandedCostDetailRow(null)
-      setQuickActionForm({ form, action })
+      setQuickActionForm({ form, action, preserveForm: true })
     },
     [purchasingForms.addLandedCostLineFormConfig, purchasingData.landedCostLines, t],
   )

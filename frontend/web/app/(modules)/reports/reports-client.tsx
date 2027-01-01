@@ -123,14 +123,15 @@ import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useCurrencies } from "@lumiere/query-hooks/hooks/settings"
 import {
   useAccountAccounts,
+  useAccountBankStatements,
   useAccountMoveLines,
   useAccountMoves,
   useAccountPayments,
 } from "@lumiere/query-hooks/hooks/accounting"
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
-import { type ChartValueFormat } from "@lumiere/ui/lib/chart-format"
+import { formatChartValue, type ChartValueFormat } from "@lumiere/ui/lib/chart-format"
 import { singleCurrencyId } from "../accounting/accounting-dashboard-charts"
-import { expenseBreakdown, profitAndLossByMonth } from "./finance-dashboard-charts"
+import { cashRunway, expenseBreakdown, profitAndLossByMonth } from "./finance-dashboard-charts"
 import { useAccountPeriods } from "@lumiere/query-hooks/hooks/accounting/fiscal-periods"
 import { useStoredDashboardDataSources } from "@/hooks/use-stored-dashboard-data-sources"
 import { usesSalesCustomDimension } from "@/lib/sale-order-custom-fields"
@@ -337,6 +338,8 @@ function ReportsClientLoaded({
   const { data: accountMoves = [] } = accountMovesQuery
   const accountMoveLinesQuery = useAccountMoveLines(orgId, { enabled: organizationId > 0 })
   const { data: accountMoveLines = [] } = accountMoveLinesQuery
+  const bankStatementsQuery = useAccountBankStatements(orgId, { enabled: organizationId > 0 })
+  const { data: bankStatements = [] } = bankStatementsQuery
   const { data: accountPayments = [] } = useAccountPayments(orgId, { enabled: organizationId > 0 })
 
   const entityLabels = useMemo(() => ({ reportTemplateId: labelsFromRows(reportTemplates) }), [reportTemplates])
@@ -1081,11 +1084,16 @@ function ReportsClientLoaded({
 
     const now = new Date()
     const chartSourceState = mergeModuleStates([moduleQueryState(accountAccountsQuery), moduleQueryState(accountMovesQuery), moduleQueryState(accountMoveLinesQuery), moduleQueryState(currenciesQuery)])
+    const runwaySourceState = mergeModuleStates([chartSourceState, moduleQueryState(bankStatementsQuery)])
     const chartAccounts = accountAccounts.filter((account) => account.companyId === operatingCompanyId)
     const chartLines = accountMoveLines.filter((line) => line.companyId === operatingCompanyId)
     const chartMoves = accountMoves.filter((move) => move.companyId === operatingCompanyId)
+    const chartBankStatements = bankStatements.filter((statement) => statement.companyId === operatingCompanyId)
     const accountsById = new Map(chartAccounts.map((account) => [String(account.id), account]))
-    const companyCurrencyId = singleCurrencyId(chartMoves.map((move) => ({ currencyId: move.companyCurrencyId })))
+    const companyCurrencyId = singleCurrencyId(
+      chartMoves.map((move) => ({ currencyId: move.companyCurrencyId })),
+      companies.find((company) => company.id === operatingCompanyId)?.currencyId,
+    )
     const companyCurrencyCode = companyCurrencyId ? currencyCodeMap(currencies).get(companyCurrencyId) : undefined
     const money: ChartValueFormat = companyCurrencyCode ? { kind: "currency", currency: companyCurrencyCode } : { kind: "number" }
     const ninetyDays = 90 * 86_400_000
@@ -1102,8 +1110,50 @@ function ReportsClientLoaded({
             data: { ...w.data, values: profitAndLossByMonth(chartLines, accountsById, now, 12, locale), valueFormat: money },
           }
         }
-        if (w.id === "rep-cash-runway") {
-          return { ...w, type: "diagnostic", data: { code: "missing-measure", message: "Cash runway is unavailable until reconciled bank balances and verified cash-flow evidence are connected." } }
+        if (w.type === "radial-gauge" && w.id === "rep-cash-runway") {
+          if (runwaySourceState.status !== "ready" || !companyCurrencyCode) {
+            return { ...w, type: "diagnostic", data: { code: "missing-measure", message: runwaySourceState.status !== "ready" ? "Financial source data is not ready. Refresh before interpreting this chart." : "Select a company with a known reporting currency to view this aggregate." } }
+          }
+          const runway = cashRunway(chartBankStatements, chartLines, accountsById, now, companyCurrencyId ?? undefined)
+          if (!runway) {
+            return { ...w, type: "diagnostic", data: { code: "missing-measure", message: "Cash runway is unavailable until reconciled bank balances and verified cash-flow evidence are connected." } }
+          }
+          if (runway.months === null) {
+            const cashPositive = runway.cashBalance > 0
+            return {
+              ...w,
+              data: {
+                ...w.data,
+                value: cashPositive ? 12 : 0,
+                max: 12,
+                display: cashPositive ? "∞" : "0.0",
+                label: cashPositive ? "net cash positive" : "months of runway",
+                tone: cashPositive ? "success" : "destructive",
+                stats: [
+                  { label: "Cash", value: formatChartValue(runway.cashBalance, money, locale) },
+                  { label: "Net flow / mo", value: formatChartValue(-runway.monthlyNetBurn, money, locale) },
+                  { label: "Outflows (90d)", value: formatChartValue(runway.outflows90d, money, locale) },
+                ],
+              },
+            }
+          }
+          const tone = runway.months < 3 ? "destructive" : runway.months < 6 ? "warning" : "success"
+          return {
+            ...w,
+            data: {
+              ...w.data,
+              value: Math.min(runway.months, 12),
+              max: 12,
+              display: runway.months >= 12 ? "12+" : runway.months.toFixed(1),
+              label: "months of runway",
+              tone,
+              stats: [
+                { label: "Cash", value: formatChartValue(runway.cashBalance, money, locale) },
+                { label: "Net burn / mo", value: formatChartValue(runway.monthlyNetBurn, money, locale) },
+                { label: "Outflows (90d)", value: formatChartValue(runway.outflows90d, money, locale) },
+              ],
+            },
+          }
         }
         if (w.type === "ranked-bars" && w.id === "rep-expense-breakdown") {
           return {
@@ -1203,6 +1253,9 @@ function ReportsClientLoaded({
     accountMovesQuery,
     accountMoveLines,
     accountMoveLinesQuery,
+    bankStatements,
+    bankStatementsQuery,
+    companies,
     currenciesQuery,
     accountPayments,
     currencies,
@@ -1301,6 +1354,13 @@ function ReportsClientLoaded({
       }
       if (tab.id === "vat-report") {
         const company = companies.find((row) => String(row.id) === String(operatingCompanyId))
+        const companyRecord = company as { addressCountryCode?: unknown; countryCode?: unknown } | undefined
+        const companyCountryCode =
+          typeof companyRecord?.addressCountryCode === "string"
+            ? companyRecord.addressCountryCode
+            : typeof companyRecord?.countryCode === "string"
+              ? companyRecord.countryCode
+              : undefined
         return {
           ...tab,
           type: "custom" as const,
@@ -1310,6 +1370,7 @@ function ReportsClientLoaded({
               organizationId={orgId}
               companyId={operatingCompanyId}
               companyCurrencyId={company?.currencyId?.toString()}
+              companyCountryCode={companyCountryCode}
               financialReports={reports as Record<string, unknown>[]}
               periodContext={validPeriodContext ?? undefined}
               sourceState={moduleQueryState(reportsQuery)}
@@ -1563,7 +1624,7 @@ function ReportsClientLoaded({
         }}
         config={config}
         dashboardCompositionOwned
-        dashboardContent={<ReportStart reportTypes={validPeriodContext ? ["trialBalance"] : undefined} canGenerate={canGenerateReport} sourceState={moduleQueryState(reportsQuery)} onGenerate={(reportType) => setQuickActionForm({ form: financialReportFormConfig, action: "generateReport", reportType })}><details ref={reportOverviewRef} open><summary className="cursor-pointer py-3 text-sm font-medium">{t("reports.workspace.overview")}</summary><ModuleInsights input={{ module: "reports", organizationId, companyId: operatingCompanyId ?? 0n, records: { rows: reports, state: moduleQueryState(reportsQuery) }, currencies: { rows: currencies, state: moduleQueryState(currenciesQuery) } }} sections={liveSections.filter((section) => section.id !== "rep-quick-actions-section")} domainSections={liveSections.filter((section) => section.id === "rep-finance")} /></details></ReportStart>}
+        dashboardContent={<ReportStart reportTypes={validPeriodContext ? ["trialBalance"] : undefined} canGenerate={canGenerateReport} sourceState={moduleQueryState(reportsQuery)} onGenerate={(reportType) => setQuickActionForm({ form: financialReportFormConfig, action: "generateReport", reportType })}><details ref={reportOverviewRef} open><summary className="cursor-pointer py-3 text-sm font-medium">{t("reports.workspace.overview")}</summary><ModuleInsights hideTitle input={{ module: "reports", organizationId, companyId: operatingCompanyId ?? 0n, records: { rows: reports, state: moduleQueryState(reportsQuery) }, currencies: { rows: currencies, state: moduleQueryState(currenciesQuery) } }} sections={liveSections.filter((section) => section.id !== "rep-quick-actions-section")} domainSections={liveSections.filter((section) => section.id === "rep-finance")} /></details></ReportStart>}
         data={data}
         dataState={{ reports: moduleQueryState(reportsQuery), "trial-balance": mergeModuleStates([moduleQueryState(reportsQuery), moduleQueryState(trialBalancesQuery)]), "vat-report": moduleQueryState(reportsQuery), "report-templates": moduleQueryState(reportTemplatesQuery), "scheduled-reports": moduleQueryState(scheduledReportsQuery), "analytics-metrics": moduleQueryState(analyticsMetricsQuery), dashboards: moduleQueryState(dashboardsQuery), "dashboard-widgets": moduleQueryState(dashboardWidgetsQuery) }}
         onFormSubmit={handleFormSubmit}

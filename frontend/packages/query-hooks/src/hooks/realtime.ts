@@ -87,7 +87,7 @@ type RealtimeConnectionOptions = {
   activeCompanyId: number
   resources: readonly string[]
   url: string
-  beforeConnect?: (signal: AbortSignal) => Promise<void>
+  beforeConnect?: (signal: AbortSignal, failures?: number) => Promise<void>
   onPhase: (phase: RealtimeAuthorityState["phase"], advance?: boolean) => void
   onResources: (resources: readonly string[], recovery?: boolean) => void
   recoverOnSubscribe?: boolean
@@ -147,7 +147,7 @@ export function startRealtimeConnection({
     }
 
     try {
-      await beforeConnect?.(controller.signal)
+      await beforeConnect?.(controller.signal, failures)
       if (controller.signal.aborted) return
       socket = new WebSocket(url)
     } catch {
@@ -207,6 +207,7 @@ export function startRealtimeConnection({
   onPhase("connecting")
   void connect()
   return () => {
+    if (closed) return
     closed = true
     clearTimeout(retryTimer)
     disposeAttempt?.()
@@ -224,7 +225,7 @@ export function useLumiereRealtime(options: {
   /** Hosted sessions use host-only handshake cookies and must stay on the current origin. */
   sameOrigin?: boolean
   /** Refresh an HTTP-only handshake credential before connecting. Never put bearer tokens in URLs. */
-  beforeConnect?: (signal: AbortSignal) => Promise<void>
+  beforeConnect?: (signal: AbortSignal, failures?: number) => Promise<void>
 }) {
   const {
     queryClient,
@@ -265,17 +266,33 @@ export function useLumiereRealtime(options: {
       return
     }
 
-    return startRealtimeConnection({
+    const stop = startRealtimeConnection({
       organizationId,
       activeCompanyId,
       url,
       resources: JSON.parse(resourcesKey) as string[],
-      beforeConnect: async (signal) => beforeConnect.current?.(signal),
+      beforeConnect: async (signal, failures) => beforeConnect.current?.(signal, failures),
       recoverOnSubscribe: generation > 0,
       onPhase: publishAuthority,
       onResources: (resources, recovery) => invalidateStdbQueryResources(
         queryClient, organizationId, resources, { cancelRefetch: !recovery },
       ),
     })
+
+    const handlePageUnload = () => {
+      stop()
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", handlePageUnload)
+      window.addEventListener("beforeunload", handlePageUnload)
+    }
+
+    return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("pagehide", handlePageUnload)
+        window.removeEventListener("beforeunload", handlePageUnload)
+      }
+      stop()
+    }
   }, [sameOrigin, queryClient, organizationId, enabled, activeCompanyId, actorIdentity, resourcesKey])
 }

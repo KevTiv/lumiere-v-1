@@ -38,7 +38,14 @@ import {
   useUpdateCompanyBusiness,
   useUpdateCompanyHierarchy,
 } from "@lumiere/query-hooks/hooks/organization-company"
-import { useUpdateOrganization, useUpsertOrganizationSettings, useCreateCountry, useCreateCurrency } from "@lumiere/query-hooks/hooks/settings"
+import {
+  useOrganization,
+  useCurrencies,
+  useUpdateOrganization,
+  useUpsertOrganizationSettings,
+  useCreateCountry,
+  useCreateCurrency,
+} from "@lumiere/query-hooks/hooks/settings"
 import { useErpSession } from "@lumiere/erp-session"
 import { CSV_IMPORT_CONTRACTS, CsvImportModal, csvImportForm, FormModal } from "@lumiere/ui"
 import { hasValidOrganizationId } from "@/lib/org-scoped"
@@ -117,6 +124,8 @@ export function OrganizationSettings({
   const orgBigInt = orgReady ? BigInt(organizationId) : 0n
   const csvImports = useOrgMasterCsvImportMutations(orgId)
 
+  const { data: organization } = useOrganization(orgBigInt, { enabled: orgReady })
+  const { data: currencies = [] } = useCurrencies()
   const { data: companies = [], isLoading: companiesLoading } = useCompanies(orgId, orgReady)
   const { data: dataClassifications = [] } = useDataClassifications(orgId, orgReady)
   const { data: dataClassificationRules = [] } = useDataClassificationRules(orgId, orgReady)
@@ -293,13 +302,18 @@ export function OrganizationSettings({
       setSelectedCompanyId("")
       return
     }
+    if (activeCompanyReady === false) return
     const idSet = new Set(companies.map((c) => String(c.id)))
     if (selectedCompanyId && idSet.has(selectedCompanyId)) return
+    if (activeCompanyId != null && idSet.has(String(activeCompanyId))) {
+      setSelectedCompanyId(String(activeCompanyId))
+      return
+    }
     const sorted = [...companies].sort(
       (a, b) => Number(b.isParent) - Number(a.isParent) || Number(a.id) - Number(b.id),
     )
     setSelectedCompanyId(String(sorted[0].id))
-  }, [companies, selectedCompanyId])
+  }, [companies, selectedCompanyId, activeCompanyId, activeCompanyReady])
 
   useEffect(() => {
     const c = companies.find((x) => String(x.id) === selectedCompanyId)
@@ -377,6 +391,36 @@ export function OrganizationSettings({
     },
   })
 
+  const resolvedOrgCurrencyCode = useMemo(() => {
+    const rawCurrencyId = organization?.currencyId ?? organization?.currency_id
+    if (rawCurrencyId == null) return undefined
+    const match = currencies.find((c) => String(c.id) === String(rawCurrencyId))
+    const code = match?.code
+    return typeof code === "string" && code.trim() ? code.trim().toUpperCase() : undefined
+  }, [organization, currencies])
+
+  useEffect(() => {
+    if (!organization) return
+    setSettings((s) => ({
+      ...s,
+      name: typeof organization.name === "string" ? organization.name : s.name,
+      description: typeof organization.description === "string" ? organization.description : "",
+      timezone:
+        typeof organization.timezone === "string" && organization.timezone.trim()
+          ? organization.timezone
+          : s.timezone,
+    }))
+  }, [organization])
+
+  useEffect(() => {
+    if (!resolvedOrgCurrencyCode) return
+    setSettings((s) =>
+      s.defaultCurrency === resolvedOrgCurrencyCode
+        ? s
+        : { ...s, defaultCurrency: resolvedOrgCurrencyCode },
+    )
+  }, [resolvedOrgCurrencyCode])
+
   const handleSave = async () => {
     if (!orgReady) {
       toast.error(t("settings.organization.saveError"), {
@@ -409,10 +453,30 @@ export function OrganizationSettings({
     }
     setIsLoading(true)
     try {
-      await updateOrganization.mutateAsync({
+      const normalizedCurrencyCode = settings.defaultCurrency.trim().toUpperCase()
+      const matchedCurrency = normalizedCurrencyCode
+        ? currencies.find(
+            (c) =>
+              typeof c.code === "string" &&
+              c.code.trim().toUpperCase() === normalizedCurrencyCode &&
+              c.id != null &&
+              Number(c.id) > 0,
+          )
+        : undefined
+      const payload: {
+        name: string
+        description: string
+        timezone?: string
+        currencyId?: bigint
+      } = {
         name: settings.name,
         description: settings.description,
-      })
+        timezone: settings.timezone.trim() || undefined,
+      }
+      if (matchedCurrency?.id != null) {
+        payload.currencyId = BigInt(String(matchedCurrency.id))
+      }
+      await updateOrganization.mutateAsync(payload)
 
       toast.success(t("settings.organization.updateSuccess"), {
         description: t("settings.organization.updateSuccessDescription"),

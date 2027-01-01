@@ -13,6 +13,7 @@ import {
   useJobPositions,
   useUpdateHrApplicant,
 } from "@lumiere/query-hooks/hooks/hr"
+import { isOpenJobPosition } from "./hr-states"
 
 const STAGES = ["applied", "screening", "interview", "offer", "hired", "rejected"] as const
 
@@ -52,8 +53,8 @@ export function HrRecruitmentPanel({ organizationId, companyId }: HrRecruitmentP
   }
 
   const recruitJobs = useMemo(
-    () => (jobs as QueryRows).filter((j) => String((j as Record<string, unknown>).state ?? "") === "recruit"),
-    [jobs],
+    () => (jobs as QueryRows).filter((j) => isOpenJobPosition(j as Record<string, unknown>, companyId)),
+    [jobs, companyId],
   )
 
   const run = async (fn: () => Promise<void>) => {

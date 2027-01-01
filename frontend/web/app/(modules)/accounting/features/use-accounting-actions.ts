@@ -256,23 +256,18 @@ export function useAccountingActions({
     accounts: mergeModuleStates([accountsRead.state, accountTypesRead.state, accountGroupsRead.state]),
     "journal-entries": mergeModuleStates([
       allMovesRead.state,
-      accountMoveLinesRead.state,
       accountsRead.state,
-      saleOrdersRead.state,
       journalsRead.state,
     ]),
     invoices: mergeModuleStates([
       allMovesRead.state,
       accountMoveLinesRead.state,
       accountsRead.state,
-      saleOrdersRead.state,
       journalsRead.state,
     ]),
     bills: mergeModuleStates([
       draftBillQueue ? moveListState : allMovesRead.state,
-      accountMoveLinesRead.state,
       accountsRead.state,
-      saleOrdersRead.state,
       journalsRead.state,
     ]),
     taxes: taxesRead.state,
@@ -383,7 +378,6 @@ export function useAccountingActions({
     ) : mergeModuleStates([
       accountMoveLinesRead.state,
       accountsRead.state,
-      saleOrdersRead.state,
       allMovesRead.state,
     ]),
     // The checklist owns source truth and retries per check, like the overview.

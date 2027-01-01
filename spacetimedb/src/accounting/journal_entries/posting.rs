@@ -2,7 +2,7 @@
 
 use spacetimedb::{ReducerContext, Table};
 
-use crate::accounting::chart_of_accounts::account_account;
+use crate::accounting::chart_of_accounts::{account_account, AccountAccount};
 use crate::accounting::fiscal_periods::ensure_accounting_period_open_for_date;
 use crate::core::business_changes::write_business_audit;
 use crate::helpers::{check_permission, AuditLogParams};
@@ -89,6 +89,7 @@ pub(super) fn mark_move_lines_posted(
             .id()
             .find(&line_id)
             .ok_or_else(|| format!("Move line {line_id} not found before post"))?;
+        let account_id = line.account_id;
         ctx.db.account_move_line().id().update(AccountMoveLine {
             parent_state: AccountMoveState::Posted,
             move_name: Some(name.to_string()),
@@ -96,6 +97,16 @@ pub(super) fn mark_move_lines_posted(
             write_date: Some(ctx.timestamp),
             ..line
         });
+        if let Some(account) = ctx.db.account_account().id().find(&account_id) {
+            if !account.used {
+                ctx.db.account_account().id().update(AccountAccount {
+                    used: true,
+                    write_uid: Some(ctx.sender()),
+                    write_date: Some(ctx.timestamp),
+                    ..account
+                });
+            }
+        }
     }
 
     Ok(())

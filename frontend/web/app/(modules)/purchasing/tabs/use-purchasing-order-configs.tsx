@@ -248,6 +248,7 @@ export function usePurchasingOrderConfigs({
                   purchaseOrderHeaderDefaults(first),
                 ),
                 action: 'updatePurchaseOrder',
+                preserveForm: true,
               });
             },
           },
@@ -634,6 +635,7 @@ export function usePurchasingOrderConfigs({
                   { lineId: String(line.id), qty: recovery.receiptQty },
                 ),
                 action: 'receivePurchaseOrderLine',
+                preserveForm: true,
               });
             },
           },

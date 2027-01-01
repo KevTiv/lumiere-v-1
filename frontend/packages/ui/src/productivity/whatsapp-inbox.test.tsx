@@ -8,6 +8,9 @@ vi.mock("../../../query-hooks/src/http", () => ({
   fetchQueryList: rows, rqBigIntKey: String,
   coalesceQueryInitialData: (data: unknown) => data,
 }))
+vi.mock("@lumiere/erp-session", () => ({
+  useErpSession: () => ({ activeCompanyId: 9, activeCompanyReady: true }),
+}))
 vi.mock("@lumiere/stdb/live", () => ({ useSubscriptionCache: () => ({ subscriptionReady: true }) }))
 vi.mock("@lumiere/i18n", () => ({
   useTranslation: () => ({
@@ -20,9 +23,9 @@ const contact = { ...scope, id: "9007199254740993", name: "Central", phone: "hid
 const conversation = { ...scope, id: 2, contactId: contact.id, channel: "WhatsApp", lastPreview: "internal draft" }
 const message = { ...scope, conversationId: 2, direction: "inbound", status: "received", providerMessageId: "wamid.secret" }
 const data: Record<string, unknown[]> = {
-  "/api/query/contacts": [contact],
-  "/api/query/crm-conversations": [conversation],
-  "/api/query/crm-conversation-messages": [
+  "/api/query/contacts?companyId=9": [contact],
+  "/api/query/crm-conversations?companyId=9": [conversation],
+  "/api/query/crm-conversation-messages?companyId=9": [
     { ...message, id: 1, body: "counted RWF 485,000" },
     { ...message, id: 2, body: "closed", providerMessageId: "wamid.updated" },
     { ...message, id: 3, body: "outgoing", direction: "outbound" },
@@ -40,6 +43,7 @@ async function setup() {
   rows.mockImplementation(async (path: string) => data[path] ?? [])
   const client = new QueryClient()
   client.setQueryData(["contacts", "7"], [{ ...contact, name: "stale-name" }])
+  client.setQueryData(["contacts", "7", "company", "9"], [{ ...contact, name: "stale-name" }])
   const content = (scopeKey: string) => (
     <QueryClientProvider client={client}>
       <WhatsAppTools><WhatsAppInboxDialog {...scope} scopeKey={scopeKey} /></WhatsAppTools>

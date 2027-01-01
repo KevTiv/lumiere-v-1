@@ -135,7 +135,7 @@ export function useSalesData({
   const deliveryPriceRules = deliveryPriceRulesRead.rows;
   const shippingMethodsRead = moduleCollection(useShippingMethods(orgId, props.initialShippingMethods));
   const shippingMethods = shippingMethodsRead.rows;
-  const posPaymentMethodsRead = moduleCollection(usePosPaymentMethods(orgId, props.initialPosPaymentMethods));
+  const posPaymentMethodsRead = moduleCollection(usePosPaymentMethods(operatingCompanyId, props.initialPosPaymentMethods));
   const posPaymentMethods = posPaymentMethodsRead.rows;
   const loyaltyProgramsRead = moduleCollection(usePosLoyaltyPrograms(orgId, props.initialLoyaltyPrograms));
   const loyaltyPrograms = loyaltyProgramsRead.rows;
