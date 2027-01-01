@@ -111,6 +111,10 @@ test("timestampToIso returns ISO string for STDB timestamp", () => {
   assert.equal(iso, "2024-09-05T00:00:00.000Z")
 })
 
+test("timestampToIso preserves ISO string timestamps", () => {
+  assert.equal(timestampToIso("2024-09-05T00:00:00Z"), "2024-09-05T00:00:00.000Z")
+})
+
 test("timestampToIso returns epoch for null", () => {
   assert.equal(timestampToIso(null), "1970-01-01T00:00:00.000Z")
 })

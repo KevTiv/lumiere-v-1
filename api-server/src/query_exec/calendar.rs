@@ -107,6 +107,11 @@ pub(super) fn redact_audit_details(rows: &mut [Value]) {
                     *value = Value::Null;
                 }
             }
+            for key in ["changedFields", "changed_fields"] {
+                if let Some(value) = row.get_mut(key) {
+                    *value = Value::Array(Vec::new());
+                }
+            }
         }
     }
 }
@@ -161,6 +166,17 @@ mod tests {
         );
         assert!(rows[1]["old_values"].is_null());
         assert_eq!(rows[2]["oldValues"], "unchanged");
+
+        let mut named = vec![
+            json!({"table_name":"calendar_event","changed_fields":["privacy"],"user_identity":"0xab"}),
+            json!({"table_name":"sale_order","changed_fields":["state"]}),
+        ];
+        redact_audit_details(&mut named);
+        assert_eq!(
+            named[0],
+            json!({"table_name":"calendar_event","changed_fields":[],"user_identity":"0xab"})
+        );
+        assert_eq!(named[1]["changed_fields"], json!(["state"]));
     }
 
     #[test]

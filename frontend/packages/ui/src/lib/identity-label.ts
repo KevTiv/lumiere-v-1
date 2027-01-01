@@ -3,12 +3,17 @@
 export function identityToHex(value: unknown): string {
   if (value == null) return ""
   if (typeof value === "string") return value.trim().toLowerCase()
-  if (typeof value === "object" && value !== null) {
+  if (Array.isArray(value)) {
+    return value.length === 1 ? identityToHex(value[0]) : ""
+  }
+  if (typeof value === "object") {
     if ("toHex" in value) {
       const th = (value as { toHex: () => { toString: () => string } }).toHex
       if (typeof th === "function") return th.call(value).toString().toLowerCase()
     }
-    if ("some" in value) return identityToHex((value as { some: unknown }).some)
+    if (Object.prototype.hasOwnProperty.call(value, "some")) {
+      return identityToHex((value as { some: unknown }).some)
+    }
   }
   return String(value).trim().toLowerCase()
 }

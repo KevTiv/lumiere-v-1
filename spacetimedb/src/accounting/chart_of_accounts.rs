@@ -391,6 +391,9 @@ pub fn update_account_account_type(
         .find(&type_id)
         .ok_or("Account type not found")?;
 
+    if account_type.organization_id != organization_id {
+        return Err("Account type does not belong to this organization".to_string());
+    }
     if let Some(cid) = account_type.company_id {
         if cid != scope_company {
             return Err("Account type does not belong to this company".to_string());

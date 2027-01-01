@@ -61,7 +61,7 @@ async function openActivity(page: Page, module: string, companyId: string, check
     const event = changes.getByTestId(`record-change-${firstEvent.id}`)
     await expect(event.locator("time")).toHaveAttribute("datetime", firstEvent.occurredAt)
     if (checkEventLink) {
-      const details = event.locator(":scope > details")
+      const details = event.locator("details").first()
       await details.locator(":scope > summary").click()
       const exact = await activityPage(page, requestPath,
         () => event.getByRole("link", { name: "Open change", exact: true }).click(), firstEvent.id)

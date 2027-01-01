@@ -30,9 +30,10 @@ pub use params::*;
 pub use tables::*;
 
 pub(crate) use loaders::{
-    product_requires_stock, require_location_in_org, require_picking_in_company,
-    require_product_in_org, require_warehouse_in_org_and_company, resolve_customer_stock_location,
-    resolve_supplier_stock_location, resolve_warehouse_stock_location,
+    product_requires_stock, require_active_partner_in_org, require_location_in_org,
+    require_picking_in_company, require_product_in_org, require_warehouse_in_org_and_company,
+    resolve_customer_stock_location, resolve_supplier_stock_location,
+    resolve_warehouse_stock_location,
 };
 pub(crate) use moves::create_stock_move_internal;
 pub(super) use moves::create_stock_move_system;

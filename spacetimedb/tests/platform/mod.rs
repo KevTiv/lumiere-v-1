@@ -5,6 +5,7 @@ mod document_templates_test;
 mod knowledge_guides_test;
 mod platform_smoke;
 pub(crate) mod record_creation_test;
+mod cross_tenant_record_test;
 mod tenant_isolation_test;
 
 use spacetimedb::ReducerContext;
@@ -144,6 +145,8 @@ pub fn run_tenant_isolation_tests(ctx: &ReducerContext) -> Result<(), String> {
         .map_err(|e| format!("cross_tenant_scope: {e}"))?;
     tenant_isolation_test::test_adversarial_tenant_command_matrix(ctx)
         .map_err(|e| format!("adversarial_command_matrix: {e}"))?;
+    cross_tenant_record_test::test_foreign_record_ids_are_rejected(ctx)
+        .map_err(|e| format!("foreign_record_ids: {e}"))?;
     tenant_isolation_test::test_audit_log_append_only(ctx)
         .map_err(|e| format!("audit_append_only: {e}"))?;
     tenant_isolation_test::test_platform_bindings_and_reference_isolation(ctx)
