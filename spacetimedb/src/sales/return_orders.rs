@@ -731,6 +731,9 @@ pub fn create_credit_note_from_return_order(
         .id()
         .find(&params.journal_id)
         .ok_or("Journal not found")?;
+    if journal.organization_id != organization_id || journal.company_id != company_id {
+        return Err("Journal does not belong to this company".to_string());
+    }
 
     let company = ctx
         .db

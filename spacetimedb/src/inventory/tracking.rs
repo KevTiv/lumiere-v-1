@@ -1093,6 +1093,10 @@ pub fn run_traceability_report(
 
     check_permission(ctx, organization_id, "stock_traceability_report", "write")?;
 
+    if report.organization_id != organization_id {
+        return Err("Report does not belong to this organization".to_string());
+    }
+
     if report.state != "draft" {
         return Err("Report must be in draft state to run".to_string());
     }

@@ -360,7 +360,7 @@ pub fn stage_bank_statement_import(
         .id()
         .find(&journal_id)
         .ok_or("Journal not found")?;
-    if journal.company_id != company_id {
+    if journal.organization_id != organization_id || journal.company_id != company_id {
         return Err("Journal does not belong to the specified company".to_string());
     }
 
@@ -773,7 +773,7 @@ pub fn create_account_bank_statement(
         .find(&journal_id)
         .ok_or("Journal not found")?;
 
-    if journal.company_id != company_id {
+    if journal.organization_id != organization_id || journal.company_id != company_id {
         return Err("Journal does not belong to the specified company".to_string());
     }
 
@@ -2678,7 +2678,7 @@ pub fn create_account_reconciliation_widget(
             .find(line_id)
             .ok_or(format!("Move line {} not found", line_id))?;
 
-        if line.company_id != company_id {
+        if line.organization_id != organization_id || line.company_id != company_id {
             return Err(format!(
                 "Move line {} does not belong to the specified company",
                 line_id
@@ -2753,7 +2753,7 @@ pub fn update_account_reconciliation_widget(
         .find(&widget_id)
         .ok_or("Widget not found")?;
 
-    if widget.company_id != company_id {
+    if widget.organization_id != organization_id || widget.company_id != company_id {
         return Err("Record does not belong to this company".to_string());
     }
 
@@ -2854,7 +2854,7 @@ pub fn delete_account_reconciliation_widget(
         .find(&widget_id)
         .ok_or("Widget not found")?;
 
-    if widget.company_id != company_id {
+    if widget.organization_id != organization_id || widget.company_id != company_id {
         return Err("Record does not belong to this company".to_string());
     }
 
@@ -2912,6 +2912,9 @@ pub fn apply_reconciliation_rules(
         .id()
         .find(&line.statement_id)
         .ok_or("Parent statement not found")?;
+    if line.organization_id != organization_id || statement.organization_id != organization_id {
+        return Err("Statement line does not belong to this organization".to_string());
+    }
 
     let history_before = ctx
         .db

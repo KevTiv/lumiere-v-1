@@ -5,7 +5,9 @@ import type { BusinessHistoryCoverage, BusinessHistoryEntry } from "@lumiere/que
 import { toCamelCase } from "@lumiere/erp-shared/row-values";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { ActivityTimeline, ActivityTimelineItem, dayHeading } from "../components/activity-timeline";
 import { Button } from "../components/button";
+import { activityKind } from "../lib/audit-log-model";
 import { useEntityLabels } from "../lib/entity-labels-context";
 import { humanizeEnumValue } from "../lib/entity-row-values";
 import { cn } from "../lib/utils";
@@ -248,19 +250,20 @@ export function RecordChangeHistory({
           {variant === "accounting" ? (hasMore ? t("recordChanges.emptyPage") : t("recordChanges.empty")) : (hasMore ? t("businessHistory.emptyPage") : t("businessHistory.empty"))}
         </p>
       ) : (
-        <ol className="min-w-0 divide-y divide-border rounded-(--panel-radius) border border-border bg-card">
-          {entries.map((entry) => (
-            <li
+        <ActivityTimeline>
+          {entries.map((entry, index) => (
+            <ActivityTimelineItem
               key={entry.id}
+              kind={activityKind(entry.operation)}
+              day={dayHeading(new Date(entry.occurredAt), entries[index - 1] && new Date(entries[index - 1]!.occurredAt), locale)}
               id={`history-event-${variant}-${entry.id}`}
-              className="min-w-0"
               data-testid={`record-change-${entry.id}`}
             >
               <details
-                className="group/event min-w-0"
+                className="group/event min-w-0 rounded-(--panel-radius) border border-transparent open:border-border open:bg-card"
                 ref={entry.id === selectedEventId ? openSelectedEvent : undefined}
               >
-                <summary className="flex min-w-0 cursor-pointer list-none items-start gap-2 rounded-lg p-(--panel-padding) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-w-0 cursor-pointer list-none items-start gap-2 rounded-(--panel-radius) px-2 py-1 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                   <span aria-hidden="true" className="flex h-lh shrink-0 items-center">
                     <ChevronRight className="size-4 text-muted-foreground transition-transform group-open/event:rotate-90 motion-reduce:transition-none rtl:-scale-x-100 rtl:group-open/event:rotate-90" />
                   </span>
@@ -315,9 +318,9 @@ export function RecordChangeHistory({
                   </details>
                 </div>
               </details>
-            </li>
+            </ActivityTimelineItem>
           ))}
-        </ol>
+        </ActivityTimeline>
       )}
       {hasMore && onLoadMore && (
         <Button

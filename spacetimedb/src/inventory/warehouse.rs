@@ -611,7 +611,7 @@ pub fn delete_warehouse(
 
     check_permission(ctx, organization_id, "warehouse", "delete")?;
 
-    if warehouse.company_id != company_id {
+    if warehouse.organization_id != organization_id || warehouse.company_id != company_id {
         return Err("Warehouse does not belong to this company".to_string());
     }
 
@@ -851,6 +851,10 @@ pub fn delete_stock_location(
 
     check_permission(ctx, organization_id, "stock_location", "delete")?;
 
+    if location.organization_id != organization_id {
+        return Err("Location does not belong to this organization".to_string());
+    }
+
     if !location.child_ids.is_empty() {
         return Err("Cannot delete location with child locations".to_string());
     }
@@ -863,7 +867,13 @@ pub fn delete_stock_location(
     });
 
     if let Some(pid) = location.location_id {
-        if let Some(mut parent) = ctx.db.stock_location().id().find(&pid) {
+        if let Some(mut parent) = ctx
+            .db
+            .stock_location()
+            .id()
+            .find(&pid)
+            .filter(|parent| parent.organization_id == organization_id)
+        {
             parent.child_ids.retain(|&id| id != location_id);
             ctx.db.stock_location().id().update(parent);
         }
@@ -961,6 +971,10 @@ pub fn update_stock_route(
 
     check_permission(ctx, organization_id, "stock_route", "write")?;
 
+    if route.organization_id != organization_id {
+        return Err("Route does not belong to this organization".to_string());
+    }
+
     ctx.db.stock_route().id().update(StockRoute {
         name: params.name.unwrap_or_else(|| route.name.clone()),
         sequence: params.sequence.unwrap_or(route.sequence),
@@ -1014,6 +1028,10 @@ pub fn delete_stock_route(
 
     check_permission(ctx, organization_id, "stock_route", "delete")?;
 
+    if route.organization_id != organization_id {
+        return Err("Route does not belong to this organization".to_string());
+    }
+
     if !route.rule_ids.is_empty() {
         return Err("Cannot delete route with associated rules".to_string());
     }
@@ -1060,6 +1078,49 @@ pub fn create_stock_rule(
         return Err("Rule name cannot be empty".to_string());
     }
 
+    if let Some(company_id) = params.company_id {
+        require_company_in_organization(ctx, organization_id, company_id)?;
+    }
+    for location_id in [
+        Some(params.location_dest_id),
+        params.location_src_id,
+        params.location_id,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        require_location_in_org(ctx, organization_id, location_id)?;
+    }
+    for warehouse_id in [params.warehouse_id, params.propagate_warehouse_id]
+        .into_iter()
+        .flatten()
+    {
+        let warehouse = ctx
+            .db
+            .warehouse()
+            .id()
+            .find(&warehouse_id)
+            .ok_or("Warehouse not found")?;
+        if warehouse.organization_id != organization_id {
+            return Err("Warehouse does not belong to this organization".to_string());
+        }
+    }
+    let route = match params.route_id {
+        Some(route_id) => {
+            let route = ctx
+                .db
+                .stock_route()
+                .id()
+                .find(&route_id)
+                .ok_or("Route not found")?;
+            if route.organization_id != organization_id {
+                return Err("Route does not belong to this organization".to_string());
+            }
+            Some(route)
+        }
+        None => None,
+    };
+
     let rule = ctx.db.stock_rule().insert(StockRule {
         id: 0,
         organization_id,
@@ -1089,11 +1150,9 @@ pub fn create_stock_rule(
         metadata: params.metadata,
     });
 
-    if let Some(rid) = params.route_id {
-        if let Some(mut route) = ctx.db.stock_route().id().find(&rid) {
-            route.rule_ids.push(rule.id);
-            ctx.db.stock_route().id().update(route);
-        }
+    if let Some(mut route) = route {
+        route.rule_ids.push(rule.id);
+        ctx.db.stock_route().id().update(route);
     }
 
     write_business_audit(
@@ -1132,6 +1191,10 @@ pub fn update_stock_rule(
         .ok_or("Rule not found")?;
 
     check_permission(ctx, organization_id, "stock_rule", "write")?;
+
+    if rule.organization_id != organization_id {
+        return Err("Rule does not belong to this organization".to_string());
+    }
 
     ctx.db.stock_rule().id().update(StockRule {
         name: params.name.unwrap_or_else(|| rule.name.clone()),
@@ -1180,8 +1243,18 @@ pub fn delete_stock_rule(
 
     check_permission(ctx, organization_id, "stock_rule", "delete")?;
 
+    if rule.organization_id != organization_id {
+        return Err("Rule does not belong to this organization".to_string());
+    }
+
     if let Some(rid) = rule.route_id {
-        if let Some(mut route) = ctx.db.stock_route().id().find(&rid) {
+        if let Some(mut route) = ctx
+            .db
+            .stock_route()
+            .id()
+            .find(&rid)
+            .filter(|route| route.organization_id == organization_id)
+        {
             route.rule_ids.retain(|&id| id != rule_id);
             ctx.db.stock_route().id().update(route);
         }
@@ -1295,17 +1368,17 @@ pub fn create_warehouse_3d_zone(
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "warehouse", "write")?;
 
-    ctx.db
+    let warehouse = ctx
+        .db
         .warehouse()
         .id()
         .find(&warehouse_id)
         .ok_or("Warehouse not found")?;
+    if warehouse.organization_id != organization_id {
+        return Err("Warehouse does not belong to this organization".to_string());
+    }
 
-    ctx.db
-        .stock_location()
-        .id()
-        .find(&location_id)
-        .ok_or("Stock location not found")?;
+    require_location_in_org(ctx, organization_id, location_id)?;
 
     let zone = ctx.db.warehouse_3d_zone().insert(Warehouse3DZone {
         id: 0,
@@ -1369,6 +1442,10 @@ pub fn update_warehouse_3d_zone(
 
     check_permission(ctx, organization_id, "warehouse", "write")?;
 
+    if zone.organization_id != organization_id {
+        return Err("3D zone does not belong to this organization".to_string());
+    }
+
     ctx.db.warehouse_3d_zone().id().update(Warehouse3DZone {
         display_type: params
             .display_type
@@ -1416,6 +1493,10 @@ pub fn delete_warehouse_3d_zone(
         .ok_or("3D zone not found")?;
 
     check_permission(ctx, organization_id, "warehouse", "delete")?;
+
+    if zone.organization_id != organization_id {
+        return Err("3D zone does not belong to this organization".to_string());
+    }
 
     ctx.db.warehouse_3d_zone().id().update(Warehouse3DZone {
         is_active: false,

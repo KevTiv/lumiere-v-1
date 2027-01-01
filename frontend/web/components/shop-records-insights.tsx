@@ -11,7 +11,7 @@ import type { BarChartWidget, RankedBarsWidget } from "@lumiere/ui/lib/dashboard
 import { currencyCodeMap } from "@lumiere/ui/lib/kpi-tiles"
 import { mergeModuleStates, moduleCollection } from "@lumiere/ui/lib/module-data-state"
 import { workspaceStyles } from "@lumiere/ui/lib/workspace-styles"
-import { DashboardWidgetRenderer } from "../../packages/ui/src/pages/dashboard-widget-renderer"
+import { DashboardWidgetRenderer } from "@lumiere/ui/pages/dashboard-widget-renderer"
 import { apiFetch } from "../lib/api-fetch"
 import { buildShopRecords, parseShopRecords, type ShopMoney, type ShopRecords } from "../lib/shop-records-model"
 import { useHistoryPeriod } from "../lib/use-history-period"

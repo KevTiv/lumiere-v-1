@@ -285,6 +285,7 @@ function backendPermissionEquivalents(resource: string, action: string): string[
   }
 
   if (resource === "admin:audit-log") {
+    if (action === "manage") return ["audit_log:*", "audit_rule:*"]
     return [`audit_log:${writeAction}`]
   }
 

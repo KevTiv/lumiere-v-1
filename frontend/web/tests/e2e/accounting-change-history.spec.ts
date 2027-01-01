@@ -169,7 +169,7 @@ test.describe("Accounting trusted change history", { tag: ["@p0", "@finance-hist
     await page.getByTestId("invoice-tab-changes").click()
     const entry = page.getByTestId(`record-change-${eventId}`)
     await expect(entry).toBeVisible({ timeout: 30_000 })
-    await entry.locator(":scope > details > summary").click()
+    await entry.locator("details").first().locator(":scope > summary").click()
     await expect(entry.getByTestId("record-change-before").filter({ hasText: beforeName })).toBeVisible()
     await expect(entry.getByTestId("record-change-before").filter({ hasText: beforeName })).toHaveText(beforeName)
     await expect(entry.getByTestId("record-change-after").filter({ hasText: afterName })).toBeVisible()

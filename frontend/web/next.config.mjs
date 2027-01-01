@@ -47,7 +47,15 @@ const nextConfig = {
   async headers() {
     return [{
       source: '/:path*',
-      headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
+      headers: [
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+        // Browsers ignore HSTS over plain HTTP, so local development is unaffected.
+        { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        // Only our own pages may frame the app (document previews do).
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+      ],
     }]
   },
   async rewrites() {

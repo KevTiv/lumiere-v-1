@@ -697,8 +697,7 @@ pub fn test_audit_authorization(ctx: &ReducerContext) -> Result<(), String> {
 
     // Test: Log event for org user is member of
     log::info!("TEST: Logging event as member...");
-    // Note: This would normally require membership check
-    // The log_audit_event checks if sender is member or superuser
+    // log_audit_event requires audit_rule:create permission (held by test superuser)
     log_audit_event(
         ctx,
         org.id,

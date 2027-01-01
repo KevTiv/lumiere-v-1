@@ -77,8 +77,8 @@ export function compatNumberToDate(raw: unknown): Date | null {
 /**
  * Decode a timestamp to an ISO string.
  *
- * Tries SpacetimeDB Timestamp object first, then falls back to the
- * compatibility numeric adapter. Always returns a string (epoch ISO
+ * Tries SpacetimeDB Timestamp object first, then the compatibility numeric
+ * adapter, then ISO 8601 strings. Always returns a string (epoch ISO
  * for null/invalid) to match the existing audit-log contract.
  */
 export function timestampToIso(raw: unknown): string {
@@ -86,6 +86,6 @@ export function timestampToIso(raw: unknown): string {
   // its legacy unit threshold. Keep that oddity out of typed entity adapters.
   const date = raw instanceof Date
     ? compatNumberToDate(raw.getTime())
-    : stdbTimestampToDate(raw) ?? compatNumberToDate(raw)
+    : stdbTimestampToDate(raw) ?? compatNumberToDate(raw) ?? (typeof raw === "string" ? isoToDate(raw) : null)
   return (date ?? new Date(0)).toISOString()
 }

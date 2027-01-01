@@ -8,7 +8,6 @@
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 
 use crate::core::reconstruction::require_writes_unfenced;
-use crate::core::users::{find_user_profile_for_organization, user_organization};
 use crate::helpers::check_permission;
 
 // ============================================================================
@@ -116,18 +115,9 @@ pub fn log_audit_event(
     params: LogAuditEventParams,
 ) -> Result<(), String> {
     require_writes_unfenced(ctx, organization_id)?;
-    // Either a member of the org or a superuser may log events
-    let is_member = ctx.db.user_organization().iter().any(|uo| {
-        uo.user_identity == ctx.sender() && uo.organization_id == organization_id && uo.is_active
-    });
-
-    let is_su = find_user_profile_for_organization(ctx, ctx.sender(), organization_id)
-        .map(|u| u.is_superuser)
-        .unwrap_or(false);
-
-    if !is_member && !is_su {
-        return Err("Not authorized to log events for this organization".to_string());
-    }
+    // Entries are caller-authored, so ordinary membership is not enough: only
+    // people trusted to administer auditing may add them.
+    check_permission(ctx, organization_id, "audit_rule", "create")?;
 
     ctx.db.audit_log().insert(AuditLog {
         id: 0,

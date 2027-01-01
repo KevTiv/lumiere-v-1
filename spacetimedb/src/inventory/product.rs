@@ -18,9 +18,10 @@ use crate::core::persistence::{record_organization_commit, OrganizationCommitInp
 use spacetimedb::{Identity, ReducerContext, SpacetimeType, Table, Timestamp};
 use std::collections::HashSet;
 
-use crate::core::reference::uom;
+use crate::core::reference::{require_active_currency_for_organization, uom};
 use crate::helpers::{check_permission, AuditLogParams};
 use crate::inventory::product_category::product_category;
+use crate::inventory::stock::{require_active_partner_in_org, require_product_in_org};
 use lumiere_policy_core::catalog_sku::{self, Assignment};
 use serde_json;
 
@@ -1409,6 +1410,15 @@ pub fn create_product_supplier_info(
     params: CreateProductSupplierInfoParams,
 ) -> Result<(), String> {
     check_permission(ctx, organization_id, "product_supplier_info", "create")?;
+
+    require_active_partner_in_org(ctx, organization_id, params.partner_id)?;
+    for product_id in [params.product_tmpl_id, params.product_id]
+        .into_iter()
+        .flatten()
+    {
+        require_product_in_org(ctx, organization_id, product_id)?;
+    }
+    require_active_currency_for_organization(ctx, organization_id, params.currency_id)?;
 
     let supplier_info = ctx.db.product_supplier_info().insert(ProductSupplierInfo {
         id: 0,
