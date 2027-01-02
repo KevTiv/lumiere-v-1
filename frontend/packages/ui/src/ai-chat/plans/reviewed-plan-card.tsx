@@ -269,6 +269,7 @@ export function ReviewedPlanCard({
                             type="button"
                             size="sm"
                             variant="outline"
+                            className="h-auto max-w-full whitespace-normal py-1.5 text-left"
                             disabled={busy || !onSelectChoice}
                             onClick={() =>
                               onSelectChoice?.(step.stepId, candidate.candidateId)

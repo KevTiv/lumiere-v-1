@@ -1,11 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { Moon, Shield, Sparkles, Sun, Truck } from "lucide-react"
+import { Moon, PanelRightClose, PanelRightOpen, Shield, Sparkles, Sun, Truck } from "lucide-react"
+import { useTranslation } from "@lumiere/i18n"
 import {
   Button,
   DashboardGrid,
   DashboardHeader,
+  DashboardSidebar,
+  DashboardWorkspace,
   PeriodCloseChecklist,
   ProcessBranch,
   ProcessCard,
@@ -16,12 +19,16 @@ import {
   ProcessViewToggle,
   type ProcessViewMode,
 } from "@lumiere/ui"
+import { WorkspaceNav } from "@lumiere/ui/pages/workspace-nav"
+import { Tabs, TabsContent } from "@lumiere/ui/components/tabs"
+import type { ModuleTab } from "@lumiere/ui/lib/module-types"
 import { RBACProvider } from "@lumiere/ui/lib/rbac-context"
 import { WorkspaceProfileProvider } from "@lumiere/ui/lib/workspace-profile-context"
 import { ReviewedPlanCard } from "@/components/ai-chat/plans/reviewed-plan-card"
 import type { ReviewedPlanCardData } from "@/components/ai-chat/plans/reviewed-plan-view-model"
-import { OwnerControlLoop } from "../(modules)/overview/owner-control-loop"
+import { accountingWorkspaceNavigation } from "@/lib/accounting-workspace-navigation"
 import { dashboardConfigs } from "@/lib/dashboard-config"
+import { OwnerControlLoop } from "../(modules)/overview/owner-control-loop"
 
 const ts = (iso: string) => ({
   microsSinceUnixEpoch: BigInt(Date.parse(`${iso}T00:00:00.000Z`)) * 1000n,
@@ -197,7 +204,7 @@ function initialSamplePlan(): ReviewedPlanCardData {
   }
 }
 
-type PreviewTab = "overview" | "accounting" | "ai-plan" | "workflows"
+type PreviewPage = "overview" | "accounting" | "workflows"
 
 function WorkflowsPreview() {
   const [workflowView, setWorkflowView] = useState<ProcessViewMode>("tree")
@@ -311,11 +318,93 @@ function WorkflowsPreview() {
   )
 }
 
-/** The server page owns admission; interactive sample widgets stay client-owned. */
+function AccountingModuleSurface({
+  onSelectPeriodTab,
+}: {
+  onSelectPeriodTab?: () => void
+}) {
+  const { t } = useTranslation()
+  const navigation = accountingWorkspaceNavigation(t)
+  const tabs: ModuleTab[] = [...navigation.workspaces, ...(navigation.overflow ?? [])].flatMap(
+    (workspace) =>
+      workspace.tabIds.map((id) => ({
+        id,
+        label:
+          id === "dashboard"
+            ? "Overview"
+            : id
+                .split("-")
+                .map((word) => word[0]!.toUpperCase() + word.slice(1))
+                .join(" "),
+        type: "custom",
+      })),
+  )
+  const [activeTab, setActiveTab] = useState("period-close")
+
+  return (
+    <div className="space-y-4">
+      <DashboardHeader
+        title="Accounting"
+        description="Financial overview, reconciliations, and month-end close"
+      />
+      <Tabs
+        value={activeTab}
+        onValueChange={(next) => {
+          setActiveTab(next)
+          if (next === "period-close") onSelectPeriodTab?.()
+        }}
+        className="flex flex-col"
+      >
+        <WorkspaceNav
+          moduleId="accounting"
+          tabs={tabs}
+          config={navigation}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          hrefForTab={(id) => `/dashboard-preview?module=accounting&tab=${id}`}
+        />
+        <TabsContent value="period-close" className="mt-4">
+          <PeriodCloseChecklist
+            organizationId={1n}
+            companyId={1n}
+            companyLabel="Lumière AG · Main Entity"
+            fiscalYears={SAMPLE_FISCAL_YEARS}
+            accountPeriods={SAMPLE_PERIODS}
+            moves={SAMPLE_MOVES}
+            bankStatements={SAMPLE_BANK_STATEMENTS}
+            bankStatementLines={SAMPLE_BANK_LINES}
+            financialReports={SAMPLE_FINANCIAL_REPORTS}
+            onNavigateToTab={setActiveTab}
+          />
+        </TabsContent>
+        {tabs
+          .filter((tab) => tab.id !== "period-close")
+          .map((tab) => (
+            <TabsContent key={tab.id} value={tab.id} className="mt-4">
+              <div className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-sm text-muted-foreground">
+                Previewing <strong className="text-foreground">{tab.label}</strong> tab — switch back to{" "}
+                <button
+                  type="button"
+                  className="text-primary underline underline-offset-4"
+                  onClick={() => setActiveTab("period-close")}
+                >
+                  Period Close
+                </button>{" "}
+                to inspect the ProcessTree checklist.
+              </div>
+            </TabsContent>
+          ))}
+      </Tabs>
+    </div>
+  )
+}
+
+/** Full Lumière workspace shell preview rendering live Wave 1 module components in situ. */
 export function DashboardPreviewClient() {
   const config = dashboardConfigs.sales
   const [darkMode, setDarkMode] = useState(true)
-  const [tab, setTab] = useState<PreviewTab>("overview")
+  const [page, setPage] = useState<PreviewPage>("accounting")
+  const [assistantOpen, setAssistantOpen] = useState(true)
   const [plan, setPlan] = useState<ReviewedPlanCardData>(() => initialSamplePlan())
 
   const handleSelectChoice = (stepId: string, candidateId: string) => {
@@ -349,13 +438,6 @@ export function DashboardPreviewClient() {
     }))
   }
 
-  const tabs: Array<{ id: PreviewTab; label: string }> = [
-    { id: "overview", label: "Overview · Finance Queue" },
-    { id: "accounting", label: "Accounting · Period Close" },
-    { id: "ai-plan", label: "AI Reviewed Plan" },
-    { id: "workflows", label: "Workflows · Tree & Timeline" },
-  ]
-
   return (
     <div
       data-preview-mode={darkMode ? "dark" : "light"}
@@ -363,11 +445,65 @@ export function DashboardPreviewClient() {
     >
       <RBACProvider useDefaultFixtures>
         <WorkspaceProfileProvider value="finance-alpha">
-          <main className="mx-auto max-w-6xl space-y-6 p-6 sm:p-8">
-            <DashboardHeader
-              title="Lumière ProcessTree · Live Module Preview"
-              description="Real Phase 1 & Wave 1 components rendered with Quiet Precision tokens"
-              primaryAction={
+          <DashboardWorkspace
+            onOpenSearch={() => {}}
+            userProfile={{ name: "Kevin Tivert", email: "finance@lumiere.ch" }}
+            sidebar={<DashboardSidebar onOpenAIChat={() => setAssistantOpen((prev) => !prev)} />}
+            headerTools={
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-xs" role="tablist" aria-label="Module page preview">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={page === "accounting"}
+                    data-testid="preview-tab-accounting"
+                    onClick={() => setPage("accounting")}
+                    className={`rounded-sm px-2.5 py-1 font-medium transition-colors ${page === "accounting" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    Accounting
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={page === "overview"}
+                    data-testid="preview-tab-overview"
+                    onClick={() => setPage("overview")}
+                    className={`rounded-sm px-2.5 py-1 font-medium transition-colors ${page === "overview" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    Overview
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={page === "workflows"}
+                    data-testid="preview-tab-workflows"
+                    onClick={() => setPage("workflows")}
+                    className={`rounded-sm px-2.5 py-1 font-medium transition-colors ${page === "workflows" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    Workflows
+                  </button>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAssistantOpen((prev) => !prev)}
+                  data-testid="preview-assistant-toggle"
+                >
+                  {assistantOpen ? (
+                    <>
+                      <PanelRightClose className="mr-1.5 size-3.5" aria-hidden="true" />
+                      Hide AI dock
+                    </>
+                  ) : (
+                    <>
+                      <PanelRightOpen className="mr-1.5 size-3.5" aria-hidden="true" />
+                      AI dock
+                    </>
+                  )}
+                </Button>
+
                 <Button
                   type="button"
                   variant="outline"
@@ -378,76 +514,72 @@ export function DashboardPreviewClient() {
                   {darkMode ? (
                     <>
                       <Sun className="mr-1.5 size-3.5" aria-hidden="true" />
-                      Light mode
+                      Light
                     </>
                   ) : (
                     <>
                       <Moon className="mr-1.5 size-3.5" aria-hidden="true" />
-                      Dark mode
+                      Dark
                     </>
                   )}
                 </Button>
-              }
-            />
+              </div>
+            }
+          >
+            <div
+              className="grid gap-6 lg:grid-cols-12 items-start"
+              data-testid="process-tree-preview-gallery"
+            >
+              <div className={assistantOpen ? "lg:col-span-8 min-w-0 space-y-6" : "lg:col-span-12 min-w-0 space-y-6"}>
+                {page === "accounting" ? <AccountingModuleSurface /> : null}
 
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-divider pb-2" role="tablist" aria-label="Module preview tabs">
-              {tabs.map((item) => (
-                <Button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.id}
-                  variant={tab === item.id ? "default" : "ghost"}
-                  size="sm"
-                  onClick={() => setTab(item.id)}
-                  data-testid={`preview-tab-${item.id}`}
+                {page === "overview" ? (
+                  <div className="space-y-6">
+                    <DashboardHeader
+                      title="Overview"
+                      description="Company health, open finance work, and live operational queues"
+                    />
+                    <OwnerControlLoop
+                      overdueInvoices={0}
+                      unreconciledPayments={2}
+                      lowStockProducts={9}
+                      pendingMessageApprovals={0}
+                      draftBills={3}
+                      expenseApprovals={1}
+                      companyReady
+                    />
+                    <DashboardGrid sections={config.sections} />
+                  </div>
+                ) : null}
+
+                {page === "workflows" ? (
+                  <div className="space-y-6">
+                    <DashboardHeader
+                      title="Workflows"
+                      description="Live multi-branch approvals and parallel execution traces"
+                    />
+                    <WorkflowsPreview />
+                  </div>
+                ) : null}
+              </div>
+
+              {assistantOpen ? (
+                <aside
+                  aria-label="AI Assistant Reviewed Plan"
+                  className="lg:col-span-4 min-w-0 space-y-3 rounded-(--panel-radius) border border-border bg-card/50 p-4"
                 >
-                  {item.label}
-                </Button>
-              ))}
-            </div>
-
-            <div className="space-y-6" data-testid="process-tree-preview-gallery">
-              {tab === "overview" ? (
-                <div className="space-y-4">
-                  <OwnerControlLoop
-                    overdueInvoices={0}
-                    unreconciledPayments={2}
-                    lowStockProducts={9}
-                    pendingMessageApprovals={0}
-                    draftBills={3}
-                    expenseApprovals={1}
-                    companyReady
-                  />
-                  <WorkflowsPreview />
-                </div>
-              ) : null}
-
-              {tab === "accounting" ? (
-                <PeriodCloseChecklist
-                  organizationId={1n}
-                  companyId={1n}
-                  companyLabel="Lumière AG · Main Entity"
-                  fiscalYears={SAMPLE_FISCAL_YEARS}
-                  accountPeriods={SAMPLE_PERIODS}
-                  moves={SAMPLE_MOVES}
-                  bankStatements={SAMPLE_BANK_STATEMENTS}
-                  bankStatementLines={SAMPLE_BANK_LINES}
-                  financialReports={SAMPLE_FINANCIAL_REPORTS}
-                  onNavigateToTab={() => {}}
-                />
-              ) : null}
-
-              {tab === "ai-plan" ? (
-                <div className="max-w-3xl space-y-3">
-                  <div className="flex justify-end">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold text-foreground">AI Assistant</h2>
+                      <p className="text-xs text-muted-foreground">Active reviewed plan · checkpointed</p>
+                    </div>
                     <Button
                       type="button"
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
                       onClick={() => setPlan(initialSamplePlan())}
                     >
-                      Reset sample plan
+                      Reset
                     </Button>
                   </div>
                   <ReviewedPlanCard
@@ -463,16 +595,10 @@ export function DashboardPreviewClient() {
                       }))
                     }
                   />
-                </div>
+                </aside>
               ) : null}
-
-              {tab === "workflows" ? <WorkflowsPreview /> : null}
             </div>
-
-            <div className="pt-4 border-t border-divider">
-              <DashboardGrid sections={config.sections} />
-            </div>
-          </main>
+          </DashboardWorkspace>
         </WorkspaceProfileProvider>
       </RBACProvider>
     </div>
