@@ -281,8 +281,16 @@ wait_for_existing_success() {
           | .instances |= map(select(.status != "REMOVED" and .status != "REMOVING"))
           | select(.instances | length > 0 and all(.[]; .status == "RUNNING"))
         ' <<<"$snapshot")"; then
-          if [[ "$actual_status" == SUCCESS && "$(jq -r '.id' <<<"$deployment")" == "$actual_id" &&
-                ( "$status" == SKIPPED || "$actual_id" == "$deployment_id" ) ]]; then
+          local active_id all_skipped=false
+          active_id="$(jq -r '.id' <<<"$deployment")"
+          if [[ -z "$actual_id" ]] && jq -e '
+            type == "array" and length > 0 and all(.[]; .status == "SKIPPED")
+          ' >/dev/null <<<"$deployments"; then
+            all_skipped=true
+          fi
+          if [[ "$actual_status" == SUCCESS && "$active_id" == "$actual_id" &&
+                ( "$status" == SKIPPED || "$actual_id" == "$deployment_id" ) ]] ||
+             [[ "$all_skipped" == true && "$status" == SUCCESS && "$active_id" == "$deployment_id" ]]; then
             verify_runtime_region "$service" "$deployment" || return 1
             return
           fi
