@@ -1,11 +1,15 @@
 "use client"
 
 import { useState } from "react"
-import { FileText, Landmark, Lock, Receipt, Shield, Sparkles, Truck } from "lucide-react"
+import { Moon, PanelRightClose, PanelRightOpen, Shield, Sparkles, Sun, Truck } from "lucide-react"
+import { useTranslation } from "@lumiere/i18n"
 import {
   Button,
   DashboardGrid,
   DashboardHeader,
+  DashboardSidebar,
+  DashboardWorkspace,
+  PeriodCloseChecklist,
   ProcessBranch,
   ProcessCard,
   ProcessGroup,
@@ -15,87 +19,206 @@ import {
   ProcessViewToggle,
   type ProcessViewMode,
 } from "@lumiere/ui"
+import { WorkspaceNav } from "@lumiere/ui/pages/workspace-nav"
+import { Tabs, TabsContent } from "@lumiere/ui/components/tabs"
+import type { ModuleTab } from "@lumiere/ui/lib/module-types"
+import { RBACProvider } from "@lumiere/ui/lib/rbac-context"
+import { WorkspaceProfileProvider } from "@lumiere/ui/lib/workspace-profile-context"
+import { ReviewedPlanCard } from "@/components/ai-chat/plans/reviewed-plan-card"
+import type { ReviewedPlanCardData } from "@/components/ai-chat/plans/reviewed-plan-view-model"
+import { accountingWorkspaceNavigation } from "@/lib/accounting-workspace-navigation"
 import { dashboardConfigs } from "@/lib/dashboard-config"
+import { OwnerControlLoop } from "../(modules)/overview/owner-control-loop"
 
-function ProcessTreePreviewGallery() {
+const ts = (iso: string) => ({
+  microsSinceUnixEpoch: BigInt(Date.parse(`${iso}T00:00:00.000Z`)) * 1000n,
+})
+
+const SAMPLE_FISCAL_YEARS = [{ id: 1n, companyId: 1n, name: "FY 2026" }]
+
+const SAMPLE_PERIODS = [
+  {
+    id: 12n,
+    companyId: 1n,
+    name: "December 2026",
+    code: "2026-12",
+    dateFrom: ts("2026-12-01"),
+    dateTo: ts("2026-12-31"),
+    state: { tag: "Open" },
+  },
+  {
+    id: 11n,
+    companyId: 1n,
+    name: "November 2026",
+    code: "2026-11",
+    dateFrom: ts("2026-11-01"),
+    dateTo: ts("2026-11-30"),
+    state: { tag: "Closed" },
+  },
+]
+
+const SAMPLE_MOVES = [
+  {
+    id: 401n,
+    companyId: 1n,
+    name: "MISC/2026/0401",
+    date: ts("2026-12-18"),
+    state: { tag: "Draft" },
+  },
+  {
+    id: 402n,
+    companyId: 1n,
+    name: "BILL/2026/0402",
+    date: ts("2026-12-22"),
+    state: { tag: "Draft" },
+  },
+  {
+    id: 398n,
+    companyId: 1n,
+    name: "INV/2026/0398",
+    date: ts("2026-12-12"),
+    state: { tag: "Posted" },
+  },
+]
+
+const SAMPLE_BANK_STATEMENTS = [{ id: 7n, companyId: 1n, name: "UBS Operating · Dec 2026" }]
+
+const SAMPLE_BANK_LINES = [
+  {
+    id: 901n,
+    companyId: 1n,
+    statementId: 7n,
+    paymentRef: "Helvetia Retail · INV/2026/0398",
+    date: ts("2026-12-19"),
+    amount: 12400,
+    isReconciled: false,
+  },
+  {
+    id: 902n,
+    companyId: 1n,
+    statementId: 7n,
+    paymentRef: "UBS Monthly Wire Fee",
+    date: ts("2026-12-29"),
+    amount: -35,
+    isReconciled: false,
+  },
+]
+
+const SAMPLE_FINANCIAL_REPORTS = [
+  {
+    id: 51n,
+    companyId: 1n,
+    reportType: { tag: "TrialBalance" },
+    state: { tag: "Generated" },
+    dateFrom: ts("2026-12-01"),
+    dateTo: ts("2026-12-31"),
+  },
+]
+
+function initialSamplePlan(): ReviewedPlanCardData {
+  return {
+    planId: "plan_01J9X48",
+    flow: "purchasing",
+    title: "Reconcile & Post CloudHosting AG Bill",
+    summary: "Verify VAT, match supplier PO, confirm expense account, and post bill",
+    status: "awaiting_disambiguation",
+    currentStepIndex: 2,
+    checkpointSequence: 4,
+    steps: [
+      {
+        stepId: "step-1",
+        stepIndex: 0,
+        title: "Extract PDF & verify Swiss VAT",
+        description: "Verified CHE-114.289.012 MWST and 8.1% tax breakdown.",
+        kind: "read",
+        status: "completed",
+        affectedRecordCount: 1,
+        monetaryLabel: "CHF 2,840.00",
+        requiredPermissions: ["account_move:read"],
+        candidates: [],
+        requiresEscalationApprover: false,
+        recordLinks: [],
+      },
+      {
+        stepId: "step-2",
+        stepIndex: 1,
+        title: "Match supplier & budget headroom",
+        description: "Matched partner CloudHosting AG (#482) within Q4 IT budget.",
+        kind: "read",
+        status: "completed",
+        affectedRecordCount: 1,
+        requiredPermissions: ["res_partner:read"],
+        candidates: [],
+        requiresEscalationApprover: false,
+        recordLinks: [],
+      },
+      {
+        stepId: "step-3",
+        stepIndex: 2,
+        title: "Select expense GL account",
+        description: "Choose the ledger account for monthly hosting infrastructure charges.",
+        kind: "disambiguate",
+        status: "awaiting_disambiguation",
+        affectedRecordCount: 1,
+        monetaryLabel: "CHF 2,840.00",
+        requiredPermissions: ["account_move:write"],
+        disambiguationPrompt: "Pick the expense account for CloudHosting AG:",
+        candidates: [
+          {
+            candidateId: "acc-6410",
+            organizationId: 1,
+            companyId: 1,
+            entityType: "account",
+            recordId: 6410,
+            label: "Cloud Infrastructure & Hosting",
+            reference: "6410",
+          },
+          {
+            candidateId: "acc-6570",
+            organizationId: 1,
+            companyId: 1,
+            entityType: "account",
+            recordId: 6570,
+            label: "Software Subscriptions",
+            reference: "6570",
+          },
+        ],
+        requiresEscalationApprover: false,
+        recordLinks: [],
+      },
+      {
+        stepId: "step-4",
+        stepIndex: 3,
+        title: "Post vendor bill to General Ledger",
+        description: "Creates and posts the balanced vendor bill move with receipt evidence.",
+        kind: "write",
+        status: "pending",
+        affectedRecordCount: 1,
+        monetaryLabel: "CHF 2,840.00",
+        requiredPermissions: ["account_move:post"],
+        candidates: [],
+        requiresEscalationApprover: false,
+        recordLinks: [],
+      },
+    ],
+  }
+}
+
+type PreviewPage = "overview" | "accounting" | "workflows"
+
+function WorkflowsPreview() {
   const [workflowView, setWorkflowView] = useState<ProcessViewMode>("tree")
-  const [bankMatched, setBankMatched] = useState(false)
-
-  const closeReadyCount = bankMatched ? 3 : 2
-  const stillOpen = bankMatched ? "VAT return & lock" : "Bank reconciliation, VAT return & lock"
 
   return (
     <ProcessSection
-      title="ProcessTree & ProcessTimeline Preview"
-      meta="Sample operational workflows · interactive"
-      testId="process-tree-preview-gallery"
+      title="Workflows · Parallel Execution"
+      meta="Tree & Timeline companion views"
     >
       <ProcessCard>
         <ProcessGroup
-          monogram="A"
-          tone="category-1"
-          title="Accounting"
-          summary={bankMatched ? "1 step open in Dec close" : "2 steps open in Dec close"}
-          defaultOpen
-        >
-          <ProcessBranch
-            title="Close December 2026"
-            summary={`${closeReadyCount} of 4 ready, still open: ${stillOpen}`}
-          >
-            <ProcessStep
-              icon={<FileText />}
-              iconTone="category-4"
-              title="Draft journals"
-              detail="42 entries posted"
-              status="done"
-            />
-            <ProcessStep
-              icon={<Landmark />}
-              iconTone="category-1"
-              title="Bank reconciliation"
-              detail={bankMatched ? "UBS Operating 100% matched" : "14 unmatched statement lines"}
-              status={bankMatched ? "done" : "attention"}
-              statusLabel={bankMatched ? "Done" : "Review"}
-              defaultOpen={!bankMatched}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-muted-foreground">
-                  {bankMatched
-                    ? "All 14 lines reconciled and verified."
-                    : "12 exact invoice reference matches and 2 fee rules ready to apply."}
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={bankMatched ? "outline" : "default"}
-                  onClick={() => setBankMatched((prev) => !prev)}
-                >
-                  {bankMatched ? "Reset sample" : "Reconcile 14 lines"}
-                </Button>
-              </div>
-            </ProcessStep>
-            <ProcessStep
-              icon={<Receipt />}
-              iconTone="category-5"
-              title="Vendor bills"
-              detail="19 bills validated"
-              status="done"
-            />
-            <ProcessStep
-              icon={<Lock />}
-              iconTone={bankMatched ? "success" : "destructive"}
-              title="VAT return & lock"
-              detail={bankMatched ? "Ready to generate return" : "Waiting on bank reconciliation"}
-              status={bankMatched ? "attention" : "blocked"}
-              statusLabel={bankMatched ? "Ready" : "Blocked"}
-            />
-          </ProcessBranch>
-        </ProcessGroup>
-
-        <ProcessGroup
           monogram="P"
           tone="category-3"
-          title="Workflows · CapEx Approval"
+          title="Purchasing · CapEx Approval"
           summary="1 running · 1 of 3 ready"
           defaultOpen
         >
@@ -195,14 +318,289 @@ function ProcessTreePreviewGallery() {
   )
 }
 
-/** The server page owns admission; interactive sample widgets stay client-owned. */
+function AccountingModuleSurface({
+  onSelectPeriodTab,
+}: {
+  onSelectPeriodTab?: () => void
+}) {
+  const { t } = useTranslation()
+  const navigation = accountingWorkspaceNavigation(t)
+  const tabs: ModuleTab[] = [...navigation.workspaces, ...(navigation.overflow ?? [])].flatMap(
+    (workspace) =>
+      workspace.tabIds.map((id) => ({
+        id,
+        label:
+          id === "dashboard"
+            ? "Overview"
+            : id
+                .split("-")
+                .map((word) => word[0]!.toUpperCase() + word.slice(1))
+                .join(" "),
+        type: "custom",
+      })),
+  )
+  const [activeTab, setActiveTab] = useState("period-close")
+
+  return (
+    <div className="space-y-4">
+      <DashboardHeader
+        title="Accounting"
+        description="Financial overview, reconciliations, and month-end close"
+      />
+      <Tabs
+        value={activeTab}
+        onValueChange={(next) => {
+          setActiveTab(next)
+          if (next === "period-close") onSelectPeriodTab?.()
+        }}
+        className="flex flex-col"
+      >
+        <WorkspaceNav
+          moduleId="accounting"
+          tabs={tabs}
+          config={navigation}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          hrefForTab={(id) => `/dashboard-preview?module=accounting&tab=${id}`}
+        />
+        <TabsContent value="period-close" className="mt-4">
+          <PeriodCloseChecklist
+            organizationId={1n}
+            companyId={1n}
+            companyLabel="Lumière AG · Main Entity"
+            fiscalYears={SAMPLE_FISCAL_YEARS}
+            accountPeriods={SAMPLE_PERIODS}
+            moves={SAMPLE_MOVES}
+            bankStatements={SAMPLE_BANK_STATEMENTS}
+            bankStatementLines={SAMPLE_BANK_LINES}
+            financialReports={SAMPLE_FINANCIAL_REPORTS}
+            onNavigateToTab={setActiveTab}
+          />
+        </TabsContent>
+        {tabs
+          .filter((tab) => tab.id !== "period-close")
+          .map((tab) => (
+            <TabsContent key={tab.id} value={tab.id} className="mt-4">
+              <div className="rounded-(--panel-radius) border border-border bg-card p-(--panel-padding) text-sm text-muted-foreground">
+                Previewing <strong className="text-foreground">{tab.label}</strong> tab — switch back to{" "}
+                <button
+                  type="button"
+                  className="text-primary underline underline-offset-4"
+                  onClick={() => setActiveTab("period-close")}
+                >
+                  Period Close
+                </button>{" "}
+                to inspect the ProcessTree checklist.
+              </div>
+            </TabsContent>
+          ))}
+      </Tabs>
+    </div>
+  )
+}
+
+/** Full Lumière workspace shell preview rendering live Wave 1 module components in situ. */
 export function DashboardPreviewClient() {
   const config = dashboardConfigs.sales
+  const [darkMode, setDarkMode] = useState(true)
+  const [page, setPage] = useState<PreviewPage>("accounting")
+  const [assistantOpen, setAssistantOpen] = useState(true)
+  const [plan, setPlan] = useState<ReviewedPlanCardData>(() => initialSamplePlan())
+
+  const handleSelectChoice = (stepId: string, candidateId: string) => {
+    setPlan((prev) => ({
+      ...prev,
+      status: "awaiting_approval",
+      steps: prev.steps.map((step) =>
+        step.stepId === stepId
+          ? { ...step, status: "awaiting_approval", selectedCandidateId: candidateId }
+          : step,
+      ),
+    }))
+  }
+
+  const handleApproveStep = (stepId: string) => {
+    setPlan((prev) => ({
+      ...prev,
+      status: "approved",
+      steps: prev.steps.map((step) =>
+        step.stepId === stepId ? { ...step, status: "approved" } : step,
+      ),
+    }))
+  }
+
+  const handleExecuteStep = () => {
+    setPlan((prev) => ({
+      ...prev,
+      status: "completed",
+      currentStepIndex: prev.steps.length - 1,
+      steps: prev.steps.map((step) => ({ ...step, status: "completed" })),
+    }))
+  }
+
   return (
-    <main className="mx-auto max-w-7xl space-y-6 p-8">
-      <DashboardHeader title={config.title} description="Local preview · sample data" />
-      <ProcessTreePreviewGallery />
-      <DashboardGrid sections={config.sections} />
-    </main>
+    <div
+      data-preview-mode={darkMode ? "dark" : "light"}
+      className={darkMode ? "dark min-h-screen bg-background text-foreground" : "min-h-screen bg-background text-foreground"}
+    >
+      <RBACProvider useDefaultFixtures>
+        <WorkspaceProfileProvider value="finance-alpha">
+          <DashboardWorkspace
+            onOpenSearch={() => {}}
+            userProfile={{ name: "Kevin Tivert", email: "finance@lumiere.ch" }}
+            sidebar={<DashboardSidebar onOpenAIChat={() => setAssistantOpen((prev) => !prev)} />}
+            headerTools={
+              <div className="flex items-center gap-1.5">
+                <div className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-xs" role="tablist" aria-label="Module page preview">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={page === "accounting"}
+                    data-testid="preview-tab-accounting"
+                    onClick={() => setPage("accounting")}
+                    className={`rounded-sm px-2.5 py-1 font-medium transition-colors ${page === "accounting" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    Accounting
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={page === "overview"}
+                    data-testid="preview-tab-overview"
+                    onClick={() => setPage("overview")}
+                    className={`rounded-sm px-2.5 py-1 font-medium transition-colors ${page === "overview" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    Overview
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={page === "workflows"}
+                    data-testid="preview-tab-workflows"
+                    onClick={() => setPage("workflows")}
+                    className={`rounded-sm px-2.5 py-1 font-medium transition-colors ${page === "workflows" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    Workflows
+                  </button>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setAssistantOpen((prev) => !prev)}
+                  data-testid="preview-assistant-toggle"
+                >
+                  {assistantOpen ? (
+                    <>
+                      <PanelRightClose className="mr-1.5 size-3.5" aria-hidden="true" />
+                      Hide AI dock
+                    </>
+                  ) : (
+                    <>
+                      <PanelRightOpen className="mr-1.5 size-3.5" aria-hidden="true" />
+                      AI dock
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDarkMode((prev) => !prev)}
+                  data-testid="preview-theme-toggle"
+                >
+                  {darkMode ? (
+                    <>
+                      <Sun className="mr-1.5 size-3.5" aria-hidden="true" />
+                      Light
+                    </>
+                  ) : (
+                    <>
+                      <Moon className="mr-1.5 size-3.5" aria-hidden="true" />
+                      Dark
+                    </>
+                  )}
+                </Button>
+              </div>
+            }
+          >
+            <div
+              className="grid gap-(--section-gap) lg:grid-cols-12 items-start"
+              data-testid="process-tree-preview-gallery"
+            >
+              <div className={assistantOpen ? "lg:col-span-8 min-w-0 space-y-(--section-gap)" : "lg:col-span-12 min-w-0 space-y-(--section-gap)"}>
+                {page === "accounting" ? <AccountingModuleSurface /> : null}
+
+                {page === "overview" ? (
+                  <div className="space-y-(--section-gap)">
+                    <DashboardHeader
+                      title="Overview"
+                      description="Company health, open finance work, and live operational queues"
+                    />
+                    <OwnerControlLoop
+                      overdueInvoices={0}
+                      unreconciledPayments={2}
+                      lowStockProducts={9}
+                      pendingMessageApprovals={0}
+                      draftBills={3}
+                      expenseApprovals={1}
+                      companyReady
+                    />
+                    <DashboardGrid sections={config.sections} />
+                  </div>
+                ) : null}
+
+                {page === "workflows" ? (
+                  <div className="space-y-(--section-gap)">
+                    <DashboardHeader
+                      title="Workflows"
+                      description="Live multi-branch approvals and parallel execution traces"
+                    />
+                    <WorkflowsPreview />
+                  </div>
+                ) : null}
+              </div>
+
+              {assistantOpen ? (
+                <aside
+                  aria-label="AI Assistant Reviewed Plan"
+                  className="lg:col-span-4 lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto min-w-0 space-y-3 rounded-(--panel-radius) border border-border bg-card/50 p-(--panel-padding)"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold text-foreground">AI Assistant</h2>
+                      <p className="text-xs text-muted-foreground">Active reviewed plan · checkpointed</p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setPlan(initialSamplePlan())}
+                    >
+                      Reset
+                    </Button>
+                  </div>
+                  <ReviewedPlanCard
+                    plan={plan}
+                    onSelectChoice={handleSelectChoice}
+                    onApproveStep={handleApproveStep}
+                    onExecuteStep={handleExecuteStep}
+                    onCancelPlan={() =>
+                      setPlan((prev) => ({
+                        ...prev,
+                        status: "cancelled",
+                        cancellationReason: "Cancelled in preview",
+                      }))
+                    }
+                  />
+                </aside>
+              ) : null}
+            </div>
+          </DashboardWorkspace>
+        </WorkspaceProfileProvider>
+      </RBACProvider>
+    </div>
   )
 }

@@ -4,11 +4,7 @@ import { accountMoveState, reportState } from "@lumiere/erp-shared/state-registr
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import {
-  CheckCircle2,
-  Circle,
-  AlertCircle,
   Calendar,
   Landmark,
   FileText,
@@ -16,6 +12,14 @@ import {
   Lock,
   ExternalLink,
 } from "lucide-react"
+import {
+  ProcessBranch,
+  ProcessCard,
+  ProcessGroup,
+  ProcessStep,
+  type ProcessStatus,
+  type ProcessTone,
+} from "../components/process-tree"
 import { useTranslation } from "@lumiere/i18n"
 import { accountPeriodStateTag } from "@lumiere/erp-shared/accounting-create-params"
 import { accountMoveHref, expensePostingReviewHref } from "@lumiere/erp-shared/record-links"
@@ -138,29 +142,25 @@ function hasReportEvidence(row: Record<string, unknown>): boolean {
 
 export type PeriodCloseSource = "fiscalYears" | "accountPeriods" | "moves" | "bankStatements" | "bankStatementLines" | "financialReports"
 
-function statusBadge(status: StepStatus, t: (key: string) => string) {
-  if (status === "done") {
-    return (
-      <Badge variant="default" className="gap-1">
-        <CheckCircle2 className="size-3.5" />
-        {t("accounting.periodClose.status.done")}
-      </Badge>
-    )
-  }
-  if (status === "blocked") {
-    return (
-      <Badge variant="destructive" className="gap-1">
-        <AlertCircle className="size-3.5" />
-        {t("accounting.periodClose.status.blocked")}
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant="secondary" className="gap-1">
-      <Circle className="size-3.5" />
-      {t("accounting.periodClose.status.pending")}
-    </Badge>
-  )
+function toProcessStatus(status: StepStatus): ProcessStatus {
+  if (status === "done") return "done"
+  if (status === "blocked") return "blocked"
+  return "attention"
+}
+
+function stepStatusLabel(status: StepStatus, t: (key: string) => string): string {
+  if (status === "done") return t("accounting.periodClose.status.done")
+  if (status === "blocked") return t("accounting.periodClose.status.blocked")
+  return t("accounting.periodClose.status.pending")
+}
+
+const STEP_TONES: Record<string, ProcessTone> = {
+  "fiscal-calendar": "category-1",
+  "bank-recon": "category-3",
+  "draft-moves": "category-5",
+  "trial-balance": "category-7",
+  "vat-report": "category-2",
+  "close-period": "primary",
 }
 
 export interface PeriodCloseChecklistProps {
@@ -206,6 +206,7 @@ export function PeriodCloseChecklist({
   const [reviewPeriodId, setReviewPeriodId] = useState<string | null>(null)
   const [closing, setClosing] = useState(false)
   const [closeError, setCloseError] = useState<string | null>(null)
+  const [stepOpenOverrides, setStepOpenOverrides] = useState<Record<string, boolean>>({})
 
   const [selectionCompany, setSelectionCompany] = useState(companyId)
   useEffect(() => {
@@ -612,7 +613,7 @@ export function PeriodCloseChecklist({
   )
 
   return (
-    <div className="space-y-(--group-gap) p-1" data-testid="period-close-checklist">
+    <div className="space-y-(--section-gap)" data-testid="period-close-checklist">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold">{t("accounting.periodClose.title")}</h2>
@@ -719,31 +720,68 @@ export function PeriodCloseChecklist({
         </Card>
       ) : null}
 
-      <div className="grid gap-(--section-gap)">
-        {steps.map((step) => (
-          <Card
-            key={step.id}
-            data-testid={`period-close-step-${step.id}`}
-            data-status={step.status}
+      <ProcessCard>
+        <ProcessGroup
+          monogram={targetRange ? targetRange.dateFrom.slice(5, 7) : "P"}
+          tone={
+            targetPeriodState === "Closed" || doneCount === steps.length
+              ? "success"
+              : steps.some((step) => step.status === "blocked")
+                ? "destructive"
+                : "category-1"
+          }
+          title={targetPeriod ? periodName : t("accounting.periodClose.title")}
+          summary={
+            targetRange
+              ? `${targetRange.dateFrom} – ${targetRange.dateTo} (UTC)`
+              : t("accounting.periodClose.description")
+          }
+          status={targetPeriodState === "Closed" ? "done" : undefined}
+          statusLabel={
+            targetPeriodState === "Closed"
+              ? t("accounting.periodClose.status.done")
+              : undefined
+          }
+          defaultOpen
+        >
+          <ProcessBranch
+            title={t("accounting.periodClose.title")}
+            summary={(() => {
+              const openTitles = steps
+                .filter((step) => step.status !== "done")
+                .map((step) => step.title)
+              const progressText = t("accounting.periodClose.progress", {
+                done: doneCount,
+                total: steps.length,
+              })
+              return openTitles.length > 0
+                ? `${progressText} · ${openTitles.join(", ")}`
+                : progressText
+            })()}
           >
-            <CardHeader className="pb-2">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-lg bg-muted p-2 text-muted-foreground">{step.icon}</div>
-                  <div>
-                    <CardTitle className="text-base">{step.title}</CardTitle>
-                    <CardDescription>{step.description}</CardDescription>
-                  </div>
-                </div>
-                {statusBadge(step.status, t)}
-              </div>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {step.sourceState && step.sourceState.status !== "ready" ? <div className="mb-3">{step.sourceState.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">{t("accounting.periodClose.sourceLoading", { defaultValue: "Loading the source records needed for this check." })}</p> : <ModuleDataNotice state={step.sourceState} />}</div> : null}
-              {step.href ? (
-                <a href={step.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            {steps.map((step) => {
+              const hasSourceIssue = Boolean(
+                step.sourceState && step.sourceState.status !== "ready",
+              )
+              const inspection =
+                (step.id === "draft-moves" || step.id === "bank-recon") && targetRange
+                  ? step.id === "draft-moves"
+                    ? draftMoves
+                    : bankLines
+                  : null
+              const hasInspectionContent = Boolean(
+                inspection && (inspection.unknownCount > 0 || inspection.records.length > 0),
+              )
+              const hasDrawer = hasSourceIssue || hasInspectionContent
+              const isOpen = stepOpenOverrides[step.id] ?? hasDrawer
+
+              const stepAction = step.href ? (
+                <a
+                  href={step.href}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
                   {t("accounting.periodClose.goToStep")}
-                  <ExternalLink className="ml-2 h-4 w-4" />
+                  <ExternalLink className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               ) : step.tabId ? (
                 <Button
@@ -754,100 +792,141 @@ export function PeriodCloseChecklist({
                 >
                   {t("accounting.periodClose.goToStep")}
                 </Button>
-              ) : null}
-              {(step.id === "draft-moves" || step.id === "bank-recon") && targetRange
-                ? (() => {
-                    const inspection = step.id === "draft-moves" ? draftMoves : bankLines
-                    return (
-                      <div
-                        className="mt-4 space-y-2"
-                        data-testid={`period-close-records-${step.id}`}
-                      >
-                        {inspection.unknownCount > 0 ? (
-                          <p role="alert" className="text-sm">
-                            {t("accounting.periodClose.review.unverified", {
-                              defaultValue:
-                                "Unverified records: {{count}}. Their scope, identity, or saved state cannot be verified. They are not counted as selected-period records.",
-                              count: inspection.unknownCount,
-                            })}
-                          </p>
-                        ) : null}
-                        {inspection.records.length ? (
-                          <Table aria-label={step.title}>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>
-                                  {t("accounting.periodClose.review.record", {
-                                    defaultValue: "Exact record",
-                                  })}
-                                </TableHead>
-                                <TableHead>
-                                  {t("accounting.periodClose.review.date", {
-                                    defaultValue: "Date (UTC)",
-                                  })}
-                                </TableHead>
-                                {step.id === "bank-recon" ? (
+              ) : null
+
+              return (
+                <ProcessStep
+                  key={step.id}
+                  testId={`period-close-step-${step.id}`}
+                  dataStatus={step.status}
+                  icon={step.icon}
+                  iconTone={STEP_TONES[step.id] ?? "neutral"}
+                  title={step.title}
+                  detail={step.description}
+                  status={toProcessStatus(step.status)}
+                  statusLabel={stepStatusLabel(step.status, t)}
+                  actions={stepAction}
+                  open={hasDrawer ? isOpen : undefined}
+                  onOpenChange={
+                    hasDrawer
+                      ? (nextOpen) =>
+                          setStepOpenOverrides((prev) => ({ ...prev, [step.id]: nextOpen }))
+                      : undefined
+                  }
+                >
+                  {hasDrawer ? (
+                    <div className="space-y-3">
+                      {hasSourceIssue && step.sourceState ? (
+                        <div>
+                          {step.sourceState.status === "loading" ? (
+                            <p role="status" className="text-sm text-muted-foreground">
+                              {t("accounting.periodClose.sourceLoading", {
+                                defaultValue:
+                                  "Loading the source records needed for this check.",
+                              })}
+                            </p>
+                          ) : (
+                            <ModuleDataNotice state={step.sourceState} />
+                          )}
+                        </div>
+                      ) : null}
+
+                      {inspection && hasInspectionContent ? (
+                        <div
+                          className="space-y-2"
+                          data-testid={`period-close-records-${step.id}`}
+                        >
+                          {inspection.unknownCount > 0 ? (
+                            <p role="alert" className="text-sm">
+                              {t("accounting.periodClose.review.unverified", {
+                                defaultValue:
+                                  "Unverified records: {{count}}. Their scope, identity, or saved state cannot be verified. They are not counted as selected-period records.",
+                                count: inspection.unknownCount,
+                              })}
+                            </p>
+                          ) : null}
+                          {inspection.records.length ? (
+                            <Table aria-label={step.title}>
+                              <TableHeader>
+                                <TableRow>
                                   <TableHead>
-                                    {t("accounting.periodClose.review.amount", {
-                                      defaultValue: "Saved amount",
+                                    {t("accounting.periodClose.review.record", {
+                                      defaultValue: "Exact record",
                                     })}
                                   </TableHead>
-                                ) : null}
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {inspection.records.map((record) => (
-                                <TableRow key={record.id} data-record-id={record.id}>
-                                  <TableCell>
-                                    {record.statementId ? (
-                                      onInspectBankLine ? (
-                                        <Button
-                                          variant="link"
-                                          size="sm"
-                                          onClick={() =>
-                                            onInspectBankLine(record.statementId!, record.id)
-                                          }
-                                        >
-                                          {record.label} · #{record.id}
-                                        </Button>
-                                      ) : (
-                                        <span>
-                                          {record.label} · #{record.id}{" "}
-                                          <span className="text-muted-foreground">
-                                            (
-                                            {t("accounting.periodClose.review.statement", {
-                                              defaultValue: "Statement",
-                                            })}{" "}
-                                            #{record.statementId})
-                                          </span>
-                                        </span>
-                                      )
-                                    ) : (
-                                      <a
-                                        className="underline underline-offset-4"
-                                        href={accountMoveHref(record.id)}
-                                      >
-                                        {record.label} · #{record.id}
-                                      </a>
-                                    )}
-                                  </TableCell>
-                                  <TableCell className="whitespace-nowrap">{record.date}</TableCell>
-                                  {record.statementId ? (
-                                    <TableCell className="tabular-nums">{record.amount}</TableCell>
+                                  <TableHead>
+                                    {t("accounting.periodClose.review.date", {
+                                      defaultValue: "Date (UTC)",
+                                    })}
+                                  </TableHead>
+                                  {step.id === "bank-recon" ? (
+                                    <TableHead>
+                                      {t("accounting.periodClose.review.amount", {
+                                        defaultValue: "Saved amount",
+                                      })}
+                                    </TableHead>
                                   ) : null}
                                 </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        ) : null}
-                      </div>
-                    )
-                  })()
-                : null}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+                              </TableHeader>
+                              <TableBody>
+                                {inspection.records.map((record) => (
+                                  <TableRow key={record.id} data-record-id={record.id}>
+                                    <TableCell>
+                                      {record.statementId ? (
+                                        onInspectBankLine ? (
+                                          <Button
+                                            variant="link"
+                                            size="sm"
+                                            onClick={() =>
+                                              onInspectBankLine(record.statementId!, record.id)
+                                            }
+                                          >
+                                            {record.label} · #{record.id}
+                                          </Button>
+                                        ) : (
+                                          <span>
+                                            {record.label} · #{record.id}{" "}
+                                            <span className="text-muted-foreground">
+                                              (
+                                              {t("accounting.periodClose.review.statement", {
+                                                defaultValue: "Statement",
+                                              })}{" "}
+                                              #{record.statementId})
+                                            </span>
+                                          </span>
+                                        )
+                                      ) : (
+                                        <a
+                                          className="underline underline-offset-4"
+                                          href={accountMoveHref(record.id)}
+                                        >
+                                          {record.label} · #{record.id}
+                                        </a>
+                                      )}
+                                    </TableCell>
+                                    <TableCell className="whitespace-nowrap">
+                                      {record.date}
+                                    </TableCell>
+                                    {record.statementId ? (
+                                      <TableCell className="tabular-nums">
+                                        {record.amount}
+                                      </TableCell>
+                                    ) : null}
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </ProcessStep>
+              )
+            })}
+          </ProcessBranch>
+        </ProcessGroup>
+      </ProcessCard>
       <Dialog
         open={reviewPeriodId != null && reviewPeriodId === targetPeriodId}
         onOpenChange={(open) => {
