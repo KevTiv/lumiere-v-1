@@ -4,12 +4,18 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Check } from "lucide-react"
+import { Building2, Check, CircleAlert, ShieldCheck } from "lucide-react"
 import { useTranslation } from "@lumiere/i18n"
 import { useErpSession } from "@lumiere/erp-session"
 import { useRBAC } from "@lumiere/ui/lib/rbac-context"
 import { Badge } from "@lumiere/ui/components/badge"
 import { Button, buttonVariants } from "@lumiere/ui/components/button"
+import {
+  ProcessBranch,
+  ProcessCard,
+  ProcessStep,
+  type ProcessStatus,
+} from "@lumiere/ui/components/process-tree"
 import { useCompanies } from "@lumiere/query-hooks/hooks/organization-company"
 import { useContacts } from "@lumiere/query-hooks/hooks/crm"
 import { apiFetch } from "@lumiere/query-hooks/http"
@@ -190,6 +196,15 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
       { id: "warehouse", label: t("activation.checks.warehouse", { defaultValue: "Active warehouse in this company" }), state: warehouseState },
     ] : []),
   ]
+  function toProcessStatus(state: ActivationCheckState): ProcessStatus {
+    switch (state) {
+      case "ready": return "done"
+      case "missing": return "attention"
+      case "unavailable": return "unavailable"
+      case "loading": return "running"
+    }
+  }
+  const readyChecksCount = rows.filter((row) => row.state === "ready").length
   const outcomeMessage = status === "cancelled" ? t("activation.outcome.cancelled", { defaultValue: "Form closed. You can start this task again." })
     : status === "denied" ? t("activation.outcome.denied", { defaultValue: "Your access changed. Check your permissions before trying again." })
       : status === "scope_changed" ? t("activation.outcome.scopeChanged", { defaultValue: "The workspace changed. Check the selected company before trying again." })
@@ -235,9 +250,42 @@ export function ActivationChecklistPanel({ organizationId, companyId, collapseWh
       </div>
     )}
     {!permissionsCurrent ? <p role="status" className="mt-3 text-sm">{t("activation.permissionsUnavailable", { defaultValue: "Current permissions are unavailable. Refresh your session before choosing a task." })}</p> : <>
-      <ul className="my-4 space-y-2 text-sm" aria-live="polite">
-        {rows.map(row => <li key={row.id} data-check={row.id} data-state={row.state} className="flex min-w-0 flex-wrap justify-between gap-x-4 gap-y-1"><span>{row.label}</span><span className="font-medium">{stateLabel(row.state)}</span></li>)}
-      </ul>
+      <div className="my-4" aria-live="polite">
+        <ProcessCard>
+          <div className="px-(--panel-padding) py-2.5">
+            <ProcessBranch
+              title={t("activation.title", { defaultValue: "Getting started" })}
+              summary={`${readyChecksCount} of ${rows.length} checks ready`}
+            >
+              {rows.map((row) => (
+                <ProcessStep
+                  key={row.id}
+                  icon={
+                    row.state === "ready" ? (
+                      <ShieldCheck />
+                    ) : row.state === "missing" ? (
+                      <CircleAlert />
+                    ) : (
+                      <Building2 />
+                    )
+                  }
+                  iconTone={
+                    row.state === "ready"
+                      ? "success"
+                      : row.state === "missing"
+                        ? "warning"
+                        : "neutral"
+                  }
+                  title={row.label}
+                  status={toProcessStatus(row.state)}
+                  statusLabel={stateLabel(row.state)}
+                  dataAttributes={{ "data-check": row.id, "data-state": row.state }}
+                />
+              ))}
+            </ProcessBranch>
+          </div>
+        </ProcessCard>
+      </div>
       <p className="text-xs text-muted-foreground">{t("activation.scopeNote", { defaultValue: "Review saved records before using them for business; they may include sample data. Each form checks required fields and your current permissions when you save." })}</p>
       {companyId == null && <p role="status" className="mt-3 text-sm">{t("activation.selectCompany", { defaultValue: "Select a company in the workspace company selector to check its setup and start a task." })}</p>}
       {outcomeMessage && <p role="status" className="mt-3 text-sm">{outcomeMessage}</p>}

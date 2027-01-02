@@ -4,16 +4,13 @@ import { useId, useState } from "react";
 import { AlertCircle, CheckCircle2, Info } from "lucide-react";
 import { useTranslation } from "@lumiere/i18n";
 
-import { Alert, AlertDescription, AlertTitle } from "../components/alert";
-import { Badge } from "../components/badge";
 import { Button } from "../components/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "../components/card";
+  ProcessBranch,
+  ProcessCard,
+  ProcessGroup,
+  ProcessStep,
+} from "../components/process-tree";
 import { cn } from "../lib/utils";
 
 import {
@@ -79,104 +76,115 @@ export function AccountingSetupReadinessPanel({
       : "All required accounting setup is complete."
     : `Complete the required items below before you can ${actionCopy?.subject ?? "use accounting workflows"}.`;
 
+  const resolvedTitle = t(
+    `accounting.readiness.${action ?? "all"}.${readiness.isReady ? "ready" : "blocked"}.title`,
+    { defaultValue: title },
+  );
+  const resolvedDescription = t(
+    `accounting.readiness.${action ?? "all"}.${readiness.isReady ? "ready" : "blocked"}.description`,
+    { defaultValue: description },
+  );
+
+  const showItems = readiness.items.length > 0 && (!compact || expanded);
+
   return (
-    <Card size="sm" className={cn("gap-0 py-0", className)} data-testid="accounting-setup-readiness">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          {readiness.isReady ? (
-            <CheckCircle2
-              className="size-4 shrink-0 text-success"
-              aria-hidden="true"
-            />
-          ) : (
-            <AlertCircle
-              className="size-4 shrink-0 text-destructive"
-              aria-hidden="true"
-            />
-          )}
-          <div className="min-w-0">
-            <CardTitle className="text-sm font-semibold leading-snug">
-              {t(
-                `accounting.readiness.${action ?? "all"}.${readiness.isReady ? "ready" : "blocked"}.title`,
-                {
-                  defaultValue: title,
-                },
-              )}
-            </CardTitle>
-            <CardDescription className="text-xs leading-snug">
-              {t(
-                `accounting.readiness.${action ?? "all"}.${readiness.isReady ? "ready" : "blocked"}.description`,
-                {
-                  defaultValue: description,
-                },
-              )}
-            </CardDescription>
-          </div>
-        </div>
-        {compact && readiness.items.length > 0 ? <Button type="button" variant="outline" size="sm"
-          className="shrink-0"
-          data-testid="accounting-setup-toggle" aria-expanded={expanded} aria-controls={detailsId}
-          onClick={() => setExpanded((value) => !value)}>
-          {expanded ? t("accounting.readiness.hideDetails", { defaultValue: "Hide setup details" })
-            : t("accounting.readiness.reviewDetails", { defaultValue: "Review setup ({{count}} required)", count: readiness.blockingItems.length })}
-        </Button> : null}
-      </CardHeader>
-      {readiness.items.length > 0 && (!compact || expanded) ? (
-        <CardContent id={detailsId} className="flex flex-col gap-3 border-t border-divider py-3">
-          {readiness.items.map((item) => {
-            const isBlocking = item.severity === "blocking";
-            return (
-              <Alert
-                key={item.id}
-                variant={isBlocking ? "destructive" : "default"}
-                className={cn(!isBlocking && "border-warning/40")}
-                data-testid={`accounting-readiness-${item.id}`}
-              >
-                {isBlocking ? (
-                  <AlertCircle aria-hidden="true" />
-                ) : (
-                  <Info aria-hidden="true" />
-                )}
-                <AlertTitle className="flex flex-wrap items-center gap-2">
-                  {t(`accounting.readiness.items.${item.id}.label`, {
-                    defaultValue: item.label,
+    <ProcessCard
+      className={cn(className)}
+      testId="accounting-setup-readiness"
+    >
+      <ProcessGroup
+        icon={readiness.isReady ? <CheckCircle2 /> : <AlertCircle />}
+        tone={readiness.isReady ? "success" : "destructive"}
+        title={resolvedTitle}
+        summary={resolvedDescription}
+        status={readiness.isReady ? "done" : "blocked"}
+        statusLabel={
+          readiness.isReady
+            ? "Ready"
+            : `${readiness.blockingItems.length} required`
+        }
+        collapsible={false}
+        actions={
+          compact && readiness.items.length > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              data-testid="accounting-setup-toggle"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded
+                ? t("accounting.readiness.hideDetails", {
+                    defaultValue: "Hide setup details",
+                  })
+                : t("accounting.readiness.reviewDetails", {
+                    defaultValue: "Review setup ({{count}} required)",
+                    count: readiness.blockingItems.length,
                   })}
-                  <Badge variant={isBlocking ? "destructive" : "warning"}>
-                    {t(`accounting.readiness.severity.${item.severity}`, {
-                      defaultValue: isBlocking ? "Required" : "Review",
-                    })}
-                  </Badge>
-                </AlertTitle>
-                <AlertDescription className="mt-1 space-y-2">
-                  <p>
-                    {t(`accounting.readiness.items.${item.id}.reason`, {
-                      defaultValue: item.reason,
-                    })}
-                  </p>
-                  {onResolve ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onResolve(item)}
-                    >
-                      {t(`accounting.readiness.items.${item.id}.action`, {
-                        defaultValue: item.actionLabel,
-                      })}
-                    </Button>
-                  ) : (
-                    <span className="font-medium text-foreground">
-                      {t(`accounting.readiness.items.${item.id}.action`, {
-                        defaultValue: item.actionLabel,
-                      })}
-                    </span>
-                  )}
-                </AlertDescription>
-              </Alert>
-            );
-          })}
-        </CardContent>
-      ) : null}
-    </Card>
+            </Button>
+          ) : undefined
+        }
+      >
+        {showItems ? (
+          <div id={detailsId}>
+            <ProcessBranch
+              title="Readiness checks"
+              summary={`${readiness.blockingItems.length} required · ${readiness.advisoryItems.length} advisory`}
+            >
+              {readiness.items.map((item) => {
+                const isBlocking = item.severity === "blocking";
+                const itemLabel = t(`accounting.readiness.items.${item.id}.label`, {
+                  defaultValue: item.label,
+                });
+                const itemReason = t(`accounting.readiness.items.${item.id}.reason`, {
+                  defaultValue: item.reason,
+                });
+                const itemAction = t(`accounting.readiness.items.${item.id}.action`, {
+                  defaultValue: item.actionLabel,
+                });
+                const severityLabel = t(
+                  `accounting.readiness.severity.${item.severity}`,
+                  {
+                    defaultValue: isBlocking ? "Required" : "Review",
+                  },
+                );
+
+                return (
+                  <ProcessStep
+                    key={item.id}
+                    testId={`accounting-readiness-${item.id}`}
+                    icon={isBlocking ? <AlertCircle /> : <Info />}
+                    iconTone={isBlocking ? "destructive" : "warning"}
+                    title={itemLabel}
+                    detail={itemReason}
+                    status={isBlocking ? "blocked" : "attention"}
+                    statusLabel={severityLabel}
+                    actions={
+                      onResolve ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onResolve(item)}
+                        >
+                          {itemAction}
+                        </Button>
+                      ) : (
+                        <span className="text-xs font-medium text-foreground">
+                          {itemAction}
+                        </span>
+                      )
+                    }
+                  />
+                );
+              })}
+            </ProcessBranch>
+          </div>
+        ) : null}
+      </ProcessGroup>
+    </ProcessCard>
   );
 }
